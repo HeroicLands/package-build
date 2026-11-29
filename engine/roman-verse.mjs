@@ -83,6 +83,11 @@ export function plainRomanVerse(source, options = {}) {
         contentFrom: positions[span.contentFrom],
         contentTo: ends[span.contentTo],
     }));
+    projected.selections = projected.selections.map((selection) => ({
+        ...selection,
+        from: positions[selection.from],
+        to: ends[selection.to],
+    }));
     const logicalAt = (offset) => {
         let first = 0,
             past = projected.offsets.length;

@@ -1119,6 +1119,7 @@ async function createWordRelations(connection, stem, records, prefix, audience) 
     );
     const { dictionary, terms } = dictionaryAndTermRows(visible, records, { audience });
     const dictionaryTypes = {
+        native: "STRUCT(enc VARCHAR, font VARCHAR, text VARCHAR)[]",
         etymology:
             "STRUCT(kind VARCHAR, language VARCHAR, language_tag VARCHAR, form VARCHAR, " +
             "parts STRUCT(form VARCHAR, gloss VARCHAR)[], root VARCHAR, frame VARCHAR)",
@@ -1129,17 +1130,17 @@ async function createWordRelations(connection, stem, records, prefix, audience) 
     };
     const dictionaryFile = `${stem}-dictionary.jsonl`;
     if (dictionary.length) {
-        // Only the dictionary's declared schema: optional patterns must not
-        // change its nested/list types when a corpus has no stated grammar.
+        // Declared types keep omitted sense/native keys null and preserve
+        // nested/list types when a corpus has no stated grammar.
         fs.writeFileSync(dictionaryFile, dictionary.map((row) => JSON.stringify(row)).join("\n"));
-        const columns = DICTIONARY_COLUMNS.map(
-            (column) =>
-                `CAST("${column}" AS ${dictionaryTypes[column] ?? "VARCHAR"}) AS "${column}"`,
-        );
+        const schema = DICTIONARY_COLUMNS.map(
+            (column) => `'${column}': '${dictionaryTypes[column] ?? "VARCHAR"}'`,
+        ).join(", ");
         await createTableFromFile(
             connection,
             `${prefix}dictionary`,
-            `SELECT ${columns.join(", ")} FROM (${readJsonAuto(dictionaryFile)})`,
+            `SELECT * FROM read_json('${dictionaryFile.replace(/'/g, "''")}', columns={${schema}}, ` +
+                "format='newline_delimited', maximum_object_size=20000000)",
         );
     } else {
         await createRowRelation(

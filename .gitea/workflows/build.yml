@@ -131,7 +131,7 @@ jobs:
               run: node --test ci/wip-workflows.test.mjs ci/release-changelog-guard.test.mjs ci/install-apt-tools.test.mjs
     test-build:
         name: Build & Test
-        needs: light
+        needs: [light]
         if: ${{ !cancelled() }}
         # A throwaway Ubuntu container with root: the Typst step
         # installs into /usr/local/bin and GraphViz installs with apt-get, which
@@ -150,7 +150,8 @@ jobs:
                           ;;
                   esac
             - name: Require light checks
-              run: test "${LIGHT_RESULT-success}" = success
+              run: |
+                  test "${LIGHT_RESULT-success}" = success
               env:
                   LIGHT_RESULT: ${{ needs.light.result }}
               id: light_checks

@@ -1133,8 +1133,8 @@ lexical writing or literal codes for a word. The refusal names the word,
 language and encoding and points to that word.
 
 `package-build lexicon vyl --enc vylsemaronenc` lists lexical spellings.
-`package-build encode --enc vylsemaronenc "zaron"` converts through the bare
-encoding; the browser API also reads language vocabulary.
+`package-build encode --enc vylsemaronenc "zaron"` converts through the encoding
+and its language lexicon; the browser API uses the same lexical conversion.
 See [the command reference](../commands.md#package-build-encode-text).
 
 ### An encoded run's words

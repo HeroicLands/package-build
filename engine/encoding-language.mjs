@@ -20,8 +20,10 @@ import {
     validateSource,
 } from "./encoding.mjs";
 import { writingsOf } from "./language-writings.mjs";
-import { derivedForms, foldWord } from "./word-forms.mjs";
+import { foldWord } from "./word-forms.mjs";
 import { WORD } from "./word-pattern.mjs";
+import { romanInput } from "./roman-run.mjs";
+import { resolveSelections, lexicalDerivedForms, scopedSelections } from "./lexical-selection.mjs";
 
 const OPEN = "\u{E0112}",
     CLOSE = "\u{E0113}",
@@ -79,7 +81,7 @@ function entryForms(lexicon) {
 function findEntryForms(lexicon) {
     const data = lexicon?.data ?? {};
     const derived = new Map();
-    for (const entry of derivedForms(data)) {
+    for (const entry of lexicalDerivedForms(data)) {
         if (!derived.has(entry.word)) derived.set(entry.word, []);
         derived.get(entry.word).push(entry);
     }
@@ -188,11 +190,47 @@ function literalEnd(text, at) {
  * Encode sound choices directly, or logographs through registered native writings.
  * @param {ReturnType<import("./encoding.mjs").compileEncoding>} enc
  * @param {string} text
- * @param {{font?:string,verse?:boolean,lexicon?:{language:string,data:Record<string,any>}}} [options]
+ * @param {{font?:string,verse?:boolean,lexicon?:{language:string,data:Record<string,any>}, selections?: import("./lexical-selection.mjs").LexicalSelection[]}} [options]
  * @returns {{text:string,pieces:object[],findings:object[]}}
  */
 export function encodeWithLanguage(enc, text, options = {}) {
+    if (options.selections !== undefined) return encodeProjected(enc, text, options);
+    const projection = romanInput(text);
+    if (!projection.selections.length) return encodeProjected(enc, text, options);
+    projection.selections = scopedSelections(projection, {
+        lang: options.lexicon?.language ?? enc.language,
+        enc: enc.name,
+        font: options.font ?? enc.fonts[0],
+    });
+    const result = encodeProjected(enc, projection.text, {
+        ...options,
+        selections: projection.selections,
+    });
+    if (!projection.selections.length) return result;
+    return {
+        ...result,
+        findings: result.findings.map((problem) =>
+            finding(
+                text,
+                problem.sourceOffset ?? projection.offsets[problem.offset] ?? text.length,
+                problem.message,
+            ),
+        ),
+    };
+}
+
+/** Convert logical text with explicit selection ranges; piece offsets stay logical. */
+function encodeProjected(enc, text, options) {
     options = optionsFor(enc, options);
+    const writing = writingsOf(options.lexicon?.data, enc.name, options.font);
+    const selected = resolveSelections(text, options.selections ?? [], writing);
+    const selectionProblems = selected
+        .filter((entry) => entry.message)
+        .map(({ selection, message }) => ({
+            ...finding(text, selection.from, message),
+            sourceOffset: selection.sourceOffset,
+        }));
+    if (selectionProblems.length) return { text: "", pieces: [], findings: selectionProblems };
     if (enc.sound) {
         try {
             const pieces = encodePieces(enc, text, options);
@@ -222,8 +260,6 @@ export function encodeWithLanguage(enc, text, options = {}) {
             };
         }
     }
-    const writing =
-        options.lexicon ? writingsOf(options.lexicon.data, enc.name, options.font) : undefined;
     const phrases = options.lexicon ? phrasesOf(options.lexicon) : [];
     let at = 0;
     const appendRows = (from, to) => {
@@ -275,14 +311,19 @@ export function encodeWithLanguage(enc, text, options = {}) {
         if (open > close) continue;
         // The authored longest phrase wins before individual word overrides.
         // Match only complete words, and leave literal payloads to the codes.
+        const selection = selected.find((entry) => entry.selection.from === start);
         let phrase;
-        for (const candidate of phrases) {
+        for (const candidate of selection ? [] : phrases) {
             candidate.pattern.lastIndex = start;
             const found = candidate.pattern.exec(text)?.[0];
             if (
                 !found ||
                 found.includes("⟦") ||
                 found.includes("⟧") ||
+                selected.some(
+                    (entry) =>
+                        entry.selection.from < start + found.length && entry.selection.to > start,
+                ) ||
                 /[\p{L}\p{M}\p{N}’'–-]/u.test(text[start + found.length] ?? "")
             )
                 continue;
@@ -295,9 +336,23 @@ export function encodeWithLanguage(enc, text, options = {}) {
             if (!("text" in own) && !("ambiguous" in own)) continue;
             if (!phrase || found.length > phrase.text.length) phrase = { text: found, lookup, own };
         }
-        if (phrase) match[0] = phrase.text;
+        if (selection) match[0] = text.slice(start, selection.selection.to);
+        else if (phrase) match[0] = phrase.text;
         const lookup = phrase?.lookup ?? match[0];
-        const own = phrase?.own ?? writing?.word(lookup);
+        const own = selection?.writing ?? phrase?.own ?? writing.word(lookup);
+        if (selection && !("text" in own)) {
+            appendRows(at, start);
+            findings.push({
+                ...finding(
+                    text,
+                    start,
+                    `sense=${selection.selection.sense} has no writing for \`${match[0]}\` under \`${enc.name}\``,
+                ),
+                sourceOffset: selection.selection.sourceOffset,
+            });
+            at = selection.selection.to;
+            continue;
+        }
         if (own && "ambiguous" in own) {
             appendRows(at, start);
             findings.push(
@@ -311,7 +366,12 @@ export function encodeWithLanguage(enc, text, options = {}) {
         } else if (own && "text" in own) {
             appendRows(at, start);
             let native = own.text;
-            const exact = statedForms(options.lexicon).has(lookup);
+            const exact =
+                own.selected ?
+                    [own.selected.form, ...list(own.selected.variants)].some(
+                        (form) => form.normalize("NFC") === lookup.normalize("NFC"),
+                    )
+                :   statedForms(options.lexicon).has(lookup);
             if (!exact && match[0] !== match[0].toLowerCase()) {
                 const capital =
                     match[0] === initialCapital(match[0].toLowerCase()) ?
@@ -382,7 +442,8 @@ export function decodeWithLanguage(enc, text, options = {}) {
         forms.filter((entry) => !entry.name).map((entry) => foldWord(entry.form)),
     );
     for (const entry of forms) {
-        const native = entry.name || entry.component ? undefined : writing.word(entry.form);
+        const native =
+            entry.name || entry.component ? undefined : writing.word(entry.form, entry.word?.sense);
         // Keep authored senses in order; entry-specific native texts can share a spelling.
         // Derived forms instead use their composed stem and ending writing above.
         const authored =
@@ -395,14 +456,19 @@ export function decodeWithLanguage(enc, text, options = {}) {
             :   [];
         const chosen =
             explicit.find((n) => n.font === options.font) ?? explicit.find((n) => !n.font);
-        if (chosen || (native && "text" in native)) {
+        if (!(native && "selectionError" in native) && (chosen || (native && "text" in native))) {
             const target = chosen?.text ?? native.text;
-            own.push({ text: target, form: entry.form, name: entry.name });
+            own.push({
+                text: target,
+                form: entry.word?.sense !== undefined && authored ? entry.word.form : entry.form,
+                name: entry.name,
+                sense: entry.word?.sense,
+            });
             if (entry.form === entry.form.toLowerCase()) {
                 const title = initialCapital(entry.form),
                     capital = capitalWriting(enc, title, target, options.font);
                 if (capital !== undefined && capital !== target)
-                    own.push({ text: capital, form: title });
+                    own.push({ text: capital, form: title, sense: entry.word?.sense });
             }
         }
         if (entry.name) {
@@ -503,6 +569,8 @@ export function decodeWithLanguage(enc, text, options = {}) {
         out += roman;
         previousWord = true;
     };
+    const readingOf = (entry) =>
+        entry.sense === undefined ? entry.form : `[${entry.form}]{sense=${entry.sense}}`;
     while (at < text.length) {
         if (text.startsWith(OPEN, at)) {
             const end = literalEnd(text, at);
@@ -517,14 +585,13 @@ export function decodeWithLanguage(enc, text, options = {}) {
         }
         const native = nativeAt(at);
         if (native) {
+            const aliases = own.filter((entry) => entry.text === native.text && !entry.recovery);
             const readings =
-                enc.roundTrip === "none" ?
+                enc.roundTrip === "none" || aliases.some((entry) => entry.sense !== undefined) ?
                     [
                         ...new Set([
-                            ...own
-                                .filter((entry) => entry.text === native.text && !entry.recovery)
-                                .map((entry) => entry.form),
-                            ...enc.shared.rows
+                            ...aliases.map(readingOf),
+                            ...(enc.roundTrip === "none" ? enc.shared.rows : [])
                                 .filter((row) => row.to === native.text && lexical(row.from))
                                 .map((row) => row.from),
                         ]),
@@ -533,7 +600,7 @@ export function decodeWithLanguage(enc, text, options = {}) {
             appendWord(
                 readings.length > 1 ? `[${readings.join(" | ")}]`
                 : native.name && !named ? `{${native.form}}`
-                : native.form,
+                : readingOf(native),
             );
             at += native.text.length;
             continue;

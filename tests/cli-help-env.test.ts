@@ -160,6 +160,13 @@ const indexReaders = (source: string, name: string) => {
 };
 
 describe("command reference details", () => {
+    it.each(["encode", "decode"])(
+        "names lexical selection syntax in %s help",
+        (command) => {
+            expect(help(command)).toContain("[chen]{sense=frost}");
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
     it(
         "requires an encoding selection",
         () => {

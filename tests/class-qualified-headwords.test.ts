@@ -23,6 +23,7 @@ import { lexiconsFromRecords, serializeLexicon } from "../engine/encoding-lexico
 import { writingsOf } from "../engine/language-writings.mjs";
 import { wordRows, pieceGlosses } from "../engine/word-rows.mjs";
 import { wordIdentity } from "../engine/word-classes.mjs";
+import { openNotesDatabase, runSqlQuery } from "../engine/sql-tables.mjs";
 
 const key = (name: string) => `demo-note-skill-${name}`;
 const word = (form: string, wordClass: string, gloss: string, text = "α") => ({
@@ -73,11 +74,148 @@ const config = {
 };
 
 describe("class-qualified headwords", () => {
+    it.each(["empty", "unmarked", "marked", "mixed"])(
+        "keeps declared SQL types and optional JSON keys for %s dictionaries",
+        async (kind) => {
+            const marked = language("marked", {
+                words: [
+                    { ...word("read", "n", "first", "α"), sense: "first" },
+                    { ...word("read", "n", "second", "β"), sense: "second" },
+                ],
+            });
+            const entries =
+                kind === "empty" ? []
+                : kind === "unmarked" ? [parent]
+                : kind === "marked" ? [marked]
+                : [parent, marked];
+            const dictionary = dictionaryAndTermRows(entries).dictionary;
+            const json = serializeRows(dictionary);
+            for (const row of dictionary.filter((row) => row.language === key("parent"))) {
+                expect(row).not.toHaveProperty("sense");
+                expect(row).not.toHaveProperty("native");
+            }
+            const db = await openNotesDatabase(entries);
+            try {
+                const types = (await runSqlQuery(db, "DESCRIBE dictionary")).rows;
+                expect(types.find((row) => row.column_name === "sense")?.column_type).toBe(
+                    "VARCHAR",
+                );
+                const nativeType = types.find((row) => row.column_name === "native")?.column_type;
+                expect(String(nativeType).replaceAll('"', "")).toBe(
+                    "STRUCT(enc VARCHAR, font VARCHAR, text VARCHAR)[]",
+                );
+                const actual = await runSqlQuery(
+                    db,
+                    "SELECT language, name, class, sense, native FROM dictionary",
+                );
+                const expected = dictionary.map((row) => ({
+                    language: row.language,
+                    name: row.name,
+                    class: row.class,
+                    sense: row.sense ?? null,
+                    native:
+                        row.native?.map((value) => ({
+                            enc: value.enc ?? null,
+                            font: value.font ?? null,
+                            text: value.text,
+                        })) ?? null,
+                }));
+                expect(actual.rows).toHaveLength(expected.length);
+                expect(actual.rows).toEqual(expect.arrayContaining(expected));
+                expect(serializeRows(dictionaryAndTermRows(entries).dictionary)).toBe(json);
+            } finally {
+                await db.close();
+            }
+        },
+    );
+
     it("normalizes the form and the complete class, including modifier order", () => {
         expect(wordIdentity("e\u0301", " n   f I ")).toBe(wordIdentity("é", "n I f"));
         expect(wordIdentity("read", "n")).not.toBe(wordIdentity("read", "v"));
         expect(wordIdentity("Read", "n")).not.toBe(wordIdentity("read", "n"));
     });
+
+    it("inherits each declared sense and retains distinct anchors and natives", () => {
+        const root = language("root", {
+            words: [
+                { ...word("read", "n", "first", "α"), sense: "first" },
+                { ...word("read", "n", "second", "β"), sense: "second" },
+            ],
+        });
+        const daughter = language("child", {
+            family: key("root"),
+            words: [{ ...word("read", "n", "replacement", "γ"), sense: "first" }],
+        });
+        const entries = [root, daughter];
+        expect(wordIdentity("read", "n")).toBe(JSON.stringify(["read", "n"]));
+        expect(wordIdentity("read", "n", "first")).not.toBe(wordIdentity("read", "n", "second"));
+        const rows = dictionaryAndTermRows(entries).dictionary.filter(
+            (row) => row.language === key("child"),
+        );
+        expect(rows.map((row) => [row.sense, row.senses[0].text])).toEqual([
+            ["first", "replacement"],
+            ["second", "second"],
+        ]);
+        const body = renderDictionary({ columns: [...DICTIONARY_COLUMNS], rows });
+        const anchors = collectAnchors(body).map((anchor) => anchor.slug);
+        expect(new Set(anchors).size).toBe(anchors.length);
+        expect(anchors).toContain(dictionaryEntryAnchor(key("child"), "read"));
+        for (const sense of ["first", "second"])
+            expect(anchors).toContain(dictionaryEntryAnchor(key("child"), "read", "n", sense));
+        const lexicon = serializeLexicon(lexiconsFromRecords(entries, config).get("child"));
+        expect(lexicon.data.words.map((entry) => [entry.sense, entry.native[0].text])).toEqual([
+            ["first", "γ"],
+            ["second", "β"],
+        ]);
+    });
+
+    it.each([true, false])(
+        "uses the nearest form/class group across a marked/unmarked boundary (daughter marked: %s)",
+        (marked) => {
+            const split = [
+                { ...word("read", "n", "first", "α"), sense: "first", concept: ["first"] },
+                { ...word("read", "n", "second", "β"), sense: "second", concept: ["second"] },
+            ];
+            const whole = [{ ...word("read", "n", "whole", "γ"), concept: ["whole"] }];
+            const own = marked ? split : whole;
+            const ancestor = marked ? whole : split;
+            const root = language("root", { words: ancestor });
+            const daughter = language("child", { family: key("root"), words: own });
+            const entries = [root, daughter];
+            const rows = dictionaryAndTermRows(entries).dictionary.filter(
+                (row) => row.language === key("child"),
+            );
+            expect(rows.map((row) => row.senses[0].text)).toEqual(own.map((word) => word.gloss));
+            const lexicon = serializeLexicon(lexiconsFromRecords(entries, config).get("child"));
+            expect(lexicon.data.words.map((word) => word.gloss)).toEqual(
+                own.map((word) => word.gloss),
+            );
+            expect(pieceGlosses(daughter.data, root.data)("read")).toBe(
+                own.map((word) => word.gloss).join("; "),
+            );
+            const concepts = {
+                package: "demo",
+                type: "doc",
+                shortcode: "concepts",
+                data: {
+                    concepts: ["first", "second", "whole"].map((id) => ({
+                        id,
+                        gloss: id,
+                        group: "Words",
+                    })),
+                },
+            };
+            const coverage = coreReport([...entries, concepts], { language: "child" }).languages[0];
+            expect(coverage.covered).toBe(own.length);
+            expect(coverage.missing[0].concepts.map((entry) => entry.id)).toEqual(
+                ancestor.flatMap((word) => word.concept),
+            );
+            if (!marked) {
+                expect(rows[0]).not.toHaveProperty("sense");
+                expect(rows[0]).not.toHaveProperty("native");
+            }
+        },
+    );
 
     it("serializes every class and inherits the nearest entry of each class", () => {
         const { dictionary } = dictionaryAndTermRows(records);
@@ -227,6 +365,33 @@ describe("class-qualified headwords", () => {
             ["demo-note-lore-book"],
             ["demo-note-lore-book"],
         ]);
+    });
+
+    it("counts each inherited sense independently", () => {
+        const ancestor = language("parent", {
+            words: [
+                { ...word("read", "n", "first"), sense: "first", concept: "first" },
+                { ...word("read", "n", "second"), sense: "second", concept: "second" },
+            ],
+        });
+        const daughter = language("child", {
+            family: key("parent"),
+            words: [{ ...word("read", "n", "replacement"), sense: "first" }],
+        });
+        const concepts = {
+            package: "demo",
+            type: "doc",
+            shortcode: "concepts",
+            data: {
+                concepts: [
+                    { id: "first", gloss: "first", group: "Words" },
+                    { id: "second", gloss: "second", group: "Words" },
+                ],
+            },
+        };
+        const result = coreReport([ancestor, daughter, concepts], { language: "child" });
+        expect(result.languages[0].covered).toBe(1);
+        expect(result.languages[0].missing[0].concepts.map((entry) => entry.id)).toEqual(["first"]);
     });
 
     it("counts inherited concepts per class without borrowing a shadowed meaning", () => {

@@ -11,6 +11,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 /** Browser conversion from one module's versioned, self-contained data file. */
+import { selectionSpans } from "./engine/lexical-selection.mjs";
+import { romanInput } from "./engine/roman-run.mjs";
 import { renderAddress } from "./engine/address-render.mjs";
 import { compileEncoding, encodeText, decodeText, EncodingError } from "./engine/encoding.mjs";
 import { encodeWithLanguage, decodeWithLanguage } from "./engine/encoding-language.mjs";
@@ -156,10 +158,17 @@ function conversion(data, language, text, options, direction) {
         verse: options.verse,
         lexicon: entry?.lexicon,
     };
-    if (entry?.lexicon)
-        return direction === "encode" ?
+    if (
+        entry?.lexicon ||
+        (direction === "encode" &&
+            selectionSpans(text).some((span) => span.attrs.some(([key]) => key === "sense")))
+    ) {
+        const result =
+            direction === "encode" ?
                 encodeWithLanguage(encoding, text, settings)
             :   decodeWithLanguage(encoding, text, settings);
+        return entry?.lexicon ? result : { text: result.text, findings: result.findings };
+    }
     try {
         return {
             text:
@@ -208,7 +217,7 @@ export function decode(data, language, text, options = {}) {
  * This does not check spelling, grammar, source syntax or encodability.
  * @param {ConverterData} data Read-only format-2 converter data.
  * @param {string|null|undefined} language Explicit language, or infer it from options.enc.
- * @param {string} text Original raw Roman input; Markdown is not interpreted.
+ * @param {string} text Roman input with optional lexical sense spans.
  * @param {{enc?:string}} [options] Optional encoding selection, with the same agreement rules as encode.
  * @returns {{language:string|null, checked:boolean, findings:Array<{kind:"unknown-word", severity:"warning", word:string, message:string, offset:number, line:number, column:number}>}} Checked is false without a language or lexical inputs. Offsets count UTF-16 code units; line and column count code points from one.
  */
@@ -219,14 +228,21 @@ export function checkRoman(data, language, text, options = {}) {
     if (!selected.entry?.lexicon)
         return { language: selected.language, checked: false, findings: [] };
     const book = wordBook(selected.language, selected.entry.lexicon.data);
-    const findings = unknownWords(maskLiteralCodage(text), book).map(({ word, offset }) => ({
-        kind: /** @type {const} */ ("unknown-word"),
-        severity: /** @type {const} */ ("warning"),
-        word,
-        message: unknownWordMessage(word, selected.language),
-        offset,
-        line: text.slice(0, offset).split("\n").length,
-        column: [...text.slice(text.lastIndexOf("\n", offset - 1) + 1, offset)].length + 1,
-    }));
+    const projection = romanInput(text);
+    const marked = projection.selections.length > 0;
+    const findings = unknownWords(maskLiteralCodage(marked ? projection.text : text), book).map(
+        ({ word, offset: logical }) => {
+            const offset = marked ? (projection.offsets[logical] ?? text.length) : logical;
+            return {
+                kind: /** @type {const} */ ("unknown-word"),
+                severity: /** @type {const} */ ("warning"),
+                word,
+                message: unknownWordMessage(word, selected.language),
+                offset,
+                line: text.slice(0, offset).split("\n").length,
+                column: [...text.slice(text.lastIndexOf("\n", offset - 1) + 1, offset)].length + 1,
+            };
+        },
+    );
     return { language: selected.language, checked: true, findings };
 }

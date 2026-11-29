@@ -6,7 +6,7 @@ root="$PWD"
 proof="$RUNNER_TEMP/consumer-proof"
 guard="$PWD/ci/consumer-lock-guard.mjs"
 case "$CONSUMER_PROOF" in
-    kethira|thalorna-encoding|thalorna-headwords|thalorna-populations|thalorna-facial-hair|thalorna-art-release) ;;
+    kethira|thalorna-encoding|thalorna-headwords|thalorna-populations|thalorna-facial-hair|thalorna-art-release|thalorna-senses) ;;
     *) printf 'Unknown consumer proof: %s\n' "$CONSUMER_PROOF" >&2; exit 1 ;;
 esac
 cd consumer-proof-consumer
@@ -72,7 +72,9 @@ if [ "$CONSUMER_PROOF" = thalorna-art-release ]; then
     node "$root/ci/consumer-art-release-proof.mjs"
     exit 0
 fi
-if [ "$CONSUMER_PROOF" = thalorna-facial-hair ]; then
+if [ "$CONSUMER_PROOF" = thalorna-senses ]; then
+    node "$root/ci/lexical-sense-consumer-proof.mjs" prepare "$PWD"
+elif [ "$CONSUMER_PROOF" = thalorna-facial-hair ]; then
     cp "$root/ci/facial-hair-consumer-overlay.mjs" .facial-hair-consumer-overlay.mjs
     node .facial-hair-consumer-overlay.mjs prepare
 elif [ "$CONSUMER_PROOF" != kethira ] && [ "$CONSUMER_PROOF" != thalorna-populations ]; then
@@ -91,6 +93,13 @@ fi
 if [ "$CONSUMER_PROOF" = thalorna-facial-hair ]; then
     npm run build:db
     node .facial-hair-consumer-overlay.mjs verify
+    exit 0
+fi
+if [ "$CONSUMER_PROOF" = thalorna-senses ]; then
+    CONSUMER_PROOF_MEMORY_DIR="$RUNNER_TEMP/consumer-proof-memory" \
+        NODE_OPTIONS="$NODE_OPTIONS --import=\"$root/ci/content-memory-diagnostics.mjs\"" \
+        npm run build:db 2>&1 | tee "$proof/lexical-sense-evidence/compile.log"
+    node "$root/ci/lexical-sense-consumer-proof.mjs" verify "$PWD"
     exit 0
 fi
 if [ "$CONSUMER_PROOF" != kethira ]; then

@@ -195,8 +195,47 @@ export function normalizedWordClass(text) {
  * One word entry's identity within a language, retaining case and separators.
  * @param {unknown} form - The cited form.
  * @param {unknown} wordClass - Its complete class.
- * @returns {string} The NFC form and normalized class as an unambiguous key.
+ * @param {unknown} [sense] - The declared sense marker.
+ * @returns {string} The NFC form, normalized class and optional sense as a key.
  */
-export function wordIdentity(form, wordClass) {
-    return JSON.stringify([String(form ?? "").normalize("NFC"), normalizedWordClass(wordClass)]);
+export function wordIdentity(form, wordClass, sense) {
+    const parts = [String(form ?? "").normalize("NFC"), normalizedWordClass(wordClass)];
+    if (sense !== undefined && sense !== null) parts.push(sense);
+    return JSON.stringify(parts);
+}
+
+/**
+ * Resolve nearest-first word layers by form and class. Marked groups inherit
+ * by sense until an unmarked group closes that form/class boundary.
+ * @param {Array<Array<Record<string, any>>|undefined>} layers - Nearest language first.
+ * @returns {Array<{word: Record<string, any>, layer: number}>} Selected entries and their source layers.
+ */
+export function inheritedWordEntries(layers) {
+    const groups = new Map();
+    const out = [];
+    for (const [layer, entries] of layers.entries()) {
+        const local = new Map();
+        for (const word of Array.isArray(entries) ? entries : []) {
+            if (!word || typeof word.form !== "string") continue;
+            const key = wordIdentity(word.form, word.class);
+            if (!local.has(key)) local.set(key, []);
+            local.get(key).push(word);
+        }
+        const accepted = new Set();
+        for (const [key, words] of local) {
+            const marked = words.every((word) => typeof word.sense === "string");
+            const prior = groups.get(key);
+            if (prior?.closed) continue;
+            if (!prior || marked) {
+                for (const word of words) if (!prior?.senses.has(word.sense)) accepted.add(word);
+            }
+            groups.set(key, {
+                closed: !marked,
+                senses: new Set([...(prior?.senses ?? []), ...words.map((word) => word.sense)]),
+            });
+        }
+        for (const word of Array.isArray(entries) ? entries : [])
+            if (accepted.has(word)) out.push({ word, layer });
+    }
+    return out;
 }

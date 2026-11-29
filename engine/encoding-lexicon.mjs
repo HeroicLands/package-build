@@ -12,7 +12,7 @@
  */
 
 /** Encoding-aware language records, validation and plain JSON conversion inputs. */
-import { wordIdentity } from "./word-classes.mjs";
+import { inheritedWordEntries } from "./word-classes.mjs";
 import fs from "node:fs";
 import { encodingAddress } from "./encoding-notes.mjs";
 import { parseAddress, renderAddress } from "./address.mjs";
@@ -20,12 +20,13 @@ import { positionOfFrontmatterPath, positionOfYamlPath } from "./diagnostics.mjs
 import { isNoteRecord } from "./index-records.mjs";
 import { nearest } from "./near-miss.mjs";
 import { isLanguageRecord, lineageChain, noteAddressOf } from "./word-rows.mjs";
-import { derivedForms, foldWord } from "./word-forms.mjs";
+import { foldWord } from "./word-forms.mjs";
 import { WRITTEN_ENDINGS, RESERVED_TONGUE } from "./language-terms.mjs";
 import { LANGUAGE_SUBTYPE, glossText } from "./word-terms.mjs";
 import { ENGLISH_GROUP } from "./language-names.mjs";
 import { writingsOf } from "./language-writings.mjs";
 import { encodeText, validateSource, EncodingError } from "./encoding.mjs";
+import { lexicalDerivedForms } from "./lexical-selection.mjs";
 import { encodeWithLanguage } from "./encoding-language.mjs";
 /** The configuration file a language is declared in. */
 const CONFIG = "package-build.config.yaml";
@@ -62,6 +63,7 @@ function said(names) {
  * @typedef {object} LexiconWord
  * @property {string} form - The word as cited.
  * @property {string|null} class - Its class.
+ * @property {string|null} sense - Its declared sense marker.
  * @property {string|null} gloss - Its senses, joined by `; `.
  * @property {readonly NativeForm[]} natives - Its native forms.
  */
@@ -117,6 +119,7 @@ function lexiconOf(language, data) {
         const read = Object.freeze({
             form: word.form,
             class: typeof word.class === "string" ? word.class : null,
+            sense: typeof word.sense === "string" ? word.sense : null,
             gloss: glossText(word.gloss),
             natives,
         });
@@ -126,7 +129,7 @@ function lexiconOf(language, data) {
         if (!byForm.has(key)) byForm.set(key, []);
         byForm.get(key).push(...natives);
     }
-    const derived = derivedForms(data).map(({ form, word }) =>
+    const derived = lexicalDerivedForms(data).map(({ form, word }) =>
         Object.freeze({ form, from: bySource.get(word) }),
     );
     return Object.freeze({
@@ -262,24 +265,14 @@ export function lexiconsFromRecords(records, config = {}) {
         const chain = lineageChain(key, lineage);
         let data = resolvedNativeData(record.data, record.package ?? config.contentPackage);
         if (chain.length > 1) {
-            const words = [];
-            const inherited = new Set();
-            for (const ancestor of chain) {
-                const forms = new Set();
-                for (const word of listOf(
+            const layers = chain.map(
+                (ancestor) =>
                     resolvedNativeData(
                         byKey.get(ancestor).data,
                         byKey.get(ancestor).package ?? config.contentPackage,
                     )?.words,
-                )) {
-                    if (!isMap(word) || typeof word.form !== "string") continue;
-                    const form = wordIdentity(word.form, word.class);
-                    // A nearer entry shadows only its own class.
-                    if (!inherited.has(form)) words.push(word);
-                    forms.add(form);
-                }
-                for (const form of forms) inherited.add(form);
-            }
+            );
+            const words = inheritedWordEntries(layers).map(({ word }) => word);
             data = { ...data, words };
         }
         lexicons.set(name, lexiconOf(name, data));
@@ -421,7 +414,16 @@ function projectLexicon(lexicon) {
     const source = lexicon.data ?? {};
     const data = {
         words: listOf(source.words).map((word) =>
-            select(word, ["form", "class", "gloss", "variants", "plural", "built", "native"]),
+            select(word, [
+                "form",
+                "class",
+                "sense",
+                "gloss",
+                "variants",
+                "plural",
+                "built",
+                "native",
+            ]),
         ),
         affixes: listOf(source.affixes).map((affix) =>
             select(affix, [
@@ -510,18 +512,35 @@ export function lexiconEntries(ctx, { lang, enc, font, derived = false }) {
     ];
     return {
         entries: listed.map(({ word, form, index, from }) => {
-            const own = index === undefined ? writing.word(form) : writing.entry(index);
+            const own =
+                index === undefined || word.sense !== null ?
+                    writing.word(form, word.sense ?? undefined)
+                :   writing.entry(index);
             const result =
                 own && "text" in own ?
                     { text: own.text, findings: [] }
                 :   encodeWithLanguage(selected.encoding, form, {
                         font: selected.font,
                         lexicon: selected.lexicon,
+                        ...(word.sense === null ?
+                            {}
+                        :   {
+                                selections: [
+                                    {
+                                        from: 0,
+                                        to: form.length,
+                                        sense: word.sense,
+                                        sourceOffset: 0,
+                                        sourceEnd: 0,
+                                    },
+                                ],
+                            }),
                     });
             return {
                 form,
                 native: result.text,
                 class: word.class,
+                ...(word.sense === null ? {} : { sense: word.sense }),
                 gloss: word.gloss,
                 source:
                     own && "text" in own ? own.source
@@ -666,12 +685,14 @@ export function checkEncodingLexicon(note, ctx) {
     if (!encodings.length) return [];
     const forms = [],
         data = note.fm.data ?? {};
-    const add = (form, keys, element = false) => {
-        if (typeof form === "string" && form) forms.push({ form, keys, element });
+    const add = (form, keys, element = false, sense) => {
+        if (typeof form === "string" && form) forms.push({ form, keys, element, sense });
     };
     listOf(data.words).forEach((word, i) => {
-        add(word?.form, ["words", i, "form"]);
-        listOf(word?.variants).forEach((form, j) => add(form, ["words", i, "variants", j]));
+        add(word?.form, ["words", i, "form"], false, word?.sense);
+        listOf(word?.variants).forEach((form, j) =>
+            add(form, ["words", i, "variants", j], false, word?.sense),
+        );
     });
     // `en` holds English names, which no encoding of the tongue sees.
     const names = (value, keys) => {
@@ -702,7 +723,7 @@ export function checkEncodingLexicon(note, ctx) {
     const findings = [],
         seen = new Set();
     for (const encoding of encodings)
-        for (const { form, keys, element } of forms) {
+        for (const { form, keys, element, sense } of forms) {
             // Edge hyphens on bound elements mark joining positions, not sounds.
             const written = element ? form.replace(/^-|-$/gu, "") : form;
             try {
@@ -710,6 +731,19 @@ export function checkEncodingLexicon(note, ctx) {
                 const converted = encodeWithLanguage(encoding, written, {
                     font: encoding.font,
                     lexicon: serializeLexicon(ctx.lexicons?.get(encoding.language)),
+                    ...(sense === undefined ?
+                        {}
+                    :   {
+                            selections: [
+                                {
+                                    from: 0,
+                                    to: written.length,
+                                    sense,
+                                    sourceOffset: 0,
+                                    sourceEnd: 0,
+                                },
+                            ],
+                        }),
                 });
                 if (converted.findings.length)
                     throw new EncodingError(converted.findings[0].message);

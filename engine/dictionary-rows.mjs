@@ -61,6 +61,7 @@ import {
     parseWordClass,
     normalizedWordClass,
     wordIdentity,
+    inheritedWordEntries,
     WORD_CLASS_BASES,
 } from "./word-classes.mjs";
 import { citationLookup, isLanguageRecord, lineageChain, pieceGlosses } from "./word-rows.mjs";
@@ -75,6 +76,8 @@ export const DICTIONARY_COLUMNS = Object.freeze([
     "letter",
     "pronunciation",
     "class",
+    "sense",
+    "native",
     "plural",
     "field",
     "etymology",
@@ -148,15 +151,17 @@ const defines = (entry) => typeof entry.definition === "string" && entry.definit
  * @param {string} language - The language's canonical note Address.
  * @param {string} name - The dictionary headword.
  * @param {string} [wordClass] - The class of an entry in a homograph group.
+ * @param {string} [sense] - The sense marker of an entry.
  * @returns {string} The anchor slug.
  */
-export function dictionaryEntryAnchor(language, name, wordClass) {
+export function dictionaryEntryAnchor(language, name, wordClass, sense) {
     return `word-${createHash("sha256")
         .update(
             JSON.stringify(
-                wordClass === undefined ?
-                    [language, nfc(name)]
-                :   [language, nfc(name), normalizedWordClass(wordClass)],
+                wordClass === undefined ? [language, nfc(name)]
+                : sense === undefined || sense === null ?
+                    [language, nfc(name), normalizedWordClass(wordClass)]
+                :   [language, nfc(name), normalizedWordClass(wordClass), sense],
             ),
         )
         .digest("hex")}`;
@@ -226,8 +231,9 @@ function refKey(value, pkg, type, types) {
  *   marked `secret: true`; `all` does.
  * @returns {{dictionary: object[], terms: object[]}} The rows: `dictionary`
  *   sorted by language, `name_sort`, name and normalized class, `terms` by owner,
- *   `name_sort`, name and normalized class, each carrying every column of {@link DICTIONARY_COLUMNS} or
- *   {@link TERM_COLUMNS}.
+ *   `name_sort`, name and normalized class. Dictionary rows carry every column
+ *   of {@link DICTIONARY_COLUMNS} except `sense` and `native`, which are present
+ *   together for marked words. Terms carry every column of {@link TERM_COLUMNS}.
  */
 export function dictionaryAndTermRows(records, all = records, { audience = "public" } = {}) {
     const byKey = new Map();
@@ -284,7 +290,7 @@ export function dictionaryAndTermRows(records, all = records, { audience = "publ
         }
         ownWords.set(key, list);
     }
-    // Each complete entry inherits independently, nearest visible declaration first.
+    // Visible form/class groups inherit by sense only across explicitly marked layers.
     const byLowerForm = new Map(
         [...ownWords].map(([key, list]) => [
             key,
@@ -304,13 +310,10 @@ export function dictionaryAndTermRows(records, all = records, { audience = "publ
     const wordsIn = (language, name) => {
         const found = new Map();
         const chain = lineage(language);
-        for (let depth = 0; depth < chain.length; depth++) {
-            if (!visible.has(chain[depth])) continue;
-            for (const word of byForm.get(chain[depth]).get(name) ?? []) {
-                const identity = wordIdentity(word.form, word.class);
-                if (!found.has(identity))
-                    found.set(identity, { word, statedIn: chain[depth], depth });
-            }
+        const layers = chain.map((key) => (visible.has(key) ? byForm.get(key).get(name) : []));
+        for (const { word, layer: depth } of inheritedWordEntries(layers)) {
+            const identity = wordIdentity(word.form, word.class, word.sense);
+            if (!found.has(identity)) found.set(identity, { word, statedIn: chain[depth], depth });
         }
         return [...found.values()];
     };
@@ -550,6 +553,9 @@ export function dictionaryAndTermRows(records, all = records, { audience = "publ
                 letter: dictionaryLetter(nameSort),
                 pronunciation: typeof word.pronunciation === "string" ? word.pronunciation : null,
                 class: typeof word.class === "string" ? word.class : null,
+                ...(typeof word.sense === "string" ?
+                    { sense: word.sense, native: Array.isArray(word.native) ? word.native : null }
+                :   {}),
                 plural: pluralOf(word, grammar),
                 field: typeof word.field === "string" ? word.field : null,
                 etymology: etymologyOf(found),

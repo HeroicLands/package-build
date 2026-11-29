@@ -34,7 +34,7 @@
  * @module
  */
 
-import { wordIdentity } from "./word-classes.mjs";
+import { inheritedWordEntries } from "./word-classes.mjs";
 import { renderAddress } from "./address.mjs";
 import { glossaryLanguage } from "./glossary-language.mjs";
 import { languageNotesByCode } from "./note-language.mjs";
@@ -119,13 +119,10 @@ const bare = (form) => String(form).replace(/^-+|-+$/g, "");
 export function pieceGlosses(...datas) {
     const exact = new Map();
     const loose = new Map();
-    const inherited = new Set();
+    const inherited = inheritedWordEntries(datas.map((data) => data?.words));
     const take = (entries, key = "gloss", alternateKey = "", words = false) => {
         for (const entry of Array.isArray(entries) ? entries : []) {
             if (!isMap(entry) || typeof entry.form !== "string") continue;
-            const identity = wordIdentity(entry.form, entry.class);
-            if (words && inherited.has(identity)) continue;
-            if (words) inherited.add(identity);
             const gloss = glossText(entry[key]);
             if (gloss === null) continue;
             const alternate = entry[alternateKey];
@@ -150,8 +147,13 @@ export function pieceGlosses(...datas) {
             }
         }
     };
-    for (const data of datas) {
-        take(data?.words, "gloss", "", true);
+    for (const [layer, data] of datas.entries()) {
+        take(
+            inherited.filter((entry) => entry.layer === layer).map((entry) => entry.word),
+            "gloss",
+            "",
+            true,
+        );
         take(data?.affixes, "gloss", "front");
         take(data?.elements, "sense", "variants");
     }

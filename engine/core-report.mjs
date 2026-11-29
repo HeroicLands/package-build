@@ -25,7 +25,7 @@
  * @module
  */
 
-import { wordIdentity } from "./word-classes.mjs";
+import { inheritedWordEntries } from "./word-classes.mjs";
 import { encodeAddresses } from "./address-values.mjs";
 import { isLanguageRecord, languageLineages, noteAddressOf } from "./word-rows.mjs";
 
@@ -123,15 +123,11 @@ export function coreReport(records, { language } = {}) {
             :   [],
         languages: chosen.map((record) => {
             const have = new Set();
-            const forms = new Set();
-            for (const key of chain(noteAddressOf(record) ?? ""))
-                for (const word of byKey.get(key)?.data?.words ?? []) {
-                    if (!isMap(word) || typeof word.form !== "string") continue;
-                    const form = wordIdentity(word.form, word.class);
-                    if (forms.has(form)) continue;
-                    forms.add(form);
-                    for (const id of idsOf(word)) have.add(id);
-                }
+            const layers = chain(noteAddressOf(record) ?? "").map(
+                (key) => byKey.get(key)?.data?.words,
+            );
+            for (const { word } of inheritedWordEntries(layers))
+                for (const id of idsOf(word)) have.add(id);
             const missing = [];
             for (const group of groups) {
                 const members = concepts.filter((concept) => concept.group === group);

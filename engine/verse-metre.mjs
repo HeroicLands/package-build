@@ -51,11 +51,14 @@
 import { nearest } from "./near-miss.mjs";
 import { isNoteRecord } from "./index-records.mjs";
 import { METRE_KINDS, METRE_NAME } from "./metre-declaration.mjs";
-import { lexiconsFromRecords } from "./encoding-lexicon.mjs";
+import { lexiconsFromRecords, encodingFor } from "./encoding-lexicon.mjs";
 import { guideSoundAt } from "./encoding-sounds.mjs";
 import { parseWordClass } from "./word-classes.mjs";
-import { derivedForms, foldWord } from "./word-forms.mjs";
+import { foldWord } from "./word-forms.mjs";
 import { WORD } from "./word-pattern.mjs";
+import { romanInput } from "./roman-run.mjs";
+import { resolveSelections, lexicalDerivedForms, scopedSelections } from "./lexical-selection.mjs";
+import { writingsOf } from "./language-writings.mjs";
 
 import MarkdownIt from "markdown-it";
 import { spanMarkdownPlugin } from "./content-spans.mjs";
@@ -173,6 +176,8 @@ export function stressIndex(word) {
  *
  * @typedef {object} MetreBook
  * @property {string} language - The language's configured name.
+ * @property {string} [tag] - Its configured BCP 47 tag.
+ * @property {Record<string, any>} data - Language lexical data for explicit selections.
  * @property {ReadonlyMap<string, ReadonlySet<string>>} classes - Each lexicon
  *   form, and each form its rules derive, folded, with the class bases of its
  *   entries.
@@ -201,12 +206,14 @@ export function metreBooksFromRecords(records, config = {}) {
         };
         for (const word of listOf(data.words))
             if (isMap(word) && typeof word.form === "string") add(word.form, word);
-        for (const { form, word } of derivedForms(data)) add(form, word);
+        for (const { form, word } of lexicalDerivedForms(data)) add(form, word);
         books.set(
             language,
             Object.freeze({
                 language,
+                tag: config.languages?.[language]?.tag,
                 classes,
+                data,
             }),
         );
     }
@@ -249,14 +256,16 @@ export function metresFromRecords(records) {
  *
  * @param {string} word - The word as written.
  * @param {MetreBook} book - The language's book.
+ * @param {Record<string, any>} [selected] - The explicitly chosen lexical entry.
  * @returns {{min: number, max: number}} The fewest and the most.
  */
-function wordBeats(word, book) {
+function wordBeats(word, book, selected) {
     const folded = foldWord(word);
     const nuclei = guideNuclei(word);
     const count = nuclei.length;
     if (count === 0) return { min: 0, max: 0 };
-    const bases = book.classes.get(folded);
+    const bases =
+        selected ? new Set([parseWordClass(selected.class).base]) : book.classes.get(folded);
     if (count > 1) {
         const functionWord = bases && [...bases].every((base) => !BEAT_BASES.includes(base));
         const first = stressedNucleus(nuclei) === 0;
@@ -273,19 +282,117 @@ function wordBeats(word, book) {
  *
  * @param {string} text - The line.
  * @param {MetreBook} book - The line's language's book.
+ * @param {import("./lexical-selection.mjs").LexicalSelection[]} [selections] - Explicit logical ranges; omission parses author markup.
+ * @param {{enc?: string, font?: string}} [context] - Authoritative encoding and face for raw selection scopes; omission means Roman/default with no face.
+ * @throws {LexicalSelectionError} A selected entry is invalid or ambiguous.
  * @returns {{min: number, max: number}} The beats without the second beats a
  *   long word may take, and with all of them.
  */
-export function lineBeats(text, book) {
+export function lineBeats(text, book, selections, context = {}) {
+    const projection =
+        selections === undefined ? romanInput(String(text)) : { text: String(text), selections };
+    const selected = resolveSelections(
+        projection.text,
+        selections === undefined ?
+            scopedSelections(projection, {
+                lang: book.language,
+                tag: book.tag,
+                enc: context.enc,
+                font: context.font,
+            })
+        :   projection.selections,
+        writingsOf(book.data, "", undefined),
+    );
+    const failed = selected.find((entry) => entry.message);
+    if (failed) throw new LexicalSelectionError(failed.message, failed.selection.sourceOffset);
     let min = 0;
     let max = 0;
-    for (const [whole] of String(text).matchAll(WORD)) {
+    for (const match of projection.text.matchAll(WORD)) {
+        const [whole] = match;
         if (!LETTER.test(whole)) continue;
-        const beats = wordBeats(whole, book);
+        const selectedWord = selected.find(
+            ({ selection }) => match.index >= selection.from && match.index < selection.to,
+        )?.writing?.selected;
+        const beats = wordBeats(whole, book, selectedWord);
         min += beats.min;
         max += beats.max;
     }
     return { min, max };
+}
+
+/** A located refusal of a lexical marker in an accentual line. */
+export class LexicalSelectionError extends Error {
+    constructor(message, sourceOffset) {
+        super(message);
+        this.name = "LexicalSelectionError";
+        this.sourceOffset = sourceOffset;
+    }
+}
+
+/** Visible token text and selected ranges, retaining Markdown's source positions. */
+function selectedTokenText(tokens, context) {
+    let text = "";
+    const stack = [],
+        spans = [],
+        selections = [];
+    for (const token of tokens) {
+        if (token.nesting === 1) {
+            const source =
+                token.meta?.span ?
+                    {
+                        start: token.meta.start,
+                        end: token.meta.end,
+                        contentEnd: token.meta.start + 1 + (token.meta.text?.length ?? 0),
+                        attrs: token.attrs ?? [],
+                        attributePositions: token.meta.attributePositions ?? {},
+                        problems: [
+                            ...(token.meta.problems ?? []),
+                            ...((
+                                token.attrGet("sense") !== null &&
+                                /[\r\n]/.test(token.meta.text ?? "")
+                            ) ?
+                                ["sense selection cannot cross a line break"]
+                            :   []),
+                        ],
+                    }
+                :   undefined;
+            const span =
+                source ?
+                    {
+                        source,
+                        from: text.length,
+                        to: text.length,
+                        contentFrom: text.length,
+                        contentTo: text.length,
+                        name: false,
+                        included: true,
+                    }
+                :   undefined;
+            if (span) spans.push(span);
+            stack.push(span);
+        } else if (token.nesting === -1) {
+            const span = stack.pop();
+            if (span) {
+                span.to = span.contentTo = text.length;
+                const sense = span.source.attrs.find(([key]) => key === "sense")?.[1];
+                if (sense !== undefined) {
+                    const problems = [...span.source.problems];
+                    selections.push({
+                        from: span.from,
+                        to: span.to,
+                        sense,
+                        sourceOffset:
+                            span.source.attributePositions.sense?.value.start ?? span.source.start,
+                        sourceEnd:
+                            span.source.attributePositions.sense?.value.end ?? span.source.end,
+                        ...(problems.length ? { problem: problems.join("; ") } : {}),
+                    });
+                }
+            }
+        }
+        text += inlineText([token]);
+    }
+    return { text, selections: scopedSelections({ spans, selections }, context) };
 }
 
 /**
@@ -306,11 +413,11 @@ export function metreMessage({ min, max }, metre) {
  * @param {ReadonlyArray<{start: number, end: number, indent: string, attributes: Record<string, string>, classes: string[]}>} blocks -
  *   The divs, from {@link module:engine/content-verse.scanVerse}.
  * @param {string[]} lines - The source's lines.
- * @param {{languages?: Readonly<Record<string, {tag: string}>>, metres?: ReadonlyMap<string, import("./metre-declaration.mjs").Metre>, metreBooks?: ReadonlyMap<string, MetreBook>, referenceName?: (target: string) => string|undefined, attributeColumns: (line: string, key: string) => {key: number, value: number}}} ctx -
+ * @param {{contentPackage?: string, encodings?: ReadonlyMap<string, object>, languages?: Readonly<Record<string, {tag: string}>>, metres?: ReadonlyMap<string, import("./metre-declaration.mjs").Metre>, metreBooks?: ReadonlyMap<string, MetreBook>, referenceName?: (target: string) => string|undefined, attributeColumns: (line: string, key: string) => {key: number, value: number}}} ctx -
  *   The metres and books, and how the div says its columns and where its
- *   keys sit.
+ *   keys sit. Supplied compiled encodings provide the verse's authoritative face and canonical encoding identity.
  * @returns {{errors: object[], warnings: object[]}} The findings at 1-based
- *   positions.
+ *   positions, with Unicode code-point columns. Source offsets and parser columns remain UTF-16.
  */
 export function metreFindings(blocks, lines, ctx) {
     const errors = [];
@@ -351,6 +458,17 @@ export function metreFindings(blocks, lines, ctx) {
             );
             continue;
         }
+        const native = encodingFor(ctx, {
+            lang,
+            enc: block.attributes.enc,
+            font: block.attributes.font,
+        });
+        const selectionContext = {
+            lang,
+            tag: ctx.languages?.[lang]?.tag,
+            enc: native?.encoding.name ?? block.attributes.enc,
+            font: native?.font ?? block.attributes.font,
+        };
         const body = lines.slice(block.start + 1, block.end).join("\n");
         const model = block.model ?? parseVerse(body);
         const sourcePosition = (offset) => {
@@ -394,8 +512,8 @@ export function metreFindings(blocks, lines, ctx) {
                     }
                     return true;
                 });
-                const text = inlineText(tokens);
-                if (!text.trim()) continue;
+                const { text, selections } = selectedTokenText(tokens, selectionContext);
+                if (!text.trim() && !selections.length) continue;
                 const tag = (name) => (ctx.languages?.[name]?.tag ?? name).toLowerCase();
                 const foreign = tokens.find(
                     (token) =>
@@ -403,18 +521,29 @@ export function metreFindings(blocks, lines, ctx) {
                         token.attrGet("lang") &&
                         tag(token.attrGet("lang")) !== tag(lang),
                 );
-                if (foreign) {
+                if (foreign && !selections.some((selection) => selection.problem)) {
                     error(
                         sourcePosition(units[foreign.meta.start]?.offset ?? reading.from),
                         "`scan=` counts one language's beats; this verse line contains another language",
                     );
                     continue;
                 }
-                if (tokens.some((token) => token.meta?.unresolvedReference)) continue;
+                if (
+                    tokens.some((token) => token.meta?.unresolvedReference) &&
+                    !selections.some((selection) => selection.problem)
+                )
+                    continue;
                 let beats;
                 try {
-                    beats = lineBeats(text, book);
+                    beats = lineBeats(text, book, selections);
                 } catch (cause) {
+                    if (cause instanceof LexicalSelectionError) {
+                        error(
+                            sourcePosition(units[cause.sourceOffset]?.offset ?? reading.from),
+                            cause.message,
+                        );
+                        continue;
+                    }
                     if (!(cause instanceof GuidePronunciationError)) throw cause;
                     error(sourcePosition(reading.from), cause.message);
                     continue;
@@ -427,5 +556,12 @@ export function metreFindings(blocks, lines, ctx) {
             }
         }
     }
-    return { errors, warnings };
+    const located = (findings) =>
+        findings.map((finding) => ({
+            ...finding,
+            column:
+                [...(lines[finding.line - 1] ?? "").slice(0, Math.max(0, finding.column - 1))]
+                    .length + 1,
+        }));
+    return { errors: located(errors), warnings: located(warnings) };
 }

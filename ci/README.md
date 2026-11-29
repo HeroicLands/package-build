@@ -220,6 +220,80 @@ explicit synthetic scope. They cannot write `art-release-evidence/receipt.json`
 and do not satisfy actual published-release acceptance. The real CLI accepts no
 source override and always reads the fixed anonymous GitHub repository.
 
+## Real Jurthati lexical sense proof
+
+Dispatch `consumer-proof.yml` on the candidate branch with `consumer` set to
+`thalorna-senses` and `candidate_sha` set to the complete package-build commit
+SHA. The job checks that exact candidate and requires a complete matching
+receipt. Local fixture tests do not require consumer credentials or execute this compile.
+The proof entry point requires `LEXICAL_SENSE_PROOF_REQUIRED=1`, `RUNNER_TEMP`,
+`CANDIDATE_SHA` and the exact `CONSUMER_SHA`, `CONSUMER_REF` and
+`CONSUMER_TAG_OBJECT` from its workflow. It is a CI contract,
+not a standalone author command.
+
+The candidate is the commit named by `candidate_sha`, packed with
+its normal packaging script and installed with the existing lock and archive-byte
+guards. Thalorna source is pinned to
+`d76d45d2868cc859f72b4f9094174b50d8d19974`, retained by the annotated non-release
+tag `consumer-proof-source/722-d76d45d2`. The workflow checks out the canonical
+forge source without persisting credentials, then explicitly fetches that full
+tag ref from the public read-only mirror at
+`https://github.com/HeroicLands/thalorna.git`. The fixed workflow
+`CONSUMER_FETCH_URL` names that mirror. The proof requires annotated object
+`47b5b976dbe558a0ab4e1317df8e7b428961d892`, its peeled commit and checkout HEAD
+to match the fixed source contract. A missing, lightweight or changed tag fails
+without a branch fallback. Keep the tag while the proof references it; cleanup
+requires moving the proof to another retained source first. This retention
+commitment does not assert server-enforced tag protection, main ancestry or
+released consumer adoption.
+Its lock pins fonts 2.0.0 and the exact registry integrity recorded in
+`lexical-sense-proof-contract.mjs`. Full history supplies the consumer's existing
+preservation-guard baselines. Missing source, tools, fonts or dependencies fail;
+there is no fixture replacement.
+
+The disposable overlay splits the actual combined `chen` emperor/frost entry.
+That source entry has no native writing. The overlay explicitly declares each
+writing from the Tantsou cognate's authored native entry and verifies it against
+the installed font's `CHEN` and `CHWEN` codes. It records the original entry,
+cognates, glyph records and resulting entries. The encoding note receives a small
+proof passage. Every original body remains intact, including every poem and
+`CHWEN` literal. Only that appended passage, the language frontmatter and the
+consumer guard change in the disposable checkout.
+
+The guard overlay selects dictionary rows by form, class and sense. Its
+established-vocabulary check accepts only the exact two-entry split, recombines
+those entries for the established-row comparison, and keeps all other
+preservation assertions. The piece-gloss check requires the exact two declared
+meanings for `chen` and preserves every other piece comparison. CI runs the real Jurthati guards and the full
+`npm run build:db`. Negative runs remove both markers or change the frost gloss
+and must fail with the corresponding duplicate or conservation diagnostic.
+
+The installed candidate also verifies actual dictionary output and distinct
+anchors, portable converter serialization, encode/decode/checkRoman, CLI output
+and located refusals, native and Roman display, literal round trips, verse
+boundaries and unchanged accentual counts. The metre proof checks the existing
+accentual engine; it does not assert a Jurthati mora count. The compiled real
+encoding note must contain both selected native glyphs and the visible Roman
+word. Removing sense from the serialized input must refuse selection.
+
+The `lexical-sense-consumer-proof` artifact retains a mandatory receipt, exact
+candidate/source/font identities, input/output hashes, reviewable overlay,
+converter data, surface assertions, command logs and setup outcomes. The receipt
+validator refuses missing assertions or identities. Bootstrap failures retain
+outcomes and available logs even when no successful receipt exists. Expected
+source identity is retained in `source-ref.log`; `source-ref.json` records the
+observed ref, annotated object, peeled commit and checkout HEAD. Preparation and
+verification check that record and the checkout against the fixed contract. The
+final receipt includes `retainedSource` and refuses missing, incomplete or
+mismatched identity, including a missing or changed source record. The shared
+memory helper checks the build service and content slice at 32 GiB high and
+38 GiB max, with swap permitted; it records before/after shared counters and
+per-process compile samples. These counters are not per-job cgroup peaks.
+The job timeout bounds the full compile; direct guard and CLI invocations have
+five-minute subprocess limits. This proves the disposable adopter overlay,
+not a released-package adoption or a change to Thalorna's authored poems. The
+checked-in consumer vocabulary guard is a separate adoption task.
+
 ## SoHL Info command-reference proof
 
 The `consumer-proof` workflow's `sohl-info` dispatch checks the exact candidate

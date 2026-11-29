@@ -15,6 +15,14 @@ case "$current" in
 esac
 
 # These service and slice counters include other admitted content jobs.
+expect_metric() {
+    local group="$1" metric="$2" expected="$3" actual
+    actual=$(cat "/sys/fs/cgroup$group/$metric")
+    if [ "$actual" != "$expected" ]; then
+        printf '%s/%s: expected %s, found %s\n' "$group" "$metric" "$expected" "$actual" >&2
+        return 1
+    fi
+}
 {
     printf 'Shared full compile profile; current cgroup: %s\n' "$current"
     for group in "$service" "$slice"; do
@@ -23,8 +31,8 @@ esac
             printf '%s\n' "$metric"
             cat "/sys/fs/cgroup$group/$metric"
         done
-        test "$(cat "/sys/fs/cgroup$group/memory.high")" = 12884901888
-        test "$(cat "/sys/fs/cgroup$group/memory.max")" = 15032385536
-        test "$(cat "/sys/fs/cgroup$group/memory.swap.max")" = max
+        expect_metric "$group" memory.high 34359738368
+        expect_metric "$group" memory.max 40802189312
+        expect_metric "$group" memory.swap.max max
     done
 } | tee "$evidence/$phase.txt"

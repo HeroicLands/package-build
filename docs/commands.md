@@ -3796,8 +3796,11 @@ package-build encode --enc <document|default> [--in|-i <file>] [--out|-o <file>]
 Reads an encoding document from the consuming package's content index and
 writes its Unicode output. `--enc` is an Address whose default type is `doc`,
 or `default` to keep text unchanged. The note supplies its font, and glyph
-codes come from that face's `fonts.json`. These commands apply the bare
-encoding; they do not apply a language's lexical native spellings.
+codes come from that face's `fonts.json`. A language with declared senses uses
+its lexicon: `[chen]{sense=frost}` selects the stated meaning, and a bare form
+with different native writings is ambiguous. Invalid or unknown markers are
+errors. With no declared senses or selection spans, conversion uses the
+encoding's rows directly.
 
 Give exactly one string argument, or `--in` with a UTF-8 file; `--in -` drains
 standard input. `--out` writes the exact result to a file. Standard output adds
@@ -3852,9 +3855,11 @@ package-build decode --enc <document|default> [--in|-i <file>] [--out|-o <file>]
 
 Reads the encoding's longest output rows back as roman text. `--enc` is
 required and resolves exactly as for `encode`. Literal spans decode to the
-encoding's own codes, or `U+XXXX` for an unnamed Unicode scalar. The bare
-command reads no language vocabulary; the [browser conversion API](api.md#browser-conversion)
-adds lexical recovery.
+encoding's own codes, or `U+XXXX` for an unnamed Unicode scalar. A language with
+declared senses supplies lexical readings: a distinguishable marked sense
+decodes to canonical `[chen]{sense=frost}` author text; shared writings retain
+explicit alternatives. A language without declared senses uses the encoding's
+rows directly.
 
 **OPTIONS**
 
@@ -3908,10 +3913,11 @@ Tab-separated output contains `form`, native text, source, class and gloss.
 Source is `own`, `parts`, `rows`, `none` or `ambiguous`. A missing writing leaves
 native text empty; an ambiguous entry shows that entry's own writing so the
 reader can choose signs for its meaning. JSON output preserves these fields
-and adds `ambiguous: true` where appropriate.
+and adds `sense` and `ambiguous: true` where appropriate.
 
 With `--derived`, declared variants and regular forms follow the citations,
-each once. The final tab-separated column, or JSON `from`, names its source
+each once for unmarked words. Declared senses retain each contributing entry.
+The final tab-separated column, or JSON `from`, names its source
 word. This lists the forms the language's authored grammar supplies; it does
 not infer grammatical roles from an unlabelled variant.
 

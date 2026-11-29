@@ -158,6 +158,7 @@ describe("a language note's words", () => {
             "variants",
             "name_sort",
             "class",
+            "sense",
             "plural",
             "field",
             "gloss",
@@ -374,6 +375,39 @@ describe("a language note's words, checked", () => {
         );
         expect(osket(duplicate).findings).toHaveLength(1);
         expect(osket(duplicate).findings[0].message).toMatch(/stands twice/);
+    });
+
+    it("requires distinct valid senses for repeated form and class", () => {
+        const marked = OSKET.replace(
+            "form: ghauk, class: n f",
+            "form: ghauk, class: n f, sense: road",
+        ).replace(
+            "    - {form: ghaukwugh,",
+            "    - {form: ghauk, class: n f, sense: journey, field: The road, gloss: journey}\n    - {form: ghaukwugh,",
+        );
+        expect(osket(marked).findings).toEqual([]);
+        const acrossClasses = marked.replace("class: n f, sense: journey", "class: v, sense: road");
+        const collision = osket(acrossClasses).findings;
+        expect(collision).toHaveLength(1);
+        expect(collision[0].message).toContain("sense");
+        expect(at(acrossClasses, collision[0]).startsWith("road")).toBe(true);
+        for (const marker of ["road", "", "Bad", "bad_slug"]) {
+            const bad = marked.replace("sense: journey", `sense: '${marker}'`);
+            expect(osket(bad).findings.length).toBeGreaterThan(0);
+        }
+        expect(osket(marked.replace("sense: journey, ", "")).findings.length).toBeGreaterThan(0);
+        expect(osket(marked.replace("sense: road, ", "")).findings.length).toBeGreaterThan(0);
+        const nfc = OSKET.replace(
+            "form: göich, name_sort",
+            "form: göich, sense: hearth, name_sort",
+        ).replace(
+            "    - {form: ghaukwugh,",
+            "    - {form: go\u0308ich, class: n m, sense: home, field: The hearth, gloss: home}\n    - {form: ghaukwugh,",
+        );
+        expect(osket(nfc).findings).toEqual([]);
+        const duplicate = osket(nfc.replace("sense: home", "sense: hearth"));
+        expect(duplicate.findings).toHaveLength(1);
+        expect(at(nfc, duplicate.findings[0]).startsWith("go\u0308ich")).toBe(true);
     });
 
     it("keeps one form in two languages apart", () => {

@@ -143,12 +143,29 @@ describe("dictionary words in an owner's glossary", () => {
         expect(TERM_COLUMNS).toContain("common");
         expect(TERM_COLUMNS).toContain("class");
         expect(TERM_COLUMNS).toContain("word");
-        for (const [relation, columns] of [
-            [result.dictionary, DICTIONARY_COLUMNS],
-            [result.terms, TERM_COLUMNS],
-        ] as const)
-            for (const row of relation)
-                expect(Object.keys(row).sort()).toEqual([...columns].sort());
+        expect(DICTIONARY_COLUMNS).toContain("sense");
+        expect(DICTIONARY_COLUMNS).toContain("native");
+        const mandatory = DICTIONARY_COLUMNS.filter(
+            (column) => column !== "sense" && column !== "native",
+        );
+        expect(result.dictionary.length).toBeGreaterThan(0);
+        for (const row of result.dictionary)
+            expect(Object.keys(row).sort()).toEqual([...mandatory].sort());
+        for (const row of result.terms)
+            expect(Object.keys(row).sort()).toEqual([...TERM_COLUMNS].sort());
+
+        const marked = note(
+            "skill",
+            "tongue",
+            {
+                words: [word("zethu", "writing", { sense: "writing" })],
+            },
+            "language",
+        );
+        const markedRows = dictionaryAndTermRows([marked]).dictionary;
+        expect(markedRows).toHaveLength(1);
+        expect(Object.keys(markedRows[0]).sort()).toEqual([...mandatory, "sense", "native"].sort());
+        expect(markedRows[0]).toMatchObject({ sense: "writing", native: null });
     });
 
     it("carries all of a named word's senses, grammar and entry link for every dictionary class", () => {

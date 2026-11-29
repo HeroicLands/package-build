@@ -43,6 +43,7 @@ on:
                     - kethira
                     - sohl-info
                     - thalorna-encoding
+                    - thalorna-senses
                     - thalorna-headwords
                     - authoring-reference
                     - thalorna-populations
@@ -434,6 +435,116 @@ jobs:
               with:
                   name: facial-hair-consumer-proof
                   path: ${{ runner.temp }}/consumer-proof/facial-hair-evidence/
+                  if-no-files-found: error
+                  retention-days: 3
+
+    lexical-senses:
+        name: Real Jurthati lexical sense proof
+        if: ${{ github.event.inputs.consumer == 'thalorna-senses' }}
+        runs-on: build
+        timeout-minutes: 120
+        env:
+            LEXICAL_SENSE_PROOF_REQUIRED: "1"
+            CONSUMER_PROOF: thalorna-senses
+            CONSUMER_SHA: d76d45d2868cc859f72b4f9094174b50d8d19974
+            CONSUMER_REF: refs/tags/consumer-proof-source/722-d76d45d2
+            CONSUMER_TAG_OBJECT: 47b5b976dbe558a0ab4e1317df8e7b428961d892
+            CONSUMER_FETCH_URL: https://github.com/HeroicLands/thalorna.git
+            CANDIDATE_SHA: ${{ github.event.inputs.candidate_sha }}
+            NODE_OPTIONS: --max-old-space-size=3072
+        steps:
+            - name: Initialize retained proof evidence
+              run: |
+                  set -euo pipefail
+                  evidence="$RUNNER_TEMP/consumer-proof/lexical-sense-evidence"
+                  mkdir -p "$evidence"
+                  [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+                  test ! -e "$evidence/receipt.json"
+                  printf 'candidate=%s\nconsumer=%s\n' "$CANDIDATE_SHA" "$CONSUMER_SHA" > "$evidence/bootstrap.txt"
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              id: candidate
+              with:
+                  github-server-url: https://git.pupluppy.org
+                  persist-credentials: false
+                  ref: ${{ env.CANDIDATE_SHA }}
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+              id: node
+              with:
+                  node-version: ${{ vars.CI_NODE_VERSION || '24' }}
+            - name: Verify full compile memory limits
+              run: bash ci/consumer-proof-memory.sh before
+            - name: Pack the exact candidate
+              id: pack
+              run: |
+                  set -euo pipefail
+                  {
+                      makeinfo --version
+                      install-info --version
+                      bash ci/consumer-proof-pack.sh
+                  } 2>&1 | tee "$RUNNER_TEMP/consumer-proof/lexical-sense-evidence/pack.log"
+            - name: Check out the pinned consumer and guard baselines
+              id: source
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  github-server-url: https://git.pupluppy.org
+                  persist-credentials: false
+                  repository: HeroicLands/thalorna
+                  ref: ${{ env.CONSUMER_REF }}
+                  fetch-depth: 0
+                  path: consumer-proof-consumer
+            - name: Verify retained source identity
+              id: source_identity
+              run: |
+                  set -euo pipefail
+                  evidence="$RUNNER_TEMP/consumer-proof/lexical-sense-evidence"
+                  mkdir -p "$evidence"
+                  printf 'ref=%s\nexpectedTagObject=%s\nexpectedCommit=%s\n' \
+                      "$CONSUMER_REF" "$CONSUMER_TAG_OBJECT" "$CONSUMER_SHA" > "$evidence/source-ref.log"
+                  cd consumer-proof-consumer
+                  git fetch --no-tags "$CONSUMER_FETCH_URL" "$CONSUMER_REF:$CONSUMER_REF"
+                  tag_object="$(git rev-parse --verify "$CONSUMER_REF^{tag}")"
+                  source_commit="$(git rev-parse --verify "$CONSUMER_REF^{commit}")"
+                  source_head="$(git rev-parse --verify HEAD)"
+                  printf '{"ref":"%s","tagObject":"%s","commit":"%s","head":"%s"}\n' \
+                      "$CONSUMER_REF" "$tag_object" "$source_commit" "$source_head" > "$evidence/source-ref.json"
+                  cat "$evidence/source-ref.json"
+                  test "$tag_object" = "$CONSUMER_TAG_OBJECT"
+                  test "$source_commit" = "$CONSUMER_SHA"
+                  test "$source_head" = "$source_commit"
+            - name: Compile and prove real Jurthati senses
+              id: proof
+              run: |
+                  set -euo pipefail
+                  bash ci/consumer-proof.sh 2>&1 | tee "$RUNNER_TEMP/consumer-proof/lexical-sense-evidence/proof.log"
+            - name: Require the complete receipt
+              id: receipt
+              run: node ci/lexical-sense-consumer-proof.mjs receipt
+            - name: Record full compile memory counters
+              if: ${{ always() }}
+              run: bash ci/consumer-proof-memory.sh after
+            - name: Record setup and proof outcomes
+              if: ${{ always() }}
+              env:
+                  CANDIDATE_OUTCOME: ${{ steps.candidate.outcome }}
+                  NODE_OUTCOME: ${{ steps.node.outcome }}
+                  PACK_OUTCOME: ${{ steps.pack.outcome }}
+                  SOURCE_OUTCOME: ${{ steps.source.outcome }}
+                  SOURCE_IDENTITY_OUTCOME: ${{ steps.source_identity.outcome }}
+                  PROOF_OUTCOME: ${{ steps.proof.outcome }}
+                  RECEIPT_OUTCOME: ${{ steps.receipt.outcome }}
+              run: |
+                  evidence="$RUNNER_TEMP/consumer-proof/lexical-sense-evidence"
+                  mkdir -p "$evidence"
+                  printf 'candidate=%s\nnode=%s\npack=%s\nsource=%s\nsourceIdentity=%s\nproof=%s\nreceipt=%s\n' \
+                      "$CANDIDATE_OUTCOME" "$NODE_OUTCOME" "$PACK_OUTCOME" "$SOURCE_OUTCOME" "$SOURCE_IDENTITY_OUTCOME" "$PROOF_OUTCOME" "$RECEIPT_OUTCOME" > "$evidence/outcomes.txt"
+            - name: Retain proof receipt and failure evidence
+              if: ${{ always() }}
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: lexical-sense-consumer-proof
+                  path: |
+                      ${{ runner.temp }}/consumer-proof/lexical-sense-evidence/
+                      ${{ runner.temp }}/consumer-proof-memory/
                   if-no-files-found: error
                   retention-days: 3
 

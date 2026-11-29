@@ -3614,6 +3614,7 @@ one of them a status:
 | `engine/language-words`              | internal  |
 | `engine/language-writings`           | internal  |
 | `engine/lexical-sections`            | supported |
+| `engine/lexical-selection`           | internal  |
 | `engine/literature-notes`            | internal  |
 | `engine/literature-works`            | internal  |
 | `engine/macros`                      | supported |
@@ -3929,26 +3930,31 @@ The wildcard engine subpath exposes
 `@heroiclands/package-build/engine/dictionary-rows` for deriving the
 `dictionary` and `terms` SQL relations from content-index records:
 
-| Export                  | Signature                                                 | Returns                                     | Use it when                                                                                                        |
-| ----------------------- | --------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `DICTIONARY_COLUMNS`    | `const DICTIONARY_COLUMNS`                                | A readonly list of column names             | Declaring the schema of a language's dictionary.                                                                   |
-| `TERM_COLUMNS`          | `const TERM_COLUMNS`                                      | A readonly list of column names             | Declaring the schema of owner-specific glossary terms.                                                             |
-| `ETYMOLOGY_KEYS`        | `const ETYMOLOGY_KEYS`                                    | A readonly list of keys                     | Reading the structure of a dictionary word's etymology.                                                            |
-| `dictionaryLetter`      | `dictionaryLetter(text)`                                  | `string`                                    | Deriving a heading letter from a sort key.                                                                         |
-| `dictionaryEntryAnchor` | `dictionaryEntryAnchor(language, name, wordClass?)`       | `string`                                    | Deriving the stable entry anchor for a word in a language's dictionary.                                            |
-| `dictionaryAndTermRows` | `dictionaryAndTermRows(records, all?, { audience } = {})` | `{ dictionary: object[], terms: object[] }` | Deriving dictionary words and glossary terms for the selected records.                                             |
-| `serializeRows`         | `serializeRows(rows)`                                     | `string`                                    | Writing deterministic JSON Lines with keys sorted at every depth.                                                  |
-| `pluralOf`              | `pluralOf(word, grammar)`                                 | `string \| null`                            | Deriving a noun's plural: its own `plural`, else the first `grammar.plural` row whose ending fits.                 |
-| `pluralByRule`          | `pluralByRule(form, grammar)`                             | `string \| null`                            | Deriving the plural the `grammar.plural` rule gives any form, whatever its class: the first row whose ending fits. |
+| Export                  | Signature                                                   | Returns                                     | Use it when                                                                                                        |
+| ----------------------- | ----------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `DICTIONARY_COLUMNS`    | `const DICTIONARY_COLUMNS`                                  | A readonly list of column names             | Declaring the schema of a language's dictionary.                                                                   |
+| `TERM_COLUMNS`          | `const TERM_COLUMNS`                                        | A readonly list of column names             | Declaring the schema of owner-specific glossary terms.                                                             |
+| `ETYMOLOGY_KEYS`        | `const ETYMOLOGY_KEYS`                                      | A readonly list of keys                     | Reading the structure of a dictionary word's etymology.                                                            |
+| `dictionaryLetter`      | `dictionaryLetter(text)`                                    | `string`                                    | Deriving a heading letter from a sort key.                                                                         |
+| `dictionaryEntryAnchor` | `dictionaryEntryAnchor(language, name, wordClass?, sense?)` | `string`                                    | Deriving the stable entry anchor for a word in a language's dictionary.                                            |
+| `dictionaryAndTermRows` | `dictionaryAndTermRows(records, all?, { audience } = {})`   | `{ dictionary: object[], terms: object[] }` | Deriving dictionary words and glossary terms for the selected records.                                             |
+| `serializeRows`         | `serializeRows(rows)`                                       | `string`                                    | Writing deterministic JSON Lines with keys sorted at every depth.                                                  |
+| `pluralOf`              | `pluralOf(word, grammar)`                                   | `string \| null`                            | Deriving a noun's plural: its own `plural`, else the first `grammar.plural` row whose ending fits.                 |
+| `pluralByRule`          | `pluralByRule(form, grammar)`                               | `string \| null`                            | Deriving the plural the `grammar.plural` rule gives any form, whatever its class: the first row whose ending fits. |
 
 `dictionaryEntryAnchor` takes the language's canonical Address and the
 word's form. Its `word-` anchor is derived from the full SHA-256 digest of
 that language and the NFC-normalized form, with case and accents preserved.
-It identifies the word's entry on that language page, including a word
-inherited from an ancestor.
+This is the shared spelling target. For an entry in a group, pass its class
+and, when declared, its sense to derive its distinct entry target. A single
+entry uses the shared spelling target, including an entry inherited from an
+ancestor.
 
 `records` is the selected audience; `all` supplies the complete record set for
-language and ownership resolution. A dictionary word takes its sort key and
+language and ownership resolution. Unmarked dictionary rows omit the optional
+`sense` and `native` keys; declared senses retain them. `DICTIONARY_COLUMNS`
+includes both keys, and the SQL relation supplies `NULL` when they are absent.
+A dictionary word takes its sort key and
 pronunciation from the language's word declaration. A glossary entry can
 supply its own sort key and pronunciation, using the dictionary word's
 values where unstated.
@@ -4206,6 +4212,62 @@ registered reading of a shared sign.
 | `encodeWithLanguage` | `encodeWithLanguage(enc, text, options?)` | `{text, pieces, findings}` | encoding sound choices or logographic native writings    |
 | `decodeWithLanguage` | `decodeWithLanguage(enc, text, options?)` | `{text, findings}`         | decoding sounds directly or listing logographic readings |
 
+`encodeWithLanguage` accepts `[chen]{sense=frost}` in raw Roman input. The
+shared span attribute grammar allows quoted values and presentation children.
+The marker selects exactly one matching lexical entry across its classes;
+unknown, duplicate, empty or invalid markers are errors. A selection covers
+one complete lexical form, including an authored multiword form or supported
+variant or derivation. It cannot cross a line break, contain literal codage or
+another language run, nest another selection, or select part of a word.
+Native selection preserves spelling, case, font and glyph validation.
+
+`writingsOf(data, enc, font).word(form, sense?)` applies the marker at its
+existing exact/NFC, variant, folded and derived lookup stage. A successful
+selection includes `selected`, the actual lexical entry, alongside its writing
+or missing-writing result. Invalid selections return `{selectionError}` and
+never retry as an unselected form. The optional marker participates in the
+lookup cache. An unselected form retains native-agreement and ambiguity rules.
+
+A renderer that already projects Markdown supplies
+`options.selections: [{from, to, sense, sourceOffset, sourceEnd, problem?}]` with
+logical Roman `text`. `from` and `to` delimit the complete visible form in
+UTF-16 units. `sourceOffset` and `sourceEnd` delimit the authored marker value
+in the original source; `problem` retains an invalid span's structural finding.
+`plainRomanRun` and `plainRomanVerse` return these `selections` alongside
+`text`, `offsets` and projected `spans`. They remain separate from language,
+font and encoding ownership. `romanInput(source)` supplies the same projection
+for raw converter input and preserves unmarked input bytes. These exports are
+available from the `engine/roman-run` and `engine/roman-verse` subpaths.
+
+Encoded `pieces` refer to logical projected text. With explicit selections,
+a selection finding has a logical `offset` and an authored `sourceOffset`;
+callers locate that source offset in their full source. With raw author input,
+findings refer directly to the authored input, with UTF-16 offsets and
+one-based code-point columns. `romanInput` provides the source map for callers
+that also need to locate individual encoded pieces.
+
+Decoding a distinguishable declared sense returns canonical
+`[chen]{sense=frost}` author text. Readers see `chen`; presentation projections
+omit the marker. Genuine aliases of the same native writing remain explicit
+alternatives, such as `[[chen]{sense=emperor} | [chen]{sense=frost}]`.
+Unmarked entries retain their ordinary decoded spellings. Immutable
+`⟦codage⟧` decodes as normalized literal codage even when its glyph has a
+lexical sense. Accentual scanning counts only the visible form's nuclei and
+uses the selected entry's class for the existing optional-beat rules.
+`lineBeats(text, book, selections?, context?)` from `engine/verse-metre` accepts
+raw selection markup or explicit logical ranges. Raw scopes must agree with
+the book's language key or configured tag. Optional `context: {enc?, font?}`
+supplies the caller's authoritative encoding and face; omitted `enc` means
+Roman/default, and an omitted `font` supplies no face for a scope to claim.
+Explicit ranges carry their adapter's grammar and scope refusals in `problem`.
+Invalid selections throw a `LexicalSelectionError` with an authored UTF-16
+`sourceOffset`. Token adapters retain shared-parser problems and attribute
+origins, including duplicate keys. `metreFindings` resolves a verse's encoding
+and default face from the caller's compiled `encodings` and `contentPackage`
+when supplied. Its public errors and warnings use one-based code-point columns;
+`scanRuns` merges them with its independently normalized content findings,
+and `renderRuns` normalizes authored findings at its own public boundary.
+
 ### `engine.encodingNotes`
 
 Node-side document resolution reads encoding records from the content index
@@ -4272,8 +4334,8 @@ supplies its language and font. An explicit language must agree with that
 document; a null or omitted language infers it and uses its lexical inputs.
 `options.font` must agree with the encoding's font; `options.verse` asks the
 encoder to interpret verse structure. An omitted `enc`, or `enc: "default"`,
-preserves the Roman text. Bare conversion without lexical inputs uses the
-pure `encodeText` and `decodeText` functions in `engine/encoding.mjs`.
+preserves the Roman text. Conversion without lexical inputs validates encoding
+rows directly and refuses a lexical selector that names no entry.
 
 Language conversion uses the same pure `encodeWithLanguage` and
 `decodeWithLanguage` functions as the build. Codes-only templates with lexical
@@ -4313,8 +4375,10 @@ phrase words, and non-translation registered name words. Compounds are split
 only when not accepted whole; digit-only tokens are ignored.
 
 Literal codage from `⟦` through `⟧` (or the end of unfinished input) is masked
-without moving offsets. The check reads raw text, not Markdown. Encoding remains
-responsible for malformed literals and source-syntax errors. Run this optional
+without moving offsets. Lexical sense spans project to their visible form through
+`romanInput`; their marker text is not vocabulary. Other unmarked input is raw
+text. Encoding remains responsible for invalid selectors, malformed literals
+and source-syntax errors. Run this optional
 check on the **original Roman input**: lossy encodings can map an unknown word
 and a known word to the same native text, so decoding the result cannot prove
 original membership. Calling the check does not change encoding or decoding.

@@ -4,6 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import YAML from "yaml";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { SUBPROCESS_TEST_TIMEOUT, subprocessTimeout } from "./subprocess-timeout.js";
@@ -19,21 +20,67 @@ beforeAll(() => {
 afterAll(() => {
     fs.rmSync(directory, { recursive: true, force: true });
 });
-function run(args: string[], input?: string) {
+function run(args: string[], input?: string, cwd = directory) {
     const value = spawnSync(process.execPath, [binary, ...args], {
-        cwd: directory,
+        cwd,
         encoding: "utf8",
         input,
         timeout: SUBPROCESS_TEST_TIMEOUT,
         maxBuffer: 8 * 1024 * 1024,
         env: {
             ...process.env,
-            PACKAGE_BUILD_CONFIG: path.join(directory, "package-build.config.yaml"),
+            PACKAGE_BUILD_CONFIG: path.join(cwd, "package-build.config.yaml"),
         },
     });
     return { code: value.status, out: value.stdout, err: value.stderr };
 }
 describe("bare encoding commands", () => {
+    it(
+        "keeps bare conversion when an unmarked lexicon supplies different or ambiguous writings",
+        () => {
+            const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "encoding-cli-unmarked-"));
+            try {
+                installEncodingNote(fixture);
+                const note = YAML.parse(
+                    fs
+                        .readFileSync(path.join(fixture, "assets/content/Aelwythi.md"), "utf8")
+                        .split("---")[1],
+                );
+                note.data.words = [
+                    {
+                        form: "a",
+                        class: "n",
+                        gloss: "first",
+                        native: [{ enc: encoding, text: "\u{F0231}" }],
+                    },
+                    {
+                        form: "a",
+                        class: "v",
+                        gloss: "second",
+                        native: [{ enc: encoding, text: "\u{F0232}" }],
+                    },
+                ];
+                fs.writeFileSync(
+                    path.join(fixture, "assets/content/Aelwythi.md"),
+                    `---\n${YAML.stringify(note)}---\n`,
+                );
+                const encodingFile = path.join(fixture, "assets/content/Encoding.md");
+                const encodingNote = YAML.parse(
+                    fs.readFileSync(encodingFile, "utf8").split("---")[1],
+                );
+                encodingNote.data.rules.roundTrip = "none";
+                fs.writeFileSync(encodingFile, `---\n${YAML.stringify(encodingNote)}---\n`);
+                const encoded = run(["encode", "--enc", encoding, "a"], undefined, fixture);
+                expect(encoded).toMatchObject({ code: 0, out: "\u{F0230}\n", err: "" });
+                const decoded = run(["decode", "--enc", encoding, "\u{F0231}"], undefined, fixture);
+                expect(decoded).toMatchObject({ code: 0, out: "b\n", err: "" });
+            } finally {
+                fs.rmSync(fixture, { recursive: true, force: true });
+            }
+        },
+        subprocessTimeout(2),
+    );
+
     it(
         "encodes a string and decodes it through a content encoding document",
         () => {
@@ -175,3 +222,113 @@ describe("CLI executes the authored encoding template", () => {
         subprocessTimeout(3),
     );
 });
+
+it(
+    "shares selected-sense encoding, canonical decoding and marker locations with the portable API",
+    () => {
+        const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "encoding-cli-senses-"));
+        try {
+            installEncodingNote(fixture);
+            const chars = { CHEN: "\u{F101F}", CHWEN: "\u{F100E}" };
+            fs.writeFileSync(
+                path.join(fixture, "node_modules/@heroiclands/fonts/fonts.json"),
+                JSON.stringify({
+                    version: 1,
+                    families: [
+                        {
+                            family: "Teng Chou",
+                            class: "hl-teng-chou",
+                            direction: "vertical-rl",
+                            codepoints: Object.entries(chars).map(([code, text]) => ({
+                                code,
+                                codepoint: `U+${text.codePointAt(0).toString(16).toUpperCase()}`,
+                            })),
+                        },
+                    ],
+                }),
+            );
+            const notes = [
+                [
+                    "Aelwythi.md",
+                    {
+                        type: "skill",
+                        subType: "language",
+                        shortcode: "aelw",
+                        name: { full: "Fixture" },
+                        data: {
+                            roman: "abcdefghijklmnopqrstuvwxyz",
+                            words: [
+                                {
+                                    form: "chen",
+                                    class: "n",
+                                    sense: "emperor",
+                                    gloss: "emperor",
+                                    native: [{ enc: "jurttengchouenc", text: chars.CHEN }],
+                                },
+                                {
+                                    form: "chen",
+                                    class: "n",
+                                    sense: "frost",
+                                    gloss: "frost",
+                                    native: [{ enc: "jurttengchouenc", text: chars.CHWEN }],
+                                },
+                            ],
+                        },
+                    },
+                ],
+                [
+                    "Encoding.md",
+                    {
+                        type: "doc",
+                        subType: "reference",
+                        shortcode: "jurttengchouenc",
+                        name: { full: "Fixture Encoding" },
+                        data: {
+                            language: "aelw",
+                            font: "teng-chou",
+                            mappings: {},
+                            rules: {
+                                normalization: "NFC",
+                                matching: "longest-first",
+                                roundTrip: "none",
+                                "word-spaces": "none",
+                            },
+                        },
+                    },
+                ],
+            ] as const;
+            for (const [file, note] of notes)
+                fs.writeFileSync(
+                    path.join(fixture, "assets/content", file),
+                    `---\n${YAML.stringify(note)}---\n`,
+                );
+            expect(
+                run(
+                    ["encode", "--enc", "jurttengchouenc", "[chen]{sense=frost}"],
+                    undefined,
+                    fixture,
+                ),
+            ).toMatchObject({ code: 0, out: chars.CHWEN + "\n", err: "" });
+            expect(
+                run(["decode", "--enc", "jurttengchouenc", chars.CHWEN], undefined, fixture),
+            ).toMatchObject({ code: 0, out: "[chen]{sense=frost}\n", err: "" });
+            const wrong = run(
+                ["encode", "--enc", "jurttengchouenc", "[chen]{sense=frost}\n[chen]{sense=absent}"],
+                undefined,
+                fixture,
+            );
+            expect(wrong).toMatchObject({ code: 1, out: "" });
+            expect(wrong.err).toContain("<text>:2:14: error: sense=absent");
+            const ambiguous = run(
+                ["encode", "--enc", "jurttengchouenc", "chen"],
+                undefined,
+                fixture,
+            );
+            expect(ambiguous.code).toBe(1);
+            expect(ambiguous.err).toContain("ambiguous writings");
+        } finally {
+            fs.rmSync(fixture, { recursive: true, force: true });
+        }
+    },
+    subprocessTimeout(4),
+);

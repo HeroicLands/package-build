@@ -143,7 +143,7 @@ export const WORD_FIELDS = Object.freeze([
         required: true,
         shape: "the word as cited, bare",
         describe:
-            "The word as cited, with no backticks. An NFC form and normalized class identify one entry; the same spelling in another class has its own gloss.",
+            "The word as cited, with no backticks. An NFC form, normalized class and optional sense identify an entry.",
     }),
     Object.freeze({
         name: "variants",
@@ -168,6 +168,12 @@ export const WORD_FIELDS = Object.freeze([
         describe:
             "A class from the master word classes: a base, then the modifiers the language " +
             "declares in `classModifiers`.",
+    }),
+    Object.freeze({
+        name: "sense",
+        kind: "string",
+        shape: "a lowercase slug",
+        describe: "A marker distinguishing entries with the same form and class.",
     }),
     Object.freeze({
         name: "plural",

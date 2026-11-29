@@ -10,13 +10,16 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-/** Bare encoding commands: a published definition, UTF-8 input and exact output. */
+/** Language-aware encoding commands: a published definition, UTF-8 input and exact output. */
 import fs from "node:fs";
 import { encodeText, decodeText } from "../engine/encoding.mjs";
+import { selectionSpans } from "../engine/lexical-selection.mjs";
+import { encodeWithLanguage, decodeWithLanguage } from "../engine/encoding-language.mjs";
+import { serializeLexicon } from "../engine/encoding-lexicon.mjs";
 import { encodingAddress } from "../engine/encoding-notes.mjs";
 import { readStdin } from "../engine/read-stdin.mjs";
 
-/** Apply one of the bare commands; all conversion is shared with the build. */
+/** Apply one of the conversion commands; all conversion is shared with the build. */
 async function execute(direction, argv) {
     const strings = argv.text ?? [];
     if (
@@ -32,7 +35,7 @@ async function execute(direction, argv) {
     }
     let source = "<text>";
     try {
-        let encoding;
+        let encoding, lexicon;
         if (argv.enc !== "default") {
             const [{ loadPackConfig }, { indexRecordsWithArtwork }, { runContext }] =
                 await Promise.all([
@@ -54,6 +57,7 @@ async function execute(direction, argv) {
                 context.encodings.get(String(argv.enc)) ??
                 context.encodings.get(encodingAddress(String(argv.enc), config.contentPackage));
             if (!encoding) throw new Error(`Encoding document \`${argv.enc}\` does not resolve`);
+            lexicon = serializeLexicon(context.lexicons?.get(encoding.language));
         }
         source =
             argv.in === "-" ? "<stdin>"
@@ -65,10 +69,31 @@ async function execute(direction, argv) {
             : fs.readFileSync(String(argv.in), "utf8");
         let output;
         try {
-            output =
-                !encoding ? input
-                : direction === "encode" ? encodeText(encoding, input)
-                : decodeText(encoding, input);
+            const selected =
+                direction === "encode" &&
+                selectionSpans(input).some((span) => span.attrs.some(([key]) => key === "sense"));
+            const marked = lexicon?.data?.words?.some((word) => typeof word.sense === "string");
+            if (!encoding) output = input;
+            else if (!selected && !marked)
+                output =
+                    direction === "encode" ?
+                        encodeText(encoding, input)
+                    :   decodeText(encoding, input);
+            else {
+                const result =
+                    direction === "encode" ?
+                        encodeWithLanguage(encoding, input, { lexicon })
+                    :   decodeWithLanguage(encoding, input, { lexicon });
+                if (result.findings.length) {
+                    for (const finding of result.findings)
+                        console.error(
+                            `${source}:${finding.line}:${finding.column}: error: ${finding.message}`,
+                        );
+                    process.exitCode = 1;
+                    return;
+                }
+                output = result.text;
+            }
         } catch (error) {
             error.file = source;
             throw error;
@@ -87,10 +112,14 @@ async function execute(direction, argv) {
 function encodeCommand() {
     return {
         command: "encode [text..]",
-        describe: "Encode roman text using an encoding document",
+        describe: "Encode roman text using an encoding document and its language lexicon",
         builder: (yargs) =>
             yargs
-                .positional("text", { type: "string", array: true, describe: "One input string" })
+                .positional("text", {
+                    type: "string",
+                    array: true,
+                    describe: "One input string; [chen]{sense=frost} selects a declared meaning",
+                })
                 .option("enc", {
                     type: "string",
                     requiresArg: true,
@@ -116,10 +145,14 @@ function encodeCommand() {
 function decodeCommand() {
     return {
         command: "decode [text..]",
-        describe: "Decode code points using an encoding document",
+        describe: "Decode code points using an encoding document and its language lexicon",
         builder: (yargs) =>
             yargs
-                .positional("text", { type: "string", array: true, describe: "One input string" })
+                .positional("text", {
+                    type: "string",
+                    array: true,
+                    describe: "One input string; declared meanings decode as [chen]{sense=frost}",
+                })
                 .option("enc", {
                     type: "string",
                     requiresArg: true,
@@ -141,7 +174,7 @@ function decodeCommand() {
     };
 }
 
-/** Register the two bare conversion commands on the shared CLI. */
+/** Register the two conversion commands on the shared CLI. */
 export function registerEncodingCommands(yargs) {
     return yargs.command(encodeCommand()).command(decodeCommand());
 }

@@ -402,6 +402,7 @@ function render(
                 row.language,
                 row.name,
                 homograph ? row.class : undefined,
+                homograph ? row.sense : undefined,
             );
             headword = `[${headword}]{#${anchor} .${DICTIONARY_ENTRY_CLASS}}`;
             if (homograph && !emitted.has(key))

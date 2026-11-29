@@ -39,7 +39,7 @@ import { AddressLink } from "./address-values.mjs";
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
 import { glossaryLanguage } from "./glossary-language.mjs";
 import { languageNotesByCode } from "./note-language.mjs";
-import { parseWordClass, wordIdentity, WORD_CLASS_BASES } from "./word-classes.mjs";
+import { parseWordClass, inheritedWordEntries, WORD_CLASS_BASES } from "./word-classes.mjs";
 import { glossSenses, LANGUAGE_SUBTYPE } from "./word-terms.mjs";
 
 /** The bases whose words are glossary terms. */
@@ -146,7 +146,12 @@ function languageWords(notes, index) {
             const parsed = parseWordClass(word.class);
             if (parsed.reason || !GLOSSARY_BASES.has(parsed.base)) continue;
             if (!out.has(language)) out.set(language, []);
-            out.get(language).push({ form: word.form, class: word.class, gloss: word.gloss });
+            out.get(language).push({
+                form: word.form,
+                class: word.class,
+                sense: word.sense,
+                gloss: word.gloss,
+            });
         }
     }
     return out;
@@ -253,18 +258,17 @@ function reachedCultures(index, note) {
 /** Add the nearest dictionary definition of each form and class in a language's lineage. */
 function addLanguageWords(terms, key, language, words, families) {
     const seen = new Set();
-    const identities = new Set();
+    const layers = [];
     for (let current = language; current && !seen.has(current); current = families.get(current)) {
         seen.add(current);
-        for (const word of words.get(current) ?? []) {
-            const form = glossaryName(word.form);
-            const identity = wordIdentity(form, word.class);
-            if (identities.has(identity)) continue;
-            identities.add(identity);
-            const senses = glossSenses(word.gloss);
-            if (!senses.length) addTerm(terms, key, form, undefined);
-            for (const sense of senses) addTerm(terms, key, form, sense);
-        }
+        layers.push(
+            (words.get(current) ?? []).map((word) => ({ ...word, form: glossaryName(word.form) })),
+        );
+    }
+    for (const { word } of inheritedWordEntries(layers)) {
+        const senses = glossSenses(word.gloss);
+        if (!senses.length) addTerm(terms, key, word.form, undefined);
+        for (const sense of senses) addTerm(terms, key, word.form, sense);
     }
 }
 

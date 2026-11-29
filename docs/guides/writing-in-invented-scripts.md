@@ -511,6 +511,21 @@ The refusal names an unwritten word, language and encoding and points to that
 word. Sound encodings validate and encode Roman input directly through the guide;
 a native entry does not override their sound choices.
 
+### Selecting a lexical sense
+
+When entries share a spelling, `[chen]{sense=frost}` selects the entry whose
+`sense` is `frost`. The displayed word is `chen`; the marker is not spoken or
+counted in verse. The span selects one whole form, including a supported
+variant, derived form or multiword entry. A marker must match exactly one entry
+across the spelling's classes. An invalid, unknown or ambiguous marker and a
+selected entry with no writing are errors. A bare spelling with different
+native writings remains ambiguous. Ordinary presentation markup can coexist
+with the selector, and language, encoding and font checks still apply.
+
+Accentual scanning uses the selected entry's class. Decoding a distinguishable
+sense returns the canonical marked form, while shared signs retain alternatives.
+Literal codes remain literal through decoding.
+
 ### Reading script text
 
 Sound encodings decode their chosen forms directly, preserving stress, tone and
@@ -886,8 +901,9 @@ whose notes select no native face, ships none of it.
 encodes one string argument or the UTF-8 file named by `--in`; `--in -` reads
 standard input. `package-build decode` takes the same options and reads code
 points back through the encoding. An encoding is a document Address, with `doc` as the default type.
-These commands apply the bare encoding. The [browser conversion API](../api.md#browser-conversion)
-uses the same implementation with a language's vocabulary and lexical recovery.
+The encoding selects its language lexicon when available. The commands and the
+[browser conversion API](../api.md#browser-conversion) share lexical selection
+and recovery.
 
 ```sh
 package-build encode --enc vylsemaronenc "zaron lonak"

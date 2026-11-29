@@ -18,10 +18,11 @@
  * lookup, preserving explicitly distinct capitalized spellings.
  */
 
-import { pluralOf } from "./word-inflections.mjs";
+import { pluralOf, pluralByRule } from "./word-inflections.mjs";
 import { verbForm, verbPattern } from "./verb-pattern.mjs";
 import { parseWordClass } from "./word-classes.mjs";
 import { foldWord } from "./word-forms.mjs";
+import { lexicalDerivedForms } from "./lexical-selection.mjs";
 import { glossText } from "./word-terms.mjs";
 
 /** Whether a value is a plain object. */
@@ -44,7 +45,9 @@ const JOINS = /[–-]/u;
  *
  * @typedef {{text: string, source: "own"|"parts"}
  *   | {missing: true, noLexicon?: true}
- *   | {ambiguous: {form: string, glosses: string[]}}} Writing
+ *   | {ambiguous: {form: string, glosses: string[]}}
+ *   | {selectionError: string}} WritingResult
+ * @typedef {WritingResult & {selected?: Record<string, any>}} Writing
  */
 
 /**
@@ -94,7 +97,7 @@ const writingsFound = new WeakMap();
  * @param {Record<string, any>|undefined} data - The language note's `data`.
  * @param {string} enc - The encoding's name.
  * @param {string|undefined} font - The face.
- * @returns {{word: (word: string) => Writing, entry: (index: number) => Writing}}
+ * @returns {{word: (word: string, sense?: string) => Writing, entry: (index: number) => Writing}}
  *   The writing of a run's word, and of the `data.words` entry at an index.
  */
 export function writingsOf(data, enc, font) {
@@ -106,9 +109,10 @@ export function writingsOf(data, enc, font) {
         const found = findWritings(data, enc, font);
         const words = new Map();
         byFace.set(key, {
-            word: (written) => {
-                if (!words.has(written)) words.set(written, found.word(written));
-                return words.get(written);
+            word: (written, sense) => {
+                const key = JSON.stringify([written, sense === undefined, sense]);
+                if (!words.has(key)) words.set(key, found.word(written, sense));
+                return words.get(key);
             },
             entry: found.entry,
         });
@@ -123,7 +127,7 @@ export function writingsOf(data, enc, font) {
  * @param {Record<string, any>|undefined} data - The language note's `data`.
  * @param {string} enc - The encoding's name.
  * @param {string|undefined} font - The face.
- * @returns {{word: (word: string) => Writing, entry: (index: number) => Writing}}
+ * @returns {{word: (word: string, sense?: string) => Writing, entry: (index: number) => Writing}}
  */
 function findWritings(data, enc, font) {
     const words = listOf(data?.words);
@@ -163,6 +167,8 @@ function findWritings(data, enc, font) {
         ...matchedWords.map(({ word, index }) => ({
             writing: entry(index, visiting),
             gloss: glossOf(word),
+            word,
+            index,
         })),
         ...matchedAffixes.map((affix) => {
             const text = nativeText(affix.native, enc, font);
@@ -223,43 +229,74 @@ function findWritings(data, enc, font) {
      * A word of a run, matched case folded.
      *
      * @param {string} written - The word as written.
+     * @param {string} [sense] - Exactly one matching entry's declared marker.
      * @returns {Writing}
      */
-    const word = (written) => {
-        const normalized = nfc(written);
-        const folded = foldWord(written);
+    const word = (written, sense) => {
+        const normalize = (form) =>
+            sense === undefined ? nfc(form) : nfc(form).replace(/[ \t]+/gu, " ");
+        const choose = (candidates) => {
+            if (sense === undefined) return oneOf(written, candidates);
+            const matched = candidates.filter((candidate) => candidate.word?.sense === sense);
+            const distinct = new Set(matched.map((candidate) => candidate.index));
+            if (distinct.size !== 1)
+                return {
+                    selectionError:
+                        distinct.size ?
+                            `sense=${sense} identifies more than one entry for \`${written}\``
+                        :   `sense=${sense} identifies no entry for \`${written}\``,
+                };
+            return { ...oneOf(written, matched), selected: matched[0].word };
+        };
+        if (
+            sense !== undefined &&
+            (typeof sense !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(sense))
+        )
+            return { selectionError: "sense needs a nonempty lowercase identifier" };
+        const normalized = normalize(written);
+        const folded = foldWord(normalize(written));
         const none = new Set();
         const stages = [
-            indexed.filter(({ word: one }) => nfc(one.form) === normalized),
+            indexed.filter(({ word: one }) => normalize(one.form) === normalized),
             indexed.filter(({ word: one }) =>
                 listOf(one.variants).some(
-                    (form) => typeof form === "string" && nfc(form) === normalized,
+                    (form) => typeof form === "string" && normalize(form) === normalized,
                 ),
             ),
-            indexed.filter(({ word: one }) => foldWord(one.form) === folded),
+            indexed.filter(({ word: one }) => foldWord(normalize(one.form)) === folded),
             indexed.filter(({ word: one }) =>
                 listOf(one.variants).some(
-                    (form) => typeof form === "string" && foldWord(form) === folded,
+                    (form) => typeof form === "string" && foldWord(normalize(form)) === folded,
                 ),
             ),
         ];
         for (const stated of stages)
-            if (stated.length) return oneOf(written, candidatesOf(stated, [], none));
+            if (stated.length) return choose(candidatesOf(stated, [], none));
         const stripped = indexed.filter(({ word: one }) => bare(foldWord(one.form)) === folded);
-        if (stripped.length) return oneOf(written, candidatesOf(stripped, [], none));
+        if (stripped.length) return choose(candidatesOf(stripped, [], none));
         const derived = [];
         for (const { word: one, index } of indexed) {
             const base = parseWordClass(one.class).base;
-            const plural = pluralOf(one, grammar);
             const forms = [
-                ...(plural ? [{ form: plural, ending: "plural" }] : []),
-                ...(verbs && base === "v" ?
-                    verbs.endings.map(({ name, ending }) => ({
-                        form: verbForm(foldWord(one.form), foldWord(ending), replaces),
-                        ending: name,
-                    }))
+                one.form,
+                ...(typeof one.sense === "string" ?
+                    listOf(one.variants).filter((form) => typeof form === "string")
                 :   []),
-            ];
+            ].flatMap((citation, at) => {
+                const plural =
+                    at === 0 ? pluralOf(one, grammar)
+                    : base === "n" ? pluralByRule(citation, grammar)
+                    : undefined;
+                return [
+                    ...(plural ? [{ form: plural, ending: "plural" }] : []),
+                    ...(verbs && base === "v" ?
+                        verbs.endings.map(({ name, ending }) => ({
+                            form: verbForm(foldWord(citation), foldWord(ending), replaces),
+                            ending: name,
+                        }))
+                    :   []),
+                ];
+            });
             for (const { form, ending } of forms) {
                 if (foldWord(form) !== folded) continue;
                 const stem = entry(index, none);
@@ -271,17 +308,32 @@ function findWritings(data, enc, font) {
                         : { text: stem.text + tail, source: "parts" }
                     ),
                     gloss: glossOf(one),
+                    word: one,
+                    index,
                 });
             }
         }
-        if (derived.length) return oneOf(written, derived);
+        if (derived.length) return choose(derived);
+        if (sense !== undefined) {
+            const forms = lexicalDerivedForms(data).filter(
+                ({ form }) => foldWord(normalize(form)) === folded,
+            );
+            return choose(
+                forms.map(({ word }) => ({
+                    word,
+                    index: words.indexOf(word),
+                    writing: { missing: true },
+                    gloss: glossOf(word),
+                })),
+            );
+        }
         if (JOINS.test(written)) {
             let text = "";
             for (const piece of written.split(JOINS)) {
                 if (!piece) continue;
                 const found = word(piece);
                 if ("missing" in found) return { missing: true };
-                if ("ambiguous" in found) return found;
+                if ("ambiguous" in found || "selectionError" in found) return found;
                 text += found.text;
             }
             return { text, source: "parts" };

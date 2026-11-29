@@ -199,6 +199,7 @@ export function checkLanguageWords(note, { index } = {}) {
     }
     const used = new Set();
     const forms = new Map();
+    const senses = new Map();
     const concepts = conceptIdsIn(index);
     listOf(data.words).forEach((word, i) => {
         if (!isMap(word)) return;
@@ -243,18 +244,39 @@ export function checkLanguageWords(note, { index } = {}) {
                 ),
             );
 
+        const validSense =
+            typeof word.sense === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(word.sense);
+        if (word.sense !== undefined && !validSense)
+            findings.push(finding(at("sense"), "error", "a `sense` is a nonempty lowercase slug"));
         if (typeof word.form === "string") {
             const key = wordIdentity(word.form, word.class);
-            if (forms.has(key))
+            const previous = forms.get(key) ?? [];
+            const conflict = previous.find(
+                (entry) => !validSense || !entry.validSense || entry.sense === word.sense,
+            );
+            if (conflict)
                 findings.push(
                     finding(
                         at("form"),
                         "error",
                         `\`${word.form}\` stands twice ${normalizedWordClass(word.class) ? `with class \`${normalizedWordClass(word.class)}\`` : "without a class"} in this language, first at ` +
-                            `\`data.words[${forms.get(key)}]\``,
+                            `\`data.words[${conflict.index}]\`; repeated entries need distinct senses`,
                     ),
                 );
-            else forms.set(key, i);
+            if (validSense) {
+                const senseKey = JSON.stringify([word.form.normalize("NFC"), word.sense]);
+                if (senses.has(senseKey) && !conflict)
+                    findings.push(
+                        finding(
+                            at("sense"),
+                            "error",
+                            `sense \`${word.sense}\` identifies more than one class of \`${word.form}\`; first at \`data.words[${senses.get(senseKey)}]\``,
+                        ),
+                    );
+                senses.set(senseKey, i);
+            }
+            previous.push({ index: i, sense: word.sense, validSense });
+            forms.set(key, previous);
         }
 
         if (isMap(word.source)) {

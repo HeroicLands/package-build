@@ -2277,7 +2277,7 @@ for a face with that face's rows, and one stated for no face with every listed
 face's rows: it is redundant only where every face's rows give it. This is what
 keeps a lexicon to its exceptions.
 
-`package-build encode` and `package-build decode` apply the bare encoding;
+`package-build encode` and `package-build decode` use the encoding and its language lexicon;
 `package-build lexicon` lists every word with the native form the build uses. See
 [`encode`](../commands.md#package-build-encode-text), [`decode`](../commands.md#package-build-decode-text) and
 [`lexicon`](../commands.md#package-build-lexicon-language).
@@ -7071,6 +7071,7 @@ SoHL sets `system.quantity` to `1` for each compendium item.
 | `words[].variants`                         | `string[]`                                                                                                          | Its other forms, as a short form beside a long one; a marked use of one cites the word, and a mapped run accepts it                                                                            |
 | `words[].name_sort`                        | `string`                                                                                                            | Its sort key; the form when unstated                                                                                                                                                           |
 | `words[].class`                            | `string`, required                                                                                                  | A class from the master word classes, base first: `n I f`                                                                                                                                      |
+| `words[].sense`                            | lowercase slug                                                                                                      | Optional marker distinguishing entries with the same form and class.                                                                                                                           |
 | `words[].plural`                           | `string`                                                                                                            | Optional explicit noun plural; the dictionary uses it before the language rule                                                                                                                 |
 | `words[].field`                            | `string`, required                                                                                                  | One of the note's `fields` names                                                                                                                                                               |
 | `words[].gloss`                            | `string` or `string[]`, required                                                                                    | The meaning, in brief; a list states one sense per entry, which a dictionary numbers                                                                                                           |
@@ -7320,19 +7321,51 @@ so a language's words, however many, add nothing to it.
 class I, feminine. A language declares the modifiers it uses in
 `data.classModifiers`, and a word may carry only those.
 
-A word's identity is its NFC spelling and complete class. Class whitespace and
-modifier order do not distinguish entries. The spelling keeps its case and
-word separators. A noun and a verb with the same spelling occupy separate
-`data.words` entries, each with its own `gloss`; repeating the same spelling
-and class is an error. Multiple meanings within one class belong in that
-entry's `gloss` list. No sense identifier is required.
+A word's identity is its NFC spelling, complete class and optional `sense`.
+Class whitespace and modifier order do not distinguish entries. The spelling
+keeps its case and word separators. A noun and a verb with the same spelling
+occupy separate `data.words` entries. A single entry can omit `sense`; a group
+with the same spelling and class requires a distinct `sense` on every entry.
+A `sense` is a nonempty lowercase slug of letters and digits, with hyphens
+between segments. A `gloss` can still list multiple meanings in one entry.
 
-A daughter inherits each class separately. Its noun overrides the ancestor's
-noun of that spelling while the ancestor's verb remains available. A
+```yaml
+data:
+  words:
+    - { form: read, class: n, sense: action, field: Words, gloss: a reading }
+    - { form: read, class: n, sense: text, field: Words, gloss: a passage }
+```
+
+Omitting either marker or repeating `action` in this pair is an error. Entries
+of different classes may each omit a marker. A marker must identify only one
+entry of the same NFC spelling, including across classes.
+
+When both layers mark every entry of a form/class group, a daughter overrides
+only matching senses; other ancestor senses remain available. At a marked/unmarked
+boundary, the nearest layer overrides the whole form/class group. Classes
+inherit independently. A
 spelling-only lookup or glossary entry includes every matching class with
 its meanings. A spelling citation applies to every matching entry. Native
 writing is shared only when all candidates agree; different writings produce
 an explicit ambiguity with the candidate meanings.
+
+##### Selecting a sense
+
+Write `[chen]{sense=frost}` for a complete lexical form whose entry declares
+`sense: frost`. Readers see `chen`; the marker contributes no spoken text or
+verse beats. Selection also accepts a supported variant, derived form or
+multiword entry. Presentation markup may surround or appear inside the span.
+
+The marker must identify exactly one matching entry across its classes. An
+unknown, invalid or ambiguous marker, a missing native writing, a partial word,
+a nested selection, a line break or literal codes within the selection is an
+error. A bare form with different native writings remains ambiguous. The marker
+does not bypass the language, font or encoding checks. Accentual scanning uses
+the selected entry's class and the visible letters for its beat count.
+
+Decoding a distinguishable native sense returns its canonical marked form;
+shared native writings retain explicit alternatives. Literal glyph codes remain
+literal on decoding.
 
 ##### Optional noun and verb forms
 
@@ -7513,10 +7546,10 @@ note, and a blank value is an error.
 Following it from note to note never returns to where it started: a chain
 that does is a cycle, and an error on every note in it.
 
-Each NFC form and normalized class uses the nearest whole entry in that chain.
+Each NFC form, normalized class and sense uses the nearest whole entry in that chain.
 Its variants, explicit plural and native writings come only from that entry;
 omitted fields do not come from a more distant definition of the same entry.
-A different class of the same spelling inherits independently, with its own
+A different class or sense of the same spelling inherits independently, with its own
 meanings and forms. Word recognition, native writing and verse scanning use
 these same entries. A one-syllable spelling with both a content class and a
 function class can contribute zero or one beat, including when one class is
@@ -7524,24 +7557,25 @@ inherited.
 
 Each finding is located at the key at fault:
 
-| Finding                                                                | Severity |
-| ---------------------------------------------------------------------- | -------- |
-| A word key or `data.family` on a skill of another subType, at the key  | error    |
-| A `data.family` naming no language note, at the value                  | error    |
-| A `data.family` chain that returns to its start, at the value          | error    |
-| An unknown, missing or wrongly shaped key in an entry                  | error    |
-| A class whose base or modifier is not in the master set                | error    |
-| A modifier `data.classModifiers` does not declare                      | error    |
-| A declared modifier no word uses, at the modifier                      | warning  |
-| A `field` not among `data.fields`                                      | error    |
-| A `borrowed` source with no `language`                                 | error    |
-| An NFC form and normalized class standing twice, at the second         | error    |
-| A `gloss` list with no sense                                           | error    |
-| A language Address that does not resolve                               | error    |
-| A language Address naming something other than a language skill        | error    |
-| A pronunciation that is not a respelling                               | error    |
-| A `frame` that no `sounds.frames` of the language or an ancestor names | error    |
-| A `built` piece no word, affix or element in its lineage glosses       | warning  |
+| Finding                                                                    | Severity |
+| -------------------------------------------------------------------------- | -------- |
+| A word key or `data.family` on a skill of another subType, at the key      | error    |
+| A `data.family` naming no language note, at the value                      | error    |
+| A `data.family` chain that returns to its start, at the value              | error    |
+| An unknown, missing or wrongly shaped key in an entry                      | error    |
+| A class whose base or modifier is not in the master set                    | error    |
+| A modifier `data.classModifiers` does not declare                          | error    |
+| A declared modifier no word uses, at the modifier                          | warning  |
+| A `field` not among `data.fields`                                          | error    |
+| A `borrowed` source with no `language`                                     | error    |
+| A repeated NFC form and class without distinct valid senses, at the second | error    |
+| An invalid `sense`, at the value                                           | error    |
+| A `gloss` list with no sense                                               | error    |
+| A language Address that does not resolve                                   | error    |
+| A language Address naming something other than a language skill            | error    |
+| A pronunciation that is not a respelling                                   | error    |
+| A `frame` that no `sounds.frames` of the language or an ancestor names     | error    |
+| A `built` piece no word, affix or element in its lineage glosses           | warning  |
 
 The `words` relation holds one row per word — see
 [Content tables](#content-tables) — and a table of them is an `sql` fence over
@@ -7606,10 +7640,10 @@ The lint holds each to what it means, each finding located at the key at fault:
   says so.
 
 A language reads the words of its `data.family` chain as its own. The nearest
-definition of each form and normalized class wins, using the dictionary's
+definition of each form, normalized class and sense wins, using the dictionary's
 matching: Unicode NFC, with case and word separators kept. If the daughter
-defines the same form and class, only that definition's `concept` ids count; an untagged definition covers none of
-the ancestor's concepts. A different inherited expression can still cover
+defines the same form, class and sense, only that definition's `concept` ids count; an untagged definition covers none of
+the matching ancestor entry's concepts. Other senses remain independent. A different inherited expression can still cover
 them. `data.core` is not inherited: each language that must cover the list
 states it.
 
@@ -8412,12 +8446,12 @@ terms of art with their own glosses. A note with absent or empty `data.words` or
 `data.glossary`, respectively, receives no such section. The site, Foundry
 journals and the book show the same sections.
 
-Each class of a shared spelling has its own dictionary entry and class-qualified
-anchor. The spelling's bare anchor targets the whole group; glossary links
+Each entry of a shared spelling has its own dictionary entry and anchor,
+qualified by class and, when stated, sense. The spelling's bare anchor targets the whole group; glossary links
 use that group. A spelling with one entry keeps its unqualified anchor.
 `dictionaryEntryAnchor(language, name)` returns the spelling target;
-`dictionaryEntryAnchor(language, name, wordClass)` returns the entry target
-within a homograph group. Classes retain their separate meanings in both
+`dictionaryEntryAnchor(language, name, wordClass, sense)` returns the entry target
+within a homograph group; omit `sense` for an unmarked entry. Classes retain their separate meanings in both
 the `dictionary` and `terms` relations.
 
 An authored heading with `{#dictionary}` or `{#lexicon}` receives the
@@ -8434,12 +8468,19 @@ the owner's explicitly declared entries. See [dictionaries and
 glossaries](../authoring/links-and-markup.md#dictionaries-and-glossaries) for
 the layouts and custom queries.
 
+The `dictionary` relation declares `sense` and `native` columns, so `SELECT *`
+includes them. Unmarked dictionary JSON rows omit these optional keys; the SQL
+columns contain `NULL` for them. Use an explicit column list when a table needs
+a fixed presentation. The `words` relation exposes the declared `sense` key;
+its rows represent the authored entries.
+
 **`dictionary`** is one row per word per language it is listed under. A
 language lists its own words at `depth` 0 and the words it inherits through
 `data.family` above that, nearest first, so `WHERE language = '<Address>'` is
 that language's full dictionary. Where a daughter and a parent state the same
-NFC form and normalized class, the daughter's own entry is listed for that
-class. Other classes of the same spelling inherit independently. Words of class `name`, `stem`
+NFC form and normalized class, the nearest group wins if either layer is
+unmarked. When both groups declare senses, only matching senses are shadowed;
+other senses inherit. Other classes inherit independently. Words of class `name`, `stem`
 and `pref` are no entry. Nonempty `data.words` containing only these classes
 still supplies the Dictionary heading, with no entries or key; a stated verb
 pattern still supplies its head table. A word's sort
@@ -8455,6 +8496,8 @@ to its own entries.
 | `letter`        | The heading letter: the first letter of `name_sort`, accents taken off and apostrophes skipped, in capitals.                                                                                                         |
 | `pronunciation` | The word's respelling; `NULL` where unstated.                                                                                                                                                                        |
 | `class`         | The word's class, as written.                                                                                                                                                                                        |
+| `sense`         | The word’s declared sense marker, or `NULL`.                                                                                                                                                                         |
+| `native`        | A marked word’s native forms, or `NULL`.                                                                                                                                                                             |
 | `plural`        | The noun's explicit plural, else its listed language's first matching replacement; `NULL` where unavailable or not a noun.                                                                                           |
 | `field`         | The word's field, printed as a tag beside the entry; `NULL` where unstated.                                                                                                                                          |
 | `etymology`     | `{ kind, language, language_tag, form, parts, root, frame }` from the word's `source`, `built`, `root` and `frame`; an inherited word's is `inherited` from the language that states it. `NULL` where there is none. |
@@ -9745,8 +9788,8 @@ Authored order, case and senses are retained; prose, source records, closures
 and Maps are absent. The same pure conversion functions serve the build and
 [browser entry point](../api.md#browser-conversion). A null or omitted language
 is inferred from the selected encoding and uses that language's lexical inputs.
-The pure `encodeText` and `decodeText` functions and the CLI commands provide
-bare encoding without lexical overrides. No font or encoding files are fetched
+The pure `encodeText` and `decodeText` functions provide bare encoding without
+lexical overrides; the CLI commands use the selected encoding’s language lexicon. No font or encoding files are fetched
 separately by the browser.
 
 ## Language writing and samples

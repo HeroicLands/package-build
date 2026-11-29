@@ -74,6 +74,8 @@ import {
     romanUnclosedQuotations,
 } from "./roman-characters.mjs";
 import { plainRomanRun } from "./roman-run.mjs";
+import { projectedSelections, resolveSelections } from "./lexical-selection.mjs";
+import { writingsOf } from "./language-writings.mjs";
 import { plainRomanVerse } from "./roman-verse.mjs";
 import { encodeText } from "./encoding.mjs";
 import { WIKILINK } from "./wikilink-syntax.mjs";
@@ -1075,6 +1077,7 @@ function analyseRuns(source, ctx, syntax) {
     const active = constructs.filter(
         (construct) =>
             construct.kind === "scroll" ||
+            construct.own.values.some(([key]) => key === "sense") ||
             construct.own.classes.includes(NATIVEFONT_CLASS) ||
             construct.own.classes.some((name) => name === "emph" || name === "strong") ||
             Object.keys(construct.keys).length ||
@@ -1097,6 +1100,8 @@ function analyseRuns(source, ctx, syntax) {
     const checkOwn = (construct) => {
         const { lang, font, enc } = construct.keys;
         const { at } = construct;
+        if (construct.kind !== "span" && construct.own.values.some(([key]) => key === "sense"))
+            report(at("sense", "value"), "sense selects a lexical entry on a bracket span");
         if (construct.own.classes.includes(NATIVEFONT_CLASS))
             report(
                 nativeAt(construct),
@@ -1483,6 +1488,7 @@ function analyseRuns(source, ctx, syntax) {
         };
         runs.push(run);
         const plain =
+            construct.own.values.some(([key]) => key === "sense") ||
             inventoryOf(lang) !== undefined ||
             font !== undefined ||
             (enc !== undefined && enc !== "default") ||
@@ -1849,7 +1855,38 @@ function analyseRuns(source, ctx, syntax) {
                     modelOffset: poem.bodyStart,
                 })
             :   plainRomanRun(text, projectionOptions);
+        const ownSpan =
+            owner.run.kind === "span" ?
+                spans.find((span) => span.start === owner.run.start)
+            :   undefined;
+        if (ownSpan?.attrs.some(([key]) => key === "sense")) {
+            projection.selections = projectedSelections(
+                text,
+                [
+                    {
+                        source: ownSpan,
+                        from: 0,
+                        to: projection.text.length,
+                        contentFrom: 0,
+                        contentTo: projection.text.length,
+                        name: false,
+                        included: true,
+                    },
+                    ...projection.spans,
+                ],
+                projection.text,
+            );
+        }
         const before = errors.length;
+        const lexicalData =
+            owner.selection?.lexicon?.data ?? ctx.lexicons?.get(owner.run.lang)?.data;
+        for (const problem of resolveSelections(
+            projection.text,
+            projection.selections,
+            writingsOf(lexicalData, "", undefined),
+        ))
+            if (problem.message)
+                report(positionOf(starts, problem.selection.sourceOffset), problem.message);
         const inventory = inventoryOf(owner.run.lang);
         if (inventory && !inventory.characters)
             report(
@@ -1896,6 +1933,7 @@ function analyseRuns(source, ctx, syntax) {
         const result = encodeWithLanguage(owner.selection.encoding, projection.text, {
             font: owner.selection.font,
             lexicon: owner.selection.lexicon,
+            selections: projection.selections,
         });
         const opaque = projection.spans.filter((span) => !span.included);
         const braces = new Map(
@@ -1923,7 +1961,10 @@ function analyseRuns(source, ctx, syntax) {
         for (const finding of result.findings) {
             if (!opaque.some((span) => finding.offset >= span.from && finding.offset < span.to))
                 report(
-                    positionOf(starts, projection.offsets[finding.offset] ?? bounds[0]),
+                    positionOf(
+                        starts,
+                        finding.sourceOffset ?? projection.offsets[finding.offset] ?? bounds[0],
+                    ),
                     finding.message,
                 );
         }
@@ -2097,6 +2138,8 @@ export function scanRuns(source, ctx = {}, syntax) {
         metres: ctx.metres,
         languages: ctx.languages,
         metreBooks: ctx.metreBooks,
+        encodings: ctx.encodings,
+        contentPackage: ctx.contentPackage,
         referenceName: ctx.referenceName,
         attributeColumns,
     });
@@ -2104,8 +2147,8 @@ export function scanRuns(source, ctx = {}, syntax) {
         [...found, ...extra].sort((a, b) => a.line - b.line || a.column - b.column);
     return {
         runs: authored.runs,
-        errors: diagnosticColumns(text, merged(authored.errors, metre.errors)),
-        warnings: diagnosticColumns(text, merged(authored.warnings, metre.warnings)),
+        errors: merged(diagnosticColumns(text, authored.errors), metre.errors),
+        warnings: merged(diagnosticColumns(text, authored.warnings), metre.warnings),
     };
 }
 
@@ -2135,7 +2178,9 @@ function attributeText({ lang, id, classes, values }) {
         ...(lang === undefined ? [] : [`lang=${attributeValue(lang)}`]),
         ...(id ? [`#${id}`] : []),
         ...classes.map((name) => `.${name}`),
-        ...values.map(([key, value]) => `${key}=${attributeValue(value)}`),
+        ...values
+            .filter(([key]) => key !== "sense")
+            .map(([key, value]) => `${key}=${attributeValue(value)}`),
     ].join(" ");
 }
 
@@ -2169,6 +2214,7 @@ function rewrittenAttributes(detail, search, directions) {
         });
     }
     const changes =
+        own.values.some(([key]) => key === "sense") ||
         own.classes.includes(NATIVEFONT_CLASS) ||
         run.font !== undefined ||
         run.enc !== undefined ||
@@ -2321,7 +2367,7 @@ export function renderRuns(source, ctx = {}, syntax, options = {}) {
     /** @type {Map<string, import("./content-scroll.mjs").ScrollLayout>} */
     const scrolls = new Map();
     const verses = new Map();
-    if (!/\b(?:lang|font|enc)=|\bnativefont\b|\.(?:emph|strong)\b|⟦/.test(text))
+    if (!/\b(?:lang|font|enc|sense)=|\bnativefont\b|\.(?:emph|strong)\b|⟦/.test(text))
         return { markdown: text, errors: [], scrolls, verses };
     const { details, errors, references } = analyseRuns(text, ctx, syntax);
     if (!details.length)

@@ -19,12 +19,16 @@
  * @module
  */
 
+import { selectionSpans, projectedSelections, selectionEmphasis } from "./lexical-selection.mjs";
+
 /**
  * @typedef {object} RomanSpan
  * @property {number} start - Opening bracket offset.
  * @property {number} end - Offset past the attribute block.
  * @property {number} contentEnd - Closing bracket offset.
- * @property {Array<[string, string]>} [attrs] - Authored attributes.
+ * @property {ReadonlyArray<readonly [string, string]>} [attrs] - Authored attributes.
+ * @property {string[]} [problems] - Refusals retained from the shared attribute parser.
+ * @property {Record<string, {value: {start: number, end: number}}>} [attributePositions] - Authored attribute positions.
  */
 
 /**
@@ -53,7 +57,7 @@
  * @param {ReadonlyArray<readonly [number, number]>} [options.exclude] - Absolute source ranges that carry layout or presentation syntax.
  * @param {boolean} [options.markNames] - Whether name children contribute braces.
  * @param {boolean} [options.preserveSlashEscape] - Keep a literal verse slash distinct from a line control.
- * @returns {{text: string, offsets: number[], spans: ProjectedSpan[]}} Logical text and source locations, with child ranges for presentation.
+ * @returns {{text: string, offsets: number[], spans: ProjectedSpan[], selections: import("./lexical-selection.mjs").LexicalSelection[]}} Logical text and source locations, with child ranges for presentation.
  */
 export function plainRomanRun(
     source,
@@ -148,5 +152,28 @@ export function plainRomanRun(
         }
     };
     walk(from, to);
-    return { text, offsets, spans: projected };
+    return {
+        text,
+        offsets,
+        spans: projected,
+        selections: projectedSelections(source, projected, text),
+    };
+}
+
+/**
+ * Project raw converter input only when it contains a lexical selection.
+ * Ordinary Roman and literal codage retain their exact input bytes.
+ * @param {string} source
+ * @returns {ReturnType<typeof plainRomanRun>}
+ */
+export function romanInput(source) {
+    const spans = selectionSpans(source);
+    if (!spans.some((span) => span.attrs.some(([key]) => key === "sense")))
+        return {
+            text: source,
+            offsets: Array.from({ length: source.length }, (_, index) => index),
+            spans: [],
+            selections: [],
+        };
+    return plainRomanRun(source, { spans, exclude: selectionEmphasis(source, spans) });
 }

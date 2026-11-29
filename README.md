@@ -221,7 +221,8 @@ Supply the full package-build commit SHA as `candidate_sha` and dispatch the
 branch containing that commit. Select `consumer: kethira` (the default) for the
 pinned Kethira compile, or `consumer: thalorna-encoding` for the pinned Thalorna
 encoding proof, or `consumer: thalorna-headwords` for the pinned Thalorna
-headword proof.
+headword proof, or `consumer: thalorna-senses` for the full real Thalorna
+lexical-sense proof.
 Set `art_archives: true` with `consumer: kethira` to add an isolated artwork
 archive compile. The Thalorna proofs ignore this option.
 
@@ -274,8 +275,9 @@ The workflow requires registry and consumer dependency access; it does not
 publish a package or site.
 
 The Thalorna consumer proofs use the normal `build` host runner with a 3072 MiB
-Node heap limit. The encoding and headword proofs verify the runner service and shared content slice's
-12 GiB high watermark and 14 GiB memory limit. The profile permits swap.
+Node heap limit. The encoding, headword and sense proofs verify a 32 GiB high watermark
+and 38 GiB limit on both the build runner service and the shared content slice.
+The profile permits swap.
 The `consumer-proof-memory` artifact retains before/after memory limits, peak
 and event counters, including failed compiles. Those cgroup counters include
 other content jobs sharing the service or slice; they are not per-job peaks.
