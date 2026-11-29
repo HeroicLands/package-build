@@ -22,8 +22,8 @@
  *   clock. A query answered from a cache has an occurrence and no execution.
  * - **Loads** and **stub checks**: opening an audience's database, which loads
  *   every relation at once, and each request for a fence's stub comparison,
- *   which runs SQL only when the corpus holds a stub. A stub check that runs
- *   SQL is also an execution.
+ *   which runs SQL only when the corpus holds a stub and the fence may read
+ *   `notes`. A stub check that runs SQL is also an execution.
  *
  * A recorder wraps one audience's database. Callers name the occurrence the
  * next statements serve with `locate(kind, file, line, column, text)`; a
@@ -46,12 +46,13 @@ import { formatLocator } from "./diagnostics.mjs";
  * - `event-view-shape`: reading the relation types the event views depend on.
  * - `event-view-owners`: one corpus-wide query naming the notes a view has rows for.
  * - `event-view-count`: one note's row count for a view with no owner query.
+ * - `event-view-rows`: one query answering many notes' generated fences of a view.
  * - `stubs-excluded`: an authored fence asked again over the stub-inclusive relation.
  * - `inline-sql`: an inline scalar expression.
  * - `labels`: the note names a dictionary or glossary prints.
  * - `other`: any query asked without a location.
  *
- * @typedef {"sql-block"|"event-view"|"event-view-shape"|"event-view-owners"|"event-view-count"|"stubs-excluded"|"inline-sql"|"labels"|"other"} SqlTimingKind
+ * @typedef {"sql-block"|"event-view"|"event-view-shape"|"event-view-owners"|"event-view-count"|"event-view-rows"|"stubs-excluded"|"inline-sql"|"labels"|"other"} SqlTimingKind
  */
 
 /**
@@ -142,7 +143,6 @@ export function createSqlTimings() {
             // Whether the current location's occurrence is already counted; a
             // location without a cache counts each statement as one.
             let counted = false;
-            const ranSql = db.hasStubs === true;
             return {
                 ...db,
                 /**
@@ -188,6 +188,7 @@ export function createSqlTimings() {
                             kind: "stubs-excluded",
                             text: String(sql ?? ""),
                         };
+                        const ranSql = db.stubCheckRuns?.(sql) === true;
                         const started = performance.now();
                         try {
                             return await db.stubsExcluded(sql, rows);

@@ -76,13 +76,15 @@ const BY_DATE = "ORDER BY e.whenSort NULLS LAST, e.whenOrder, e.address";
  * or `null` where the corpus states nothing the view could select. A view's
  * `own` query, where it has one, is what decides whether the view has rows;
  * a view with `owners` answers that for many notes in one query, given each
- * note's Address forms.
+ * note's Address forms. A view with `rows` answers many notes' fences in a
+ * few queries, each answer what its fence selects run alone.
  *
  * @type {ReadonlyArray<Readonly<{slug: string, heading: string,
  *   applies: (record: object) => boolean,
- *   query: (self: string[], shape: CorpusShape, columns?: {felt?: boolean, calendar?: string}) => {fence: string, own?: string}|null,
+ *   query: (self: string[], shape: CorpusShape, columns?: ChronologyColumns) => {fence: string, own?: string}|null,
  *   owners?: (db: object, selves: string[][], shape: CorpusShape) => Promise<Set<string>>,
- *   felt?: (db: object, selves: string[][], shape: CorpusShape) => Promise<Set<string>>}>>}
+ *   felt?: (db: object, selves: string[][], shape: CorpusShape) => Promise<Set<string>>,
+ *   rows?: (db: object, wanted: ViewFence[], shape: CorpusShape) => Promise<Map<string, ViewAnswer>>}>>}
  */
 export const EVENT_VIEWS = Object.freeze([
     Object.freeze({
@@ -92,6 +94,7 @@ export const EVENT_VIEWS = Object.freeze([
         query: chronologyQuery,
         owners: chronologyOwners,
         felt: chronologyFeltOwners,
+        rows: chronologyRows,
     }),
     Object.freeze({
         slug: "events",
@@ -192,6 +195,30 @@ export const EVENT_VIEWS = Object.freeze([
  */
 
 /**
+ * @typedef {object} ChronologyColumns
+ * @property {boolean} [felt] - `false` when no row of the place is felt there,
+ *   which leaves the `Felt here` column out.
+ * @property {string} [calendar] - The page's calendar, which the `When` column
+ *   prints in.
+ */
+
+/**
+ * @typedef {object} ViewFence
+ * @property {string[]} self - The note's Address, in each form.
+ * @property {ChronologyColumns} columns - The columns its fence was written with.
+ * @property {string} fence - The fence's query.
+ */
+
+/**
+ * @typedef {object} ViewAnswer
+ * @property {string[]} columnNames - The fence's columns, in order.
+ * @property {object[]} rows - Its rows, each keyed by those columns in order.
+ */
+
+/** How many places one batched chronology query answers. */
+const CHRONOLOGY_BATCH = 64;
+
+/**
  * Which notes an event names, asked of every note in one query rather than one
  * query per note: the references the events state are listed once and joined to
  * every note's Address forms.
@@ -284,21 +311,7 @@ async function chronologyFeltOwners(db, selves, shape) {
  * @returns {Promise<Set<string>>} The roots with at least one such event.
  */
 async function chronologyRoots(db, selves, shape, conditions) {
-    const values = [...new Set(selves.map((self) => self[0]))]
-        .map((root) => `(${literal(root)})`)
-        .join(", ");
-    const below =
-        shape.parents ?
-            [
-                "WITH RECURSIVE below(root, place) AS (",
-                `    SELECT r, r FROM (VALUES ${values}) AS t(r)`,
-                "    UNION",
-                "    SELECT b.root, lower(p.package || '-note-place-' || p.shortcode)",
-                "    FROM entries p JOIN below b ON list_contains(p.data.parents, b.place)",
-                "    WHERE p.type = 'place'",
-                "),",
-            ]
-        :   [`WITH RECURSIVE below(root, place) AS (SELECT r, r FROM (VALUES ${values}) AS t(r)),`];
+    const below = belowEachRoot([...new Set(selves.map((self) => self[0]))], shape);
     const { rows } = await db.query(
         [
             ...below,
@@ -309,6 +322,148 @@ async function chronologyRoots(db, selves, shape, conditions) {
         ].join("\n"),
     );
     return new Set(rows.map((row) => String(row.root)));
+}
+
+/**
+ * The opening of a query that walks `parents` downward from many places at
+ * once: a `below(root, place)` relation holding each root with every place at
+ * or below it, the same places {@link chronologyQuery} walks from one root.
+ *
+ * @param {string[]} roots - The places' `note` Addresses, each once.
+ * @param {CorpusShape} shape - What the corpus states.
+ * @returns {string[]} The query's first lines, ending in a comma.
+ */
+function belowEachRoot(roots, shape) {
+    const values = roots.map((root) => `(${literal(root)})`).join(", ");
+    return shape.parents ?
+            [
+                "WITH RECURSIVE below(root, place) AS (",
+                `    SELECT r, r FROM (VALUES ${values}) AS t(r)`,
+                "    UNION",
+                "    SELECT b.root, lower(p.package || '-note-place-' || p.shortcode)",
+                "    FROM entries p JOIN below b ON list_contains(p.data.parents, b.place)",
+                "    WHERE p.type = 'place'",
+                "),",
+            ]
+        :   [`WITH RECURSIVE below(root, place) AS (SELECT r, r FROM (VALUES ${values}) AS t(r)),`];
+}
+
+/**
+ * A chronology's columns, in order, each as its name and its selected
+ * expression over `e` and `here.places`.
+ *
+ * @param {CorpusShape} shape - What the corpus states.
+ * @param {ChronologyColumns} [columns] - The place's columns.
+ * @returns {Array<[string, string]>} Each column's name and expression.
+ */
+function chronologyColumns(shape, columns = {}) {
+    const felt = shape.reach && columns.felt !== false;
+    return [
+        ["_ref", "e.note AS _ref"],
+        ["When", `${whenColumn(columns.calendar)} AS "When"`],
+        ["What happened", 'e.summary AS "What happened"'],
+        ...(felt ?
+            /** @type {Array<[string, string]>} */ ([
+                [
+                    "Felt here",
+                    `array_to_string(list_transform(${chronologyFelt()}, r -> r.how), '; ') AS "Felt here"`,
+                ],
+            ])
+        :   []),
+    ];
+}
+
+/**
+ * A `SELECT` list, one expression per line, aligned under the first.
+ *
+ * @param {string[]} expressions - The selected expressions, in order.
+ * @returns {string[]} The lines.
+ */
+function selectLines(expressions) {
+    return expressions.map(
+        (expression, i) =>
+            `${i === 0 ? "SELECT " : "       "}${expression}${i < expressions.length - 1 ? "," : ""}`,
+    );
+}
+
+/**
+ * The condition a chronology's rows meet: one of the place's own rows, or a
+ * `depth: world` event set beside them as context.
+ *
+ * @param {CorpusShape} shape - What the corpus states.
+ * @returns {string} The condition, over `e` and `here.places`.
+ */
+function chronologyCondition(shape) {
+    const context = shape.depth ? ["e.depth = 'world'"] : [];
+    return [...context, ...chronologyOwnRows(shape)].join("\n   OR ");
+}
+
+/**
+ * Many places' chronologies, each answer the rows and columns its fence
+ * selects when run alone, asked in one query per calendar and per
+ * {@link CHRONOLOGY_BATCH} places rather than one query per place.
+ *
+ * A batch walks `parents` from each of its places with {@link belowEachRoot},
+ * which reaches from each root exactly the places the fence's own walk
+ * reaches, and tests every event against each root's places with the fence's
+ * own condition and column expressions. Within one place the rows keep the
+ * fence's order: `whenSort` and `whenOrder` together identify an event, so
+ * the fence's `ORDER BY` admits no ties. A batch that fails answers nothing,
+ * and its places' fences are run one at a time instead.
+ *
+ * @param {object} db - From {@link module:engine/sql-tables.openNotesDatabase}.
+ * @param {ViewFence[]} wanted - The places, each with its fence.
+ * @param {CorpusShape} shape - What the corpus states.
+ * @returns {Promise<Map<string, ViewAnswer>>} Each answered fence's result, by
+ *   its query.
+ */
+async function chronologyRows(db, wanted, shape) {
+    const answers = new Map();
+    if (!shape.locus && !shape.reach) return answers;
+    const byCalendar = new Map();
+    for (const one of wanted) {
+        const calendar = one.columns.calendar || "";
+        if (!byCalendar.has(calendar)) byCalendar.set(calendar, []);
+        byCalendar.get(calendar).push(one);
+    }
+    for (const [calendar, group] of byCalendar) {
+        const roots = [...new Set(group.map((one) => one.self[0]))];
+        for (let start = 0; start < roots.length; start += CHRONOLOGY_BATCH) {
+            const batch = roots.slice(start, start + CHRONOLOGY_BATCH);
+            const expressions = chronologyColumns(shape, {
+                calendar: calendar || undefined,
+            }).map(([, expression]) => expression);
+            let result;
+            try {
+                result = await db.query(
+                    [
+                        ...belowEachRoot(batch, shape),
+                        "here AS (SELECT root, list(place) AS places FROM below GROUP BY root)",
+                        ...selectLines(["here.root AS __root", ...expressions]),
+                        "FROM events e, here",
+                        `WHERE ${chronologyCondition(shape)}`,
+                        BY_DATE,
+                    ].join("\n"),
+                );
+            } catch {
+                continue;
+            }
+            const byRoot = new Map(batch.map((root) => [root, []]));
+            for (const row of result.rows) byRoot.get(row.__root)?.push(row);
+            for (const one of group) {
+                const rows = byRoot.get(one.self[0]);
+                if (!rows) continue;
+                const names = chronologyColumns(shape, one.columns).map(([name]) => name);
+                answers.set(one.fence, {
+                    columnNames: names,
+                    rows: rows.map((row) =>
+                        Object.fromEntries(names.map((name) => [name, row[name]])),
+                    ),
+                });
+            }
+        }
+    }
+    return answers;
 }
 
 /**
@@ -342,25 +497,15 @@ function chronologyQuery(self, shape, columns = {}) {
                 "),",
             ]
         :   [`WITH RECURSIVE below(place) AS (SELECT ${literal(self[0])}),`];
-    const felt = chronologyFelt();
-    const ownRows = chronologyOwnRows(shape);
     const head = [
         ...below,
         "here AS (SELECT list(place) AS places FROM below)",
-        "SELECT e.note AS _ref,",
-        `       ${whenColumn(columns.calendar)} AS "When",`,
-        shape.reach && columns.felt !== false ?
-            '       e.summary AS "What happened",'
-        :   '       e.summary AS "What happened"',
-        ...(shape.reach && columns.felt !== false ?
-            [`       array_to_string(list_transform(${felt}, r -> r.how), '; ') AS "Felt here"`]
-        :   []),
+        ...selectLines(chronologyColumns(shape, columns).map(([, expression]) => expression)),
         "FROM events e, here",
     ];
-    const context = shape.depth ? ["e.depth = 'world'"] : [];
     return {
-        fence: [...head, `WHERE ${[...context, ...ownRows].join("\n   OR ")}`, BY_DATE].join("\n"),
-        own: [...head, `WHERE ${ownRows.join("\n   OR ")}`].join("\n"),
+        fence: [...head, `WHERE ${chronologyCondition(shape)}`, BY_DATE].join("\n"),
+        own: [...head, `WHERE ${chronologyOwnRows(shape).join("\n   OR ")}`].join("\n"),
     };
 }
 
@@ -435,10 +580,13 @@ function section(view, query) {
  * @param {string|Set<string>} [only] - The note file, or files, to give views
  *   to, every note's being read for them; absent, every note is given its
  *   views.
+ * @param {Map<string, ViewAnswer>} [answers] - Given, it receives the result
+ *   of each generated fence a view with `rows` answers in batches, by the
+ *   fence's query, so the fence need not run alone.
  * @returns {Promise<Map<string, Map<string, string>>>} Note file to its views,
  *   each keyed by its slug, for every note given at least one.
  */
-export async function eventViewSections(db, records, fileOf, only) {
+export async function eventViewSections(db, records, fileOf, only, answers) {
     const out = new Map();
     const all = [...records];
     if (!all.some((record) => Array.isArray(record?.data?.events) && record.data.events.length))
@@ -465,6 +613,8 @@ export async function eventViewSections(db, records, fileOf, only) {
             if (view.felt) felt.set(view.slug, await view.felt(db, selves, shape));
         }
     }
+    // The fences a view with `rows` answers in batches, by view.
+    const wanted = new Map();
     for (const record of all) {
         if (!record?.address || record.documents || !record.shortcode) continue;
         if (outsideOnly(only, fileOf(record))) continue;
@@ -472,12 +622,13 @@ export async function eventViewSections(db, records, fileOf, only) {
         const sections = new Map();
         for (const view of EVENT_VIEWS) {
             if (!view.applies(record) || authoredSection(record, view.slug)) continue;
-            const query = view.query(self, shape, {
+            const columns = {
                 ...(felt.has(view.slug) ? { felt: felt.get(view.slug).has(self[0]) } : {}),
                 ...(calendarAddress(record.resolvedCalendar) ?
                     { calendar: calendarAddress(record.resolvedCalendar) }
                 :   {}),
-            });
+            };
+            const query = view.query(self, shape, columns);
             if (!query) continue;
             if (!owned.has(view.slug)) db.locate?.("event-view-count", fileOf(record));
             const has =
@@ -487,9 +638,19 @@ export async function eventViewSections(db, records, fileOf, only) {
                         (await db.query(`SELECT count(*) AS n FROM (${query.own ?? query.fence})`))
                             .rows[0]?.n ?? 0,
                     ) > 0;
-            if (has) sections.set(view.slug, section(view, query.fence));
+            if (!has) continue;
+            sections.set(view.slug, section(view, query.fence));
+            if (answers && view.rows) {
+                if (!wanted.has(view)) wanted.set(view, []);
+                wanted.get(view).push({ self, columns, fence: query.fence });
+            }
         }
         if (sections.size) out.set(fileOf(record), sections);
+    }
+    for (const [view, fences] of wanted) {
+        db.locate?.("event-view-rows");
+        for (const [fence, answer] of await view.rows(db, fences, shape))
+            answers.set(fence, answer);
     }
     return out;
 }

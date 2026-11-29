@@ -1844,7 +1844,17 @@ The report keeps four measures apart:
   every relation at once. A load is not a query.
 - **Stub checks** are the requests to ask an authored fence again over the
   relation that includes stubs. A check runs SQL only when the corpus holds a
-  stub; one that does is also an SQL execution.
+  stub and the fence may read `notes`. A fence whose text holds `notes` nowhere,
+  in any case, builds no relation name at run time (no `query_table`, `query`,
+  file or catalog function, string concatenation or formatting, variable,
+  parameter or second statement) and spells every name plainly (no backslash,
+  `&`, `U&` or `UESCAPE` escape, `E'…'` literal, character outside ASCII, or
+  double-quoted identifier beyond ASCII letters, digits and underscores) and
+  holds no string literal that may name a relation (no literal inside a `FROM`
+  or `JOIN` clause, no doubled quote, no unterminated literal and no two
+  literals separated only by whitespace or comments, which SQL joins into one)
+  reads the same rows either way and excludes no stub; every other fence is
+  checked. A check that runs SQL is also an SQL execution.
 
 Answers are reused within one audience's preparation, and only there:
 
@@ -1856,7 +1866,11 @@ Answers are reused within one audience's preparation, and only there:
   share answers, so the same text as a fence and as an inline expression
   executes once as each.
 - The note names a dictionary or glossary prints are read once per audience.
-- The event views' corpus-wide and per-note queries are not reused.
+- The chronologies of many places are read in one `event-view-rows` query per
+  calendar and per batch of places, and each place's chronology fence reuses
+  its rows: the fence has an occurrence and no execution of its own. Its rows
+  and columns are those the fence selects when run alone.
+- The event views' other corpus-wide and per-note queries are not reused.
 
 Each audience therefore executes a repeated fence text once and a repeated
 inline text once, and the two audiences never share an execution.
@@ -1890,6 +1904,7 @@ A query's kind says what it answers:
 | `event-view-shape`  | Reading the relation types the event views depend on.                |
 | `event-view-owners` | One corpus-wide query naming the notes a view has rows for.          |
 | `event-view-count`  | One note's row count for a view that has no corpus-wide owner query. |
+| `event-view-rows`   | One query answering many places' chronology fences at once.          |
 | `stubs-excluded`    | An authored fence asked again over the relation that includes stubs. |
 | `inline-sql`        | An inline scalar SQL expression, located at its note's first line.   |
 | `labels`            | The note names a dictionary or glossary prints.                      |

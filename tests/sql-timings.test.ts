@@ -23,6 +23,7 @@ import { ClassicLevel } from "classic-level";
 import YAML from "yaml";
 import { configFromData } from "../engine/pack-config.mjs";
 import {
+    mayReadNotes,
     openNotesDatabase,
     prepareInlineSqlExpressions,
     prepareSqlTables,
@@ -155,7 +156,7 @@ describe("the switch", () => {
 describe("the recorder", () => {
     const fake = (hasStubs: boolean) => ({
         addressContext: { package: "demo" },
-        hasStubs,
+        stubCheckRuns: () => hasStubs,
         query: async (sql: string) => ({ columnNames: [], rows: [sql] }),
         stubsExcluded: async () => 2,
     });
@@ -305,6 +306,132 @@ describe("a preparation", () => {
         expect(report).toContain("1 stub checks, 0 ran SQL");
         expect(report).toMatch(/^0\.0 ms 0 executions 3 occurrences stubs-excluded$/m);
         expect(report).toMatch(/^total: 7 occurrences, 1 distinct texts; 2 SQL executions /m);
+    });
+
+    it.each([
+        "SELECT shortcode FROM entries WHERE address IS NOT NULL",
+        "SELECT shortcode FROM entries WHERE type = 'lore' AND address IS NOT NULL",
+    ])(
+        "runs no stub-check SQL for the static fence %s, whose text cannot name notes",
+        async (fence) => {
+            const recorder = createSqlTimings();
+            const opened = await openNotesDatabase([full("one"), stub]);
+            try {
+                const db = recorder.wrap(opened, "all", { root: "/c" });
+                const prepared = await prepareSqlTables(db, [
+                    {
+                        source: "a.md",
+                        markdown: `\`\`\`sql\n${fence}\n\`\`\``,
+                        frontmatter: {},
+                    },
+                ]);
+                expect(prepared.get("a.md")?.[0]).toMatchObject({ rows: 1, stubsExcluded: 0 });
+            } finally {
+                await opened.close();
+            }
+            expect(recorder.stubChecks.map(({ ran }) => ran)).toEqual([false]);
+            expect(recorder.executions.map(({ kind }) => kind)).toEqual(["sql-block"]);
+        },
+    );
+
+    it.each([
+        "SELECT shortcode FROM query_table('no' || 'tes')",
+        "SELECT shortcode FROM query_table('no'\n'tes')",
+        "SELECT shortcode FROM query_table('no'\n-- the rest of the name\n'tes')",
+        // A literal relation is looked up in the catalog first, and SQL joins
+        // literals that only whitespace and comments separate, so these read
+        // `notes` with no function the word list names.
+        "SELECT shortcode FROM 'no'\n'tes'",
+        "SELECT shortcode FROM 'no'\n-- the rest of the name\n'tes'",
+    ])("runs the stub check for the fence %j, which names notes at run time", async (fence) => {
+        const recorder = createSqlTimings();
+        const opened = await openNotesDatabase([full("one"), stub]);
+        try {
+            const db = recorder.wrap(opened, "all", { root: "/c" });
+            const prepared = await prepareSqlTables(db, [
+                {
+                    source: "a.md",
+                    markdown: `\`\`\`sql\n${fence}\n\`\`\``,
+                    frontmatter: {},
+                },
+            ]);
+            expect(prepared.get("a.md")?.[0]).toMatchObject({ rows: 1, stubsExcluded: 1 });
+        } finally {
+            await opened.close();
+        }
+        expect(recorder.stubChecks.map(({ ran }) => ran)).toEqual([true]);
+        expect(recorder.executions.map(({ kind }) => kind)).toEqual([
+            "sql-block",
+            "stubs-excluded",
+        ]);
+    });
+
+    it("runs the stub check for a fence that spells notes with Unicode escapes", async () => {
+        const recorder = createSqlTimings();
+        const opened = await openNotesDatabase([full("one"), stub]);
+        try {
+            const db = recorder.wrap(opened, "all", { root: "/c" });
+            const prepared = await prepareSqlTables(db, [
+                {
+                    source: "a.md",
+                    markdown: '```sql\nSELECT shortcode FROM U&"no\\0074es"\n```',
+                    frontmatter: {},
+                },
+            ]);
+            expect(prepared.get("a.md")?.[0]).toMatchObject({ rows: 1, stubsExcluded: 1 });
+        } finally {
+            await opened.close();
+        }
+        expect(recorder.stubChecks.map(({ ran }) => ran)).toEqual([true]);
+        expect(recorder.executions.map(({ kind }) => kind)).toEqual([
+            "sql-block",
+            "stubs-excluded",
+        ]);
+    });
+
+    it("treats only demonstrably static text as unable to read notes", () => {
+        for (const sql of [
+            "SELECT word FROM words",
+            "SELECT shortcode FROM entries WHERE address IS NOT NULL",
+            'SELECT "word" AS word_1 FROM "words"',
+            "SELECT word FROM words WHERE lang = 'tsn' AND word <> 'x'",
+            "SELECT w.word FROM words w WHERE w.word IN (SELECT word FROM affixes) AND w.lang = 'a'",
+        ])
+            expect(mayReadNotes(sql), sql).toBe(false);
+        for (const sql of [
+            "SELECT shortcode FROM notes",
+            'SELECT shortcode FROM "NOTES"',
+            "SELECT shortcode FROM query_table('no' || 'tes')",
+            "SELECT * FROM query('SELECT shortcode FROM ' || 'no' || 'tes')",
+            "SELECT * FROM query_table(concat('no', 'tes'))",
+            "SELECT * FROM query_table(getvariable('t'))",
+            "SELECT * FROM query_table(format('{}{}', 'no', 'tes'))",
+            "SELECT * FROM read_json_auto('x.jsonl')",
+            "SELECT * FROM duckdb_tables()",
+            "SELECT * FROM information_schema.tables",
+            "SELECT * FROM words WHERE word = $1",
+            "SET search_path = 'x'; SELECT * FROM words",
+            'SELECT shortcode FROM U&"no\\0074es"',
+            'SELECT shortcode FROM u & "no\\0074es"',
+            "SELECT shortcode FROM U&\"no!0074es\" UESCAPE '!'",
+            "SELECT * FROM query_table(E'no\\x74es')",
+            'SELECT "word count" FROM words',
+            "SELECT shortcode FROM nōtes",
+            "SELECT shortcode FROM 'no'\n'tes'",
+            "SELECT shortcode FROM 'no' /* split */ 'tes'",
+            "SELECT shortcode FROM 'no'\n-- the rest of the name\n'tes'",
+            "SELECT shortcode FROM 'notes'",
+            "SELECT shortcode FROM 'entries.jsonl'",
+            "SELECT shortcode FROM words, 'x.csv'",
+            "SELECT shortcode FROM words JOIN 'x.csv' USING (word)",
+            "SELECT shortcode FROM unnest(['a']) AS t(shortcode)",
+            "SELECT shortcode FROM (SELECT * FROM 'x.csv') WHERE true",
+            "SELECT word FROM words WHERE word = 'it''s'",
+            "SELECT word FROM words WHERE word = 'open",
+            "SELECT 'no' 'tes' AS word FROM words",
+            "TABLE words",
+        ])
+            expect(mayReadNotes(sql), sql).toBe(true);
     });
 
     it("prepares the same results with and without the recorder", async () => {

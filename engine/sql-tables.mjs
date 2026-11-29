@@ -609,6 +609,8 @@ async function openDatabase(
                     "SELECT count(*) AS n FROM entries WHERE state = 'stub'",
                 )
             ).getRowObjects()[0].n > 0;
+        // Whether the comparison runs a query for this text.
+        const stubCheckRuns = (sql) => hasStubs && mayReadNotes(sql);
 
         /**
          * How many rows a query loses by selecting `FROM notes` rather than
@@ -620,14 +622,16 @@ async function openDatabase(
          * out which types a fence covers, and being wrong about that is exactly the
          * silent failure the two views exist to prevent. Re-running is exact, and
          * it costs nothing at all for a corpus with no stub, which is the common
-         * case and the only one that is asked twice for nothing.
+         * case and the only one that is asked twice for nothing. Nor does it
+         * cost anything for a static query that never names `notes`: see
+         * {@link mayReadNotes}.
          *
          * @param {string} sql - The query, as authored.
          * @param {number} rows - How many rows it selected as written.
          * @returns {Promise<number>} How many rows it would gain.
          */
         async function stubsExcluded(sql, rows) {
-            if (!hasStubs) return 0;
+            if (!stubCheckRuns(sql)) return 0;
             try {
                 const schema =
                     shared ? `__sql_${audience}.${WITH_STUBS_SCHEMA}` : WITH_STUBS_SCHEMA;
@@ -651,8 +655,8 @@ async function openDatabase(
                 system: "note",
             },
             stubsExcluded,
-            // Whether `stubsExcluded` runs a query at all.
-            hasStubs,
+            // Whether `stubsExcluded` runs a query for this text at all.
+            stubCheckRuns,
             // Each language code's note, for a page whose language is read from
             // its frontmatter.
             languageNotes: languageNotesByCode(encoded, (record) =>
@@ -783,6 +787,124 @@ export function createNotesDatabaseScope(records, options = {}) {
             void queue.then(release);
         },
     };
+}
+
+/**
+ * The text that can make a query read a relation other than by an identifier
+ * written out in it: a function that takes a relation's or a file's name as a
+ * string or runs SQL handed to it, string building that could spell such a
+ * name, session variables, parameters, catalog and pragma views, the
+ * statements that read a relation without a `FROM`, and a second statement. Literals and comments count, so a word in either one matches.
+ *
+ * @type {RegExp}
+ */
+const DYNAMIC_RELATION =
+    /\|\||;|\$|\?|\b(?:query|query_table|json_execute_serialized_sql|getvariable|read_\w*|glob|sniff_csv|parquet_\w*|duckdb_\w*|information_schema|pg_catalog|pragma\w*|sqlite_\w*|postgres_\w*|mysql_\w*|iceberg_\w*|delta_\w*|concat\w*|format|printf|replace|regexp_\w*|translate|chr|reverse|repeat|string_agg|array_to_string|list_\w*|set|reset|use|attach|create|macro|prepare|execute|call|table|pivot|unpivot|summarize|describe|show)\b/i;
+
+/**
+ * The text that can spell an identifier or a string other than letter for
+ * letter: a backslash escape, a `U&` Unicode-escaped identifier or literal and
+ * its `UESCAPE` clause, an `E'…'` escaped literal, and any character outside
+ * ASCII.
+ *
+ * @type {RegExp}
+ */
+const ESCAPED_SPELLING = /[\\&]|uescape|(?<![\w$])e'|[^\x00-\x7f]/i;
+
+/** The keywords that end a `FROM` clause at its own parenthesis depth. */
+const FROM_CLAUSE_END =
+    /^(?:where|group|having|qualify|window|order|limit|offset|union|except|intersect|select|returning)$/i;
+
+/**
+ * Whether a string literal can name a relation in a query's text, or can be
+ * other than one literal spelt letter for letter.
+ *
+ * True for a quote that opens no complete literal, for a doubled quote
+ * inside a literal, for two literals separated only by whitespace and
+ * comments (SQL joins them into one), and for any literal inside a `FROM`
+ * clause. A `FROM` clause starts at `FROM` or `JOIN` and runs, nested
+ * parentheses included, to the first {@link FROM_CLAUSE_END} keyword at its
+ * own depth or the parenthesis that closes it. It holds every place a literal
+ * can name a relation: a literal read as a relation, a table function's
+ * argument, every item of a `FROM` list and every join. A literal outside
+ * every such clause is a value and names nothing.
+ *
+ * @param {string} text - A query, as authored.
+ * @returns {boolean} True where some literal may name a relation.
+ */
+function literalMayNameRelation(text) {
+    if (/'(?:[^']|'')*'(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*'/.test(text)) return true;
+    const masked = maskLiterals(text);
+    if (masked.includes("'")) return true;
+    const literals = [];
+    for (const match of text.matchAll(/'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g)) {
+        if (!match[0].startsWith("'")) continue;
+        if (match[0].slice(1, -1).includes("''")) return true;
+        literals.push(match.index);
+    }
+    if (!literals.length) return false;
+    const inFrom = new Array(masked.length).fill(false);
+    let depth = 0;
+    let from = -1;
+    for (let i = 0; i < masked.length; i += 1) {
+        const char = masked[i];
+        if (char === "(") depth += 1;
+        else if (char === ")") {
+            depth -= 1;
+            if (from >= 0 && depth < from) from = -1;
+        } else if (/[A-Za-z_]/.test(char) && (i === 0 || !/\w/.test(masked[i - 1]))) {
+            const word = /^\w+/.exec(masked.slice(i))[0];
+            if (from < 0 && /^(?:from|join)$/i.test(word)) from = depth;
+            else if (from === depth && FROM_CLAUSE_END.test(word)) from = -1;
+        }
+        inFrom[i] = from >= 0;
+    }
+    return literals.some((start) => inFrom[start]);
+}
+
+/**
+ * Whether a query's text holds a double-quoted identifier spelt with anything
+ * other than ASCII letters, digits and underscores.
+ *
+ * @param {string} text - A query, as authored.
+ * @returns {boolean} True where some quoted identifier is not plain.
+ */
+function hasUnplainQuotedIdentifier(text) {
+    for (const [, inner] of text.matchAll(/"((?:[^"]|"")*)"/g))
+        if (!/^[A-Za-z0-9_]*$/.test(inner)) return true;
+    return false;
+}
+
+/**
+ * Whether a query can read the `notes` relation. False only for a query whose
+ * text is demonstrably static and plainly spelt: it holds the letters `notes`
+ * nowhere, in any case, none of the {@link DYNAMIC_RELATION} constructs, none
+ * of the {@link ESCAPED_SPELLING} constructs, no double-quoted identifier
+ * beyond ASCII letters, digits and underscores, and no string literal that
+ * {@link literalMayNameRelation}. Anything else may read it, and has its stub
+ * comparison run. The test reads text rather than DuckDB's parse, so the
+ * answer is known before any statement runs.
+ *
+ * Only `notes` reads differently under the stub-inclusive search path. Every
+ * other relation there is a view of the same rows, or fails to bind. A static
+ * query names each relation it reads by an identifier in its text; DuckDB
+ * folds an unquoted identifier to lower case and a quoted one spells its
+ * letters, so a plainly spelt text without `notes` names no `notes`. Such a query selects
+ * as many rows over both relations or fails over the wider one, and its stub
+ * count is 0 either way without running it again.
+ *
+ * @param {string} sql - A query, as authored.
+ * @returns {boolean} False only where the query cannot read `notes`.
+ */
+export function mayReadNotes(sql) {
+    const text = String(sql ?? "");
+    return (
+        /notes/i.test(text) ||
+        DYNAMIC_RELATION.test(text) ||
+        ESCAPED_SPELLING.test(text) ||
+        hasUnplainQuotedIdentifier(text) ||
+        literalMayNameRelation(text)
+    );
 }
 
 /**
@@ -1469,6 +1591,9 @@ export function renderSqlTable(
  *   audience this surface publishes to. Given them, the result also carries
  *   `pageLists`, so one prepared object answers every corpus-reading directive
  *   a body can hold and a caller looks results up in one place.
+ * @param {Map<string, {columnNames: string[], rows: object[]}>} [opts.answered] -
+ *   Results already read from `db`, by query text, each exactly what that
+ *   query returns; a fence with one of these texts runs no SQL of its own.
  * **Keyed by note, then by the directive's ordinal within it** — not by its
  * line. The passes do not agree on what a body is: `walkMarkdownTree` trims it,
  * while the link checker strips the frontmatter fence and leaves the newlines
@@ -1478,7 +1603,11 @@ export function renderSqlTable(
  * @returns {Promise<Map<string, object[]>>} Note to results, in document order,
  *   each carrying either a rendered `markdown` and its `rows`, or a `reason`.
  */
-export async function prepareSqlTables(db, sources, { linkable, records, pageLanguage } = {}) {
+export async function prepareSqlTables(
+    db,
+    sources,
+    { linkable, records, pageLanguage, answered } = {},
+) {
     const prepared = new Map();
     if (records) prepared.pageLists = preparePageLists(records, sources);
     // The corpus does not change while a preparation runs, so a query written
@@ -1486,6 +1615,7 @@ export async function prepareSqlTables(db, sources, { linkable, records, pageLan
     // inclusive comparison occupy separate fields of the same cache entry.
     // Each result use gets a copy because a caller rewrites the rows.
     const answers = new Map();
+    for (const [sql, result] of answered ?? []) answers.set(sql, { result });
     const reader = {
         ...db,
         async query(sql) {
@@ -1734,9 +1864,10 @@ export async function prepareInlineSqlExpressions(db, sources) {
  * @returns {Promise<{sections: Map<string, string>, views: Set<string>,
  *   derived: Map<string, Map<string, string>>,
  *   lexical: Map<string, import("./lexical-sections.mjs").LexicalSection[]>,
- *   declared: Map<string, Array<{slug:string,heading:string,markdown:string}>>}>} Note file to its sections,
- *   joined in order; the files whose sections hold an event view's fence; and
- *   the derived lists alone.
+ *   declared: Map<string, Array<{slug:string,heading:string,markdown:string}>>,
+ *   answers: Map<string, {columnNames: string[], rows: object[]}>}>} Note file to its sections,
+ *   joined in order; the files whose sections hold an event view's fence; the
+ *   derived lists alone; and the event-view fences already answered, by query.
  */
 export async function generatedSectionsFor(
     db,
@@ -1759,7 +1890,8 @@ export async function generatedSectionsFor(
             rawOf: (file) => parsed?.get(file)?.raw,
             audience,
         });
-    const views = db ? await eventViewSections(db, notes, fileOf, only) : new Map();
+    const answers = new Map();
+    const views = db ? await eventViewSections(db, notes, fileOf, only, answers) : new Map();
     const sections = new Map();
     const declared = new Map();
     for (const file of new Set([...derived.keys(), ...views.keys()])) {
@@ -1799,7 +1931,7 @@ export async function generatedSectionsFor(
         if (owners.has(key) && !outsideOnly(only, fileOf(note)))
             lexical.set(fileOf(note), owners.get(key));
     }
-    return { sections, views: new Set(views.keys()), derived, lexical, declared };
+    return { sections, views: new Set(views.keys()), derived, lexical, declared, answers };
 }
 
 /**
@@ -2231,6 +2363,7 @@ export async function prepareTreeSqlTables(
                 projectPopulationFrontmatter(record, populationAudience),
             ),
             pageLanguage: pageLanguages(indexRecords, contentBase),
+            answered: generated.answers,
         });
         prepared.inline = await prepareInlineSqlExpressions(db, sources);
         attachGeneratedSections(prepared, generated);

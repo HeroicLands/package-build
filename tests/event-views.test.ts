@@ -21,7 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { collectContentIndex } from "../engine/content-index.mjs";
 import { expandContentTables } from "../engine/content-tables.mjs";
-import { EVENT_VIEWS, selfForms } from "../engine/event-views.mjs";
+import { EVENT_VIEWS, eventViewSections, selfForms } from "../engine/event-views.mjs";
 import { renderMarkdownExpressions } from "../engine/markdown-expressions.mjs";
 import { reckoningContext } from "../engine/reckoning-markers.mjs";
 import { parseMarkdownFile } from "../engine/helpers.mjs";
@@ -333,6 +333,93 @@ describe("the batched existence check", () => {
             }
         },
     );
+});
+
+describe("the batched chronologies", () => {
+    /** The fixture's records, with or without a default calendar. */
+    const recordsOf = (calendar: boolean) =>
+        collectContentIndex(dir, {
+            contentPackage: PACKAGE,
+            skipDirectories: [],
+            ...(calendar ? { defaultCalendar: "demcal" } : {}),
+        });
+
+    it.each([
+        ["all", true],
+        ["all", false],
+        ["public", true],
+        ["public", false],
+    ] as const)(
+        "answer each chronology fence exactly as running it alone does (%s audience, calendar %s)",
+        async (audience, calendar) => {
+            const records = recordsOf(calendar);
+            const db = await openNotesDatabase(records, { audience });
+            try {
+                const answers = new Map<string, any>();
+                const sections = await eventViewSections(
+                    db,
+                    records,
+                    (record: any) => `${record.shortcode}.md`,
+                    undefined,
+                    answers,
+                );
+                const fences = [...sections.values()]
+                    .map((views) => views.get("chronology"))
+                    .filter(Boolean)
+                    .flatMap((text) => findSqlBlocks(String(text)).map((block) => block.query));
+                // Felt and unfelt chronologies are both among them.
+                expect(fences.some((fence) => fence.includes('"Felt here"'))).toBe(true);
+                expect(fences.some((fence) => !fence.includes('"Felt here"'))).toBe(true);
+                expect([...answers.keys()].sort()).toEqual([...fences].sort());
+                for (const fence of fences) {
+                    const alone = await db.query(fence);
+                    expect(answers.get(fence), fence).toEqual(alone);
+                    expect(JSON.stringify(answers.get(fence)), fence).toBe(JSON.stringify(alone));
+                }
+            } finally {
+                await db.close();
+            }
+        },
+    );
+
+    it("leave no chronology fence to run alone, and a failed batch to the fences themselves", async () => {
+        const records = recordsOf(true);
+        const db = await openNotesDatabase(records);
+        try {
+            const prepare = async (failBatch: boolean) => {
+                const alone: string[] = [];
+                const prepared: any = await prepareTreeSqlTables(dir, {
+                    records,
+                    config: { contentPackage: PACKAGE } as any,
+                    database: {
+                        ...db,
+                        async query(sql: string) {
+                            if (failBatch && sql.includes("AS __root"))
+                                throw new Error("batch refused");
+                            if (sql.startsWith("WITH RECURSIVE below(place)")) alone.push(sql);
+                            return db.query(sql);
+                        },
+                    },
+                });
+                return { prepared, alone };
+            };
+            const batched = await prepare(false);
+            const fallback = await prepare(true);
+            expect(batched.alone).toEqual([]);
+            expect(fallback.alone.length).toBeGreaterThan(0);
+            expect([...batched.prepared.keys()].sort()).toEqual(
+                [...fallback.prepared.keys()].sort(),
+            );
+            for (const [file, results] of fallback.prepared) {
+                expect(JSON.stringify(batched.prepared.get(file)), file).toBe(
+                    JSON.stringify(results),
+                );
+                expect(batched.prepared.get(file).generated, file).toBe(results.generated);
+            }
+        } finally {
+            await db.close();
+        }
+    });
 });
 
 describe("a shared database and parse", () => {
