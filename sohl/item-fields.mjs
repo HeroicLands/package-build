@@ -266,6 +266,102 @@ const STRIKE_MODE = Object.freeze({
 /*  Shared groups                                                         */
 /* --------------------------------------------------------------------- */
 
+/** Validate a crafting value using its resolved source for the diagnostic. */
+function craftValidate(check) {
+    return (value, { field, fm, from, block }) => {
+        if (check(value, from)) return;
+        const shown = typeof value === "number" ? String(value) : JSON.stringify(value);
+        const error = new Error(`Invalid gear ${field.to}: ${shown}; expected ${field.shape}`);
+        error.keyPath =
+            from === "system" ? [block, "system", field.to]
+            : from === "block" ?
+                [
+                    block,
+                    ...(Object.hasOwn(fm[block], field.name) ?
+                        [field.name]
+                    :   field.name.split(".")),
+                ]
+            :   field.name.split(".");
+        throw error;
+    };
+}
+
+/** The producer field validates the shared craft container once. */
+function validateCraftBlock(fm, block) {
+    const declared = fm[block];
+    if (!declared || !Object.hasOwn(declared, "craft")) return;
+    const craft = declared.craft;
+    if (!craft || typeof craft !== "object" || Array.isArray(craft)) {
+        throw Object.assign(
+            new Error(`Invalid gear craft: expected a map with skill and secondary keys`),
+            {
+                keyPath: [block, "craft"],
+            },
+        );
+    }
+    for (const key of Object.keys(craft)) {
+        if (key !== "skill" && key !== "secondary") {
+            throw Object.assign(
+                new Error(`Invalid gear craft.${key}: unknown key; expected skill or secondary`),
+                {
+                    keyPath: [block, "craft", key],
+                },
+            );
+        }
+    }
+}
+
+const nonblank = (value) => typeof value === "string" && value.trim().length > 0;
+const validateCraftSkill = craftValidate((value, from) => from === "default" || nonblank(value));
+const CRAFT_FIELDS = Object.freeze([
+    ...["craftCost", "craftTime"].map((to) =>
+        Object.freeze({
+            name: to,
+            to,
+            topLevelMeans: "Crafting inputs belong to the SoHL system block.",
+            kind: "number",
+            shape: "a nonnegative finite number or null",
+            default: null,
+            describe:
+                to === "craftCost" ?
+                    "Crafting expense in pence; null when unauthored."
+                :   "Crafting time in hours; null when unauthored.",
+            validate: craftValidate(
+                (value) =>
+                    value === null ||
+                    (typeof value === "number" && Number.isFinite(value) && value >= 0),
+            ),
+        }),
+    ),
+    Object.freeze({
+        name: "craft.skill",
+        to: "craftSkillCode",
+        topLevelMeans: "The producer skill belongs to sohl.craft.",
+        kind: "string",
+        code: "skill",
+        shape: "a nonblank skill shortcode",
+        default: "",
+        describe:
+            "The producer skill; lint requires an existing skill shortcode. Empty when unauthored.",
+        validate: (value, context) => {
+            validateCraftBlock(context.fm, context.block);
+            validateCraftSkill(value, context);
+        },
+    }),
+    Object.freeze({
+        name: "craft.secondary",
+        to: "craftSecondarySkillCodes",
+        topLevelMeans: "Secondary skills belong to sohl.craft.",
+        kind: "list",
+        shape: "an ordered array of nonblank skill shortcodes",
+        default: Object.freeze([]),
+        describe:
+            "Ordered secondary skills for producing the article; reference existence is unchecked.",
+        validate: craftValidate((value) => Array.isArray(value) && value.every(nonblank)),
+        read: (value) => [...value],
+    }),
+]);
+
 /**
  * The fields every `*gear` type carries — the physical properties of a thing
  * you can pick up, plus the possession state a compendium copy always starts
@@ -274,6 +370,7 @@ const STRIKE_MODE = Object.freeze({
  * @type {readonly import("../engine/field-spec.mjs").FieldSpec[]}
  */
 const GEAR_COMMON = Object.freeze([
+    ...CRAFT_FIELDS,
     {
         to: "quantity",
         value: 1,

@@ -81,6 +81,19 @@ describe("the five failure classes", () => {
         ],
     } as any;
 
+    it("does not validate constant fields during frontmatter lint", () => {
+        const validate = () => {
+            throw new Error("Constant validation must not run");
+        };
+        const constantSchema = {
+            skill: [{ to: "quantity", value: 1, validate }],
+        } as any;
+
+        expect(messages(lintNote(note("skill"), { schemas: constantSchema }))).not.toContain(
+            "Constant validation must not run",
+        );
+    });
+
     it("reports a type no schema declares", () => {
         const findings = lintNote(note("sandwich"), { schemas });
         expect(messages(findings)).toContain("no schema is declared");

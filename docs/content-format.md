@@ -112,6 +112,43 @@ explains routing for documents and their prose journals.
 
 A note can also produce a system document: an Actor, Item, Scene, or Macro according to its type and system blocks. The `sohl:` and `hm3:` blocks supply game-specific mechanics and overrides; they do not create separate prose. The JournalEntry is shared between systems.
 
+**Gear crafting inputs.** Every SoHL gear type accepts crafting expense in pence at
+`sohl.system.craftCost` and crafting time in hours at `sohl.system.craftTime`.
+Each value is a finite nonnegative number or `null`. Fractions and zero are
+valid; quoted numbers, negative values, and nonfinite numbers are errors.
+An omitted expense or time compiles to `null`, meaning unknown.
+
+The producer skill at `sohl.craft.skill` compiles to `system.craftSkillCode`.
+The ordered secondary skills at `sohl.craft.secondary` compile to
+`system.craftSecondarySkillCodes`. Supplied skills must be nonblank strings;
+secondary skills must be an array of such strings. Spelling, order, and repeated
+entries are preserved. Omitted skills compile to an empty string and an empty
+array, respectively. An explicit `sohl.system.craftSkillCode` or
+`sohl.system.craftSecondarySkillCodes` takes precedence over its `sohl.craft`
+value and follows the same validation. The `sohl.craft` block is a map accepting
+only `skill` and `secondary`; malformed blocks and unknown keys are errors in
+both lint and compilation.
+
+Lint also requires the producer skill to name an existing skill note in the
+package or a fetched dependency, using only lowercase ASCII letters and digits
+(`a`–`z`, `0`–`9`). The compiler preserves its nonblank string without resolving
+that reference. Secondary skills receive shape validation, but neither lint nor
+compilation checks their spelling or reference existence.
+
+```yaml
+sohl:
+  craft:
+    skill: wpnc
+    secondary: [mtlc, mnrl]
+  system:
+    craftCost: 12
+    craftTime: 240
+```
+
+These inputs apply to `armorgear`, `concoctiongear`, `containergear`, `miscgear`,
+`projectilegear`, and `weapongear`. They describe the declared expense and
+skills; the compiler does not infer a crafting rule from the item's prose.
+
 An `affiliation` note declares `data.governance.ranks` with at least two rungs:
 `level: 0`, those the body excludes, and `level: 1`, its ordinary members. Every
 body that can name its members can name those it shuts out, whether or not it

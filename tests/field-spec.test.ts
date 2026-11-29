@@ -21,6 +21,7 @@ import {
     authoredFields,
     buildFromFields,
     readField,
+    readFieldEntry,
     setPath,
 } from "../engine/field-spec.mjs";
 
@@ -137,5 +138,83 @@ describe("authoredFields — the vocabulary, not the emitted block", () => {
             { to: "numDice", value: () => 0, describe: "" },
         ];
         expect(authoredFields(fields as never).map((f) => f.name)).toEqual(["weight"]);
+    });
+});
+
+describe("field validation context", () => {
+    it("preserves ordinary coercions and skips callbacks on constants", () => {
+        expect(
+            readFieldEntry(
+                { name: "level", to: "level", ...NUMBER, default: 0, describe: "Level." },
+                { sohl: { level: "3" } },
+            ),
+        ).toEqual({ value: 3, from: "block" });
+        const unexpected = () => {
+            throw new Error("Constant callback must not run");
+        };
+        expect(
+            readFieldEntry(
+                {
+                    to: "quantity",
+                    value: 1,
+                    describe: "Quantity.",
+                    validate: unexpected,
+                    read: unexpected,
+                },
+                {},
+            ),
+        ).toEqual({ value: 1, from: "value" });
+    });
+
+    it("resolves once and shares the source and block with validation and reading", () => {
+        let reads = 0;
+        const contexts: object[] = [];
+        const fm = {
+            other: {
+                system: {
+                    get cost() {
+                        reads++;
+                        return 0.5;
+                    },
+                },
+            },
+        };
+        const field = {
+            name: "cost",
+            to: "cost",
+            describe: "Expense.",
+            validate: (value, context) => {
+                expect(value).toBe(0.5);
+                contexts.push(context);
+            },
+            read: (value, context) => {
+                contexts.push(context);
+                return value * 2;
+            },
+        };
+        expect(readFieldEntry(field, fm, { block: "other" })).toEqual({ value: 1, from: "system" });
+        expect(reads).toBe(1);
+        expect(contexts).toHaveLength(2);
+        expect(contexts[0]).toBe(contexts[1]);
+        expect(contexts[0]).toMatchObject({ from: "system", block: "other", fm, field });
+    });
+
+    it("validates defaults and stops before reading a rejected value", () => {
+        const rejected = new Error("Invalid expense");
+        const field = {
+            name: "cost",
+            to: "cost",
+            describe: "Expense.",
+            default: null,
+            validate: (value, context) => {
+                expect(value).toBeNull();
+                expect(context.from).toBe("default");
+                throw rejected;
+            },
+            read: () => {
+                throw new Error("Reader must not run");
+            },
+        };
+        expect(() => readFieldEntry(field, {})).toThrow(rejected);
     });
 });

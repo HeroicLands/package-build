@@ -38,6 +38,15 @@ const TITLE = ITEM_FIELDS.affiliation.find((field) => field.name === "title");
 /** The whole `affiliation` builder, so the assertions run the real emission. */
 const buildAffiliation = buildFromFields(ITEM_FIELDS.affiliation);
 
+const GEAR_TYPES = [
+    "armorgear",
+    "concoctiongear",
+    "containergear",
+    "miscgear",
+    "projectilegear",
+    "weapongear",
+];
+
 /* --------------------------------------------------------------------- */
 /*  The mechanism                                                         */
 /* --------------------------------------------------------------------- */
@@ -180,7 +189,34 @@ describe("the fields that keep the shared top-level position", () => {
                 .filter((field) => field.topLevelMeans !== undefined)
                 .map((f) => `${type}.${f.name}`),
         );
-        expect(exempted).toEqual(["affiliation.title", "affiliation.commonSkills"]);
+        expect(exempted).toEqual([
+            "affiliation.title",
+            "affiliation.commonSkills",
+            ...GEAR_TYPES.flatMap((type) =>
+                ["craftCost", "craftTime", "craft.skill", "craft.secondary"].map(
+                    (name) => `${type}.${name}`,
+                ),
+            ),
+        ]);
+    });
+
+    it.each(GEAR_TYPES)("keeps %s crafting inputs inside its system block", (type) => {
+        const fm = {
+            craftCost: 12,
+            craftTime: 240,
+            craft: { skill: "wpnc", secondary: ["mtlc"] },
+        };
+        const fields = ITEM_FIELDS[type];
+        for (const [name, value] of [
+            ["craftCost", null],
+            ["craftTime", null],
+            ["craft.skill", ""],
+            ["craft.secondary", []],
+        ] as const) {
+            const field = fields.find((entry) => entry.name === name);
+            expect(field, name).toBeDefined();
+            expect(readField(field!, fm), name).toEqual(value);
+        }
     });
 
     it("keeps `subType` reading the note's own", () => {

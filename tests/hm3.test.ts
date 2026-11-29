@@ -350,8 +350,8 @@ describe("resolveSchemaArtifact — whose schema a pack is checked against", () 
 const PKG_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 /**
- * The two systems' published field sets, as `package-build deps fetch` caches
- * them — the artifact the schema check reads.
+ * Focused schema artifacts in the format `package-build deps fetch` caches.
+ * SoHL includes the gear crafting contract; HM3 has its own field set.
  *
  * Deliberately small and deliberately *different*: each declares only what its
  * own compiler emits for a `containergear`, so a path belonging to the other
@@ -367,6 +367,10 @@ const SCHEMAS: Record<string, { version: string; own: string[] }> = {
             "notes",
             "docHtml",
             "quantity",
+            "craftCost",
+            "craftTime",
+            "craftSkillCode",
+            "craftSecondarySkillCodes",
             "weightBase",
             "valueBase",
             "qualityBase",
@@ -939,6 +943,58 @@ A small pouch.
             const result = compile(root);
             expect(result.errors).toBeGreaterThan(0);
             expect(result.output).toMatch(/hm3\.system\.weightBase/);
+            expect(result.output).toMatch(/1\.6\.3/);
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "carries SoHL crafting inputs without adding them to HM3 items",
+        () => {
+            const root = dualRepo(
+                {
+                    "Bag.md": pouch(
+                        "  craft:\n    skill: wpnc\n    secondary: [mtlc, mnrl, mtlc]\n  system:\n    craftCost: 0\n    craftTime: 0.5",
+                        "",
+                    ),
+                    "Aldric.md": KNIGHT,
+                },
+                { schemas: true },
+            );
+            roots.push(root);
+            const result = compile(root);
+            expect(result.output.replace(/ERRORS=\d+/, "")).not.toMatch(/error/i);
+            expect(result.errors).toBe(0);
+            expect(packDocs(root, "items-sohl")["Belt Pouch"].system).toMatchObject({
+                craftCost: 0,
+                craftTime: 0.5,
+                craftSkillCode: "wpnc",
+                craftSecondarySkillCodes: ["mtlc", "mnrl", "mtlc"],
+            });
+            const hm3 = packDocs(root, "items-hm3")["Belt Pouch"].system;
+            for (const field of [
+                "craftCost",
+                "craftTime",
+                "craftSkillCode",
+                "craftSecondarySkillCodes",
+            ])
+                expect(hm3).not.toHaveProperty(field);
+            expect(hm3).toMatchObject({ weight: 1, capacity: { max: 10 } });
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "refuses a crafting field authored in the HM3 system block",
+        () => {
+            const root = dualRepo(
+                { "Bag.md": pouch("", "  system:\n    craftCost: 1"), "Aldric.md": KNIGHT },
+                { schemas: true },
+            );
+            roots.push(root);
+            const result = compile(root);
+            expect(result.errors).toBeGreaterThan(0);
+            expect(result.output).toMatch(/hm3\.system\.craftCost/);
             expect(result.output).toMatch(/1\.6\.3/);
         },
         SUBPROCESS_TEST_TIMEOUT,

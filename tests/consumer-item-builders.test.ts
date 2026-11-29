@@ -32,6 +32,15 @@ const PACKAGE_ROOT = path.resolve(HERE, "..");
 const CONFIG_URL = pathToFileURL(path.join(PACKAGE_ROOT, "content-config.mjs")).href;
 const ITEMS_URL = pathToFileURL(path.join(PACKAGE_ROOT, "sohl/items.mjs")).href;
 
+const GEAR_ICONS: Record<string, string> = {
+    armorgear: "systems/sohl/icons/breastplate.svg",
+    concoctiongear: "systems/sohl/icons/flask.svg",
+    containergear: "systems/sohl/icons/sack.svg",
+    miscgear: "systems/sohl/icons/questionmark.svg",
+    projectilegear: "systems/sohl/icons/arrow.svg",
+    weapongear: "systems/sohl/icons/sword.svg",
+};
+
 /** The `system` builder every variant below shares, as source. */
 const RELIC_SYSTEM = `(fm) => ({ builtBy: "consumer", power: fm.sohl?.power ?? 0 })`;
 
@@ -60,9 +69,15 @@ const PAIRED_BUILDER = `{
  *
  * @param builders  The `itemBuilders` literal, as source. Defaults to the bare
  *   builder function — the shape that carries no art of its own.
+ * @param imports  Static imports supplying the builder expression.
+ * @param systems  The game systems this consumer compiles for.
  * @returns The absolute path of the consumer's `package-build.config.mjs`.
  */
-function consumerRepo(builders: string = BARE_BUILDER): string {
+function consumerRepo(
+    builders: string = BARE_BUILDER,
+    imports: string = "",
+    systems: Record<string, unknown> = {},
+): string {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "sohl-builders-"));
     fs.mkdirSync(path.join(root, "vault/notes"), { recursive: true });
     fs.mkdirSync(path.join(root, "meta"), { recursive: true });
@@ -84,6 +99,7 @@ function consumerRepo(builders: string = BARE_BUILDER): string {
     fs.writeFileSync(
         configPath,
         `import { defineConfig } from ${JSON.stringify(CONFIG_URL)};
+${imports}
 
 export default defineConfig({
     rootDir: ${JSON.stringify(root)},
@@ -96,12 +112,26 @@ export default defineConfig({
     },
     paths: { content: "vault/notes" },
     itemBuilders: ${builders},
+    systems: ${JSON.stringify(systems)},
     packs: [{ name: "items", type: "Item" }],
 });
 `,
         "utf8",
     );
     return configPath;
+}
+
+/** JavaScript configurations supply the exported registry object. */
+function stockConsumerRepo(
+    systems: Record<string, unknown> = {
+        sohl: { compatibility: { verified: "0.9.0" } },
+    },
+): string {
+    return consumerRepo(
+        "ITEM_BUILDERS",
+        `import { ITEM_BUILDERS } from ${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, "sohl/item-builders.mjs")).href)};`,
+        systems,
+    );
 }
 
 /**
@@ -322,6 +352,309 @@ describe("a consumer's own item type has default art of its own", () => {
             expect(outcome.error).toMatch(/no default art.*relic/i);
             expect(outcome.error).toMatch(/itemBuilders/);
             expect(outcome.error).not.toMatch(/default-item-art/);
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+});
+
+describe("a setting consumer using the stock SoHL gear builders", () => {
+    it(
+        "requires a declared system for stock default icons",
+        () => {
+            expect(() =>
+                underConfig(
+                    stockConsumerRepo({}),
+                    `${PREAMBLE}
+                    items.buildEntry({ id: "AAAAAAAAAAAAAAAA", type: "miscgear",
+                        shortcode: "gear", name: { full: "Gear" },
+                        sohl: { templatePriority: null } }, "");`,
+                ),
+            ).toThrow(/declares no relationship with a package of that name/);
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "rejects a registry name in a JavaScript configuration",
+        () => {
+            expect(() => underConfig(consumerRepo('"sohl"'), PREAMBLE)).toThrow(
+                /`itemBuilders` must be an object/,
+            );
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "checks producer references against the setting's real note index",
+        () => {
+            const configPath = stockConsumerRepo();
+            const content = path.join(path.dirname(configPath), "vault/notes");
+            for (const [code, name] of [
+                ["wpnc", "Weaponcraft"],
+                ["mtlc", "Metalcraft"],
+                ["mnrl", "Mineralogy"],
+            ]) {
+                fs.writeFileSync(
+                    path.join(content, `${code}.md`),
+                    [
+                        "---",
+                        "type: skill",
+                        "subType: craft",
+                        `shortcode: ${code}`,
+                        `name: {full: ${name}}`,
+                        "sohl: {subType: craft, templatePriority: null}",
+                        "---",
+                        "A crafting skill.",
+                    ].join("\n"),
+                );
+            }
+            const result = underConfig(
+                configPath,
+                `${PREAMBLE}
+            const { buildLinkIndex } = await import(${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, "engine/content-links.mjs")).href)});
+            const { lintNote } = await import(${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, "engine/frontmatter-lint.mjs")).href)});
+            const { NOTE_SCHEMAS } = await import(${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, "sohl/note-schemas.mjs")).href)});
+            const index = buildLinkIndex(loadPackConfig().paths.content, { skipDirectories: [] });
+            const check = (skill) => lintNote({ file: "Gear.md", type: "miscgear", raw: "",
+                fm: { type: "miscgear", shortcode: "gear", data: { kind: "miscgear" },
+                    sohl: { craft: { skill, secondary: ["mtlc", "mnrl", "unknown"] } } },
+            }, { schemas: NOTE_SCHEMAS, index }).filter((finding) => /craft/.test(finding.message));
+            process.stdout.write(JSON.stringify({ valid: check("wpnc"), missing: check("unknown"), malformed: check(" wpnc ") }));
+        `,
+            );
+            expect(result.valid).toEqual([]);
+            expect(result.missing).toHaveLength(1);
+            expect(result.missing[0].message).toContain("no note or fetched index declares it");
+            expect(result.malformed).toHaveLength(1);
+            expect(result.malformed[0].message).toContain("must be a shortcode");
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "writes crafting inputs from a setting content tree into compiled items",
+        () => {
+            const configPath = stockConsumerRepo();
+            fs.writeFileSync(
+                configPath,
+                fs
+                    .readFileSync(configPath, "utf8")
+                    .replace("packs: [", 'packs: [{ name: "journals", type: "JournalEntry" }, '),
+            );
+            const content = path.join(path.dirname(configPath), "vault/notes");
+            const types = [
+                "armorgear",
+                "concoctiongear",
+                "containergear",
+                "miscgear",
+                "projectilegear",
+                "weapongear",
+            ];
+            types.forEach((type, index) =>
+                fs.writeFileSync(
+                    path.join(content, `${type}.md`),
+                    [
+                        "---",
+                        `type: ${type}`,
+                        `shortcode: gear${index}`,
+                        "name: {full: Gear}",
+                        "data: {kind: miscgear, weight: 3}",
+                        "sohl:",
+                        "  subType: potion",
+                        "  templatePriority: null",
+                        "  craft:",
+                        "    skill: wpnc",
+                        "    secondary: [mtlc, mnrl, mtlc]",
+                        "  system:",
+                        "    craftCost: 12",
+                        "    craftTime: 240",
+                        "---",
+                        "",
+                        "An article of gear.",
+                    ].join("\n"),
+                ),
+            );
+            const result = underConfig(
+                configPath,
+                `${PREAMBLE}
+            const fs = await import("node:fs");
+            const path = await import("node:path");
+            const { createRequire } = await import("node:module");
+            createRequire(${JSON.stringify(CONFIG_URL)})("loglevel").setLevel("silent");
+            fs.mkdirSync(loadPackConfig().paths.packJson, { recursive: true });
+            const diagnostics = [];
+            const warn = console.warn;
+            const error = console.error;
+            console.warn = (...parts) => diagnostics.push(parts.join(" "));
+            console.error = (...parts) => diagnostics.push(parts.join(" "));
+            try { await items.compile(); }
+            finally { console.warn = warn; console.error = error; }
+            const output = fs.readdirSync(loadPackConfig().paths.packJson)
+                .filter((file) => file.endsWith(".json"))
+                .map((file) => JSON.parse(fs.readFileSync(path.join(loadPackConfig().paths.packJson, file), "utf8")));
+            process.stdout.write(JSON.stringify({ errors: items.errorCount, compiled: items.compiledCount, output, diagnostics }));
+        `,
+            );
+            expect(result.errors, result.diagnostics.join("\n")).toBe(0);
+            expect(result.compiled).toBe(types.length);
+            expect(result.output.map((item) => item.type).sort()).toEqual([...types].sort());
+            for (const item of result.output) {
+                expect(item.system).toMatchObject({
+                    craftCost: 12,
+                    craftTime: 240,
+                    craftSkillCode: "wpnc",
+                    craftSecondarySkillCodes: ["mtlc", "mnrl", "mtlc"],
+                    weightBase: 3,
+                });
+                expect(item.img).toBe(GEAR_ICONS[item.type]);
+                expect(item._stats.systemId).toBe("sohl");
+                expect(item._stats.systemVersion).toBe("0.9.0");
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "compiles every gear type with crafting inputs and preserves source independence",
+        () => {
+            const result = underConfig(
+                stockConsumerRepo(),
+                `${PREAMBLE}
+            const types = ["armorgear", "concoctiongear", "containergear", "miscgear", "projectilegear", "weapongear"];
+            const output = types.map((type, index) => {
+                const secondary = ["mtlc", "mnrl", "mtlc"];
+                const fm = {
+                    id: "AAAAAAAAAAAAAAA" + index, type, shortcode: "gear" + index,
+                    name: { full: "Gear" }, data: { kind: "miscgear", weight: 3 },
+                    sohl: { subType: "potion", templatePriority: null,
+                        craft: { skill: "wpnc", secondary },
+                        system: { craftCost: 0, craftTime: 0.5 } },
+                };
+                const first = items.buildEntry(fm, "");
+                const second = items.buildEntry(fm, "");
+                first.system.craftSecondarySkillCodes.push("wdwc");
+                const override = items.buildEntry({ ...fm, sohl: { ...fm.sohl,
+                    system: { craftCost: null, craftTime: 0, craftSkillCode: "wdwc", craftSecondarySkillCodes: [] },
+                } }, "");
+                const bare = items.buildEntry({ ...fm, sohl: { subType: "potion", templatePriority: null } }, "");
+                return { second, secondary, override, bare };
+            });
+            process.stdout.write(JSON.stringify(output));
+        `,
+            );
+            expect(result).toHaveLength(6);
+            for (const { second, secondary, override, bare } of result) {
+                expect(second.system).toMatchObject({
+                    craftCost: 0,
+                    craftTime: 0.5,
+                    craftSkillCode: "wpnc",
+                    craftSecondarySkillCodes: ["mtlc", "mnrl", "mtlc"],
+                    weightBase: 3,
+                    quantity: 1,
+                    templatePriority: null,
+                });
+                expect(secondary).toEqual(["mtlc", "mnrl", "mtlc"]);
+                expect(override.system).toMatchObject({
+                    craftCost: null,
+                    craftTime: 0,
+                    craftSkillCode: "wdwc",
+                    craftSecondarySkillCodes: [],
+                });
+                expect(bare.system).toMatchObject({
+                    craftCost: null,
+                    craftTime: null,
+                    craftSkillCode: "",
+                    craftSecondarySkillCodes: [],
+                });
+                expect(second.img).toBe(GEAR_ICONS[second.type]);
+                expect(second._stats.systemId).toBe("sohl");
+                expect(second._stats.systemVersion).toBe("0.9.0");
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "emits located compiler diagnostics for invalid crafting declarations",
+        () => {
+            const configPath = stockConsumerRepo();
+            const content = path.join(path.dirname(configPath), "vault/notes");
+            const cases = [
+                { lines: ["  system:", "    craftCost: -1"], line: 10, shown: "craftCost: -1;" },
+                {
+                    lines: ["  system:", '    craftCost: "12"'],
+                    line: 10,
+                    shown: 'craftCost: "12";',
+                },
+                {
+                    lines: ["  system:", "    craftTime: .inf"],
+                    line: 10,
+                    shown: "craftTime: Infinity;",
+                },
+                { lines: ["  system:", "    craftTime: .nan"], line: 10, shown: "craftTime: NaN;" },
+                { lines: ["  craft:", "    skill: ' '"], line: 10, shown: 'craftSkillCode: " ";' },
+                {
+                    lines: ["  craft:", "    secondary: [mtlc, '']"],
+                    line: 10,
+                    shown: "craftSecondarySkillCodes:",
+                },
+                {
+                    lines: ["  system:", "    craftSkillCode: null"],
+                    line: 10,
+                    shown: "craftSkillCode: null;",
+                },
+                {
+                    lines: ["  system:", "    craftSecondarySkillCodes: [null]"],
+                    line: 10,
+                    shown: "craftSecondarySkillCodes:",
+                },
+                { lines: ["  craft: wpnc"], line: 9, shown: "craft:" },
+                { lines: ["  craft:", "    skil: wpnc"], line: 10, shown: "craft.skil:" },
+            ];
+            cases.forEach(({ lines }, index) =>
+                fs.writeFileSync(
+                    path.join(content, `Invalid${index}.md`),
+                    [
+                        "---",
+                        "type: concoctiongear",
+                        `shortcode: gear${index}`,
+                        "name: {full: Gear}",
+                        "data: {kind: concoction}",
+                        "sohl:",
+                        "  subType: potion",
+                        "  templatePriority: null",
+                        ...lines,
+                        "---",
+                    ].join("\n"),
+                ),
+            );
+            const result = underConfig(
+                configPath,
+                `${PREAMBLE}
+            const fs = await import("node:fs");
+            const { createRequire } = await import("node:module");
+            createRequire(${JSON.stringify(CONFIG_URL)})("loglevel").setLevel("silent");
+            fs.mkdirSync(loadPackConfig().paths.packJson, { recursive: true });
+            const diagnostics = [];
+            const warn = console.warn;
+            const error = console.error;
+            console.warn = (...parts) => diagnostics.push(parts.join(" "));
+            console.error = (...parts) => diagnostics.push(parts.join(" "));
+            try { await items.compile(); }
+            finally { console.warn = warn; console.error = error; }
+            process.stdout.write(JSON.stringify({ errors: items.errorCount, compiled: items.compiledCount, diagnostics }));
+        `,
+            );
+            expect(result.compiled).toBe(0);
+            expect(result.errors).toBe(cases.length);
+            cases.forEach(({ line, shown }, index) => {
+                const diagnostic = result.diagnostics.find((message) =>
+                    message.includes(`Invalid${index}.md:${line}:`),
+                );
+                expect(diagnostic).toBeDefined();
+                expect(diagnostic).toMatch(/:\d+:\d+: error:/);
+                expect(diagnostic).toContain(`Invalid gear ${shown}`);
+            });
         },
         SUBPROCESS_TEST_TIMEOUT,
     );

@@ -196,6 +196,21 @@ Whether a content tree has anything to compile. The pack build's worst failure i
 | ------------------- | ------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------- |
 | `countContentNotes` | `countContentNotes(root)` | `number` — `.md` note count, `0` when the tree is absent | guarding a build against a content tree that resolves to nothing |
 
+### Item field declarations
+
+Item builders can use `FieldSpec` declarations from `engine/field-spec`.
+`readFieldEntry(field, fm, { block })` resolves the raw value once and returns
+`{value, from}`. Its optional `validate(raw, context)` callback runs before
+`read(raw, context)` and accepts by returning normally or rejects by throwing an
+`Error`. Both callbacks receive the same `{fm, field, from, block}` context;
+`from` identifies the selected system, block, shared, or default source.
+Validation includes defaults and explicit nulls, is pure, and does not transform
+the value. An error may carry a `keyPath` array locating its authored YAML field.
+Frontmatter lint calls `validate` with the same resolved context and reports
+that error at its location, without calling `read`. A declaration without
+`validate` retains its ordinary coercion and lint behavior. Constant `value`
+fields have no authored source and skip both callbacks.
+
 ### `engine.packConfig`
 
 The consuming repository's resolved `package-build.config.yaml`: the content package, the Foundry package and its kind, every path, the `_stats` identity, item-type membership and the pack list — read on call rather than hoisted at import, so importing this package never requires a configuration to exist.

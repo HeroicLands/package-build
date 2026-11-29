@@ -12,6 +12,10 @@ import { ITEM_BUILDERS } from "../sohl/item-builders.mjs";
 import { DEFAULT_ITEM_ART } from "../sohl/default-item-art.mjs";
 import { documentSubtype } from "../engine/document-subtypes.mjs";
 import { SOHL_DOCUMENT_SUBTYPES } from "../sohl/document-subtypes.mjs";
+import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
+import { lintNote } from "../engine/frontmatter-lint.mjs";
+import { renderItemFieldReference } from "../engine/field-reference.mjs";
+import { readMatter } from "../engine/note-matter.mjs";
 import { authoredFields } from "../engine/field-spec.mjs";
 import { compareFields } from "../engine/schema-check.mjs";
 import schema from "./fixtures/content-format/schema-sohl.json";
@@ -421,5 +425,315 @@ describe("affiliation references", () => {
         );
         expect(system.seat).toBe("golotha");
         expect(system).not.toHaveProperty("domain");
+    });
+});
+
+const GEAR_TYPES = [
+    "armorgear",
+    "concoctiongear",
+    "containergear",
+    "miscgear",
+    "projectilegear",
+    "weapongear",
+];
+const CRAFT_TARGETS = ["craftCost", "craftTime", "craftSkillCode", "craftSecondarySkillCodes"];
+
+describe.each(GEAR_TYPES)("%s crafting fields", (type) => {
+    const gear = (sohl: object = {}) => build(type, { subType: "potion", ...sohl });
+
+    it("keeps unknown expenses distinct from zero and defaults skills independently", () => {
+        const first = gear();
+        expect(first).toMatchObject({
+            craftCost: null,
+            craftTime: null,
+            craftSkillCode: "",
+            craftSecondarySkillCodes: [],
+        });
+        first.craftSecondarySkillCodes.push("mtlc");
+        expect(gear().craftSecondarySkillCodes).toEqual([]);
+    });
+
+    it.each([null, 0, 0.5, 240])("preserves the authored expense %s", (value) => {
+        expect(gear({ system: { craftCost: value, craftTime: value } })).toMatchObject({
+            craftCost: value,
+            craftTime: value,
+        });
+    });
+
+    it("compiles producer spelling verbatim, retaining ordered secondary duplicates and unrelated data", () => {
+        const secondary = ["mtlc", "mnrl", "mtlc"];
+        const first = gear({
+            craft: { skill: " wpnc ", secondary },
+            system: { weightBase: 3, qualityBase: -1, durabilityBase: 9 },
+        });
+        expect(first).toMatchObject({
+            craftSkillCode: " wpnc ",
+            craftSecondarySkillCodes: secondary,
+            weightBase: 3,
+            qualityBase: -1,
+            durabilityBase: 9,
+            quantity: 1,
+        });
+        first.craftSecondarySkillCodes.push("wdwc");
+        expect(secondary).toEqual(["mtlc", "mnrl", "mtlc"]);
+        expect(gear({ craft: { secondary } }).craftSecondarySkillCodes).toEqual(secondary);
+    });
+
+    it("gives explicit system fields precedence and clones their arrays", () => {
+        const secondary = ["wdwc", "mtlc"];
+        const fm = {
+            craftCost: 99,
+            craftTime: 99,
+            craft: { skill: null, secondary: false },
+            system: {
+                craftCost: null,
+                craftTime: 0,
+                craftSkillCode: "wpnc",
+                craftSecondarySkillCodes: secondary,
+            },
+        };
+        const first = gear(fm);
+        const second = gear(fm);
+        expect(first).toMatchObject({
+            craftCost: null,
+            craftTime: 0,
+            craftSkillCode: "wpnc",
+            craftSecondarySkillCodes: secondary,
+        });
+        first.craftSecondarySkillCodes.push("mnrl");
+        expect(second.craftSecondarySkillCodes).toEqual(["wdwc", "mtlc"]);
+        expect(secondary).toEqual(["wdwc", "mtlc"]);
+    });
+
+    for (const field of ["craftCost", "craftTime"]) {
+        it.each(["2", "", -1, NaN, Infinity, -Infinity, false, {}, []].map((value) => [value]))(
+            `rejects invalid ${field} %j at its system location`,
+            (value) => {
+                expect(() => gear({ system: { [field]: value } })).toThrow(
+                    expect.objectContaining({
+                        keyPath: ["sohl", "system", field],
+                    }),
+                );
+            },
+        );
+    }
+
+    for (const [name, to, invalid] of [
+        ["skill", "craftSkillCode", [null, "", "  ", 1, false, [], {}]],
+        [
+            "secondary",
+            "craftSecondarySkillCodes",
+            [null, "mtlc", 1, false, {}, [""], ["  "], [null], [1]],
+        ],
+    ] as const) {
+        it.each(invalid.map((value) => [value]))(
+            `rejects invalid craft.${name} %j at its authored location`,
+            (value) => {
+                expect(() => gear({ craft: { [name]: value } })).toThrow(
+                    expect.objectContaining({
+                        keyPath: ["sohl", "craft", name],
+                    }),
+                );
+                expect(() =>
+                    gear({
+                        craft: { skill: "wpnc", secondary: ["mtlc"] },
+                        system: { [to]: value },
+                    }),
+                ).toThrow(
+                    expect.objectContaining({
+                        keyPath: ["sohl", "system", to],
+                    }),
+                );
+            },
+        );
+    }
+
+    it("declares every crafting output in the schema and author vocabulary", () => {
+        const fields = ITEM_FIELDS[type];
+        for (const target of CRAFT_TARGETS) {
+            expect(fields.filter((field) => field.to === target)).toHaveLength(1);
+            expect(schema.documents.Item[type].inherited).toContain(target);
+            expect(NOTE_SCHEMAS[type]).toContain(fields.find((field) => field.to === target));
+        }
+        const findings = lintNote(
+            {
+                file: "Gear.md",
+                type,
+                raw: "",
+                fm: {
+                    type,
+                    data: { kind: "miscgear" },
+                    sohl: {
+                        subType: "potion",
+                        craft: { skill: "wpnc", secondary: ["mtlc"] },
+                        system: { craftCost: 0.5, craftTime: null },
+                    },
+                },
+            },
+            {
+                schemas: NOTE_SCHEMAS,
+                index: {
+                    notes: [],
+                    shortcodeHit: (kind, code) =>
+                        kind === "skill" && ["wpnc", "mtlc", "mnrl"].includes(code) ?
+                            { shortcode: code }
+                        :   null,
+                },
+            } as any,
+        );
+        expect(findings.filter((finding) => /craft/.test(finding.message))).toEqual([]);
+        const reference = renderItemFieldReference({
+            config: { itemTypes: [type], itemFields: { [type]: fields } } as any,
+        });
+        for (const name of ["craftCost", "craftTime", "craft.skill", "craft.secondary"]) {
+            expect(reference).toContain(`\`${name}\``);
+        }
+    });
+});
+
+describe("crafting validation shared by lint and compilation", () => {
+    it("validates resolved raw values during lint without invoking the coercion", () => {
+        const contexts: object[] = [];
+        const field = {
+            name: "craftCost",
+            to: "craftCost",
+            default: null,
+            describe: "Expense.",
+            validate: (value, context) => {
+                expect(value).toBeNull();
+                contexts.push(context);
+            },
+            read: () => {
+                throw new Error("Lint must not coerce");
+            },
+        };
+        const fm = {
+            type: "miscgear",
+            data: { kind: "miscgear" },
+            sohl: { system: { craftCost: null } },
+        };
+        const findings = lintNote({ file: "Gear.md", type: "miscgear", raw: "", fm }, {
+            schemas: { miscgear: [field] },
+        } as any);
+        expect(findings.filter((finding) => /craft/.test(finding.message))).toEqual([]);
+        expect(contexts).toHaveLength(1);
+        expect(contexts[0]).toMatchObject({ fm, field, block: "sohl", from: "system" });
+    });
+
+    const lint = (lines: string[], type = "concoctiongear") => {
+        const raw = [
+            "---",
+            `type: ${type}`,
+            "shortcode: gear",
+            "name: {full: Gear}",
+            "data: {kind: miscgear}",
+            "sohl:",
+            "  subType: potion",
+            ...lines,
+            "---",
+        ].join("\n");
+        const fm = readMatter(raw).data;
+        const findings = lintNote(
+            { file: "Gear.md", type, raw, fm } as any,
+            {
+                schemas: NOTE_SCHEMAS,
+                index: {
+                    notes: [],
+                    shortcodeHit: (kind, code) =>
+                        kind === "skill" && ["wpnc", "mtlc", "mnrl"].includes(code) ?
+                            { shortcode: code }
+                        :   null,
+                },
+            } as any,
+        );
+        return { fm, findings: findings.filter((finding) => /craft/.test(finding.message)) };
+    };
+
+    it.each([
+        ['"12"', '"12"'],
+        ["-1", "-1"],
+        [".inf", "Infinity"],
+        ["-.inf", "-Infinity"],
+        [".nan", "NaN"],
+    ])(
+        "rejects expense %s in lint with its actual value and source position",
+        (rawValue, shown) => {
+            for (const field of ["craftCost", "craftTime"]) {
+                const { fm, findings } = lint(["  system:", `    ${field}: ${rawValue}`]);
+                expect(findings).toHaveLength(1);
+                expect(findings[0]).toMatchObject({ file: "Gear.md", line: 9, severity: "error" });
+                expect(findings[0].message).toContain(`Invalid gear ${field}: ${shown};`);
+                expect(() => ITEM_BUILDERS.concoctiongear.system(fm as object)).toThrow(
+                    `Invalid gear ${field}: ${shown};`,
+                );
+            }
+        },
+    );
+
+    it.each(["null", "0", "0.5"])("accepts expense %s during lint", (value) => {
+        expect(
+            lint(["  system:", `    craftCost: ${value}`, `    craftTime: ${value}`]).findings,
+        ).toEqual([]);
+    });
+
+    it.each(GEAR_TYPES)("refuses malformed or unknown craft declarations on %s", (type) => {
+        for (const lines of [
+            ["  craft: wpnc"],
+            ["  craft: null"],
+            ["  craft: []"],
+            ["  craft:", "    skil: wpnc"],
+            ["  craft:", "    skill: wpnc", "    secondry: [mtlc]"],
+        ]) {
+            const { fm, findings } = lint(lines, type);
+            expect(findings).toHaveLength(1);
+            expect(findings[0]).toMatchObject({
+                file: "Gear.md",
+                line: lines.length === 1 ? 8 : 7 + lines.length,
+                severity: "error",
+            });
+            expect(() => ITEM_BUILDERS[type].system(fm)).toThrow(/Invalid gear craft/);
+        }
+    });
+
+    it.each([
+        ['skill: " "', "craftSkillCode"],
+        ['secondary: [mtlc, ""]', "craftSecondarySkillCodes"],
+    ])("rejects %s during lint", (entry, target) => {
+        const { findings } = lint(["  craft:", `    ${entry}`]);
+        expect(findings[0]).toMatchObject({ file: "Gear.md", line: 9, severity: "error" });
+        expect(findings[0].message).toContain(`Invalid gear ${target}`);
+    });
+
+    it("uses explicit system precedence during lint", () => {
+        expect(
+            lint([
+                "  craft:",
+                "    skill: null",
+                "    secondary: false",
+                "  system:",
+                "    craftSkillCode: wpnc",
+                "    craftSecondarySkillCodes: []",
+            ]).findings,
+        ).toEqual([]);
+        expect(
+            lint(["  craft:", "    skill: wpnc", "  system:", "    craftSkillCode: null"])
+                .findings[0],
+        ).toMatchObject({ line: 11 });
+    });
+
+    it("checks producer references and syntax while leaving secondary references unchecked", () => {
+        expect(
+            lint(["  craft:", "    skill: wpnc", "    secondary: [mtlc, mnrl, unknown]"]).findings,
+        ).toEqual([]);
+        expect(
+            lint(["  craft:", "    skill: unknown"])
+                .findings.map((f) => f.message)
+                .join(" "),
+        ).toContain("no note or fetched index declares it");
+        expect(
+            lint(["  craft:", '    skill: " wpnc "'])
+                .findings.map((f) => f.message)
+                .join(" "),
+        ).toContain("must be a shortcode");
     });
 });

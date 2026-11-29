@@ -41,9 +41,6 @@ import { AS_AUTHORED, STRING } from "../engine/field-spec.mjs";
 import { ENGINE_NOTE_SCHEMAS } from "../engine/note-schemas.mjs";
 import { ITEM_FIELDS } from "./item-fields.mjs";
 
-/** A map-valued property, whose entries the compiler walks by key. */
-const MAP = Object.freeze({ shape: "map of key → entry", kind: "map" });
-
 /** A list-valued property. */
 const LIST = Object.freeze({ shape: "list", kind: "list" });
 
@@ -135,33 +132,14 @@ const BEING_FIELDS = Object.freeze([
 const MAP_FIELDS = Object.freeze([]);
 
 /**
- * Authored, but not compiled — vocabulary the *presentation* surfaces read.
- *
- * A note feeds a knowledgebase and a website as well as a compendium pack, and
- * those consume classification the pack build never emits: a knowledgebase list
- * page groups armour by `armorType` and gear by `craft`, thalorna's site reads
- * `traits` on 163 notes. None of it appears in {@link ITEM_FIELDS}, because
- * that list is the *builder* and these are not built.
- *
- * They are declared here anyway, because the question this schema answers is
- * "what may a note of this type write", not "what does the compiler emit". The
- * distinction is not academic: treating the builder's allow-list as the whole
- * vocabulary reported 4,241 unknown properties against SoHL's own tree, every
- * one of them correctly authored.
- *
- * Each carries no `kind` unless its shape is certain, so the lint reports a
- * misspelling without making a claim about a value it does not consume.
+ * Presentation-only vocabulary for classifications and descriptive traits.
+ * Gear's compiled `craft.skill` and `craft.secondary` are declared by
+ * {@link ITEM_FIELDS}; these additions describe the publishing surfaces.
  *
  * @type {Readonly<Record<string, readonly import("../engine/field-spec.mjs").FieldSpec[]>>}
  */
 const PRESENTATION_FIELDS = Object.freeze({
     armorgear: Object.freeze([
-        {
-            name: "craft",
-            ...MAP,
-            describe:
-                "The craft that makes it — `{skill, secondary}` — for knowledgebase grouping.",
-        },
         {
             name: "armorType",
             ...STRING,
@@ -175,40 +153,12 @@ const PRESENTATION_FIELDS = Object.freeze({
     ]),
     weapongear: Object.freeze([
         {
-            name: "craft",
-            ...MAP,
-            describe:
-                "The craft that makes it — `{skill, secondary}` — for knowledgebase grouping.",
-        },
-        {
             name: "weaponType",
             ...STRING,
             describe: "Weapon class, for site grouping.",
         },
     ]),
-    miscgear: Object.freeze([
-        {
-            name: "craft",
-            ...MAP,
-            describe:
-                "The craft that makes it — `{skill, secondary}` — for knowledgebase grouping.",
-        },
-    ]),
-    containergear: Object.freeze([
-        {
-            name: "craft",
-            ...MAP,
-            describe:
-                "The craft that makes it — `{skill, secondary}` — for knowledgebase grouping.",
-        },
-    ]),
     projectilegear: Object.freeze([
-        {
-            name: "craft",
-            ...MAP,
-            describe:
-                "The craft that makes it — `{skill, secondary}` — for knowledgebase grouping.",
-        },
         {
             name: "traits",
             ...AS_AUTHORED,

@@ -1789,6 +1789,20 @@ export function lintNote(
                 `\`${field.name}\``
             :   `\`sohl.${field.name}\``;
 
+        if (field.validate) {
+            try {
+                field.validate(value, { fm, field, from, block: "sohl" });
+            } catch (error) {
+                findings.push({
+                    file: note.file,
+                    ...(error.keyPath ? positionOfFrontmatterPath(raw(), error.keyPath) : at(head)),
+                    severity: "error",
+                    message: error.message,
+                });
+                continue;
+            }
+        }
+
         if (
             field.required &&
             absent &&

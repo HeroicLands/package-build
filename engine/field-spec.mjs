@@ -48,6 +48,15 @@ import { resolveFieldValue, setPath } from "./system-block.mjs";
 export { setPath };
 
 /**
+ * The canonical resolution passed to a field's validation and read callbacks.
+ * @typedef {object} FieldReadContext
+ * @property {object} fm - The note's frontmatter.
+ * @property {FieldSpec} field - The field declaration.
+ * @property {string} block - The selected system block.
+ * @property {import("./system-block.mjs").FieldSource} from - The resolved source.
+ */
+
+/**
  * @typedef {object} FieldSpec
  * @property {string} to - Dotted path in the emitted `system` block — and,
  *   the path a note authors the field at directly:
@@ -101,8 +110,16 @@ export { setPath };
  *   how an affiliation's office style came to answer for its page heading.
  * @property {string} [shape] - Human-readable shape, for documentation. Comes
  *   paired with `read` from one of the coercion constants below.
- * @property {(raw: any, ctx: {fm: object, field: FieldSpec}) => any} [read] -
- *   How the raw frontmatter value becomes the emitted one. Identity if absent.
+ * @property {(raw: any, ctx: FieldReadContext) => void} [validate] -
+ *   Pure validation of the resolved raw value, including defaults and explicit
+ *   nulls, before coercion. Return normally to accept it; throw an Error to
+ *   reject it. An error's optional `keyPath` names the authored YAML path for
+ *   a located finding. Compilation and frontmatter lint both call this
+ *   callback; neither mutates the value. Constant `value` fields skip it.
+ * @property {(raw: any, ctx: FieldReadContext) => any} [read] -
+ *   How the validated raw value becomes the emitted one. Identity if absent.
+ *   Receives the same resolution context as `validate`; neither callback
+ *   needs to resolve the source again. Lint validates without calling `read`.
  * @property {any} [default] - Emitted when the note does not carry the field.
  * @property {boolean} [required] - Whether a note must carry it. A required
  *   field's `read` is expected to throw when it is missing.
@@ -334,7 +351,9 @@ export function readField(field, fm, options = {}) {
 export function readFieldEntry(field, fm, { block = "sohl" } = {}) {
     const { value, from } = resolveFieldValue(field, fm, { block });
     if (from === "value") return { value, from };
-    return { value: field.read ? field.read(value, { fm, field }) : value, from };
+    const context = { fm, field, from, block };
+    field.validate?.(value, context);
+    return { value: field.read ? field.read(value, context) : value, from };
 }
 
 /**
