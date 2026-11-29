@@ -73,13 +73,20 @@ to include those fixtures. The default test command leaves them disabled.
 
 ### The Texinfo manual
 
+A consuming package builds its own command reference with
+`package-build docs info`, or validates it with `package-build docs info --check`.
+It declares `packageBuild.texinfo` and optionally `packageBuild.texinfoSource`;
+[the configuration reference](docs/configuration.md#packagebuildtexinfo) describes
+page hierarchy, command declarations and native links. The command ships with
+this package and writes only beneath the consumer's `build/` directory.
+
 `node scripts/docs-texinfo.mjs` converts the Markdown under `docs/` into the
 Texinfo manuals that `packageBuild.texinfo` declares in
-`package-build.config.yaml`. For each manual it writes `build/docs/<name>.texi`,
-one included file per chapter under `build/docs/<name>-chapters/`, the images
-the manual shows under `build/docs/<name>-images/`, a build report
+`package-build.config.yaml`. For each manual it writes `build/texinfo/<name>.texi`,
+one included file per chapter under `build/texinfo/<name>-chapters/`, the images
+the manual shows under `build/texinfo/<name>-images/`, a build report
 `<name>.report.txt`, and an Info `dir` file that lists the manuals.
-`--root <dir>` names another repository root, `--out <dir>` writes elsewhere,
+`--root <dir>` names another repository root, `--out <dir>` selects a directory beneath `build/`,
 `--check` converts without writing, and `--help` prints the usage. A finding is
 reported as `file:line:column: severity: message`: an error exits with status 1
 and writes nothing, and a warning is reported and the manual is written.
@@ -117,10 +124,12 @@ tool fails them.
 
 ### Reading the manual as Info
 
-`npm run build:info` (`node scripts/build-info.mjs`) converts the manual, runs
-`makeinfo` on it into `info/package-build.info`, and lists it in `info/dir`
+`package-build docs commands` checks command declarations and runnable sources.
+`package-build docs info` builds configured consumer manuals under `build/info`;
+`--check` validates them without writing. `npm run build:info` (`node scripts/build-info.mjs`) converts this manual, runs
+`makeinfo` on it into `build/info/package-build.info`, and lists it in `build/info/dir`
 with `install-info`. `prepack` runs it, so the published package carries
-`info/`. It needs Texinfo 7.0 or later; a missing or older `makeinfo` or
+`build/info/`. It needs Texinfo 7.0 or later; a missing or older `makeinfo` or
 `install-info`, and any warning `makeinfo` prints, fail the build with a
 `file:line:column: error: message` line. Packing runs this build, so
 the machine that runs `npm pack` or `npm publish` needs Texinfo 7.0 or later on
@@ -132,9 +141,9 @@ put Homebrew's keg-only Texinfo first with
 Three ways to read the installed manual:
 
 - **Open the file directly:**
-  `info -f node_modules/@heroiclands/package-build/info/package-build.info`.
+  `info -f node_modules/@heroiclands/package-build/build/info/package-build.info`.
 - **Add the directory to `INFOPATH`:**
-  `export INFOPATH="$PWD/node_modules/@heroiclands/package-build/info:$INFOPATH"`,
+  `export INFOPATH="$PWD/node_modules/@heroiclands/package-build/build/info:$INFOPATH"`,
   then `info package-build`, or pick Package Build from the `info` menu.
 - **In Emacs:** `C-u M-x info RET` and the file name above, or add the
   directory to `Info-additional-directory-list` and run `M-x info`.

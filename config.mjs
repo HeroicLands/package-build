@@ -85,6 +85,8 @@ const SECTION_KEYS = [
     "settlementExemptions",
     "settlementPopulation",
     "texinfo",
+    "texinfoSource",
+    "documentationExemptions",
 ];
 
 /**
@@ -394,6 +396,48 @@ function normalizeTexinfoIndices(value, where) {
         roles[role] = Object.freeze([...new Set(shortcodes)]);
     }
     return Object.freeze(roles);
+}
+
+/** Closed, reasoned exemptions from the command documentation check. */
+function normalizeDocumentationExemptions(value) {
+    const where = "packageBuild.documentationExemptions";
+    if (value === undefined) value = {};
+    if (!isMapping(value)) fail(where, "must be a mapping");
+    rejectUnknownKeys(value, ["scripts", "files"], `${where}.`);
+    const result = {};
+    for (const kind of ["scripts", "files"]) {
+        const entries = value[kind] === undefined ? {} : value[kind];
+        if (!isMapping(entries)) fail(`${where}.${kind}`, "must be a mapping");
+        result[kind] = Object.freeze(
+            Object.fromEntries(
+                Object.entries(entries).map(([key, reason]) => {
+                    try {
+                        return [key, requireNonEmptyString(reason, `${where}.${kind}.${key}`)];
+                    } catch (error) {
+                        error.keyPath = ["packageBuild", "documentationExemptions", kind, key];
+                        throw error;
+                    }
+                }),
+            ),
+        );
+    }
+    return Object.freeze(result);
+}
+
+/** The authored documentation folder beneath the repository root. */
+function normalizeTexinfoSource(value) {
+    if (value === undefined) return "docs";
+    if (
+        typeof value !== "string" ||
+        !value.trim() ||
+        /^[\\/]|^[A-Za-z]:|\\|\0/.test(value) ||
+        value.split("/").some((part) => !part || part === "." || part === "..")
+    )
+        fail(
+            "packageBuild.texinfoSource",
+            "must be a repository-relative folder without dot segments",
+        );
+    return value;
 }
 
 /**
@@ -751,6 +795,8 @@ export function normalizeSettlementExemptions(value, population = {}) {
  *                                   named first in the manifest's `styles`.
  * @property {Readonly<Record<string, unknown>>} manifest  The manifest
  *                                   specification, emitted as declared.
+ * @property {{scripts: Record<string, string>, files: Record<string, string>}} documentationExemptions Reasoned command check exemptions.
+ * @property {string} texinfoSource The repository-relative documentation source folder.
  * @property {readonly Readonly<TexinfoManual>[]} texinfo  The Texinfo manuals,
  *                                   one per top page of the documentation.
  * @property {string|null} converterData  Optional JSON path relative to the build stage.
@@ -1129,7 +1175,9 @@ export function resolvePackageBuildConfig(shared) {
                     shared.rootDir,
                 ),
         manifest: normalizeManifest(section.manifest),
+        documentationExemptions: normalizeDocumentationExemptions(section.documentationExemptions),
         texinfo: normalizeTexinfo(section.texinfo),
+        texinfoSource: normalizeTexinfoSource(section.texinfoSource),
         converterData: normalizeConverterData(section.converterData),
         manifestFlags:
             section.manifestFlags === undefined ?

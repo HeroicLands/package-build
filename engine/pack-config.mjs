@@ -429,10 +429,11 @@ function shippedSystemVersion(rootDir, input) {
  *
  * @param {string} configPath - Absolute path of the configuration file.
  * @param {string} field - The dotted path the diagnostic names.
+ * @param {Array<string|number>} [explicitPath] - Exact keys when a key contains dots.
  * @returns {{line?: number, column?: number}} Spreadable position fields,
  *   empty when nothing can be established honestly.
  */
-function positionInConfig(configPath, field) {
+function positionInConfig(configPath, field, explicitPath) {
     if (!/\.ya?ml$/i.test(configPath)) return {};
 
     let text;
@@ -442,7 +443,7 @@ function positionInConfig(configPath, field) {
         return {};
     }
 
-    const keyPath = yamlKeyPath(field);
+    const keyPath = explicitPath ?? yamlKeyPath(field);
     if (keyPath.length === 0) return {};
 
     const declared = positionOfYamlPath(text, keyPath, { key: true });
@@ -474,7 +475,7 @@ function positionInConfig(configPath, field) {
  */
 export function locateConfigError(err, configPath) {
     const failure =
-        /** @type {{field?: unknown, located?: boolean, message?: string, file?: string, line?: number, column?: number}} */ (
+        /** @type {{field?: unknown, keyPath?: Array<string|number>, located?: boolean, message?: string, file?: string, line?: number, column?: number}} */ (
             err
         );
     if (!(err instanceof Error)) return err;
@@ -485,7 +486,7 @@ export function locateConfigError(err, configPath) {
 
     const at = {
         file: configPath,
-        ...positionInConfig(configPath, failure.field),
+        ...positionInConfig(configPath, failure.field, failure.keyPath),
     };
     Object.assign(failure, at, { located: true });
     failure.message = formatDiagnostic({

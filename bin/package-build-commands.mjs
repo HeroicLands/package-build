@@ -319,6 +319,14 @@ function handler(run) {
         try {
             await run(args);
         } catch (err) {
+            for (const finding of err?.findings ?? []) {
+                console.error(
+                    formatDiagnostic({
+                        ...finding,
+                        file: path.relative(process.cwd(), path.resolve(finding.file)),
+                    }),
+                );
+            }
             die(err);
         }
     };
@@ -1328,6 +1336,7 @@ function releaseCommand() {
             const result = await packRelease({
                 artifact: config.artifact,
                 pdf: argv.pdf,
+                config: loadPackConfig(),
             });
             const { zip, version, bytes } = result;
             console.log(
@@ -1347,6 +1356,12 @@ function releaseCommand() {
                         :   {}),
                     }),
                 );
+            }
+            for (const finding of result.infoFindings ?? []) {
+                console.error(formatDiagnostic(finding));
+            }
+            for (const file of result.infoFiles ?? []) {
+                console.log(`Info: ${path.relative(config.rootDir, file)}`);
             }
             for (const archive of result.pictures ?? []) {
                 console.log(`🖼  Pictures: ${path.relative(config.rootDir, archive)}`);

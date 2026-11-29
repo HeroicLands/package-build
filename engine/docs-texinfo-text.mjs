@@ -16,7 +16,7 @@
  * findings, the width of Info text and the column fractions of a multitable.
  */
 
-import { splitHeadingAttributes } from "../../engine/heading-attributes.mjs";
+import { splitHeadingAttributes } from "./heading-attributes.mjs";
 
 /**
  * Escape text for Texinfo.

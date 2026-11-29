@@ -292,6 +292,11 @@ package.
 
 ## Publish Texinfo manuals
 
+When `packageBuild.texinfo` declares Markdown manuals, `package-build site build`
+compiles them automatically. GNU Texinfo 7.0 or later, including `makeinfo` and
+`install-info`, must be on PATH. The site root contains each `.info` manual and
+the `dir` index. A validation or compilation error fails the site build.
+
 A package that carries Texinfo manuals publishes them as HTML with its site.
 `package-build site build` looks in the `texinfo` folder at the repository root,
 or in the folder `site.texinfo` names, for files ending in `.texi` or

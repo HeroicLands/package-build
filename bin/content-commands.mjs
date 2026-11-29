@@ -41,6 +41,8 @@
  *   npm run docs:item-fields               // → … docs item-fields --out …
  */
 
+import { buildInfo, listInfoAssets } from "../engine/info-build.mjs";
+import { checkCommandDocumentation } from "../engine/command-documentation-check.mjs";
 import { settlementCommand } from "./settlement-command.mjs";
 import crypto from "node:crypto";
 import fs from "fs";
@@ -622,14 +624,20 @@ function docsCommand() {
         command: "docs <action>",
         describe: "Generate and check project documentation",
         builder: (yargs) => {
-            // Required and honoured, not optional and unread:
-            // the handler rendered the item-field reference whatever it was
-            // given, so the positional constrained what could be typed and
-            // selected nothing.
+            yargs.epilog(
+                [
+                    "Documentation actions:",
+                    "  item-fields  Generate or check the configured item-field reference.",
+                    "  links        Check Markdown links and heading anchors.",
+                    "  index        Check that the documentation index reaches every page.",
+                    "  info         Build, validate, or list the package's Info manuals.",
+                    "  commands     Check npm command documentation and programs under scripts/, utils/, and tools/.",
+                ].join("\n"),
+            );
             yargs.positional("action", {
-                describe: "The documentation action.",
+                describe: "Choose a documentation action; descriptions appear below.",
                 type: "string",
-                choices: ["item-fields", "links", "index"],
+                choices: ["item-fields", "links", "index", "info", "commands"],
             });
             yargs.option("root", {
                 describe: "Documentation root for the links and index checks.",
@@ -641,7 +649,14 @@ function docsCommand() {
                 type: "string",
             });
             yargs.option("check", {
-                describe: "Compare against the file already there; write nothing.",
+                describe:
+                    "Check generated item fields, or validate Info manuals without tools or writes.",
+                type: "boolean",
+                default: false,
+            });
+            yargs.option("list", {
+                describe:
+                    "Print expected Info release basenames as JSON without writes or tools; docs info only.",
                 type: "boolean",
                 default: false,
             });
@@ -652,7 +667,62 @@ function docsCommand() {
         },
         handler: (argv) => {
             try {
-                const { action, title, check } = argv;
+                const { action, title, check, list } = argv;
+                if (list && action !== "info")
+                    throw new Error("--list is only supported by docs info");
+                if (action === "commands") {
+                    if (
+                        argv.out !== undefined ||
+                        title !== undefined ||
+                        argv.root !== "docs" ||
+                        check
+                    )
+                        throw new Error("docs commands accepts no options");
+                    const findings = checkCommandDocumentation({ config: loadPackConfig() });
+                    for (const finding of findings)
+                        emitDiagnostic({
+                            ...finding,
+                            file: path.relative(process.cwd(), path.resolve(finding.file)),
+                        });
+                    if (findings.some((finding) => finding.severity === "error"))
+                        process.exitCode = 1;
+                    else log.info("Command documentation is valid.");
+                    return;
+                }
+                if (action === "info") {
+                    if (argv.out !== undefined || title !== undefined || argv.root !== "docs")
+                        throw new Error(
+                            "docs info uses packageBuild.texinfoSource and build/ outputs; only --check or --list is supported",
+                        );
+                    if (list && check)
+                        throw new Error("docs info --list and --check are mutually exclusive");
+                    const config = loadPackConfig();
+                    if (list) {
+                        console.log(JSON.stringify(listInfoAssets({ config })));
+                        return;
+                    }
+                    const result = buildInfo({ config, check });
+                    for (const finding of result.findings)
+                        emitDiagnostic({
+                            ...finding,
+                            file: path.relative(
+                                process.cwd(),
+                                path.resolve(config.rootDir, finding.file),
+                            ),
+                        });
+                    if (!result.manuals.length && !result.findings.length)
+                        throw new Error("packageBuild.texinfo declares no manual");
+                    if (result.findings.some((finding) => finding.severity === "error"))
+                        process.exitCode = 1;
+                    else
+                        log.info(
+                            check ?
+                                "Info manual declarations are valid."
+                            :   `Info manuals: ${result.infoFiles.map((file) => path.relative(config.rootDir, file)).join(", ")}`,
+                        );
+                    return;
+                }
+
                 if (action === "links" || action === "index") {
                     const requestedRoot = path.resolve(argv.root);
                     const root =
@@ -1028,6 +1098,17 @@ function lintCommand() {
             try {
                 const config =
                     argv[CONTENT_SESSION]?.config ?? argv[CONTENT_CONFIG] ?? loadPackConfig();
+                const manual = buildInfo({ config, check: true });
+                for (const finding of manual.findings)
+                    emitDiagnostic({
+                        ...finding,
+                        file: path.relative(
+                            process.cwd(),
+                            path.resolve(config.rootDir, finding.file),
+                        ),
+                    });
+                if (manual.findings.some((finding) => finding.severity === "error"))
+                    process.exitCode = 1;
                 const root = argv.root ?? config.paths.content;
                 const settlementExemptions = normalizeSettlementExemptions(
                     config.packageBuild?.settlementExemptions,
@@ -2589,7 +2670,8 @@ function siteBuildCommand() {
                 for (const finding of result.fonts.findings) emitDiagnostic(finding);
                 if (
                     result.fonts.findings.length ||
-                    result.texinfo.findings.some((finding) => finding.severity === "error")
+                    result.texinfo.findings.some((finding) => finding.severity === "error") ||
+                    result.info.findings.some((finding) => finding.severity === "error")
                 ) {
                     process.exitCode = 1;
                     return;

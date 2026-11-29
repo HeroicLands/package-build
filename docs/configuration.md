@@ -2404,8 +2404,10 @@ packageBuild:
 | [`packageBuild.settlementExemptions`](#settlement-exemptions)                              | array                                       | no       | `[]`                                                       |
 | [`packageBuild.proseScore`](#packagebuildprosescore)                                       | object                                      | no       | `{minWords: 80, bands: {}}`                                |
 | [`packageBuild.texinfo`](#packagebuildtexinfo)                                             | array of objects                            | no       | `[]`                                                       |
+| `packageBuild.texinfoSource`                                                               | string                                      | no       | `docs`                                                     |
+| `packageBuild.documentationExemptions`                                                     | mapping                                     | no       | empty maps                                                 |
 
-> ``package-build config: `packageBuild.<key>` is not a recognised key (expected one of: stageDir, assets, assetTransform, shippingLicenses, baseStyles, manifest, manifestFlags, converterData, schema, clean, lang, deploy, release, bundle, container, e2e, proseLint, proseScore, settlementExemptions, settlementPopulation, texinfo).``
+> ``package-build config: `packageBuild.<key>` is not a recognised key (expected one of: stageDir, assets, assetTransform, shippingLicenses, baseStyles, manifest, manifestFlags, converterData, schema, clean, lang, deploy, release, bundle, container, e2e, proseLint, proseScore, settlementExemptions, settlementPopulation, texinfo, texinfoSource, documentationExemptions).``
 
 ### `packageBuild.proseLint`
 
@@ -2883,12 +2885,21 @@ the source directory:
 
 ### `packageBuild.texinfo`
 
-The Texinfo manuals `scripts/docs-texinfo.mjs` writes from the Markdown under
-`docs/`: a list with one entry per manual. Only package-build's own
-documentation build reads this key, because `scripts/` is not part of the
-published package; a consuming package's configuration does not use it. Each
-entry names the manual's top page, and the pages that take part and the order
-of their chapters come from the `texinfo` front matter of the pages themselves.
+The Texinfo manuals `package-build docs info` builds from the package's own
+Markdown: one entry per manual. `packageBuild.texinfoSource` names the source
+folder relative to the repository root and defaults to `docs`. A source folder
+contains no absolute path or dot segments. Each entry names its top page relative
+to that folder. Participating pages and chapter order come from their `texinfo`
+front matter. The command reads the normal YAML or module configuration; a
+Foundry package keeps its own `packageKind`.
+
+Generated sources, images and reports are under `build/texinfo`; compiled manuals
+and their directory are under `build/info`. The source folder must neither contain
+nor sit inside either output folder; `docs` and `build/source` are valid source
+folders. Referenced program files and copied images must also stay outside the
+output folders. `--check` validates these paths, every declaration and the link
+graph without writing files or requiring Texinfo tools. Info
+compilation requires GNU Texinfo 7.0 or later (`makeinfo` and `install-info`).
 
 | Key                                            | Type                      | Required | Default                                                                   |
 | ---------------------------------------------- | ------------------------- | -------- | ------------------------------------------------------------------------- |
@@ -2958,6 +2969,38 @@ texinfo:
 | `subType`           | `reference` also enters the page in the reference index. Any other value is ignored. The mapping is one table, `SUBTYPE_INDEXES`, in the converter.     |
 | `type`, `shortcode` | The page's Address, which `parent`, `before` and `after` use to name it.                                                                                |
 
+A command reference declares `commands` in its page frontmatter. Each record has
+`name` (the invocation), exactly one of `script` (an existing package.json npm
+script key) or `file` (an existing program's repository-relative path), and an
+optional `anchor` naming a heading on that page. Records reject unknown keys,
+blank values, missing scripts or files, and nonexistent anchors. File paths
+contain no absolute path or dot segments. The declarations also describe commands
+on an equivalent contributor page without `texinfo`; only participating pages
+add entries to the manual's Command Index. A package needs no `bin` entry.
+
+```yaml
+commands:
+  - name: npm run verify
+    script: verify
+    anchor: verification
+  - name: node tools/report.mjs
+    file: tools/report.mjs
+```
+
+Commands without an anchor enter the index at the page. Anchored commands enter
+at their heading. A top page that declares commands includes its complete body,
+so a command reference can be a single-page manual.
+
+Native references in prose, such as `[[doc-tools#verification|verification]]`
+and `{@link doc-tools#verification | verification}`, resolve by the same page
+Addresses and heading anchors. They discover participating pages and become
+cross-references when their target belongs to the manual. An external,
+unsupported or unresolved native reference becomes its plain-text label (or
+target when it has no label), with one located report line per occurrence.
+Code spans and fenced examples remain literal. A TypeDoc symbol with no declared
+page Address is an external reference; the converter does not infer a page from
+its prose. Markdown links retain their documented link behavior.
+
 `parent`, `before` and `after` name pages by Address, read by the same parser as
 every other Address. A page's Address is its package (the configuration's
 `contentPackage`), the system `note`, its `type` and its `shortcode`, so a page
@@ -2971,8 +3014,8 @@ pages, and each link to a page in the manual becomes a cross-reference.
 
 The crawl starts at the top page and follows links through pages that take part.
 A link to a page without `texinfo` is not followed and is reported. A page
-that takes part but that no chain of such links reaches is not in the manual and
-is reported. A page appears once, at its parent's position, however many pages
+that takes part but belongs to none of the configured manuals is an error.
+Reachability is checked across all configured manuals together. A page appears once, at its parent's position, however many pages
 link to it.
 
 A page is excluded and reported when it declares no `parent`, declares
@@ -3095,10 +3138,12 @@ keyed `@table` and is reported.
 Each finding is `file:line:column: severity: message`. An error stops the
 build and nothing is written: a missing top page, a top page without
 `parent: null`, an unusable `package.json`, and a configuration entry that
-cannot be used. A warning is reported, the manual is written, and the warnings
-that concern a manual are written to its own `<out>.report.txt`:
+cannot be used. A marked page must belong to a configured manual:
 
-> `docs/lost.md:1:1: warning: the page has texinfo front matter but no chain of links through participating pages reaches it from the top page`
+> `docs/lost.md:1:1: error: the page has texinfo front matter but no chain of links through participating pages includes it in a configured manual`
+
+A warning is reported, the manual is written, and the warnings that concern a
+manual are written to its own `<out>.report.txt`:
 
 > `docs/guides/setup.md:12:4: warning: link ../tools.md resolves to docs/tools.md, which does not exist`
 
@@ -3298,3 +3343,71 @@ The other refusals:
 | `packageBuild.manifest.id`, `.version`, `.description`, `.url`, `.bugs`, `.manifest`, `.download`, `.compatibility`, `.relationships`, `.packs` | Forbidden — each is derived from `package.json` or the top level of `package-build.config.yaml`; see [`packageBuild.manifest`](#packagebuildmanifest). |
 | `publish.site` (any value)                                                                                                                      | Refused — publication follows the authored content tree.                                                                                               |
 | `packs`, `itemBuilders`, `docs`, `compatibility`, `relationships`, `systems`, `requiresSystem`, `stats`, `foundryPackage`                       | Forbidden in a `documentation` package — each describes a Foundry package this kind is not; see the key's own section for its located refusal message. |
+
+### Command documentation exemptions
+
+`package-build docs commands` checks explicitly declared commands in authored
+Markdown pages, and inspects runnable sources. It returns a nonzero status for
+errors. Add a `commands` frontmatter list with `name` and exactly one of `script`
+(an npm script name) or `file` (a repository-relative program path); an optional
+`anchor` names a heading in the page. The same declarations supply the Info
+command index when the page belongs to a manual.
+
+`packageBuild.documentationExemptions` contains optional
+`packageBuild.documentationExemptions.scripts` and
+`packageBuild.documentationExemptions.files` maps. Each key names an existing
+eligible target and each value explains the exception. Unknown keys, empty
+reasons and nonexistent or ineligible targets are errors. A script exemption
+covers its documentation requirement and unresolved dynamic targets. A file
+exemption covers its unreferenced-program requirement and unsupported or dynamic
+syntax. Both retain every resolvable reference, including errors for missing
+targets.
+
+For example, a maintainer-only script and a dispatcher with an operator-selected
+executable can declare their reasons:
+
+```yaml
+packageBuild:
+  documentationExemptions:
+    scripts:
+      repair-local-cache: Repairs a maintainer's disposable local cache.
+    files:
+      tools/dispatch.mjs: The operator supplies the executable at runtime.
+```
+
+Both targets must exist. A documented npm script needs no exemption for a
+dynamic executable. Dynamic calls do not establish references to other scripts
+or programs; declare those commands separately when they are part of the
+package's supported command surface.
+
+Public scripts have no incoming npm edge, or invoke multiple distinct scripts.
+A reachable single-step script can be internal. Lifecycle scripts and scripts
+invoked by CI, hooks or source can be roots; isolated cycles are not roots.
+Runnable programs under `scripts/`, `utils/` and `tools/` need a reference from
+npm scripts, workflows, hooks, source or command declarations. Tests and helper
+libraries are excluded from this program inventory. A shebang, a direct-entry
+guard or a top-level executable statement identifies a program in a supported
+language; a library outside those folders is not a program candidate.
+
+Document commands intended for contributors in this package's own command
+reference. Keep one-off utilities too small to document under `contrib/`, with a
+README explaining their purpose and use. Programs there are exempt; every
+populated `contrib/` directory needs its own README. A script with no intended
+use does not belong in the repository.
+
+The check follows literal shell commands, npm invocations and supported static
+JavaScript and Python imports and process calls. Files outside the program
+folders, including libraries, hooks and workflows, supply resolvable references
+without requiring exemptions for dynamic code or unsupported syntax. Unsupported
+workflow shells supply no references. A supporting source's missing target is
+an error when it names a program under `scripts/`, `utils/` or `tools/`.
+References from npm commands and scoped programs validate their known targets;
+command declarations validate every declared script or program.
+
+The analysis respects literal working directories and shell options. Bash
+`[[ ... ]]` operands, including regular expressions, are data; commands in the
+surrounding branches still supply references. Executable substitutions inside
+these conditions, dynamic working directories, opaque process options and
+unsupported syntax require a reasoned exemption only for scoped programs.
+Inline language programs and general shell evaluation are outside the analysis.
+An unresolved expression never creates an assumed reference.

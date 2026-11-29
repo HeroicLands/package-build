@@ -47,6 +47,10 @@ import path from "node:path";
 // release job came to fail before a single byte was written.
 import { ZipArchive } from "archiver";
 
+import { buildInfo } from "./engine/info-build.mjs";
+import { resolvePackageBuildConfig } from "./config.mjs";
+import { configSourcePath } from "./engine/pack-config.mjs";
+import { formatDiagnostic } from "./engine/diagnostics.mjs";
 import { SCHEMA_ARTIFACT_FILE } from "./engine/foreign-catalog.mjs";
 import { DEPLOYED_ASSET_TYPES, SHIPPED_SET_FILE } from "./engine/asset-shipping.mjs";
 
@@ -109,6 +113,55 @@ async function appendTree(archive, root, date, prefix = "") {
     await walk("");
 }
 
+/** Resolve existing ancestors so symlink aliases cannot hide an overlap. */
+function physicalPath(file) {
+    try {
+        return fs.realpathSync(file);
+    } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        const parent = path.dirname(file);
+        if (parent === file) throw error;
+        return path.join(physicalPath(parent), path.basename(file));
+    }
+}
+
+function containsPath(parent, child) {
+    const relative = path.relative(parent, child);
+    return (
+        !relative ||
+        (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+    );
+}
+
+function checkManualStage(stage, config) {
+    if (!config || !resolvePackageBuildConfig(config).texinfo.length) return;
+    const physicalStage = physicalPath(stage);
+    for (const name of ["build/texinfo", "build/info"]) {
+        const output = path.resolve(config.rootDir, name);
+        const physicalOutput = physicalPath(output);
+        if (
+            containsPath(stage, output) ||
+            containsPath(output, stage) ||
+            containsPath(physicalStage, physicalOutput) ||
+            containsPath(physicalOutput, physicalStage)
+        ) {
+            const file =
+                configSourcePath(config) ?? path.join(config.rootDir, "package-build.config.yaml");
+            const error = /** @type {Error & {located?: boolean}} */ (
+                new Error(
+                    formatDiagnostic({
+                        file,
+                        severity: "error",
+                        message: `Foundry stage ${stage} overlaps manual output ${output}`,
+                    }),
+                )
+            );
+            error.located = true;
+            throw error;
+        }
+    }
+}
+
 /**
  * Zip the staged tree and place the manifest beside the archive.
  *
@@ -130,10 +183,12 @@ async function appendTree(archive, root, date, prefix = "") {
  *   Determines both asset names.
  * @param {string} [opts.metadataDir] - Where the build writes its content
  *   index, consulted when the advertised file was not staged.
+ * @param {object} [opts.config] - Resolved consumer configuration for declared Info manuals.
  * @param {boolean} [opts.pdf] - Whether to build the books that ship beside the
  *   archive. `true` by default; `false` skips the build and reports the skip.
  * @returns {Promise<{zip: string, manifest: string, metadata?: string,
- *   schema?: string, pictures: string[], pdfs: string[], pdfFindings: object[],
+ *   schema?: string, pictures: string[], infoFiles: string[], infoFindings: object[],
+ *   pdfs: string[], pdfFindings: object[],
  *   pdfSkipped: string|null, bytes: number, version: string}>} The paths
  *   written, what the book build found, the archive's size, and the version
  *   the manifest declares. `pictures` is each picture archive written.
@@ -152,6 +207,7 @@ export async function packRelease({
     artifact = "system",
     metadataDir = "build/content-index",
     pdf = true,
+    config,
 } = {}) {
     const stage = path.resolve(stageDir);
     const out = path.resolve(outDir);
@@ -165,6 +221,18 @@ export async function packRelease({
         );
     }
 
+    checkManualStage(stage, config);
+    const info = config ? buildInfo({ config }) : { infoFiles: [], findings: [] };
+    if (info.findings.some((finding) => finding.severity === "error")) {
+        const error = /** @type {Error & {findings?: object[]}} */ (
+            new Error("Info manual generation failed")
+        );
+        error.findings = info.findings.map((finding) => ({
+            ...finding,
+            file: path.resolve(config.rootDir, finding.file),
+        }));
+        throw error;
+    }
     const manifest = JSON.parse(await fsp.readFile(stagedManifest, "utf8"));
     await fsp.mkdir(out, { recursive: true });
 
@@ -193,6 +261,13 @@ export async function packRelease({
 
     await fsp.copyFile(stagedManifest, path.join(out, manifestName));
 
+    const infoFiles = [];
+    for (const source of [...info.infoFiles, ...(info.dir ? [info.dir] : [])]) {
+        const dest = path.join(out, path.basename(source));
+        await fsp.copyFile(source, dest);
+        infoFiles.push(dest);
+    }
+
     const metadata = await publishMetadataIndex({ manifest, stage, out, metadataDir });
     const schema = await publishSchemaAsset({ stage, out });
     const pictures = await publishPictureArchives({ stage, out });
@@ -211,6 +286,8 @@ export async function packRelease({
         ...(metadata ? { metadata } : {}),
         ...(schema ? { schema } : {}),
         pictures,
+        infoFiles,
+        infoFindings: info.findings,
         pdfs: book.pdfs,
         pdfFindings: book.findings,
         pdfSkipped: book.pdfs.length ? null : book.reason,

@@ -274,3 +274,23 @@ describe("the passes that read a note's frontmatter", () => {
         expect(hits).toBeGreaterThan(200);
     });
 });
+
+describe("documentation publication frontmatter", () => {
+    it("accepts manual and command declaration shapes", () => {
+        expect(
+            findings(
+                "shortcode: example\ntype: lore\ntexinfo: {parent: null}\ncommands: [{name: npm run check, script: check}]",
+            ).filter((finding) => /texinfo|command/.test(finding.message)),
+        ).toEqual([]);
+    });
+    it.each<[string, number, number]>([
+        ["commands:\n  - name: npm run check\n    script: check\n    misspelled: true", 7, 5],
+        ["commands: [{name: npm run check, script: check, misspelled: true}]", 4, 49],
+    ])("locates unknown command keys within %s", (declaration, line, column) => {
+        const errors = findings(`shortcode: example\ntype: lore\n${declaration}`).filter(
+            (finding) => /unknown command/.test(finding.message),
+        );
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toMatchObject({ line, column, severity: "error" });
+    });
+});

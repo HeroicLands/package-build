@@ -50,10 +50,11 @@ import remarkParse from "remark-parse";
 import { unified } from "unified";
 import YAML from "yaml";
 
-import { isAddressTuple, parseAddress, renderAddress } from "../../engine/address.mjs";
-import { positionOfYamlPath } from "../../engine/diagnostics.mjs";
-import { docHeadingAnchors } from "../../engine/docs-checks.mjs";
-import { HEADING_LINE, splitHeadingAttributes } from "../../engine/heading-attributes.mjs";
+import { readDocumentationCommands } from "./documentation-commands.mjs";
+import { isAddressTuple, parseAddress, renderAddress } from "./address.mjs";
+import { positionOfYamlPath } from "./diagnostics.mjs";
+import { docHeadingAnchors } from "./docs-checks.mjs";
+import { HEADING_LINE, splitHeadingAttributes } from "./heading-attributes.mjs";
 import {
     INDENT,
     columnFractions,
@@ -64,10 +65,10 @@ import {
     nodeNameFor,
     plainText,
     texSafe,
-} from "./text.mjs";
+} from "./docs-texinfo-text.mjs";
 
 export { columnFractions, escapeTexinfo, formatFinding, infoText, nodeNameFor };
-export { FILL_COLUMN } from "./text.mjs";
+export { FILL_COLUMN } from "./docs-texinfo-text.mjs";
 
 /**
  * @typedef {{file: string, line?: number, column?: number,
@@ -429,6 +430,7 @@ function direntry(title, name, description) {
  * @param {string} options.contentPackage - The package the pages belong to.
  * @param {(file: string) => string} options.read
  * @param {(file: string) => boolean} options.exists
+ * @param {(file: string) => boolean} options.isFile
  * @param {(dir: string) => string[]} options.list
  * @param {string[]} options.shipped
  * @param {{commands: readonly string[], configuration: readonly string[],
@@ -445,9 +447,11 @@ function convertManual({
     contentPackage,
     read,
     exists,
+    isFile,
     list,
     shipped: shippedPaths,
     indices,
+    topPages,
 }) {
     /** @type {Finding[]} */
     const findings = [];
@@ -459,7 +463,18 @@ function convertManual({
         : pkg.bin && typeof pkg.bin === "object" ? Object.keys(pkg.bin)
         : [],
     );
+    const findingKeys = new Set();
     const problem = (file, position, severity, kind, message) => {
+        const key = JSON.stringify([
+            file,
+            position?.line,
+            position?.column,
+            severity,
+            kind,
+            message,
+        ]);
+        if (findingKeys.has(key)) return;
+        findingKeys.add(key);
         findings.push({
             file,
             ...(position?.line !== undefined ?
@@ -512,6 +527,129 @@ function convertManual({
             } catch (error) {
                 fatal(doc, yamlNode, `front matter is not YAML: ${error.message}`, "frontmatter");
             }
+        }
+        // Native references are prose nodes; code and literal HTML stay intact.
+        const native = (node) => {
+            if (
+                !node.children ||
+                ["code", "inlineCode", "html", "link", "linkReference"].includes(node.type)
+            )
+                return;
+            // A label may contain inline formatting, which splits a native reference
+            // across Markdown nodes. Its opening and closing still belong to prose.
+            const joined = [];
+            for (let index = 0; index < node.children.length; index++) {
+                const child = node.children[index];
+                if (child.type !== "text") {
+                    joined.push(child);
+                    continue;
+                }
+                const open = /\[\[(?![^\]]*\]\])|\{@link\s+(?![^}]*\})/.exec(child.value);
+                if (!open) {
+                    joined.push(child);
+                    continue;
+                }
+                const endMark = open[0].startsWith("[[") ? "]]" : "}";
+                let end = index + 1;
+                while (
+                    end < node.children.length &&
+                    !(
+                        node.children[end].type === "text" &&
+                        node.children[end].value.includes(endMark)
+                    )
+                )
+                    end++;
+                if (end === node.children.length) {
+                    joined.push(child);
+                    continue;
+                }
+                const last = node.children[end];
+                const from = source.indexOf(open[0], child.position.start.offset);
+                const to = source.indexOf(endMark, last.position.start.offset) + endMark.length;
+                if (source[from - 1] === "\\") {
+                    joined.push(child);
+                    continue;
+                }
+                if (open.index) joined.push({ ...child, value: child.value.slice(0, open.index) });
+                joined.push({
+                    type: "text",
+                    value: source.slice(from, to),
+                    position: { start: { offset: from }, end: { offset: to } },
+                });
+                const suffix = last.value.slice(last.value.indexOf(endMark) + endMark.length);
+                if (suffix)
+                    joined.push({
+                        ...last,
+                        value: suffix,
+                        position: {
+                            ...last.position,
+                            start: { ...last.position.start, offset: to },
+                        },
+                    });
+                index = end;
+            }
+            node.children = joined;
+            node.children = node.children.flatMap((child) => {
+                if (child.type !== "text") {
+                    native(child);
+                    return [child];
+                }
+                const result = [];
+                let offset = 0;
+                let rawOffset = child.position?.start.offset ?? 0;
+                const rawEnd = child.position?.end.offset ?? rawOffset;
+                const pattern = /\[\[([^\]]+)\]\]|\{@link\s+([^}]+)\}/g;
+                for (const match of child.value.matchAll(pattern)) {
+                    const actual = source.indexOf(match[0], rawOffset);
+                    if (actual < 0 || actual >= rawEnd) continue;
+                    rawOffset = actual + match[0].length;
+                    if (source[actual - 1] === "\\") continue;
+                    const body = (match[1] ?? match[2]).trim();
+                    const separator = body.indexOf("|");
+                    const target = (separator < 0 ? body : body.slice(0, separator)).trim();
+                    const label = plainText(
+                        processor.parse((separator < 0 ? target : body.slice(separator + 1)).trim())
+                            .children,
+                    );
+                    if (match.index > offset)
+                        result.push({
+                            type: "text",
+                            value: child.value.slice(offset, match.index),
+                        });
+                    const prefix = source.slice(0, actual);
+                    result.push({
+                        type: "nativeLink",
+                        url: target,
+                        children: [{ type: "text", value: label }],
+                        position: {
+                            start: {
+                                offset: actual,
+                                line: prefix.split("\n").length,
+                                column: actual - prefix.lastIndexOf("\n"),
+                            },
+                        },
+                    });
+                    offset = match.index + match[0].length;
+                }
+                if (!result.length) return [child];
+                if (offset < child.value.length)
+                    result.push({ type: "text", value: child.value.slice(offset) });
+                return result;
+            });
+        };
+        native(tree);
+        doc.commands = [];
+        if (doc.front.texinfo !== undefined || doc.front.commands !== undefined) {
+            const declared = readDocumentationCommands({
+                source,
+                file,
+                packageJson: pkg,
+                exists: isFile,
+            });
+            doc.commands = declared.commands;
+            findings.push(
+                ...declared.findings.map((finding) => ({ ...finding, kind: "commands" })),
+            );
         }
         const walk = (node) => {
             if (node.type === "definition")
@@ -648,7 +786,19 @@ function convertManual({
      * What a link points at: `external`, `page` (a Markdown page under docs),
      * `file` (another file) or `invalid`.
      */
-    const targetOf = (doc, url) => {
+    const targetOf = (doc, url, native = false) => {
+        if (native) {
+            const hash = url.indexOf("#");
+            const address = hash < 0 ? url : url.slice(0, hash);
+            const anchor = hash < 0 ? "" : url.slice(hash + 1);
+            const relative = address ? resolveAddress(address) : doc.relative;
+            return relative === undefined ?
+                    {
+                        kind: "invalid",
+                        reason: `native reference ${url} is outside the manual or cannot be resolved; written as plain text`,
+                    }
+                :   { kind: "page", relative, anchor };
+        }
         if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(url)) return { kind: "external" };
         const hash = url.indexOf("#");
         const target = hash < 0 ? url : url.slice(0, hash);
@@ -678,7 +828,7 @@ function convertManual({
 
     /** The URL of a link, link reference or image node, if it has one. */
     const urlOf = (doc, node) => {
-        if (node.type === "link" || node.type === "image") return node.url;
+        if (["link", "image", "nativeLink"].includes(node.type)) return node.url;
         const definition = doc.definitions.get(node.identifier?.toLowerCase());
         return definition?.url;
     };
@@ -687,7 +837,7 @@ function convertManual({
     const linksOf = (doc) => {
         const found = [];
         const walk = (node) => {
-            if (node.type === "link" || node.type === "linkReference") found.push(node);
+            if (["link", "linkReference", "nativeLink"].includes(node.type)) found.push(node);
             for (const child of node.children ?? []) walk(child);
         };
         walk(doc.tree);
@@ -731,11 +881,12 @@ function convertManual({
         for (const node of linksOf(doc)) {
             const url = urlOf(doc, node);
             if (url === undefined) continue;
-            const target = targetOf(doc, url);
+            const target = targetOf(doc, url, node.type === "nativeLink");
             if (target.kind !== "page" || visited.has(target.relative)) continue;
             visited.add(target.relative);
             const next = loadDoc(target.relative);
             if (!next) continue;
+            if (topPages.has(target.relative) && target.relative !== page) continue;
             if (!participates(next)) {
                 stopped.set(target.relative, { doc, node });
                 continue;
@@ -744,33 +895,13 @@ function convertManual({
         }
     }
     for (const [relative, { doc, node }] of stopped)
-        report(
-            doc,
-            node,
-            `the crawl stops at ${path.posix.join(docsDir, relative)}, which has no texinfo front matter`,
-            "non-participating",
-        );
-
-    // Participating pages that no chain of links reaches.
-    let allPages = [];
-    try {
-        allPages = list(docsDir).filter((file) => file.endsWith(".md"));
-    } catch {
-        allPages = [];
-    }
-    const reachedFiles = new Set(reached.map((rel) => path.posix.join(docsDir, rel)));
-    for (const file of allPages.sort(compare)) {
-        if (reachedFiles.has(file)) continue;
-        const rel = path.posix.relative(docsDir, file);
-        const doc = loadDoc(rel);
-        if (doc && participates(doc) && !stopped.has(rel))
+        if (node.type !== "nativeLink")
             report(
                 doc,
-                doc.yaml,
-                "the page has texinfo front matter but no chain of links through participating pages reaches it from the top page",
-                "unreached",
+                node,
+                `the crawl stops at ${path.posix.join(docsDir, relative)}, which has no texinfo front matter`,
+                "non-participating",
             );
-    }
 
     // Attach each reached page under its parent.
     /** @type {Map<string, string>} */
@@ -1076,22 +1207,22 @@ function convertManual({
         for (const node of linksOf(entry.doc)) {
             const url = urlOf(entry.doc, node);
             if (url === undefined) continue;
-            const target = targetOf(entry.doc, url);
+            const target = targetOf(entry.doc, url, node.type === "nativeLink");
             if (target.kind !== "page" || !target.anchor || !includedSet.has(target.relative))
                 continue;
-            if (target.relative === page) continue;
+            if (target.relative === page && !top.doc.commands.length) continue;
             needed.add(`${target.relative}#${target.anchor}`);
         }
     }
     for (const node of linksOf(top.doc)) {
         const url = urlOf(top.doc, node);
         if (url === undefined) continue;
-        const target = targetOf(top.doc, url);
+        const target = targetOf(top.doc, url, node.type === "nativeLink");
         if (
             target.kind === "page" &&
             target.anchor &&
             includedSet.has(target.relative) &&
-            target.relative !== page
+            (target.relative !== page || top.doc.commands.length)
         )
             needed.add(`${target.relative}#${target.anchor}`);
     }
@@ -1100,7 +1231,10 @@ function convertManual({
     for (const entry of preorder) {
         if (entry !== top) symbols.set(entry.relative, entry.name);
         for (const [slug, heading] of entry.doc.headings) {
-            if (entry === top) continue;
+            if (entry === top && heading === entry.doc.titleHeading) {
+                symbols.set(`${entry.relative}#${slug}`, "Top");
+                continue;
+            }
             if (heading === entry.doc.titleHeading) {
                 symbols.set(`${entry.relative}#${slug}`, entry.name);
                 continue;
@@ -1118,6 +1252,24 @@ function convertManual({
         }
     }
 
+    for (const entry of preorder) {
+        for (const node of linksOf(entry.doc)) {
+            if (node.type !== "nativeLink") continue;
+            const target = targetOf(entry.doc, node.url, true);
+            const found =
+                target.kind === "page" &&
+                includedSet.has(target.relative) &&
+                (!target.anchor || symbols.has(`${target.relative}#${target.anchor}`));
+            if (!found)
+                report(
+                    entry.doc,
+                    node,
+                    `native reference ${node.url} is outside the manual or cannot be resolved; written as plain text`,
+                    "native-link",
+                );
+        }
+    }
+
     // ---- Pass 2: emit ------------------------------------------------------
 
     const shippedFile = (file) =>
@@ -1131,7 +1283,7 @@ function convertManual({
 
     /** A node or anchor name, or undefined when the target is not in the manual. */
     const symbolFor = (relative, anchor) => {
-        if (relative === page) return undefined;
+        if (relative === page && !anchor) return "Top";
         return anchor ? symbols.get(`${relative}#${anchor}`) : symbols.get(relative);
     };
 
@@ -1142,7 +1294,7 @@ function convertManual({
     const inline = (children, ctx) => {
         const parts = [];
         for (const [index, node] of children.entries()) {
-            if (node.type === "link" || node.type === "linkReference") {
+            if (["link", "linkReference", "nativeLink"].includes(node.type)) {
                 const before = plainText(children.slice(0, index));
                 const after = plainText(children.slice(index + 1));
                 parts.push(link(node, ctx, parts, before, after));
@@ -1363,6 +1515,24 @@ function convertManual({
             report(doc, node, message, "unresolved");
             return plainChildren();
         };
+        if (node.type === "nativeLink") {
+            const target = targetOf(doc, url, true);
+            const name =
+                target.kind === "page" && includedSet.has(target.relative) ?
+                    target.relative === page && !target.anchor ?
+                        "Top"
+                    :   symbolFor(target.relative, target.anchor)
+                :   undefined;
+            if (name !== undefined && !ctx.heading) return ref(name);
+            if (name !== undefined) return plainChildren();
+            report(
+                doc,
+                node,
+                `native reference ${url} is outside the manual or cannot be resolved; written as plain text`,
+                "native-link",
+            );
+            return plainChildren();
+        }
         if (ctx.heading) return plainChildren();
         const mail = /^mailto:([^?]+)/i.exec(url);
         if (mail) {
@@ -1376,7 +1546,7 @@ function convertManual({
             return plain === url || !text ? `@uref{${target}}` : `@uref{${target}, ${text}}`;
         }
         if (url.startsWith("/")) return `${plainChildren()} (@code{${escapeTexinfo(url)}})`;
-        const target = targetOf(doc, url);
+        const target = targetOf(doc, url, node.type === "nativeLink");
         if (target.kind === "invalid") return unresolved(target.reason);
         if (target.kind === "file") {
             if (!shippedFile(target.file))
@@ -1759,6 +1929,19 @@ function convertManual({
             }
             return [];
         };
+        out.push(
+            ...indexed(
+                STRUCTURE_INDEXES.command,
+                doc.commands
+                    .filter(
+                        (command) =>
+                            !command.anchor ||
+                            command.anchor ===
+                                doc.anchors.get(doc.titleHeading?.position.start.line),
+                    )
+                    .map((command) => command.name),
+            ),
+        );
         for (const node of doc.tree.children) {
             if (node === doc.titleHeading) continue;
             if (summaryOnly && node.type === "heading") break;
@@ -1798,7 +1981,15 @@ function convertManual({
                 ) ?
                     `@anchor{${escapeTexinfo(symbols.get(`${entry.relative}#${slug}`))}}\n`
                 :   "";
-            const headingIndexes = [`@cindex ${indexText(title)}`];
+            const headingIndexes = [
+                `@cindex ${indexText(title)}`,
+                ...indexed(
+                    STRUCTURE_INDEXES.command,
+                    doc.commands
+                        .filter((command) => command.anchor === slug)
+                        .map((command) => command.name),
+                ),
+            ];
             const codes = inlineCodes(node);
             const invocations = roles.commands ? commandInvocations(codes, binaries) : [];
             options = false;
@@ -1918,7 +2109,7 @@ function convertManual({
         ["Repository", publicUrl(pkg.repository)],
         ["Bug reports", publicUrl(pkg.bugs)],
     ].filter(([, value]) => typeof value === "string" && value);
-    const topBody = bodyOf(top, { summaryOnly: true });
+    const topBody = bodyOf(top, { summaryOnly: !top.doc.commands.length });
 
     const topNode = [
         "@ifnottex",
@@ -2038,6 +2229,10 @@ function convertManual({
         missingIndexPages,
         assets: [...assets].map(([to, from]) => ({ from, to })).sort((a, b) => compare(a.to, b.to)),
         findings,
+        includedFiles: included.map((relative) => path.posix.join(docsDir, relative)),
+        markedPages: [...docs.values()]
+            .filter((doc) => doc && participates(doc))
+            .map((doc) => ({ file: doc.file, ...doc.yaml?.position.start })),
     };
 }
 
@@ -2058,6 +2253,18 @@ function listFiles(root, dir) {
 }
 
 /**
+ * Resolve the output name of one configured manual.
+ * @param {{page: string, out?: string|null}} manual - Normalized declaration.
+ * @param {string} packageName - The package.json name.
+ * @returns {string} The extensionless manual name.
+ */
+export function manualOutputName(manual, packageName) {
+    const bare = packageName.replace(/^@[^/]+\//, "");
+    const stem = path.posix.basename(manual.page, ".md");
+    return manual.out ?? (stem === "index" && bare ? bare : stem);
+}
+
+/**
  * Convert the documentation to Texinfo manuals, one per declared top page.
  *
  * @param {object} options
@@ -2071,6 +2278,7 @@ function listFiles(root, dir) {
  * @param {string} [options.docsDir] - The documentation, relative to the root.
  * @param {(file: string) => string} [options.read] - Reads a root-relative file.
  * @param {(file: string) => boolean} [options.exists]
+ * @param {(file: string) => boolean} [options.isFile] - Whether a command target is a regular file.
  * @param {(dir: string) => string[]} [options.list] - The root-relative files
  *   under a root-relative directory.
  * @param {string} [options.contentPackage] - The package the pages belong to,
@@ -2092,6 +2300,8 @@ export function convertDocs({
     docsDir = "docs",
     read = (file) => fs.readFileSync(path.join(root, file), "utf8"),
     exists = (file) => fs.existsSync(path.join(root, file)),
+    isFile = (file) =>
+        fs.statSync(path.join(root, file), { throwIfNoEntry: false })?.isFile() ?? false,
     list = (dir) => listFiles(root, dir),
     epoch,
     contentPackage: configuredPackage,
@@ -2158,8 +2368,7 @@ export function convertDocs({
         message,
     });
     for (const [index, manual] of manuals.entries()) {
-        const stem = path.posix.basename(manual.page, ".md");
-        const out = manual.out ?? (stem === "index" && bare ? bare : stem);
+        const out = manualOutputName(manual, pkg.name);
         if (written.has(out)) {
             note(
                 declared(
@@ -2192,9 +2401,11 @@ export function convertDocs({
             contentPackage,
             read,
             exists,
+            isFile,
             list,
             shipped: pkg.files ?? [],
             indices: manual.indices ?? { commands: [], configuration: [], api: [] },
+            topPages: new Set(manuals.map((entry) => entry.page)),
         });
         for (const finding of result.findings) note(finding);
         for (const role of ["commands", "configuration", "api"])
@@ -2212,6 +2423,25 @@ export function convertDocs({
                         ),
                     );
         if (result.texinfo) results.push({ out, ...result });
+    }
+
+    const includedFiles = new Set(results.flatMap((manual) => manual.includedFiles));
+    const markedPages = new Map(
+        results.flatMap((manual) => manual.markedPages.map((marked) => [marked.file, marked])),
+    );
+    for (const marked of markedPages.values()) {
+        if (includedFiles.has(marked.file)) continue;
+        const finding = {
+            file: marked.file,
+            line: marked.line,
+            column: marked.column,
+            severity: "error",
+            kind: "unreached",
+            message:
+                "the page has texinfo front matter but no chain of links through participating pages includes it in a configured manual",
+        };
+        note(finding);
+        for (const manual of results) manual.findings.push(finding);
     }
 
     const categories = new Map();

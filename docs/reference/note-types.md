@@ -26,6 +26,8 @@ These are the only keys a note writes at its top level, in the order the formatt
 | `subType`     | The type's own genre, where it declares one.                                                                                       |
 | `description` | The short page summary.                                                                                                            |
 | `tags`        | Draft state, GM routing, and the descriptive labels a page list reads.                                                             |
+| `texinfo`     | The page's manual parent and ordering by Address.                                                                                  |
+| `commands`    | The npm scripts and programs documented by this page.                                                                              |
 | `data`        | The facts about the subject itself, shared by every system.                                                                        |
 | `dnd5e`       | What the `dnd5e` system makes of the subject — its document's mechanics, routing and art.                                          |
 | `hm3`         | What the `hm3` system makes of the subject — its document's mechanics, routing and art.                                            |

@@ -41,6 +41,7 @@ on:
                 default: kethira
                 options:
                     - kethira
+                    - sohl-info
                     - thalorna-encoding
                     - thalorna-headwords
                     - authoring-reference
@@ -435,3 +436,79 @@ jobs:
                   path: ${{ runner.temp }}/consumer-proof/facial-hair-evidence/
                   if-no-files-found: error
                   retention-days: 3
+
+    sohl-info:
+        name: SoHL command manual proof
+        if: ${{ github.event.inputs.consumer == 'sohl-info' }}
+        runs-on: ubuntu-vm
+        timeout-minutes: 60
+        container:
+            image: git.pupluppy.org/heroiclands/ci-job@sha256:e07e93044b9bd0c49ff8dc51fc9f21772bf1d42e889b211663f3a51514ab85e5
+            options: --memory=2g --memory-swap=2g
+        env:
+            CANDIDATE_SHA: ${{ github.event.inputs.candidate_sha }}
+            SOHL_INFO_REQUIRED: "1"
+            SOHL_INFO_SOURCE: ${{ runner.temp }}/sohl-info-source
+            SOHL_INFO_RECEIPT: ${{ runner.temp }}/sohl-info-proof
+        steps:
+            - name: Initialize evidence
+              run: |
+                  mkdir -p "$SOHL_INFO_RECEIPT"
+                  printf '%s\n' '{"status":"incomplete","stage":"setup"}' > "$SOHL_INFO_RECEIPT/receipt.json"
+                  printf '%s\n' 'Checkout and Node setup' > "$SOHL_INFO_RECEIPT/setup.log"
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  github-server-url: https://git.pupluppy.org
+                  persist-credentials: false
+                  ref: ${{ github.event.inputs.candidate_sha }}
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+              with:
+                  node-version: ${{ vars.CI_NODE_VERSION || '24' }}
+                  cache: npm
+            - name: Verify candidate and install dependencies
+              run: |
+                  set -euo pipefail
+                  [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+                  test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+                  npm ci 2>&1 | tee -a "$SOHL_INFO_RECEIPT/setup.log"
+            - name: Install Texinfo
+              run: |
+                  set -euo pipefail
+                  (
+                  set -euo pipefail
+                  info_tool_ready() {
+                      local major
+                      major="$(LC_ALL=C "$1" --version 2>/dev/null | sed -n '1s/.*(GNU texinfo) \([0-9][0-9]*\)\..*/\1/p')" || return 1
+                      [[ "$major" =~ ^[0-9]+$ ]] && (( 10#$major >= 7 ))
+                  }
+                  if ! info_tool_ready makeinfo || ! info_tool_ready install-info; then
+                      node ci/install-apt-tools.mjs info
+                  fi
+                  info_tool_ready makeinfo
+                  info_tool_ready install-info
+                  ) 2>&1 | tee -a "$SOHL_INFO_RECEIPT/setup.log"
+            - name: Fetch pinned SoHL source
+              run: |
+                  set -euo pipefail
+                  (
+                  git init -q "$SOHL_INFO_SOURCE"
+                  git -C "$SOHL_INFO_SOURCE" fetch -q --depth=1 https://github.com/HeroicLands/Song-of-Heroic-Lands-FoundryVTT.git a6e2bb46bf24a8a7089ff4f4cf295e4d3f4817ba
+                  git -C "$SOHL_INFO_SOURCE" checkout -q --detach FETCH_HEAD
+                  test "$(git -C "$SOHL_INFO_SOURCE" rev-parse HEAD)" = a6e2bb46bf24a8a7089ff4f4cf295e4d3f4817ba
+                  git -C "$SOHL_INFO_SOURCE" diff --quiet HEAD --
+                  ) 2>&1 | tee -a "$SOHL_INFO_RECEIPT/setup.log"
+            - name: Prove the packed command
+              run: |
+                  set -euo pipefail
+                  npm test -- tests/consumer-info-cli.test.ts 2>&1 | tee "$SOHL_INFO_RECEIPT/tests.log"
+            - name: Require a complete receipt
+              if: ${{ !cancelled() }}
+              run: |
+                  node --input-type=module -e 'import { requirePassedReceipt } from "./tests/helpers/sohl-info-proof.mjs"; import { readFileSync } from "node:fs"; requirePassedReceipt(process.argv[1]); if (JSON.parse(readFileSync(process.argv[1])).producer !== process.env.CANDIDATE_SHA) throw new Error("receipt candidate does not match")' "$SOHL_INFO_RECEIPT/receipt.json"
+            - name: Retain proof
+              if: ${{ !cancelled() }}
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: sohl-info-proof
+                  path: ${{ runner.temp }}/sohl-info-proof/
+                  if-no-files-found: error

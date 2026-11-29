@@ -129,7 +129,15 @@ describe("the command's real surface, extracted from source", () => {
     it(
         "shows documentation actions in command help",
         () => {
-            expect(commandHelp("docs")).toContain("item-fields");
+            const help = commandHelp("docs");
+            for (const description of [
+                /item-fields\s+Generate or check the configured item-field reference/,
+                /links\s+Check Markdown links and heading anchors/,
+                /index\s+Check that the documentation index reaches every page/,
+                /info\s+Build, validate, or list the package's Info manuals/,
+                /commands\s+Check npm command documentation/,
+            ])
+                expect(help).toMatch(description);
         },
         SUBPROCESS_TEST_TIMEOUT,
     );

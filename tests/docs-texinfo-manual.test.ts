@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, it, expect } from "vitest";
 
-import { convertDocs, formatFinding, infoText } from "../scripts/docs-texinfo/convert.mjs";
+import { convertDocs, formatFinding, infoText } from "../engine/docs-texinfo.mjs";
 import { resolvePackageBuildConfig } from "../config.mjs";
 import { readPackConfig } from "../engine/pack-config.mjs";
 import { commandSurface } from "./helpers/command-surface";
@@ -50,9 +50,11 @@ const CONFIGURED = resolvePackageBuildConfig(
     readPackConfig(path.join(ROOT, "package-build.config.yaml")),
 ).texinfo;
 
-/** Restructured tables are reported and expected; every other finding is a defect. */
+/** Wide tables and external native references use the documented report policies. */
 const unexpected = (findings: any[]) =>
-    findings.filter((f) => !(f.severity === "warning" && f.kind === "restructured"));
+    findings.filter(
+        (f) => !(f.severity === "warning" && ["restructured", "native-link"].includes(f.kind)),
+    );
 
 const result = convertDocs({ root: ROOT, manuals: CONFIGURED });
 
@@ -70,6 +72,17 @@ describe("the documentation as a manual", () => {
     const { findings } = result;
     const manual = result.manuals[0];
     const texinfo = `${manual.texinfo}\n${manual.chapters.map((c: any) => c.texinfo).join("\n")}`;
+
+    it("reports external native references at their own prose occurrences", () => {
+        const external = findings.filter((finding) => finding.kind === "native-link");
+        expect(external.length).toBeGreaterThan(0);
+        expect(
+            external.every(
+                (finding) => finding.severity === "warning" && finding.line && finding.column,
+            ),
+        ).toBe(true);
+        expect(new Set(external.map(formatFinding)).size).toBe(external.length);
+    });
 
     it("converts with no unmapped construct", () => {
         expect(unexpected(findings).map(formatFinding)).toEqual([]);
@@ -344,13 +357,17 @@ function parseLines(stderr: string) {
         .map((text) => ({
             text,
             severity: /: (error|warning): /.exec(text)?.[1],
-            kind: /too wide for its columns/.test(text) ? "restructured" : "other",
+            kind:
+                /too wide for its columns/.test(text) ? "restructured"
+                : /native reference .*written as plain text/.test(text) ? "native-link"
+                : "other",
         }));
 }
 
 describe("node scripts/docs-texinfo.mjs", () => {
     it("writes the manuals and the Info dir file where --out names", () => {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docs-texinfo-"));
+        fs.mkdirSync(path.join(ROOT, "build"), { recursive: true });
+        const dir = fs.mkdtempSync(path.join(ROOT, "build", "docs-texinfo-"));
         try {
             const out = dir;
             const run = spawnSync(process.execPath, ["scripts/docs-texinfo.mjs", "--out", out], {
@@ -376,7 +393,8 @@ describe("node scripts/docs-texinfo.mjs", () => {
     }, 120_000);
 
     it("writes a dir file Info reads: a node separator, then the Top node", () => {
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docs-texinfo-"));
+        fs.mkdirSync(path.join(ROOT, "build"), { recursive: true });
+        const dir = fs.mkdtempSync(path.join(ROOT, "build", "docs-texinfo-"));
         try {
             const run = spawnSync(process.execPath, ["scripts/docs-texinfo.mjs", "--out", dir], {
                 cwd: ROOT,
@@ -437,7 +455,7 @@ describe("node scripts/docs-texinfo.mjs", () => {
             );
             expect(result.status).toBe(1);
             expect(result.stderr).toMatch(
-                /^package-build\.config\.yaml:1:1: error: packageBuild\.texinfo declares no manual/m,
+                /^package-build\.config\.yaml: error: packageBuild\.texinfo declares no manual/m,
             );
         });
     });

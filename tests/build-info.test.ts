@@ -6,7 +6,7 @@
  */
 
 /**
- * `scripts/build-info.mjs` builds `info/package-build.info` and `info/dir`, the
+ * `scripts/build-info.mjs` builds `build/info/package-build.info` and `build/info/dir`, the
  * package ships them, and a missing or too old Texinfo tool is a named error.
  */
 
@@ -54,7 +54,7 @@ function fakeTools(name: string, version: string): NodeJS.ProcessEnv {
 
 describe("the package", () => {
     it("lists info in files and builds it at prepack", () => {
-        expect(PACKAGE.files).toContain("info");
+        expect(PACKAGE.files).toContain("build/info");
         expect(PACKAGE.scripts.prepack.split(/\s+/)).toContain("build:info");
         expect(PACKAGE.scripts["build:info"]).toBe("node scripts/build-info.mjs");
     });
@@ -66,13 +66,13 @@ describe("a missing or too old tool", () => {
         fs.mkdirSync(empty, { recursive: true });
         const run = runScript([], { ...process.env, PATH: empty });
         expect(run.status).toBe(1);
-        expect(run.stderr).toMatch(/^\S*build-info\.mjs:1:1: error: makeinfo is not installed/m);
+        expect(run.stderr).toMatch(/error: makeinfo requires GNU Texinfo 7\.0 or later/m);
     });
 
     it("is an error that names the tool and version when makeinfo is older than 7.0", () => {
         const run = runScript([], fakeTools("old", "6.8"));
         expect(run.status).toBe(1);
-        expect(run.stderr).toMatch(/^\S*build-info\.mjs:1:1: error: makeinfo 6\.8 is too old/m);
+        expect(run.stderr).toMatch(/error: makeinfo requires GNU Texinfo 7\.0 or later/m);
     });
 
     it("is an error that names install-info when only it is absent", () => {
@@ -83,9 +83,7 @@ describe("a missing or too old tool", () => {
         fs.chmodSync(file, 0o755);
         const run = runScript([], { ...process.env, PATH: bin });
         expect(run.status).toBe(1);
-        expect(run.stderr).toMatch(
-            /^\S*build-info\.mjs:1:1: error: install-info is not installed/m,
-        );
+        expect(run.stderr).toMatch(/error: install-info requires GNU Texinfo 7\.0 or later/m);
     });
 
     it("refuses an unknown option with the usage", () => {
@@ -108,8 +106,15 @@ describe("the built manual", () => {
     beforeAll(() => {
         if (infoToolsSkip() !== undefined && !process.env.CI) return;
         fs.mkdirSync(tree, { recursive: true });
-        for (const entry of ["docs", "package.json", "package-build.config.yaml"])
+        for (const entry of [
+            "docs",
+            "package.json",
+            "package-build.config.yaml",
+            "scripts/docs-texinfo.mjs",
+        ]) {
+            fs.mkdirSync(path.dirname(path.join(tree, entry)), { recursive: true });
             fs.cpSync(path.join(ROOT, entry), path.join(tree, entry), { recursive: true });
+        }
         // The reserved package name belongs to this repository's own root only.
         const config = path.join(tree, "package-build.config.yaml");
         fs.writeFileSync(
@@ -121,28 +126,31 @@ describe("the built manual", () => {
         build = runScript(["--root", tree], { ...process.env, SOURCE_DATE_EPOCH: "1700000000" });
     }, BUILD_TIMEOUT);
 
-    it("writes info/package-build.info and info/dir", (context) => {
+    it("writes build/info/package-build.info and build/info/dir", (context) => {
         skipUnlessPresent(context, infoToolsSkip());
         expect(build?.stderr.split("\n").filter((l) => /error/.test(l))).toEqual([]);
         expect(build?.status).toBe(0);
-        const info = fs.readFileSync(path.join(tree, "info", "package-build.info"), "utf8");
+        const info = fs.readFileSync(
+            path.join(tree, "build", "info", "package-build.info"),
+            "utf8",
+        );
         expect(info).toContain("Node: Top");
-        expect(fs.readdirSync(path.join(tree, "info")).sort()).toEqual([
+        expect(fs.readdirSync(path.join(tree, "build", "info")).sort()).toEqual([
             "dir",
             "package-build.info",
         ]);
-        const dir = fs.readFileSync(path.join(tree, "info", "dir"), "utf8");
+        const dir = fs.readFileSync(path.join(tree, "build", "info", "dir"), "utf8");
         expect(dir).toContain("* Package Build: (package-build)");
     });
 
     it("keeps the node separator in the dir file", (context) => {
         skipUnlessPresent(context, infoToolsSkip());
-        const dir = fs.readFileSync(path.join(tree, "info", "dir"), "utf8");
+        const dir = fs.readFileSync(path.join(tree, "build", "info", "dir"), "utf8");
         expect(dir).toMatch(/\x1f\nFile: dir,\tNode: Top/);
     });
 
     it(
-        "is packed: npm pack lists info/package-build.info and info/dir",
+        "is packed: npm pack lists build/info/package-build.info and build/info/dir",
         (context) => {
             skipUnlessPresent(context, infoToolsSkip());
             const run = spawnSync(
@@ -152,8 +160,8 @@ describe("the built manual", () => {
             );
             expect(run.status, run.stderr).toBe(0);
             const listed = JSON.parse(run.stdout)[0].files.map((f: { path: string }) => f.path);
-            expect(listed).toContain("info/package-build.info");
-            expect(listed).toContain("info/dir");
+            expect(listed).toContain("build/info/package-build.info");
+            expect(listed).toContain("build/info/dir");
         },
         BUILD_TIMEOUT,
     );

@@ -106,6 +106,7 @@ import { slugify } from "./content-slug.mjs";
 import { isPost } from "./post-fields.mjs";
 import { siteBase } from "../content-config.mjs";
 import { buildTexinfo, TEXINFO_OUTPUT } from "./site-texinfo.mjs";
+import { buildInfo } from "./info-build.mjs";
 
 /** This package's root. */
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -804,6 +805,7 @@ function siteInputFiles(files, { out, site, pages }) {
  * @param {(message: string) => void} [options.progress] - Build phase summaries.
  * @returns {Promise<{built: object, written: object|null, fonts: object|null,
  *   texinfo?: {manuals: {name: string, dir: string}[], findings: object[]},
+ *   info?: {manuals: object[], files: string[], infoFiles: string[], findings: object[], dir?: string},
  *   site?: object, pages?: object[], pageOf?: (entry: object) => object}>}
  *   What the build found, and, when it found nothing that stops it, what was
  *   written, the pages it was written from and how a note rendered again
@@ -845,7 +847,36 @@ export async function buildPackageSite({
         if (gatesFailed(built.gates)) return { built, written: null, fonts: null };
         const { site, pages, pageOf } = packageSite({ config, built, settings, navigation, year });
         const artifacts = siteInputFiles(files, { out, site, pages });
+        const info = buildInfo({ config });
+        /** @type {[string, Buffer][]} */
+        const infoArtifacts = [...info.infoFiles, ...(info.dir ? [info.dir] : [])].map((file) => [
+            path.basename(file),
+            fs.readFileSync(file),
+        ]);
+        const infoNames = infoArtifacts.map(([name]) => name);
+        for (const page of siteTree(site, pages)) {
+            const relative = path.relative(out, pageFile(site, out, page.url));
+            if (infoNames.includes(relative.split(path.sep)[0]))
+                throw new TypeError(`site page ${page.url} collides with an Info artifact`);
+        }
+        for (const [file] of artifacts) {
+            if (infoNames.includes(path.relative(out, file)))
+                throw new TypeError(
+                    `site.inputs.files: ${path.relative(out, file)} collides with an Info artifact`,
+                );
+        }
         const written = writeSite({ site, pages, out, progress });
+        written.findings.push(
+            ...info.findings.map((finding) => ({
+                ...finding,
+                file: path.relative(process.cwd(), path.resolve(config.rootDir, finding.file)),
+            })),
+        );
+        for (const [name, content] of infoArtifacts) {
+            const dest = path.join(out, name);
+            fs.writeFileSync(dest, content);
+            written.files.push(dest);
+        }
         for (const [file, content] of artifacts) {
             fs.mkdirSync(path.dirname(file), { recursive: true });
             fs.writeFileSync(file, content, "utf8");
@@ -854,7 +885,7 @@ export async function buildPackageSite({
         const texinfo = buildTexinfo({ config, out, base: siteBase(config) });
         written.findings.push(...texinfo.findings);
         const fonts = deliverSiteFonts(config, out);
-        return { built, written, fonts, texinfo, site, pages, pageOf };
+        return { built, written, fonts, texinfo, info, site, pages, pageOf };
     } finally {
         if (!suppliedSession) await session?.dispose();
     }

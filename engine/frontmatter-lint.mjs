@@ -52,6 +52,7 @@
  * @module
  */
 
+import { documentationMetadataProblems } from "./documentation-commands.mjs";
 import { isAddressTuple } from "./address.mjs";
 import { fail } from "../config.mjs";
 import { normalizeSettlementPopulation } from "./settlement-population.mjs";
@@ -1592,6 +1593,15 @@ export function lintNote(
             ...at(locator.key, locator.literal),
             severity: "error",
             message,
+        });
+    }
+
+    for (const problem of documentationMetadataProblems(fm)) {
+        findings.push({
+            file: note.file,
+            ...positionOfFrontmatterPath(raw(), problem.path, { key: problem.key }),
+            severity: "error",
+            message: problem.message,
         });
     }
 

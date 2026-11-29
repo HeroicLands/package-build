@@ -237,6 +237,7 @@ describe("the site build", () => {
         const result = await buildPackageSite({ config, out });
         expect(result.written).not.toBeNull();
         expect(result.texinfo).toEqual({ manuals: [], findings: [] });
+        expect(result.info).toEqual({ manuals: [], files: [], infoFiles: [], findings: [] });
         expect(fs.existsSync(path.join(out, "texi"))).toBe(false);
     });
 
@@ -259,16 +260,37 @@ describe("the site build", () => {
         skipUnlessPresent(context, texi2anySkip());
         const { spawnSync } = await import("node:child_process");
         const root = scratch("site-texinfo-docs-");
+        for (const file of [
+            "docs",
+            "package.json",
+            "package-build.config.yaml",
+            "scripts/docs-texinfo.mjs",
+        ]) {
+            fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+            fs.cpSync(path.join(PACKAGE_ROOT, file), path.join(root, file), { recursive: true });
+        }
+        const declared = path.join(root, "package-build.config.yaml");
+        fs.writeFileSync(
+            declared,
+            fs
+                .readFileSync(declared, "utf8")
+                .replace(/^contentPackage: .*$/m, "contentPackage: copiedmanual"),
+        );
+
         const built = spawnSync(
             process.execPath,
             [
                 path.join(PACKAGE_ROOT, "scripts/docs-texinfo.mjs"),
                 "--root",
-                PACKAGE_ROOT,
+                root,
                 "--out",
                 path.join(root, "build/docs"),
             ],
-            { encoding: "utf8", maxBuffer: 1 << 26 },
+            {
+                encoding: "utf8",
+                maxBuffer: 1 << 26,
+                env: { ...process.env, SOURCE_DATE_EPOCH: "1700000000" },
+            },
         );
         expect(built.status, built.stderr).toBe(0);
         const out = path.join(root, "out");

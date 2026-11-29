@@ -27,7 +27,7 @@ import {
     infoText,
     nodeNameFor,
     sourceEpoch,
-} from "../scripts/docs-texinfo/convert.mjs";
+} from "../engine/docs-texinfo.mjs";
 import { EPOCH, FILES, PNG, addressed } from "./fixtures/texinfo/tree.mjs";
 import {
     buildInfoAndHtml,
@@ -293,7 +293,7 @@ describe("structure comes from the texinfo front matter", () => {
         expect(result.manual.chapters).toEqual([]);
         expect(result.lines).toEqual(
             expect.arrayContaining([
-                "docs/hidden.md:1:1: warning: the page has texinfo front matter but no chain of links through participating pages reaches it from the top page",
+                "docs/hidden.md:1:1: error: the page has texinfo front matter but no chain of links through participating pages includes it in a configured manual",
             ]),
         );
     });
@@ -311,6 +311,7 @@ describe("structure comes from the texinfo front matter", () => {
             }),
         );
         expect(result.lines.filter((line) => /hint|texinfo\.after/.test(line))).toEqual([
+            "docs/a.md:8:10: error: texinfo.after must be a list of page Addresses",
             'docs/a.md:7:12: warning: the before hint "ghost" is ignored: it does not resolve to a page',
             'docs/a.md:7:19: warning: the before hint "plain" is ignored: it is not part of the manual',
             'docs/a.md:7:26: warning: the before hint "kid" is ignored: it is not a sibling',

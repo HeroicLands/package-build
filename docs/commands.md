@@ -1262,8 +1262,14 @@ with that set. When the content tree holds notes beyond its homepage, it
 also builds the content-tree book (see `package-build pdf`) and reports it
 alongside the archive; `--no-pdf` skips that step for a release that has a
 tree but does not want the book this time. A book that fails to build is
-reported, never fatal — the archive above is the release regardless. Reads
-the staged package and (for the book) the content tree; writes
+reported, never fatal — the archive above is the release regardless.
+
+Configured Info manuals are generated separately and placed beside the archive.
+They require GNU Texinfo 7 or later, including `makeinfo` and `install-info`;
+a manual error fails the release even with `--no-pdf`. The stage and manual
+output trees must be disjoint.
+
+Reads the staged package and (for the book) the content tree; writes
 `<artifact>.zip` and, unless skipped, the book, both under `build/dist`.
 
 **OPTIONS**
@@ -2324,6 +2330,115 @@ package-build docs index --root docs
 
 `package-build docs links`.
 
+### `package-build docs commands`
+
+**NAME**
+
+Check documentation for package commands and runnable programs.
+
+**SYNOPSIS**
+
+```sh
+package-build docs commands
+```
+
+**DESCRIPTION**
+
+Check command declarations in authored Markdown and references to runnable
+programs. Public npm scripts require documentation; runnable programs under
+`scripts/`, `utils/` and `tools/` require a declared reference or documentation.
+Supporting libraries, hooks and workflows contribute known references; dynamic
+code outside the program folders needs no exemption. Documented npm scripts
+also need no exemption for dynamic executables. Known references to missing
+scoped programs and invalid command declarations remain errors.
+
+Keep one-off utilities under `contrib/`, with a README explaining their purpose
+and use. Every populated `contrib/` directory requires its own README. Programs
+there are exempt from the check. The
+[configuration reference](configuration.md#command-documentation-exemptions)
+gives the full policy and a reasoned-exemption example.
+
+**OPTIONS**
+
+This action has no options. It reads the package's configuration and command
+declarations from the repository.
+
+**EXIT STATUS**
+
+0 when command documentation is valid. 1 when a declaration, reference or
+configuration fails validation. Findings name the source file and its available
+line and column.
+
+**EXAMPLES**
+
+```sh
+package-build docs commands
+```
+
+**SEE ALSO**
+
+`package-build docs info`, [Command documentation exemptions](configuration.md#command-documentation-exemptions).
+
+### `package-build docs info`
+
+**NAME**
+
+Build this package's Info manuals from its command documentation.
+
+**SYNOPSIS**
+
+```sh
+package-build docs info [--check | --list]
+```
+
+**DESCRIPTION**
+
+Reads `packageBuild.texinfo` and `packageBuild.texinfoSource` from the consuming
+package's configuration. The source folder defaults to `docs`. Participating
+pages declare `texinfo` and may declare npm scripts and programs in `commands`
+frontmatter. Sources, reports and images go under `build/texinfo`; Info manuals and
+`dir` go under `build/info`. The build does not modify authored files.
+
+`--list` prints a JSON array of expected release asset basenames, including `dir`,
+or `[]` when no manual is declared. It reads the configuration and package name
+without checking output files, reading manual pages, invoking tools or writing.
+It cannot be combined with `--check`.
+
+GNU Texinfo 7.0 or later supplies `makeinfo` and `install-info`. A missing or old
+tool, tool failure or warning is an error. The manual date is `SOURCE_DATE_EPOCH`
+or the latest commit time; a source tree without git sets that variable.
+
+**OPTIONS**
+
+| Option    | Default | Meaning                                                                         |
+| --------- | ------- | ------------------------------------------------------------------------------- |
+| `--check` | false   | Validate declarations and reachability without writing or invoking tools.       |
+| `--list`  | false   | Print expected release asset basenames as a JSON array without writes or tools. |
+
+`--root`, `--out` and `--title` belong to other docs actions and are not accepted
+by this action. Configure the source folder with `packageBuild.texinfoSource` and the title in `packageBuild.texinfo`.
+
+**EXIT STATUS**
+
+0 means listing, validation or generation succeeds. 1 means a declaration, graph or tool
+error, or that validation or generation has no declared manual. Listing an empty
+manual set succeeds with `[]`. Findings name their source file and the
+available line and column. A marked page outside every configured manual fails
+validation; a valid one-page manual is accepted.
+
+**EXAMPLES**
+
+```sh
+package-build docs info --list
+package-build docs info --check
+package-build docs info
+info -f build/info/guide.info
+```
+
+**SEE ALSO**
+
+[Manual configuration](configuration.md#packagebuildtexinfo).
+
 ### `package-build docs item-fields`
 
 **NAME**
@@ -2374,9 +2489,9 @@ body alone, with no frontmatter.
 
 **OPTIONS**
 
-| Positional | Type                                           | Default | Description               |
-| ---------- | ---------------------------------------------- | ------- | ------------------------- |
-| `action`   | string, one of `item-fields`, `links`, `index` | —       | The documentation action. |
+| Positional | Type                                                               | Default | Description               |
+| ---------- | ------------------------------------------------------------------ | ------- | ------------------------- |
+| `action`   | string, one of `item-fields`, `links`, `index`, `info`, `commands` | —       | The documentation action. |
 
 | Option    | Type    | Default                 | Description                                            |
 | --------- | ------- | ----------------------- | ------------------------------------------------------ |
@@ -2542,6 +2657,9 @@ package-build lint [root] [--no-references]
 ```
 
 **DESCRIPTION**
+
+Declared Markdown manuals are checked for valid metadata and reachability.
+This check writes no output and does not require Texinfo tools.
 
 Checks a content tree's addresses and frontmatter without compiling anything
 — no LevelDB is opened and no Foundry manifest is needed. Beyond address
@@ -3094,6 +3212,8 @@ emptied first:
   `tags/`;
 - with `site.sitemaps`, `sitemap-index.xml` and `robots.txt`, naming this
   site's sitemap and each package site's;
+- with `packageBuild.texinfo` declarations, compiled `.info` manuals and their
+  `dir` index at the site root;
 - with Texinfo manuals in the package's `texinfo` folder (or the folder
   `site.texinfo` names), each manual as split HTML at `texi/<name>/`, the Info
   scripts they share at `texi/js/`, the images the manuals show beside their
@@ -3106,6 +3226,10 @@ longer than five minutes, a manual named `js` or named like another apart from
 case, and any message `texi2any` prints as an error are located errors that
 fail the command; a message it prints as a warning is a located warning. See
 [Publish Texinfo manuals](guides/site.md#publish-texinfo-manuals).
+
+Declared Markdown manuals also require GNU Texinfo 7.0 or later, including
+`makeinfo` and `install-info`. A manual validation or compilation error fails
+the site build.
 
 Without `site.tags` a tag is a label and links nowhere. A link of
 `site.notfound.links` to a page the site does not publish is left off the

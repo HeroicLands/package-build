@@ -53,6 +53,16 @@ function build(root: string, args: string[]) {
 afterAll(() => roots.forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("site build runtime URLs", () => {
+    it("fails the site command when a declared Info manual is invalid", () => {
+        const root = fixture();
+        fs.appendFileSync(
+            path.join(root, "package-build.config.yaml"),
+            "\npackageBuild:\n  texinfo:\n    - page: absent.md\n",
+        );
+        const result = build(root, []);
+        expect(result.status).toBe(1);
+        expect(result.stderr).toMatch(/error:.*(?:absent|manual)/i);
+    });
     it("documents every option declared by siteBuildCommand in its own reference section", () => {
         const source = fs.readFileSync(path.join(PACKAGE_ROOT, "bin/content-commands.mjs"), "utf8");
         const body = source.match(/function siteBuildCommand\(\) \{([\s\S]*?)\n\}/)![1];

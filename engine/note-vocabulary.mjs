@@ -1158,6 +1158,14 @@ export const NOTE_TOP_LEVEL_FIELDS = Object.freeze([
         describe: "Draft state, GM routing, and the descriptive labels a page list reads.",
     }),
     Object.freeze({
+        name: "texinfo",
+        describe: "The page's manual parent and ordering by Address.",
+    }),
+    Object.freeze({
+        name: "commands",
+        describe: "The npm scripts and programs documented by this page.",
+    }),
+    Object.freeze({
         name: "data",
         describe: "The facts about the subject itself, shared by every system.",
     }),

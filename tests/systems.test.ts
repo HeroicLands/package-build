@@ -40,6 +40,7 @@ import {
 import { isAddressSegment } from "../engine/address-charset.mjs";
 import { KNOWN_DOCUMENT_SUBTYPE_MAPS } from "../engine/note-claims.mjs";
 import { NOTE_TOP_LEVEL_KEYS, NOTE_TOP_LEVEL_KEY_SET } from "../engine/note-frontmatter.mjs";
+import { NOTE_TOP_LEVEL_FIELDS } from "../engine/note-vocabulary.mjs";
 
 describe("the registry", () => {
     it("declares every system this toolchain ships a map for", () => {
@@ -51,10 +52,13 @@ describe("the registry", () => {
         }
     });
 
-    it("admits the three declared systems as top-level note blocks", () => {
+    it("admits each declared system as a top-level note block", () => {
         expect([...SYSTEM_IDS]).toEqual(expect.arrayContaining(["sohl", "hm3", "dnd5e"]));
         expect([...SYSTEM_IDS].filter((key) => !NOTE_TOP_LEVEL_KEY_SET.has(key))).toEqual([]);
-        expect(NOTE_TOP_LEVEL_KEYS).toHaveLength(10);
+        expect(
+            NOTE_TOP_LEVEL_FIELDS.filter((field) => field.system).map((field) => field.name),
+        ).toEqual([...SYSTEM_IDS].sort());
+        expect(NOTE_TOP_LEVEL_KEYS).toEqual(NOTE_TOP_LEVEL_FIELDS.map((field) => field.name));
     });
 
     it("allows a recognized system without a system-specific document map", () => {

@@ -2,6 +2,34 @@
 shortcode: guidesreleaseanddeploy
 name: { full: "Release and deploy a package" }
 type: doc
+commands:
+  - { name: node scripts/docs-texinfo.mjs, file: scripts/docs-texinfo.mjs }
+  - { name: npm test, script: test }
+  - { name: npm run test:watch, script: "test:watch" }
+  - { name: npm run build, script: build }
+  - { name: npm run deploy:npm, script: "deploy:npm" }
+  - { name: npm run prepack, script: prepack }
+  - { name: npm run build:info, script: "build:info" }
+  - { name: npm run build:vendor, script: "build:vendor" }
+  - { name: npm run build:types, script: "build:types" }
+  - { name: npm run build:asset-index, script: "build:asset-index" }
+  - { name: npm run format, script: format }
+  - { name: npm run format:check, script: "format:check" }
+  - { name: npm run lint, script: lint }
+  - { name: npm run lint:markdown, script: "lint:markdown" }
+  - { name: npm run lint:docs-links, script: "lint:docs-links" }
+  - { name: npm run lint:docs-commands, script: "lint:docs-commands" }
+  - { name: npm run lint:yaml, script: "lint:yaml" }
+  - { name: npm run lint:image-roles, script: "lint:image-roles" }
+  - { name: npm run lint:banners, script: "lint:banners" }
+  - { name: npm run lint:markdown:fix, script: "lint:markdown:fix" }
+  - { name: npm run lint:content-format, script: "lint:content-format" }
+  - { name: npm run lint:content-format:schema, script: "lint:content-format:schema" }
+  - { name: npm run lint:content-format:fields, script: "lint:content-format:fields" }
+  - { name: npm run changeset, script: changeset }
+  - { name: npm run changeset:version, script: "changeset:version" }
+  - { name: npm run prepare, script: prepare }
+  - { name: npm run build:deps, script: "build:deps" }
 subType: howto
 texinfo:
   parent: homepage-root
@@ -258,3 +286,30 @@ desk:
   the Info manual and needs `makeinfo` and `install-info` from Texinfo 7.0 or
   later on `PATH`; on macOS the system `makeinfo` is 4.8, so run
   `export PATH="$(brew --prefix texinfo)/bin:$PATH"` first.
+
+## Repository commands
+
+`npm test` runs the test suite; `npm run test:watch` watches it. `npm run
+format` writes formatting and `npm run format:check` checks it. `npm run lint`
+checks formatting, Markdown, YAML, image roles, banners, content format and
+documentation links and command declarations. The corresponding `lint:markdown`, `lint:yaml`,
+`lint:image-roles`, `lint:banners`, `lint:content-format`, `lint:docs-links` and
+`lint:docs-commands`
+scripts run individual checks. `lint:markdown:fix` fixes supported Markdown
+findings; `lint:content-format:schema` and `lint:content-format:fields` check
+the individual content format references.
+
+`node scripts/docs-texinfo.mjs` writes Texinfo sources for this repository.
+`build:info` builds the Info manual, `build:vendor` bundles Markdown lint,
+`build:types` generates declarations, `build:asset-index` indexes assets, and
+`build:deps` fetches declared dependencies. `prepack` assembles the published
+package, and `prepare` installs hooks and prepares the vendor bundle.
+`changeset` creates a release note and `changeset:version` applies release
+versions. The build and npm publication commands are described above.
+
+The `package-build docs info` command writes configured manuals to `build/info`;
+`--check` validates them without writing. Site builds copy the `.info` files and
+`dir` into the site output. Foundry release packaging writes them beside the
+archive, separate from its contents.
+
+The shared Foundry release workflow accepts Info asset basenames made of ASCII letters, digits, periods, underscores, plus signs and hyphens. Use a compatible `out` name in `packageBuild.texinfo` when the default name contains other characters.

@@ -220,6 +220,46 @@ explicit synthetic scope. They cannot write `art-release-evidence/receipt.json`
 and do not satisfy actual published-release acceptance. The real CLI accepts no
 source override and always reads the fixed anonymous GitHub repository.
 
+## SoHL Info command-reference proof
+
+The `consumer-proof` workflow's `sohl-info` dispatch checks the exact candidate
+commit named by `candidate_sha` and fetches the public SoHL main
+commit `a6e2bb46bf24a8a7089ff4f4cf295e4d3f4817ba` and verifies its identity.
+The maintainer updates the pin after verifying that the source commit is on
+SoHL main and available from the public mirror. The proof copies
+`assets/content/Dev_Docs/how-to/build-and-deployment.md`, its package metadata,
+and `utils/build-system-manifest.mjs` into a disposable consumer. A CI-only
+overlay marks the page as the manual top, declares the existing `build:system`
+script and program, selects that page in a minimal documentation configuration,
+and supplies the Info directory category. The page body and program stay
+unchanged. This overlay tests a candidate and is not SoHL's released adoption
+configuration.
+
+The job sets `SOHL_INFO_REQUIRED=1`, `SOHL_INFO_SOURCE` to the verified checkout
+and `SOHL_INFO_RECEIPT` to the evidence directory. Both paths and GNU Texinfo 7
+or later, including `makeinfo` and `install-info`, are required. The job checks
+both tools and uses the bounded `info` installer group when either is missing
+or too old; it does not require TeX or PDF tools. The ordinary
+test suite runs the Info and manual unit tests and skips the complete packed
+consumer integration suite when none of those variables is set. Supplying one
+enables the integration suite and requires the others. The dispatch runs every
+packed CLI case, including inventory, validation, input protection and failure
+cases. The packed candidate CLI builds
+only Info, verifies the declared command index and compares a second consumer
+without declarations. It does not compile Foundry content or a site, PDF, fonts
+or E2E tests.
+
+The `sohl-info-proof` artifact contains `receipt.json`, `setup.log` and, when
+the test step starts, `tests.log`. The receipt records source and producer
+revisions, the overlay, input hashes, output sizes and hashes, command
+diagnostics and the result. Setup starts with an incomplete receipt. The setup
+log names the active phase and retains dependency installation, GNU tool setup
+and source fetch output; the test log retains candidate packing, unpacking and
+test diagnostics. Checkout and Node setup action output is in the job's own
+step logs. The job requires a complete successful receipt and nonempty Info
+outputs. Failure or absent evidence fails the job and retains available
+diagnostics for review.
+
 ## Build prerequisite installation
 
 GraphViz and GNU Info/Texinfo setup call `install-apt-tools.mjs` only when their tools

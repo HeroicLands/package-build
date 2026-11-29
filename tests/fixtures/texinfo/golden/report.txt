@@ -1,5 +1,6 @@
+docs/bad-hints.md:8:10: error: texinfo.after must be a list of page Addresses
+docs/no-parent.md:6:3: error: texinfo.parent must name a page Address or be null
 docs/index.md:16:1: warning: the crawl stops at docs/plain.md, which has no texinfo front matter
-docs/hidden.md:1:1: warning: the page has texinfo front matter but no chain of links through participating pages reaches it from the top page
 docs/second-top.md:6:11: warning: the page is excluded: it declares `parent: null`, and the manual has one top page
 docs/orphan.md:6:11: warning: the page is excluded: parent "nowhere" does not resolve to a page
 docs/no-parent.md:6:3: warning: the page is excluded: texinfo has no parent
@@ -26,3 +27,9 @@ docs/index.md:16:49: warning: link orphan.md points at docs/orphan.md, which is 
 docs/index.md:17:1: warning: link loop-a.md points at docs/loop-a.md, which is not part of the manual
 docs/index.md:17:20: warning: link no-parent.md points at docs/no-parent.md, which is not part of the manual
 docs/index.md:17:47: warning: link missing.md resolves to docs/missing.md, which does not exist
+docs/hidden.md:1:1: error: the page has texinfo front matter but no chain of links through participating pages includes it in a configured manual
+docs/loop-a.md:1:1: error: the page has texinfo front matter but no chain of links through participating pages includes it in a configured manual
+docs/loop-b.md:1:1: error: the page has texinfo front matter but no chain of links through participating pages includes it in a configured manual
+docs/no-parent.md:1:1: error: the page has texinfo front matter but no chain of links through participating pages includes it in a configured manual
+docs/orphan.md:1:1: error: the page has texinfo front matter but no chain of links through participating pages includes it in a configured manual
+docs/second-top.md:1:1: error: the page has texinfo front matter but no chain of links through participating pages includes it in a configured manual

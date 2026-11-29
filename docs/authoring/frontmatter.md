@@ -10,7 +10,7 @@ texinfo:
 
 # Frontmatter and system blocks
 
-HeroicLands notes begin with YAML frontmatter. A file is recognized as a note when its opening frontmatter has nonempty `shortcode` and `type` values. Ordinary Markdown files need neither. Keep top-level keys in this order, omitting keys that do not apply: `shortcode`, `name`, `type`, `subType`, `description`, `tags`, `data`, `dnd5e`, `hm3`, `sohl`. Any other top-level key is an error at its own line, naming the closed vocabulary and the declared key it was most likely meant to be. The [note-type reference](../reference/note-types.md#top-level-keys) says what each one means.
+HeroicLands notes begin with YAML frontmatter. A file is recognized as a note when its opening frontmatter has nonempty `shortcode` and `type` values. Ordinary Markdown files need neither. Keep top-level keys in this order, omitting keys that do not apply: `shortcode`, `name`, `type`, `subType`, `description`, `tags`, `texinfo`, `commands`, `data`, `dnd5e`, `hm3`, `sohl`. Any other top-level key is an error at its own line, naming the closed vocabulary and the declared key it was most likely meant to be. The [note-type reference](../reference/note-types.md#top-level-keys) says what each one means.
 
 ```yaml
 ---
@@ -368,3 +368,10 @@ generic defaults; capacities in seams do not determine the native pounds limit.
 A generic occupant maps to one native roster entry, with quantity one.
 
 Vehicle notes can list actual cargo and fittings in `data.items`; an item entry may name an item model or define an item inline, using the same fields, including `chance`, as a being’s items. A vehicle picture record pairs `data.portrait` and `data.portraitSettings` with an authored `data.icon` image or icon Address. The text-only [vehicle prompt command](../commands.md#package-build-vehicle) composes from indexed facts and items without writing the note.
+
+## Command documentation
+
+A documentation page uses `texinfo` to participate in an Info manual and
+`commands` to declare the npm scripts or programs it documents. These keys are
+publication metadata, separate from `data`. See [manual configuration](../configuration.md#packagebuildtexinfo)
+for the closed record shapes, required page Addresses and working examples.

@@ -82,6 +82,8 @@ jobs:
             # it too.
             - name: Markdown
               run: npm run lint:markdown
+            - name: Command documentation
+              run: npm run lint:docs-commands
             - name: Documentation links
               run: npm run lint:docs-links
             - name: Documentation links reject broken anchors
@@ -162,7 +164,8 @@ jobs:
                   node-version: ${{ vars.CI_NODE_VERSION || '24' }}
                   cache: npm
               if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
-            - run: npm ci
+            - name: Install dependencies
+              run: npm ci
               if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
             # The book tests compile a real PDF and assert on it — the outline,
             # the `/ToUnicode` map that makes it searchable. Without a compiler

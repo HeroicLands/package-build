@@ -12,142 +12,71 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-/**
- * Write the Texinfo manuals the configuration declares.
- *
- *     node scripts/docs-texinfo.mjs [--root <dir>] [--out <dir>] [--check] [--help]
- *
- * Reads `packageBuild.texinfo` from `package-build.config.yaml` at the
- * repository root (or the one `--root` names) and writes one `<name>.texi` per manual with its chapter files, images and
- * report, and the Info `dir` file that lists them, into `build/docs/` beneath the repository root
- * or the directory `--out` names. `--check` converts and reports without
- * writing. Every finding is printed to stderr as
- * `file:line:column: severity: message`; an error exits with status 1 and
- * writes nothing, and a warning is reported and the manual is written. `--help` prints the usage and exits with status 0.
- */
-
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-
-import { resolvePackageBuildConfig } from "../config.mjs";
-import { locateConfigError, readPackConfig } from "../engine/pack-config.mjs";
-import { convertDocs, formatFinding } from "./docs-texinfo/convert.mjs";
-
-const OWN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+import { buildInfo } from "../engine/info-build.mjs";
+import { findConfigFile, readPackConfig } from "../engine/pack-config.mjs";
+import { formatFinding } from "../engine/docs-texinfo.mjs";
 
 const USAGE =
     "usage: node scripts/docs-texinfo.mjs [--root <dir>] [--out <dir>] [--check] [--help]";
-
-const HELP = `${USAGE}
-
-Convert the Markdown under docs/ into the Texinfo manuals that
-packageBuild.texinfo declares in package-build.config.yaml. Each manual starts
-at its top page and follows links to the pages that take part, and takes its
-structure and order from each page's texinfo front matter.
-
-Options:
-  --root <dir>  Read the configuration and docs/ of the repository at <dir>
-                rather than this one.
-  --out <dir>   Write the manuals and the Info dir file to <dir> rather than
-                build/docs beneath the repository root.
-  --check       Convert and report findings without writing.
-  --help        Print this help and exit.
-
-Each finding is printed to stderr as
-file:line:column: severity: message, and the warnings are also written to
-<name>.report.txt beside the manual.
-
-Exit status:
-  0  every manual converted with no error (warnings are reported), or --help
-  1  an error, or an unknown option`;
-
 let values;
 try {
     ({ values } = parseArgs({
         options: {
             root: { type: "string" },
+            help: { type: "boolean", default: false },
             out: { type: "string" },
             check: { type: "boolean", default: false },
-            help: { type: "boolean", default: false },
         },
         strict: true,
     }));
-} catch (error) {
-    console.error(`docs-texinfo: ${error.message}`);
-    console.error(USAGE);
-    process.exit(1);
-}
-if (values.help) {
-    console.log(HELP);
-    process.exit(0);
-}
+    if (values.help) {
+        console.log(`${USAGE}
 
-const ROOT = path.resolve(values.root ?? OWN_ROOT);
-const CONFIG = path.join(ROOT, "package-build.config.yaml");
-const CONFIG_REL = path.relative(process.cwd(), CONFIG);
+Build the manuals declared by packageBuild.texinfo. The default root is this
+repository. Generated Texinfo is under build/texinfo and Info under build/info.
 
-let configured;
-let configAuthors = [];
-let contentPackage;
-try {
-    const raw = readPackConfig(CONFIG);
-    configured = resolvePackageBuildConfig(raw).texinfo;
-    contentPackage = raw.contentPackage;
-    configAuthors = (raw.authors ?? []).map((author) => author?.name).filter(Boolean);
-} catch (error) {
-    console.error(String(locateConfigError(error, CONFIG_REL).message ?? error));
-    process.exit(1);
-}
-if (!configured.length) {
-    console.error(`${CONFIG_REL}:1:1: error: packageBuild.texinfo declares no manual`);
-    process.exit(1);
-}
+Options:
+  --root <dir>  Read this repository's configuration and documentation.
+  --out <dir>   Write Texinfo beneath this build/ directory (default build/texinfo).
+  --check       Validate without writing or invoking Texinfo tools.
+  --help        Print this help and exit.
 
-const { manuals, dir, findings } = convertDocs({
-    root: ROOT,
-    manuals: configured,
-    authors: configAuthors,
-    contentPackage,
-    config: { file: "package-build.config.yaml", text: fs.readFileSync(CONFIG, "utf8") },
-});
-const lines = findings.map((finding) =>
-    formatFinding({
-        ...finding,
-        file: path.relative(process.cwd(), path.join(ROOT, finding.file)),
-    }),
-);
-for (const text of lines) console.error(text);
-const errors = findings.filter((finding) => finding.severity === "error").length;
-if (errors) {
-    console.error(`docs-texinfo: ${errors} error(s); no manual written`);
-    process.exit(1);
-}
-if (!values.check) {
-    const out = path.resolve(values.out ?? path.join(ROOT, "build", "docs"));
-    const show = (file) => path.relative(process.cwd(), file);
-    for (const manual of manuals) {
-        fs.mkdirSync(path.join(out, `${manual.out}-chapters`), { recursive: true });
-        fs.writeFileSync(path.join(out, `${manual.out}.texi`), manual.texinfo);
-        for (const chapter of manual.chapters)
-            fs.writeFileSync(path.join(out, chapter.path), chapter.texinfo);
-        for (const asset of manual.assets) {
-            fs.mkdirSync(path.dirname(path.join(out, asset.to)), { recursive: true });
-            fs.copyFileSync(path.join(ROOT, asset.from), path.join(out, asset.to));
-        }
-        const own = manual.findings.map((finding) =>
-            formatFinding({
-                ...finding,
-                file: path.relative(process.cwd(), path.join(ROOT, finding.file)),
-            }),
-        );
-        fs.writeFileSync(
-            path.join(out, `${manual.out}.report.txt`),
-            own.length ? `${own.join("\n")}\n` : "",
-        );
-        console.log(`docs-texinfo: wrote ${show(path.join(out, `${manual.out}.texi`))}`);
+Info generation requires makeinfo and install-info from GNU Texinfo 7.0 or later.
+Exit status: 0 for success or help; 1 for an invalid option or build error.`);
+    } else {
+        const root = path.resolve(values.root ?? fileURLToPath(new URL("..", import.meta.url)));
+        const configPath = findConfigFile(root);
+        if (!configPath) throw new Error("no package-build configuration found");
+        const config = readPackConfig(configPath);
+        const result = buildInfo({
+            config,
+            check: values.check,
+            out: values.out,
+            texinfoOnly: true,
+        });
+        for (const finding of result.findings)
+            console.error(
+                formatFinding({
+                    ...finding,
+                    file: path.relative(process.cwd(), path.resolve(config.rootDir, finding.file)),
+                }),
+            );
+        if (!result.manuals.length && !result.findings.length)
+            throw new Error(
+                `${path.relative(process.cwd(), configPath)}: error: packageBuild.texinfo declares no manual`,
+            );
+        if (result.findings.some((finding) => finding.severity === "error")) process.exitCode = 1;
+        else for (const file of result.files) console.log(path.relative(process.cwd(), file));
     }
-    fs.writeFileSync(path.join(out, "dir"), dir);
-    console.log(`docs-texinfo: wrote ${show(path.join(out, "dir"))}`);
+} catch (error) {
+    console.error(
+        /: (?:error|warning): /.test(error.message) ?
+            error.message
+        :   `scripts/docs-texinfo.mjs: error: ${error.message}`,
+    );
+    console.error(USAGE);
+    process.exitCode = 1;
 }
