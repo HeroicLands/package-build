@@ -86,16 +86,67 @@ it("preserves a located configuration file in both error outputs", async () => {
     }
 });
 
-it("reports malformed and missing input as located diagnostics", async () => {
-    const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
-    const { tmpdir } = await import("node:os");
-    const { join } = await import("node:path");
-    const { spawnSync } = await import("node:child_process");
-    const dir = mkdtempSync(join(tmpdir(), "settlement-cli-"));
-    try {
-        const file = join(dir, "inputs.json");
-        const run = () =>
-            spawnSync(
+it(
+    "reports malformed and missing input as located diagnostics",
+    async () => {
+        const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
+        const { tmpdir } = await import("node:os");
+        const { join } = await import("node:path");
+        const { spawnSync } = await import("node:child_process");
+        const dir = mkdtempSync(join(tmpdir(), "settlement-cli-"));
+        try {
+            const file = join(dir, "inputs.json");
+            const run = () =>
+                spawnSync(
+                    process.execPath,
+                    [
+                        "bin/package-build.mjs",
+                        "settlement",
+                        "--polity",
+                        "x-note-affiliation-a",
+                        "--map",
+                        "map",
+                        "--json",
+                        "map.json",
+                        "--inputs",
+                        file,
+                    ],
+                    { encoding: "utf8", timeout: SUBPROCESS_TEST_TIMEOUT },
+                );
+            writeFileSync(file, '{\n  "a": }');
+            const malformed = run();
+            expect(malformed.status).toBe(1);
+            const finding = JSON.parse(malformed.stdout).missing[0];
+            expect(finding).toMatchObject({ file, severity: "error", message: "invalid JSON" });
+            if (finding.line !== undefined) {
+                expect(finding.line).toBe(2);
+                expect(finding.column).toBe(8);
+                expect(malformed.stderr).toBe(`${file}:2:8: error: invalid JSON\n`);
+            } else {
+                expect(finding.column).toBeUndefined();
+                expect(malformed.stderr).toBe(`${file}: error: invalid JSON\n`);
+            }
+            writeFileSync(file, '{"a":');
+            const eof = run();
+            expect(eof.status).toBe(1);
+            expect(eof.stderr).toBe(`${file}: error: invalid JSON\n`);
+            rmSync(file);
+            const missing = run();
+            expect(missing.status).toBe(1);
+            expect(missing.stderr).toMatch(/inputs\.json: error:/);
+            expect(JSON.parse(missing.stdout).missing).toHaveLength(1);
+            writeFileSync(
+                file,
+                JSON.stringify({
+                    pin: { mapHash: "0".repeat(64), jsonHash: "0".repeat(64) },
+                    mapping: {},
+                }),
+            );
+            const map = join(dir, "map");
+            const json = join(dir, "map.json");
+            writeFileSync(map, "map bytes");
+            writeFileSync(json, "{}");
+            const mismatch = spawnSync(
                 process.execPath,
                 [
                     "bin/package-build.mjs",
@@ -103,70 +154,23 @@ it("reports malformed and missing input as located diagnostics", async () => {
                     "--polity",
                     "x-note-affiliation-a",
                     "--map",
-                    "map",
+                    map,
                     "--json",
-                    "map.json",
+                    json,
                     "--inputs",
                     file,
                 ],
-                { encoding: "utf8" },
+                { encoding: "utf8", timeout: SUBPROCESS_TEST_TIMEOUT },
             );
-        writeFileSync(file, '{\n  "a": }');
-        const malformed = run();
-        expect(malformed.status).toBe(1);
-        const finding = JSON.parse(malformed.stdout).missing[0];
-        expect(finding).toMatchObject({ file, severity: "error", message: "invalid JSON" });
-        if (finding.line !== undefined) {
-            expect(finding.line).toBe(2);
-            expect(finding.column).toBe(8);
-            expect(malformed.stderr).toBe(`${file}:2:8: error: invalid JSON\n`);
-        } else {
-            expect(finding.column).toBeUndefined();
-            expect(malformed.stderr).toBe(`${file}: error: invalid JSON\n`);
+            expect(mismatch.status).toBe(1);
+            expect(mismatch.stderr).toMatch(/map: error: saved map hash differs/);
+            expect(JSON.parse(mismatch.stdout).missing).toHaveLength(1);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
         }
-        writeFileSync(file, '{"a":');
-        const eof = run();
-        expect(eof.status).toBe(1);
-        expect(eof.stderr).toBe(`${file}: error: invalid JSON\n`);
-        rmSync(file);
-        const missing = run();
-        expect(missing.status).toBe(1);
-        expect(missing.stderr).toMatch(/inputs\.json: error:/);
-        expect(JSON.parse(missing.stdout).missing).toHaveLength(1);
-        writeFileSync(
-            file,
-            JSON.stringify({
-                pin: { mapHash: "0".repeat(64), jsonHash: "0".repeat(64) },
-                mapping: {},
-            }),
-        );
-        const map = join(dir, "map");
-        const json = join(dir, "map.json");
-        writeFileSync(map, "map bytes");
-        writeFileSync(json, "{}");
-        const mismatch = spawnSync(
-            process.execPath,
-            [
-                "bin/package-build.mjs",
-                "settlement",
-                "--polity",
-                "x-note-affiliation-a",
-                "--map",
-                map,
-                "--json",
-                json,
-                "--inputs",
-                file,
-            ],
-            { encoding: "utf8" },
-        );
-        expect(mismatch.status).toBe(1);
-        expect(mismatch.stderr).toMatch(/map: error: saved map hash differs/);
-        expect(JSON.parse(mismatch.stdout).missing).toHaveLength(1);
-    } finally {
-        rmSync(dir, { recursive: true, force: true });
-    }
-});
+    },
+    subprocessTimeout(4),
+);
 
 it(
     "rejects a FIFO without a writer and identifies oversized map and JSON files",

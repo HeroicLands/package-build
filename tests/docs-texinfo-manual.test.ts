@@ -54,19 +54,19 @@ const CONFIGURED = resolvePackageBuildConfig(
 const unexpected = (findings: any[]) =>
     findings.filter((f) => !(f.severity === "warning" && f.kind === "restructured"));
 
+const result = convertDocs({ root: ROOT, manuals: CONFIGURED });
+
 describe("the declared manuals", () => {
     it("start at the documentation home", () => {
         expect(CONFIGURED[0].page).toBe("index.md");
     });
 
     it("take every page under docs/ into the manual", () => {
-        const { findings } = convertDocs({ root: ROOT, manuals: CONFIGURED });
-        expect(unexpected(findings).map(formatFinding)).toEqual([]);
+        expect(unexpected(result.findings).map(formatFinding)).toEqual([]);
     });
 });
 
 describe("the documentation as a manual", () => {
-    const result = convertDocs({ root: ROOT, manuals: CONFIGURED });
     const { findings } = result;
     const manual = result.manuals[0];
     const texinfo = `${manual.texinfo}\n${manual.chapters.map((c: any) => c.texinfo).join("\n")}`;
@@ -182,7 +182,6 @@ describe("the documentation as a manual", () => {
 // so it lives with the other tests that convert the real docs rather than with
 // the fixture-based converter tests.
 describe("the indexes hold the real surface", () => {
-    const result = convertDocs({ root: ROOT, manuals: CONFIGURED });
     const manual = result.manuals[0];
     const texinfo = `${manual.texinfo}\n${manual.chapters.map((c: any) => c.texinfo).join("\n")}`;
 

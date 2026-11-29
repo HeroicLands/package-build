@@ -23,12 +23,23 @@ const BIN = path.join(
 
 /** The `--help` text of one command. */
 function help(...args: string[]): string {
+    const command = ["package-build", ...args, "--help"].join(" ");
+    const started = performance.now();
+    if (process.env.CI)
+        console.info(`[cli-help] start ${command}; deadline=${SUBPROCESS_TEST_TIMEOUT}ms`);
     const r = spawnSync(process.execPath, [BIN, ...args, "--help"], {
         cwd: os.tmpdir(),
         env: { ...process.env, PACKAGE_BUILD_CONFIG: path.join(os.tmpdir(), "missing.yaml") },
         encoding: "utf8",
+        timeout: SUBPROCESS_TEST_TIMEOUT,
+        killSignal: "SIGKILL",
     });
-    return `${r.stdout ?? ""}${r.stderr ?? ""}`;
+    const elapsed = Math.round(performance.now() - started);
+    const outcome = `${command}; elapsed=${elapsed}ms; status=${r.status}; signal=${r.signal}; error=${(r.error as NodeJS.ErrnoException | undefined)?.code ?? "none"}; deadline=${SUBPROCESS_TEST_TIMEOUT}ms`;
+    if (process.env.CI) console.info(`[cli-help] end ${outcome}`);
+    const output = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+    if (r.error || r.status !== 0) throw new Error(`${outcome}\n${output.slice(0, 4000)}`);
+    return output;
 }
 
 describe("the help of the stage commands names what they read", () => {
@@ -282,8 +293,9 @@ describe("command reference details", () => {
             );
             const names = new Set([...epilog.matchAll(/PACKAGE_BUILD_[A-Z_]+/g)].map((m) => m[0]));
             expect(names.size).toBeGreaterThan(0);
+            const out = help("deps");
             for (const name of names) {
-                token(help("deps"), name);
+                token(out, name);
                 token(section("package-build deps fetch"), name);
             }
         },
@@ -320,12 +332,13 @@ describe("environment reads", () => {
                     command === "e2e" ? `<PREFIX>_E2E_${m[1]}` : `<PREFIX>${m[1]}`,
                 );
                 expect(stage.length + prefix.length).toBeGreaterThan(0);
+                const out = help(command);
                 for (const name of [...names, ...stage, ...prefix]) {
-                    token(help(command), name);
+                    token(out, name);
                     expect(indexReaders(index, name), name).toContain(command);
                 }
                 const data = dataEnvVar("dev").replace("DEV", "<STAGE>");
-                token(help(command), data);
+                token(out, data);
                 expect(indexReaders(index, data)).toContain(command);
             },
             SUBPROCESS_TEST_TIMEOUT,
@@ -352,10 +365,11 @@ describe("environment reads", () => {
             });
             resolveContainer({ stage: "dev", config, env });
             expect(reads.length).toBeGreaterThan(0);
+            const out = help("deploy");
             for (const key of reads) {
                 const name = key.replace("FOUNDRYVTT_DEV_", "FOUNDRYVTT_<STAGE>_");
                 expect(indexReaders(index, name), name).toContain("deploy");
-                token(help("deploy"), name);
+                token(out, name);
                 const altered = index
                     .split("\n")
                     .map((line) =>

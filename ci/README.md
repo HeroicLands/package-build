@@ -219,3 +219,54 @@ success result. Fixtures use `fixture-evidence/fixture-result.json` with an
 explicit synthetic scope. They cannot write `art-release-evidence/receipt.json`
 and do not satisfy actual published-release acceptance. The real CLI accepts no
 source override and always reads the fixed anonymous GitHub repository.
+
+## Build prerequisite installation
+
+GraphViz and GNU Info/Texinfo setup call `install-apt-tools.mjs` only when their tools
+are missing. Installation requires Linux and Docker's `/.dockerenv` marker, plus
+either `GITEA_ACTIONS=true` or the internal `HEROICLANDS_CI_REPLAY=1` marker that
+`ci-docker.mjs` passes only to its disposable Docker run. Both the `ubuntu-vm`
+job and Docker replay install prerequisites; direct host execution requires the
+tools on `PATH`. A bare `CI=true` does not permit installation.
+
+The installer and its tests belong to this repository's workflow and are excluded
+from the npm package. Docker replay copies the repository's committed sources
+into its container, including this installer when replaying package-build.
+Consumers use their own workflow steps through the published replay wrapper.
+
+The helper accepts three fixed internal groups:
+
+- `graphviz` installs `graphviz`.
+- `info` installs `texinfo` and `install-info` with `--no-install-recommends`
+  for Info-only consumer proofs. It does not request the recommended TeX/PDF packages.
+- `texinfo` installs `texinfo`, `install-info`, `texlive-binaries`, `texlive-base`,
+  `texlive-plain-generic` and `texlive-fonts-recommended` for the producer's Info
+  and PDF tests.
+
+The calling CI step verifies the required tools after installation: GNU
+`makeinfo` 7 or later and `install-info` for Info, and the producer's additional
+Texinfo/TeX probes for PDF coverage. Successful package acquisition alone is not
+a passing manual proof.
+
+The helper copies APT source lists into private job scratch and selects the
+[Ubuntu-documented Princeton HTTPS mirror](https://ubuntu.com/landscape/docs/how-to-guides/repository-mirrors/manage-repositories-with-the-api/)
+for the default `archive.ubuntu.com/ubuntu` and `security.ubuntu.com/ubuntu` URI
+bases. Suites, components, source options, signing keys and other repositories
+stay intact. The configured amd64 Ubuntu image uses these default bases; ports
+and regional archives retain their configured addresses. The original source
+files receive no writes, including on failure or interruption.
+
+Every acquisition allows one retry and a 20-second HTTP/HTTPS connection or data
+timeout. Each update has a two-minute process limit; installation has ten minutes,
+with five seconds for termination before a forced kill. These bounds apply to
+both source sets. APT's `--error-on=any` makes transient update failures fatal,
+including an unavailable suite with a cached index. A failed or timed-out mirror
+update or installation gets one complete attempt with the untouched original
+sources: a strict update followed by installation only if that update succeeds.
+There is at most one original-source fallback overall. Failure on original
+sources is final, including when no default Ubuntu URI needs substitution.
+There are at most two updates and two installations, each with the same bounds;
+the first failed update skips its installation. Signature and freshness checks
+remain enabled. The helper adds no
+public command or configuration setting; its isolated source and fallback tests
+run in the light CI job.

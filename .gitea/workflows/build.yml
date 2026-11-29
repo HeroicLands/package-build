@@ -126,7 +126,7 @@ jobs:
               run: node ci/release-changelog-guard.mjs
             - name: Check workflow gating
               if: ${{ !cancelled() }}
-              run: node --test ci/wip-workflows.test.mjs ci/release-changelog-guard.test.mjs
+              run: node --test ci/wip-workflows.test.mjs ci/release-changelog-guard.test.mjs ci/install-apt-tools.test.mjs
     test-build:
         name: Build & Test
         needs: light
@@ -171,10 +171,9 @@ jobs:
             # `ci/ci-steps.mjs` can replay this step in the pre-push container
             # instead of reporting it as a gap.
             #
-            # This and the two install steps below download Linux binaries or
-            # call `apt-get`, so they install only on Linux. Anywhere else —
-            # `package-build ci --native` on a Mac — they use the tool already
-            # on `PATH` and fail, naming it, when there is none.
+            # Typst downloads Linux binaries. The APT steps below install only
+            # in disposable Gitea or Docker replay containers. Other contexts
+            # require those tools on PATH and fail when they are absent.
             - name: Typst, for the book tests
               run: |
                   set -euo pipefail
@@ -204,10 +203,9 @@ jobs:
                   fi
                   typst --version
               if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
-            # The map tests render with GraphViz and assert on the SVG. The
-            # runner image ships it; the pre-push container does not, so the
-            # step installs it where `dot` is absent rather than letting the
-            # rendering cases skip there.
+            # The map tests render with GraphViz and assert on the SVG.
+            # Disposable Gitea and Docker replay containers install it when
+            # absent. Direct host execution requires the tool on PATH.
             - name: GraphViz, for the map tests
               run: |
                   set -euo pipefail
@@ -215,11 +213,8 @@ jobs:
                       if [ "$(uname -s)" != Linux ]; then
                           echo "dot is not on PATH; install GraphViz to run the map tests off Linux." >&2
                           exit 1
-                      elif command -v sudo >/dev/null 2>&1; then
-                          sudo apt-get update -q && sudo apt-get install -y -q graphviz
-                      else
-                          apt-get update -q && apt-get install -y -q graphviz
                       fi
+                      node ci/install-apt-tools.mjs graphviz
                   fi
                   dot -V
               if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
@@ -237,11 +232,8 @@ jobs:
                       if [ "$(uname -s)" != Linux ]; then
                           echo "makeinfo, install-info, texi2pdf and pdftex are not on PATH; install Texinfo 7.0 or later and TeX to run the manual tests off Linux." >&2
                           exit 1
-                      elif command -v sudo >/dev/null 2>&1; then
-                          sudo apt-get update -q && sudo apt-get install -y -q texinfo install-info texlive-binaries texlive-base texlive-plain-generic texlive-fonts-recommended
-                      else
-                          apt-get update -q && apt-get install -y -q texinfo install-info texlive-binaries texlive-base texlive-plain-generic texlive-fonts-recommended
                       fi
+                      node ci/install-apt-tools.mjs texinfo
                   fi
                   texi2any --version >/dev/null
                   install-info --version >/dev/null

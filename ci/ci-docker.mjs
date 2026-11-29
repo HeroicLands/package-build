@@ -192,6 +192,8 @@ function main() {
     const status = run("docker", [
         "run",
         "--rm",
+        "--env",
+        "HEROICLANDS_CI_REPLAY=1",
         ...(native ? [] : ["--platform", "linux/amd64"]),
         "-v",
         `${dir}:/source:ro`,

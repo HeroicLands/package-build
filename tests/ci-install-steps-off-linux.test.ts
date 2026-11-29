@@ -39,7 +39,7 @@ const TOOLS = [
 ];
 
 const installSteps = stepsIn(WORKFLOW).run.filter((step: { run: string }) =>
-    /\/usr\/local\/bin|apt-get/.test(step.run),
+    /\/usr\/local\/bin|apt-get|ci\/install-apt-tools\.mjs/.test(step.run),
 );
 
 let stubs: string;
@@ -56,7 +56,7 @@ function stub(name: string, body: string): void {
 function runStep(script: string) {
     return spawnSync(BASH, ["-e", "-o", "pipefail", "-c", script], {
         encoding: "utf8",
-        env: { PATH: stubs, HOME: stubs },
+        env: { PATH: stubs, HOME: stubs, RUNNER_TEMP: stubs },
     });
 }
 
@@ -68,8 +68,16 @@ function installAttempts(): string[] {
 beforeEach(() => {
     stubs = fs.mkdtempSync(path.join(os.tmpdir(), "ci-install-off-linux-"));
     calls = path.join(stubs, "calls.log");
+    fs.mkdirSync(path.join(stubs, "sohl-info-proof"));
+    for (const name of ["sed", "tee"]) {
+        const program = ["/usr/bin", "/bin"]
+            .map((dir) => path.join(dir, name))
+            .find((file) => fs.existsSync(file));
+        if (!program) throw new Error(`${name} is required to run the install-step fixture`);
+        stub(name, `exec "${program}" "$@"`);
+    }
     stub("uname", 'if [ "$1" = "-m" ]; then echo arm64; else echo Darwin; fi');
-    for (const name of ["curl", "tar", "apt-get", "sudo"]) {
+    for (const name of ["curl", "tar", "apt-get", "sudo", "node"]) {
         stub(name, `echo ${name} >> "${calls}"; exit 99`);
     }
 });
@@ -87,6 +95,7 @@ describe("Build & Test install steps off Linux", () => {
         "%s uses the tool already on PATH",
         (_name, script) => {
             for (const tool of TOOLS) stub(tool, `echo "${tool} stub"`);
+            stub("makeinfo", 'echo "makeinfo (GNU texinfo) 7.3"');
             const result = runStep(script as string);
             expect(result.status, result.stderr).toBe(0);
             expect(installAttempts()).toEqual([]);
@@ -99,7 +108,7 @@ describe("Build & Test install steps off Linux", () => {
             const result = runStep(script as string);
             expect(result.status).not.toBe(0);
             expect(installAttempts()).toEqual([]);
-            expect(result.stderr).toMatch(/not on PATH/);
+            expect(result.stdout + result.stderr).toMatch(/not on PATH/);
         },
     );
 });
@@ -174,4 +183,21 @@ describe("Typst installation on Linux", () => {
         expect(installAttempts()).toEqual(["curl", "tar"]);
         expect(result.stderr).toContain("typst 0.15.1 is required");
     });
+});
+
+describe("APT prerequisite helper wiring", () => {
+    for (const [name, group] of [
+        ["GraphViz, for the map tests", "graphviz"],
+        ["Texinfo and TeX, for the manual tests", "texinfo"],
+    ]) {
+        it(`${name} reaches the shared helper when its Linux tool is missing`, () => {
+            const step = installSteps.find((item: { name: string }) => item.name === name);
+            expect(step).toBeDefined();
+            stub("uname", "echo Linux");
+            stub("node", `printf '%s\\n' "$*" >> "${calls}"; exit 99`);
+            const result = runStep(step.run);
+            expect(result.status).not.toBe(0);
+            expect(installAttempts()).toEqual([`ci/install-apt-tools.mjs ${group}`]);
+        });
+    }
 });
