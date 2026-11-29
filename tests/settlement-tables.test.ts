@@ -357,21 +357,387 @@ describe("polity settlement guards", () => {
             ),
         ).toBe(true);
     });
-    it.each(["Capital", "place-capital"])("rejects a listed and noted identity %s", (name) =>
+    it.each(["Capital", "capital", "place-capital"])(
+        "rejects a listed and noted identity %s",
+        (name) =>
+            checked(
+                (n) => {
+                    n[1].data.settlements[0].settlement = name;
+                },
+                (f) =>
+                    expect(
+                        f.findings.some((x) => x.message.startsWith("duplicate settlement:")),
+                    ).toBe(true),
+            ),
+    );
+    it("rejects a bare settlement shortcode distinct from its names", () =>
         checked(
             (n) => {
-                n[1].data.settlements[0].settlement = name;
+                n[3].name = { full: "The Capital", en: ["Bridge Village"] };
+                n[1].data.settlements[0].settlement = "capital";
             },
             (f) =>
                 expect(f.findings.some((x) => x.message.startsWith("duplicate settlement:"))).toBe(
                     true,
                 ),
-        ),
-    );
+        ));
     it("rejects duplicate rows across polities", () =>
         checked(
             (n) => {
                 n[2].data.settlements[0].settlement = "East Farm";
+            },
+            (f) =>
+                expect(f.findings.some((x) => x.message.startsWith("duplicate settlement:"))).toBe(
+                    true,
+                ),
+        ));
+    it("reports duplicate rows without a misleading aggregate finding", () =>
+        checked(
+            (n) => {
+                n[2].data.settlements[0].settlement = "East Farm";
+            },
+            (f) => {
+                expect(f.findings.some((x) => x.message.startsWith("duplicate settlement:"))).toBe(
+                    true,
+                );
+                expect(
+                    f.findings.filter((x) => x.message.startsWith("territorial population:")),
+                ).toEqual([]);
+            },
+        ));
+    it("still reports an exceeded territorial total with duplicate rows", () =>
+        checked(
+            (n) => {
+                n[2].data.settlements[0].settlement = "East Farm";
+                n[1].data.territorial_population.actual = 500;
+            },
+            (f) => {
+                expect(f.findings.some((x) => x.message.startsWith("duplicate settlement:"))).toBe(
+                    true,
+                );
+                expect(
+                    f.findings.some((x) => x.message.startsWith("territorial population:")),
+                ).toBe(true);
+            },
+        ));
+    it("keeps a noted settlement and a namesake with distinct polity and location", () =>
+        checked(
+            (n) => {
+                n.push(
+                    {
+                        type: "place",
+                        subType: "region",
+                        shortcode: "galezkaraslt",
+                        name: { full: "Capital Region" },
+                    },
+                    {
+                        type: "place",
+                        subType: "region",
+                        shortcode: "garanlghtslt",
+                        name: { full: "Delta Region" },
+                    },
+                );
+                n[1].shortcode = "capitalselat";
+                n[1].data.seat = "place-zmabelgen";
+                n[2].shortcode = "selatgrnlght";
+                n[2].data.parents = ["affiliation-capitalselat"];
+                n[3].shortcode = "zmabelgen";
+                n[3].name.full = "Zma-Belgen";
+                n[3].data.population.actual = 340;
+                n[3].data.government = "capitalselat";
+                n[3].data.parents = ["galezkaraslt"];
+                n[4].data.government = "affiliation-selatgrnlght";
+                n[1].data.settlements = [];
+                n[2].data.settlements = [
+                    {
+                        ...row("Zma-Belgen", 300),
+                        polity: "affiliation-selatgrnlght",
+                        location: "place-garanlghtslt",
+                    },
+                ];
+            },
+            (f) => {
+                expect(
+                    f.findings.filter((x) => x.message.startsWith("duplicate settlement:")),
+                ).toEqual([]);
+                const records = f.records();
+                const before = JSON.stringify(records);
+                const crown = records.find(
+                    (r) =>
+                        r.shortcode === "capitalselat" && r.type === "affiliation" && !r.documents,
+                )!;
+                const direct = settlementMarkdown(crown, records);
+                const recursive = settlementMarkdown(crown, records, { recursive: true });
+                expect(recursive).toContain("[Zma-Belgen]{.name}");
+                expect(direct).toContain("place-zmabelgen");
+                expect(recursive).toContain("300");
+                expect(direct).toContain("340");
+                expect(JSON.stringify(records)).toBe(before);
+            },
+        ));
+    it("keeps distinct listed namesakes in direct and recursive output", () =>
+        checked(
+            (n) => {
+                n.push({
+                    type: "place",
+                    subType: "region",
+                    shortcode: "delta",
+                    name: { full: "Delta" },
+                });
+                n[1].data.settlements[0].settlement = "Farm";
+                n[2].data.settlements[0] = {
+                    ...row("Farm", 300),
+                    polity: "affiliation-crown",
+                    location: "place-delta",
+                };
+            },
+            (f) => {
+                expect(
+                    f.findings.filter(
+                        (x) =>
+                            x.message.startsWith("duplicate settlement:") ||
+                            x.message.startsWith("territorial population:"),
+                    ),
+                ).toEqual([]);
+                const records = f.records();
+                const crown = records.find(
+                    (r) => r.shortcode === "crown" && r.type === "affiliation" && !r.documents,
+                )!;
+                const direct = settlementMarkdown(crown, records);
+                const recursive = settlementMarkdown(crown, records, { recursive: true });
+                expect(direct).toContain("[Farm]{.name}");
+                expect(direct).toContain("100");
+                expect(recursive).toContain("[Farm]{.name}");
+                expect(recursive).toContain("300");
+            },
+        ));
+    it("rejects duplicate rows with equivalent address spellings", () =>
+        checked(
+            (n) => {
+                n[1].data.settlements[0].polity = "affiliation-council";
+                n[2].data.settlements[0] = {
+                    ...row("East Farm", 300),
+                    polity: "affiliation/council",
+                    location: "place/vale",
+                };
+            },
+            (f) =>
+                expect(f.findings.some((x) => x.message.startsWith("duplicate settlement:"))).toBe(
+                    true,
+                ),
+        ));
+    it("rejects equal names with the same polity and different locations", () =>
+        checked(
+            (n) => {
+                n.push({
+                    type: "place",
+                    subType: "region",
+                    shortcode: "delta",
+                    name: { full: "Delta" },
+                });
+                n[2].data.settlements[0] = { ...row("East Farm", 300), location: "place-delta" };
+            },
+            (f) =>
+                expect(
+                    f.findings.filter((x) => x.message.startsWith("duplicate settlement:")),
+                ).toHaveLength(2),
+        ));
+    it("matches composed and decomposed settlement names", () =>
+        checked(
+            (n) => {
+                n[1].data.settlements[0].settlement = "Café";
+                n[2].data.settlements[0].settlement = "Cafe\u0301";
+            },
+            (f) =>
+                expect(
+                    f.findings.filter((x) => x.message.startsWith("duplicate settlement:")),
+                ).toHaveLength(2),
+        ));
+    it.each([340, null])(
+        "keeps a namesake alias with distinct context and population %s",
+        (population) =>
+            checked(
+                (n) => {
+                    n.push({
+                        type: "place",
+                        subType: "region",
+                        shortcode: "delta",
+                        name: { full: "Delta" },
+                    });
+                    n[3].name.en = ["Bridge Village"];
+                    n[3].data.population.actual = population;
+                    n[2].data.settlements[0] = {
+                        ...row("Bridge Village", 300),
+                        polity: "affiliation-council",
+                        location: "place-delta",
+                    };
+                },
+                (f) => {
+                    expect(
+                        f.findings.filter((x) => x.message.startsWith("duplicate settlement:")),
+                    ).toEqual([]);
+                    const records = f.records();
+                    const crown = records.find(
+                        (r) => r.shortcode === "crown" && r.type === "affiliation" && !r.documents,
+                    )!;
+                    expect(settlementMarkdown(crown, records)).toContain("place-capital");
+                    expect(settlementMarkdown(crown, records, { recursive: true })).toContain(
+                        "Bridge Village",
+                    );
+                },
+            ),
+    );
+    it.each([false, true])(
+        "keeps duplicate protection for an %s ambiguous plain polity name",
+        (ambiguous) =>
+            checked(
+                (n) => {
+                    n[1].data.settlements[0].polity = "The Local Council";
+                    n.push({
+                        type: "place",
+                        subType: "region",
+                        shortcode: "delta",
+                        name: { full: "Delta" },
+                    });
+                    n[2].data.settlements[0] = {
+                        ...row("East Farm", 300),
+                        polity: "affiliation-crown",
+                        location: "place-delta",
+                    };
+                    if (ambiguous) {
+                        n[2].name.full = "The Local Council";
+                        n.push({
+                            type: "affiliation",
+                            subType: "polity",
+                            shortcode: "othercouncil",
+                            name: { full: "The Local Council" },
+                        });
+                    }
+                },
+                (f) => {
+                    expect(
+                        f.findings.filter((x) => x.message.startsWith("duplicate settlement:")),
+                    ).toHaveLength(2);
+                    expect(
+                        f.findings.some((x) =>
+                            x.message.startsWith("unresolved settlement reference:"),
+                        ),
+                    ).toBe(false);
+                },
+            ),
+    );
+    it.each([false, true])(
+        "distinguishes a plain polity name with a matching guild (polity=%s)",
+        (hasPolity) =>
+            checked(
+                (n) => {
+                    n[1].data.settlements[0].polity = "The Local Council";
+                    n.push(
+                        {
+                            type: "place",
+                            subType: "region",
+                            shortcode: "delta",
+                            name: { full: "Delta" },
+                        },
+                        {
+                            type: "affiliation",
+                            subType: "guild",
+                            shortcode: "localguild",
+                            name: { full: "The Local Council" },
+                        },
+                    );
+                    if (hasPolity) n[2].name.full = "The Local Council";
+                    n[2].data.settlements[0] = {
+                        ...row("East Farm", 300),
+                        polity: "affiliation-crown",
+                        location: "place-delta",
+                    };
+                },
+                (f) => {
+                    expect(
+                        f.findings.filter((x) => x.message.startsWith("duplicate settlement:")),
+                    ).toHaveLength(hasPolity ? 0 : 2);
+                    expect(
+                        f.findings.some((x) =>
+                            x.message.startsWith("unresolved settlement reference:"),
+                        ),
+                    ).toBe(false);
+                },
+            ),
+    );
+    it("keeps a bare guild shortcode unknown as a listed polity", () =>
+        checked(
+            (n) => {
+                n[1].data.settlements[0].polity = "localguild";
+                n.push(
+                    {
+                        type: "place",
+                        subType: "region",
+                        shortcode: "delta",
+                        name: { full: "Delta" },
+                    },
+                    {
+                        type: "affiliation",
+                        subType: "guild",
+                        shortcode: "localguild",
+                        name: { full: "The Local Council" },
+                    },
+                );
+                n[2].data.settlements[0] = {
+                    ...row("East Farm", 300),
+                    polity: "affiliation-crown",
+                    location: "place-delta",
+                };
+            },
+            (f) => {
+                expect(
+                    f.findings.filter((x) => x.message.startsWith("duplicate settlement:")),
+                ).toHaveLength(2);
+                expect(
+                    f.findings.some((x) =>
+                        x.message.startsWith("unresolved settlement reference:"),
+                    ),
+                ).toBe(false);
+            },
+        ));
+    it("rejects a typed guild address as a listed polity", () =>
+        checked(
+            (n) => {
+                n.push({
+                    type: "affiliation",
+                    subType: "guild",
+                    shortcode: "localguild",
+                    name: { full: "The Local Council" },
+                });
+                n[1].data.settlements[0].polity = "affiliation-localguild";
+            },
+            (f) =>
+                expect(f.findings.some((x) => x.message.includes("polity must resolve"))).toBe(
+                    true,
+                ),
+        ));
+    it.each([undefined, "place-vale"])(
+        "keeps duplicate protection with incomplete or matching location %s",
+        (location) =>
+            checked(
+                (n) => {
+                    n[2].data.settlements[0] = {
+                        ...row("East Farm", 300),
+                        polity: "affiliation-crown",
+                        location,
+                    };
+                },
+                (f) =>
+                    expect(
+                        f.findings.some((x) => x.message.startsWith("duplicate settlement:")),
+                    ).toBe(true),
+            ),
+    );
+    it("rejects a listed alias of a noted settlement with matching context", () =>
+        checked(
+            (n) => {
+                n[3].name.en = ["Bridge Village"];
+                n[1].data.settlements[0].settlement = "Bridge Village";
             },
             (f) =>
                 expect(f.findings.some((x) => x.message.startsWith("duplicate settlement:"))).toBe(
@@ -614,6 +980,39 @@ describe("settlement boundary cases", () => {
                 expect(renderAddress(capital.data.government)).toMatch(/-affiliation-clan$/);
             },
         ));
+    it("keeps a lineage-governed noted settlement distinct from a listed namesake", () =>
+        checked(
+            (n) => {
+                n.push(
+                    {
+                        type: "affiliation",
+                        subType: "lineage",
+                        shortcode: "clan",
+                        name: { full: "The Clan" },
+                    },
+                    {
+                        type: "place",
+                        subType: "region",
+                        shortcode: "delta",
+                        name: { full: "Delta" },
+                    },
+                );
+                n[3].data.government = "clan";
+                n[1].data.settlements[0] = {
+                    ...row("Capital", 100),
+                    polity: "affiliation-council",
+                    location: "place-delta",
+                };
+            },
+            (f) => {
+                expect(
+                    f.findings.filter((x) => x.message.startsWith("duplicate settlement:")),
+                ).toEqual([]);
+                expect(f.findings.some((x) => x.message.includes("government must resolve"))).toBe(
+                    false,
+                );
+            },
+        ));
     it("excludes a lineage-governed village from polity membership and totals", () =>
         checked(
             (n) => {
@@ -816,6 +1215,7 @@ describe("indexed settlement output", () => {
                 expect(recursive).not.toContain("East Farm");
                 expect(recursive).not.toContain("place-capital");
                 expect(direct.match(/place-town\\\|/g)).toHaveLength(1);
+                expect(direct.match(/place-capital\\\|/g)).toHaveLength(1);
                 expect(recursive).not.toContain("Secret Camp");
                 expect(recursive).not.toContain("place-secret");
             },

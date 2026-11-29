@@ -86,6 +86,7 @@ function bodyTables(raw) {
     return out;
 }
 const text = (value) => (typeof value === "string" && value.trim() ? value.trim() : "");
+const nameKey = (value) => text(value).normalize("NFC").toLowerCase();
 const map = (value) =>
     value && typeof value === "object" && !Array.isArray(value) && !isAddressTuple(value);
 const ref = (value) =>
@@ -114,7 +115,7 @@ const namesOf = (fm) =>
     new Set(
         [typeof fm.name === "string" ? fm.name : fm.name?.full, ...nameFormsOf(fm.name)]
             .filter((v) => typeof v === "string")
-            .map((v) => v.trim().toLowerCase()),
+            .map(nameKey),
     );
 
 // Indexes and record arrays are immutable for the lifetime of a build.
@@ -200,6 +201,46 @@ function corpusOf(index, charge = () => {}) {
             }
         );
     };
+    const names = new Map();
+    for (const node of nodes.values()) {
+        charge(node.names.size + 1);
+        for (const name of node.names) {
+            const key = `${node.fm.type}:${name}`;
+            if (!names.has(key)) names.set(key, []);
+            names.get(key).push(node);
+        }
+    }
+    const contextRef = (value, type, sourcePackage, requirePolity = false) => {
+        if (!ref(value)) return "";
+        const match = resolve(value, type, sourcePackage);
+        if (match && match.fm.type === type && (!requirePolity || polity(match.fm)))
+            return match.key;
+        if (explicit(value))
+            return requirePolity ? "" : (keyOf(value, type, sourcePackage) ?? ref(value));
+        const matches = (names.get(`${type}:${nameKey(value)}`) ?? []).filter(
+            (node) => !requirePolity || polity(node.fm),
+        );
+        return matches.length === 1 ? matches[0].key : "";
+    };
+    const context = (row, sourcePackage, listed = true) => ({
+        polity: contextRef(row.polity, "affiliation", sourcePackage, listed),
+        location: contextRef(row.location, "place", sourcePackage),
+    });
+    const notedContext = (node) =>
+        context(
+            { polity: node.fm.data?.government, location: node.fm.data?.parents?.[0] },
+            node.fm.package,
+            false,
+        );
+    const distinct = (a, b) =>
+        Boolean(
+            a.polity &&
+            b.polity &&
+            a.location &&
+            b.location &&
+            a.polity !== b.polity &&
+            a.location !== b.location,
+        );
     for (const node of nodes.values()) {
         charge(1);
         if (polity(node.fm)) {
@@ -243,8 +284,8 @@ function corpusOf(index, charge = () => {}) {
     }
     const owners = new Map();
     const children = new Map();
-    const notedNames = new Set();
-    const listedCounts = new Map();
+    const notedNames = new Map();
+    const listedRows = new Map();
     const notedByOwner = new Map();
     const addTo = (map, key, value) => {
         if (!map.has(key)) map.set(key, []);
@@ -258,8 +299,8 @@ function corpusOf(index, charge = () => {}) {
             node.fm.data.settlements
         :   []) {
             if (!map(row)) continue;
-            const name = text(row.settlement).toLowerCase();
-            listedCounts.set(name, (listedCounts.get(name) ?? 0) + 1);
+            const name = nameKey(row.settlement);
+            addTo(listedRows, name, context(row, node.fm.package));
         }
         if (polity(node.fm)) {
             const above = ancestors(node.key);
@@ -271,7 +312,7 @@ function corpusOf(index, charge = () => {}) {
             if (seat && settlement(seat.fm)) addTo(notedByOwner, node.key, seat);
         }
         if (settlement(node.fm)) {
-            for (const name of node.names) notedNames.add(name);
+            for (const name of node.names) addTo(notedNames, name, node);
             const government = resolve(node.fm.data?.government, "affiliation", node.fm.package);
             if (government) addTo(notedByOwner, government.key, node);
         }
@@ -287,7 +328,10 @@ function corpusOf(index, charge = () => {}) {
         owners,
         children,
         notedNames,
-        listedCounts,
+        listedRows,
+        context,
+        notedContext,
+        distinct,
         notedByOwner,
         order,
     };
@@ -296,20 +340,41 @@ function corpusOf(index, charge = () => {}) {
 }
 
 /** Actual settlements in a polity's territory, each listed or noted identity counted once. */
-function rowsOf(corpus, owner, recursive) {
+function rowsOf(corpus, owner, recursive, state = { duplicates: false }) {
     const owners = recursive ? (corpus.owners.get(owner.key) ?? []) : [owner];
     const rows = [];
-    const seen = new Set();
-    const add = (identity, row) => {
-        if (!seen.has(identity)) {
-            seen.add(identity);
-            rows.push(row);
+    const buckets = new Map();
+    const add = (row) => {
+        const node =
+            row.noted ?
+                corpus.nodes.get(row.settlement)
+            :   corpus.resolve(row.settlement, "place", row.source?.fm.package);
+        const keys = new Set([
+            ...(row.noted ? [...(node?.names ?? [])] : [nameKey(row.settlement)]).map(
+                (name) => `name:${name}`,
+            ),
+            ...(node?.key ? [`ref:${node.key}`]
+            : row.noted ? [`ref:${row.settlement}`]
+            : []),
+        ]);
+        if (
+            [...keys].some((key) =>
+                (buckets.get(key) ?? []).some((held) => sameRow(corpus, held, row)),
+            )
+        ) {
+            state.duplicates = true;
+            return;
+        }
+        rows.push(row);
+        for (const key of keys) {
+            if (!buckets.has(key)) buckets.set(key, []);
+            buckets.get(key).push(row);
         }
     };
     for (const node of owners)
         for (const row of Array.isArray(node.fm.data?.settlements) ? node.fm.data.settlements : [])
             if (map(row))
-                add(`name:${text(row.settlement).toLowerCase()}`, {
+                add({
                     ...row,
                     population: row.population,
                     source: node,
@@ -321,7 +386,7 @@ function rowsOf(corpus, owner, recursive) {
         (a, b) => corpus.order.get(a.key) - corpus.order.get(b.key),
     )) {
         const government = corpus.resolve(node.fm.data?.government, "affiliation", node.fm.package);
-        add(node.key, {
+        add({
             ...node.fm.data,
             population: node.fm.data?.population,
             settlement: node.key,
@@ -704,16 +769,27 @@ export function checkSettlementTables(
                         `a row carries only ${SETTLEMENT_ROW_FIELDS.map((f) => f.name).join(", ")}`,
                     );
                 checkFacts(row, at, true);
-                const name = text(row.settlement).toLowerCase();
-                const named = corpus.resolve(row.settlement, "place");
+                const name = nameKey(row.settlement);
+                const named = corpus.resolve(row.settlement, "place", fm.package);
+                const context = corpus.context(row, fm.package);
                 if (corpus.explicit(row.settlement))
                     report(
                         "settlement field",
                         [...at, "settlement"],
                         "settlement is a name without a note; noted settlements are derived from government",
                     );
-                const noted = corpus.notedNames.has(name) || (named && settlement(named.fm));
-                const listed = (corpus.listedCounts.get(name) ?? 0) > 1;
+                const noted =
+                    (corpus.notedNames.get(name) ?? []).some(
+                        (node) => !corpus.distinct(context, corpus.notedContext(node)),
+                    ) ||
+                    (named &&
+                        settlement(named.fm) &&
+                        (corpus.explicit(row.settlement) ||
+                            !corpus.distinct(context, corpus.notedContext(named))));
+                const listed =
+                    (corpus.listedRows.get(name) ?? []).filter(
+                        (other) => !corpus.distinct(context, other),
+                    ).length > 1;
                 if (name && (noted || listed))
                     report(
                         "duplicate settlement",
@@ -786,7 +862,8 @@ export function checkSettlementTables(
                 "territorial population is a positive whole number with at most two significant digits",
             );
         else {
-            const rows = rowsOf(corpus, self, true);
+            const state = { duplicates: false };
+            const rows = rowsOf(corpus, self, true, state);
             const sum = rows.reduce(
                 (sum, row) =>
                     sum +
@@ -809,7 +886,8 @@ export function checkSettlementTables(
             if (settlementPopulation.mode === "complete") {
                 if (
                     sum - total > total * 0.05 ||
-                    (rows.every((row) => Number.isFinite(actualOf(row.population))) &&
+                    (!state.duplicates &&
+                        rows.every((row) => Number.isFinite(actualOf(row.population))) &&
                         total - sum > total * 0.05)
                 )
                     report(
@@ -953,9 +1031,31 @@ export function assertSettlementRecords(
         });
 }
 
-/** The identity under which a settlement row is listed once on a polity page. */
-function rowIdentity(row) {
-    return row.noted ? `key:${row.settlement}` : `name:${text(row.settlement).toLowerCase()}`;
+/** Whether two rows represent the same settlement. */
+function sameRow(corpus, a, b) {
+    if (a.noted && b.noted) return a.settlement === b.settlement;
+    if (a.noted || b.noted) {
+        const noted = a.noted ? a : b;
+        const listed = a.noted ? b : a;
+        const node = corpus.nodes.get(noted.settlement);
+        if (!node) return false;
+        const named = corpus.resolve(listed.settlement, "place", listed.source?.fm.package);
+        if (!node.names.has(nameKey(listed.settlement)) && named?.key !== node.key) return false;
+        return (
+            (corpus.explicit(listed.settlement) && named?.key === node.key) ||
+            !corpus.distinct(
+                corpus.context(listed, listed.source?.fm.package),
+                corpus.notedContext(node),
+            )
+        );
+    }
+    return (
+        nameKey(a.settlement) === nameKey(b.settlement) &&
+        !corpus.distinct(
+            corpus.context(a, a.source?.fm.package),
+            corpus.context(b, b.source?.fm.package),
+        )
+    );
 }
 
 /** A polity's direct subjects: its own rows plus its subordinate polities' seats. */
@@ -1013,7 +1113,7 @@ export function settlementMarkdown(
     const rows =
         recursive ?
             rowsOf(corpus, owner, true).filter(
-                (row) => !direct.some((held) => rowIdentity(held) === rowIdentity(row)),
+                (row) => !direct.some((held) => sameRow(corpus, held, row)),
             )
         :   direct;
     if (!rows.length) return "";

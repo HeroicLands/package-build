@@ -9237,7 +9237,14 @@ column uses the settlement's first enclosing place.
 A listed settlement is a row or a note. The territorial population may include
 unlisted rural settlements in ceiling mode. A row
 becomes a note by moving its facts into the note and removing the row.
-Duplicate rows and listed names matching a noted settlement are errors.
+Each settlement has one listed or noted source. Names match case-insensitively
+and include a note's aliases. Equal names are treated as the same settlement
+unless both sources declare different governing polities and different enclosing
+places. For a row, the comparison reads `polity` and `location`; for a noted
+settlement it reads `data.government` and the first `data.parents` entry.
+Address variants resolve to the same polity or place. A plain polity name
+supplies known context only when it matches one indexed polity; missing,
+unresolved or matching context keeps the duplicate finding.
 Polity ancestry has no cycles, and a polity declares at most one superior.
 References resolve to their declared note types. `stronghold` is a kind,
 not an Address. A body table under Settlements is refused: frontmatter and
