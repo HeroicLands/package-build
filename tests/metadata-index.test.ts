@@ -32,6 +32,7 @@ import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 import { settlementMarkdown } from "../engine/settlement-tables.mjs";
 import { PACKAGEBUILD_PACKAGE } from "../engine/packages.mjs";
 import { loadPackConfig } from "../engine/pack-config.mjs";
+import { craftSkillExpense } from "../sohl/craft-expense.mjs";
 
 const LATEST = "https://github.com/HeroicLands/sohl/releases/latest/download/system.json";
 
@@ -314,6 +315,21 @@ describe("resolving foreign addresses from cached indexes", () => {
      */
     const fetched = (index: Map<string, { package?: string }>) =>
         [...index].filter(([, entry]) => entry.package !== PACKAGEBUILD_PACKAGE);
+
+    it("retains craft skill expense rates from a declared dependency index", () => {
+        const expense = { valuePerDay: 6, costPerDay: 2.5, hoursPerDay: 10 };
+        cacheIndex("thalorna", "0.1.0", [
+            record({
+                type: "skill",
+                subType: "craft",
+                shortcode: "glas",
+                address: { canonical: "thalorna-sohl-skill-glas", slug: "skill-glas" },
+                sohl: { craft: { expense } },
+            }),
+        ]);
+        const index = loadForeignIndexes(config(), ["sohl"]).index;
+        expect(craftSkillExpense([], index, "glas")).toEqual(expense);
+    });
 
     it("retains published being movement profiles in dependency metadata", () => {
         const being = record({

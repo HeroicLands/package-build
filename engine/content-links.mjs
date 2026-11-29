@@ -78,7 +78,7 @@ import { ASSET_TYPE_NAMES } from "./asset-types.mjs";
 import { resolveEmbeds } from "./content-embeds.mjs";
 import { foundryAddressProblem, servesFoundry } from "./pathnames.mjs";
 import { hasDocEntry } from "./item-docs.mjs";
-import { ownDocumentSystem } from "./address.mjs";
+import { ownDocumentSystem, shortcodeHitFromMaps, shortcodeMatchesFromMaps } from "./address.mjs";
 import { NOTE_SYSTEM } from "./systems.mjs";
 import { isGmNote } from "./note-vocabulary.mjs";
 import { loadPackConfig } from "./pack-config.mjs";
@@ -663,13 +663,7 @@ export function buildLinkIndex(
      *   local assets, local stubs, or a fetched foreign index, in that order.
      */
     function shortcodeHit(type, shortcode) {
-        const wantType = String(type).toLowerCase();
-        const wantCode = String(shortcode).toLowerCase();
-        for (const [key, value] of [...byKey, ...byAssetKey, ...byStub, ...foreign.index]) {
-            const parts = readCanonicalKey(key);
-            if (parts && parts.type === wantType && parts.shortcode === wantCode) return value;
-        }
-        return null;
+        return shortcodeHitFromMaps(type, shortcode, [byKey, byAssetKey, byStub, foreign.index]);
     }
 
     return {
@@ -715,6 +709,8 @@ export function buildLinkIndex(
         foreignHits,
         addressHit,
         shortcodeHit,
+        shortcodeMatches: (type, shortcode) =>
+            shortcodeMatchesFromMaps(type, shortcode, [byKey, byAssetKey, byStub, foreign.index]),
         /** Whether a target reads as a qualified address at all. */
         isAddress: (target) =>
             Boolean(readQualifier(target, types, packages, noIndexPackages, resolved)),

@@ -442,6 +442,10 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                     .replace("packs: [", 'packs: [{ name: "journals", type: "JournalEntry" }, '),
             );
             const content = path.join(path.dirname(configPath), "vault/notes");
+            fs.writeFileSync(
+                path.join(content, "producer.md"),
+                "---\ntype: skill\nsubType: craft\nshortcode: wpnc\nname: {full: Weaponcraft}\ndata: {pack: none}\n---\nA craft skill.\n",
+            );
             const types = [
                 "armorgear",
                 "concoctiongear",
@@ -520,6 +524,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
             const result = underConfig(
                 stockConsumerRepo(),
                 `${PREAMBLE}
+            items.corpus = { records: ["wpnc", "wdwc"].map((shortcode) => ({ type: "skill", shortcode })), config: { contentPackage: "relics" } };
             const types = ["armorgear", "concoctiongear", "containergear", "miscgear", "projectilegear", "weapongear"];
             const output = types.map((type, index) => {
                 const secondary = ["mtlc", "mnrl", "mtlc"];
@@ -570,6 +575,533 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                 expect(second._stats.systemId).toBe("sohl");
                 expect(second._stats.systemVersion).toBe("0.9.0");
             }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "uses a declared dependency index for stock gear expenses",
+        () => {
+            const result = underConfig(
+                stockConsumerRepo(),
+                `${PREAMBLE}
+                const fs = await import("node:fs");
+                const path = await import("node:path");
+                const os = await import("node:os");
+                const { loadForeignIndexes } = await import(${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, "engine/metadata-index.mjs")).href)});
+                const root = fs.mkdtempSync(path.join(os.tmpdir(), "craft-rate-index-"));
+                try {
+                    const dir = path.join(root, "rates@0.1.0");
+                    fs.mkdirSync(dir, { recursive: true });
+                    fs.writeFileSync(path.join(dir, "rates-metadata.jsonl"), JSON.stringify({
+                        package: "rates", type: "skill", subType: "craft", shortcode: "glas",
+                        name: { full: "Glassworking" },
+                        address: { canonical: "rates-sohl-skill-glas", slug: "skill-glas" },
+                        sohl: { craft: { expense: { valuePerDay: 6, costPerDay: 2.5, hoursPerDay: 10 } } },
+                    }) + "\\n");
+                    fs.writeFileSync(path.join(dir, ".complete"), JSON.stringify({ file: "rates-metadata.jsonl", sha256: null }));
+                    const config = { ...loadPackConfig(), paths: { metadataCache: root },
+                        relationships: { systems: [{ id: "rates", manifest: "https://example.invalid/system.json" }] } };
+                    items.linkIndex.foreign = loadForeignIndexes(config, ["relics"]).index;
+                    items.corpus = { records: [], config: { contentPackage: "relics" } };
+                    const result = items.buildEntry({ id: "AAAAAAAAAAAAAAAA", type: "miscgear", shortcode: "gear",
+                        name: { full: "Gear" }, data: { kind: "miscgear", value: 2.5 },
+                        sohl: { templatePriority: null, craft: { skill: "glas" } } }, "");
+                    process.stdout.write(JSON.stringify(result.system));
+                } finally { fs.rmSync(root, { recursive: true, force: true }); }
+            `,
+            );
+            expect(result.craftCost).toBe(25 / 24);
+            expect(result.craftTime).toBe(25 / 6);
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "compiles gear against a declared dependency and prefers a local shortcode",
+        () => {
+            const configPath = stockConsumerRepo();
+            const root = path.dirname(configPath);
+            const cache = path.join(root, "metadata");
+            const config = fs
+                .readFileSync(configPath, "utf8")
+                .replace(
+                    'paths: { content: "vault/notes" },',
+                    `paths: { content: "vault/notes", metadataCache: ${JSON.stringify(cache)} },\n    relationships: { systems: [{ id: "rates", manifest: "https://example.invalid/system.json" }] },`,
+                );
+            fs.writeFileSync(configPath, config);
+            const dir = path.join(cache, "rates@0.1.0");
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(
+                path.join(dir, "rates-metadata.jsonl"),
+                JSON.stringify({
+                    package: "rates",
+                    type: "skill",
+                    subType: "craft",
+                    shortcode: "glas",
+                    name: { full: "Glassworking" },
+                    address: { canonical: "rates-sohl-skill-glas", slug: "skill-glas" },
+                    sohl: {
+                        craft: { expense: { valuePerDay: 6, costPerDay: 2.5, hoursPerDay: 10 } },
+                    },
+                }) + "\n",
+            );
+            fs.writeFileSync(
+                path.join(dir, ".complete"),
+                JSON.stringify({ file: "rates-metadata.jsonl", sha256: null }),
+            );
+            const content = path.join(root, "vault/notes");
+            fs.writeFileSync(
+                path.join(content, "gear.md"),
+                [
+                    "---",
+                    "type: miscgear",
+                    "shortcode: gear",
+                    "name: {full: Gear}",
+                    "data: {kind: miscgear, value: 9}",
+                    "sohl:",
+                    "  templatePriority: null",
+                    "  craft: {skill: glas}",
+                    "---",
+                    "Gear.",
+                ].join("\n"),
+            );
+            const compile = `${PREAMBLE}
+                const fs = await import("node:fs"), path = await import("node:path");
+                const { createRequire } = await import("node:module");
+                createRequire(${JSON.stringify(CONFIG_URL)})("loglevel").setLevel("silent");
+                const { buildLinkIndex } = await import(${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, "engine/content-links.mjs")).href)});
+                const { lintNote } = await import(${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, "engine/frontmatter-lint.mjs")).href)});
+                const { NOTE_SCHEMAS } = await import(${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, "sohl/note-schemas.mjs")).href)});
+                fs.mkdirSync(loadPackConfig().paths.packJson, { recursive: true });
+                for (const file of fs.readdirSync(loadPackConfig().paths.packJson))
+                    if (file.endsWith(".json")) fs.unlinkSync(path.join(loadPackConfig().paths.packJson, file));
+                const diagnostics = [], warn = console.warn, error = console.error;
+                console.warn = (...parts) => diagnostics.push(parts.join(" "));
+                console.error = (...parts) => diagnostics.push(parts.join(" "));
+                try { await items.compile(); } finally { console.warn = warn; console.error = error; }
+                const index = buildLinkIndex(loadPackConfig().paths.content, { config: loadPackConfig() });
+                const lint = lintNote(index.notes.find((note) => note.fm.shortcode === "gear"), { schemas: NOTE_SCHEMAS, index });
+                const output = fs.readdirSync(loadPackConfig().paths.packJson).filter((file) => file.endsWith(".json"))
+                    .map((file) => JSON.parse(fs.readFileSync(path.join(loadPackConfig().paths.packJson, file), "utf8")));
+                process.stdout.write(JSON.stringify({ errors: items.errorCount, diagnostics, lint, gear: output.find((entry) => entry.type === "miscgear") }));`;
+            const foreign = underConfig(configPath, compile);
+            expect(foreign.errors).toBe(0);
+            expect(foreign.lint.map((finding: any) => finding.message)).not.toContain(
+                'Crafting skill "glas" is ambiguous',
+            );
+            expect(foreign.gear.system).toMatchObject({ craftCost: 3.75, craftTime: 15 });
+            const second = path.join(cache, "other@0.1.0");
+            fs.mkdirSync(second, { recursive: true });
+            fs.writeFileSync(
+                path.join(second, "other-metadata.jsonl"),
+                JSON.stringify({
+                    package: "other",
+                    type: "skill",
+                    subType: "craft",
+                    shortcode: "glas",
+                    name: { full: "Other glassworking" },
+                    address: { canonical: "other-sohl-skill-glas", slug: "skill-glas" },
+                    sohl: {
+                        craft: { expense: { valuePerDay: 6, costPerDay: 3, hoursPerDay: 10 } },
+                    },
+                }) + "\n",
+            );
+            fs.writeFileSync(
+                path.join(second, ".complete"),
+                JSON.stringify({ file: "other-metadata.jsonl", sha256: null }),
+            );
+            const rates = 'id: "rates", manifest: "https://example.invalid/system.json"';
+            const other = 'id: "other", manifest: "https://example.invalid/other.json"';
+            for (const pair of [`${rates} }, { ${other}`, `${other} }, { ${rates}`]) {
+                fs.writeFileSync(configPath, config.replace(rates, pair));
+                const ambiguous = underConfig(configPath, compile);
+                expect(ambiguous.errors).toBeGreaterThan(0);
+                expect(ambiguous.gear).toBeUndefined();
+                expect(ambiguous.diagnostics.join("\n")).toMatch(
+                    /gear\.md:\d+:\d+: error:.*Crafting skill "glas" is ambiguous/,
+                );
+                expect(ambiguous.lint).toEqual(
+                    expect.arrayContaining([
+                        expect.objectContaining({ message: 'Crafting skill "glas" is ambiguous' }),
+                    ]),
+                );
+            }
+            fs.writeFileSync(
+                path.join(content, "local.md"),
+                [
+                    "---",
+                    "type: skill",
+                    "subType: craft",
+                    "shortcode: glas",
+                    "name: {full: Local glassworking}",
+                    "data: {pack: none}",
+                    "sohl:",
+                    "  craft:",
+                    "    expense:",
+                    "      valuePerDay: 6",
+                    "      costPerDay: 3",
+                    "      hoursPerDay: 10",
+                    "---",
+                    "A skill.",
+                ].join("\n"),
+            );
+            const local = underConfig(configPath, compile);
+            expect(local.errors).toBe(0);
+            expect(local.lint.map((finding: any) => finding.message)).not.toContain(
+                'Crafting skill "glas" is ambiguous',
+            );
+            expect(local.gear.system).toMatchObject({ craftCost: 4.5, craftTime: 15 });
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "leaves a consumer's custom gear builder in control",
+        () => {
+            const config = consumerRepo(
+                `{ miscgear: { system: () => ({ craftCost: 42 }), img: "${RELIC_ART}" } }`,
+            );
+            const result = underConfig(
+                config,
+                `${PREAMBLE}
+                const entry = items.buildEntry({ id: "AAAAAAAAAAAAAAAA", type: "miscgear", shortcode: "gear",
+                    name: { full: "Gear" }, data: { kind: "miscgear", value: 9 },
+                    sohl: { templatePriority: null, craft: { skill: "missing" } } }, "");
+                process.stdout.write(JSON.stringify(entry.system));
+            `,
+            );
+            expect(result.craftCost).toBe(42);
+            expect(result.craftTime).toBeUndefined();
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "compiles stock gear using a local indexed craft skill",
+        () => {
+            const configPath = stockConsumerRepo();
+            const content = path.join(path.dirname(configPath), "vault/notes");
+            fs.writeFileSync(
+                path.join(content, "rate.md"),
+                [
+                    "---",
+                    "type: skill",
+                    "subType: craft",
+                    "shortcode: cmcs",
+                    "name: {full: Ceramics}",
+                    "data: {pack: none}",
+                    "sohl:",
+                    "  craft:",
+                    "    expense:",
+                    "      valuePerDay: 6",
+                    "      costPerDay: 3",
+                    "      hoursPerDay: 10",
+                    "---",
+                    "A craft skill.",
+                ].join("\n"),
+            );
+            fs.writeFileSync(
+                path.join(content, "gear.md"),
+                [
+                    "---",
+                    "type: miscgear",
+                    "shortcode: gear",
+                    "name: {full: Gear}",
+                    "data: {kind: miscgear, value: 9}",
+                    "sohl:",
+                    "  templatePriority: null",
+                    "  craft: {skill: cmcs}",
+                    "---",
+                    "An article of gear.",
+                ].join("\n"),
+            );
+            const result = underConfig(
+                configPath,
+                `${PREAMBLE}
+                const fs = await import("node:fs");
+                const path = await import("node:path");
+                const { createRequire } = await import("node:module");
+                createRequire(${JSON.stringify(CONFIG_URL)})("loglevel").setLevel("silent");
+                fs.mkdirSync(loadPackConfig().paths.packJson, { recursive: true });
+                const diagnostics = [];
+                const warn = console.warn, error = console.error;
+                console.warn = (...parts) => diagnostics.push(parts.join(" "));
+                console.error = (...parts) => diagnostics.push(parts.join(" "));
+                try { await items.compile(); } finally { console.warn = warn; console.error = error; }
+                const output = fs.readdirSync(loadPackConfig().paths.packJson)
+                    .filter((file) => file.endsWith(".json"))
+                    .map((file) => JSON.parse(fs.readFileSync(path.join(loadPackConfig().paths.packJson, file), "utf8")));
+                process.stdout.write(JSON.stringify({ errors: items.errorCount, output, diagnostics }));
+            `,
+            );
+            expect(result.errors, result.diagnostics.join("\n")).toBe(0);
+            expect(result.output).toHaveLength(2);
+            expect(result.output.find((entry) => entry.type === "miscgear").system).toMatchObject({
+                craftCost: 4.5,
+                craftTime: 15,
+            });
+            expect(result.output.find((entry) => entry.type === "skill").system).not.toHaveProperty(
+                "craft",
+            );
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "rejects private producer rates in public stock gear and derives them in private gear",
+        () => {
+            const configPath = stockConsumerRepo();
+            fs.writeFileSync(
+                configPath,
+                fs
+                    .readFileSync(configPath, "utf8")
+                    .replace(
+                        'packs: [{ name: "items", type: "Item" }],',
+                        'packs: [{ name: "items", type: "Item", default: true }, { name: "privateitems", type: "Item", private: true }],',
+                    ),
+            );
+            const content = path.join(path.dirname(configPath), "vault/notes");
+            fs.writeFileSync(
+                path.join(content, "skill.md"),
+                [
+                    "---",
+                    "type: skill",
+                    "subType: craft",
+                    "shortcode: cmcs",
+                    "name: {full: Ceramics}",
+                    "tags: [gm]",
+                    "data: {pack: none}",
+                    "sohl:",
+                    "  craft:",
+                    "    expense:",
+                    "      valuePerDay: 6",
+                    "      costPerDay: 3",
+                    "      hoursPerDay: 10",
+                    "---",
+                    "A skill.",
+                ].join("\n"),
+            );
+            for (const [name, tags, data] of [
+                ["publicgear", "", "data: {kind: miscgear, value: 9}"],
+                [
+                    "privategear",
+                    "tags: [gm]",
+                    "data: {kind: miscgear, value: 9, pack: privateitems}",
+                ],
+            ]) {
+                fs.writeFileSync(
+                    path.join(content, `${name}.md`),
+                    [
+                        "---",
+                        "type: miscgear",
+                        `shortcode: ${name}`,
+                        `name: {full: ${name}}`,
+                        tags,
+                        data,
+                        "sohl:",
+                        "  templatePriority: null",
+                        "  craft: {skill: cmcs}",
+                        "---",
+                        "Gear.",
+                    ]
+                        .filter(Boolean)
+                        .join("\n"),
+                );
+            }
+            const result = underConfig(
+                configPath,
+                `${PREAMBLE}
+                const fs = await import("node:fs"), path = await import("node:path");
+                const { createRequire } = await import("node:module");
+                createRequire(${JSON.stringify(CONFIG_URL)})("loglevel").setLevel("silent");
+                const { createPackRouter } = await import(${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, "engine/pack-router.mjs")).href)});
+                const config = loadPackConfig();
+                const router = createPackRouter(config.packs);
+                const diagnostics = [], warn = console.warn, error = console.error;
+                console.warn = (...parts) => diagnostics.push(parts.join(" "));
+                console.error = (...parts) => diagnostics.push(parts.join(" "));
+                const results = [];
+                try {
+                    for (const packName of ["items", "privateitems"]) {
+                        const dest = path.join(config.paths.packJson, packName);
+                        fs.mkdirSync(dest, { recursive: true });
+                        const pass = new Items({ skipDirectories: [], contentBase: config.paths.content,
+                            dest, packName, docType: "Item", router });
+                        await pass.compile();
+                        results.push({ errors: pass.errorCount, output: fs.readdirSync(dest)
+                            .filter((file) => file.endsWith(".json"))
+                            .map((file) => JSON.parse(fs.readFileSync(path.join(dest, file), "utf8"))) });
+                    }
+                } finally { console.warn = warn; console.error = error; }
+                process.stdout.write(JSON.stringify({ results, diagnostics }));
+            `,
+            );
+            expect(result.results[0].errors).toBeGreaterThan(0);
+            expect(result.diagnostics.join("\n")).toMatch(/not available to public output/);
+            expect(result.results[0].output).toHaveLength(0);
+            expect(result.results[1].errors).toBe(0);
+            expect(result.results[1].output).toHaveLength(1);
+            expect(result.results[1].output[0].system).toMatchObject({
+                craftCost: 4.5,
+                craftTime: 15,
+            });
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "compiles an embedded gear model with a private actor's producer rates",
+        () => {
+            const configPath = stockConsumerRepo();
+            fs.writeFileSync(
+                configPath,
+                fs
+                    .readFileSync(configPath, "utf8")
+                    .replace(
+                        'packs: [{ name: "items", type: "Item" }],',
+                        'packs: [{ name: "items", type: "Item", default: true }, { name: "privateactors", type: "Actor", private: true }, { name: "privatejournals", type: "JournalEntry", private: true }],',
+                    ),
+            );
+            const content = path.join(path.dirname(configPath), "vault/notes");
+            fs.writeFileSync(
+                path.join(content, "skill.md"),
+                [
+                    "---",
+                    "type: skill",
+                    "subType: craft",
+                    "shortcode: cmcs",
+                    "name: {full: Ceramics}",
+                    "tags: [gm]",
+                    "data: {pack: none}",
+                    "sohl:",
+                    "  craft:",
+                    "    expense:",
+                    "      valuePerDay: 6",
+                    "      costPerDay: 3",
+                    "      hoursPerDay: 10",
+                    "---",
+                    "A skill.",
+                ].join("\n"),
+            );
+            fs.writeFileSync(
+                path.join(content, "gear.md"),
+                [
+                    "---",
+                    "type: miscgear",
+                    "shortcode: gear",
+                    "name: {full: Gear}",
+                    "data: {kind: miscgear, value: 9, pack: none}",
+                    "sohl:",
+                    "  templatePriority: null",
+                    "  craft: {skill: cmcs}",
+                    "---",
+                    "Gear.",
+                ].join("\n"),
+            );
+            fs.writeFileSync(
+                path.join(content, "person.md"),
+                [
+                    "---",
+                    "type: being",
+                    "subType: npc",
+                    "shortcode: person",
+                    "name: {full: Person}",
+                    "tags: [gm]",
+                    "data:",
+                    "  pack: privateactors",
+                    "  items: [{model: miscgear-gear}]",
+                    "sohl: {templatePriority: null}",
+                    "---",
+                    "A person.",
+                ].join("\n"),
+            );
+            const result = underConfig(
+                configPath,
+                `${PREAMBLE}
+                const fs = await import("node:fs"), path = await import("node:path");
+                const { createRequire } = await import("node:module");
+                createRequire(${JSON.stringify(CONFIG_URL)})("loglevel").setLevel("silent");
+                const { createPackRouter } = await import(${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, "engine/pack-router.mjs")).href)});
+                const { Actors } = await import(${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, "sohl/actors.mjs")).href)});
+                const config = loadPackConfig(), dest = path.join(config.paths.packJson, "privateactors");
+                fs.mkdirSync(dest, { recursive: true });
+                const pass = new Actors({ contentBase: config.paths.content, skipDirectories: [], dest,
+                    packName: "privateactors", docType: "Actor", router: createPackRouter(config.packs), itemsSourceDirs: [] });
+                await pass.compile();
+                const output = fs.readdirSync(dest).filter((file) => file.endsWith(".json"))
+                    .map((file) => JSON.parse(fs.readFileSync(path.join(dest, file), "utf8")));
+                process.stdout.write(JSON.stringify({ errors: pass.errorCount, output }));
+            `,
+            );
+            expect(result.errors).toBe(0);
+            expect(result.output).toHaveLength(1);
+            expect(result.output[0].items[0].system).toMatchObject({
+                craftCost: 4.5,
+                craftTime: 15,
+            });
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "keeps authored private gear overrides and changes the lookup with its audience",
+        () => {
+            const result = underConfig(
+                stockConsumerRepo(),
+                `${PREAMBLE}
+                items.corpus = { config: { contentPackage: "relics" }, records: [{ type: "skill", subType: "craft", shortcode: "cmcs", tags: ["gm"],
+                    sohl: { craft: { expense: { valuePerDay: 6, costPerDay: 3, hoursPerDay: 10 } } } }] };
+                const base = { id: "AAAAAAAAAAAAAAAA", type: "miscgear", shortcode: "gear", name: { full: "Gear" },
+                    data: { kind: "miscgear", value: 9 }, sohl: { templatePriority: null, craft: { skill: "cmcs" },
+                        system: { craftCost: null, craftTime: 0 } } };
+                items.populationAudience = "all";
+                const privateOutput = items.buildEntry(base, "").system;
+                items.populationAudience = "public";
+                let publicError;
+                try { items.buildEntry(base, ""); } catch (error) { publicError = error.message; }
+                process.stdout.write(JSON.stringify({ privateOutput, publicError }));
+            `,
+            );
+            expect(result.privateOutput).toMatchObject({ craftCost: null, craftTime: 0 });
+            expect(result.publicError).toMatch(/not available to public output/);
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "derives missing stock gear expenses without replacing authored values",
+        () => {
+            const result = underConfig(
+                stockConsumerRepo(),
+                `${PREAMBLE}
+            items.corpus = { config: { contentPackage: "relics" }, records: [{ type: "skill", subType: "craft", shortcode: "cmcs", sohl: { craft: { expense: { valuePerDay: 6, costPerDay: 3, hoursPerDay: 10 } } } }] };
+            const base = { id: "AAAAAAAAAAAAAAAA", type: "miscgear", shortcode: "gear", name: { full: "Gear" },
+                data: { kind: "miscgear", value: 9 }, sohl: { templatePriority: null, craft: { skill: "cmcs" } } };
+            const build = (fm) => items.buildEntry(fm, "").system;
+            const unknown = { ...base, data: { kind: "miscgear" } };
+            const explicit = { ...base, sohl: { ...base.sohl, system: { craftCost: null } } };
+            const zero = { ...base, sohl: { ...base.sohl, system: { craftTime: 0 } } };
+            const fractional = { ...base, sohl: { ...base.sohl, system: { craftCost: 0.25 } } };
+            const before = JSON.stringify(base);
+            const output = [build(base), build(unknown), build(explicit), build(zero), build(fractional)];
+            const invalid = ["9", -1].map((value) => {
+                try { build({ ...base, data: { kind: "miscgear", value } }); return null; }
+                catch (error) { return error.message; }
+            });
+            process.stdout.write(JSON.stringify({ output, invalid, unchanged: before === JSON.stringify(base) }));
+        `,
+            );
+            expect(result.unchanged).toBe(true);
+            expect(result.output[0]).toMatchObject({ craftCost: 4.5, craftTime: 15 });
+            expect(result.output[1]).toMatchObject({ craftCost: null, craftTime: null });
+            expect(result.output[2]).toMatchObject({ craftCost: null, craftTime: 15 });
+            expect(result.output[3]).toMatchObject({ craftCost: 4.5, craftTime: 0 });
+            expect(result.output[4]).toMatchObject({ craftCost: 0.25, craftTime: 15 });
+            expect(result.invalid).toEqual([
+                expect.stringMatching(/finite nonnegative/),
+                expect.stringMatching(/finite nonnegative/),
+            ]);
         },
         SUBPROCESS_TEST_TIMEOUT,
     );

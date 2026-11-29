@@ -24,6 +24,8 @@ import {
     readFieldEntry,
     setPath,
 } from "../engine/field-spec.mjs";
+import { claimedPaths } from "../engine/system-block.mjs";
+import { emittedFields } from "../engine/schema-check.mjs";
 
 describe("setPath — declaration order is emission order", () => {
     it("writes a leaf", () => {
@@ -49,6 +51,25 @@ describe("setPath — declaration order is emission order", () => {
             { to: "first", value: 1, describe: "" },
         ];
         expect(Object.keys(buildFromFields(fields)({}))).toEqual(["second", "first"]);
+    });
+
+    it("validates author-only metadata without emitting a system field", () => {
+        const fields = [
+            {
+                name: "metadata",
+                to: "",
+                authorOnly: true,
+                validate: (value) => {
+                    if (value !== 3) throw new Error("bad metadata");
+                },
+            },
+            { to: "count", value: 1 },
+        ];
+        const build = buildFromFields(fields as never);
+        expect(build({ sohl: { metadata: 3 } })).toEqual({ count: 1 });
+        expect(() => build({ sohl: { metadata: 0 } })).toThrow("bad metadata");
+        expect([...claimedPaths(fields as never)]).toEqual(["count"]);
+        expect([...emittedFields(fields as never)]).toEqual(["count"]);
     });
 });
 

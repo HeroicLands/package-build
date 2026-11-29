@@ -649,6 +649,32 @@ describe("crafting validation shared by lint and compilation", () => {
         return { fm, findings: findings.filter((finding) => /craft/.test(finding.message)) };
     };
 
+    it("locates invalid daily rates on craft skills", () => {
+        const raw = [
+            "---",
+            "type: skill",
+            "subType: craft",
+            "shortcode: cmcs",
+            "name: {full: Ceramics}",
+            "sohl:",
+            "  craft:",
+            "    expense:",
+            "      valuePerDay: 0",
+            "      costPerDay: 3",
+            "      hoursPerDay: 10",
+            "---",
+        ].join("\n");
+        const findings = lintNote(
+            { file: "Skill.md", type: "skill", raw, fm: readMatter(raw).data } as any,
+            { schemas: NOTE_SCHEMAS } as any,
+        );
+        expect(findings.find((finding) => finding.message.includes("valuePerDay"))).toMatchObject({
+            file: "Skill.md",
+            line: 9,
+            severity: "error",
+        });
+    });
+
     it.each([
         ['"12"', '"12"'],
         ["-1", "-1"],

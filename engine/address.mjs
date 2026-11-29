@@ -483,6 +483,48 @@ export function canonicalKey(pkg, system, type, shortcode) {
 }
 
 /**
+ * Resolve a shortcode against canonical maps in their supplied precedence order.
+ * @param {string} type - Declared note type.
+ * @param {string} shortcode - Authored shortcode.
+ * @param {Iterable<Map<string, any>>} maps - Canonical maps in lookup order.
+ * @returns {any|null} The first matching entry.
+ */
+export function shortcodeHitFromMaps(type, shortcode, maps) {
+    const wantType = String(type).toLowerCase();
+    const wantCode = String(shortcode).toLowerCase();
+    for (const map of maps)
+        for (const [key, value] of map) {
+            const parts = readCanonicalKey(key);
+            if (parts && parts.type === wantType && parts.shortcode === wantCode) return value;
+        }
+    return null;
+}
+
+/**
+ * Find distinct package identities in the first canonical map with matches.
+ * @param {string} type - Declared note type.
+ * @param {string} shortcode - Authored shortcode.
+ * @param {Iterable<Map<string, any>>} maps - Canonical maps in lookup order.
+ * @returns {any[]} Distinct matches in the first matching map.
+ */
+export function shortcodeMatchesFromMaps(type, shortcode, maps) {
+    const wantType = String(type).toLowerCase();
+    const wantCode = String(shortcode).toLowerCase();
+    for (const map of maps) {
+        const matches = new Map();
+        for (const [key, value] of map) {
+            const parts = readCanonicalKey(key);
+            if (parts && parts.type === wantType && parts.shortcode === wantCode) {
+                const identity = `${parts.package}/${parts.type}/${parts.shortcode}`;
+                if (!matches.has(identity)) matches.set(identity, value);
+            }
+        }
+        if (matches.size) return [...matches.values()];
+    }
+    return [];
+}
+
+/**
  * Reads a canonical Address back into its segments.
  *
  * **Nothing to read and nothing readable are different answers.** An Address

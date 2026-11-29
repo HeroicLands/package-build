@@ -40,6 +40,20 @@
 import { systemTemplatePriority } from "../engine/helpers.mjs";
 import { SystemItemCompiler } from "../engine/item-compiler.mjs";
 import { SOHL_DOCUMENT_SUBTYPES } from "./document-subtypes.mjs";
+import { itemBuilder } from "../engine/item-registry.mjs";
+import { ITEM_BUILDERS } from "./item-builders.mjs";
+import { calculateCraftExpenses, createCraftSkillLookup } from "./craft-expense.mjs";
+import { noteFile } from "../engine/index-records.mjs";
+import { positionOfFrontmatterPath } from "../engine/diagnostics.mjs";
+
+const GEAR = new Set([
+    "armorgear",
+    "concoctiongear",
+    "containergear",
+    "miscgear",
+    "projectilegear",
+    "weapongear",
+]);
 
 /**
  * SoHL's Item compile pass.
@@ -50,6 +64,80 @@ import { SOHL_DOCUMENT_SUBTYPES } from "./document-subtypes.mjs";
  * {@link module:engine/item-compiler}'s.
  */
 export class Items extends SystemItemCompiler {
+    /** Compile stock gear with expenses from its indexed producer skill. */
+    buildEntry(fm, markdown) {
+        const entry = super.buildEntry(fm, markdown);
+        if (
+            !GEAR.has(fm.type) ||
+            itemBuilder(fm.type, this.system, this.corpus?.config) !== ITEM_BUILDERS[fm.type].system
+        )
+            return entry;
+        const system = fm.sohl?.system ?? {};
+        const block = fm.sohl ?? {};
+        const code = entry.system.craftSkillCode;
+        if (!code) return entry;
+        let expense;
+        try {
+            const audience = this.populationAudience === "all" ? "all" : "public";
+            if (this.craftSkillsIndex !== this.linkIndex || this.craftSkillsAudience !== audience) {
+                this.craftSkills = createCraftSkillLookup(
+                    this.corpus?.records,
+                    this.linkIndex?.foreign,
+                    {
+                        audience,
+                        package:
+                            this.corpus?.config?.contentPackage ?? this.linkIndex?.contentPackage,
+                        positionOf: (record, keyPath) => {
+                            const file = noteFile(this.contentBase, record);
+                            const raw = this.corpus?.parsed?.get(file)?.raw;
+                            return {
+                                file,
+                                ...(raw ? positionOfFrontmatterPath(raw, keyPath) : {}),
+                            };
+                        },
+                    },
+                );
+                this.craftSkillsIndex = this.linkIndex;
+                this.craftSkillsAudience = audience;
+            }
+            expense = this.craftSkills(code);
+        } catch (error) {
+            error.keyPath =
+                Object.hasOwn(system, "craftSkillCode") ? ["sohl", "system", "craftSkillCode"]
+                : Object.hasOwn(block, "craft.skill") ? ["sohl", "craft.skill"]
+                : ["sohl", "craft", "skill"];
+            throw error;
+        }
+        const hasCost = Object.hasOwn(system, "craftCost") || Object.hasOwn(block, "craftCost");
+        const hasTime = Object.hasOwn(system, "craftTime") || Object.hasOwn(block, "craftTime");
+        const hasValue =
+            Object.hasOwn(system, "valueBase") || Object.hasOwn(fm.data ?? {}, "value");
+        const value = Object.hasOwn(system, "valueBase") ? system.valueBase : fm.data?.value;
+        if (!expense || !hasValue || value === null || (hasCost && hasTime)) return entry;
+        if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+            throw Object.assign(
+                new Error("Crafting base value must be a finite nonnegative number"),
+                {
+                    keyPath:
+                        Object.hasOwn(system, "valueBase") ?
+                            ["sohl", "system", "valueBase"]
+                        :   ["data", "value"],
+                },
+            );
+        let derived;
+        try {
+            derived = calculateCraftExpenses(value, expense, { cost: !hasCost, time: !hasTime });
+        } catch (error) {
+            error.keyPath =
+                Object.hasOwn(system, "valueBase") ?
+                    ["sohl", "system", "valueBase"]
+                :   ["data", "value"];
+            throw error;
+        }
+        if (!hasCost) entry.system.craftCost = derived.cost;
+        if (!hasTime) entry.system.craftTime = derived.time;
+        return entry;
+    }
     /**
      * SoHL's note-type → document-subtype map — the one declaration that says
      * which block this pass reads, which notes it claims, and what each becomes.

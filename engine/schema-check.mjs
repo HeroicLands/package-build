@@ -143,14 +143,14 @@ export function declaredFields(artifact, documentType, subtype) {
  * the check assert the builder writes a key it never writes; the *unemitted*
  * direction handles it instead, in {@link compareFields}.
  *
- * @param {readonly {to: string, runtimeOnly?: string}[]} fields - A type's
+ * @param {readonly {to: string, runtimeOnly?: string, authorOnly?: boolean}[]} fields - A type's
  *   field declaration.
  * @returns {Set<string>} The paths, parents included.
  */
 export function emittedFields(fields) {
     const out = new Set();
     for (const field of fields ?? []) {
-        if (field?.runtimeOnly) continue;
+        if (field?.runtimeOnly || field?.authorOnly) continue;
         if (typeof field?.to !== "string" || !field.to) continue;
         const parts = field.to.split(".");
         for (let i = 1; i <= parts.length; i++) {

@@ -36,6 +36,7 @@
  */
 
 import { isAddressTuple } from "../engine/address.mjs";
+import { validateCraftExpense } from "./craft-expense.mjs";
 import {
     AS_AUTHORED,
     BLANK_IS_DEFAULT,
@@ -324,8 +325,8 @@ const CRAFT_FIELDS = Object.freeze([
             default: null,
             describe:
                 to === "craftCost" ?
-                    "Crafting expense in pence; null when unauthored."
-                :   "Crafting time in hours; null when unauthored.",
+                    "Crafting expense in pence; an authored value takes precedence, otherwise derived from the producer's rates and base value, or null when unknown."
+                :   "Crafting time in hours; an authored value takes precedence, otherwise derived from the producer's rates and base value, or null when unknown.",
             validate: craftValidate(
                 (value) =>
                     value === null ||
@@ -1017,6 +1018,17 @@ export const ITEM_FIELDS = Object.freeze({
     ]),
 
     skill: Object.freeze([
+        {
+            name: "craft",
+            to: "",
+            authorOnly: true,
+            topLevelMeans: "Craft rates belong to the SoHL block of a craft skill.",
+            kind: "map",
+            shape: "a map with optional daily expense figures",
+            describe:
+                "Craft skill metadata: `craft.expense` holds `valuePerDay`, `costPerDay` and `hoursPerDay` for gear expenses.",
+            validate: (_value, { fm }) => validateCraftExpense(fm),
+        },
         {
             name: "subType",
             to: "subType",

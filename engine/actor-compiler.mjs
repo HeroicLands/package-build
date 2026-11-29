@@ -774,6 +774,8 @@ export class SystemActorCompiler extends BasePackCompiler {
                         packSystem: this.system,
                     });
                     compiler.linkIndex = this.linkIndex;
+                    compiler.corpus = this.corpus;
+                    compiler.populationAudience = this.populationAudience;
                     compiler.currentNote = this.currentNote;
                     const built = compiler.buildEntry(source, "");
                     this.errorCount += compiler.errorCount;

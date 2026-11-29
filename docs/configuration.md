@@ -512,6 +512,10 @@ Any other key under `stats` is refused:
 
 ### `itemBuilders`
 
+An `itemBuilders` field declaration may set `authorOnly: true` and an empty
+`to` for metadata that is validated and documented but does not become a
+Foundry system field. The generated reference marks it as metadata.
+
 **Type:** object (`{type: builder}`), or a list of `{system, builders}`
 registries — or, in YAML only, a registry **name** (`sohl`, `hm3`) or list of
 names · **Optional** · default `{}`. Refused in a `documentation` package,
@@ -552,7 +556,7 @@ refused:
 > ``package-build config: `itemBuilders.<type>.system` must be a function.``
 
 Each entry of `itemBuilders.<type>.fields` must be an object declaring a
-`to`:
+nonempty `to`, except author-only metadata, which uses an empty `to`:
 
 > ``package-build config: `itemBuilders.<type>.fields[<index>]` must be a field declaration object.``
 

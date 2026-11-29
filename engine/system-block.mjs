@@ -609,6 +609,7 @@ export function unknownBlockKeys(fm, block, { known }) {
 export function claimedPaths(fields) {
     return new Set(
         (fields ?? [])
+            .filter((field) => !field?.authorOnly)
             .map((field) => field?.to)
             .filter((to) => typeof to === "string" && to !== ""),
     );

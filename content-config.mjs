@@ -3044,10 +3044,19 @@ function normalizeOneRegistry(value, at) {
                 if (!isPlainObject(field)) {
                     fail(`${at}.${type}.fields[${index}]`, "must be a field declaration object");
                 }
-                requireNonEmptyString(
-                    /** @type {Record<string, unknown>} */ (field).to,
-                    `${at}.${type}.fields[${index}].to`,
+                const declaration = /** @type {Record<string, unknown>} */ (field);
+                const authorOnly = optionalBoolean(
+                    declaration.authorOnly,
+                    `${at}.${type}.fields[${index}].authorOnly`,
+                    false,
                 );
+                if (authorOnly && declaration.to !== "")
+                    fail(
+                        `${at}.${type}.fields[${index}].to`,
+                        "must be empty for author-only metadata",
+                    );
+                if (!authorOnly)
+                    requireNonEmptyString(declaration.to, `${at}.${type}.fields[${index}].to`);
             }
             itemFields[type] = Object.freeze([...paired.fields]);
         }

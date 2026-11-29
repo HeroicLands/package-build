@@ -74,6 +74,44 @@ describe("one registry — the shape every existing configuration has", () => {
     });
 });
 
+it("accepts author-only fields while requiring destinations for emitted fields", () => {
+    const registry = (field: object) => ({ skill: { system: sohlSkill, fields: [field] } });
+    expect(() =>
+        defineConfig({
+            ...BASE,
+            itemBuilders: registry({ name: "craft", to: "", authorOnly: true }),
+        } as never),
+    ).not.toThrow();
+    expect(() =>
+        defineConfig({ ...BASE, itemBuilders: registry({ name: "craft", to: "" }) } as never),
+    ).toThrow(/fields\[0\]\.to/);
+    expect(() =>
+        defineConfig({
+            ...BASE,
+            itemBuilders: registry({ name: "craft", to: "", authorOnly: false }),
+        } as never),
+    ).toThrow(/fields\[0\]\.to/);
+    expect(() =>
+        defineConfig({
+            ...BASE,
+            itemBuilders: registry({ name: "amount", to: "amount", authorOnly: false }),
+        } as never),
+    ).not.toThrow();
+    for (const authorOnly of ["false", 0, 1, null])
+        expect(() =>
+            defineConfig({
+                ...BASE,
+                itemBuilders: registry({ name: "amount", to: "amount", authorOnly }),
+            } as never),
+        ).toThrow(/fields\[0\]\.authorOnly.*must be a boolean/);
+    expect(() =>
+        defineConfig({
+            ...BASE,
+            itemBuilders: registry({ name: "amount", to: "amount", authorOnly: true }),
+        } as never),
+    ).toThrow(/fields\[0\]\.to.*must be empty/);
+});
+
 describe("a set of registries", () => {
     const config = defineConfig({
         ...BASE,

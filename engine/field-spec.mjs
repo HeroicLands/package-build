@@ -61,6 +61,8 @@ export { setPath };
  * @property {string} to - Dotted path in the emitted `system` block — and,
  *   the path a note authors the field at directly:
  *   `<system>.system.<to>`.
+ * @property {boolean} [authorOnly] - Authoring metadata validated and
+ *   documented by this declaration, without an emitted system field; `to` is empty.
  * @property {string} [name] - The **shared, top-level property this field draws
  *   from** when the note authors no value at `<system>.system.<to>`. Dotted for
  *   a path into a shared container (`data.portrait`), which is now the ordinary
@@ -406,6 +408,10 @@ export function buildFromFields(fields, { block = "sohl" } = {}) {
             // `initial` standing; writing the `undefined` a source-less
             // declaration resolves to would put the key in the document.
             if (field.runtimeOnly) continue;
+            if (field.authorOnly) {
+                readFieldEntry(field, fm, { block });
+                continue;
+            }
             const { value, from } = readFieldEntry(field, fm, { block });
             // The other conditional row: a field whose *absence* is meaningful.
             // Writing a declared default would answer a question the

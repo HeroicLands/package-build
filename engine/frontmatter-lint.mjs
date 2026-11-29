@@ -1873,6 +1873,20 @@ export function lintNote(
                         `${label} names ${codeType} ` +
                         `"${value}", and no note or fetched index declares it`,
                 });
+            } else if (
+                field.to === "craftSkillCode" &&
+                index?.shortcodeMatches?.(codeType, value).length > 1
+            ) {
+                const keyPath =
+                    from === "system" ? ["sohl", "system", "craftSkillCode"]
+                    : Object.hasOwn(fm.sohl ?? {}, "craft.skill") ? ["sohl", "craft.skill"]
+                    : ["sohl", "craft", "skill"];
+                findings.push({
+                    file: note.file,
+                    ...positionOfFrontmatterPath(raw(), keyPath),
+                    severity: "error",
+                    message: `Crafting skill ${JSON.stringify(value)} is ambiguous`,
+                });
             }
         }
     }

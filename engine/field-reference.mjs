@@ -114,7 +114,8 @@ function fieldTable(fields) {
             // omits the *key*, leaving the data model to answer. Rendering
             // both as the em dash a missing default already prints would put
             // two opposite behaviours in one cell.
-            field.required ? "—"
+            field.authorOnly ? "_metadata_"
+            : field.required ? "—"
             : field.omitWhenAbsent ? "_omitted_"
             : renderDefault(field.default),
             cell(field.describe ?? ""),
@@ -298,7 +299,8 @@ export function renderItemFieldReference({
             `it fails the build rather than guessing — and one shown as ` +
             `_omitted_ has none either, because leaving it out leaves the key ` +
             `out of the compiled document, so the data model's own initial ` +
-            `value stands.`,
+            `value stands. Fields marked _metadata_ are authoring data and are ` +
+            `not emitted as system fields.`,
         "",
     );
 

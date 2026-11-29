@@ -98,6 +98,21 @@ describe("the generated page is what Prettier would write", () => {
 });
 
 describe("what the consumer supplies", () => {
+    it("documents author-only fields as metadata without an emitted target", () => {
+        const generated = renderItemFieldReference({
+            config: {
+                itemTypes: new Set(["example"]),
+                itemFields: {
+                    example: [
+                        { name: "craft", authorOnly: true, shape: "map", describe: "Daily rates." },
+                    ],
+                },
+            } as any,
+        });
+        expect(generated).toContain("`craft`");
+        expect(generated).toContain("_metadata_");
+        expect(generated).toContain("not emitted as system fields");
+    });
     it("emits the preamble between the banner and the first table", () => {
         const lines = page.split("\n");
         const preambleAt = lines.indexOf(

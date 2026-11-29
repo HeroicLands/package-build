@@ -723,6 +723,13 @@ export function loadForeignIndexes(config, localPackages, bases = PACKAGE_BASE) 
                         hm3: indexedItemBlock(record, "hm3"),
                         itemRecord: record,
                     }
+                : parts.type === "skill" ?
+                    {
+                        sohl:
+                            record.sohl?.craft === undefined ?
+                                undefined
+                            :   { craft: record.sohl.craft },
+                    }
                 : parts.type === "lore" && record.subType === "culture" ?
                     {
                         data: {

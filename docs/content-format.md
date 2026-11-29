@@ -116,7 +116,13 @@ A note can also produce a system document: an Actor, Item, Scene, or Macro accor
 `sohl.system.craftCost` and crafting time in hours at `sohl.system.craftTime`.
 Each value is a finite nonnegative number or `null`. Fractions and zero are
 valid; quoted numbers, negative values, and nonfinite numbers are errors.
-An omitted expense or time compiles to `null`, meaning unknown.
+An omitted expense or time is derived from the producer's indexed daily rates
+when both rates and the article's base value are known; otherwise it compiles to
+`null`, meaning unknown. An explicit value, including `null` or zero, takes
+precedence independently for each field.
+The base value is `sohl.system.valueBase` when authored, or `data.value`
+otherwise. An authored `sohl.craftCost` or `sohl.craftTime` also takes
+precedence over derivation.
 
 The producer skill at `sohl.craft.skill` compiles to `system.craftSkillCode`.
 The ordered secondary skills at `sohl.craft.secondary` compile to
@@ -131,9 +137,14 @@ both lint and compilation.
 
 Lint also requires the producer skill to name an existing skill note in the
 package or a fetched dependency, using only lowercase ASCII letters and digits
-(`a`–`z`, `0`–`9`). The compiler preserves its nonblank string without resolving
-that reference. Secondary skills receive shape validation, but neither lint nor
-compilation checks their spelling or reference existence.
+(`a`–`z`, `0`–`9`). The stock gear compiler resolves the producer against local
+and declared dependency indexes in the same order as lint. Local notes take
+precedence over local stubs, which take precedence over dependencies. Multiple
+producers in the selected tier are ambiguous. A missing or ambiguous producer,
+or a GM-only producer in public output, fails the build, including when both
+expenses are authored. Private output can use either audience.
+Secondary skills receive shape validation, but neither lint nor compilation
+checks their spelling or reference existence.
 
 ```yaml
 sohl:
@@ -146,8 +157,24 @@ sohl:
 ```
 
 These inputs apply to `armorgear`, `concoctiongear`, `containergear`, `miscgear`,
-`projectilegear`, and `weapongear`. They describe the declared expense and
-skills; the compiler does not infer a crafting rule from the item's prose.
+`projectilegear`, and `weapongear`. A skill with `subType: craft` may declare
+its per-day rates:
+
+```yaml
+sohl:
+  craft:
+    expense:
+      valuePerDay: 6
+      costPerDay: 3
+      hoursPerDay: 10
+```
+
+`valuePerDay` is the finished output's base value, `costPerDay` its cost, and
+`hoursPerDay` the working hours. The first and third are finite positive numbers;
+the cost is finite and nonnegative. For an article with a known base value, days
+are that value divided by `valuePerDay`; multiplying days by the other rates
+gives its cost and time. Fractions are retained. Rates are metadata on the skill,
+not fields on its Foundry document. The compiler reads declared values, not prose.
 
 An `affiliation` note declares `data.governance.ranks` with at least two rungs:
 `level: 0`, those the body excludes, and `level: 1`, its ordinary members. Every

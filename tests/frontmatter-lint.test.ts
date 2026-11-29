@@ -227,6 +227,18 @@ describe("the five failure classes", () => {
     });
 });
 
+it("rejects daily craft rates on a non-craft skill", () => {
+    const findings = lintNote(
+        note(
+            "skill",
+            { craft: { expense: { valuePerDay: 6, costPerDay: 3, hoursPerDay: 10 } } },
+            { subType: "physical" },
+        ),
+        { schemas: NOTE_SCHEMAS },
+    );
+    expect(messages(findings)).toMatch(/belongs on a craft skill/);
+});
+
 describe("keys every type accepts", () => {
     it("allows the universal keys on any type", () => {
         const schemas = { doc: [] } as any;
