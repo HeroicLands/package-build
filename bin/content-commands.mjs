@@ -42,6 +42,7 @@
  */
 
 import { settlementCommand } from "./settlement-command.mjs";
+import crypto from "node:crypto";
 import fs from "fs";
 import path from "node:path";
 import log from "loglevel";
@@ -54,7 +55,7 @@ import {
     siteBase,
     siteBuildConfig,
 } from "../content-config.mjs";
-import { loadPackConfig, packConfigPath } from "../engine/pack-config.mjs";
+import { configSourcePath, loadPackConfig, packConfigPath } from "../engine/pack-config.mjs";
 import { privateArtRoots } from "../engine/art-inputs.mjs";
 import { indexRecordsWithArtwork } from "../engine/art-index-input.mjs";
 import { assertPrivateArtRoots } from "../engine/art-masters.mjs";
@@ -158,6 +159,11 @@ import { writeSiteRoot } from "../engine/site-root.mjs";
 import { auditLinks, buildLinkIndex, walkReachability } from "../engine/content-links.mjs";
 import { prepareLinkSqlTables, prepareTreeSqlTables } from "../engine/sql-tables.mjs";
 import { createContentTimings } from "../engine/content-timings.mjs";
+import {
+    createSqlTimings,
+    formatSqlTimingsReport,
+    sqlTimingsRequested,
+} from "../engine/sql-timings.mjs";
 import { emitCalendarArtifacts } from "../engine/calendar-artifacts.mjs";
 import { stagePackageBuildAssets } from "../engine/build-assets.mjs";
 import { DEPLOYED_ASSET_TYPES } from "../engine/asset-types.mjs";
@@ -1582,8 +1588,17 @@ function contentCommand() {
     };
 }
 
-/** The complete build writes only outside the captured input roots. */
-function contentBuildOutputs(config, packaging) {
+/**
+ * The complete build writes only outside the captured input roots.
+ *
+ * @param {object} config - Resolved content configuration.
+ * @param {object} packaging - Resolved packaging configuration.
+ * @param {{sqlTimingsFile?: string}} [options] - A requested SQL timing report
+ *   destination, checked with the other outputs before any work starts.
+ * @returns {{clear: string[], sqlTimingsFile?: string}} The directories the
+ *   build clears, and the checked absolute report destination.
+ */
+function contentBuildOutputs(config, packaging, { sqlTimingsFile } = {}) {
     const roots = [
         config.paths.content,
         ...DEPLOYED_ASSET_TYPES.map((entry) => path.resolve(config.paths.assets, entry.root)),
@@ -1633,7 +1648,7 @@ function contentBuildOutputs(config, packaging) {
                 throw new Error(
                     `content build output ${output} overlaps captured input ${root}; keep build outputs outside source roots`,
                 );
-    return [
+    const clear = [
         ...new Set([
             config.paths.contentIndex,
             config.paths.packJson,
@@ -1641,6 +1656,107 @@ function contentBuildOutputs(config, packaging) {
             ...config.packDirectories.map((name) => path.join(config.paths.stage, name)),
         ]),
     ];
+    if (sqlTimingsFile === undefined) return { clear };
+    const report = path.resolve(sqlTimingsFile);
+    const refuse = (message) => {
+        throw Object.assign(new Error(message), {
+            findings: [{ file: report, severity: "error", message }],
+        });
+    };
+    const buildDir = path.join(config.rootDir, "build");
+    if (!contains(buildDir, report) || physical(report) === physical(buildDir))
+        refuse(
+            `--sql-timings-file must name a file under ${buildDir}, after any symbolic link is followed`,
+        );
+    const reserved = [
+        ...roots,
+        ...outputs,
+        ...assetDestinations,
+        ...privateArtRoots(config),
+        path.dirname(config.paths.stage),
+        ...Object.values(config.paths).filter((value) => typeof value === "string"),
+    ];
+    for (const other of reserved)
+        if (contains(other, report) || contains(report, other))
+            refuse(
+                `--sql-timings-file overlaps ${other}, which the build reads or writes; name a file of its own under ${buildDir}`,
+            );
+    const source = configSourcePath(config) ?? packConfigPath();
+    if (source && physical(source) === physical(report))
+        refuse("--sql-timings-file names the package configuration");
+    const refusal = reportDestinationRefusal(report);
+    if (refusal) refuse(refusal);
+    return { clear, sqlTimingsFile: report };
+}
+
+/**
+ * Why an existing report destination may not be replaced: a symbolic link, a
+ * directory or special file, or a file with more than one link, which may share
+ * its inode with a note or the configuration.
+ *
+ * @param {string} file - The absolute destination.
+ * @returns {string|undefined} The refusal, or nothing when the destination is
+ *   absent or a regular file with one link.
+ */
+function reportDestinationRefusal(file) {
+    const existing = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!existing) return undefined;
+    if (existing.isSymbolicLink())
+        return "--sql-timings-file names a symbolic link; name a regular file";
+    if (!existing.isFile())
+        return "--sql-timings-file names a directory or special file; name a regular file";
+    if (existing.nlink > 1)
+        return "--sql-timings-file names a file with more than one hard link; name a file of its own";
+    return undefined;
+}
+
+/**
+ * Write the SQL timing report to a fresh file beside the destination and rename
+ * it over the destination. The rename replaces the directory entry and never
+ * writes an existing inode, so a destination that shares its inode with
+ * another file leaves that file unchanged. The destination is checked again
+ * just before the rename.
+ *
+ * @param {string} file - A destination checked by {@link contentBuildOutputs}.
+ * @param {string} report - The report text.
+ * @returns {void}
+ * @throws {Error} With a finding when the destination became unsafe to replace.
+ */
+function writeSqlTimingsReport(file, report) {
+    const dir = path.dirname(file);
+    fs.mkdirSync(dir, { recursive: true });
+    const temporary = path.join(
+        dir,
+        `.${path.basename(file)}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`,
+    );
+    // Exclusive creation: a new inode, never an existing entry. The mode is
+    // narrowed by the process umask.
+    const fd = fs.openSync(
+        temporary,
+        fs.constants.O_WRONLY |
+            fs.constants.O_CREAT |
+            fs.constants.O_EXCL |
+            fs.constants.O_NOFOLLOW,
+        0o666,
+    );
+    let renamed = false;
+    try {
+        try {
+            fs.writeFileSync(fd, report);
+            fs.fsyncSync(fd);
+        } finally {
+            fs.closeSync(fd);
+        }
+        const refusal = reportDestinationRefusal(file);
+        if (refusal)
+            throw Object.assign(new Error(refusal), {
+                findings: [{ file, severity: "error", message: refusal }],
+            });
+        fs.renameSync(temporary, file);
+        renamed = true;
+    } finally {
+        if (!renamed) fs.rmSync(temporary, { force: true });
+    }
 }
 
 /** Publish, generate calendars, stage assets and check/compile one live session. */
@@ -1656,13 +1772,32 @@ function contentBuildCommand() {
                     demandOption: true,
                     describe: "Calendaria import format version",
                 })
+                .option("sql-timings", {
+                    type: "boolean",
+                    describe:
+                        "Report each SQL query's wall time after the build; also PACKAGE_BUILD_SQL_TIMINGS=1",
+                })
+                .option("sql-timings-file", {
+                    type: "string",
+                    describe:
+                        "Write the SQL timing report to this file under build/ instead of stderr",
+                })
                 .check((argv) => {
+                    if (
+                        argv.sqlTimingsFile !== undefined &&
+                        (typeof argv.sqlTimingsFile !== "string" ||
+                            argv.sqlTimingsFile.trim() === "" ||
+                            /[\\/]$/.test(argv.sqlTimingsFile))
+                    )
+                        throw new Error("--sql-timings-file requires a file path");
                     if (!/^\d+\.\d+\.\d+$/.test(argv.calendariaVersion))
                         throw new Error("--calendaria-version requires a version such as 1.4.2");
                     return true;
                 }),
         handler: async (argv) => {
             const timings = createContentTimings();
+            const sqlTimings = sqlTimingsRequested(argv) ? createSqlTimings() : undefined;
+            let sqlTimingsDestination;
             let session;
             const shared = {
                 ...argv,
@@ -1678,8 +1813,17 @@ function contentBuildCommand() {
                 const config = loadPackConfig();
                 const marker = path.join(config.paths.contentIndex, ".publication-ready");
                 const packaging = loadPackageBuildConfig();
-                const outputs = contentBuildOutputs(config, packaging);
-                session = await createContentSession({ config, timings, trackChanges: true });
+                const checked = contentBuildOutputs(config, packaging, {
+                    sqlTimingsFile: argv.sqlTimingsFile,
+                });
+                const outputs = checked.clear;
+                sqlTimingsDestination = checked.sqlTimingsFile;
+                session = await createContentSession({
+                    config,
+                    timings,
+                    trackChanges: true,
+                    sqlTimings,
+                });
                 if (config.art?.archives?.length && session.problems.length)
                     throw Object.assign(new Error("Content preparation failed"), {
                         findings: session.problems,
@@ -1767,6 +1911,21 @@ function contentBuildCommand() {
                 log.info(
                     `Content work: ${session?.sources.size ?? 0} sources; ${session?.parsed.size ?? 0} parsed notes; ${session?.records.length ?? 0} records; reuse ${JSON.stringify(summary.hits)}; peak RSS ${(process.resourceUsage().maxRSS / 1024).toFixed(1)} MiB.`,
                 );
+                // A requested file is written only once its destination passed
+                // the output checks.
+                if (sqlTimings && (sqlTimingsDestination || !argv.sqlTimingsFile)) {
+                    const report = formatSqlTimingsReport(sqlTimings, { stages: summary.stages });
+                    try {
+                        if (sqlTimingsDestination)
+                            writeSqlTimingsReport(sqlTimingsDestination, report);
+                        else process.stderr.write(report);
+                    } catch (error) {
+                        if (Array.isArray(error.findings) && error.findings.length) {
+                            for (const finding of error.findings) emitDiagnostic(finding);
+                            process.exitCode = 1;
+                        } else fail(error);
+                    }
+                }
                 await session?.dispose();
             }
         },

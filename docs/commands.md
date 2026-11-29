@@ -1,11 +1,9 @@
 ---
 shortcode: commands
-name: { full: "Command reference" }
+name: {full: "Command reference"}
 type: doc
 subType: reference
-texinfo:
-  parent: homepage-root
-  after: [sourcepreview]
+texinfo: {parent: homepage-root, after: [sourcepreview]}
 ---
 
 # Command reference
@@ -1751,7 +1749,7 @@ Build indexes, calendars, assets and packs from one captured content tree.
 **SYNOPSIS**
 
 ```text
-package-build content build --calendaria-version <version>
+package-build content build --calendaria-version <version> [--sql-timings] [--sql-timings-file <path>]
 ```
 
 **DESCRIPTION**
@@ -1821,11 +1819,103 @@ SQL rather than its calling stage. Counts, preparation reuse and peak process
 RSS accompany the timings; importing the CLI and validating its arguments happen
 before the measured build interval.
 
+**SQL timing report**
+
+`--sql-timings`, `--sql-timings-file <path>` or the environment variable
+`PACKAGE_BUILD_SQL_TIMINGS=1` turns on a report of the SQL work the `sql:all`
+and `sql:public` stages do. After the build the report goes to stderr, or to
+`<path>` when `--sql-timings-file` names one. Without any of the three, nothing
+is counted or timed and the build does no extra work. With it, every output file
+and diagnostic is identical: the timings reach only the report.
+
+The report keeps four measures apart:
+
+- **Occurrences** are the places a query is asked for, counted before any
+  answer is reused. A fence written in five notes is five occurrences.
+- **SQL executions** are the statements DuckDB actually runs, each timed by
+  wall clock. An occurrence answered from an earlier answer has no execution.
+- **Loads** are the openings of an audience's database, each of which loads
+  every relation at once. A load is not a query.
+- **Stub checks** are the requests to ask an authored fence again over the
+  relation that includes stubs. A check runs SQL only when the corpus holds a
+  stub; one that does is also an SQL execution.
+
+Answers are reused within one audience's preparation, and only there:
+
+- An authored or generated fence whose exact text was already asked in that
+  audience reuses the earlier rows, and an authored fence also reuses the
+  earlier stub check.
+- An inline scalar expression whose exact text was already asked in that
+  audience reuses the earlier value. Fences and inline expressions do not
+  share answers, so the same text as a fence and as an inline expression
+  executes once as each.
+- The note names a dictionary or glossary prints are read once per audience.
+- The event views' corpus-wide and per-note queries are not reused.
+
+Each audience therefore executes a repeated fence text once and a repeated
+inline text once, and the two audiences never share an execution.
+
+The report has these sections:
+
+1. One line per audience and a total: occurrences, distinct query texts, SQL
+   executions and their summed time, loads and their time, stub checks and how
+   many ran SQL, and the audience's exclusive stage time from the build's own
+   timing summary. The stage time less the execution and load time is spent
+   outside DuckDB, mostly rendering results.
+2. The 40 slowest SQL executions, slowest first, one per line:
+   `<elapsed ms> <audience> <file>:<line>:<column> <kind> <query>`, where
+   `<query>` is the first 80 characters of the query text with its whitespace
+   collapsed. Ties are ordered by file, then line.
+3. The 40 query texts with the most execution time, each as
+   `<total ms> <n> executions <m> occurrences <kind> <query>`: a fence written
+   in seven notes that both audiences publish shows 2 executions and 14
+   occurrences. A text counts once per kind, so a fence and its stub check are
+   separate lines.
+4. The 20 notes whose executions took longest in total, in the same form.
+5. The execution time, executions and occurrences of each kind.
+6. Each load, as `<elapsed ms> <audience> <content root>`.
+
+A query's kind says what it answers:
+
+| Kind                | What the query answers                                               |
+| ------------------- | -------------------------------------------------------------------- |
+| `sql-block`         | An authored `sql` fence, located at its opening line.                |
+| `event-view`        | A generated event view's fence, located at its note's first line.    |
+| `event-view-shape`  | Reading the relation types the event views depend on.                |
+| `event-view-owners` | One corpus-wide query naming the notes a view has rows for.          |
+| `event-view-count`  | One note's row count for a view that has no corpus-wide owner query. |
+| `stubs-excluded`    | An authored fence asked again over the relation that includes stubs. |
+| `inline-sql`        | An inline scalar SQL expression, located at its note's first line.   |
+| `labels`            | The note names a dictionary or glossary prints.                      |
+| `other`             | A query asked without a location.                                    |
+
+A query that reads the whole corpus rather than answering one note is located
+at the content root. Paths are relative to the working directory, as in
+diagnostics.
+
+`--sql-timings-file` names a file of its own under the package's `build/`
+directory. The build refuses the path before it reads any source or clears any
+output when, after symbolic links are followed, it lies outside `build/`, is a
+symbolic link, a directory or a file with more than one hard link, or overlaps
+the package configuration, a content or asset root, an artwork root, a
+configured path, or a directory the build writes, such as the content index,
+the pack JSON or the stage. A refused path is never written. A build that fails
+after the check still writes the report. The report is written to a new file
+beside the destination and renamed over it, so an earlier report is replaced
+rather than written over, and the destination is checked again just before the
+rename.
+
+```bash
+package-build content build --calendaria-version 1.4.2 --sql-timings-file build/sql-timings.txt
+```
+
 **OPTIONS**
 
-| Option                 | Type   | Default  | Description                            |
-| ---------------------- | ------ | -------- | -------------------------------------- |
-| `--calendaria-version` | string | required | Calendaria import version, e.g. 1.4.2. |
+| Option                 | Type    | Default  | Description                                                                       |
+| ---------------------- | ------- | -------- | --------------------------------------------------------------------------------- |
+| `--calendaria-version` | string  | required | Calendaria import version, e.g. 1.4.2.                                            |
+| `--sql-timings`        | boolean | false    | Report the SQL work and its wall time; also `PACKAGE_BUILD_SQL_TIMINGS=1`.        |
+| `--sql-timings-file`   | string  | stderr   | Write the SQL timing report to this file under `build/`; implies `--sql-timings`. |
 
 **EXIT STATUS**
 

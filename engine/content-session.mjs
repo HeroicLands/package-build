@@ -85,6 +85,7 @@ export const CONTENT_TARGETS = Object.freeze(["index", "lint", "links", "compile
  * @param {ReturnType<typeof routerFor>} [options.router] - One router shared by this session's compile.
  * @param {boolean} [options.trackChanges] - Snapshot physical input metadata for build phase guards.
  * @param {ReturnType<typeof createContentTimings>} [options.timings] - Invocation stage accounting.
+ * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [options.sqlTimings] - Per-query SQL accounting; absent, queries are not timed.
  * @param {string[]} [archiveRoots] Verified session-owned archive roots.
  * @returns {Promise<ContentSession>} Captured sources and lazy prepared views; dispose after use.
  */
@@ -97,6 +98,7 @@ async function createContentSessionInternal(
         router = routerFor(config),
         timings = createContentTimings(),
         trackChanges = false,
+        sqlTimings,
     } = {},
     archiveRoots,
 ) {
@@ -124,6 +126,7 @@ async function createContentSessionInternal(
                     router,
                     timings,
                     trackChanges,
+                    sqlTimings,
                 },
                 opened.map((entry) => entry.root),
             );
@@ -291,6 +294,7 @@ async function createContentSessionInternal(
                         skipDirectories: scope,
                         foreignIndex: foreign.index,
                         syntax,
+                        sqlTimings,
                         database: async () => {
                             active();
                             if (!sqlScope) {

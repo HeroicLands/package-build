@@ -637,6 +637,8 @@ async function openDatabase(
                 system: "note",
             },
             stubsExcluded,
+            // Whether `stubsExcluded` runs a query at all.
+            hasStubs,
             // Each language code's note, for a page whose language is read from
             // its frontmatter.
             languageNotes: languageNotesByCode(encoded, (record) =>
@@ -1498,6 +1500,13 @@ export async function prepareSqlTables(db, sources, { linkable, records, pageLan
                     });
                     continue;
                 }
+                db.locate?.(
+                    ordinal >= authoredSqlBlocks ? "event-view" : "sql-block",
+                    source,
+                    ordinal >= authoredSqlBlocks ? undefined : block.line,
+                    block.indent.length + 1,
+                    block.query,
+                );
                 const result = await runSqlQuery(reader, block.query);
                 const options = {
                     linkable,
@@ -1508,42 +1517,53 @@ export async function prepareSqlTables(db, sources, { linkable, records, pageLan
                     block.layout === "dictionary" ? renderDictionary
                     : block.layout === "glossary" ? renderGlossary
                     : undefined;
-                if (setAs) labels ??= await noteLabels(db);
+                if (setAs && !labels) {
+                    db.locate?.("labels");
+                    labels = await noteLabels(db);
+                }
+                const markdown =
+                    setAs ?
+                        setAs(result, {
+                            ...options,
+                            labelOf,
+                            showKey: block.showKey,
+                            pageLanguage: languageOf(source, frontmatter),
+                            pageOwner:
+                                (
+                                    typeof frontmatter?.type === "string" &&
+                                    typeof frontmatter.shortcode === "string" &&
+                                    db.addressContext?.package
+                                ) ?
+                                    renderAddress({
+                                        package: db.addressContext.package,
+                                        system: "note",
+                                        type: frontmatter.type,
+                                        shortcode: frontmatter.shortcode,
+                                    })
+                                :   undefined,
+                            entryAnchors: false,
+                        })
+                    :   renderSqlTable(result, options);
+                // How many rows this table would gain from the wider relation,
+                // so a fence that has not adopted stubs says so rather than
+                // quietly listing fewer settlements than the region has.
+                // Generated event views read entries and events, whose meaning
+                // is identical in both stub contexts.
+                let stubsExcluded = 0;
+                if (ordinal < authoredSqlBlocks) {
+                    db.locate?.(
+                        "stubs-excluded",
+                        source,
+                        block.line,
+                        block.indent.length + 1,
+                        block.query,
+                    );
+                    stubsExcluded = await reader.stubsExcluded(block.query, result.rows.length);
+                }
                 forNote.push({
-                    markdown:
-                        setAs ?
-                            setAs(result, {
-                                ...options,
-                                labelOf,
-                                showKey: block.showKey,
-                                pageLanguage: languageOf(source, frontmatter),
-                                pageOwner:
-                                    (
-                                        typeof frontmatter?.type === "string" &&
-                                        typeof frontmatter.shortcode === "string" &&
-                                        db.addressContext?.package
-                                    ) ?
-                                        renderAddress({
-                                            package: db.addressContext.package,
-                                            system: "note",
-                                            type: frontmatter.type,
-                                            shortcode: frontmatter.shortcode,
-                                        })
-                                    :   undefined,
-                                entryAnchors: false,
-                            })
-                        :   renderSqlTable(result, options),
+                    markdown,
                     rows: result.rows.length,
-                    // How many rows this table would gain from the wider
-                    // relation, so a fence that has not adopted stubs says so
-                    // rather than quietly listing fewer settlements than the
-                    // region has.
-                    // Generated event views read entries and events, whose
-                    // meaning is identical in both stub contexts.
-                    stubsExcluded:
-                        ordinal >= authoredSqlBlocks ? 0 : (
-                            await reader.stubsExcluded(block.query, result.rows.length)
-                        ),
+                    stubsExcluded,
                     allowEmpty: block.allowEmpty,
                 });
             } catch (err) {
@@ -1641,6 +1661,7 @@ export async function prepareInlineSqlExpressions(db, sources) {
         const values = new Map();
         byNote.set(source, values);
         for (const query of queries) {
+            db.locate?.("inline-sql", source, undefined, undefined, query);
             if (!cache.has(query)) {
                 try {
                     const result = await db.query(query);
@@ -2016,6 +2037,7 @@ export async function prepareTreeSqlTables(
         foreignIndex,
         syntax,
         only,
+        sqlTimings,
     } = {},
 ) {
     // Imported here rather than at module scope: the index reaches the pack
@@ -2147,7 +2169,7 @@ export async function prepareTreeSqlTables(
     // same cycle reason the index is, and tolerated when absent: a tree with no
     // `sql` directive never reaches this line, and one whose dependency has not
     // been fetched already fails earlier with a message naming the fetch.
-    const db =
+    const openDatabase = async () =>
         (typeof database === "function" ? await database() : database) ??
         (await openConfiguredNotesDatabase(allRecords, config, {
             dependencies: await cachedDependencies(config),
@@ -2155,6 +2177,19 @@ export async function prepareTreeSqlTables(
             populationAudience,
             contentBase,
         }));
+    const opened =
+        sqlTimings ?
+            await sqlTimings.open(audience, contentBase, openDatabase)
+        :   await openDatabase();
+    // Timing wraps the database only when asked for; every query below goes
+    // through `db`, and only `opened` is closed.
+    const db =
+        sqlTimings ?
+            sqlTimings.wrap(opened, audience, {
+                root: contentBase,
+                lineOf: (file) => notes.get(file)?.bodyLine ?? 1,
+            })
+        :   opened;
     try {
         const generated = await generatedSectionsFor(db, indexRecords, contentBase, {
             parsed,
@@ -2180,7 +2215,7 @@ export async function prepareTreeSqlTables(
         await attachPreparedAnchors(prepared, indexRecords, contentBase, notes, config, syntax);
         return prepared;
     } finally {
-        if (!database) await db.close();
+        if (!database) await opened.close();
     }
 }
 

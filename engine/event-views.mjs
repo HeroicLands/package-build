@@ -443,6 +443,7 @@ export async function eventViewSections(db, records, fileOf, only) {
     const all = [...records];
     if (!all.some((record) => Array.isArray(record?.data?.events) && record.data.events.length))
         return out;
+    db.locate?.("event-view-shape");
     const shape = await corpusShape(db);
     // A view that can say which notes have rows in one query is asked once, over
     // every note it will be given, and the per-note count is skipped.
@@ -459,6 +460,7 @@ export async function eventViewSections(db, records, fileOf, only) {
             if (view.query(self, shape)) selves.push(self);
         }
         if (selves.length) {
+            db.locate?.("event-view-owners");
             owned.set(view.slug, await view.owners(db, selves, shape));
             if (view.felt) felt.set(view.slug, await view.felt(db, selves, shape));
         }
@@ -477,6 +479,7 @@ export async function eventViewSections(db, records, fileOf, only) {
                 :   {}),
             });
             if (!query) continue;
+            if (!owned.has(view.slug)) db.locate?.("event-view-count", fileOf(record));
             const has =
                 owned.has(view.slug) ?
                     owned.get(view.slug).has(self[0])
