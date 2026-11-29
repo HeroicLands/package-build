@@ -2019,6 +2019,7 @@ export async function cachedDependencies(config) {
  * @param {string|Iterable<string>} [opts.only] - One note's file, or several:
  *   answer their directives and give them their generated sections, and no
  *   other note's. The queries still read the whole corpus.
+ * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [opts.sqlTimings] - Per-query SQL accounting.
  * @returns {Promise<Map<string, object[]>|undefined>} Results by note path,
  *   carrying `inline` and `pageLists` beside them, or nothing when the tree
  *   holds no such directive and no note is given a generated section. Private generated

@@ -3701,6 +3701,7 @@ one of them a status:
 | `engine/social-ties`              | internal  |
 | `engine/sql-memory-limit`         | internal  |
 | `engine/sql-tables`               | internal  |
+| `engine/sql-timings`              | internal  |
 | `engine/standing-terms`           | internal  |
 | `engine/standings`                | internal  |
 | `engine/stub-lint`                | supported |
