@@ -1,5 +1,31 @@
 # @heroiclands/package-build
 
+## 25.13.0
+
+**Languages and scripts**
+
+- Authors can select a word's declared sense when a spelling has several native writings.
+
+**Content and notes**
+
+- GM-only notes and their documentation stay out of public metadata, including the index other packages use for references.
+- Authors can keep a place's government and an affiliation's seat private while preserving the actual relationships in GM journals and Items.
+- References from other packages to GM-only notes fail because their private identities are absent from the public dependency index.
+- Public references to GM-only notes fail validation; authors must use a supported secret declaration, remove the reference, or mark its source GM-only.
+- Craft skills can supply daily rates that fill missing gear crafting costs and times.
+- Gear with a producer skill fails to build when that skill is missing, ambiguous or unavailable to its output audience, even if costs and times are supplied.
+- Distinct settlements with the same name retain their entries and populations when their polities and enclosing places differ.
+
+**Builds and commands**
+
+- Build Info manuals from your package's command documentation and include them in sites and release downloads.
+- The installed package's Info manual is at `build/info` instead of `info`; update `INFOPATH` entries that name the old location.
+- Check that public scripts and runnable programs have command documentation or a reasoned exemption.
+
+**Miscellaneous**
+
+- Gear from setting packages carries validated crafting expenses and skills for repair, preserving unknown expenses as unset.
+
 ## 25.12.2
 
 **Builds and commands**
