@@ -95,6 +95,124 @@ async function compile(tree, corpus, name: string) {
     return documents(dest);
 }
 
+it.each([
+    { privatePack: false, seat: { ref: "place-vale", secret: true }, expected: null },
+    { privatePack: true, seat: { ref: "place-vale", secret: true }, expected: "vale" },
+    { privatePack: false, seat: "place-vale", expected: "vale" },
+    { privatePack: false, seat: null, expected: null },
+])(
+    "compiles the actual or public Item seat ($privatePack, $expected)",
+    async ({ privatePack, seat, expected }) => {
+        const tree = input(
+            [
+                ...packs,
+                {
+                    name: "items",
+                    type: "Item",
+                    system: "sohl",
+                    default: true,
+                    private: privatePack,
+                },
+            ],
+            { itemBuilders: ["sohl"], systems: { sohl: { compatibility: { verified: "0.9.0" } } } },
+        );
+        tree.add("vale", {});
+        tree.add("guild", { seat }, "A guild account.", {
+            type: "affiliation",
+            subType: "guild",
+            sohl: { templatePriority: null },
+            ...(privatePack ? { tags: ["gm"] } : {}),
+        });
+        const session = await createContentSession({ config: tree.config });
+        try {
+            const source = session.records.find(
+                (record) => !record.documents && record.shortcode === "guild",
+            );
+            const before = structuredClone(source.data);
+            const corpus = await session.compileCorpus();
+            const dest = path.join(tree.config.paths.packJson, "items");
+            fs.mkdirSync(dest, { recursive: true });
+            const items = new Items({
+                contentBase: tree.config.paths.content,
+                skipDirectories: tree.config.skipDirectories,
+                dest,
+                packName: "items",
+                packSystem: "sohl",
+                docType: "Item",
+                router: createPackRouter(tree.config.packs),
+                corpus,
+            });
+            await items.compile();
+            expect(items.errorCount).toBe(0);
+            const item = documents(dest).find((entry) => entry.name === "guild");
+            expect(item, "The guild affiliation must compile into the Item pack").toBeDefined();
+            expect(item.system.seat).toBe(expected);
+            expect(source.data).toEqual(before);
+        } finally {
+            await session.dispose();
+            tree.close();
+        }
+    },
+);
+
+it("compiles a relationship-only public supplement and one complete GM journal", async () => {
+    const tree = input(packs, {
+        itemBuilders: ["sohl"],
+        systems: { sohl: { compatibility: { verified: "0.9.0" } } },
+    });
+    tree.add("vale", {
+        government: { ref: "affiliation-realm", secret: true },
+        population: { actual: 20, apparent: 20 },
+    });
+    tree.add(
+        "realm",
+        {
+            pack: "private",
+            seat: { ref: "place-vale", secret: true },
+            population: { actual: 20 },
+            territorial_population: { actual: 20 },
+        },
+        "A private account.",
+        { type: "affiliation", subType: "polity", tags: ["gm"] },
+    );
+    const session = await createContentSession({ config: tree.config });
+    try {
+        const corpus = await session.compileCorpus();
+        const privateDocs = await compile(tree, corpus, "private");
+        const publicDocs = await compile(tree, corpus, "journals");
+        expect(JSON.stringify(publicDocs)).not.toContain("Government");
+        const supplements = privateDocs.filter(
+            (entry) =>
+                entry._id === makeId("population-supplement", "populationproof-note-place-vale"),
+        );
+        expect(supplements).toHaveLength(1);
+        expect(supplements[0].ownership.default).toBe(0);
+        expect(JSON.stringify(supplements[0])).toContain("Government");
+        expect(JSON.stringify(supplements[0])).toContain("realm");
+        expect(supplements[0].name).toBe("vale — Private facts");
+        expect(privateDocs.filter((entry) => entry.name === "realm")).toHaveLength(1);
+        expect(JSON.stringify(privateDocs.find((entry) => entry.name === "realm"))).toContain(
+            "Seat",
+        );
+        expect(
+            privateDocs.some(
+                (entry) =>
+                    entry._id ===
+                    makeId("population-supplement", "populationproof-sohl-affiliation-realm"),
+            ),
+        ).toBe(false);
+        const publication = await session.publication();
+        const result = emitContentIndex({ config: tree.config, publication });
+        const bytes = fs.readFileSync(result.file, "utf8");
+        expect(bytes).not.toContain("realm");
+        expect(bytes).not.toContain("government");
+        expect(bytes).toContain("vale");
+    } finally {
+        await session.dispose();
+        tree.close();
+    }
+});
+
 it.each(["session", "standalone"])(
     "prepares GM metadata without a private journal destination in %s mode",
     async (mode) => {
@@ -123,15 +241,19 @@ it.each(["session", "standalone"])(
             const hidden = bytes
                 .trim()
                 .split("\n")
+                .filter(Boolean)
                 .map((line) => JSON.parse(line))
                 .find((record) => record.shortcode === "hidden" && record.type === "place");
-            expect(hidden.data.population).toEqual({ actual: null, apparent: 800 });
-            expect(hidden.anchors).toEqual(
+            expect(hidden).toBeUndefined();
+            const local = publication.records.find(
+                (record) => record.shortcode === "hidden" && record.type === "place",
+            );
+            expect(local.anchors).toEqual(
                 expect.arrayContaining([
                     expect.objectContaining({ slug: "account", name: "Account" }),
                 ]),
             );
-            expect(hidden.foundry).toBeNull();
+            expect(local.foundry).toBeNull();
             expect(bytes).not.toContain("2300");
             await expect(compile(tree, await session.compileCorpus(), "journals")).rejects.toThrow(
                 "Differing actual and apparent populations require one private JournalEntry destination",
@@ -202,6 +324,7 @@ it.each(["session", "standalone"])(
             const records = jsonl
                 .trim()
                 .split("\n")
+                .filter(Boolean)
                 .map((line) => JSON.parse(line));
             for (const [name, actual] of [
                 ["privateplain", 2300],
@@ -213,17 +336,19 @@ it.each(["session", "standalone"])(
                 expect(page.name).toBe(`Population ${actual}`);
                 const target = `Compendium.populationproof.private.JournalEntry.${document._id}.JournalEntryPage.${page._id}`;
                 expect(reader).toContain(target);
-                const published = records.find(
+                expect(records.some((entry) => entry.shortcode === name)).toBe(false);
+                const published = publication.records.find(
                     (entry) => entry.type === "place" && entry.shortcode === name,
                 );
-                expect(published.foundry.note.anchors.safe).toBe(target);
+                const local = corpus.audiences.public.linkIndex.byShortcode.get(`place/${name}`);
+                expect(local.anchorUuids.safe).toBe(target);
                 if (name === "privateinline") {
                     expect(page.text.content).toContain("Residents: 4700.");
                     expect(page.text.content).toContain("Hidden residents 4700");
                     expect(page.text.content).toContain("Grouped residents: 4,700.");
                     expect(page.text.content).toContain("<td>4700</td>");
-                    expect(published.foundry.note.anchors.paragraph).toBe(target);
-                    expect(published.anchors).toEqual(
+                    expect(local.anchorUuids.paragraph).toBe(target);
+                    expect(local.noteAnchors).toEqual(
                         expect.arrayContaining([
                             expect.objectContaining({ slug: "paragraph", name: "Account " }),
                         ]),
@@ -247,15 +372,15 @@ it.each(["session", "standalone"])(
                     expect(publicLinks).not.toContain("SELECT");
                 }
                 if (name === "privateanchor") {
-                    expect(published.foundry.note.anchors.count).toBe(target);
-                    expect(published.anchors).toEqual(
+                    expect(local.anchorUuids.count).toBe(target);
+                    expect(local.noteAnchors).toEqual(
                         expect.arrayContaining([
                             expect.objectContaining({ slug: "count", name: "count" }),
                         ]),
                     );
                 }
                 expect(jsonl).not.toContain("SELECT data.population.actual");
-                expect(published.data.population.actual).toBeNull();
+                expect(published.data.population.actual).toBe(actual);
                 expect(jsonl).not.toContain(`Population ${actual}`);
                 expect(jsonl).not.toMatch(new RegExp(`\\b${actual}\\b`));
                 expect(
@@ -367,25 +492,30 @@ it.each(["session", "standalone"].flatMap((mode) => [false, true].map((gm) => ({
                 const publication = await session.publication();
                 const result = emitContentIndex({ config: tree.config, publication });
                 const jsonl = fs.readFileSync(result.file, "utf8");
-                const published = jsonl
+                const exported = jsonl
                     .trim()
                     .split("\n")
+                    .filter(Boolean)
                     .map((line) => JSON.parse(line))
                     .find((record) => record.type === "place" && record.shortcode === "stable");
+                expect(Boolean(exported)).toBe(!gm);
+                const linkIndex = corpus.audiences.public.linkIndex;
+                const native = linkIndex.byShortcode.get("place/stable");
+                const nativeUuid = linkIndex.uuidByDoc.get(native).uuid;
                 const reader = JSON.stringify(publicDocs.find((entry) => entry.name === "reader"));
                 for (const slug of ["safe", "after", "details", "generated-safe"]) {
-                    const target = published.foundry.note.anchors[slug];
+                    const target = native.anchorUuids[slug];
                     expect(target).toBeTruthy();
                     const pageId = target.split(".").at(-1);
                     expect(document.pages.some((page) => page._id === pageId)).toBe(true);
                     expect(reader).toContain(target);
                 }
-                expect(published.foundry.note.anchors.$lead).toBe(
-                    `${published.foundry.note.uuid}.JournalEntryPage.${first._id}`,
+                expect(native.anchorUuids.$lead).toBe(
+                    `${nativeUuid}.JournalEntryPage.${first._id}`,
                 );
                 const state = {
                     ids: document.pages.map((page) => page._id),
-                    anchors: published.foundry.note.anchors,
+                    anchors: native.anchorUuids,
                 };
                 if (previous) expect(state).toEqual(previous);
                 previous = state;
@@ -621,6 +751,7 @@ it.each(
                 const published = jsonl
                     .trim()
                     .split("\n")
+                    .filter(Boolean)
                     .map((line) => JSON.parse(line))
                     .find((record) => record.type === "place" && record.shortcode === "account");
                 const expected = makeId("journal-page", `${published.id}:Town`);
@@ -1312,7 +1443,10 @@ it.each(["session", "standalone"])(
                         ),
                     ).toBe(true);
                     const output = emitContentIndex({ config: tree.config, publication });
-                    expect(fs.readFileSync(output.file, "utf8")).toContain(target);
+                    expect(fs.readFileSync(output.file, "utf8")).not.toContain(target);
+                    expect(publication.foundryBodies.get(file).publicAnchors.has("threshold")).toBe(
+                        true,
+                    );
                 }
                 for (const [source, text] of tree.sources)
                     expect(fs.readFileSync(source, "utf8")).toBe(text);
@@ -1476,6 +1610,7 @@ it.each(["session", "standalone"])(
                 const published = jsonl
                     .trim()
                     .split("\n")
+                    .filter(Boolean)
                     .map((line) => JSON.parse(line))
                     .find((record) => record.type === "place" && record.shortcode === "ordered");
                 expect(published.foundry.note.anchors.safe).toBe(target);

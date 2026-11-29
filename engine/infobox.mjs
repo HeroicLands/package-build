@@ -119,6 +119,7 @@ import {
     populationDiffers,
 } from "./population-values.mjs";
 import { isAddressTuple, parseAddress, renderAddress } from "./address.mjs";
+import { referenceValue } from "./secret-references.mjs";
 import { getFrontmatter } from "./frontmatter.mjs";
 import { BEING_LOOK_VOCABULARY, NOTE_VOCABULARY, dataFields } from "./note-vocabulary.mjs";
 import { ITEM_NOTE_TYPES } from "./item-entries.mjs";
@@ -1116,6 +1117,7 @@ function noteBox(
         const overlay = overlayFor(presentation, fm?.type, field.name);
         if (overlay.withheld) continue;
         let raw = getFrontmatter(data, field.name, undefined);
+        if (field.secretReference) raw = referenceValue(raw);
         // A culture note resolves to itself, and a row linking it to itself
         // says nothing.
         if (field.name === "culture" && cultureNamesItself(fm, raw, { contentPackage })) continue;
@@ -1360,11 +1362,12 @@ export function systemRowsSection(
         if (!field?.name || taken.has(authoredKey(field.name))) continue;
         const overlay = overlayFor(presentation, fm?.type, field.name);
         if (overlay.withheld) continue;
-        const { value: raw, from } = resolveField(field, fm, { block });
+        const { value: resolved, from } = resolveField(field, fm, { block });
+        const raw = field.secretReference ? referenceValue(resolved) : resolved;
         if (from === "default" || from === "value") continue;
         if (isDeclaredDefault(field, raw)) continue;
         if (!hasValue(raw)) continue;
-        const declaredKind = field.code ? "link" : valueKindOf(field, raw);
+        const declaredKind = field.secretReference || field.code ? "link" : valueKindOf(field, raw);
         const built = rowValue(
             declaredKind,
             raw,

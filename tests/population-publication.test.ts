@@ -360,12 +360,16 @@ it.each([
         const published = bytes
             .trim()
             .split("\n")
+            .filter(Boolean)
             .map((line) => JSON.parse(line))
             .find((one) => one.type === "place" && one.shortcode === "hidden");
-        expect(published.data.population).toEqual({ actual: null, apparent: 800 });
+        expect(published).toBeUndefined();
         expect(bytes).not.toContain("Actual 2300 residents");
         expect(bytes).not.toContain("hidden-count");
-        const native = published.foundry.note;
+        const corpus = await session.compileCorpus();
+        const linkIndex = corpus.audiences.public.linkIndex;
+        const native = linkIndex.byShortcode.get("place/hidden");
+        const nativeUuid = linkIndex.uuidByDoc.get(native).uuid;
         const containing = splitPages(
             privateBody,
             undefined,
@@ -374,16 +378,14 @@ it.each([
             publication.foundryBodies.get(file),
         ).find((page) => renderFoundryMarkdown(page.markdown).includes('id="safe"'));
         expect(containing).toBeTruthy();
-        const expected = journalPageId(native.uuid.split(".").at(-1), containing);
+        const expected = journalPageId(nativeUuid.split(".").at(-1), containing);
         const publicContaining = splitPages(safe).find((page) =>
             renderFoundryMarkdown(page.markdown).includes('id="safe"'),
         );
-        expect(expected).toBe(anchorPageId(native.uuid.split(".").at(-1), "estimate"));
-        expect(expected).toBe(journalPageId(native.uuid.split(".").at(-1), publicContaining));
-        expect(native.anchors.safe).toBe(`${native.uuid}.JournalEntryPage.${expected}`);
-        expect(native.anchors.estimate).toBe(`${native.uuid}.JournalEntryPage.${expected}`);
-        const corpus = await session.compileCorpus();
-        const linkIndex = corpus.audiences.public.linkIndex;
+        expect(expected).toBe(anchorPageId(nativeUuid.split(".").at(-1), "estimate"));
+        expect(expected).toBe(journalPageId(nativeUuid.split(".").at(-1), publicContaining));
+        expect(native.anchorUuids.safe).toBe(`${nativeUuid}.JournalEntryPage.${expected}`);
+        expect(native.anchorUuids.estimate).toBe(`${nativeUuid}.JournalEntryPage.${expected}`);
         const converted = convertNoteWikilinks("[[demo-note-place-hidden#safe|Account]]", {
             index: linkIndex,
             config,
@@ -391,7 +393,7 @@ it.each([
             id: "publicreader0001",
             name: "Reader",
         });
-        expect(converted.markdown).toContain(`${native.uuid}.JournalEntryPage.${expected}`);
+        expect(converted.markdown).toContain(`${nativeUuid}.JournalEntryPage.${expected}`);
         expect(JSON.stringify([...linkIndex.byShortcode.values()])).not.toContain(
             "Actual 2300 residents",
         );

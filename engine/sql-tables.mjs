@@ -27,6 +27,8 @@
  */
 
 import { projectPopulationFrontmatter } from "./population-values.mjs";
+import { referenceValue } from "./secret-references.mjs";
+import { publicContentRecords } from "./publication-records.mjs";
 import { parseAddress, readCanonicalKey, renderAddress, isAddressTuple } from "./address.mjs";
 import { collectAnchors } from "./anchors.mjs";
 import { keyCaseCollisionDiagnostics } from "./key-case-collisions.mjs";
@@ -47,6 +49,7 @@ import {
     WORD_COLUMNS,
     glossaryRows,
     lineageRows,
+    noteAddressOf,
     affixRows,
     fieldRows,
     wordRows,
@@ -280,6 +283,13 @@ export function findFileReference(sql) {
  */
 function sqlRecord(record) {
     const { foundry, ...projected } = record;
+    if (isNoteRecord(record) && ["place", "affiliation"].includes(record.type)) {
+        const key = record.type === "place" ? "government" : "seat";
+        projected.data = {
+            ...projected.data,
+            [key]: referenceValue(projected.data?.[key]) ?? null,
+        };
+    }
     const mappings = projected?.data?.mappings;
     if (
         record?.type !== "doc" ||
@@ -406,9 +416,11 @@ async function openDatabase(
     shared,
 ) {
     const { DuckDBInstance } = await import("@duckdb/node-api");
-    const encoded = records.map((record) =>
+    const complete = records.map((record) =>
         sqlRecord(encodeAddresses(projectPopulationFrontmatter(record, populationAudience))),
     );
+    // Hidden providers remain resolution context, never public backing rows.
+    const encoded = audience === "public" ? publicContentRecords(complete) : complete;
     const base = path.resolve(
         shared?.base ?? dir ?? fs.mkdtempSync(path.join(os.tmpdir(), "content-sql-")),
     );
@@ -484,7 +496,7 @@ async function openDatabase(
             "",
             audience,
         );
-        await createWordRelations(connection, path.join(base, "notes"), encoded, "", audience);
+        await createWordRelations(connection, path.join(base, "notes"), complete, "", audience);
 
         // One schema per declared dependency, so `FROM sohl.notes` reads the notes
         // that package published. Quoted, because a package id may carry a hyphen
@@ -501,7 +513,7 @@ async function openDatabase(
                 base,
                 `dependency-${String(dep.id).replace(/[^a-z0-9]/gi, "_")}.jsonl`,
             );
-            const depRecords = (dep.text ?? fs.readFileSync(dep.file, "utf8"))
+            const depComplete = (dep.text ?? fs.readFileSync(dep.file, "utf8"))
                 .split("\n")
                 .filter((line) => line.trim())
                 .map((line) =>
@@ -512,6 +524,8 @@ async function openDatabase(
                         ),
                     ),
                 );
+            const depRecords =
+                audience === "public" ? publicContentRecords(depComplete) : depComplete;
             await createRelations(connection, flat, depRecords, `${schema}.`, audience, shared);
             await createEventRelation(
                 connection,
@@ -544,7 +558,7 @@ async function openDatabase(
             await createWordRelations(
                 connection,
                 flat.replace(/\.jsonl$/, ""),
-                depRecords,
+                depComplete,
                 `${schema}.`,
                 audience,
             );
@@ -835,6 +849,13 @@ function withNameSort(record) {
  * @returns {Promise<void>}
  */
 async function createRelations(connection, file, records, prefix = "", audience = "all", shared) {
+    if (!records.length) {
+        await connection.run(
+            `CREATE VIEW ${prefix}entries AS SELECT NULL::VARCHAR AS package, NULL::VARCHAR AS type, NULL::VARCHAR AS shortcode, NULL::STRUCT("full" VARCHAR) AS name, NULL::VARCHAR AS state WHERE false`,
+        );
+        await connection.run(`CREATE VIEW ${prefix}notes AS SELECT * FROM ${prefix}entries`);
+        return;
+    }
     // Every record contributes its schema; only visible records contribute rows.
     let source;
     if (shared?.tables.has(prefix)) {
@@ -905,7 +926,7 @@ async function createRelations(connection, file, records, prefix = "", audience 
  * @returns {Promise<void>}
  */
 async function createEventRelation(connection, file, records, prefix, audience) {
-    const visible = audience === "public" ? records.filter((record) => !isGmNote(record)) : records;
+    const visible = audience === "public" ? publicContentRecords(records) : records;
     const rows = eventRows(visible, reckoningContext({ notes: records }), eventCalendars(records));
     if (!rows.length) {
         const columns = EVENT_COLUMNS.map((column) => {
@@ -934,9 +955,7 @@ async function createEventRelation(connection, file, records, prefix, audience) 
  * @returns {Promise<void>}
  */
 async function createNameRelation(connection, file, records, prefix, audience) {
-    const rows = namesRows(
-        audience === "public" ? records.filter((record) => !isGmNote(record)) : records,
-    );
+    const rows = namesRows(audience === "public" ? publicContentRecords(records) : records);
     const columnTypes = NAME_COLUMNS.map((column) => [
         column,
         column === "line" || column === "column" ? "BIGINT" : "VARCHAR",
@@ -973,9 +992,7 @@ async function createNameRelation(connection, file, records, prefix, audience) {
  * @returns {Promise<void>}
  */
 async function createRunRelation(connection, file, records, prefix, audience) {
-    const rows = runsRows(
-        audience === "public" ? records.filter((record) => !isGmNote(record)) : records,
-    );
+    const rows = runsRows(audience === "public" ? publicContentRecords(records) : records);
     await createTypedRelation(connection, file, `${prefix}runs`, rows, RUN_COLUMNS, [
         "line",
         "column",
@@ -984,7 +1001,7 @@ async function createRunRelation(connection, file, records, prefix, audience) {
 
 /** Project authored native entries into the natives SQL relation. */
 async function createNativeRelation(connection, file, records, prefix, audience) {
-    const visible = audience === "public" ? records.filter((record) => !isGmNote(record)) : records;
+    const visible = audience === "public" ? publicContentRecords(records) : records;
     await createTypedRelation(
         connection,
         file,
@@ -1081,7 +1098,8 @@ async function createTableFromFile(connection, name, select) {
  * @returns {Promise<void>}
  */
 async function createWordRelations(connection, stem, records, prefix, audience) {
-    const visible = audience === "public" ? records.filter((record) => !isGmNote(record)) : records;
+    const visible = audience === "public" ? publicContentRecords(records) : records;
+    const visibleAddresses = new Set(visible.map(noteAddressOf));
     await createRowRelation(
         connection,
         `${stem}-words.jsonl`,
@@ -1113,7 +1131,9 @@ async function createWordRelations(connection, stem, records, prefix, audience) 
     await createRowRelation(
         connection,
         `${stem}-lineage.jsonl`,
-        lineageRows(visible, records),
+        lineageRows(visible, records).filter(
+            (row) => audience !== "public" || visibleAddresses.has(row.ancestor),
+        ),
         `${prefix}language_lineage`,
         LINEAGE_COLUMNS,
     );
@@ -1761,7 +1781,7 @@ export async function generatedSectionsFor(
     // Automatic sections follow their source's audience even in a Foundry
     // corpus containing both public and private packs. Explicit SQL keeps
     // the database audience the caller requested.
-    const publicRecords = records.filter((record) => !isGmNote(record));
+    const publicRecords = publicContentRecords(records);
     const publicOwners = lexicalSectionsFor(publicRecords, all);
     const allOwners =
         publicRecords.length === records.length ?
@@ -2052,7 +2072,7 @@ export async function prepareTreeSqlTables(
     const allRecords =
         records ??
         (await indexRecordsWithArtwork({ contentBase, config, skipDirectories, parsed: notes }));
-    const indexRecords = allRecords.filter((record) => audience !== "public" || !isGmNote(record));
+    const indexRecords = audience === "public" ? publicContentRecords(allRecords) : allRecords;
 
     // Which notes carry a directive, discovered over the same corpus every
     // other pass reads rather than over a walk of this one's own. The

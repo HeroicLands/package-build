@@ -161,6 +161,7 @@ export { setPath };
  *   reduction once the block is assembled, so a value authored at the
  *   destination is reduced along with one this field read. Distinct from `code`,
  *   which is a Shortcode at both ends and resolves nothing.
+ * @property {boolean} [secretReference] - Read the actual Address from a secret government or seat at native reduction.
  * @property {any|((fm: object) => any)} [value] - For a field with no `name`:
  *   the constant, or a function deriving it from the frontmatter.
  * @property {(fm: object, out: object) => boolean} [when] - Emit this field

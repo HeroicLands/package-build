@@ -58,7 +58,7 @@ import { fail } from "../config.mjs";
 import { normalizeSettlementPopulation } from "./settlement-population.mjs";
 import { settlementExemptionTracker } from "./settlement-tables.mjs";
 import { listed, nearest } from "./near-miss.mjs";
-import { checkDataKeys, fitsKind, pathLabel } from "./data-keys.mjs";
+import { checkDataKeys, fitsKind, isPlainMap, pathLabel } from "./data-keys.mjs";
 import { FALLBACK_LANGUAGE, normalizeName } from "./name-forms.mjs";
 import {
     authoredNoteKeys,
@@ -70,6 +70,8 @@ import {
 import { AddressEntries, AddressLink } from "./address-values.mjs";
 import { resolveEventReference } from "./note-events.mjs";
 import { addressPositions } from "./note-addresses.mjs";
+import { isSecretReference } from "./secret-references.mjs";
+import { publicStandings } from "./standings.mjs";
 import { authoredFields } from "./field-spec.mjs";
 import {
     inBlockKey,
@@ -90,6 +92,7 @@ import {
     acceptsType,
     renderAddress,
     hasAnchor,
+    splitAnchor,
     ownDocumentSystem,
 } from "./address.mjs";
 import { ASSET_TYPE_NAMES } from "./asset-types.mjs";
@@ -102,6 +105,7 @@ import {
     BEING_ARCHETYPES,
     dataFields,
     declaredTags,
+    isGmNote,
     subTypeCharsetMessage,
     typeCharsetMessage,
 } from "./note-vocabulary.mjs";
@@ -471,6 +475,7 @@ function checkDataContainer(note, { type, fields, packs, addressContext, index }
         }
         if (
             !(field.kind === "address" && field.anchors && anchored(value)) &&
+            !(field.secretReference && isPlainMap(value)) &&
             !matchesKind(value, field.kind, { ...addressContext, type: field.ref })
         ) {
             findings.push({
@@ -641,7 +646,12 @@ function eventReferenceProblem(value, field, defaults, index) {
  */
 function checkDataReferences(note, field, value, segments, context, index) {
     const checks = [];
-    if (field.kind === "address") checks.push({ value, path: [], kind: "address" });
+    if (field.kind === "address") {
+        if (field.secretReference && isPlainMap(value)) {
+            if (value.ref != null && value.ref !== "")
+                checks.push({ value: value.ref, path: ["ref"], kind: "address" });
+        } else checks.push({ value, path: [], kind: "address" });
+    }
     if (field.entryKind) {
         if (Array.isArray(value)) {
             value.forEach((entry, i) =>
@@ -748,6 +758,106 @@ function valuesAtAddressPath(value, path, actual = []) {
     }
     if (!value || typeof value !== "object" || isAddressTuple(value)) return [];
     return valuesAtAddressPath(value[head], tail, [...actual, head]);
+}
+
+/** Expand a declared Address slot without changing its authored positions. */
+function addressValues(fm, position) {
+    return valuesAtAddressPath(fm, position.path).flatMap((candidate) => {
+        if (position.secretReference && isSecretReference(candidate.value)) return [];
+        if (position.shape === "list")
+            return Array.isArray(candidate.value) ?
+                    candidate.value.map((value, index) => ({
+                        value,
+                        path: [...candidate.path, index],
+                    }))
+                :   [];
+        if (position.shape === "keys") {
+            if (candidate.value instanceof AddressEntries)
+                return candidate.value.entries.map((entry) => ({
+                    value: entry.target,
+                    path: [...candidate.path, entry.sourceKey],
+                    key: true,
+                }));
+            return isPlainMap(candidate.value) && !isAddressTuple(candidate.value) ?
+                    Object.keys(candidate.value).map((key) => ({
+                        value: key,
+                        path: [...candidate.path, key],
+                        key: true,
+                    }))
+                :   [];
+        }
+        if (position.shape === "scalar-or-map" && mapEntries(candidate.value))
+            return Object.entries(mapEntries(candidate.value)).map(([key, value]) => ({
+                value,
+                path: [...candidate.path, key],
+            }));
+        return [candidate];
+    });
+}
+
+/** Public typed fields cannot publish the identity of a local GM-only source. */
+function publicAddressFindings(note, { index, schemas, systems, context }) {
+    const fm = note.fm ?? {};
+    if (!index?.addressHit || isGmNote(fm)) return [];
+    const visible =
+        isPlainMap(fm.data) ?
+            { ...fm, data: { ...fm.data, affiliations: publicStandings(fm.data.affiliations) } }
+        :   fm;
+    const findings = [],
+        seen = new Set();
+    for (const position of addressPositions(visible, { schemas, systemBlocks: systems })) {
+        if (
+            position.path[0] === "data" &&
+            note.inheritedCultureFields?.has(position.path.slice(1).join("."))
+        )
+            continue;
+        for (const item of addressValues(visible, position)) {
+            if (item.value == null || item.value === "" || item.value === position.declines)
+                continue;
+            const value = item.value instanceof AddressLink ? item.value.target : item.value;
+            const written = typeof value === "string" ? splitAnchor(value).address : value;
+            if (
+                position.text &&
+                typeof written === "string" &&
+                parseAddress(written, { ...context, type: undefined }, { declared: true }).reason
+            )
+                continue;
+            const tuple = parseAddress(
+                written,
+                { ...context, system: position.system ?? "note", type: position.type },
+                { declared: true },
+            );
+            if (tuple.reason || tuple.package !== index.contentPackage) continue;
+            const target = renderAddress(tuple);
+            const hit = index.addressHit(target);
+            if (!hit || !isGmNote(hit.fm ?? hit)) continue;
+            const key = JSON.stringify(item.path);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const remedy =
+                position.secretReference ?
+                    "use {ref: Address, secret: true} to keep this relationship private"
+                :   "remove the reference from this public field or make its source note GM-only";
+            const cultureSource =
+                item.path.length === 2 && item.path[0] === "data" && item.path[1] === "culture" ?
+                    note.cultureSource
+                :   undefined;
+            findings.push({
+                file: cultureSource?.file ?? note.file,
+                ...positionOfFrontmatterPath(
+                    cultureSource?.raw ?? note.raw ?? "",
+                    cultureSource?.path ?? item.path,
+                    { key: item.key },
+                ),
+                severity: "error",
+                message:
+                    cultureSource ?
+                        `The culture of ${fm.type}-${fm.shortcode} resolves to the same-package GM-only note ${target} through \`${cultureSource.path.join(".")}\`; state an explicit public \`data.culture\` on ${fm.type}-${fm.shortcode} or make that note GM-only`
+                    :   `\`${item.path.join(".")}\` names the same-package GM-only note ${target}; ${remedy}`,
+            });
+        }
+    }
+    return findings;
 }
 
 /**
@@ -1892,6 +2002,9 @@ export function lintNote(
     }
 
     findings.push(...systemAddressFindings(note, { index, schemas, systems }));
+    findings.push(
+        ...publicAddressFindings(note, { index, schemas, systems, context: referenceContext }),
+    );
 
     return findings;
 }

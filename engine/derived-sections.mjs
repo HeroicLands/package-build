@@ -52,6 +52,8 @@ import {
 } from "./generated-sections.mjs";
 import { foreignHoldingsNodes, holdingsNode, holdingsPages } from "./holdings.mjs";
 import { isNoteRecord } from "./index-records.mjs";
+import { projectPopulationFrontmatter } from "./population-values.mjs";
+import { publicContentRecords } from "./publication-records.mjs";
 import { foreignWorksNodes, worksNode, worksPages } from "./literature-works.mjs";
 import { buildMaps, relatedPlaces } from "./map-build.mjs";
 import { mapWorld } from "./map-places.mjs";
@@ -294,7 +296,9 @@ export function derivedSections(
     { fileOf, foreignIndex = new Map(), config, only, rawOf, all = records, audience = "public" },
 ) {
     assertSettlementRecords(all, { fileOf, foreignIndex, rawOf, config });
-    const notes = records.filter((record) => isNoteRecord(record) && record.shortcode);
+    const notes = (audience === "public" ? publicContentRecords(records) : records)
+        .filter((record) => isNoteRecord(record) && record.shortcode)
+        .map((record) => projectPopulationFrontmatter(record, audience));
     const pages = notes.filter((record) => record.address);
     const nodeOf = (record) => ({
         title: titleOf(record),

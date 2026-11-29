@@ -766,11 +766,10 @@ describe("prepared content-index publication", () => {
         expect(native.anchors["shared-stamp"]).toBe(`${native.uuid}.JournalEntryPage.${page}`);
         expect(native.anchors.$lead).toBeTruthy();
         expect(JSON.stringify(record)).not.toMatch(/SECRET|secret-page|hidden-stamp/);
-        const privateRecord = recordFor(records, "gmregister");
-        expect(privateRecord.anchors).toEqual(
-            expect.arrayContaining([expect.objectContaining({ slug: "hidden-stamp" })]),
-        );
-        expect(privateRecord.foundry.note.anchors["hidden-stamp"]).toBeTruthy();
+        expect(records.some((record) => record.shortcode === "gmregister")).toBe(false);
+        const privateTarget = corpus.audiences.all.linkIndex.byShortcode.get("doc/gmregister");
+        expect(privateTarget.anchors.has("hidden-stamp")).toBe(true);
+        expect(privateTarget.anchorUuids["hidden-stamp"]).toBeTruthy();
         expect(publication.foundryBodies.get(source).markdown).toBe(actual.markdown);
     });
 

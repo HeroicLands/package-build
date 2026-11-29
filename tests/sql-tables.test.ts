@@ -153,7 +153,7 @@ describe("querying the index", () => {
         }
     });
 
-    it("retains hidden-only fields in public local and dependency schemas", async () => {
+    it("excludes private-only fields from public local and dependency schemas", async () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sql-gm-schema-"));
         const dependency = path.join(dir, "dependency.jsonl");
         const records = [
@@ -184,17 +184,18 @@ describe("querying the index", () => {
         });
         try {
             for (const relation of ["entries", "notes", "other.entries", "other.notes"]) {
+                await expect(
+                    runSqlQuery(db, `SELECT shortcode, data.events FROM ${relation}`),
+                ).rejects.toThrow(/events/i);
                 expect(
-                    (await runSqlQuery(db, `SELECT shortcode, data.events FROM ${relation}`)).rows,
-                ).toEqual([{ shortcode: "open", events: null }]);
-                expect(
-                    (
-                        await runSqlQuery(
-                            db,
-                            `SELECT shortcode FROM ${relation} WHERE data.events IS NOT NULL`,
-                        )
-                    ).rows,
-                ).toEqual([]);
+                    (await runSqlQuery(db, `SELECT shortcode, data.glossary FROM ${relation}`))
+                        .rows,
+                ).toEqual([
+                    {
+                        shortcode: "open",
+                        glossary: [{ name: "a title", definition: "A public title." }],
+                    },
+                ]);
                 expect(
                     (await runSqlQuery(db, `SELECT * FROM ${relation}`)).columns.toSorted(),
                 ).toEqual([
@@ -206,7 +207,6 @@ describe("querying the index", () => {
                     "shortcode",
                     "state",
                     "subType",
-                    "tags",
                     "type",
                 ]);
             }

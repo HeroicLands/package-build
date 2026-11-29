@@ -32,6 +32,7 @@ import { EVENT_ADDRESS_POSITIONS } from "./note-events.mjs";
 
 import { AddressEntries, AddressLink, readPublishedAddresses } from "./address-values.mjs";
 import { formatDiagnostic } from "./diagnostics.mjs";
+import { isPlainMap } from "./data-keys.mjs";
 export {
     AddressEntries,
     encodeAddresses,
@@ -218,6 +219,7 @@ export function addressPositions(fm, context = {}) {
                 accepts: field.accepts,
                 ...(field.declines === undefined ? {} : { declines: field.declines }),
                 ...(field.anchors ? { anchors: field.anchors } : {}),
+                ...(field.secretReference ? { secretReference: true } : {}),
                 ...(ASSET_TYPE_NAMES.has(field.ref) || field.ref === "folder" ?
                     { system: "none" }
                 :   {}),
@@ -483,6 +485,19 @@ function decodePositions(fm, context, refused) {
         const convert = (value, path) => {
             if (value == null || value === "") return value;
             const shape = position.shape;
+            if (position.secretReference && isPlainMap(value)) {
+                for (const key of Object.keys(value))
+                    if (key !== "ref" && key !== "secret")
+                        fail(
+                            value[key],
+                            [...path, key],
+                            "is not a secret-reference key; use ref and secret",
+                        );
+                if (value.secret !== true) fail(value.secret, [...path, "secret"], "must be true");
+                if (value.ref == null || (typeof value.ref === "string" && value.ref.trim() === ""))
+                    fail(value.ref, [...path, "ref"], "must state an Address");
+                return { ref: read(value.ref, [...path, "ref"]), secret: true };
+            }
             if (shape === "keys") {
                 if (value instanceof AddressEntries) return value;
                 if (Array.isArray(value) && value.length === 0) return value;

@@ -100,6 +100,62 @@ const FILES = [
 ] as const;
 
 describe("the datafiles", () => {
+    it("omits GM-owned lexical rows while retaining the complete local resolution corpus", async () => {
+        const input = config();
+        const tree = path.join(dir, "private-tree");
+        fs.cpSync(TREE, tree, { recursive: true });
+        const kingdom = path.join(tree, "Affiliations", "Kingdom.md");
+        fs.writeFileSync(
+            kingdom,
+            fs
+                .readFileSync(kingdom, "utf8")
+                .replace("type: affiliation", "tags: [gm]\ntype: affiliation"),
+        );
+        const language = path.join(tree, "Skills", "Provenzal.md");
+        fs.writeFileSync(
+            language,
+            fs.readFileSync(language, "utf8").replace("type: skill", "tags: [gm]\ntype: skill"),
+        );
+        input.paths = {
+            ...input.paths,
+            content: tree,
+            contentIndex: path.join(dir, "private-out"),
+        };
+        const publication = await prepareContentIndex({ config: input });
+        const result = emitContentIndex({ config: input, publication });
+        expect(publication.records.some((record) => record.shortcode === "kingdom")).toBe(true);
+        for (const relation of ["dictionary", "terms"]) {
+            const bytes = fs.readFileSync(result[relation].file, "utf8");
+            expect(bytes).not.toMatch(/demo-(?:sohl|note)-affiliation-kingdom|secretsong/);
+            expect(result[relation].rows).toBeGreaterThan(0);
+        }
+        expect(
+            read(result.dictionary.file, (row) => [row.language]).rows.some(
+                (row) => row.language === "demo-note-skill-provnzlng",
+            ),
+        ).toBe(false);
+        const db = await openNotesDatabase(publication.records, {
+            audience: "all",
+            dir: path.join(dir, "private-db"),
+        });
+        try {
+            const result = await runSqlQuery(
+                db,
+                "SELECT owner FROM terms WHERE owner = 'demo-note-affiliation-kingdom'",
+            );
+            expect(result.rows.length).toBeGreaterThan(0);
+            expect(
+                (
+                    await runSqlQuery(
+                        db,
+                        "SELECT language FROM dictionary WHERE language = 'demo-note-skill-provnzlng'",
+                    )
+                ).rows.length,
+            ).toBeGreaterThan(0);
+        } finally {
+            await db.close();
+        }
+    });
     it("are written beside the index, one per relation", async () => {
         const result = await emit();
         for (const { relation, name } of FILES) {
@@ -131,7 +187,7 @@ describe("the datafiles", () => {
                 skipDirectories: [],
                 languages: DICTIONARY_LANGUAGES,
             }),
-            { dir: path.join(dir, "db") },
+            { dir: path.join(dir, "db"), audience: "public" },
         );
         try {
             for (const { relation, key } of FILES) {

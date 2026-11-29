@@ -28,7 +28,7 @@ An HTML comment is an aside to whoever reads the note next, and no surface shows
 
 ## References to secret subjects
 
-Use an ordinary wikilink for an indexed subject, including a GM-only note:
+Use an ordinary wikilink for an indexed subject, including a GM-only note in the same package. Another package cannot resolve that private subject through the published dependency index:
 
 ```markdown
 [[doc-divineactn|The Truth of Divine Action]]

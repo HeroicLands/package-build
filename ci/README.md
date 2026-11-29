@@ -185,6 +185,25 @@ Thalorna build runner and memory profile and retains its memory counters separat
 release, compatible pinned consumer, registry access and normal dependency
 availability are required for execution.
 
+## Private relationship consumer proof
+
+Dispatch `private-relationships-proof.yml` explicitly on the candidate ref. The
+complete proof and its matching receipt are required; a failure or incomplete run
+does not pass. The workflow packages the exact candidate and compiles an isolated
+copy of pinned Thalorna source through dependency fetch, content lint, database
+compilation and site compilation. Source validation failures stop the job with their diagnostics;
+only the complete output verification produces the success receipt. The provisional
+120-minute job limit requires a completed full-run elapsed time plus margin to set
+an evidence-based bound.
+
+The source pin and the four relationship overlays live in `consumer-proof-private-relationships.mjs`. Each overlay selects declared type and shortcode, preserves all other frontmatter values and the body, and refuses a different source shape. Two actual-seat readers import the supported reference helper. The proof retains both public places, both private polities and all ten private beings; it checks public metadata and lexical datafiles, private native documents and journals, generated public fields, scalar SQL and dependency-index reload. Candidate installation and source/output hashes appear in the receipt.
+
+The workflow fetches the annotated non-release tag `consumer-proof-source/728-1a3a9596` from the Thalorna forge repository. It verifies the tag object `b3d8034642b501c356568f58a2bef4bfc5c6a6d7`, its peeled commit `1a3a95966e3538b6fd1e13fdf2d8bb36e9aac423` and checkout HEAD before consuming the source. The tag remains while the proof references it; this is an explicit retention commitment, not a claim of server-enforced tag protection. A missing or changed tag fails the proof without a branch fallback.
+
+The retained `privacy-evidence/source-ref.log` records the expected identity, and `source-ref.json` records the observed tag, tag object, peeled commit and checkout HEAD. Preparation checks that record against the fixed source contract, and the final `receipt.json` includes it as `retainedSource`. A passing overlay proof establishes candidate behavior against that source. The tag is neither a release nor acceptance of the source as reviewed setting content; released-package adoption by the consumer remains a separate acceptance requirement.
+
+The shared memory helper verifies the build runner service and content slice at 32 GiB high and 38 GiB max, with swap permitted, before and after compilation. A different limit or runner cgroup fails with its actual value. Both phases retain the shared counters; they do not establish per-job peaks or replace output assertions.
+
 ## Settlement calibration trial
 
 The settlement calibration trial input is a JSON object with the optional keys

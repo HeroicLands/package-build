@@ -279,6 +279,8 @@ The [first-note guide](authoring/first-note.md) shows the build commands and how
 
 Place notes may declare a governing affiliation with `data.government`, or explicit `null` for complete anarchy. A populated settlement requires a government that resolves to a polity or lineage; other populated places with an omitted government produce an advisory. See [place governments](authoring/frontmatter.md#place-governments).
 
+Government and seat fields also accept `{ref: Address, secret: true}`. Public fields omit these relationships; local GM output retains their actual targets. GM-tagged notes and their companion identities are excluded from the published dependency index. See [private governments and seats](authoring/frontmatter.md#private-governments-and-seats).
+
 A polity (`affiliation`, `subType: polity`) lists settlements without notes in
 `data.settlements`. Each row names its settlement and polity and states its type, population and market.
 Location, holder and short notes may be omitted; supplied location is a place Address,

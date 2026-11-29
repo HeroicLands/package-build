@@ -20,49 +20,57 @@ afterEach(() => {
 });
 
 describe("settlement membership from a content session", () => {
-    it("resolves direct subordinates, a seat and a governed settlement by address", async () => {
-        const input = fixture();
-        roots.push(input.root);
-        const content = input.config.paths.content;
-        const add = (filename: string, fm: object) => write(path.join(content, filename), note(fm));
-        add("Crown.md", {
-            type: "affiliation",
-            subType: "polity",
-            shortcode: "crown",
-            name: { full: "Crown" },
-            data: { seat: "place-capital", territorial_population: { actual: 1000 } },
-        });
-        add("Council.md", {
-            type: "affiliation",
-            subType: "polity",
-            shortcode: "council",
-            name: { full: "Council" },
-            data: { parents: ["affiliation-crown"] },
-        });
-        add("Capital.md", {
-            type: "place",
-            subType: "settlement",
-            shortcode: "capital",
-            name: { full: "Capital" },
-            data: { government: "affiliation-crown", population: { actual: 0 } },
-        });
-        const session = await createContentSession({ config: input.config });
-        try {
-            const crown = session.records.find(
-                (record: any) => record.shortcode === "crown" && !record.documents,
-            )!;
-            const membership = settlementMembership(crown, session.records);
-            expect(membership.polities.map((entry: any) => entry.address)).toEqual([
-                "sessionproof-note-affiliation-council",
-            ]);
-            expect(membership.settlements.map((entry: any) => entry.address)).toEqual([
-                "sessionproof-note-place-capital",
-            ]);
-            expect(membership.settlements[0].record.data.population.actual).toBe(0);
-        } finally {
-            session.dispose();
-        }
-    });
+    it.each([false, true])(
+        "resolves direct subordinates, a seat and a governed settlement (secret: %s)",
+        async (secret) => {
+            const reference = (ref: string) => (secret ? { ref, secret: true } : ref);
+            const input = fixture();
+            roots.push(input.root);
+            const content = input.config.paths.content;
+            const add = (filename: string, fm: object) =>
+                write(path.join(content, filename), note(fm));
+            add("Crown.md", {
+                type: "affiliation",
+                subType: "polity",
+                shortcode: "crown",
+                name: { full: "Crown" },
+                data: {
+                    seat: reference("place-capital"),
+                    territorial_population: { actual: 1000 },
+                },
+            });
+            add("Council.md", {
+                type: "affiliation",
+                subType: "polity",
+                shortcode: "council",
+                name: { full: "Council" },
+                data: { parents: ["affiliation-crown"] },
+            });
+            add("Capital.md", {
+                type: "place",
+                subType: "settlement",
+                shortcode: "capital",
+                name: { full: "Capital" },
+                data: { government: reference("affiliation-crown"), population: { actual: 0 } },
+            });
+            const session = await createContentSession({ config: input.config });
+            try {
+                const crown = session.records.find(
+                    (record: any) => record.shortcode === "crown" && !record.documents,
+                )!;
+                const membership = settlementMembership(crown, session.records);
+                expect(membership.polities.map((entry: any) => entry.address)).toEqual([
+                    "sessionproof-note-affiliation-council",
+                ]);
+                expect(membership.settlements.map((entry: any) => entry.address)).toEqual([
+                    "sessionproof-note-place-capital",
+                ]);
+                expect(membership.settlements[0].record.data.population.actual).toBe(0);
+            } finally {
+                session.dispose();
+            }
+        },
+    );
 });
 
 async function assemblyFixture(
@@ -270,6 +278,33 @@ async function assemblyFixture(
 }
 
 describe("settlement input assembly", () => {
+    it("assembles the same actual inputs through secret government and seat references", async () => {
+        const f = await assemblyFixture();
+        try {
+            const baseline = prepareSettlementInputs(f);
+            const capital = structuredClone(f.session.parsed.get(f.capitalFile).frontmatter);
+            const crown = structuredClone(f.session.parsed.get(f.crownFile).frontmatter);
+            capital.data.government = { ref: capital.data.government, secret: true };
+            crown.data.seat = { ref: "place-capital", secret: true };
+            write(f.capitalFile, note(capital));
+            write(f.crownFile, note(crown));
+            const session = await createContentSession({ config: f.session.config });
+            try {
+                const result = prepareSettlementInputs({ ...f, session });
+                expect(result.missing).toEqual(baseline.missing);
+                expect(result.ruralInput).toEqual(baseline.ruralInput);
+                expect(result.urbanInput).toEqual(baseline.urbanInput);
+                const subject = session.records.find(
+                    (record: any) => record.shortcode === "crown" && !record.documents,
+                )!;
+                expect(subject.data.seat.secret).toBe(true);
+            } finally {
+                session.dispose();
+            }
+        } finally {
+            f.session.dispose();
+        }
+    });
     it("derives missing cell acreage from the already-scaled map area", async () => {
         const f = await assemblyFixture();
         try {

@@ -159,12 +159,11 @@ describe("dictionary providers through a hidden ancestor", () => {
             expect(words.rows[0].built_parts).toEqual(parts);
             const lineage = await runSqlQuery(
                 db,
-                `SELECT ancestor FROM language_lineage WHERE language = '${DAUGHTER}' ORDER BY depth`,
+                `SELECT ancestor, depth FROM language_lineage WHERE language = '${DAUGHTER}' ORDER BY depth`,
             );
-            expect(lineage.rows.map((row: any) => row.ancestor)).toEqual([
-                DAUGHTER,
-                HIDDEN,
-                GRANDPARENT,
+            expect(lineage.rows).toEqual([
+                { ancestor: DAUGHTER, depth: 0n },
+                { ancestor: GRANDPARENT, depth: 2n },
             ]);
         } finally {
             await db.close();

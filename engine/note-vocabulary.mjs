@@ -201,6 +201,7 @@ import {
  *   shape and the shape notes are authored in today disagree.
  * @property {"address"|"shortcode"} [entryKind] - Type of each list or pack-map value.
  * @property {"address"|"shortcode"} [keyKind] - Type of each map key.
+ * @property {boolean} [secretReference] - The Address also accepts a closed `{ref, secret: true}` map.
  * @property {boolean} [standings] - The map's entries are standings held in the
  *   body each is keyed by, so a row names the two together — see
  *   {@link module:engine/standings}.
@@ -984,6 +985,30 @@ const COMPLEXION_LIST = Object.freeze({
 
 /** A single Address. */
 const LINK = Object.freeze({ shape: "an Address", kind: "address" });
+
+/** A government or seat can conceal its reference from public output. */
+const SECRET_LINK = Object.freeze({
+    ...LINK,
+    shape: "an Address or `{ref: Address, secret: true}`",
+    secretReference: true,
+    fields: Object.freeze([
+        Object.freeze({
+            name: "ref",
+            kind: "address",
+            required: true,
+            shape: "an Address",
+            describe: "The actual referenced note.",
+        }),
+        Object.freeze({
+            name: "secret",
+            kind: "boolean",
+            required: true,
+            allowed: Object.freeze([true]),
+            shape: "true",
+            describe: "The reference is left out of every public surface.",
+        }),
+    ]),
+});
 
 /** A list of Addresses. */
 const LINKS = Object.freeze({ shape: "list of Addresses", kind: "list", entryKind: "address" });
@@ -2166,7 +2191,7 @@ export const NOTE_VOCABULARY = Object.freeze({
             },
             {
                 name: "seat",
-                ...LINK,
+                ...SECRET_LINK,
                 ref: "place",
                 accepts: ["place"],
                 describe: "Where the affiliation's authority sits.",
@@ -2928,8 +2953,8 @@ export const NOTE_VOCABULARY = Object.freeze({
             },
             {
                 name: "government",
-                ...LINK,
-                shape: "an Address or null",
+                ...SECRET_LINK,
+                shape: "an Address, `{ref: Address, secret: true}`, or null",
                 ref: "affiliation",
                 accepts: ["affiliation"],
                 nullText: "Complete anarchy",

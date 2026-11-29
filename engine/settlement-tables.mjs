@@ -12,10 +12,12 @@
  */
 
 /** Indexed polity settlement facts, validation and shared table markup. @module */
+import { isSecretReference, referenceValue } from "./secret-references.mjs";
 import {
     populationActual,
     populationApparent,
     populationForAudience,
+    projectPopulationFrontmatter,
 } from "./population-values.mjs";
 import fs from "node:fs";
 import { normalizeSettlementPopulation } from "./settlement-population.mjs";
@@ -228,7 +230,10 @@ function corpusOf(index, charge = () => {}) {
     });
     const notedContext = (node) =>
         context(
-            { polity: node.fm.data?.government, location: node.fm.data?.parents?.[0] },
+            {
+                polity: referenceValue(node.fm.data?.government),
+                location: node.fm.data?.parents?.[0],
+            },
             node.fm.package,
             false,
         );
@@ -308,12 +313,16 @@ function corpusOf(index, charge = () => {}) {
             addTo(owners, node.key, node);
             for (const key of above) addTo(owners, key, node);
             for (const key of node.direct) addTo(children, key, node);
-            const seat = resolve(node.fm.data?.seat, "place", node.fm.package);
+            const seat = resolve(referenceValue(node.fm.data?.seat), "place", node.fm.package);
             if (seat && settlement(seat.fm)) addTo(notedByOwner, node.key, seat);
         }
         if (settlement(node.fm)) {
             for (const name of node.names) addTo(notedNames, name, node);
-            const government = resolve(node.fm.data?.government, "affiliation", node.fm.package);
+            const government = resolve(
+                referenceValue(node.fm.data?.government),
+                "affiliation",
+                node.fm.package,
+            );
             if (government) addTo(notedByOwner, government.key, node);
         }
     }
@@ -385,7 +394,11 @@ function rowsOf(corpus, owner, recursive, state = { duplicates: false }) {
     for (const node of [...noted.values()].sort(
         (a, b) => corpus.order.get(a.key) - corpus.order.get(b.key),
     )) {
-        const government = corpus.resolve(node.fm.data?.government, "affiliation", node.fm.package);
+        const government = corpus.resolve(
+            referenceValue(node.fm.data?.government),
+            "affiliation",
+            node.fm.package,
+        );
         add({
             ...node.fm.data,
             population: node.fm.data?.population,
@@ -811,9 +824,9 @@ export function checkSettlementTables(
         checkFacts(fm.data ?? {}, ["data"], false);
         if (fm.data?.population && actualOf(fm.data.population) > 0)
             checkRef(
-                fm.data?.government,
+                referenceValue(fm.data?.government),
                 ["affiliation"],
-                ["data", "government"],
+                ["data", "government", ...(isSecretReference(fm.data?.government) ? ["ref"] : [])],
                 false,
                 false,
                 true,
@@ -1062,7 +1075,7 @@ function sameRow(corpus, a, b) {
 function directRows(corpus, owner) {
     const rows = rowsOf(corpus, owner, false);
     for (const child of corpus.children.get(owner.key) ?? []) {
-        const seat = corpus.resolve(child.fm.data?.seat, "place", child.fm.package);
+        const seat = corpus.resolve(referenceValue(child.fm.data?.seat), "place", child.fm.package);
         if (seat && settlement(seat.fm)) {
             if (!rows.some((r) => r.noted && r.settlement === seat.key))
                 rows.push({
@@ -1100,14 +1113,23 @@ export function settlementMarkdown(
         renderCache.set(records, indexes);
     }
     const visibility = isGmNote(fmOf(record)) ? "all" : "public";
-    const cacheKey = `${record.package ?? ""}:${visibility}`;
+    const cacheKey = `${record.package ?? ""}:${visibility}:${audience}`;
     if (!indexes.has(cacheKey))
         indexes.set(cacheKey, {
-            notes: records.filter((n) => visibility === "all" || !isGmNote(fmOf(n))),
+            notes: records
+                .filter((n) => visibility === "all" || !isGmNote(fmOf(n)))
+                .map((n) => projectPopulationFrontmatter(fmOf(n), audience)),
             contentPackage: record.package,
         });
     const corpus = corpusOf(indexes.get(cacheKey));
-    const owner = corpus.byRecord.get(record);
+    const owner = corpus.nodes.get(
+        renderAddress({
+            package: record.package,
+            system: "note",
+            type: record.type,
+            shortcode: record.shortcode,
+        }),
+    );
     if (!owner) return "";
     const direct = directRows(corpus, owner);
     const rows =

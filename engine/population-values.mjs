@@ -13,6 +13,7 @@
 
 import { fitsKind } from "./data-keys.mjs";
 import { publicStandings } from "./standings.mjs";
+import { isSecretReference } from "./secret-references.mjs";
 
 /** @typedef {{actual: number|string|null, apparent?: number|string|null}} Population */
 /** @typedef {{actual: number|null, apparent: number|null}} ProjectedPopulation */
@@ -66,7 +67,7 @@ export function projectPopulation(value, audience = "public") {
 }
 /**
  * Frontmatter as an audience sees it: the population figures it may read and,
- * for the public, none of the memberships marked secret.
+ * for the public, none of the memberships, governments or seats marked secret.
  *
  * @param {any} fm
  * @param {PopulationAudience} [audience]
@@ -85,6 +86,9 @@ export function projectPopulationFrontmatter(fm, audience = "public") {
     )
         throw new TypeError("Frontmatter data must be a plain map");
     const projected = { ...data };
+    if (audience === "public")
+        for (const key of ["government", "seat"])
+            if (isSecretReference(data[key])) delete projected[key];
     for (const key of ["population", "territorial_population"]) {
         if (Object.hasOwn(data, key)) projected[key] = projectPopulation(data[key], audience);
     }

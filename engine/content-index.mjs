@@ -85,11 +85,13 @@
  * @module
  */
 
+import { isSecretReference, referenceValue } from "./secret-references.mjs";
 import { sourceReferenceNames, splitPages } from "./journals.mjs";
 import { separateFootnotes } from "./content-footnotes.mjs";
 import { assertSettlementRecords } from "./settlement-tables.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
+import { publicContentRecords } from "./publication-records.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import { configFileIn, resolveNoteCalendars } from "./note-calendars.mjs";
 import { resolveNoteLanguages } from "./note-language.mjs";
@@ -198,6 +200,8 @@ import {
     isStub,
     noteFile,
     recordPath,
+    resolvedCultureSource,
+    setResolvedCultureSource,
     sortKeysDeep,
 } from "./index-records.mjs";
 import { isDraftNote } from "./note-vocabulary.mjs";
@@ -925,7 +929,7 @@ export function resolveCultures(
     const governed = new Map();
     for (const record of pageKey.keys()) {
         if (record.type !== "place") continue;
-        const polity = recordOf(record.data?.government);
+        const polity = recordOf(referenceValue(record.data?.government));
         if (!polity) continue;
         if (!governed.has(polity)) governed.set(polity, []);
         governed.get(polity).push(record);
@@ -1020,8 +1024,7 @@ export function resolveCultures(
      * One note's resolution, by the rules above.
      *
      * @param {Record<string, any>} record - The note's record.
-     * @returns {{culture?: object, errored: boolean}} Its culture, and whether
-     *   it raised a conflict.
+     * @returns {{culture?: object, errored: boolean, source?: {record: object, path: Array<string|number>}}} Its culture, authored derivation and conflict state.
      */
     const resolveRecord = (record) => {
         const type = String(record.type ?? "");
@@ -1031,17 +1034,26 @@ export function resolveCultures(
         if (!OWN_CULTURE_TYPES.has(type) && !INHERITING_TYPES.has(type)) return NO_CULTURE;
         if (type === "doc" && subType !== SETTING_GUIDE_SUBTYPE) return NO_CULTURE;
         const own = cultureTuple(record.data?.culture);
-        if (own) return { culture: own, errored: false };
+        if (own) return { culture: own, errored: false, source: resolvedCultureSource(record) };
         if (!INHERITING_TYPES.has(type)) return NO_CULTURE;
 
         const parents = Array.isArray(record.data?.parents) ? record.data.parents : [];
         const fromParents = agree(parents);
         if (fromParents.distinct.length > 1)
             return conflict(record, ["data", "parents"], "data.parents", fromParents.distinct);
-        if (fromParents.culture) return { culture: fromParents.culture, errored: false };
+        if (fromParents.culture)
+            return {
+                culture: fromParents.culture,
+                errored: false,
+                source: {
+                    record,
+                    path: ["data", "parents", parents.indexOf(fromParents.distinct[0].via)],
+                },
+            };
 
         if (type !== "affiliation" || subType !== POLITY_SUBTYPE) return NO_CULTURE;
-        const seat = addressKey(record.data?.seat) ? record.data.seat : undefined;
+        const seatRef = referenceValue(record.data?.seat);
+        const seat = addressKey(seatRef) ? seatRef : undefined;
         const seatRecord = seat ? recordOf(seat) : undefined;
         const places = [
             ...(seat ? [seat] : []),
@@ -1061,7 +1073,21 @@ export function resolveCultures(
                 :   "the places this polity governs",
                 fromPlaces.distinct,
             );
-        return fromPlaces.culture ? { culture: fromPlaces.culture, errored: false } : NO_CULTURE;
+        if (!fromPlaces.culture) return NO_CULTURE;
+        const via = fromPlaces.distinct[0].via;
+        const place = recordOf(via);
+        const source =
+            addressKey(via) === addressKey(seat) ?
+                {
+                    record,
+                    path: [
+                        "data",
+                        "seat",
+                        ...(isSecretReference(record.data?.seat) ? ["ref"] : []),
+                    ],
+                }
+            :   (resolve(place).source ?? { record: place, path: ["data", "culture"] });
+        return { culture: fromPlaces.culture, errored: false, source };
     };
 
     /**
@@ -1069,7 +1095,7 @@ export function resolveCultures(
      * cycle and resolves to nothing.
      *
      * @param {Record<string, any>} record - The note's record.
-     * @returns {{culture?: object, errored: boolean}} Its resolution.
+     * @returns {{culture?: object, errored: boolean, source?: {record: object, path: Array<string|number>}}} Its culture, authored derivation and conflict state.
      */
     const resolve = (record) => {
         if (memo.has(record)) return memo.get(record);
@@ -1089,9 +1115,10 @@ export function resolveCultures(
         : 0,
     );
     for (const [record] of ordered) {
-        const { culture } = resolve(record);
+        const { culture, source } = resolve(record);
         if (culture && addressKey(culture) !== addressKey(record.data?.culture))
             record.data = { ...record.data, culture };
+        if (source) setResolvedCultureSource(record, source);
     }
 
     findings.sort(
@@ -1615,8 +1642,9 @@ export function serializeContentIndex(records) {
 /**
  * The records a package publishes in its own content index.
  *
- * Every record but the picture records of the picture packages it declares
- * under `art.packages`: each picture package's own index is the one publisher
+ * GM-owned source and documentation records are excluded. The complete local
+ * index remains available to private compilers. Picture records from packages
+ * declared under `art.packages` are excluded: each picture package's index is the publisher
  * of its addresses, so a package downstream resolves them through that index
  * and never through this one.
  *
@@ -1625,7 +1653,9 @@ export function serializeContentIndex(records) {
  * @returns {Record<string, any>[]} The records to serialize.
  */
 export function publishedIndexRecords(records, contentPackage) {
-    return records.filter((record) => !(record.asset && record.package !== contentPackage));
+    return publicContentRecords(records).filter(
+        (record) => !(record.asset && record.package !== contentPackage),
+    );
 }
 
 /**
@@ -2596,14 +2626,15 @@ export function emitContentIndex({ contentBase, outDir, config, publication } = 
         );
     }
 
-    const text = serializeContentIndex(publishedIndexRecords(records, contentPackage));
+    const visible = publishedIndexRecords(records, contentPackage);
+    const text = serializeContentIndex(visible);
     const file = path.join(dir, metadataFileName(contentPackage));
 
     // The `dictionary` and `terms` relations as datafiles beside the index, for
     // `jq`, an editor or another package. Nothing in the build reads them back.
     const derived = dictionaryAndTermRows(
+        visible.map((record) => encodeAddresses(record)),
         records.map((record) => encodeAddresses(record)),
-        undefined,
         { audience: "public" },
     );
     const serialized = Object.fromEntries(

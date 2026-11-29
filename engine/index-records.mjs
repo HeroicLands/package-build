@@ -148,6 +148,27 @@ export function authoredFrontmatter(record) {
     return fm;
 }
 
+const resolvedCultureSources = new WeakMap();
+
+/**
+ * Retain the authored cause of a resolved culture outside the published record.
+ * @param {object} record - The resolved record.
+ * @param {{record: object, path: Array<string|number>}} source - The source record and authored field.
+ */
+export function setResolvedCultureSource(record, source) {
+    resolvedCultureSources.set(record, { culture: record.data?.culture, source });
+}
+
+/**
+ * Read the authored cause only while the record retains that resolved value.
+ * @param {object} record - The resolved record.
+ * @returns {{record: object, path: Array<string|number>}|undefined} Local source provenance.
+ */
+export function resolvedCultureSource(record) {
+    const entry = resolvedCultureSources.get(record);
+    return entry?.culture === record.data?.culture ? entry?.source : undefined;
+}
+
 /**
  * Whether a record addresses a **file** rather than a note.
  *

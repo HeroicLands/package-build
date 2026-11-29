@@ -19,6 +19,7 @@ import { authoredFrontmatter, isNoteRecord, noteFile } from "./index-records.mjs
 import { journalHasContent } from "./note-state.mjs";
 import { configSourcePath } from "./pack-config.mjs";
 import { populationActual, populationApparent, populationDiffers } from "./population-values.mjs";
+import { isSecretReference, referenceValue } from "./secret-references.mjs";
 
 /**
  * Population facts whose public estimate differs from their actual value.
@@ -45,6 +46,20 @@ export function privatePopulationFacts(fm) {
 }
 
 /**
+ * Government and seat facts excluded from public fields.
+ * @param {object} fm - Complete source frontmatter.
+ * @returns {Array<{label:string, address:string}>} Actual private references.
+ */
+export function privateRelationshipFacts(fm) {
+    return ["government", "seat"]
+        .filter((key) => isSecretReference(fm?.data?.[key]))
+        .map((key) => ({
+            label: key === "government" ? "Government" : "Seat",
+            address: encodeAddresses(referenceValue(fm.data[key])),
+        }));
+}
+
+/**
  * Select the private journal destination and complete supplement subjects.
  * This preflight is shared by the compiler and the private journal writer.
  * @param {object[]} records - Complete captured index records.
@@ -66,13 +81,14 @@ export function populationJournalPlan(
         if (!isNoteRecord(record)) continue;
         const fm = authoredFrontmatter(record);
         const facts = privatePopulationFacts(fm);
-        if (!facts.length) continue;
+        const relationships = privateRelationshipFacts(fm);
+        if (!facts.length && !relationships.length) continue;
         const ownPack = router.resolveOrNull(fm, "JournalEntry");
         const body =
             contentBase && record.file ?
                 parsed?.get(noteFile(contentBase, record))?.body
             :   undefined;
-        // An emitted private page already carries the note's population panel.
+        // An emitted private page already carries the note's actual fields.
         // Prepared section metadata establishes whether inline rows reach that page.
         const inlineFacts = (fm.data?.settlements ?? []).some((row) =>
             populationDiffers(row.population),
@@ -102,6 +118,7 @@ export function populationJournalPlan(
             address,
             name: fm.name?.full ?? fm.shortcode,
             facts,
+            relationships,
             id: makeId("population-supplement", address),
         });
     }
@@ -116,8 +133,7 @@ export function populationJournalPlan(
         : undefined;
     if (!pack) {
         const file = configSourcePath(config) ?? "package-build.config.yaml";
-        const message =
-            "Differing actual and apparent populations require one private JournalEntry destination; configure a unique system-neutral private pack or a private default.";
+        const message = `${subjects.some((subject) => subject.relationships.length) ? "Secret governments or seats" : "Differing actual and apparent populations"} require one private JournalEntry destination; configure a unique system-neutral private pack or a private default.`;
         const finding = { file, severity: "error", message };
         throw Object.assign(new Error(formatDiagnostic(finding)), {
             located: true,
@@ -128,7 +144,7 @@ export function populationJournalPlan(
 }
 
 /**
- * The small private population entry, without a copy of the subject's prose.
+ * Private population and relationship facts, without a copy of the subject's prose.
  * @param {object} subject - From populationJournalPlan.
  * @param {(address:string)=>object|undefined} [resolve] - Compiled references.
  * @returns {string} Markdown for the private journal only.
@@ -142,13 +158,31 @@ export function populationJournalMarkdown(subject, resolve) {
     const name = escape(subject.name);
     const heading = target?.uuid ? `@UUID[${target.uuid}]{${name}}` : name;
     const number = (value) => (value === null ? "Unknown" : value.toLocaleString("en-US"));
-    return (
-        `${heading}\n\n| Population | Actual | Apparent |\n| --- | ---: | ---: |\n` +
-        subject.facts
-            .map(
-                (fact) =>
-                    `| ${escape(fact.label)} | ${number(fact.actual)} | ${number(fact.apparent)} |`,
-            )
-            .join("\n")
-    );
+    const sections = [heading];
+    if (subject.facts.length)
+        sections.push(
+            `| Population | Actual | Apparent |\n| --- | ---: | ---: |\n` +
+                subject.facts
+                    .map(
+                        (fact) =>
+                            `| ${escape(fact.label)} | ${number(fact.actual)} | ${number(fact.apparent)} |`,
+                    )
+                    .join("\n"),
+        );
+    if (subject.relationships?.length)
+        sections.push(
+            "| Relationship | Actual |\n| --- | --- |\n" +
+                subject.relationships
+                    .map((fact) => {
+                        const destination = resolve?.(fact.address);
+                        const label = escape(
+                            destination?.name?.full ?? destination?.name ?? fact.address,
+                        );
+                        const value =
+                            destination?.uuid ? `@UUID[${destination.uuid}]{${label}}` : label;
+                        return `| ${escape(fact.label)} | ${value} |`;
+                    })
+                    .join("\n"),
+        );
+    return sections.join("\n\n");
 }

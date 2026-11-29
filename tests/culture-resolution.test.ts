@@ -584,6 +584,26 @@ describe("parents that disagree", () => {
 });
 
 describe("a polity's seat and governed places", () => {
+    it("retains secret references during actual culture resolution", () => {
+        cultures();
+        place("city", "{culture: lore-vedyari}");
+        place(
+            "vale",
+            "{culture: lore-vedyari, government: {ref: affiliation-duchy, secret: true}}",
+        );
+        affiliation("duchy", "polity", "{seat: {ref: city, secret: true}}");
+        const problems: object[] = [];
+        const records = collect(problems);
+        expect(problems).toEqual([]);
+        expect(cultureOf(records, "affiliation", "duchy")).toBe(VEDYARI);
+        const polity = records.find(
+            (record: any) => record.shortcode === "duchy" && !record.documents,
+        )!;
+        expect(encodeAddresses(polity.data.seat)).toEqual({
+            ref: `${PKG}-note-place-city`,
+            secret: true,
+        });
+    });
     it("that disagree give one error at the seat key", () => {
         cultures();
         place("city", "{culture: lore-vedyari}");

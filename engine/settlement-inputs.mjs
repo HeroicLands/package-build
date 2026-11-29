@@ -12,6 +12,7 @@
  */
 
 /** Assemble on-demand settlement calculations from one captured content session. @module */
+import { isSecretReference, referenceValue } from "./secret-references.mjs";
 import { fitsKind } from "./data-keys.mjs";
 import { populationActual } from "./population-values.mjs";
 import {
@@ -281,7 +282,7 @@ export function prepareSettlementInputs(
                     record.data.parents
                 :   []
             : record.data?.government == null ? []
-            : [record.data.government];
+            : [referenceValue(record.data.government)];
         for (const [i, value] of values.entries()) {
             const written =
                 value instanceof AddressLink ? value.target
@@ -314,12 +315,18 @@ export function prepareSettlementInputs(
                     file,
                     `data.${field}`,
                     `resolve the ${field} Address before determining polity membership`,
-                    ["data", field, ...(field === "parents" ? [i] : [])],
+                    [
+                        "data",
+                        field,
+                        ...(field === "parents" ? [i]
+                        : isSecretReference(record.data?.government) ? ["ref"]
+                        : []),
+                    ],
                 );
             }
         }
         if (record.type === "affiliation" && record.data?.seat != null) {
-            const value = record.data.seat;
+            const value = referenceValue(record.data.seat);
             const written =
                 value instanceof AddressLink ? value.target
                 : object(value) && typeof value.address === "string" ? value.address
@@ -350,7 +357,7 @@ export function prepareSettlementInputs(
                     file,
                     "data.seat",
                     "resolve the seat Address before determining polity membership",
-                    ["data", "seat"],
+                    ["data", "seat", ...(isSecretReference(record.data.seat) ? ["ref"] : [])],
                 );
             }
         }
@@ -533,7 +540,7 @@ export function prepareSettlementInputs(
         let owner = claims[0];
         if (claims.length > 1) {
             const record = recordByAddress.get(address);
-            const government = canonical(record?.data?.government);
+            const government = canonical(referenceValue(record?.data?.government));
             const governmentNote = government && readCanonicalKey(government);
             const key = governmentNote && renderAddress({ ...governmentNote, system: "note" });
             const selectedOwner = claims.find((claim) => claim.address === key);

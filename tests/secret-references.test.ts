@@ -1,0 +1,214 @@
+/* Copyright (c) 2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later */
+import { describe, expect, it } from "vitest";
+import YAML from "yaml";
+import { isSecretReference, referenceValue } from "../engine/secret-references.mjs";
+import { decodeNoteAddresses, encodeAddresses } from "../engine/note-addresses.mjs";
+import { lintNote } from "../engine/frontmatter-lint.mjs";
+import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
+import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
+import { projectPopulationFrontmatter } from "../engine/population-values.mjs";
+import {
+    checkGovernment,
+    holdingsNode,
+    holdingsPages,
+    inheritDistrictGovernments,
+} from "../engine/holdings.mjs";
+import { reduceAddressFields } from "../engine/address-fields.mjs";
+import { ITEM_FIELDS } from "../sohl/item-fields.mjs";
+import { readField } from "../engine/field-spec.mjs";
+
+const context = { package: "world", system: "note", types: new Set(Object.keys(NOTE_VOCABULARY)) };
+const subjects = [
+    { type: "place", subType: "site", key: "government", ref: "affiliation-council" },
+    { type: "affiliation", subType: "guild", key: "seat", ref: "place-village" },
+];
+function source(subject: (typeof subjects)[number], value: unknown) {
+    const fm = {
+        type: subject.type,
+        subType: subject.subType,
+        shortcode: "subject",
+        name: { full: "Subject" },
+        data: { [subject.key]: value },
+    };
+    const raw = `---\n${YAML.stringify(fm)}---\n`;
+    return { fm, raw, file: "/notes/Subject.md" };
+}
+function findings(subject: (typeof subjects)[number], value: unknown, resolves = true) {
+    const note = source(subject, value);
+    return lintNote(note, {
+        schemas: NOTE_SCHEMAS,
+        vocabulary: NOTE_VOCABULARY,
+        index: {
+            contentPackage: "world",
+            types: context.types,
+            notes: [],
+            addressHit: () => (resolves ? {} : undefined),
+        },
+    }).filter((entry: any) => entry.message.includes(`data.${subject.key}`));
+}
+
+describe.each(subjects)("$type.$key secret reference", (subject) => {
+    it("decodes the inner Address without changing the secrecy marker", () => {
+        const fm = source(subject, { ref: subject.ref, secret: true }).fm;
+        decodeNoteAddresses(fm, context);
+        expect(isSecretReference(fm.data[subject.key])).toBe(true);
+        expect(encodeAddresses(referenceValue(fm.data[subject.key]))).toBe(
+            `world-note-${subject.ref}`,
+        );
+        expect(encodeAddresses(fm).data[subject.key]).toEqual({
+            ref: `world-note-${subject.ref}`,
+            secret: true,
+        });
+        expect(findings(subject, { ref: subject.ref, secret: true })).toEqual([]);
+    });
+    it("keeps ordinary Address and null values distinct from omission", () => {
+        expect(findings(subject, subject.ref)).toEqual([]);
+        expect(findings(subject, null)).toEqual([]);
+        for (const value of [subject.ref, null]) {
+            const fm = source(subject, value).fm;
+            decodeNoteAddresses(fm, context);
+            expect(referenceValue(fm.data[subject.key])).toBe(fm.data[subject.key]);
+            expect(projectPopulationFrontmatter(fm).data).toHaveProperty(
+                subject.key,
+                fm.data[subject.key],
+            );
+        }
+        const absent: any = { type: subject.type, data: {} };
+        decodeNoteAddresses(absent, context);
+        expect(absent.data).not.toHaveProperty(subject.key);
+    });
+    it.each(
+        [
+            {},
+            { ref: "place-village" },
+            { secret: true },
+            { ref: null, secret: true },
+            { ref: 7, secret: true },
+            { ref: { shortcode: "village" }, secret: true },
+            [],
+            ["place-village"],
+            { ref: "", secret: true },
+            { ref: "   ", secret: true },
+            { ref: "place-village", secret: false },
+            { ref: "place-village", secret: "true" },
+            { ref: "place-village", secret: true, extra: 1 },
+        ].map((value) => [value]),
+    )("refuses a malformed wrapper %j", (value) => {
+        expect(findings(subject, value).length).toBeGreaterThan(0);
+        expect(() => decodeNoteAddresses(source(subject, value).fm, context)).toThrow();
+    });
+    it.each([
+        ["secret", { ref: subject.ref, secret: false }],
+        ["extra", { ref: subject.ref, secret: true, extra: 1 }],
+    ])("locates an invalid %s key", (key, value) => {
+        const note = source(subject, value);
+        const result = findings(subject, value);
+        expect(
+            result.some(
+                (entry: any) =>
+                    entry.line ===
+                        note.raw.split("\n").findIndex((line) => line.includes(`${key}:`)) + 1 &&
+                    entry.column > 0,
+            ),
+        ).toBe(true);
+    });
+    it("locates an unresolved target at the nested reference", () => {
+        const note = source(subject, { ref: subject.ref, secret: true });
+        const result = findings(subject, { ref: subject.ref, secret: true }, false);
+        const hit = result.find((entry: any) => entry.message.includes("does not resolve"));
+        expect(hit).toMatchObject({
+            file: note.file,
+            severity: "error",
+            line: note.raw.split("\n").findIndex((line) => line.includes("ref:")) + 1,
+        });
+        expect(hit?.column).toBeGreaterThan(0);
+        expect(hit?.message).toContain(`data.${subject.key}.ref`);
+    });
+    it("rejects the wrong target type and locates the decoder failure", () => {
+        const wrong = { ref: "being-person", secret: true };
+        expect(
+            findings(subject, wrong).some((entry: any) => entry.message.includes("not being")),
+        ).toBe(true);
+        try {
+            decodeNoteAddresses(source(subject, wrong).fm, context);
+            expect.unreachable("a being cannot be the government or seat");
+        } catch (error: any) {
+            expect(error.keyPath).toEqual(["data", subject.key, "ref"]);
+        }
+    });
+    it("retains source facts and prevents a public projection from recovering the edge", () => {
+        const fm = source(subject, { ref: subject.ref, secret: true }).fm;
+        decodeNoteAddresses(fm, context);
+        const complete = projectPopulationFrontmatter(fm, "all");
+        expect(complete.data[subject.key]).toEqual(fm.data[subject.key]);
+        expect(projectPopulationFrontmatter(complete).data).not.toHaveProperty(subject.key);
+        expect(
+            projectPopulationFrontmatter(projectPopulationFrontmatter(fm)).data,
+        ).not.toHaveProperty(subject.key);
+        expect(isSecretReference(fm.data[subject.key])).toBe(true);
+    });
+});
+
+it("keeps secret wrappers out of other Address fields", () => {
+    expect(() =>
+        decodeNoteAddresses(
+            { type: "place", data: { culture: { ref: "lore-culture", secret: true } } },
+            context,
+        ),
+    ).toThrow();
+});
+
+it("preserves a secret government through district inheritance and actual holdings", () => {
+    const records: any[] = [
+        {
+            package: "world",
+            type: "affiliation",
+            subType: "polity",
+            shortcode: "council",
+            name: { full: "Council" },
+        },
+        {
+            package: "world",
+            type: "place",
+            subType: "region",
+            shortcode: "region",
+            name: { full: "Region" },
+            data: { government: { ref: "affiliation-council", secret: true } },
+        },
+        {
+            package: "world",
+            type: "place",
+            subType: "district",
+            shortcode: "district",
+            name: { full: "District" },
+            data: { parents: ["place-region"], population: { actual: 20 } },
+        },
+    ].map((fm) => decodeNoteAddresses(fm, context));
+    inheritDistrictGovernments(records);
+    expect(records[2].data.government).toEqual(records[1].data.government);
+    expect(isSecretReference(records[2].data.government)).toBe(true);
+    expect(checkGovernment({ fm: records[2] })).toEqual([]);
+    const nodes = (sourceRecords: any[]) =>
+        sourceRecords.map((fm) =>
+            holdingsNode(fm, { title: fm.name.full, url: `/${fm.shortcode}/`, package: "world" }),
+        );
+    expect(holdingsPages(nodes(records)).get("/district/")?.governed_by?.[0].title).toBe("Council");
+    expect(
+        holdingsPages(nodes(records.map((fm) => projectPopulationFrontmatter(fm)))).get(
+            "/district/",
+        )?.governed_by,
+    ).toBeUndefined();
+});
+
+it("reduces a private affiliation seat to its actual native shortcode", () => {
+    const field = ITEM_FIELDS.affiliation.find((entry: any) => entry.name === "data.seat")!;
+    const fm: any = decodeNoteAddresses(
+        { type: "affiliation", data: { seat: { ref: "place-village", secret: true } } },
+        context,
+    );
+    const emitted: any = { seat: readField(field, fm) };
+    expect(reduceAddressFields(emitted, [field], context)).toEqual([]);
+    expect(emitted.seat).toBe("village");
+    expect(isSecretReference(fm.data.seat)).toBe(true);
+});

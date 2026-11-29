@@ -22,6 +22,7 @@
  * **Governed places** sections — see {@link module:engine/derived-sections}.
  * @module
  */
+import { referenceValue } from "./secret-references.mjs";
 import { fitsKind } from "./data-keys.mjs";
 import { populationActual } from "./population-values.mjs";
 import { isAddressTuple, ownDocumentSystem, parseAddress, renderAddress } from "./address.mjs";
@@ -247,7 +248,9 @@ export function holdingsPages(nodes, { governmentNodes = [] } = {}) {
         }
     }
     for (const child of places.values()) {
-        const government = affiliations.get(referenceKey(child.government, child, "affiliation"));
+        const government = affiliations.get(
+            referenceKey(referenceValue(child.government), child, "affiliation"),
+        );
         if (!government) continue;
         add(child, "governed_by", government);
         add(government, "governed_places", child);

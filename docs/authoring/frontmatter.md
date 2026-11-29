@@ -64,7 +64,7 @@ data: { lang: tenl }
 
 `description` is the short page summary. `tags` hold draft state and descriptive labels. The note type's classification belongs in `subType` where it is declared. `data` holds facts about the subject shared by systems. A YAML comment is the place for an author-only note: commented values remain valid YAML but do not enter the content index or generated documents.
 
-Use `tags: [gm]` for a note intended only for the GM. It is absent from the public website and book. Foundry includes it only when its document routes to a pack with `private: true`. A note with `gm` that also creates a prose JournalEntry needs a private JournalEntry pack. Any note can reference a GM note with an ordinary wikilink. The whole reference is automatically a spoiler; `.show` reveals only that reference, without changing the target's audience or permissions. See [references to secret subjects](links-and-markup.md#references-to-secret-subjects).
+Use `tags: [gm]` for a note intended only for the GM. It is absent from the public website and book. Foundry includes it only when its document routes to a pack with `private: true`. A note with `gm` that also creates a prose JournalEntry needs a private JournalEntry pack. A note in the same package can reference a GM note with an ordinary wikilink. The public dependency index omits GM-owned identities. The whole reference is automatically a spoiler; `.show` reveals only that reference, without changing the target's audience or permissions. See [references to secret subjects](links-and-markup.md#references-to-secret-subjects).
 
 The formatter keeps a collection on one line when the full line is under 100 characters. Longer collections use full YAML block form. Run `package-build format --write` to apply key order and collection formatting.
 
@@ -237,7 +237,7 @@ Write `government: null` for **complete anarchy**. Omitting the key leaves gover
 | Any                   | Explicit `null`     | None; complete anarchy           |
 | Any                   | Affiliation Address | None; the reference must resolve |
 
-A settlement with a positive population requires a government that resolves to a polity or lineage. The advisory and explicit anarchy rules apply to other place subtypes. Empty strings, numbers, lists, maps, references to another note type and unresolved references are errors. They do not declare anarchy. `parents`, containment and capitals do not supply a government, with one exception: a `district` that omits the key falls under the government of its nearest parent that states one, and is treated as stating that value, so it receives no advisory. An explicit value on the district, `null` included, is its own. The generated **Governed by** and **Governed places** sections use the explicit references and these inherited ones.
+A settlement with a positive population requires a government that resolves to a polity or lineage. The advisory and explicit anarchy rules apply to other place subtypes. Empty strings, numbers, lists, undeclared map keys, references to another note type and unresolved references are errors. They do not declare anarchy. `parents`, containment and capitals do not supply a government, with one exception: a `district` that omits the key falls under the government of its nearest parent that states one, and is treated as stating that value, so it receives no advisory. An explicit value on the district, `null` included, is its own. The generated **Governed by** and **Governed places** sections use the explicit references and these inherited ones.
 
 A settlement governed by a lineage appears in no polity settlement table, membership, listed total or urban share, and cannot have an authored row in any polity’s table. Polity territorial totals and settlement tables remain polity-scoped.
 
@@ -270,6 +270,20 @@ data:
   market: local
   notes: A village by the river.
 ```
+
+### Private governments and seats
+
+A public typed Address field cannot name a GM-only note in the same package. Lint reports the authored field's location: use the secret reference form for government or seat, or remove the reference or make the source note GM-only. Other fields, such as parents and homes, do not accept the reference wrapper. Memberships use their own documented `secret: true` standing, and body wikilinks retain their same-package spoiler behavior.
+
+A culture derived through a secret seat, a parent or a governed place is still a public field. If it names a GM-only culture, lint locates the authored source of that derivation. State an explicit public `data.culture` on the affected note or make that note GM-only; `data.culture` does not accept a secret wrapper.
+
+A place can conceal its government with `government: {ref: affiliation-council, secret: true}`. An affiliation can conceal its seat with `seat: {ref: place-vale, secret: true}`. Use the ordinary Address form for a public relationship. The map takes exactly `ref` and `secret`: the reference must resolve to the field's accepted note type and the marker must be the boolean `true`.
+
+Public metadata, SQL, infoboxes and generated relationship lists omit the secret field. A district inherits its parent's secrecy marker with its government. This does not mean anarchy, change any population, or remove the actual reference from local validation and calculation. Private infoboxes show the actual linked government or seat, and a private SoHL affiliation Item stores the seat's place shortcode.
+
+A public note's private journal supplement includes its hidden relationships even when its populations are equal and its body contains no secret prose. Configure one system-neutral private `JournalEntry` destination, or make one private destination the default. An existing private journal containing the actual fields supplies those facts directly. Population supplement identities stay stable.
+
+Notes tagged `gm`, including their companion documentation identities, are absent from the published metadata index. Complete local records remain available for private compilation. Dependencies read the public index, so references to omitted GM notes in another package produce the ordinary unresolved-reference finding; there is no private dependency index.
 
 ## Publication and summaries
 

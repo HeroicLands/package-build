@@ -60,6 +60,8 @@ function condition(
     {
         title,
         event = "pull_request",
+        headRef = "",
+        ref = "",
         results = {},
         steps = {},
         success = true,
@@ -82,7 +84,7 @@ function condition(
         "always",
         `return (${source});`,
     )(
-        { event_name: event, event: { pull_request: { title } } },
+        { event_name: event, head_ref: headRef, ref, event: { pull_request: { title } } },
         needs,
         steps,
         (value, prefix) =>
@@ -95,10 +97,18 @@ function condition(
         () => true,
     );
 }
-function enabled(job, title, event = "pull_request", results = {}, cancelled = false) {
+function enabled(
+    job,
+    title,
+    event = "pull_request",
+    results = {},
+    cancelled = false,
+    context = {},
+) {
     const dependencies = [job.needs ?? []].flat();
     const all = Object.fromEntries(dependencies.map((id) => [id, results[id] ?? "success"]));
     return condition(job.if, {
+        ...context,
         title,
         event,
         results: all,
@@ -165,10 +175,28 @@ test("every expensive job or step skips WIP while ready and non-PR work remains 
     }
     for (const job of heavy) {
         assert.ok(job);
-        assert.equal(enabled(job, "Ready work"), true, job.name);
-        for (const event of ["push", "schedule", "workflow_dispatch"])
-            assert.equal(enabled(job, undefined, event), true, `${job.name}: ${event}`);
-        if (!enabled(job, "WIP: work")) continue;
+        const owner = Object.values(workflows).find((entry) =>
+            Object.values(entry.jobs ?? {}).includes(job),
+        );
+        const branch =
+            owner.jobs?.privacy === job ?
+                "batch/private-government-seat-728"
+            :   (owner.on.push?.branches?.[0] ?? "main");
+        const context = { headRef: branch, ref: `refs/heads/${branch}` };
+        assert.equal(
+            enabled(job, "Ready work", "pull_request", {}, false, context),
+            true,
+            job.name,
+        );
+        for (const event of ["push", "schedule", "workflow_dispatch"]) {
+            if (!Object.hasOwn(owner.on, event)) continue;
+            assert.equal(
+                enabled(job, undefined, event, {}, false, context),
+                true,
+                `${job.name}: ${event}`,
+            );
+        }
+        if (!enabled(job, "WIP: work", "pull_request", {}, false, context)) continue;
         assert.equal(job.steps[0].name, "Require a ready pull request");
         const outcomes = Object.fromEntries(
             job.steps.filter((step) => step.id).map((step) => [step.id, { outcome: "success" }]),

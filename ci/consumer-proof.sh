@@ -6,7 +6,7 @@ root="$PWD"
 proof="$RUNNER_TEMP/consumer-proof"
 guard="$PWD/ci/consumer-lock-guard.mjs"
 case "$CONSUMER_PROOF" in
-    kethira|thalorna-encoding|thalorna-headwords|thalorna-populations|thalorna-facial-hair|thalorna-art-release|thalorna-senses) ;;
+    kethira|thalorna-encoding|thalorna-headwords|thalorna-populations|thalorna-private-relationships|thalorna-facial-hair|thalorna-art-release|thalorna-senses) ;;
     *) printf 'Unknown consumer proof: %s\n' "$CONSUMER_PROOF" >&2; exit 1 ;;
 esac
 cd consumer-proof-consumer
@@ -18,7 +18,7 @@ if [ "$CONSUMER_PROOF" = thalorna-populations ]; then
     git archive "$CONSUMER_SHA" | tar -x -C "$proof/source"
     cd "$proof/source"
     node "$root/ci/consumer-proof-populations.mjs" prepare "$proof"
-elif [ "$CONSUMER_PROOF" = thalorna-facial-hair ] || [ "$CONSUMER_PROOF" = thalorna-art-release ]; then
+elif [ "$CONSUMER_PROOF" = thalorna-private-relationships ] || [ "$CONSUMER_PROOF" = thalorna-facial-hair ] || [ "$CONSUMER_PROOF" = thalorna-art-release ]; then
     [[ "$CONSUMER_SHA" =~ ^[0-9a-f]{40}$ ]]
     mkdir -p "$proof/source"
     if [ "$CONSUMER_PROOF" = thalorna-facial-hair ]; then
@@ -70,6 +70,18 @@ console.log('Installed package matches every archived file.');
 NODE
 if [ "$CONSUMER_PROOF" = thalorna-art-release ]; then
     node "$root/ci/consumer-art-release-proof.mjs"
+    exit 0
+fi
+if [ "$CONSUMER_PROOF" = thalorna-private-relationships ]; then
+    node "$root/ci/consumer-proof-private-relationships.mjs" prepare "$proof"
+    for task in build:deps lint:content build:db build:site; do
+        logfile="$proof/privacy-evidence/${task//:/-}.log"
+        if ! npm run "$task" > "$logfile" 2>&1; then
+            cat "$logfile"
+            exit 1
+        fi
+    done
+    node "$root/ci/consumer-proof-private-relationships.mjs" verify "$proof"
     exit 0
 fi
 if [ "$CONSUMER_PROOF" = thalorna-senses ]; then

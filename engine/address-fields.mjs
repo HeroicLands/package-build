@@ -81,6 +81,7 @@
  * @module
  */
 
+import { referenceValue } from "./secret-references.mjs";
 import { acceptsType, parseAddress, renderAddress, isAddressTuple } from "./address.mjs";
 import { AddressEntries } from "./address-values.mjs";
 import { systemOf } from "./document-subtypes.mjs";
@@ -197,7 +198,7 @@ function reduceOne(value, field, vocabulary, findings) {
     // key mean *names nothing*, and `""` is the same statement a property editor
     // writes. Neither is an Address, and neither is a mistake.
     if (value == null || value === "") return undefined;
-    return read(value);
+    return read(field.secretReference ? referenceValue(value) : value);
 }
 
 /**

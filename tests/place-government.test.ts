@@ -23,7 +23,7 @@ describe("explicit place government", () => {
         const field = dataFields("place")?.find((entry) => entry.name === "government");
         expect(field).toMatchObject({
             kind: "address",
-            shape: "an Address or null",
+            shape: "an Address, `{ref: Address, secret: true}`, or null",
             ref: "affiliation",
         });
         const fm = note({ government: "temple" }).fm;

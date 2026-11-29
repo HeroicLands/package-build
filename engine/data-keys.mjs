@@ -64,7 +64,7 @@ import { nearest } from "./near-miss.mjs";
  *   `integer`, `boolean`, `address`, `address-or-string`, `list`, `map`, `scalar-or-map`,
  *   `string-or-list`, `string-list-or-map` or `list-or-map` — see {@link fitsKind}. Absent, the check
  *   makes no claim about the value.
- * @property {readonly string[]} [allowed] - The closed set a present value is
+ * @property {readonly (string|boolean)[]} [allowed] - The closed set a present value is
  *   one of, where the key takes a fixed word.
  * @property {boolean} [verbatim] - The value is a symbol, such as a unit, and
  *   every surface shows it exactly as written, never recased.
@@ -318,7 +318,13 @@ export function checkDataKeys(note, fields) {
      */
     const inAllowed = (spec, value, path) => {
         if (!spec.allowed || Array.isArray(value) || spec.allowed.includes(value)) return true;
-        const guess = typeof value === "string" ? nearest(value, spec.allowed) : undefined;
+        const guess =
+            typeof value === "string" ?
+                nearest(
+                    value,
+                    spec.allowed.filter((entry) => typeof entry === "string"),
+                )
+            :   undefined;
         findings.push(
             finding(
                 path,
@@ -376,7 +382,10 @@ export function checkDataKeys(note, fields) {
         // A dotted group's own shape is checked here: the container check
         // reads its members' leaves and has nothing to say about the group.
         if (spec.grouped) visit(spec, value, path);
-        else if (fitsKind(value, spec.kind) && inAllowed(spec, value, path))
+        else if (
+            (fitsKind(value, spec.kind) || (spec.secretReference && isPlainMap(value))) &&
+            inAllowed(spec, value, path)
+        )
             walk(spec, value, path);
     }
     return findings;

@@ -1,0 +1,105 @@
+name: Consumer privacy proof
+
+on:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    privacy:
+        name: Pinned Thalorna private relationships
+        runs-on: build
+        timeout-minutes: 120
+        env:
+            CONSUMER_PROOF: thalorna-private-relationships
+            CONSUMER_SHA: 1a3a95966e3538b6fd1e13fdf2d8bb36e9aac423
+            CONSUMER_REF: refs/tags/consumer-proof-source/728-1a3a9596
+            CONSUMER_TAG_OBJECT: b3d8034642b501c356568f58a2bef4bfc5c6a6d7
+            TMPDIR: ${{ runner.temp }}
+            NODE_OPTIONS: --max-old-space-size=3072
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  github-server-url: https://git.pupluppy.org
+                  persist-credentials: false
+            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+              with:
+                  node-version: ${{ vars.CI_NODE_VERSION || '24' }}
+                  cache: npm
+            - name: Verify the full compile memory profile
+              run: bash ci/consumer-proof-memory.sh before
+            - name: Texinfo for the packaged candidate
+              timeout-minutes: 15
+              env:
+                  DEBIAN_FRONTEND: noninteractive
+              run: |
+                  set -euo pipefail
+                  if ! command -v makeinfo >/dev/null 2>&1 || ! command -v install-info >/dev/null 2>&1; then
+                      command -v timeout >/dev/null 2>&1 || { printf '%s\n' 'GNU timeout is required for bounded Texinfo installation' >&2; exit 1; }
+                      if command -v sudo >/dev/null 2>&1; then
+                          sudo -n env DEBIAN_FRONTEND=noninteractive timeout --signal=TERM --kill-after=5s 120s apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -q --error-on=any
+                          sudo -n env DEBIAN_FRONTEND=noninteractive timeout --signal=TERM --kill-after=5s 600s apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y -q texinfo install-info
+                      else
+                          timeout --signal=TERM --kill-after=5s 120s apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -q --error-on=any
+                          timeout --signal=TERM --kill-after=5s 600s apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y -q texinfo install-info
+                      fi
+                  fi
+                  makeinfo --version
+                  install-info --version
+            - name: Pack this exact candidate
+              run: |
+                  set -euo pipefail
+                  export CANDIDATE_SHA="$(git rev-parse HEAD)"
+                  printf 'CANDIDATE_SHA=%s\n' "$CANDIDATE_SHA" >> "$GITHUB_ENV"
+                  bash ci/consumer-proof-pack.sh
+            - name: Check out the retained source tag
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  github-server-url: https://git.pupluppy.org
+                  persist-credentials: false
+                  repository: HeroicLands/thalorna
+                  ref: ${{ env.CONSUMER_REF }}
+                  path: consumer-proof-consumer
+            - name: Verify retained source identity
+              run: |
+                  set -euo pipefail
+                  evidence="$RUNNER_TEMP/consumer-proof/privacy-evidence"
+                  mkdir -p "$evidence"
+                  printf 'ref=%s\nexpectedTagObject=%s\nexpectedCommit=%s\n' \
+                      "$CONSUMER_REF" "$CONSUMER_TAG_OBJECT" "$CONSUMER_SHA" > "$evidence/source-ref.log"
+                  cd consumer-proof-consumer
+                  tag_object="$(git rev-parse --verify "$CONSUMER_REF^{tag}")"
+                  source_commit="$(git rev-parse --verify "$CONSUMER_REF^{commit}")"
+                  source_head="$(git rev-parse --verify HEAD)"
+                  printf '{"ref":"%s","tagObject":"%s","commit":"%s","head":"%s"}\n' \
+                      "$CONSUMER_REF" "$tag_object" "$source_commit" "$source_head" > "$evidence/source-ref.json"
+                  cat "$evidence/source-ref.json"
+                  test "$tag_object" = "$CONSUMER_TAG_OBJECT"
+                  test "$source_commit" = "$CONSUMER_SHA"
+                  test "$source_head" = "$source_commit"
+            - name: Compile and verify public and private output
+              run: bash ci/consumer-proof.sh
+            - name: Record full compile memory counters
+              if: ${{ always() }}
+              run: bash ci/consumer-proof-memory.sh after
+            - name: Retain source overlay, diagnostics and output receipt
+              if: ${{ always() }}
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: private-relationships-consumer-proof
+                  path: ${{ runner.temp }}/consumer-proof/privacy-evidence/
+                  if-no-files-found: error
+                  retention-days: 3
+            - name: Retain memory profile evidence
+              if: ${{ always() }}
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: private-relationships-memory
+                  path: ${{ runner.temp }}/consumer-proof-memory/
+                  if-no-files-found: error
+                  retention-days: 3

@@ -1218,7 +1218,7 @@ export class Journals extends BasePackCompiler {
             this.writeEntry(
                 buildJournalEntry({
                     id: subject.id,
-                    name: `${subject.name} — Population`,
+                    name: `${subject.name} — ${subject.facts.length ? "Population" : "Private facts"}`,
                     markdown: populationJournalMarkdown(
                         subject,
                         (address) => this.linkIndex && resolveReference(this.linkIndex, address),

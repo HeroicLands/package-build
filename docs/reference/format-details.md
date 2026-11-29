@@ -8,6 +8,14 @@ texinfo:
   after: [referencenotetypes]
 ---
 
+## Private governments and seats
+
+`data.government` and `data.seat` accept an ordinary Address or the closed map `{ref: Address, secret: true}`. Public output omits a secret field; private output resolves its actual Address. Explicit government null means complete anarchy, and omission means unspecified government. A district's inherited government retains its secrecy marker.
+
+The public metadata index excludes GM-tagged source notes and every companion record they own. Other packages cannot resolve those private identities through that index. Complete local records remain available to compilers, culture resolution and settlement calculations. Public SQL infers fields only from public records; fields unique to GM-owned records are absent and queries naming them report missing columns. It exposes ordinary scalar government and seat references and null for withheld values; private SQL exposes the actual scalar reference. Private journals deliver actual relationships, including relationship-only supplements for public notes. See [authoring private governments and seats](../authoring/frontmatter.md#private-governments-and-seats).
+
+Derived citations in public metadata and SQL omit GM-owned targets. The complete local citation and language lineage records remain available for private output and resolution; public lexical rows use public definitions and omit hidden citation and ancestor identities.
+
 ## Content format: how a note becomes documents
 
 ### Documentation
@@ -3891,7 +3899,9 @@ inherits words from through [`data.family`](#a-languages-words): `language`,
 `1`, and so on up the chain. Joining `words` on `words.language =
 language_lineage.ancestor` gives a language's words with its inherited ones,
 and `depth` says how far up each was found. A chain stops at a parent that is
-no language note of the same package.
+no language note of the same package. Public rows omit GM-only ancestor identities;
+resolution still traverses the complete local chain to reach public definitions,
+and each visible ancestor retains its actual depth.
 
 **`glossary`** is one row per entry of a culture's or an affiliation's
 [`data.glossary`](#glossary-terms): `note` (the Address of the culture or
@@ -6354,7 +6364,9 @@ rank names the standing, and the standing says.
 | `governance.offices.<name>.holders[].start`     | `date`                                                                    | When the term began; omitted, it began before anything recorded                                                             |
 | `governance.offices.<name>.holders[].end`       | `date`                                                                    | When the term ended; omitted, the being holds the office now                                                                |
 | `governance.offices.<name>.holders[].contested` | `boolean`                                                                 | `true` where the term may overlap another holder's                                                                          |
-| `seat`                                          | `Address`                                                                 | Where the affiliation's authority sits                                                                                      |
+| `seat`                                          | `Address` or `{ref: Address, secret: true}`                               | Where the affiliation's authority sits; the secret form is excluded from public fields                                      |
+| `seat.ref`                                      | `Address`, required in the secret form                                    | Actual seat, with default target type `place`                                                                               |
+| `seat.secret`                                   | literal `true`, required in the secret form                               | Keeps the relationship private                                                                                              |
 | `range`                                         | `Address[]`, optional                                                     | Places the affiliation is active in; permitted only with an empty `seat`                                                    |
 | `population`                                    | `{actual, apparent?}`                                                     | Number of members, with actual and optional apparent figures.                                                               |
 | `population.actual`                             | `number` or null, required                                                | The actual figure; null means unknown.                                                                                      |
@@ -8585,13 +8597,15 @@ entry common. Naming the rank also admits a title of one word.
 the index: `<package>-dictionary.jsonl`, sorted by `language`, `name_sort` and
 `name`, and `<package>-terms.jsonl`, sorted by `owner`, `name_sort` and
 `name`. Each holds one row per line, keys sorted at every depth, and is
-byte-identical between two builds of an unchanged tree. They hold every note's
-rows, GM notes' included, as the index does. Nothing in the build reads them;
+byte-identical between two builds of an unchanged tree. They hold public notes'
+rows; GM-owned rows and their owner Addresses are excluded. Complete local records supply resolution context without adding private rows to these files. Nothing in the build reads them;
 they are there for `jq`, an editor or another package.
 
 #### Calendar note structure
 
 The calendar keys belong to `subType: calendar`. A calendar declares `months`, `epoch`, and `eras`. The world's `place` note declares the year length; the calendar's months sum to that length. A calendar with no week omits `weekdays`.
+
+Calendar artifacts read the published metadata index. A GM-only calendar is absent from that index and produces neither a calendar definition artifact nor a Calendaria import artifact; its complete local record remains available to local compilation.
 
 ```yaml
 shortcode: commoncal
@@ -8838,50 +8852,52 @@ its `subType`; rivers stay features. Both compile as every place does, to a
 journal entry filed by `data.pack` and `data.packFolder`, and both are listed
 in their parent's **Within** section under **Districts** and **Routes**.
 
-| `data` property                   | Values                                                                           | Description                                                                                               |
-| --------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `events`                          | event entries — see [Events](#events)                                            | What happened to or at this subject: dated, attributed events                                             |
-| `demonym`                         | `string`                                                                         | What a person from this place is called — a Vylarian                                                      |
-| `purpose`                         | `placeCharacter` tag                                                             | The reason a settlement, site, or structure exists                                                        |
-| `lore`                            | `Address[]`                                                                      | Lore concerning this place — its peoples, its law, its calendar, its history                              |
-| `parents`                         | `Address[]`                                                                      | Enclosing places within which this place is located                                                       |
-| `culture`                         | `Address`                                                                        | The people this place belongs to, naming a lore note with `subType: culture`                              |
-| `population`                      | `{actual, apparent?}`                                                            | Approximate population (precision 2 significant digits)                                                   |
-| `population.actual`               | `number` or null, required                                                       | The actual figure; null means unknown.                                                                    |
-| `population.apparent`             | `number` or null, optional                                                       | The public figure; omitted uses actual, and null means unknown.                                           |
-| `households`                      | nonnegative whole number or null                                                 | Exact household count; null means unknown.                                                                |
-| `economicFocus`                   | text                                                                             | The settlement's primary livelihood.                                                                      |
-| `government`                      | `Address` or `null` (default type: `affiliation`)                                | Governing affiliation; explicit null means complete anarchy. Omission warns only for positive population. |
-| `type`                            | settlement kind                                                                  | Encampment, homestead, hamlet, village, town, city or metropolis                                          |
-| `fortification`                   | string or null                                                                   | None, minimal, palisade, walled or fortress                                                               |
-| `stronghold`                      | string or null                                                                   | Fort, castle, keep, fortified manor or tower                                                              |
-| `holder`                          | Address or name                                                                  | An affiliation or being, or a plain name                                                                  |
-| `notes`                           | string                                                                           | Short settlement description                                                                              |
-| `market`                          | string                                                                           | International, regional, local or subsistence                                                             |
-| `borders`                         | `{ to, bearing }[]`                                                              | Places sharing a frontier with this one, and where each lies from here                                    |
-| `borders[].to`                    | `Address`, required                                                              | The other place; the type defaults to `place`                                                             |
-| `borders[].bearing`               | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W` or `NW`, required                           | Where the other place lies from here                                                                      |
-| `routes`                          | `{ to, bearing, mode, days, terrain?, leagues? }[]`                              | Journeys from this place's centre to another place                                                        |
-| `routes[].to`                     | `Address`, required                                                              | The other place; the type defaults to `place`                                                             |
-| `routes[].bearing`                | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W` or `NW`, required                           | Where the destination lies from here                                                                      |
-| `routes[].mode`                   | `land`, `boat` or `ship`, required                                               | How the journey is travelled                                                                              |
-| `routes[].days`                   | `1`, `2`, `3`, `5`, `10`, `20`, `30`, `45`, `60`, `90`, `180` or `360`, required | About how many days the journey takes, under normal conditions                                            |
-| `routes[].terrain`                | terrain names, in travel order                                                   | The terrains crossed, each crossable by the mode                                                          |
-| `routes[].leagues`                | `number`                                                                         | The distance, in leagues                                                                                  |
-| `world.equatorialCircumferenceKm` | `number`                                                                         | The distance round the body at its equator, in kilometres                                                 |
-| `world.surfaceGravityG`           | `number`                                                                         | Surface gravity, as a multiple of Earth's                                                                 |
-| `world.axialTiltDegrees`          | `number`                                                                         | The tilt of the axis, in degrees                                                                          |
-| `year.days`                       | `number`                                                                         | How many days the body's year holds                                                                       |
-| `year.hoursPerDay`                | `number`                                                                         | How many hours the day divides into                                                                       |
-| `year.minutesPerHour`             | `number`                                                                         | How many minutes the hour divides into                                                                    |
-| `year.secondsPerMinute`           | `number`                                                                         | How many seconds the minute divides into                                                                  |
-| `body.diameterKm`                 | `number`                                                                         | The body's diameter, in kilometres                                                                        |
-| `body.orbitalRadiusKm`            | `number`                                                                         | How far it orbits from the body it circles, in kilometres                                                 |
-| `body.orbit`                      | `string`                                                                         | The orbit's shape — `circular` means the cycle never varies                                               |
-| `body.inclined`                   | `boolean`                                                                        | Whether the orbit is inclined to the plane the world orbits in                                            |
-| `moon.cycle`                      | `number`                                                                         | How many days it takes to return to the same phase                                                        |
-| `moon.newOn`                      | day-precision `date`                                                             | A day it was new, written in the reference calendar                                                       |
-| `moon.eclipses`                   | `string`                                                                         | `never`, `rare`, `occasional` or `frequent`                                                               |
+| `data` property                   | Values                                                                             | Description                                                                                               |
+| --------------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `events`                          | event entries — see [Events](#events)                                              | What happened to or at this subject: dated, attributed events                                             |
+| `demonym`                         | `string`                                                                           | What a person from this place is called — a Vylarian                                                      |
+| `purpose`                         | `placeCharacter` tag                                                               | The reason a settlement, site, or structure exists                                                        |
+| `lore`                            | `Address[]`                                                                        | Lore concerning this place — its peoples, its law, its calendar, its history                              |
+| `parents`                         | `Address[]`                                                                        | Enclosing places within which this place is located                                                       |
+| `culture`                         | `Address`                                                                          | The people this place belongs to, naming a lore note with `subType: culture`                              |
+| `population`                      | `{actual, apparent?}`                                                              | Approximate population (precision 2 significant digits)                                                   |
+| `population.actual`               | `number` or null, required                                                         | The actual figure; null means unknown.                                                                    |
+| `population.apparent`             | `number` or null, optional                                                         | The public figure; omitted uses actual, and null means unknown.                                           |
+| `households`                      | nonnegative whole number or null                                                   | Exact household count; null means unknown.                                                                |
+| `economicFocus`                   | text                                                                               | The settlement's primary livelihood.                                                                      |
+| `government`                      | `Address`, `{ref: Address, secret: true}`, or `null` (default type: `affiliation`) | Governing affiliation; explicit null means complete anarchy. Omission warns only for positive population. |
+| `government.ref`                  | `Address`, required in the secret form                                             | Actual government, with default target type `affiliation`                                                 |
+| `government.secret`               | literal `true`, required in the secret form                                        | Keeps the relationship private                                                                            |
+| `type`                            | settlement kind                                                                    | Encampment, homestead, hamlet, village, town, city or metropolis                                          |
+| `fortification`                   | string or null                                                                     | None, minimal, palisade, walled or fortress                                                               |
+| `stronghold`                      | string or null                                                                     | Fort, castle, keep, fortified manor or tower                                                              |
+| `holder`                          | Address or name                                                                    | An affiliation or being, or a plain name                                                                  |
+| `notes`                           | string                                                                             | Short settlement description                                                                              |
+| `market`                          | string                                                                             | International, regional, local or subsistence                                                             |
+| `borders`                         | `{ to, bearing }[]`                                                                | Places sharing a frontier with this one, and where each lies from here                                    |
+| `borders[].to`                    | `Address`, required                                                                | The other place; the type defaults to `place`                                                             |
+| `borders[].bearing`               | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W` or `NW`, required                             | Where the other place lies from here                                                                      |
+| `routes`                          | `{ to, bearing, mode, days, terrain?, leagues? }[]`                                | Journeys from this place's centre to another place                                                        |
+| `routes[].to`                     | `Address`, required                                                                | The other place; the type defaults to `place`                                                             |
+| `routes[].bearing`                | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W` or `NW`, required                             | Where the destination lies from here                                                                      |
+| `routes[].mode`                   | `land`, `boat` or `ship`, required                                                 | How the journey is travelled                                                                              |
+| `routes[].days`                   | `1`, `2`, `3`, `5`, `10`, `20`, `30`, `45`, `60`, `90`, `180` or `360`, required   | About how many days the journey takes, under normal conditions                                            |
+| `routes[].terrain`                | terrain names, in travel order                                                     | The terrains crossed, each crossable by the mode                                                          |
+| `routes[].leagues`                | `number`                                                                           | The distance, in leagues                                                                                  |
+| `world.equatorialCircumferenceKm` | `number`                                                                           | The distance round the body at its equator, in kilometres                                                 |
+| `world.surfaceGravityG`           | `number`                                                                           | Surface gravity, as a multiple of Earth's                                                                 |
+| `world.axialTiltDegrees`          | `number`                                                                           | The tilt of the axis, in degrees                                                                          |
+| `year.days`                       | `number`                                                                           | How many days the body's year holds                                                                       |
+| `year.hoursPerDay`                | `number`                                                                           | How many hours the day divides into                                                                       |
+| `year.minutesPerHour`             | `number`                                                                           | How many minutes the hour divides into                                                                    |
+| `year.secondsPerMinute`           | `number`                                                                           | How many seconds the minute divides into                                                                  |
+| `body.diameterKm`                 | `number`                                                                           | The body's diameter, in kilometres                                                                        |
+| `body.orbitalRadiusKm`            | `number`                                                                           | How far it orbits from the body it circles, in kilometres                                                 |
+| `body.orbit`                      | `string`                                                                           | The orbit's shape — `circular` means the cycle never varies                                               |
+| `body.inclined`                   | `boolean`                                                                          | Whether the orbit is inclined to the plane the world orbits in                                            |
+| `moon.cycle`                      | `number`                                                                           | How many days it takes to return to the same phase                                                        |
+| `moon.newOn`                      | day-precision `date`                                                               | A day it was new, written in the reference calendar                                                       |
+| `moon.eclipses`                   | `string`                                                                           | `never`, `rare`, `occasional` or `frequent`                                                               |
 
 #### Why a place exists
 

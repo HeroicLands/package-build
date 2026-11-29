@@ -531,6 +531,7 @@ export const ITEM_FIELDS = Object.freeze({
             // faith alike.
             name: "data.seat",
             to: "seat",
+            secretReference: true,
             ...BLANK_IS_NULL,
             address: PLACE_VALUE,
             default: null,

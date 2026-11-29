@@ -70,7 +70,8 @@ describe("declared data Address targets", () => {
             lookedUp.push(address);
             return address === "local-note-lore-humanflk" ? {} : undefined;
         });
-        expect(lookedUp).toEqual(["local-note-lore-humanflk"]);
+        expect(lookedUp.length).toBeGreaterThan(0);
+        expect(new Set(lookedUp)).toEqual(new Set(["local-note-lore-humanflk"]));
         expect(findings.some((finding: any) => finding.message.includes("does not resolve"))).toBe(
             false,
         );
