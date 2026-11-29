@@ -22,7 +22,7 @@ No package configuration, content tree or content index is required.
 
 Options:
   --dark       Select the dark palette (default: light).
-  --current-date DATE  Override the setting's neutral current date (default: 720.1).
+  --current-date DATE  Neutral date <year>[.<day>[:HHMMSS]]; configuration or 720.1 by default.
   --css        Write shared scoped CSS instead of HTML; does not read stdin.
   --help, -h   Show this help.
 

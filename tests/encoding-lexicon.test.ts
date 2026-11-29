@@ -322,6 +322,23 @@ describe("authored native entry validation", () => {
             );
             expect(tab.status, tab.stderr).toBe(0);
             expect(tab.stdout).toMatch(/^say\t.+\trows\tv\tsay; speak/m);
+            for (const selection of [[], ["--enc", "default"]]) {
+                const missing = spawnSync(
+                    process.execPath,
+                    [cli, "lexicon", "aelw", ...selection],
+                    {
+                        cwd: root,
+                        encoding: "utf8",
+                        timeout: SUBPROCESS_TEST_TIMEOUT,
+                        env: {
+                            ...process.env,
+                            PACKAGE_BUILD_CONFIG: path.join(root, "package-build.config.yaml"),
+                        },
+                    },
+                );
+                expect(missing.status).toBe(1);
+                expect(missing.stderr).toContain("No encoding document is selected");
+            }
             const bad = spawnSync(process.execPath, [cli, "lexicon", "aelw", "--enc", "absent"], {
                 cwd: root,
                 encoding: "utf8",
@@ -335,6 +352,6 @@ describe("authored native entry validation", () => {
             expect(bad.stdout).toBe("");
             expect(bad.stderr).toMatch(/encoding/);
         },
-        subprocessTimeout(3),
+        subprocessTimeout(5),
     );
 });

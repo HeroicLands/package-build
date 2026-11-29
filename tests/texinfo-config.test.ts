@@ -11,6 +11,8 @@
  */
 
 import { describe, it, expect } from "vitest";
+import fs from "node:fs";
+import YAML from "yaml";
 
 import { resolvePackageBuildConfig } from "../config.mjs";
 
@@ -26,6 +28,20 @@ function resolve(texinfo?: unknown) {
 }
 
 describe("packageBuild.texinfo", () => {
+    it("validates the configuration reference's two-manual example", () => {
+        const reference = fs.readFileSync(
+            new URL("../docs/configuration.md", import.meta.url),
+            "utf8",
+        );
+        const section = reference.slice(reference.indexOf("`indices` names the pages"));
+        const yaml = section.match(/```yaml\n([\s\S]*?)\n```/)?.[1];
+        expect(yaml).toBeDefined();
+        const manuals = resolve(YAML.parse(yaml!).packageBuild.texinfo);
+        expect(manuals).toHaveLength(2);
+        expect(new Set(manuals.map((manual: { page: string }) => manual.page)).size).toBe(2);
+        expect(new Set(manuals.map((manual: { out: string }) => manual.out)).size).toBe(2);
+    });
+
     it("defaults to no manual", () => {
         expect(resolve()).toEqual([]);
     });

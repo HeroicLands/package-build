@@ -374,18 +374,23 @@ function proseCommand() {
                     type: "string",
                     describe: "One Markdown file or a content tree",
                 })
-                .option("age", { type: "number", describe: "Reader age" })
+                .option("age", {
+                    type: "number",
+                    describe: "Reader age (packageBuild.proseLint.age; default 21)",
+                })
                 .option("threshold", {
                     type: "number",
-                    describe: "Readability algorithms required (1–7)",
+                    describe:
+                        "Readability algorithms required (packageBuild.proseLint.threshold; default 5, range 1–7)",
                 })
                 .option("min-words", {
                     type: "number",
-                    describe: "Minimum words per sentence or note",
+                    describe:
+                        "Minimum words per sentence for lint (packageBuild.proseLint.minWords defaults to 8), or per note for score (packageBuild.proseScore.minWords defaults to 80)",
                 })
                 .option("rules", {
                     choices: ["readability", "simplify", "all"],
-                    describe: "Lint rule set",
+                    describe: "Lint rule set (packageBuild.proseLint.rules; default readability)",
                 })
                 .option("fail-on-warning", {
                     type: "boolean",
@@ -1774,7 +1779,12 @@ function contentRunCommand() {
         describe: "Run selected content operations with one in-memory source capture",
         builder: (yargs) =>
             yargs
-                .positional("targets", { type: "string", array: true, choices: CONTENT_TARGETS })
+                .positional("targets", {
+                    type: "string",
+                    array: true,
+                    choices: CONTENT_TARGETS,
+                    describe: "Operations to run once in index, lint, links, compile order",
+                })
                 .option("references", {
                     type: "boolean",
                     default: true,
@@ -2781,7 +2791,7 @@ function lexiconCommand() {
                 })
                 .option("enc", {
                     type: "string",
-                    describe: "The encoding document Address, with doc as default type",
+                    describe: "Required encoding document Address (doc is the default type)",
                 })
                 .option("font", {
                     type: "string",

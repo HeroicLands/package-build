@@ -76,33 +76,34 @@ shell wins over both files. This index names every variable the commands read.
 accepts a stage the repository declares under `packageBuild.container.stages`).
 `<PREFIX>` is `packageBuild.deploy.envPrefix` (default `SOHL`). The command sections below hold the detail.
 
-| Variable                                                                   | Meaning                                                                                                                                            | Read by                         |
-| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| `PACKAGE_BUILD_CONFIG`                                                     | The configuration file, instead of the walk up from the working directory.                                                                         | every command                   |
-| `PACKAGE_BUILD_USER_AGENT_URL`, `_EMAIL`, `_EMAIL_HOSTS`                   | The contact in the User-Agent of outbound requests; see [User-Agent contact](configuration.md#user-agent-contact).                                 | every outbound request          |
-| `PACKAGE_BUILD_FORGE_URL`                                                  | The forge dependency releases are read from: an HTTPS origin, GitHub when unset. See [`deps fetch`](#package-build-deps-fetch).                    | `deps fetch`                    |
-| `PACKAGE_BUILD_GITHUB_API_TOKEN`                                           | A read-only GitHub token for a pinned GitHub release.                                                                                              | `deps fetch`                    |
-| `PACKAGE_BUILD_FORGE_TOKEN`                                                | A read-only token for a Gitea forge named by `PACKAGE_BUILD_FORGE_URL`; not the mirror token file.                                                 | `deps fetch`                    |
-| `PACKAGE_BUILD_FORGE_TOKEN_FILE`                                           | A file holding the read-only token of a private build mirror; a mirror download uses it, never `PACKAGE_BUILD_FORGE_TOKEN`.                        | `deps fetch`                    |
-| `XDG_CACHE_HOME`, `LOCALAPPDATA`                                           | Locate the download cache; see [Artwork archives](authoring/assets.md#artwork-archives). `XDG_CACHE_HOME` also locates the pinned browser's cache. | every download, `e2e`           |
-| `SOURCE_DATE_EPOCH`                                                        | The timestamp written into archives, in seconds; unset or invalid uses a fixed epoch.                                                              | `release`, `pdf`                |
-| `CDN_INTERNAL_DESTINATION`                                                 | The SSH alias and path of the internal CDN.                                                                                                        | `cdn publish`                   |
-| `CDN_ENDPOINT`, `CDN_BUCKET`, `CDN_ACCESS_KEY_ID`, `CDN_SECRET_ACCESS_KEY` | The R2 store, all four or none.                                                                                                                    | `cdn publish --dest cloudflare` |
-| `FOUNDRYVTT_<STAGE>_DATA`                                                  | The stage's Foundry data root: a local path, or `[user@]host:/path` over SFTP.                                                                     | `deploy`, `container`, `e2e`    |
-| `FOUNDRYVTT_<STAGE>_AGENT`, `<PREFIX>_SFTP_AGENT`                          | The SSH agent endpoint for an SFTP destination.                                                                                                    | `deploy`                        |
-| `FOUNDRYVTT_<STAGE>_PORT`                                                  | Two meanings: the SFTP port of a deploy and the container's host port. See the warning under `container`.                                          | `deploy`, `container`, `e2e`    |
-| `<PREFIX>_SFTP_PORT`                                                       | The SFTP port when `FOUNDRYVTT_<STAGE>_PORT` is unset.                                                                                             | `deploy`                        |
-| `FOUNDRYVTT_<STAGE>_USER`, `FOUNDRYVTT_<STAGE>_KEY`                        | The SFTP user and the path of a private key file.                                                                                                  | `deploy`                        |
-| `SSH_AUTH_SOCK`, `USER`                                                    | The SSH agent socket and the SFTP user when nothing more specific is set.                                                                          | `deploy`                        |
-| `FOUNDRYVTT_<STAGE>_VERSION`                                               | The exact Foundry build the stage's container runs.                                                                                                | `container`, `e2e`              |
-| `FOUNDRYVTT_<STAGE>_WORLD`                                                 | The world the container launches; empty launches none.                                                                                             | `container`, `e2e`              |
-| `FOUNDRYVTT_<STAGE>_LICENSE_KEY`                                           | A Foundry licence key dedicated to the stage.                                                                                                      | `container`, `e2e`              |
-| `FOUNDRYVTT_CONTAINER_IMAGE`, `_USER`, `_S3`                               | The image, the `docker run --user` value, and the S3-server switch.                                                                                | `container`, `e2e`              |
-| `FOUNDRYVTT_CACHE`                                                         | The shared Foundry download cache mounted into the container.                                                                                      | `container`, `e2e`              |
-| `FOUNDRY_*`, `CONTAINER_*` (not `CONTAINER_CACHE`)                         | Passed through to the image, `FOUNDRY_LICENSE_KEY`, `FOUNDRY_USERNAME` and `FOUNDRY_PASSWORD` among them.                                          | `container`, `e2e`              |
-| `<PREFIX>_E2E_WORLD_ID`, `_WORLD_TITLE`, `_GM_NAME`, `_GM_PASSWORD`        | The disposable world's identity and GM credentials.                                                                                                | `e2e`                           |
-| `HL_BROWSER_CACHE`, `HL_E2E_ROOT`                                          | Locate the pinned browser's cache; see [Choose a browser](guides/e2e.md#choose-a-browser).                                                         | `e2e`                           |
-| `PATH`, `PATHEXT`                                                          | Where the suite's executable is found.                                                                                                             | `e2e`                           |
+| Variable                                                                                                | Meaning                                                                                                                                            | Read by                         |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `PACKAGE_BUILD_CONFIG`                                                                                  | The configuration file, instead of the walk up from the working directory.                                                                         | every command                   |
+| `PACKAGE_BUILD_USER_AGENT_URL`, `_EMAIL`, `_EMAIL_HOSTS`                                                | The contact in the User-Agent of outbound requests; see [User-Agent contact](configuration.md#user-agent-contact).                                 | every outbound request          |
+| `PACKAGE_BUILD_FORGE_URL`                                                                               | The forge dependency releases are read from: an HTTPS origin, GitHub when unset. See [`deps fetch`](#package-build-deps-fetch).                    | `deps fetch`                    |
+| `PACKAGE_BUILD_GITHUB_API_TOKEN`                                                                        | A read-only GitHub token for a pinned GitHub release.                                                                                              | `deps fetch`                    |
+| `PACKAGE_BUILD_FORGE_TOKEN`                                                                             | A read-only token for a Gitea forge named by `PACKAGE_BUILD_FORGE_URL`; not the mirror token file.                                                 | `deps fetch`                    |
+| `PACKAGE_BUILD_FORGE_TOKEN_FILE`                                                                        | A file holding the read-only token of a private build mirror; a mirror download uses it, never `PACKAGE_BUILD_FORGE_TOKEN`.                        | `deps fetch`                    |
+| `XDG_CACHE_HOME`, `LOCALAPPDATA`                                                                        | Locate the download cache; see [Artwork archives](authoring/assets.md#artwork-archives). `XDG_CACHE_HOME` also locates the pinned browser's cache. | every download, `e2e`           |
+| `SOURCE_DATE_EPOCH`                                                                                     | The timestamp written into archives, in seconds; unset or invalid uses a fixed epoch.                                                              | `release`, `pdf`                |
+| `CDN_INTERNAL_DESTINATION`                                                                              | The SSH alias and path of the internal CDN.                                                                                                        | `cdn publish`                   |
+| `CDN_ENDPOINT`, `CDN_BUCKET`, `CDN_ACCESS_KEY_ID`, `CDN_SECRET_ACCESS_KEY`                              | The R2 store, all four or none.                                                                                                                    | `cdn publish --dest cloudflare` |
+| `FOUNDRYVTT_<STAGE>_DATA`                                                                               | The stage's Foundry data root: a local path, or `[user@]host:/path` over SFTP.                                                                     | `deploy`, `container`, `e2e`    |
+| `FOUNDRYVTT_<STAGE>_AGENT`, `<PREFIX>_SFTP_AGENT`                                                       | The SSH agent endpoint for an SFTP destination.                                                                                                    | `deploy`                        |
+| `FOUNDRYVTT_<STAGE>_PORT`                                                                               | Two meanings: the SFTP port of a deploy and the container's host port. See the warning under `container`.                                          | `deploy`, `container`, `e2e`    |
+| `<PREFIX>_SFTP_PORT`                                                                                    | The SFTP port when `FOUNDRYVTT_<STAGE>_PORT` is unset.                                                                                             | `deploy`                        |
+| `FOUNDRYVTT_<STAGE>_USER`, `FOUNDRYVTT_<STAGE>_KEY`                                                     | The SFTP user and the path of a private key file.                                                                                                  | `deploy`                        |
+| `SSH_AUTH_SOCK`, `USER`                                                                                 | The SSH agent socket and the SFTP user when nothing more specific is set.                                                                          | `deploy`                        |
+| `FOUNDRYVTT_<STAGE>_VERSION`                                                                            | The exact Foundry build the stage's container runs.                                                                                                | `deploy`, `container`, `e2e`    |
+| `FOUNDRYVTT_<STAGE>_WORLD`                                                                              | The world the container launches; empty launches none.                                                                                             | `deploy`, `container`, `e2e`    |
+| `FOUNDRYVTT_<STAGE>_LICENSE_KEY`                                                                        | A Foundry licence key dedicated to the stage.                                                                                                      | `deploy`, `container`, `e2e`    |
+| `FOUNDRYVTT_CONTAINER_IMAGE`, `FOUNDRYVTT_CONTAINER_USER`, `FOUNDRYVTT_CONTAINER_S3`                    | The image, the `docker run --user` value, and the S3-server switch.                                                                                | `deploy`, `container`, `e2e`    |
+| `FOUNDRYVTT_CACHE`                                                                                      | The shared Foundry download cache mounted into the container.                                                                                      | `deploy`, `container`, `e2e`    |
+| `FOUNDRY_LICENSE_KEY`                                                                                   | The image licence key when the stage has none.                                                                                                     | `container`, `e2e`              |
+| `FOUNDRY_*`, `CONTAINER_*` (not `CONTAINER_CACHE`)                                                      | Passed through to the image, `FOUNDRY_LICENSE_KEY`, `FOUNDRY_USERNAME` and `FOUNDRY_PASSWORD` among them.                                          | `container`, `e2e`              |
+| `<PREFIX>_E2E_WORLD_ID`, `<PREFIX>_E2E_WORLD_TITLE`, `<PREFIX>_E2E_GM_NAME`, `<PREFIX>_E2E_GM_PASSWORD` | The disposable world's identity and GM credentials.                                                                                                | `e2e`                           |
+| `HL_BROWSER_CACHE`, `HL_E2E_ROOT`                                                                       | Locate the pinned browser's cache; see [Choose a browser](guides/e2e.md#choose-a-browser).                                                         | `e2e`                           |
+| `PATH`, `PATHEXT`                                                                                       | Where the suite's executable is found.                                                                                                             | `e2e`                           |
 
 An option name recurring across commands is not a recurring meaning —
 `--out`, `--check`, `--from` and `--strict` each carry their own default and
@@ -132,7 +133,8 @@ notes remain highlighted source. Shared CSS is supplied separately.
 
 - `--dark` — select dark mode; light is the default.
 - `--current-date DATE` — override the setting-wide neutral current date; otherwise
-  read the nearest root configuration setting, defaulting to `"720.1"`.
+  read the nearest root configuration setting, defaulting to `"720.1"`. The format is
+  `<year>[.<day>[:HHMMSS]]`.
 - `--css` — emit the shared scoped stylesheet without reading stdin.
 - `--help`, `-h` — show usage.
 
@@ -1335,7 +1337,8 @@ and leaves the tree under its `.old-<pid>` name for the next deploy to sweep.
 | `stage`    | string | —       | Target stage: `dev`, `qa`, `prod` or `test`. Any other value is refused. |
 
 **Environment.** `FOUNDRYVTT_<STAGE>_DATA` is required: it is the
-destination. The rest apply to an SFTP destination only. `<PREFIX>` is
+destination. The variables in the following table apply to an SFTP destination.
+Local cleanup also resolves the settings listed under [`container`](#package-build-container-stage-action). `<PREFIX>` is
 `packageBuild.deploy.envPrefix`, `SOHL` unless the repository sets another.
 
 | Variable                   | Meaning                                                                                                                                      | Default                                                 |
@@ -3675,14 +3678,15 @@ List a language's words and native writings under an encoding document.
 **SYNOPSIS**
 
 ```
-package-build lexicon <language> [--enc <encoding>] [--font <slug>] [--derived] [--json]
+package-build lexicon <language> --enc <encoding> [--font <slug>] [--derived] [--json]
 ```
 
 **DESCRIPTION**
 
 Reads the content index and lists the words of the note named by
 [`languages.<language>.note`](configuration.md#languages), in authored order.
-`--enc` selects an encoding document; its language must agree with the
+`--enc` is required and selects an encoding document by Address, with `doc` as
+the default type. Its language must agree with the
 requested language, and `--font`, when supplied, must equal its font.
 Native writings and composed parts take precedence over encoding mappings.
 
@@ -3705,7 +3709,7 @@ not infer grammatical roles from an unlabelled variant.
 
 | Option      | Type    | Default                  | Description                                                |
 | ----------- | ------- | ------------------------ | ---------------------------------------------------------- |
-| `--enc`     | string  | required                 | An encoding document Address.                              |
+| `--enc`     | string  | required                 | An encoding document Address, with `doc` as default type.  |
 | `--font`    | string  | encoding document's font | A face supported by the encoding.                          |
 | `--derived` | boolean | `false`                  | Include variants and derived forms with their source word. |
 | `--json`    | boolean | `false`                  | Print JSON records instead of tab-separated lines.         |

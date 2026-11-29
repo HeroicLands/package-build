@@ -2902,8 +2902,10 @@ of their chapters come from the `texinfo` front matter of the pages themselves.
 
 `page` is a path relative to `docs/`, ending in `.md`. `out` names the files
 the manual becomes, `<out>.texi` and `<out>.info`, and `title` is the manual's
-title. The Info directory file, `dir`, lists every manual that has a directory
-entry, with the top page's `description` front matter.
+title. Each `page` and each explicit `out` must be unique. The converter also
+refuses collisions between output names derived from page names, or between
+derived and explicit output names. The Info directory file, `dir`, lists every
+manual that has a directory entry, with the top page's `description` front matter.
 
 `indices` names the pages whose structure fills the command, option,
 configuration key and API indexes (see [Indexes](#indexes)). It is a mapping
@@ -2921,7 +2923,13 @@ packageBuild:
         commands: commands
         configuration: configuration
         api: api
+    - page: reference/index.md
+      out: reference
+      title: Reference Manual
 ```
+
+Each top page declares `texinfo.parent: null`. Its participating pages declare
+their own hierarchy through `texinfo` front matter.
 
 #### Page front matter
 

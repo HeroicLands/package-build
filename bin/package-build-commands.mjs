@@ -1386,7 +1386,10 @@ function deployCommand() {
                         "destination FOUNDRYVTT_<STAGE>_AGENT or <PREFIX>_SFTP_AGENT, " +
                         "FOUNDRYVTT_<STAGE>_PORT or <PREFIX>_SFTP_PORT, " +
                         "FOUNDRYVTT_<STAGE>_USER, FOUNDRYVTT_<STAGE>_KEY, SSH_AUTH_SOCK and USER. " +
-                        "<STAGE> is the stage in upper case; <PREFIX> is packageBuild.deploy.envPrefix.",
+                        "<STAGE> is the stage in upper case; <PREFIX> is packageBuild.deploy.envPrefix. " +
+                        "Local cleanup resolves container settings: FOUNDRYVTT_<STAGE>_VERSION, " +
+                        "FOUNDRYVTT_<STAGE>_PORT, FOUNDRYVTT_<STAGE>_WORLD, FOUNDRYVTT_<STAGE>_LICENSE_KEY, " +
+                        "FOUNDRYVTT_CONTAINER_IMAGE, FOUNDRYVTT_CONTAINER_USER, FOUNDRYVTT_CONTAINER_S3 and FOUNDRYVTT_CACHE.",
                 ),
         handler: handler(async (args) => {
             const config = loadPackageBuildConfig();
@@ -1465,7 +1468,10 @@ function cdnPublishCommand() {
                     type: "boolean",
                     default: false,
                     describe: "List what would upload and what is skipped; write nothing",
-                }),
+                })
+                .epilog(
+                    "Environment: CDN_INTERNAL_DESTINATION selects the internal SSH destination; CDN_ENDPOINT, CDN_BUCKET, CDN_ACCESS_KEY_ID and CDN_SECRET_ACCESS_KEY configure Cloudflare R2.",
+                ),
         handler: handler(async (args) => {
             const config = loadPackageBuildConfig();
             const packConfig = loadPackConfig();
@@ -1653,7 +1659,7 @@ function containerCommand() {
                         "FOUNDRYVTT_<STAGE>_WORLD, FOUNDRYVTT_<STAGE>_LICENSE_KEY, " +
                         "FOUNDRYVTT_CONTAINER_IMAGE, FOUNDRYVTT_CONTAINER_USER, " +
                         "FOUNDRYVTT_CONTAINER_S3, FOUNDRYVTT_CACHE, and FOUNDRY_* and " +
-                        "CONTAINER_* passed through to the image.",
+                        "CONTAINER_* passed through to the image, including FOUNDRY_LICENSE_KEY; CONTAINER_CACHE is excluded.",
                 ),
         handler: handler(async (args) => {
             const config = loadPackageBuildConfig();
@@ -1715,8 +1721,10 @@ function e2eCommand() {
                         "FOUNDRYVTT_<STAGE>_VERSION, FOUNDRYVTT_<STAGE>_PORT, " +
                         "FOUNDRYVTT_<STAGE>_LICENSE_KEY, <PREFIX>_E2E_WORLD_ID, " +
                         "<PREFIX>_E2E_WORLD_TITLE, <PREFIX>_E2E_GM_NAME, " +
-                        "<PREFIX>_E2E_GM_PASSWORD, HL_BROWSER_CACHE, HL_E2E_ROOT and " +
-                        "FOUNDRYVTT_CACHE.",
+                        "<PREFIX>_E2E_GM_PASSWORD, HL_BROWSER_CACHE, HL_E2E_ROOT, " +
+                        "FOUNDRYVTT_CACHE, XDG_CACHE_HOME, PATH and PATHEXT. Container variables " +
+                        "FOUNDRYVTT_<STAGE>_WORLD, FOUNDRYVTT_CONTAINER_IMAGE, FOUNDRYVTT_CONTAINER_USER, " +
+                        "FOUNDRYVTT_CONTAINER_S3, FOUNDRY_LICENSE_KEY, FOUNDRY_* and CONTAINER_* also apply; CONTAINER_CACHE is excluded.",
                 )
                 // Everything after the action belongs to the suite or to the
                 // fast loop, so this command line must not judge it.
@@ -1867,7 +1875,9 @@ registerContentCommands(
     .version(ownVersion())
     .help()
     .alias("help", "h")
-    .epilog("Run package-build <command> --help for that command's actions and options.")
+    .epilog(
+        "Run package-build <command> --help for that command's actions and options. PACKAGE_BUILD_CONFIG names a configuration file instead of searching from the working directory.",
+    )
     .fail((message, err, cli) => {
         if (!err) cli.showHelp("error");
         if (["encode", "decode"].includes(process.argv[2])) {
