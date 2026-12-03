@@ -66,7 +66,17 @@ export function calculateCraftExpenses(
     return { cost, time };
 }
 
-/** Prepare a lookup from the captured local and dependency indexes. */
+/**
+ * Prepare a lookup from the captured local and dependency indexes.
+ *
+ * @param {object[]} [records] - The local content index records.
+ * @param {Map<string, object>} [foreign] - The dependency records by canonical address.
+ * @param {object} [options]
+ * @param {string} [options.audience] - The output audience; `public` hides GM-only skills.
+ * @param {string} [options.package] - The content package whose notes are local.
+ * @param {(record: object, keyPath: string[]) => unknown} [options.positionOf] -
+ *   Locates a key of a record in its source, for diagnostics.
+ */
 export function createCraftSkillLookup(
     records,
     foreign,

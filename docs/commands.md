@@ -1843,7 +1843,10 @@ The report keeps four measures apart:
 - **Loads** are the openings of an audience's database, each of which loads
   every relation at once. A load is not a query.
 - **Stub checks** are the requests to ask an authored fence again over the
-  relation that includes stubs. A check runs SQL only when the corpus holds a
+  relation that includes stubs. The `all` audience requests one for every
+  authored fence. The `public` audience requests one only for a fence that
+  selects no rows and does not allow that, because the stub count reaches a
+  reader only through that fence's error. A check runs SQL only when the corpus holds a
   stub and the fence may read `notes`. A fence whose text holds `notes` nowhere,
   in any case, builds no relation name at run time (no `query_table`, `query`,
   file or catalog function, string concatenation or formatting, variable,

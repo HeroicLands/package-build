@@ -53,7 +53,7 @@ export function nodeNameFor(plain) {
 
 /**
  * One finding as the toolchain prints it: `file:line:column: severity: message`.
- * @param {Finding} finding
+ * @param {import("../bin/report.mjs").Finding} finding
  */
 export function formatFinding({ file, line, column, severity, message }) {
     const where = [file, line, line === undefined ? undefined : column]

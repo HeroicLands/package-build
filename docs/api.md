@@ -3799,6 +3799,7 @@ one of them a status:
 | `sohl/actors`                        | supported |
 | `sohl/affiliation-standings`         | supported |
 | `sohl/being-info`                    | supported |
+| `sohl/craft-expense`                 | internal  |
 | `sohl/default-item-art`              | supported |
 | `sohl/document-subtypes`             | supported |
 | `sohl/index`                         | supported |
@@ -3897,7 +3898,11 @@ is reused for a different source projection.
 set by `joinGeneratedSections`. Subsequent fences are generated event queries
 whose stub-inclusive results are identical; only authored fences receive a
 stub-inclusion comparison. Query answers and comparisons are cached for one
-preparation and kept separate.
+preparation and kept separate. Its `stubCheck` option chooses which authored
+fences are compared: `"every"`, the default, compares each one; `"empty"`
+compares only a fence that selects no rows without `allow-empty`, and records
+`stubsExcluded: 0` for every other fence. `prepareTreeSqlTables` passes
+`"empty"` for the `public` audience and `"every"` for `all`.
 
 `prepareTreeSqlTables` retains the complete record membership when opening a
 public database, so derived citations can distinguish hidden notes from

@@ -1,11 +1,33 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
 import { expect, it, vi } from "vitest";
+import { expandContentTables } from "../engine/content-tables.mjs";
 import {
     joinGeneratedSections,
     openNotesDatabase,
     prepareSqlTables,
 } from "../engine/sql-tables.mjs";
+
+/** A corpus of one written note and one stub. */
+const withStub = () =>
+    openNotesDatabase([
+        {
+            type: "lore",
+            shortcode: "full",
+            package: "demo",
+            address: "demo-note-lore-full",
+            name: { full: "Full" },
+        },
+        { type: "lore", shortcode: "stub", package: "demo", address: null, name: { full: "Stub" } },
+    ]);
+
+/** Fences that select rows, select none, and select none by permission. */
+const STUB_FENCES = [
+    "```sql\nSELECT shortcode FROM notes\n```",
+    "```sql\nSELECT shortcode FROM notes WHERE shortcode = 'stub'\n```",
+    "```sql {allow-empty=true}\nSELECT shortcode FROM notes WHERE shortcode = 'stub'\n```",
+    "```sql\nSELECT shortcode FROM notes WHERE shortcode = 'absent'\n```",
+].join("\n\nProse.\n\n");
 
 it("answers each authored fence once per stub context within a preparation", async () => {
     const db = await openNotesDatabase([
@@ -60,4 +82,52 @@ it("keeps authored fences eligible when their SQL also appears in a generated se
     expect(prepared.get("note.md")).toHaveLength(2);
     expect(db.query).toHaveBeenCalledTimes(1);
     expect(db.stubsExcluded).toHaveBeenCalledTimes(1);
+});
+
+it("asks only a fence that fails as empty again when the stub check covers empty fences", async () => {
+    const db = await withStub();
+    try {
+        const compare = vi.spyOn(db, "stubsExcluded");
+        const prepared = await prepareSqlTables(db, [{ source: "n.md", markdown: STUB_FENCES }], {
+            stubCheck: "empty",
+        });
+        expect(
+            prepared.get("n.md")?.map(({ rows, stubsExcluded }: any) => ({ rows, stubsExcluded })),
+        ).toEqual([
+            { rows: 1, stubsExcluded: 0 },
+            { rows: 0, stubsExcluded: 1 },
+            { rows: 0, stubsExcluded: 0 },
+            { rows: 0, stubsExcluded: 0 },
+        ]);
+        expect(compare.mock.calls.map(([sql]) => sql)).toEqual([
+            "SELECT shortcode FROM notes WHERE shortcode = 'stub'",
+            "SELECT shortcode FROM notes WHERE shortcode = 'absent'",
+        ]);
+    } finally {
+        await db.close();
+    }
+});
+
+it("gives every fence the same table and the same error under either stub check", async () => {
+    const db = await withStub();
+    try {
+        const sources = [{ source: "n.md", markdown: STUB_FENCES }];
+        const every = await prepareSqlTables(db, sources, { stubCheck: "every" });
+        const empty = await prepareSqlTables(db, sources, { stubCheck: "empty" });
+        const expand = (prepared: any) => {
+            const { markdown, errors } = expandContentTables(STUB_FENCES, {
+                source: "n.md",
+                sqlTables: prepared.get("n.md"),
+            });
+            return { markdown, errors };
+        };
+        const fromEvery = expand(every);
+        expect(fromEvery.errors.map((error: any) => error.reason)).toEqual([
+            "SQL query selects no notes; 1 matching stubs are excluded by FROM notes. Use FROM entries or {allow-empty=true}",
+            "SQL query selects no notes; use {allow-empty=true} if this is intended",
+        ]);
+        expect(JSON.stringify(expand(empty))).toBe(JSON.stringify(fromEvery));
+    } finally {
+        await db.close();
+    }
 });

@@ -366,7 +366,7 @@ describe("a preparation", () => {
         ]);
     });
 
-    it("runs the stub check for a fence that spells notes with Unicode escapes", async () => {
+    it("runs the stub check for a fence that spells notes with an escaped literal", async () => {
         const recorder = createSqlTimings();
         const opened = await openNotesDatabase([full("one"), stub]);
         try {
@@ -374,7 +374,7 @@ describe("a preparation", () => {
             const prepared = await prepareSqlTables(db, [
                 {
                     source: "a.md",
-                    markdown: '```sql\nSELECT shortcode FROM U&"no\\0074es"\n```',
+                    markdown: "```sql\nSELECT shortcode FROM query_table(E'no\\x74es')\n```",
                     frontmatter: {},
                 },
             ]);

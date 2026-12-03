@@ -189,15 +189,18 @@ describe("the fields that keep the shared top-level position", () => {
                 .filter((field) => field.topLevelMeans !== undefined)
                 .map((f) => `${type}.${f.name}`),
         );
-        expect(exempted).toEqual([
-            "affiliation.title",
-            "affiliation.commonSkills",
-            ...GEAR_TYPES.flatMap((type) =>
-                ["craftCost", "craftTime", "craft.skill", "craft.secondary"].map(
-                    (name) => `${type}.${name}`,
+        expect([...exempted].sort()).toEqual(
+            [
+                "affiliation.title",
+                "affiliation.commonSkills",
+                ...GEAR_TYPES.flatMap((type) =>
+                    ["craftCost", "craftTime", "craft.skill", "craft.secondary"].map(
+                        (name) => `${type}.${name}`,
+                    ),
                 ),
-            ),
-        ]);
+                "skill.craft",
+            ].sort(),
+        );
     });
 
     it.each(GEAR_TYPES)("keeps %s crafting inputs inside its system block", (type) => {

@@ -1594,6 +1594,11 @@ export function renderSqlTable(
  * @param {Map<string, {columnNames: string[], rows: object[]}>} [opts.answered] -
  *   Results already read from `db`, by query text, each exactly what that
  *   query returns; a fence with one of these texts runs no SQL of its own.
+ * @param {"every"|"empty"} [opts.stubCheck="every"] - Which authored fences
+ *   are asked again over the stub-inclusive relation. `every` counts the
+ *   stubs each one leaves out. `empty` asks only a fence that selects no
+ *   rows and does not allow that, the one case whose finding names the count;
+ *   every other fence records `stubsExcluded: 0`.
  * **Keyed by note, then by the directive's ordinal within it** — not by its
  * line. The passes do not agree on what a body is: `walkMarkdownTree` trims it,
  * while the link checker strips the frontmatter fence and leaves the newlines
@@ -1606,7 +1611,7 @@ export function renderSqlTable(
 export async function prepareSqlTables(
     db,
     sources,
-    { linkable, records, pageLanguage, answered } = {},
+    { linkable, records, pageLanguage, answered, stubCheck = "every" } = {},
 ) {
     const prepared = new Map();
     if (records) prepared.pageLists = preparePageLists(records, sources);
@@ -1701,7 +1706,10 @@ export async function prepareSqlTables(
                 // Generated event views read entries and events, whose meaning
                 // is identical in both stub contexts.
                 let stubsExcluded = 0;
-                if (ordinal < authoredSqlBlocks) {
+                if (
+                    ordinal < authoredSqlBlocks &&
+                    (stubCheck === "every" || (result.rows.length === 0 && !block.allowEmpty))
+                ) {
                     db.locate?.(
                         "stubs-excluded",
                         source,
@@ -2364,6 +2372,11 @@ export async function prepareTreeSqlTables(
             ),
             pageLanguage: pageLanguages(indexRecords, contentBase),
             answered: generated.answers,
+            // The stub count reaches a reader only through the finding on a
+            // fence that selects no rows, so the public preparation asks it
+            // for those fences alone; the complete one counts it for every
+            // fence.
+            stubCheck: audience === "public" ? "empty" : "every",
         });
         prepared.inline = await prepareInlineSqlExpressions(db, sources);
         attachGeneratedSections(prepared, generated);

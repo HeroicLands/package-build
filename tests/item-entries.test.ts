@@ -98,6 +98,7 @@ beforeAll(() => {
     config = configFromData(
         {
             contentPackage: "demo",
+            itemBuilders: ["sohl", "hm3"],
             packageKind: "modules",
             compatibility: { minimum: "14", verified: "14.367" },
             stats: { lastModifiedBy: "itementries00000" },
@@ -106,6 +107,11 @@ beforeAll(() => {
                 systems: [
                     {
                         id: "sohl",
+                        manifest: MANIFEST,
+                        compatibility: { minimum: "0.8.2", verified: "0.8.2" },
+                    },
+                    {
+                        id: "hm3",
                         manifest: MANIFEST,
                         compatibility: { minimum: "0.8.2", verified: "0.8.2" },
                     },
@@ -135,6 +141,7 @@ beforeAll(() => {
     publish("modtwo", [item("miscgear", "rope")], ["sohl"]);
     publish("stray", [item("miscgear", "lantern")]);
     publish("sohl", [item("weapongear", "dagger", { kind: "weapon" })]);
+    publish("hm3", [item("weapongear", "mace", { kind: "weapon" })]);
 });
 
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));

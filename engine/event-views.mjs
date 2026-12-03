@@ -329,20 +329,34 @@ async function chronologyRoots(db, selves, shape, conditions) {
  * once: a `below(root, place)` relation holding each root with every place at
  * or below it, the same places {@link chronologyQuery} walks from one root.
  *
+ * The walk reads each place's `parents` once, as `edges(parent, place)` rows,
+ * and steps down by equality on `parent`, which DuckDB answers with a hash
+ * join; `list_contains` in the join condition would compare every place
+ * with every frontier row at each step. Both reach the same places: a place
+ * is joined to a frontier row exactly when one of its parents equals that
+ * row's place, and `UNION` drops the repeats a parent named twice, a second
+ * path or a cycle would add. The edges come from `entries` in the database's
+ * own audience, so a place that audience does not see is never stepped
+ * through.
+ *
  * @param {string[]} roots - The places' `note` Addresses, each once.
  * @param {CorpusShape} shape - What the corpus states.
  * @returns {string[]} The query's first lines, ending in a comma.
  */
-function belowEachRoot(roots, shape) {
+export function belowEachRoot(roots, shape) {
     const values = roots.map((root) => `(${literal(root)})`).join(", ");
     return shape.parents ?
             [
-                "WITH RECURSIVE below(root, place) AS (",
+                "WITH RECURSIVE edges(parent, place) AS (",
+                "    SELECT unnest(p.data.parents), lower(p.package || '-note-place-' || p.shortcode)",
+                "    FROM entries p",
+                "    WHERE p.type = 'place'",
+                "),",
+                "below(root, place) AS (",
                 `    SELECT r, r FROM (VALUES ${values}) AS t(r)`,
                 "    UNION",
-                "    SELECT b.root, lower(p.package || '-note-place-' || p.shortcode)",
-                "    FROM entries p JOIN below b ON list_contains(p.data.parents, b.place)",
-                "    WHERE p.type = 'place'",
+                "    SELECT b.root, e.place",
+                "    FROM edges e JOIN below b ON e.parent = b.place",
                 "),",
             ]
         :   [`WITH RECURSIVE below(root, place) AS (SELECT r, r FROM (VALUES ${values}) AS t(r)),`];

@@ -26,7 +26,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
+import { SUBPROCESS_TEST_TIMEOUT, subprocessTimeout } from "./subprocess-timeout.js";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = path.resolve(HERE, "..");
 const CONFIG_URL = pathToFileURL(path.join(PACKAGE_ROOT, "content-config.mjs")).href;
@@ -121,17 +121,28 @@ export default defineConfig({
     return configPath;
 }
 
+/** The stock consumer's packs: gear items, and the journal its prose compiles into. */
+const STOCK_PACKS =
+    'packs: [{ name: "items", type: "Item" }, { name: "journals", type: "JournalEntry", default: true }],';
+
 /** JavaScript configurations supply the exported registry object. */
 function stockConsumerRepo(
     systems: Record<string, unknown> = {
         sohl: { compatibility: { verified: "0.9.0" } },
     },
 ): string {
-    return consumerRepo(
+    const configPath = consumerRepo(
         "ITEM_BUILDERS",
         `import { ITEM_BUILDERS } from ${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, "sohl/item-builders.mjs")).href)};`,
         systems,
     );
+    fs.writeFileSync(
+        configPath,
+        fs
+            .readFileSync(configPath, "utf8")
+            .replace('packs: [{ name: "items", type: "Item" }],', STOCK_PACKS),
+    );
+    return configPath;
 }
 
 /**
@@ -435,12 +446,6 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
         "writes crafting inputs from a setting content tree into compiled items",
         () => {
             const configPath = stockConsumerRepo();
-            fs.writeFileSync(
-                configPath,
-                fs
-                    .readFileSync(configPath, "utf8")
-                    .replace("packs: [", 'packs: [{ name: "journals", type: "JournalEntry" }, '),
-            );
             const content = path.join(path.dirname(configPath), "vault/notes");
             fs.writeFileSync(
                 path.join(content, "producer.md"),
@@ -524,7 +529,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
             const result = underConfig(
                 stockConsumerRepo(),
                 `${PREAMBLE}
-            items.corpus = { records: ["wpnc", "wdwc"].map((shortcode) => ({ type: "skill", shortcode })), config: { contentPackage: "relics" } };
+            items.corpus = { records: ["wpnc", "wdwc"].map((shortcode) => ({ type: "skill", shortcode })), config: { ...loadPackConfig(), contentPackage: "relics" } };
             const types = ["armorgear", "concoctiongear", "containergear", "miscgear", "projectilegear", "weapongear"];
             const output = types.map((type, index) => {
                 const secondary = ["mtlc", "mnrl", "mtlc"];
@@ -603,7 +608,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                     const config = { ...loadPackConfig(), paths: { metadataCache: root },
                         relationships: { systems: [{ id: "rates", manifest: "https://example.invalid/system.json" }] } };
                     items.linkIndex.foreign = loadForeignIndexes(config, ["relics"]).index;
-                    items.corpus = { records: [], config: { contentPackage: "relics" } };
+                    items.corpus = { records: [], config: { ...loadPackConfig(), contentPackage: "relics" } };
                     const result = items.buildEntry({ id: "AAAAAAAAAAAAAAAA", type: "miscgear", shortcode: "gear",
                         name: { full: "Gear" }, data: { kind: "miscgear", value: 2.5 },
                         sohl: { templatePriority: null, craft: { skill: "glas" } } }, "");
@@ -627,7 +632,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                 .readFileSync(configPath, "utf8")
                 .replace(
                     'paths: { content: "vault/notes" },',
-                    `paths: { content: "vault/notes", metadataCache: ${JSON.stringify(cache)} },\n    relationships: { systems: [{ id: "rates", manifest: "https://example.invalid/system.json" }] },`,
+                    `paths: { content: "vault/notes", metadataCache: "metadata" },\n    relationships: { systems: [{ id: "rates", manifest: "https://example.invalid/system.json" }] },`,
                 );
             fs.writeFileSync(configPath, config);
             const dir = path.join(cache, "rates@0.1.0");
@@ -737,6 +742,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                     "name: {full: Local glassworking}",
                     "data: {pack: none}",
                     "sohl:",
+                    "  templatePriority: null",
                     "  craft:",
                     "    expense:",
                     "      valuePerDay: 6",
@@ -753,7 +759,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
             );
             expect(local.gear.system).toMatchObject({ craftCost: 4.5, craftTime: 15 });
         },
-        SUBPROCESS_TEST_TIMEOUT,
+        subprocessTimeout(3),
     );
 
     it(
@@ -792,6 +798,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                     "name: {full: Ceramics}",
                     "data: {pack: none}",
                     "sohl:",
+                    "  templatePriority: null",
                     "  craft:",
                     "    expense:",
                     "      valuePerDay: 6",
@@ -857,8 +864,8 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                 fs
                     .readFileSync(configPath, "utf8")
                     .replace(
-                        'packs: [{ name: "items", type: "Item" }],',
-                        'packs: [{ name: "items", type: "Item", default: true }, { name: "privateitems", type: "Item", private: true }],',
+                        STOCK_PACKS,
+                        'packs: [{ name: "items", type: "Item", default: true }, { name: "privateitems", type: "Item", private: true }, { name: "journals", type: "JournalEntry", default: true }, { name: "gm-journals", type: "JournalEntry", private: true }],',
                     ),
             );
             const content = path.join(path.dirname(configPath), "vault/notes");
@@ -873,6 +880,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                     "tags: [gm]",
                     "data: {pack: none}",
                     "sohl:",
+                    "  templatePriority: null",
                     "  craft:",
                     "    expense:",
                     "      valuePerDay: 6",
@@ -959,8 +967,8 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                 fs
                     .readFileSync(configPath, "utf8")
                     .replace(
-                        'packs: [{ name: "items", type: "Item" }],',
-                        'packs: [{ name: "items", type: "Item", default: true }, { name: "privateactors", type: "Actor", private: true }, { name: "privatejournals", type: "JournalEntry", private: true }],',
+                        STOCK_PACKS,
+                        'packs: [{ name: "items", type: "Item", default: true }, { name: "privateactors", type: "Actor", private: true }, { name: "journals", type: "JournalEntry", default: true }, { name: "privatejournals", type: "JournalEntry", private: true }],',
                     ),
             );
             const content = path.join(path.dirname(configPath), "vault/notes");
@@ -975,6 +983,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                     "tags: [gm]",
                     "data: {pack: none}",
                     "sohl:",
+                    "  templatePriority: null",
                     "  craft:",
                     "    expense:",
                     "      valuePerDay: 6",
@@ -1050,7 +1059,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
             const result = underConfig(
                 stockConsumerRepo(),
                 `${PREAMBLE}
-                items.corpus = { config: { contentPackage: "relics" }, records: [{ type: "skill", subType: "craft", shortcode: "cmcs", tags: ["gm"],
+                items.corpus = { config: { ...loadPackConfig(), contentPackage: "relics" }, records: [{ type: "skill", subType: "craft", shortcode: "cmcs", tags: ["gm"],
                     sohl: { craft: { expense: { valuePerDay: 6, costPerDay: 3, hoursPerDay: 10 } } } }] };
                 const base = { id: "AAAAAAAAAAAAAAAA", type: "miscgear", shortcode: "gear", name: { full: "Gear" },
                     data: { kind: "miscgear", value: 9 }, sohl: { templatePriority: null, craft: { skill: "cmcs" },
@@ -1075,7 +1084,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
             const result = underConfig(
                 stockConsumerRepo(),
                 `${PREAMBLE}
-            items.corpus = { config: { contentPackage: "relics" }, records: [{ type: "skill", subType: "craft", shortcode: "cmcs", sohl: { craft: { expense: { valuePerDay: 6, costPerDay: 3, hoursPerDay: 10 } } } }] };
+            items.corpus = { config: { ...loadPackConfig(), contentPackage: "relics" }, records: [{ type: "skill", subType: "craft", shortcode: "cmcs", sohl: { craft: { expense: { valuePerDay: 6, costPerDay: 3, hoursPerDay: 10 } } } }] };
             const base = { id: "AAAAAAAAAAAAAAAA", type: "miscgear", shortcode: "gear", name: { full: "Gear" },
                 data: { kind: "miscgear", value: 9 }, sohl: { templatePriority: null, craft: { skill: "cmcs" } } };
             const build = (fm) => items.buildEntry(fm, "").system;

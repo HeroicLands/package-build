@@ -958,6 +958,8 @@ A small pouch.
                         "",
                     ),
                     "Aldric.md": KNIGHT,
+                    "Weaponcraft.md":
+                        "---\ntype: skill\nsubType: craft\nshortcode: wpnc\nname: {full: Weaponcraft}\nsohl: {pack: items-sohl, templatePriority: null}\n---\nA craft skill.\n",
                 },
                 { schemas: true },
             );
