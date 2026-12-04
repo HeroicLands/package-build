@@ -52,9 +52,10 @@ describe("PDF raster staging", () => {
                     },
                 ],
             ]);
-            await resamplePdfImages(candidates, root, "print", path.join(root, "cache"));
+            const out = path.join(root, "out");
+            await resamplePdfImages(candidates, out, "print", path.join(root, "cache"));
             const result = await sharp(
-                await fs.readFile(path.join(root, "images/portrait.jpg")),
+                await fs.readFile(path.join(out, "images/portrait.jpg")),
             ).metadata();
             expect({ width: result.width, height: result.height }).toEqual({
                 width: 700,
