@@ -61,6 +61,39 @@ describe("being image identification", () => {
         expect(result.has(alternate)).toBe(true);
         expect(JSON.stringify([...result])).not.toContain(being);
     });
+
+    it("honors a pinned index that explicitly has no alternative", () => {
+        const masters = new Map([
+            [
+                asset,
+                {
+                    record: { primaryNote: being, nonAiAlternative: alternate },
+                    indexed: { nonAiAlternative: null },
+                },
+            ],
+            [alternate, { record: { primaryNote: being } }],
+        ]);
+        const records = [{ type: "being", address: { canonical: being }, namedImages: [asset] }];
+        expect([...classifyBeingMasters(masters, records)]).toEqual([asset]);
+    });
+
+    it("retains an approved alternative mentioned by a place without assigning it that place", () => {
+        const masters = new Map([
+            [asset, { record: { primaryNote: being, nonAiAlternative: alternate } }],
+            [alternate, { record: { primaryNote: being } }],
+        ]);
+        const records = [
+            { type: "being", address: { canonical: being }, namedImages: [asset] },
+            {
+                type: "place",
+                address: { canonical: "sample-note-place-harbor" },
+                namedImages: [alternate],
+            },
+        ];
+        expect([...classifyBeingMasters(masters, records)].sort()).toEqual(
+            [asset, alternate].sort(),
+        );
+    });
 });
 
 describe("being derivative proportions", () => {
@@ -83,6 +116,24 @@ describe("being derivative proportions", () => {
         const output = await raster(35, 55);
         await expect(assertBeingRatio(source, output, "pictures/master.png")).rejects.toThrow(
             "pictures/master.png: error: being picture derivative proportions differ from its master",
+        );
+    });
+
+    it("uses the original width for the one-pixel height rounding tolerance", async () => {
+        const source = await raster(70, 90);
+        await expect(
+            assertBeingRatio(source, await raster(36, 46), "picture.png"),
+        ).resolves.toBeUndefined();
+        await expect(assertBeingRatio(source, await raster(36, 45), "picture.png")).rejects.toThrow(
+            "picture.png: error: being picture derivative proportions differ from its master",
+        );
+    });
+
+    it("locates an unreadable output at its source file", async () => {
+        await expect(
+            assertBeingRatio(await raster(70, 90), Buffer.from("invalid"), "picture.png"),
+        ).rejects.toThrow(
+            "picture.png: error: being picture derivative proportions differ from its master",
         );
     });
 });

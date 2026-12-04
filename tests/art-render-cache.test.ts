@@ -342,6 +342,62 @@ it.each([false, true])(
     },
 );
 
+it("does not treat an embedded dependency alternative as approved when its pinned index says none", async () => {
+    const root = directory();
+    const privateRoot = path.join(root, "private");
+    fs.mkdirSync(privateRoot);
+    const sourceAddress = "sample-none-image-source";
+    const otherAddress = "sample-none-image-alternative";
+    const note = "sample-note-being-subject";
+    const raw = await sharp({
+        create: { width: 90, height: 70, channels: 3, background: "white" },
+    })
+        .png()
+        .toBuffer();
+    for (const [name, record] of [
+        [
+            "source.png",
+            { address: sourceAddress, primaryNote: note, nonAiAlternative: otherAddress },
+        ],
+        ["alternative.png", { address: otherAddress, primaryNote: note }],
+    ] as const) {
+        fs.writeFileSync(
+            path.join(privateRoot, name),
+            writeProvenance(raw, { ...record, creator: ["Artist"], rights: "Rights" }).bytes,
+        );
+    }
+    const masters = collectArtMasters([privateRoot], "sample").masters;
+    const source = masters.get(sourceAddress)!;
+    source.dependency = true;
+    source.indexed = {
+        attribution: ["Artist"],
+        license: "",
+        ai: null,
+        nonAiAlternative: null,
+        width: 90,
+        height: 70,
+    };
+    const records = [{ type: "being", address: { canonical: note }, namedImages: [sourceAddress] }];
+    const cache = path.join(root, "cache");
+    const out = path.join(root, "out");
+    const rendered = await renderArtMasters(masters, records, out, cache);
+    const output = fs.readFileSync(rendered.get(otherAddress)!);
+    const entry = fs.readdirSync(cache).find((name) =>
+        fs
+            .readFileSync(path.join(cache, name))
+            .subarray(7 + 64)
+            .equals(output),
+    );
+    expect(entry).toBeDefined();
+    const distorted = await sharp({
+        create: { width: 90, height: 110, channels: 3, background: "white" },
+    })
+        .jpeg()
+        .toBuffer();
+    replaceCachedRender(path.join(cache, entry!), distorted);
+    await expect(renderArtMasters(masters, records, out, cache)).resolves.toBeInstanceOf(Map);
+});
+
 it.each(["screen", "print"] as const)(
     "rejects a distorted cached book derivative in %s edition",
     async (edition) => {

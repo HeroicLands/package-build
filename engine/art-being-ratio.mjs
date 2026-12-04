@@ -30,14 +30,16 @@ export function classifyBeingMasters(masters, records) {
     }
     for (const address of [...addresses]) {
         const master = masters.get(address);
-        const alternative = master.indexed?.nonAiAlternative ?? master.record.nonAiAlternative;
+        const alternative =
+            master.indexed ? master.indexed.nonAiAlternative : master.record.nonAiAlternative;
         const other = masters.get(alternative);
         const sourceNote = resolvePrimaryNote(index, address).note;
+        const alternativeNote = resolvePrimaryNote(index, alternative);
         if (
             other &&
             sourceNote &&
             other.record.primaryNote === sourceNote.address &&
-            resolvePrimaryNote(index, alternative).reason === "no-note"
+            ["no-note", "not-being-or-affiliation"].includes(alternativeNote.reason)
         )
             addresses.add(alternative);
     }
@@ -46,23 +48,30 @@ export function classifyBeingMasters(masters, records) {
 
 /**
  * Refuse a being derivative that differs from its own master's proportions.
- * One output pixel of rounding in either dimension is allowed.
+ * One output pixel of height rounding is allowed for width-driven resizes.
  * @param {Buffer|Uint8Array} source Master bytes.
  * @param {Buffer|Uint8Array} output Derived bytes, including cached bytes.
  * @param {string} file Source file for the diagnostic.
  * @returns {Promise<void>} Resolves when proportions match.
  */
 export async function assertBeingRatio(source, output, file) {
-    const original = await sharp(source).metadata();
-    const derived = await sharp(output).metadata();
-    const { width: sw, height: sh } = original;
-    const { width: dw, height: dh } = derived;
-    if (!sw || !sh || !dw || !dh || Math.abs(sw * dh - sh * dw) > Math.max(sw, sh)) {
-        const relative = path.relative(process.cwd(), file) || file;
+    const relative = path.relative(process.cwd(), file) || file;
+    const failure = () => {
         const error = new Error(
             `${relative}: error: being picture derivative proportions differ from its master`,
         );
         error.located = true;
-        throw error;
+        return error;
+    };
+    let original;
+    let derived;
+    try {
+        original = await sharp(source).metadata();
+        derived = await sharp(output).metadata();
+    } catch {
+        throw failure();
     }
+    const { width: sw, height: sh } = original;
+    const { width: dw, height: dh } = derived;
+    if (!sw || !sh || !dw || !dh || Math.abs(sw * dh - sh * dw) > sw) throw failure();
 }

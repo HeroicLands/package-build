@@ -1744,6 +1744,7 @@ not evidence that an approximation is an exact reproduction.
 
 The wildcard export makes `@heroiclands/package-build/engine/art-masters`,
 `@heroiclands/package-build/engine/art-master-render`,
+`@heroiclands/package-build/engine/art-being-ratio`,
 `@heroiclands/package-build/engine/art-source`,
 `@heroiclands/package-build/engine/art-alternatives`,
 `@heroiclands/package-build/engine/art-render-cache`,
@@ -1769,7 +1770,9 @@ separate `masters` and `components` maps, `findings` and input `paths`. Collecti
 marks component entries with `publication: "component"`; asset indexing and
 master rendering exclude those entries even when maps are combined. `screenRasterFormat(pngBytes)` returns `"jpeg"` when every decoded pixel is opaque and `"webp"` when any pixel is transparent; invalid PNG input throws. The choice applies to icons and other raster artwork alike, including opaque PNGs with an alpha channel. SVG remains vector.
 `art-master-render` exports `renderArtMasters` for public rendering under the
-build directory. `art-source` exports `setArtSource(record, file, {master}?)`,
+build directory. `art-being-ratio` exports `classifyBeingMasters` to identify
+being masters and their validated alternatives, and `assertBeingRatio` to
+check that derived bytes retain a master's proportions. `art-source` exports `setArtSource(record, file, {master}?)`,
 `copyArtSource(from, to)`, `artSource(record, assetsBase)` and
 `hasMasterSource(record)` for diagnostic locations held only in memory. The
 `master` option defaults to `false`; `true` identifies a canonical master, and
@@ -3456,6 +3459,7 @@ one of them a status:
 | `engine/appearance-profile`          | internal  |
 | `engine/art-alternatives`            | internal  |
 | `engine/art-archive`                 | internal  |
+| `engine/art-being-ratio`             | internal  |
 | `engine/art-composition`             | supported |
 | `engine/art-fields`                  | internal  |
 | `engine/art-index-input`             | supported |
