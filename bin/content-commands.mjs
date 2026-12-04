@@ -2396,7 +2396,7 @@ function pdfCommand() {
                 })
                 .option("list-assets", {
                     describe:
-                        "Print each book's output path as JSON, in configuration order, and build nothing.",
+                        "List declared books and built GM companion PDFs as JSON without building.",
                     type: "boolean",
                     default: false,
                 })
@@ -2456,7 +2456,7 @@ function pdfCommand() {
                                 `, ${stats.repeated} of them printed more than once`
                             :   ""),
                     );
-                    log.info(`${book.id}: Typst source: ${book.typ}`);
+                    if (book.typ) log.info(`${book.id}: Typst source: ${book.typ}`);
                     if (book.pdf) log.info(`${book.id}: Book: ${book.pdf}`);
                 }
                 if (result.summary) {

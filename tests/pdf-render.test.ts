@@ -238,6 +238,19 @@ describe("markdownToTypst", () => {
         expect(out).toBe('see #link("https://example.org/thalorna/place-x/")[it]');
     });
 
+    it("prints opposite-volume links as text while preserving unrelated website links", () => {
+        const out = markdownToTypst(
+            "[Secret](/sohl/weapongear-hidden/#details) [Other](https://other.example/sohl/weapongear-hidden/)",
+            {
+                url: "https://example.org/sohl/",
+                textOnlyUrls: new Set(["https://example.org/sohl/weapongear-hidden/"]),
+            },
+        );
+        expect(out).toContain("Secret");
+        expect(out).not.toContain('#link("https://example.org/sohl/weapongear-hidden/');
+        expect(out).toContain('#link("https://other.example/sohl/weapongear-hidden/")');
+    });
+
     it("strips a heading's `{#slug}` and turns it into a namespaced label", () => {
         const out = markdownToTypst("## Appearance {#appearance}", {
             anchorPrefix: "being-jaslyne",

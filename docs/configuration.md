@@ -1834,6 +1834,7 @@ Each entry of `pdf.books` is one PDF:
 | `pdf.books[].subtitle`     | string                    | no             | `""`                      |
 | `pdf.books[].coverImage`   | string (path)             | no             | `""` — no cover           |
 | `pdf.books[].front`        | string[] (markdown files) | no             | `[]`                      |
+| `pdf.books[].gmCompanion`  | boolean                   | no             | `false`                   |
 | `pdf.books[].out`          | string (file stem)        | no             | `<contentPackage>-<id>`   |
 | `pdf.books[].contents`     | list (the tree, inline)   | one of the two | —                         |
 | `pdf.books[].document`     | string (path to the tree) | one of the two | —                         |
@@ -1841,6 +1842,10 @@ Each entry of `pdf.books` is one PDF:
 - `id` is lowercase letters, digits and hyphens, starting with a letter or
   digit. It is what `--book <id>` names and the tail of the default file stem.
   Each `id` is used once.
+- `gmCompanion: true` builds a separate Game Master companion containing the
+  GM-tagged notes selected by the book's tree. Its filename adds `_gm` before
+  `.pdf`. Empty sections are omitted, and no companion is written when no GM
+  notes are selected. The companion has its own contents, index and page numbers.
 - `abbreviation` is a short name for the book, such as `Aelw.`. It is used only
   where another book refers to this one: a reference to a note this book
   prints reads `Name (Aelw. p307)`, with a non-breaking space between the

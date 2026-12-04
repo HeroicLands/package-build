@@ -91,7 +91,8 @@ import { createContentSession } from "./content-session.mjs";
 import { privateArtRoots } from "./art-inputs.mjs";
 import { renderArtMasters } from "./art-master-render.mjs";
 import { assertPrivateArtRoots } from "./art-masters.mjs";
-import { readCanonicalKey, renderAddress } from "./address.mjs";
+import { ownDocumentSystem, readCanonicalKey, renderAddress } from "./address.mjs";
+import { canonicalKey } from "./content-address.mjs";
 import { isNoteRecord, noteFile } from "./index-records.mjs";
 import { coverage, isPrintable, recordKey } from "./pdf-coverage.mjs";
 import {
@@ -138,6 +139,7 @@ import {
 import { assetPathnameKey, pathnameProblem, resolvePathname } from "./pathnames.mjs";
 import {
     createParser,
+    absolutePageUrl,
     labelFor,
     markdownToTypst,
     renderBook,
@@ -401,8 +403,9 @@ function readDocumentTree(file, field) {
 /**
  * The release assets the declared books produce, in configuration order.
  *
- * Builds nothing and reads no note: each entry is the file {@link buildPdf}
- * writes for that book at `version`, as a path relative to the working
+ * Builds nothing and reads no note: each declared main book is listed, and an
+ * opted-in companion is listed when its PDF exists. Each path is what
+ * {@link buildPdf} writes for that book at `version`, relative to the working
  * directory inside `out` (default the configured `pdf.out`, else
  * `build/dist`). A package that publishes no book — no `pdf:` block, or a
  * content tree holding only a homepage — lists none.
@@ -412,7 +415,7 @@ function readDocumentTree(file, field) {
  * @param {string} [opts.version] - The version stamped in each file name.
  * @param {string} [opts.out] - Where the books are written, overriding `pdf.out`.
  * @param {"screen"|"print"} [opts.edition] - Output edition, screen by default.
- * @returns {Array<{id: string, title: string, file: string}>} One entry per book.
+ * @returns {Array<{id: string, title: string, file: string}>} The book assets.
  */
 export function listBookAssets({ config, version = "", out, edition = "screen" } = {}) {
     if (!Object.hasOwn(PDF_EDITIONS, edition)) throw new Error(`unknown PDF edition ${edition}`);
@@ -422,14 +425,22 @@ export function listBookAssets({ config, version = "", out, edition = "screen" }
         resolved.rootDir,
         out || resolved.pdf.out || path.join("build", "dist"),
     );
-    return resolved.pdf.books.map((book) => ({
-        id: book.id,
-        title: book.title,
-        file: path.relative(
-            process.cwd(),
-            path.join(outDir, pdfFileName(book.out, version, edition)),
-        ),
-    }));
+    return resolved.pdf.books.flatMap((book) => {
+        const main = path.join(outDir, pdfFileName(book.out, version, edition));
+        const companion = main.replace(/\.pdf$/, "_gm.pdf");
+        return [
+            { id: book.id, title: book.title, file: path.relative(process.cwd(), main) },
+            ...(book.gmCompanion && fs.existsSync(companion) ?
+                [
+                    {
+                        id: `${book.id}_gm`,
+                        title: `${book.title} — Game Master`,
+                        file: path.relative(process.cwd(), companion),
+                    },
+                ]
+            :   []),
+        ];
+    });
 }
 
 /**
@@ -485,7 +496,7 @@ function configFileFor(config, rootDir) {
  *   module:engine/pdf-pages.readEntryPages}, for tests.
  * @returns {Promise<{built: boolean, reason: string|null, findings: object[],
  *   imageReports: object[], books: Array<{id: string, title: string,
- *   built: boolean, typ: string, pdf: string|null, stats: object}>,
+ *   built: boolean, typ: string|null, pdf: string|null, stats: object}>,
  *   homes: Map<string, string>, summary: object|null}>}
  *   `built` is true when every requested book was written (and compiled, when
  *   asked); `books` holds each book whose source was written. `homes` maps a
@@ -574,8 +585,33 @@ export async function buildPdf({
         path.resolve(resolved.rootDir, "build", ".cache", "art"),
     ]);
 
-    const world = await prepareWorld(resolved, { contentBase, findings, edition });
-    if (!world) return none(null);
+    const mainBookFiles = new Set(
+        declared.map(({ book: entry }) =>
+            path.join(outDir, pdfFileName(entry.out, version, edition)).toLowerCase(),
+        ),
+    );
+    const clearCompanion = (entry, { keepSource = false } = {}) => {
+        const companion = path
+            .join(outDir, pdfFileName(entry.out, version, edition))
+            .replace(/\.pdf$/, "_gm");
+        if (mainBookFiles.has(`${companion}.pdf`.toLowerCase())) return;
+        fs.rmSync(`${companion}.pdf`, { force: true });
+        if (!keepSource) fs.rmSync(`${companion}.typ`, { force: true });
+    };
+    for (const { book: entry } of requested) {
+        if (compile || !entry.gmCompanion) clearCompanion(entry);
+    }
+
+    const world = await prepareWorld(resolved, {
+        contentBase,
+        findings,
+        edition,
+        companions: (compile ? declared : requested).some(({ book: entry }) => entry.gmCompanion),
+    });
+    if (!world) {
+        for (const { book: entry } of requested) clearCompanion(entry);
+        return none(null);
+    }
 
     const books = [];
     const imageReports = [];
@@ -674,6 +710,33 @@ export async function buildPdf({
             summary = covered.summary;
         }
 
+        const companionSelections = new Map();
+        const companionWorlds = new Map();
+        for (const { book: entry, index } of compile ? declared : requested) {
+            if (
+                !entry.gmCompanion ||
+                !selections[index]?.usable ||
+                (!requested.some((item) => item.index === index) &&
+                    !selections[index].records?.length)
+            )
+                continue;
+            const wanted = requested.some((item) => item.index === index);
+            const selection = await selectBook(entry, index, {
+                world,
+                configFile,
+                configText,
+                findings: wanted ? findings : [],
+                companion: true,
+            });
+            companionSelections.set(index, selection);
+            if (wanted && selection.usable && !selection.broken && selection.records.length) {
+                companionWorlds.set(
+                    index,
+                    await companionWorld(world, selection, resolved, contentBase, findings),
+                );
+            }
+        }
+
         // Which books render, and which of those the caller asked for. A book
         // whose selection could not be read, or selects nothing, is reported
         // when it is requested and left out of the page table either way.
@@ -693,7 +756,10 @@ export async function buildPdf({
                         findings.push({
                             ...atKey(`pdf.books[${index}].id`),
                             severity: "error",
-                            message: `book \`${entry.id}\` selects no note`,
+                            message:
+                                companionSelections.get(index)?.records?.length ?
+                                    `book \`${entry.id}\` selects only GM notes; its companion holds them`
+                                :   `book \`${entry.id}\` selects no note`,
                         });
                     }
                 }
@@ -725,7 +791,7 @@ export async function buildPdf({
             const local = [];
             const written = new Map();
             let used = 0;
-            for (const { entry, selection } of toRender) {
+            for (const { entry, index, selection, wanted } of toRender) {
                 const elsewhere = elsewhereFor({
                     entries: homed,
                     book: entry.id,
@@ -735,7 +801,11 @@ export async function buildPdf({
                 });
                 const result = await buildBook(entry, {
                     resolved,
-                    world,
+                    world: mainWorldWithCompanionAnchors(
+                        world,
+                        companionWorlds.get(index),
+                        companionSelections.get(index),
+                    ),
                     selection,
                     authors: resolved.authors ?? [],
                     copyright: resolved.pdf.copyright,
@@ -747,6 +817,8 @@ export async function buildPdf({
                     findings: local,
                     elsewhere,
                     homes,
+                    textOnlyUrls: selectionUrls(companionSelections.get(index), world),
+                    textOnlySelection: wanted ? undefined : companionSelections.get(index),
                 });
                 used += elsewhere.used;
                 written.set(entry.id, result);
@@ -847,8 +919,80 @@ export async function buildPdf({
                 stats: result.stats,
             });
         }
+        for (const { book: entry, index } of requested) {
+            if (!entry.gmCompanion) continue;
+            if (!selections[index]?.usable) {
+                clearCompanion(entry);
+                continue;
+            }
+            const selection = companionSelections.get(index);
+            if (!selection.usable || selection.broken) {
+                clearCompanion(entry);
+                built = false;
+                continue;
+            }
+            if (!selection.records.length) {
+                clearCompanion(entry);
+                continue;
+            }
+            const gmWorld = companionWorlds.get(index);
+            if (!gmWorld) {
+                clearCompanion(entry);
+                built = false;
+                continue;
+            }
+            const priorFindings = findings.length;
+            let result;
+            try {
+                result = await buildBook(
+                    {
+                        ...entry,
+                        id: `${entry.id}_gm`,
+                        title: `${entry.title} — Game Master`,
+                        front: [],
+                        coverImage: "",
+                    },
+                    {
+                        resolved,
+                        world: gmWorld,
+                        selection,
+                        authors: resolved.authors ?? [],
+                        copyright: resolved.pdf.copyright,
+                        license: resolved.pdf.license,
+                        outDir,
+                        contentBase,
+                        version,
+                        edition,
+                        findings,
+                        companion: true,
+                        textOnlyUrls: selectionUrls(selections[index], world),
+                    },
+                );
+            } catch (error) {
+                clearCompanion(entry);
+                throw error;
+            }
+            imageReports.push(...(result.imageReports ?? []));
+            const sourceOk = !findings.slice(priorFindings).some((f) => f.severity === "error");
+            const ok =
+                sourceOk &&
+                (compile ? compileBook(result, resolved.pdf, findings, resolved) : true);
+            if (!ok) {
+                clearCompanion(entry, { keepSource: sourceOk });
+                built = false;
+            }
+            books.push({
+                id: `${entry.id}_gm`,
+                title: `${entry.title} — Game Master`,
+                built: ok,
+                typ: sourceOk ? result.typ : null,
+                pdf: compile && ok ? result.pdf : null,
+                stats: result.stats,
+            });
+        }
     } finally {
         await world.session?.dispose();
+        await world.gmDb?.close?.();
         await world.db.close?.();
         fs.rmSync(world.dir, { recursive: true, force: true });
     }
@@ -874,6 +1018,128 @@ function locateType(contentBase, record) {
     return { file, ...positionOfFrontmatterPath(raw, ["type"], { key: true }) };
 }
 
+/** URLs of the notes selected for the other volume. */
+function selectionUrls(selection, world) {
+    const urls = new Set();
+    for (const record of selection?.records ?? []) {
+        const page = world.allByFile.get(noteFile(world.contentBase, record));
+        if (page?.url) urls.add(absolutePageUrl(page.url, world.site).replace(/[#?].*$/, ""));
+    }
+    return urls;
+}
+
+/** Give the main book the validated anchors of its companion's selected notes. */
+function mainWorldWithCompanionAnchors(world, companion, selection) {
+    if (!companion || !selection) return world;
+    const index = new Map(world.gates.index.index);
+    for (const record of selection.records) {
+        const key = canonicalKey(record.package, "note", record.type, record.shortcode);
+        const stub = index.get(key);
+        const target = companion.gates.index.index.get(key);
+        if (!stub || !target) continue;
+        const enriched = { ...stub, anchors: target.anchors, noteAnchors: target.noteAnchors };
+        const addresses = [
+            `${record.type}/${record.shortcode}`.toLowerCase(),
+            key,
+            canonicalKey(
+                record.package,
+                ownDocumentSystem(record.type),
+                record.type,
+                record.shortcode,
+            ),
+        ];
+        for (const address of addresses) {
+            if (index.get(address) === stub) index.set(address, enriched);
+        }
+    }
+    return { ...world, gates: { ...world.gates, index: { ...world.gates.index, index } } };
+}
+
+/** Retain published GM page URLs without adding their bodies to a book. */
+function addGmPageUrls(index, pages) {
+    for (const page of pages) {
+        if (page.kind !== "content" || !isGmNote(page.fm) || !page.url) continue;
+        const key = `${page.fm.type}/${page.fm.shortcode}`.toLowerCase();
+        const entry = index.index.get(key);
+        if (!entry?.gm || entry.url) continue;
+        entry.url = page.url;
+        const pkg = page.pkg ?? index.contentPackage;
+        for (const system of new Set(["note", ownDocumentSystem(page.fm.type)])) {
+            const address = canonicalKey(pkg, system, page.fm.type, page.fm.shortcode);
+            const target = index.referenceTargets?.get(address);
+            if (target) target.url = page.url;
+        }
+    }
+}
+
+/** A companion indexes the public pages and the GM pages it actually prints. */
+async function companionWorld(world, selection, resolved, contentBase, findings) {
+    const selected = new Set(selection.records.map((record) => noteFile(contentBase, record)));
+    const missing = [...selected].filter((file) => !world.allByFile.has(file));
+    if (missing.length) {
+        for (const file of missing)
+            findings.push({
+                file,
+                severity: "error",
+                message: "the selected GM note has no page to print",
+            });
+        return null;
+    }
+    const pages = world.collected.pages.filter(
+        (page) => !world.gmFiles.has(page.file) || selected.has(page.file),
+    );
+    const selectedFinding = (finding) =>
+        !world.gmFiles.has(finding.file) || selected.has(finding.file);
+    const collected = {
+        ...world.collected,
+        pages,
+        addressFindings: world.collected.addressFindings.filter(selectedFinding),
+        fmLinkFindings: world.collected.fmLinkFindings.filter(selectedFinding),
+    };
+    const gmTables = await prepareTreeSqlTables(contentBase, {
+        config: resolved,
+        skipDirectories: resolved.skipDirectories,
+        records: world.records,
+        parsed: world.parsed,
+        database: world.gmDb,
+        audience: "all",
+        only: selected,
+    });
+    const tables = mergePreparedTables(world.sqlTables, gmTables);
+    const gates = siteGates(pages, collected, {
+        config: resolved,
+        records: world.records,
+        sqlTables: tables,
+    });
+    if (gatesFailed(gates)) {
+        for (const [name, list] of Object.entries(gates)) {
+            if (!Array.isArray(list)) continue;
+            for (const finding of list)
+                findings.push({ ...finding, severity: "error", message: finding.message ?? name });
+        }
+        return null;
+    }
+    addGmPageUrls(gates.index, world.collected.pages);
+    return {
+        ...world,
+        gates,
+        byFile: new Map(pages.map((page) => [page.file, page])),
+        sqlTables: tables,
+    };
+}
+
+/** Join per-file preparations without replacing the public pages' audience. */
+function mergePreparedTables(publicTables, gmTables) {
+    if (!publicTables && !gmTables) return undefined;
+    const merged = new Map([...(publicTables ?? []), ...(gmTables ?? [])]);
+    merged.inline = new Map([...(publicTables?.inline ?? []), ...(gmTables?.inline ?? [])]);
+    merged.pageLists = new Map([
+        ...(publicTables?.pageLists ?? []),
+        ...(gmTables?.pageLists ?? []),
+    ]);
+    return merged;
+}
+
 /**
  * Everything every book reads and none writes: the corpus, the notes database,
  * the collected pages and their gates, the SQL tables, the address space
@@ -889,7 +1155,7 @@ function locateType(contentBase, record) {
  * @returns {Promise<object|null>} The world, or null when a site gate fired
  *   and the findings say why.
  */
-async function prepareWorld(resolved, { contentBase, findings, edition }) {
+async function prepareWorld(resolved, { contentBase, findings, edition, companions = false }) {
     // The corpus, once — the same records the index, the site and the SQL
     // tables read, so the book cannot select a note the other surfaces do not
     // have.
@@ -904,6 +1170,7 @@ async function prepareWorld(resolved, { contentBase, findings, edition }) {
     }
     let dir;
     let db;
+    let gmDb;
     try {
         const parsed = session?.parsed ?? new Map();
         const records =
@@ -955,12 +1222,22 @@ async function prepareWorld(resolved, { contentBase, findings, edition }) {
         dir = fs.mkdtempSync(path.join(os.tmpdir(), "content-pdf-"));
         // The one database over the corpus: the books' filters, the generated
         // sections and every authored query read it.
+        const dependencies = await cachedDependencies(resolved);
         db = await openConfiguredNotesDatabase(records, resolved, {
             dir,
-            dependencies: await cachedDependencies(resolved),
+            dependencies,
             audience: "public",
             contentBase,
         });
+        gmDb =
+            companions ?
+                await openConfiguredNotesDatabase(records, resolved, {
+                    dir: path.join(dir, "gm"),
+                    dependencies,
+                    audience: "all",
+                    contentBase,
+                })
+            :   null;
 
         // Pages, indexed and gated exactly as the site does. A book of a tree whose
         // addresses collide would print the wrong entry under the right name.
@@ -996,6 +1273,21 @@ async function prepareWorld(resolved, { contentBase, findings, edition }) {
             scheme,
         };
         const collected = collectContentPages(contentBase, ctx);
+        const gmFiles = new Set(
+            records
+                .filter((record) => isNoteRecord(record) && isGmNote(record))
+                .map((record) => noteFile(contentBase, record)),
+        );
+        const publicCollected = {
+            ...collected,
+            pages: collected.pages.filter((page) => !isGmNote(page.fm)),
+            addressFindings: collected.addressFindings.filter(
+                (finding) => !gmFiles.has(finding.file),
+            ),
+            fmLinkFindings: collected.fmLinkFindings.filter(
+                (finding) => !gmFiles.has(finding.file),
+            ),
+        };
         const sqlTables = await prepareTreeSqlTables(contentBase, {
             config: resolved,
             skipDirectories: resolved.skipDirectories,
@@ -1004,7 +1296,7 @@ async function prepareWorld(resolved, { contentBase, findings, edition }) {
             database: db,
             audience: "public",
         });
-        const gates = siteGates(collected.pages, collected, {
+        const gates = siteGates(publicCollected.pages, publicCollected, {
             config: resolved,
             records,
             sqlTables,
@@ -1020,13 +1312,17 @@ async function prepareWorld(resolved, { contentBase, findings, edition }) {
                     });
                 }
             }
+            await gmDb?.close?.();
             await db.close?.();
             fs.rmSync(dir, { recursive: true, force: true });
             await session?.dispose();
             return null;
         }
 
-        const byFile = new Map(collected.pages.map((page) => [page.file, page]));
+        addGmPageUrls(gates.index, collected.pages);
+
+        const byFile = new Map(publicCollected.pages.map((page) => [page.file, page]));
+        const allByFile = new Map(collected.pages.map((page) => [page.file, page]));
         // The address space an `![[…]]` embed resolves against — the same one the
         // site builds, so one authored picture reaches both surfaces or neither.
         const assets = assetAddressIndex(records, {
@@ -1039,11 +1335,17 @@ async function prepareWorld(resolved, { contentBase, findings, edition }) {
 
         return {
             records,
+            contentBase,
+            parsed,
             db,
+            gmDb,
             dir,
             site,
             gates,
             byFile,
+            allByFile,
+            collected,
+            gmFiles,
             sqlTables,
             assets,
             md,
@@ -1054,6 +1356,7 @@ async function prepareWorld(resolved, { contentBase, findings, edition }) {
         };
     } catch (error) {
         await session?.dispose();
+        await gmDb?.close?.();
         await db?.close?.();
         if (dir) fs.rmSync(dir, { recursive: true, force: true });
         throw error;
@@ -1075,7 +1378,11 @@ async function prepareWorld(resolved, { contentBase, findings, edition }) {
  *   cannot be read; `broken` is true when it was read with findings;
  *   `records` holds every record the filters selected, a repeat counted again.
  */
-async function selectBook(book, index, { world, configFile, configText, findings }) {
+async function selectBook(
+    book,
+    index,
+    { world, configFile, configText, findings, companion = false },
+) {
     // The tree is written inline in the configuration or kept in its own
     // file, and every finding about it names whichever file holds it.
     let treeFile;
@@ -1100,10 +1407,13 @@ async function selectBook(book, index, { world, configFile, configText, findings
     const parsed = parseDocumentTree(raw, { text: treeText, at });
     const parseFindings = parsed.findings.map((f) => ({ file: treeFile, ...f }));
     findings.push(...parseFindings);
-    const ran = await runTreeFilters(parsed.nodes, world.db, {
+    const ran = await runTreeFilters(parsed.nodes, companion ? world.gmDb : world.db, {
         // A stub is a note and is deliberately in the corpus, but it has no
         // body — selecting one would print a blank page under its name.
-        keep: isPrintable,
+        keep:
+            companion ?
+                (record) => isGmNote(record) && isNoteRecord(record) && Boolean(record.address)
+            :   isPrintable,
         text: treeText,
     });
     const filterFindings = ran.findings.map((f) => ({ file: treeFile, ...f }));
@@ -1113,7 +1423,15 @@ async function selectBook(book, index, { world, configFile, configText, findings
         broken: [...parseFindings, ...filterFindings].some((f) => f.severity === "error"),
         treeFile,
         treeText,
-        plan: planDocument(parsed.nodes, { selections: ran.selections }),
+        plan: planDocument(
+            companion ?
+                parsed.nodes.map((node) => ({
+                    ...node,
+                    items: node.items.filter((item) => item.kind !== "prose"),
+                }))
+            :   parsed.nodes,
+            { selections: ran.selections },
+        ),
         records: [...ran.selections.values()].flat(),
     };
 }
@@ -1164,7 +1482,10 @@ async function buildBook(book, shared) {
 
     const { treeFile, treeText, plan } = selection;
     // The directory this book stages its pictures in, beside its source.
-    const stageDir = pdfFileName(book.out, "", shared.edition).replace(/\.pdf$/, "");
+    const stageDir = pdfFileName(book.out, "", shared.edition).replace(
+        /\.pdf$/,
+        shared.companion ? "_gm" : "",
+    );
     const inBook = (relative) => `${stageDir}/${relative}`;
     /**
      * {@link stagedImagePath}, with the file placed in this book's directory.
@@ -1420,11 +1741,21 @@ async function buildBook(book, shared) {
     findings.push(...drawn.findings);
     // Every note's events by Address, for an inline reference to an event's
     // field — the same lookup the website and the Foundry compile build.
-    const events = eventNoteIndex(records, {
-        contentPackage: gates.index.contentPackage,
-        foreignIndex: gates.foreign?.index,
-        dates: gates.index.dateContext,
-    });
+    const events = eventNoteIndex(
+        records.filter(
+            (record) =>
+                !isGmNote(record) ||
+                (shared.companion && byFile.has(noteFile(contentBase, record))),
+        ),
+        {
+            contentPackage: gates.index.contentPackage,
+            foreignIndex:
+                shared.companion ?
+                    gates.foreign?.index
+                :   new Map([...(gates.foreign?.index ?? [])].filter(([, entry]) => !entry.gm)),
+            dates: gates.index.dateContext,
+        },
+    );
     // Every note's figures, by the address a `ref` crossing into it would
     // write — see `engine/site-index.mjs`'s `figureIndexKeys`.
     const figuresByAddress = new Map();
@@ -1483,8 +1814,19 @@ async function buildBook(book, shared) {
         }
     }
 
+    const textOnlyDestinations = new Set(
+        (shared.textOnlySelection?.records ?? [])
+            .map((record) =>
+                gates.index.index.get(
+                    canonicalKey(record.package, "note", record.type, record.shortcode),
+                ),
+            )
+            .filter(Boolean),
+    );
+
     const renderPage = (page, headingOffset, anchorPrefix, columns) => {
-        page = { ...page, fm: projectPopulationFrontmatter(page.fm) };
+        const audience = shared.companion ? "all" : "public";
+        page = { ...page, fm: projectPopulationFrontmatter(page.fm, audience) };
         const { staged, numberedFigures } = prepared.get(anchorPrefix);
         // The book's own figure numbering, from `prepared`: the book numbers
         // each kind across the whole book in reading order, so a reference
@@ -1492,6 +1834,7 @@ async function buildBook(book, shared) {
         // would give it alone.
         const expanded = expandContent(page.body, {
             target: "book",
+            audience,
             index: gates.index,
             note: {
                 fm: page.fm,
@@ -1506,6 +1849,7 @@ async function buildBook(book, shared) {
             links: {
                 foreign: gates.foreign.index,
                 assets,
+                textOnlyDestinations,
                 beforeLinks: pass.beforeLinks ? (text) => pass.beforeLinks(text, page) : undefined,
             },
         });
@@ -1572,6 +1916,7 @@ async function buildBook(book, shared) {
                 anchorPrefix,
                 url: site,
                 elsewhere,
+                textOnlyUrls: shared.textOnlyUrls,
                 findings,
                 runs: runContext(resolved, records, {
                     referenceName: (target) => resolveInfoboxRef(gates.index, target)?.name,
@@ -1600,9 +1945,11 @@ async function buildBook(book, shared) {
             router: routerFor(resolved),
             dates: gates.index.dateContext,
             contentPackage: gates.index.contentPackage,
+            audience,
         });
         const panel = infoboxesToTypst(boxes, {
-            link: (value) => linkToTypst(value, plan.links, labelFor, site, elsewhere),
+            link: (value) =>
+                linkToTypst(value, plan.links, labelFor, site, elsewhere, shared.textOnlyUrls),
         });
         // Whether the entry is settled comes before anything it says: the
         // notice leads the leaf, before the authored body.
@@ -1664,6 +2011,7 @@ async function buildBook(book, shared) {
                     captions: prepared.get(entry.anchor).numberedFigures,
                     url: site,
                     elsewhere,
+                    textOnlyUrls: shared.textOnlyUrls,
                     indexMentions: true,
                     findings,
                     runs: runContext(resolved, records, {
@@ -1698,6 +2046,7 @@ async function buildBook(book, shared) {
                 captions: frontFigures.get(file),
                 url: site,
                 elsewhere,
+                textOnlyUrls: shared.textOnlyUrls,
                 indexMentions: true,
                 findings,
                 runs: runContext(resolved, records, {
@@ -1904,7 +2253,10 @@ async function buildBook(book, shared) {
     // declaration is in one string, and Typst treats a dangling one as fatal.
     const source = resolveDanglingLabels(assembled, findings);
 
-    const stem = pdfFileName(book.out, version, shared.edition);
+    const stem = pdfFileName(book.out, version, shared.edition).replace(
+        /\.pdf$/,
+        shared.companion ? "_gm.pdf" : ".pdf",
+    );
     const typPath = path.join(outDir, stem.replace(/\.pdf$/, ".typ"));
     const pdfPath = path.join(outDir, stem);
     fs.writeFileSync(typPath, source);

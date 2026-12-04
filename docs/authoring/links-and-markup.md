@@ -36,6 +36,8 @@ Use an ordinary wikilink for an indexed subject, including a GM-tagged note. The
 
 A reference to a GM note is an ordinary visible link. A reference to an anchor inside a secret section or span is concealed as a spoiler, including a same-note `[[#anchor|label]]`. Linking to the whole note does not inherit a section's secrecy.
 
+In a book and its GM companion, a reference to a note printed in the other volume prints as text.
+
 | Surface | Reference to a secret anchor                                                                                                      |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Website | An inline show/hide control conceals its label.                                                                                   |

@@ -489,6 +489,7 @@ function reportUnrenderable(source, definitions, opts, original) {
  * @param {{get: (key: string) => ({title: string, page: string|number}|undefined)}} [opts.elsewhere] -
  *   The notes another book is home to, by the slug and addresses a link reaches
  *   them through — see {@link crossBookReference}.
+ * @param {Set<string>} [opts.textOnlyUrls] - Absolute page URLs printed as words only.
  * @param {boolean} [opts.generated] - Whether the Markdown is a note's
  *   generated sections rather than its author's text — see
  *   {@link module:engine/generated-sections}. Their links follow the rules
@@ -550,6 +551,7 @@ export function markdownToTypst(markdown, opts = {}) {
         anchorPrefix,
         url: opts.url,
         elsewhere: opts.elsewhere,
+        textOnlyUrls: opts.textOnlyUrls,
         indexMentions: opts.indexMentions === true,
         generated: Boolean(opts.generated),
         seen: new Map(),
@@ -1926,6 +1928,8 @@ function renderLink(href, inner, ctx, { bracketed = false } = {}) {
         const marker = ctx.indexMentions && slug ? indexMarker(slug) : "";
         return `${link}${marker}`;
     }
+    const absolute = absolutePageUrl(url, ctx.url).replace(/[#?].*$/, "");
+    if (ctx.textOnlyUrls?.has(absolute)) return inner;
     const away = ctx.elsewhere?.get(slug);
     if (away) {
         // A mention in authored prose is what lists the note, under

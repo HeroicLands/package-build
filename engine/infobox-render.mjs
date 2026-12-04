@@ -248,13 +248,16 @@ export function sectionHasContent(section) {
  *   another book is home to. One of them is not a link — a PDF link cannot
  *   leave its file — and is set as
  *   {@link module:engine/pdf-render.crossBookReference}.
+ * @param {Set<string>} [textOnlyUrls] - Page URLs printed as words only.
  * @returns {string} Typst markup.
  */
-export function linkToTypst(value, links, labelFor, site, elsewhere) {
+export function linkToTypst(value, links, labelFor, site, elsewhere, textOnlyUrls) {
     const text = escapeTypst(value?.text ?? "");
     const address = value?.address ? encodeAddresses(value.address) : undefined;
     const anchor = address ? links?.get(address) : undefined;
     if (anchor) return `#link(<${labelFor(anchor)}>)[${text}]`;
+    if (value?.url && textOnlyUrls?.has(absolutePageUrl(value.url, site).replace(/[#?].*$/, "")))
+        return text;
     const away = address ? elsewhere?.get(address) : undefined;
     if (away) return crossBookReference(text, away);
     if (value?.url)

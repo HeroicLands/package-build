@@ -42,6 +42,14 @@ pdf:
 A tree containing only a homepage has no content pages for a book. With no
 `pdf` block or no content tree, the command has nothing to build and exits 0.
 
+Add `gmCompanion: true` to a book to publish its Game Master notes in a
+separate companion. The book's filters and section order select those notes;
+sections without GM notes are omitted. The companion adds `_gm` before the
+file extension and has its own contents, index and page numbers. A book whose
+filters select no GM notes has no companion. References to notes in the other
+book print their text. A companion's reference to a note in a third book links
+to that note's published website page.
+
 ### The tree: `document` or `contents`
 
 The tree is an ordered list of sections. Each section contains prose files,

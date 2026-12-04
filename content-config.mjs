@@ -936,6 +936,7 @@ const PDF_BOOK_KEYS = [
     "out",
     "contents",
     "document",
+    "gmCompanion",
 ];
 /**
  * How a printable note no book selects is reported: `pdf.coverage`.
@@ -2320,6 +2321,7 @@ function normalizeSite(value, contentPackage) {
  *                                `null` when `document` names a file.
  * @property {string} document    Absolute path of the tree's file, or `""`
  *                                when the tree is written inline.
+ * @property {boolean} gmCompanion Whether to publish a GM companion.
  */
 
 /**
@@ -2483,119 +2485,131 @@ function normalizePdfBooks(value, rootDir, contentPackage) {
     const stems = new Map();
     /** @type {Map<string, string>} Abbreviation → the id of the book that took it. */
     const abbreviations = new Map();
-    return Object.freeze(
-        value.map((entry, i) => {
-            const where = `pdf.books[${i}]`;
-            if (!isPlainObject(entry)) fail(where, "must be a mapping");
-            const book = /** @type {Record<string, unknown>} */ (entry);
-            rejectUnknownKeys(book, PDF_BOOK_KEYS, `${where}.`);
+    const books = value.map((entry, i) => {
+        const where = `pdf.books[${i}]`;
+        if (!isPlainObject(entry)) fail(where, "must be a mapping");
+        const book = /** @type {Record<string, unknown>} */ (entry);
+        rejectUnknownKeys(book, PDF_BOOK_KEYS, `${where}.`);
 
-            const id = requireNonEmptyString(book.id, `${where}.id`);
-            if (!PDF_BOOK_ID.test(id)) {
+        const id = requireNonEmptyString(book.id, `${where}.id`);
+        if (!PDF_BOOK_ID.test(id)) {
+            fail(
+                `${where}.id`,
+                `is \`${id}\`, which is not lowercase letters, digits and hyphens ` +
+                    `starting with a letter or digit (${PDF_BOOK_ID.source}) — it is ` +
+                    "written as `--book <id>` and ends the book's default file name",
+            );
+        }
+        if (ids.has(id)) fail(`${where}.id`, `is \`${id}\`, which names a book more than once`);
+        ids.add(id);
+        const title = requireNonEmptyString(book.title, `${where}.title`);
+        let abbreviation = "";
+        if (book.abbreviation !== undefined) {
+            abbreviation = requireNonEmptyString(book.abbreviation, `${where}.abbreviation`);
+            const holder = abbreviations.get(abbreviation);
+            if (holder !== undefined) {
                 fail(
-                    `${where}.id`,
-                    `is \`${id}\`, which is not lowercase letters, digits and hyphens ` +
-                        `starting with a letter or digit (${PDF_BOOK_ID.source}) — it is ` +
-                        "written as `--book <id>` and ends the book's default file name",
+                    `${where}.abbreviation`,
+                    `is \`${abbreviation}\`, which books \`${holder}\` and \`${id}\` both ` +
+                        "declare — a reader could not tell which book to open",
                 );
             }
-            if (ids.has(id)) fail(`${where}.id`, `is \`${id}\`, which names a book more than once`);
-            ids.add(id);
-            const title = requireNonEmptyString(book.title, `${where}.title`);
-            let abbreviation = "";
-            if (book.abbreviation !== undefined) {
-                abbreviation = requireNonEmptyString(book.abbreviation, `${where}.abbreviation`);
-                const holder = abbreviations.get(abbreviation);
-                if (holder !== undefined) {
-                    fail(
-                        `${where}.abbreviation`,
-                        `is \`${abbreviation}\`, which books \`${holder}\` and \`${id}\` both ` +
-                            "declare — a reader could not tell which book to open",
-                    );
-                }
-                abbreviations.set(abbreviation, id);
-            }
+            abbreviations.set(abbreviation, id);
+        }
 
-            // One tree, from exactly one place: two would leave the reader to
-            // guess which is printed, and none prints nothing.
-            if ((book.contents === undefined) === (book.document === undefined)) {
-                fail(
-                    where,
-                    "must declare exactly one of `contents` and `document` — the tree " +
-                        "written inline, or the file holding it",
+        // One tree, from exactly one place: two would leave the reader to
+        // guess which is printed, and none prints nothing.
+        if ((book.contents === undefined) === (book.document === undefined)) {
+            fail(
+                where,
+                "must declare exactly one of `contents` and `document` — the tree " +
+                    "written inline, or the file holding it",
+            );
+        }
+        let contents = null;
+        if (book.contents !== undefined) {
+            if (!Array.isArray(book.contents)) {
+                fail(`${where}.contents`, "must be a list of sections");
+            }
+            contents = Object.freeze(structuredClone(book.contents));
+        }
+
+        const front = [];
+        if (book.front !== undefined) {
+            if (!Array.isArray(book.front)) {
+                fail(`${where}.front`, "must be a list of markdown files");
+            }
+            book.front.forEach((file, j) => {
+                front.push(
+                    path.resolve(rootDir, requireNonEmptyString(file, `${where}.front[${j}]`)),
                 );
-            }
-            let contents = null;
-            if (book.contents !== undefined) {
-                if (!Array.isArray(book.contents)) {
-                    fail(`${where}.contents`, "must be a list of sections");
-                }
-                contents = Object.freeze(structuredClone(book.contents));
-            }
-
-            const front = [];
-            if (book.front !== undefined) {
-                if (!Array.isArray(book.front)) {
-                    fail(`${where}.front`, "must be a list of markdown files");
-                }
-                book.front.forEach((file, j) => {
-                    front.push(
-                        path.resolve(rootDir, requireNonEmptyString(file, `${where}.front[${j}]`)),
-                    );
-                });
-            }
-
-            let out = `${contentPackage}-${id}`;
-            let stemAt = `${where}.id`;
-            if (book.out !== undefined) {
-                out = requireNonEmptyString(book.out, `${where}.out`);
-                stemAt = `${where}.out`;
-                if (!PDF_BOOK_STEM.test(out)) {
-                    fail(
-                        `${where}.out`,
-                        `is \`${out}\`, which is not a file stem — letters, digits, ` +
-                            "`.`, `_` and `-`, with no directory; the directory is `pdf.out`",
-                    );
-                }
-            }
-            const taken = stems.get(out);
-            if (taken !== undefined) {
-                fail(
-                    stemAt,
-                    `gives the file stem \`${out}\`, which \`pdf.books[${taken}]\` already ` +
-                        "uses — the second book would overwrite the first",
-                );
-            }
-            stems.set(out, i);
-
-            return Object.freeze({
-                id,
-                title,
-                abbreviation,
-                subtitle:
-                    book.subtitle === undefined ?
-                        ""
-                    :   requireNonEmptyString(book.subtitle, `${where}.subtitle`),
-                coverImage:
-                    book.coverImage === undefined ?
-                        ""
-                    :   path.resolve(
-                            rootDir,
-                            requireNonEmptyString(book.coverImage, `${where}.coverImage`),
-                        ),
-                front: Object.freeze(front),
-                out,
-                contents,
-                document:
-                    book.document === undefined ?
-                        ""
-                    :   path.resolve(
-                            rootDir,
-                            requireNonEmptyString(book.document, `${where}.document`),
-                        ),
             });
-        }),
-    );
+        }
+
+        let out = `${contentPackage}-${id}`;
+        let stemAt = `${where}.id`;
+        if (book.out !== undefined) {
+            out = requireNonEmptyString(book.out, `${where}.out`);
+            stemAt = `${where}.out`;
+            if (!PDF_BOOK_STEM.test(out)) {
+                fail(
+                    `${where}.out`,
+                    `is \`${out}\`, which is not a file stem — letters, digits, ` +
+                        "`.`, `_` and `-`, with no directory; the directory is `pdf.out`",
+                );
+            }
+        }
+        const taken = stems.get(out);
+        if (taken !== undefined) {
+            fail(
+                stemAt,
+                `gives the file stem \`${out}\`, which \`pdf.books[${taken}]\` already ` +
+                    "uses — the second book would overwrite the first",
+            );
+        }
+        stems.set(out, i);
+
+        return Object.freeze({
+            id,
+            title,
+            abbreviation,
+            gmCompanion: optionalBoolean(book.gmCompanion, `${where}.gmCompanion`, false),
+            subtitle:
+                book.subtitle === undefined ?
+                    ""
+                :   requireNonEmptyString(book.subtitle, `${where}.subtitle`),
+            coverImage:
+                book.coverImage === undefined ?
+                    ""
+                :   path.resolve(
+                        rootDir,
+                        requireNonEmptyString(book.coverImage, `${where}.coverImage`),
+                    ),
+            front: Object.freeze(front),
+            out,
+            contents,
+            document:
+                book.document === undefined ?
+                    ""
+                :   path.resolve(
+                        rootDir,
+                        requireNonEmptyString(book.document, `${where}.document`),
+                    ),
+        });
+    });
+    for (const [i, book] of books.entries()) {
+        if (!book.gmCompanion) continue;
+        const collision = books.findIndex(
+            (other) => other.out.toLowerCase() === `${book.out}_gm`.toLowerCase(),
+        );
+        if (collision !== -1) {
+            fail(
+                `pdf.books[${i}].gmCompanion`,
+                `gives the companion file stem \`${book.out}_gm\`, which \`pdf.books[${collision}]\` uses`,
+            );
+        }
+    }
+    return Object.freeze(books);
 }
 
 /**

@@ -141,7 +141,13 @@ describe("pdf.books — accepted", () => {
         expect(book.contents).toBeNull();
         expect(book.out).toBe("sohl-core");
         expect(book.coverImage).toBe("");
+        expect(book.gmCompanion).toBe(false);
         expect(config.pdf.out).toBe("build/pdf");
+    });
+
+    it("allows an opt-in GM companion", () => {
+        const config = load(data({ pdf: { books: [{ ...CORE, gmCompanion: true }] } }));
+        expect(config.pdf.books[0].gmCompanion).toBe(true);
     });
 
     it("an abbreviation is optional, and kept as written", () => {
@@ -240,6 +246,38 @@ describe("pdf.books — refused, each at its key", () => {
         line: RegExp;
         message?: RegExp;
     }> = [
+        {
+            name: "a companion that overwrites a declared book",
+            input: data({
+                pdf: {
+                    books: [
+                        { ...CORE, out: "guide", gmCompanion: true },
+                        { ...CORE, id: "other", out: "guide_gm" },
+                    ],
+                },
+            }),
+            field: "pdf.books[0].gmCompanion",
+            line: /^\s+gmCompanion:/,
+        },
+        {
+            name: "a companion that overwrites a declared book with different case",
+            input: data({
+                pdf: {
+                    books: [
+                        { ...CORE, out: "guide", gmCompanion: true },
+                        { ...CORE, id: "other", out: "GUIDE_GM" },
+                    ],
+                },
+            }),
+            field: "pdf.books[0].gmCompanion",
+            line: /^\s+gmCompanion:/,
+        },
+        {
+            name: "a non-boolean GM companion setting",
+            input: data({ pdf: { books: [{ ...CORE, gmCompanion: "yes" }] } }),
+            field: "pdf.books[0].gmCompanion",
+            line: /^\s+gmCompanion:/,
+        },
         {
             name: "a top-level pdf.title",
             input: data({ pdf: { title: "Old", books: [CORE] } }),
@@ -618,6 +656,486 @@ describe("buildPdf over several books", () => {
         },
     });
 
+    it("writes an opted-in companion with only GM notes in their sections", async () => {
+        const { dir, config, configPath } = packageWith(
+            data({
+                pdf: { out: "build/pdf", books: [{ ...CORE, gmCompanion: true }] },
+            }),
+        );
+        fs.writeFileSync(
+            path.join(dir, "assets", "content", "Gear", "hidden.md"),
+            "---\ntype: weapongear\nshortcode: hidden\nname:\n  full: Hidden Blade\ntags: [gm]\n---\n\nA private blade.\n",
+        );
+        const base = configFromData(data({ pdf: { out: "build/pdf", books: [CORE] } }), configPath);
+        await buildPdf({ config: base, configPath, compile: false });
+        const baseline = fs.readFileSync(path.join(dir, "build", "pdf", "sohl-core.typ"), "utf8");
+        const result = await buildPdf({ config, configPath, compile: false });
+        expect(result.findings.filter((f: { severity: string }) => f.severity === "error")).toEqual(
+            [],
+        );
+        const main = fs.readFileSync(path.join(dir, "build", "pdf", "sohl-core.typ"), "utf8");
+        const gm = fs.readFileSync(path.join(dir, "build", "pdf", "sohl-core_gm.typ"), "utf8");
+        expect(main).toContain("Dagger");
+        expect(main).toBe(baseline);
+        expect(main).not.toContain("Hidden Blade");
+        expect(gm).toContain("Hidden Blade");
+        expect(gm).toContain("A private blade.");
+        expect(gm).not.toContain("Dagger");
+        expect(gm).not.toContain("This note contains spoilers and is for GMs only");
+    });
+
+    it("renders links across a companion as text in both directions", async () => {
+        const { dir, config, configPath } = packageWith(
+            data({
+                pdf: { out: "build/pdf", books: [{ ...CORE, gmCompanion: true }] },
+            }),
+        );
+        const gear = path.join(dir, "assets", "content", "Gear");
+        fs.writeFileSync(
+            path.join(gear, "dagger.md"),
+            "---\ntype: weapongear\nshortcode: dagger\nname:\n  full: Dagger\n---\n\nSee [[weapongear-hidden|secret]] and [outside](https://other.example/weapongear-hidden/).\n",
+        );
+        fs.writeFileSync(
+            path.join(gear, "hidden.md"),
+            "---\ntype: weapongear\nshortcode: hidden\nname:\n  full: Hidden Blade\ntags: [gm]\n---\n\nSee [[weapongear-dagger|dagger]].\n",
+        );
+        const result = await buildPdf({ config, configPath, compile: false });
+        expect(result.findings.filter((f: { severity: string }) => f.severity === "error")).toEqual(
+            [],
+        );
+        const main = fs.readFileSync(path.join(dir, "build", "pdf", "sohl-core.typ"), "utf8");
+        const gm = fs.readFileSync(path.join(dir, "build", "pdf", "sohl-core_gm.typ"), "utf8");
+        expect(main).toContain("secret");
+        expect(main).not.toContain('#link("https://www.heroiclands.org/sohl/weapongear-hidden/');
+        expect(main).toContain('#link("https://other.example/weapongear-hidden/")');
+        expect(gm).toContain("dagger");
+        expect(gm).not.toContain('#link("https://www.heroiclands.org/sohl/weapongear-dagger/');
+    });
+
+    it.each([false, true])(
+        "links GM pages outside the companion to the website (companion: %s)",
+        async (gmCompanion) => {
+            const { dir, config, configPath } = packageWith(
+                data({ pdf: { out: "build/pdf", books: [{ ...CORE, gmCompanion }] } }),
+            );
+            const gear = path.join(dir, "assets", "content", "Gear");
+            fs.writeFileSync(
+                path.join(gear, "dagger.md"),
+                "---\ntype: weapongear\nshortcode: dagger\nname:\n  full: Dagger\ndata:\n  seeAlso:\n    - { address: place-hidden, gloss: Hidden destination }\n---\n\nSee [[place-hidden|the hidden place]].\n",
+            );
+            fs.writeFileSync(
+                path.join(gear, "hidden.md"),
+                "---\ntype: place\nshortcode: hidden\nname:\n  full: Hidden Place\ntags: [gm]\n---\n\nUnprinted secret text.\n",
+            );
+            if (gmCompanion) {
+                fs.writeFileSync(
+                    path.join(gear, "gm-blade.md"),
+                    "---\ntype: weapongear\nshortcode: gmblade\nname:\n  full: GM Blade\ntags: [gm]\n---\n\nA blade for the companion.\n",
+                );
+            }
+            let withoutCompanion: string | undefined;
+            if (gmCompanion) {
+                const base = configFromData(
+                    data({ pdf: { out: "build/pdf", books: [CORE] } }),
+                    configPath,
+                );
+                await buildPdf({ config: base, configPath, compile: false });
+                withoutCompanion = fs.readFileSync(
+                    path.join(dir, "build", "pdf", "sohl-core.typ"),
+                    "utf8",
+                );
+            }
+            const result = await buildPdf({ config, configPath, compile: false });
+            expect(
+                result.findings.filter((f: { severity: string }) => f.severity === "error"),
+            ).toEqual([]);
+            const main = fs.readFileSync(path.join(dir, "build", "pdf", "sohl-core.typ"), "utf8");
+            expect(main).toContain('#link("https://www.heroiclands.org/sohl/place-hidden/');
+            expect(
+                main.match(/#link\("https:\/\/www\.heroiclands\.org\/sohl\/place-hidden\//g)
+                    ?.length,
+            ).toBeGreaterThanOrEqual(2);
+            expect(main).not.toContain("Unprinted secret text");
+            if (gmCompanion) {
+                expect(main).toBe(withoutCompanion);
+                const gm = fs.readFileSync(
+                    path.join(dir, "build", "pdf", "sohl-core_gm.typ"),
+                    "utf8",
+                );
+                expect(gm).toContain("A blade for the companion");
+                expect(gm).not.toContain("Unprinted secret text");
+            }
+        },
+    );
+
+    it("keeps an existing companion PDF when only its source is regenerated", async () => {
+        const { dir, config, configPath } = packageWith(
+            data({ pdf: { out: "build/pdf", books: [{ ...CORE, gmCompanion: true }] } }),
+        );
+        fs.writeFileSync(
+            path.join(dir, "assets", "content", "Gear", "hidden.md"),
+            "---\ntype: weapongear\nshortcode: hidden\nname:\n  full: Hidden Blade\ntags: [gm]\n---\n\nGM text.\n",
+        );
+        const out = path.join(dir, "build", "pdf");
+        fs.mkdirSync(out, { recursive: true });
+        const pdf = path.join(out, "sohl-core_gm.pdf");
+        fs.writeFileSync(pdf, "previous compiled companion");
+        const result = await buildPdf({ config, configPath, compile: false });
+        expect(result.built).toBe(true);
+        expect(fs.readFileSync(pdf, "utf8")).toBe("previous compiled companion");
+        expect(fs.existsSync(path.join(out, "sohl-core_gm.typ"))).toBe(true);
+    });
+
+    it("retains companion source when the compiler cannot run", async () => {
+        const { dir, config, configPath } = packageWith(
+            data({
+                pdf: {
+                    out: "build/pdf",
+                    binary: "/no-such-typst-binary",
+                    books: [{ ...CORE, gmCompanion: true }],
+                },
+            }),
+        );
+        fs.writeFileSync(
+            path.join(dir, "assets", "content", "Gear", "hidden.md"),
+            "---\ntype: weapongear\nshortcode: hidden\nname:\n  full: Hidden Blade\ntags: [gm]\n---\n\nGM text.\n",
+        );
+        const out = path.join(dir, "build", "pdf");
+        fs.mkdirSync(out, { recursive: true });
+        const pdf = path.join(out, "sohl-core_gm.pdf");
+        fs.writeFileSync(pdf, "stale PDF");
+        const result = await buildPdf({
+            config,
+            configPath,
+            compile: true,
+            readPages: () => ({ ok: true, pages: new Map() }),
+        });
+        const companion = result.books.find((book: { id: string }) => book.id === "core_gm");
+        expect(companion?.built).toBe(false);
+        expect(companion?.typ).toBe(path.join(out, "sohl-core_gm.typ"));
+        expect(fs.existsSync(companion.typ)).toBe(true);
+        expect(fs.readFileSync(companion.typ, "utf8")).toContain("GM text");
+        expect(fs.existsSync(pdf)).toBe(false);
+    });
+
+    it("does not report a removed companion source after a source error", async () => {
+        const { dir, config, configPath } = packageWith(
+            data({ pdf: { out: "build/pdf", books: [{ ...CORE, gmCompanion: true }] } }),
+        );
+        fs.writeFileSync(
+            path.join(dir, "assets", "content", "Gear", "hidden.md"),
+            "---\ntype: weapongear\nshortcode: hidden\nname:\n  full: Hidden Blade\ntags: [gm]\n---\n\n[[weapongear-dagger#missing|broken link]]\n",
+        );
+        const result = await buildPdf({ config, configPath, compile: false });
+        const companion = result.books.find((book: { id: string }) => book.id === "core_gm");
+        expect(companion?.built).toBe(false);
+        expect(companion?.typ).toBeNull();
+        expect(fs.existsSync(path.join(dir, "build", "pdf", "sohl-core_gm.typ"))).toBe(false);
+        expect(result.findings.some((f: { severity: string }) => f.severity === "error")).toBe(
+            true,
+        );
+    });
+
+    it("clears an existing companion when the book opts out", async () => {
+        const { dir, config, configPath } = packageWith(
+            data({ pdf: { out: "build/pdf", books: [CORE] } }),
+        );
+        const out = path.join(dir, "build", "pdf");
+        fs.mkdirSync(out, { recursive: true });
+        const pdf = path.join(out, "sohl-core_gm.pdf");
+        fs.writeFileSync(pdf, "old companion");
+        const result = await buildPdf({ config, configPath, compile: false });
+        expect(result.built).toBe(true);
+        expect(fs.existsSync(pdf)).toBe(false);
+    });
+
+    it.each(["guide_gm", "GUIDE_GM"])(
+        "keeps the declared book %s when a companion is disabled",
+        async (stem) => {
+            const { dir, config, configPath } = packageWith(
+                data({
+                    pdf: {
+                        out: "build/pdf",
+                        books: [
+                            { ...CORE, out: "guide" },
+                            {
+                                id: "other",
+                                title: "Other Book",
+                                out: stem,
+                                document: "book.yaml",
+                            },
+                        ],
+                    },
+                }),
+            );
+            const out = path.join(dir, "build", "pdf");
+            fs.mkdirSync(out, { recursive: true });
+            const otherPdf = path.join(out, `${stem}.pdf`);
+            const otherTyp = path.join(out, `${stem}.typ`);
+            fs.writeFileSync(otherPdf, "other book PDF");
+            fs.writeFileSync(otherTyp, "other book source");
+            const result = await buildPdf({ config, configPath, book: "core", compile: false });
+            expect(result.built).toBe(true);
+            expect(fs.readFileSync(otherPdf, "utf8")).toBe("other book PDF");
+            expect(fs.readFileSync(otherTyp, "utf8")).toBe("other book source");
+        },
+    );
+
+    it("explains when the tree selects only GM notes", async () => {
+        const { dir, config, configPath } = packageWith(
+            data({ pdf: { out: "build/pdf", books: [{ ...CORE, gmCompanion: true }] } }),
+        );
+        const gear = path.join(dir, "assets", "content", "Gear");
+        for (const name of ["dagger", "sword"]) {
+            fs.writeFileSync(
+                path.join(gear, `${name}.md`),
+                `---\ntype: weapongear\nshortcode: ${name}\nname:\n  full: ${name}\ntags: [gm]\n---\n\nGM text.\n`,
+            );
+        }
+        const result = await buildPdf({ config, configPath, compile: false });
+        expect(result.built).toBe(false);
+        expect(
+            result.findings.some((f: { message: string }) =>
+                f.message.includes("selects only GM notes"),
+            ),
+        ).toBe(true);
+        expect(fs.existsSync(path.join(dir, "build", "pdf", "sohl-core_gm.typ"))).toBe(true);
+    });
+
+    it("does not resolve a GM event summary into the player book", async () => {
+        const { dir, config, configPath } = packageWith(
+            data({ pdf: { out: "build/pdf", books: [{ ...CORE, gmCompanion: true }] } }),
+        );
+        const gear = path.join(dir, "assets", "content", "Gear");
+        fs.writeFileSync(
+            path.join(gear, "dagger.md"),
+            '---\ntype: weapongear\nshortcode: dagger\nname:\n  full: Dagger\n---\n\n{{ref "weapongear-hidden#origin" field="summary"}}\n',
+        );
+        fs.writeFileSync(
+            path.join(gear, "hidden.md"),
+            '---\ntype: weapongear\nshortcode: hidden\nname:\n  full: Hidden Blade\ntags: [gm]\ndata:\n  events:\n    - id: origin\n      when: 100\n      kind: creation\n      summary: The secret maker is the king.\n---\n\n{{ref "weapongear-hidden#origin" field="summary"}}\n',
+        );
+        const result = await buildPdf({ config, configPath, compile: false });
+        const main = result.books.find((book: { id: string }) => book.id === "core");
+        expect(main?.typ).toBeTruthy();
+        expect(fs.existsSync(main.typ)).toBe(true);
+        expect(fs.readFileSync(main.typ, "utf8")).not.toContain("The secret maker is the king");
+        expect(JSON.stringify(result.findings)).not.toContain("The secret maker is the king");
+        const gm = result.books.find((book: { id: string }) => book.id === "core_gm");
+        expect(gm).toBeDefined();
+        expect(fs.readFileSync(gm.typ, "utf8")).toContain("The secret maker is the king");
+    });
+
+    it("omits an empty companion", async () => {
+        const { dir, config, configPath } = packageWith(
+            data({
+                pdf: { out: "build/pdf", books: [{ ...CORE, gmCompanion: true }] },
+            }),
+        );
+        const out = path.join(dir, "build", "pdf");
+        fs.mkdirSync(out, { recursive: true });
+        fs.writeFileSync(path.join(out, "sohl-core_gm.pdf"), "stale");
+        fs.writeFileSync(path.join(out, "sohl-core_gm.typ"), "stale");
+        const result = await buildPdf({ config, configPath, compile: false });
+        expect(result.built).toBe(true);
+        expect(fs.existsSync(path.join(dir, "build", "pdf", "sohl-core_gm.typ"))).toBe(false);
+        expect(fs.existsSync(path.join(out, "sohl-core_gm.pdf"))).toBe(false);
+        expect(listBookAssets({ config }).map((asset: { id: string }) => asset.id)).toEqual([
+            "core",
+        ]);
+    });
+
+    it("does not let GM-only page diagnostics block a main-only book", async () => {
+        const { dir, config, configPath } = packageWith(
+            data({
+                pdf: { out: "build/pdf", books: [CORE] },
+            }),
+        );
+        fs.writeFileSync(
+            path.join(dir, "assets", "content", "Gear", "hidden.md"),
+            '---\ntype: weapongear\nshortcode: hidden\nname:\n  full: "[[weapongear-dagger]]"\ntags: [gm]\n---\n\nGM prose.\n',
+        );
+        const result = await buildPdf({ config, configPath, compile: false });
+        expect(result.findings.filter((f: { severity: string }) => f.severity === "error")).toEqual(
+            [],
+        );
+        expect(result.built).toBe(true);
+    });
+
+    it("does not validate another book's GM companion when one book is requested", async () => {
+        const { dir, config, configPath } = packageWith(
+            data({
+                pdf: {
+                    out: "build/pdf",
+                    books: [
+                        {
+                            id: "first",
+                            title: "First",
+                            contents: [
+                                {
+                                    sectionName: "First",
+                                    contents: [{ filter: "shortcode = 'dagger'" }],
+                                },
+                            ],
+                        },
+                        {
+                            id: "second",
+                            title: "Second",
+                            gmCompanion: true,
+                            contents: [
+                                {
+                                    sectionName: "Second",
+                                    contents: [{ filter: "shortcode IN ('sword', 'hidden')" }],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            }),
+        );
+        fs.writeFileSync(
+            path.join(dir, "assets", "content", "Gear", "hidden.md"),
+            '---\ntype: weapongear\nshortcode: hidden\nname:\n  full: "[[weapongear-dagger]]"\ntags: [gm]\n---\n\nGM prose.\n',
+        );
+        const result = await buildPdf({ config, configPath, book: "first", compile: false });
+        expect(result.findings.filter((f: { severity: string }) => f.severity === "error")).toEqual(
+            [],
+        );
+        expect(result.books.map((entry: { id: string }) => entry.id)).toEqual(["first"]);
+    });
+
+    it("keeps a measured companion selector error with the book that requests it", async () => {
+        const { dir, config, configPath } = packageWith(
+            data({
+                pdf: {
+                    out: "build/pdf",
+                    binary: "/usr/bin/true",
+                    books: [
+                        {
+                            id: "first",
+                            title: "First",
+                            contents: [
+                                {
+                                    sectionName: "First",
+                                    contents: [{ filter: "shortcode = 'dagger'" }],
+                                },
+                            ],
+                        },
+                        {
+                            id: "second",
+                            title: "Second",
+                            gmCompanion: true,
+                            contents: [
+                                {
+                                    sectionName: "Second",
+                                    contents: [
+                                        {
+                                            filter: "shortcode IN ('sword', 'hidden')",
+                                        },
+                                        {
+                                            filter: "CASE WHEN shortcode = 'hidden' THEN CAST(shortcode AS INTEGER) ELSE 1 END = 1",
+                                        },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            }),
+        );
+        fs.writeFileSync(
+            path.join(dir, "assets", "content", "Gear", "hidden.md"),
+            "---\ntype: weapongear\nshortcode: hidden\nname: {full: Hidden Blade}\ntags: [gm]\n---\n\nGM prose.\n",
+        );
+        fs.writeFileSync(
+            path.join(dir, "assets", "content", "Gear", "sword.md"),
+            "---\ntype: weapongear\nshortcode: sword\nname: {full: Sword}\n---\n\nSee [[weapongear-hidden#secret|private details]].\n",
+        );
+        const measured = await buildPdf({
+            config,
+            configPath,
+            book: "first",
+            compile: true,
+            readPages: () => ({ ok: true, pages: new Map() }),
+        });
+        expect(
+            measured.findings.filter((f: { severity: string }) => f.severity === "error"),
+        ).toEqual([]);
+        const sibling = fs.readFileSync(path.join(dir, "build", "pdf", "sohl-second.typ"), "utf8");
+        expect(sibling).toContain("private details");
+        expect(sibling).not.toContain("unresolved link");
+        const requested = await buildPdf({ config, configPath, book: "second", compile: false });
+        expect(
+            requested.findings.some(
+                (f: { severity: string; message: string }) =>
+                    f.severity === "error" && f.message.includes("the filter did not run"),
+            ),
+        ).toBe(true);
+    });
+
+    it("retains nested GM sections in order and omits public-only and prose-only sections", async () => {
+        const { dir, config, configPath } = packageWith(
+            data({
+                pdf: {
+                    out: "build/pdf",
+                    books: [
+                        {
+                            id: "core",
+                            title: "Core",
+                            gmCompanion: true,
+                            contents: [
+                                {
+                                    sectionName: "Part One",
+                                    contents: [
+                                        {
+                                            sectionName: "Public Chapter",
+                                            contents: [{ filter: "shortcode = 'dagger'" }],
+                                        },
+                                        {
+                                            sectionName: "First GM Chapter",
+                                            contents: [{ filter: "shortcode = 'hidden'" }],
+                                        },
+                                        {
+                                            sectionName: "Prose Chapter",
+                                            contents: [{ file: "front.md" }],
+                                        },
+                                        {
+                                            sectionName: "Second GM Chapter",
+                                            contents: [{ filter: "shortcode = 'secret'" }],
+                                        },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            }),
+        );
+        fs.writeFileSync(path.join(dir, "front.md"), "Public prose.\n");
+        const gear = path.join(dir, "assets", "content", "Gear");
+        for (const [shortcode, name] of [
+            ["hidden", "Hidden Blade"],
+            ["secret", "Secret Blade"],
+        ]) {
+            fs.writeFileSync(
+                path.join(gear, `${shortcode}.md`),
+                `---\ntype: weapongear\nshortcode: ${shortcode}\nname: {full: ${name}}\ntags: [gm]\n---\n\nThe ${name} is kept here.\n`,
+            );
+        }
+        const result = await buildPdf({ config, configPath, compile: false });
+        expect(result.findings.filter((f: { severity: string }) => f.severity === "error")).toEqual(
+            [],
+        );
+        const gm = fs.readFileSync(path.join(dir, "build", "pdf", "sohl-core_gm.typ"), "utf8");
+        expect(gm).toContain("Part One");
+        expect(gm).toContain("The Hidden Blade is kept here.");
+        expect(gm).toContain("The Secret Blade is kept here.");
+        expect(gm.indexOf("First GM Chapter")).toBeLessThan(gm.indexOf("Second GM Chapter"));
+        expect(gm).not.toContain("Public Chapter");
+        expect(gm).not.toContain("Prose Chapter");
+        expect(gm).not.toContain("Public prose.");
+    });
+
     it("writes one source per book, named by its stem", async () => {
         const { dir, config, configPath } = packageWith(TWO);
         const result = await buildPdf({ config, configPath, compile: false, version: "2.0.0" });
@@ -734,6 +1252,29 @@ describe("buildPdf over several books", () => {
 describe("listBookAssets", () => {
     const TWO = [CORE, { id: "gazetteer", title: "A Gazetteer", contents: INLINE, out: "gaz" }];
     const at = (...parts: string[]) => path.relative(process.cwd(), path.join(root, ...parts));
+
+    it("lists an opted-in companion only after its PDF exists", () => {
+        const out = path.join(root, "asset-list");
+        fs.mkdirSync(out, { recursive: true });
+        const config = load(
+            data({ pdf: { out: "asset-list", books: [{ ...CORE, gmCompanion: true }] } }),
+        );
+        expect(listBookAssets({ config, version: "1.4.0" }).map((item) => item.id)).toEqual([
+            "core",
+        ]);
+        fs.writeFileSync(path.join(out, "sohl-core-1.4.0_gm.pdf"), "pdf");
+        expect(listBookAssets({ config, version: "1.4.0" })).toEqual([
+            { id: "core", title: "The Core Volume", file: at("asset-list", "sohl-core-1.4.0.pdf") },
+            {
+                id: "core_gm",
+                title: "The Core Volume — Game Master",
+                file: at("asset-list", "sohl-core-1.4.0_gm.pdf"),
+            },
+        ]);
+        expect(listBookAssets({ config, version: "2.0.0" }).map((item) => item.id)).toEqual([
+            "core",
+        ]);
+    });
 
     it("names each book's path in configuration order, as the build writes it", () => {
         const config = load(data({ pdf: { out: "build/pdf", books: TWO } }));

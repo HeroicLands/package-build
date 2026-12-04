@@ -218,6 +218,30 @@ describe("the printed form", () => {
         );
     });
 
+    it("prints an opposite-volume infobox target without changing other links", () => {
+        const only = new Set(["https://h/sohl/x/"]);
+        expect(
+            linkToTypst(
+                { text: "X", url: "/sohl/x/" },
+                new Map(),
+                labelFor,
+                "https://h/sohl/",
+                undefined,
+                only,
+            ),
+        ).toBe("X");
+        expect(
+            linkToTypst(
+                { text: "X", url: "https://other.example/sohl/x/" },
+                new Map(),
+                labelFor,
+                "https://h/sohl/",
+                undefined,
+                only,
+            ),
+        ).toContain('#link("https://other.example/sohl/x/")');
+    });
+
     it("joins the bracket a link closes rather than opening its own", () => {
         const short = { ...away, abbreviation: "Core." };
         const render = (markdown: string, book = short) =>

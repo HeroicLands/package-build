@@ -1043,6 +1043,7 @@ export function siteLinkView(ctx, body) {
                 return { href: `#${slugify(anchor)}` };
             }
             if (anchor && isEventAnchor(hit, anchor)) return { reason: "event-anchor" };
+            if (ctx.output === "book" && ctx.textOnlyDestinations?.has(hit)) return {};
             // A `#section` the target declares no heading for joins onto the
             // URL unchecked otherwise, and dead-ends for the reader.
             if (anchor && !hasAnchor(hit.noteAnchors ?? hit.anchors, anchor))

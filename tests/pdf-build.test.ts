@@ -235,6 +235,233 @@ describe("buildPdf image findings", () => {
         expect(source).not.toMatch(/2300|2,300/);
     });
 
+    it("uses GM population values for companion expressions, tables and infoboxes", async () => {
+        const dir = makeFixture();
+        dirs.push(dir);
+        process.env.PACKAGE_BUILD_CONFIG = path.join(dir, "package-build.config.yaml");
+        const config = resolveFixtureConfig(dir, {
+            books: [
+                { id: "core", title: "The Test Volume", document: "book.yaml", gmCompanion: true },
+            ],
+        });
+        cacheDependency(config);
+        fs.writeFileSync(
+            path.join(dir, "assets", "content", "Places", "public.md"),
+            "---\ntype: place\nsubType: region\nshortcode: public\nname: {full: Public Place}\n---\n\nPublic prose.\n",
+        );
+        fs.writeFileSync(
+            path.join(dir, "assets", "content", "Places", "hidden.md"),
+            [
+                "---",
+                "type: place",
+                "subType: region",
+                "shortcode: hidden",
+                "name: {full: Hidden Place}",
+                "tags: [gm]",
+                "data:",
+                "  population: {actual: 2300, apparent: 800}",
+                "---",
+                "",
+                "Actual: {{data.population.actual}}.",
+                "",
+                "```sql",
+                "SELECT data.population.actual AS Actual FROM notes WHERE shortcode = 'hidden'",
+                "```",
+                "",
+            ].join("\n"),
+        );
+        fs.writeFileSync(
+            path.join(dir, "book.yaml"),
+            `contents:\n  - sectionName: Places\n    contents:\n      - filter: "type = 'place'"\n`,
+        );
+        const result = await buildPdf({ config, compile: false });
+        expect(result.findings.filter((finding) => finding.severity === "error")).toEqual([]);
+        const gm = result.books.find((book) => book.id === "core_gm");
+        expect(gm).toBeDefined();
+        const source = fs.readFileSync(gm.typ, "utf8");
+        expect(source.match(/2300|2,300/g)?.length).toBeGreaterThanOrEqual(2);
+    });
+
+    it("keeps a foreign GM event summary out of the player book", async () => {
+        const dir = makeFixture();
+        dirs.push(dir);
+        process.env.PACKAGE_BUILD_CONFIG = path.join(dir, "package-build.config.yaml");
+        const config = resolveFixtureConfig(dir, {
+            books: [
+                { id: "core", title: "The Test Volume", document: "book.yaml", gmCompanion: true },
+            ],
+        });
+        cacheDependency(config);
+        const metadata = path.join(config.paths.metadataCache, "otherpkg@1.0.0", "index.jsonl");
+        fs.appendFileSync(
+            metadata,
+            `${JSON.stringify({
+                package: "otherpkg",
+                type: "place",
+                shortcode: "hidden",
+                name: { full: "Hidden Place" },
+                address: { canonical: "otherpkg-note-place-hidden", slug: "place-hidden" },
+                tags: ["gm"],
+                anchors: [{ slug: "origin", kind: "event" }],
+                data: {
+                    events: [
+                        {
+                            id: "origin",
+                            when: 100,
+                            kind: "creation",
+                            summary: "The foreign secret is the crown.",
+                        },
+                    ],
+                },
+            })}\n`,
+        );
+        const places = path.join(dir, "assets", "content", "Places");
+        fs.writeFileSync(
+            path.join(places, "public.md"),
+            '---\ntype: place\nsubType: region\nshortcode: public\nname: {full: Public Place}\n---\n\n{{ref "otherpkg-note-place-hidden#origin" field="summary"}}\n',
+        );
+        fs.writeFileSync(
+            path.join(places, "gm.md"),
+            '---\ntype: place\nsubType: region\nshortcode: gm\nname: {full: GM Place}\ntags: [gm]\n---\n\n{{ref "otherpkg-note-place-hidden#origin" field="summary"}}\n',
+        );
+        fs.writeFileSync(
+            path.join(dir, "book.yaml"),
+            `contents:\n  - sectionName: Places\n    contents:\n      - filter: "type = 'place'"\n`,
+        );
+        const result = await buildPdf({ config, compile: false });
+        const main = result.books.find((book) => book.id === "core");
+        expect(main?.typ).toBeTruthy();
+        expect(fs.existsSync(main.typ)).toBe(true);
+        expect(fs.readFileSync(main.typ, "utf8")).not.toContain("The foreign secret is the crown");
+        expect(JSON.stringify(result.findings)).not.toContain("The foreign secret is the crown");
+        const gm = result.books.find((book) => book.id === "core_gm");
+        expect(gm?.typ).toBeTruthy();
+        expect(fs.readFileSync(gm.typ, "utf8")).toContain("The foreign secret is the crown");
+    });
+
+    it("resolves generated section links across book audiences without exposing their bodies", async () => {
+        const dir = makeFixture();
+        dirs.push(dir);
+        process.env.PACKAGE_BUILD_CONFIG = path.join(dir, "package-build.config.yaml");
+        const config = resolveFixtureConfig(dir, {
+            books: [
+                { id: "core", title: "The Test Volume", document: "book.yaml", gmCompanion: true },
+            ],
+        });
+        cacheDependency(config);
+        const places = path.join(dir, "assets", "content", "Places");
+        fs.writeFileSync(
+            path.join(places, "vale.md"),
+            "---\ntype: place\nsubType: region\nshortcode: vale\nname: {full: The Vale}\n---\n\nA region.\n",
+        );
+        const polity = (shortcode: string, gm: boolean) =>
+            [
+                "---",
+                "type: affiliation",
+                "subType: polity",
+                `shortcode: ${shortcode}`,
+                `name: {full: ${gm ? "Hidden Crown" : "Open Crown"}}`,
+                ...(gm ? ["tags: [gm]"] : []),
+                "data:",
+                "  territorial_population: {actual: 100}",
+                "  settlements:",
+                `    - settlement: ${gm ? "Hidden Farm" : "Open Farm"}`,
+                `      polity: affiliation-${shortcode}`,
+                "      location: place-vale",
+                "      type: homestead",
+                `      holder: ${gm ? "Hidden Crown" : "Open Crown"}`,
+                "      population: {actual: 100}",
+                "      market: subsistence",
+                "      notes: A farm.",
+                "---",
+                "",
+                gm ?
+                    "Secret body. See [[affiliation-open#settlements|public settlements]]."
+                :   "Public body. See [[affiliation-hidden#settlements|private settlements]].",
+                "",
+            ].join("\n");
+        const open = path.join(places, "open.md");
+        fs.writeFileSync(open, polity("open", false));
+        fs.writeFileSync(path.join(places, "hidden.md"), polity("hidden", true));
+        fs.writeFileSync(
+            path.join(dir, "book.yaml"),
+            `contents:\n  - sectionName: Realms\n    contents:\n      - filter: "type IN ('place', 'affiliation')"\n`,
+        );
+        const result = await buildPdf({ config, compile: false });
+        expect(result.findings.filter((finding) => finding.severity === "error")).toEqual([]);
+        const main = fs.readFileSync(result.books.find((book) => book.id === "core").typ, "utf8");
+        const gm = fs.readFileSync(result.books.find((book) => book.id === "core_gm").typ, "utf8");
+        expect(main).toContain("private settlements");
+        expect(main).toContain("Open Farm");
+        expect(main).not.toContain("Secret body");
+        expect(main).not.toContain("Hidden Farm");
+        expect(main).not.toContain('#link("https://www.heroiclands.org/sohl/affiliation-hidden/');
+        expect(gm).toContain("public settlements");
+        expect(gm).toContain("Hidden Farm");
+        expect(gm).toContain("Secret body");
+        expect(gm).not.toContain("Public body");
+        expect(gm).not.toContain('#link("https://www.heroiclands.org/sohl/affiliation-open/');
+
+        const measuredBase = resolveFixtureConfig(dir, {
+            books: [
+                {
+                    id: "first",
+                    title: "First",
+                    contents: [{ sectionName: "Places", contents: [{ filter: "type = 'place'" }] }],
+                },
+                {
+                    id: "second",
+                    title: "Second",
+                    gmCompanion: true,
+                    contents: [
+                        { sectionName: "Realms", contents: [{ filter: "type = 'affiliation'" }] },
+                    ],
+                },
+            ],
+        });
+        const measuredConfig = {
+            ...measuredBase,
+            pdf: { ...measuredBase.pdf, binary: "/usr/bin/true" },
+        };
+        fs.writeFileSync(
+            path.join(places, "hidden.md"),
+            polity("hidden", true).replace(
+                "Secret body.",
+                "[[weapongear-missing|unrelated defect]]",
+            ),
+        );
+        const measured = await buildPdf({
+            config: measuredConfig,
+            book: "first",
+            compile: true,
+            readPages: () => ({ ok: true, pages: new Map() }),
+        });
+        expect(measured.findings.filter((finding) => finding.severity === "error")).toEqual([]);
+        const measuredSibling = fs.readFileSync(
+            path.join(dir, "build", "dist", "sohl-second.typ"),
+            "utf8",
+        );
+        expect(measuredSibling).toContain("private settlements");
+        expect(measuredSibling).not.toContain("unresolved link");
+        expect(measuredSibling).not.toContain("unrelated defect");
+
+        fs.writeFileSync(
+            open,
+            polity("open", false).replace(
+                "affiliation-hidden#settlements|private",
+                "affiliation-hidden#missing|private",
+            ),
+        );
+        const invalid = await buildPdf({ config, compile: false });
+        expect(
+            invalid.findings.some(
+                (finding) =>
+                    finding.severity === "error" &&
+                    finding.message.includes('no section "#missing"'),
+            ),
+        ).toBe(true);
+    });
+
     it("declines a foreign address, in a body image and a map background", async () => {
         const dir = makeFixture();
         dirs.push(dir);

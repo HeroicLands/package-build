@@ -112,6 +112,7 @@ function foundryRefLink({ anchor }, label) {
  *   foreign index.
  * @property {object} [assets] - `web` and `book`: the address space an embed
  *   resolves against, from {@link module:engine/art-fields.assetAddressIndex}.
+ * @property {Set<object>} [textOnlyDestinations] - Book destinations rendered as text.
  * @property {(text: string) => string} [beforeLinks] - `web` and `book`: a pass
  *   run on the text outside code before its links resolve.
  * @property {(text: string) => string} [afterLinks] - `web` and `book`: a pass
@@ -372,7 +373,10 @@ export function expandContent(
     // what the page actually declares rather than trusted unconditionally.
     ctx.anchors = new Set(collectAnchors(tables.markdown).map((anchor) => anchor.slug));
     ctx.eventAnchors = new Set(eventAnchors(fm).map((anchor) => anchor.slug));
-    if (book) ctx.output = "book";
+    if (book) {
+        ctx.output = "book";
+        ctx.textOnlyDestinations = links.textOnlyDestinations;
+    }
     const resolve = (text) => {
         const before = links.beforeLinks ? links.beforeLinks(text) : text;
         ctx.includeResolvedFor = (before) => {

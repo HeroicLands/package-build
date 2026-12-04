@@ -3498,7 +3498,11 @@ one object per declared book, in configuration order — `id`, `title` and the
 `file`, the path the build writes it to at `--book-version`, relative to the
 working directory and inside `--out` or the configured `pdf.out` — and an empty
 array for a package that publishes no book. The release workflow attaches
-exactly these files and lists them in the release notes.
+exactly these files and lists them in the release notes. A built GM companion
+appears beside its book when its PDF exists at the selected version and edition.
+Its `id` is `<id>_gm`, its `title` is `<title> — Game Master`, and its `file`
+is `<stem>[-print][-<version>]_gm.pdf`. The declared main book is listed before
+either PDF is built. An empty companion leaves no file in the list.
 
 **OPTIONS**
 
@@ -3509,7 +3513,7 @@ exactly these files and lists them in the release notes.
 | `--out`          | string  | the configured `pdf.out` | Write the books here instead.                                                                                                   |
 | `--book-version` | string  | —                        | Stamp this version on the title page and in each file name.                                                                     |
 | `--compile`      | boolean | `true`                   | Run the Typst compiler. `--no-compile` emits the source and stops.                                                              |
-| `--list-assets`  | boolean | `false`                  | Print each book's `id`, `title` and output path as JSON; build nothing.                                                         |
+| `--list-assets`  | boolean | `false`                  | List declared books and built GM companions as JSON; build nothing.                                                             |
 
 **EXIT STATUS**
 

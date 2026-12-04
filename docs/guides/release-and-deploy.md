@@ -115,7 +115,10 @@ declares books, they end with a **Books** section: one line per book, in
 
 `package-build pdf --list-assets --book-version <version>` prints each book's
 `id`, `title` and output path as JSON without building anything, which is how
-the workflow derives both the attachments and the lines. A package with no books gets no Books section.
+the workflow derives both the attachments and the lines. A built GM companion
+is listed when its PDF exists. Its `id` is `<id>_gm`, its `title` is
+`<title> — Game Master`, and its `file` is `<stem>[-print][-<version>]_gm.pdf`.
+A package with no books gets no Books section.
 
 The repository's build scripts decide how the staged tree is assembled. A
 typical content build runs `package-build content-index`,
