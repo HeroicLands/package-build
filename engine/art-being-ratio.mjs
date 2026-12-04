@@ -67,8 +67,8 @@ function svgDimensions(bytes) {
 
 /** Read raster pixel dimensions or an SVG's unrounded root dimensions. */
 async function dimensions(bytes) {
-    const metadata = await sharp(bytes).metadata();
     if (sniffFormat(bytes) === "svg") return svgDimensions(bytes);
+    const metadata = await sharp(bytes).metadata();
     return { width: metadata.width, height: metadata.height, vector: false };
 }
 
@@ -129,8 +129,22 @@ export async function assertBeingRatio(source, output, file) {
     const { width: sw, height: sh } = original;
     const { width: dw, height: dh } = derived;
     if (!sw || !sh || !dw || !dh) throw failure();
-    const difference = Math.abs(sw * dh - sh * dw);
-    const epsilon = Number.EPSILON * Math.max(sw * dh, sh * dw, 1) * 16;
-    const tolerance = derived.vector ? epsilon : sw + epsilon;
-    if (difference > tolerance) throw failure();
+    const sourceRatio = sh / sw;
+    const outputRatio = dh / dw;
+    if (
+        !Number.isFinite(sourceRatio) ||
+        !Number.isFinite(outputRatio) ||
+        !sourceRatio ||
+        !outputRatio
+    )
+        throw failure();
+    if (derived.vector) {
+        const tolerance = Number.EPSILON * Math.max(sourceRatio, outputRatio) * 16;
+        if (Math.abs(sourceRatio - outputRatio) > tolerance) throw failure();
+    } else {
+        const expectedHeight = dw * sourceRatio;
+        if (!Number.isFinite(expectedHeight)) throw failure();
+        const tolerance = 1 + Number.EPSILON * Math.max(expectedHeight, dh) * 16;
+        if (Math.abs(expectedHeight - dh) > tolerance) throw failure();
+    }
 }

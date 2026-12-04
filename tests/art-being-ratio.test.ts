@@ -132,6 +132,29 @@ describe("being derivative proportions", () => {
         );
     });
 
+    it("compares large vector canvases without rasterizing them", async () => {
+        const source = Buffer.from(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21000 27000"/>',
+        );
+        await expect(assertBeingRatio(source, source, "large.svg")).resolves.toBeUndefined();
+    });
+
+    it("compares tiny vector canvases by relative proportions", async () => {
+        const source = Buffer.from(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 7e-9 9e-9"/>',
+        );
+        const same = Buffer.from(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14e-9 18e-9"/>',
+        );
+        const distorted = Buffer.from(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 7e-9 18e-9"/>',
+        );
+        await expect(assertBeingRatio(source, same, "tiny.svg")).resolves.toBeUndefined();
+        await expect(assertBeingRatio(source, distorted, "tiny.svg")).rejects.toThrow(
+            "tiny.svg: error: being picture derivative proportions differ from its master",
+        );
+    });
+
     it.each([
         '<svg xmlns="http://www.w3.org/2000/svg" width="50%" height="10"/>',
         '<svg xmlns="http://www.w3.org/2000/svg" width="8.4"/>',
