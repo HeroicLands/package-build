@@ -425,8 +425,7 @@ function draftLink(inner) {
  * | nothing to open | the text | the text, marked when the target is a draft | the text, then `(draft)` when the target is one |
  * | unresolved | the text in a `sohl-unresolved-link` span | the same span | the text, then `(unresolved link)` |
  *
- * A link to a GM-only note, or to a secret section, is concealed by
- * {@link presentWikilink} on every target alike.
+ * A link to a secret section is concealed by {@link presentWikilink}.
  *
  * Foundry does not mark a link to a note another package publishes as a
  * draft: its `@UUID` names the document the dependency installed, and the

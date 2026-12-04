@@ -275,24 +275,20 @@ describe("foreign prose anchors from the publisher's fetched metadata", () => {
         expect(result.deadAddresses).toEqual([]);
     });
 
-    it("refuses an omitted foreign private note even with an explicit visible reference", () => {
+    it("reports a missing section on a published foreign GM note", () => {
         const result = audit("Read [[pub-note-doc-secret#missing|a secret]]{.show}.");
-        expect(result.deadAddresses).toMatchObject([
-            { reason: "unresolved", target: "pub-note-doc-secret" },
-        ]);
-        expect(result.deadAnchors).toEqual([]);
+        expect(result.deadAddresses).toEqual([]);
+        expect(result.deadAnchors).toMatchObject([{ reason: "unknown-anchor", anchor: "missing" }]);
     });
 
-    it("cannot resolve an omitted foreign GM note from a local GM note", () => {
+    it("resolves a published foreign GM note from a local GM note", () => {
         const missing = audit("Read [[pub-note-doc-secret#missing|a secret]].", ["gm"]);
-        expect(missing.deadAddresses).toMatchObject([
-            { reason: "unresolved", target: "pub-note-doc-secret" },
+        expect(missing.deadAddresses).toEqual([]);
+        expect(missing.deadAnchors).toMatchObject([
+            { reason: "unknown-anchor", anchor: "missing" },
         ]);
-        expect(missing.deadAnchors).toEqual([]);
         const present = audit("Read [[pub-note-doc-secret#hidden|a secret]].", ["gm"]);
-        expect(present.deadAddresses).toMatchObject([
-            { reason: "unresolved", target: "pub-note-doc-secret" },
-        ]);
+        expect(present.deadAddresses).toEqual([]);
         expect(present.deadAnchors).toEqual([]);
     });
 

@@ -114,7 +114,7 @@ default target type is `affiliation`. Explicit `null` means complete anarchy;
 omission leaves government unknown. Governing bodies receive their place lists
 from those references. See [place governments](docs/authoring/frontmatter.md#place-governments).
 
-Government and seat fields also accept `{ref: Address, secret: true}`. Public fields omit these relationships; local GM output retains their actual targets. GM-tagged notes and their companion identities are excluded from the published dependency index. See [private governments and seats](docs/authoring/frontmatter.md#private-governments-and-seats).
+Government and seat fields also accept `{ref: Address, secret: true}`. Public fields omit these relationships; local GM output retains their actual targets. The published dependency index includes GM-tagged notes and their companion identities. See [private governments and seats](docs/authoring/frontmatter.md#private-governments-and-seats).
 
 A being lists the items it has, and a culture lore note the items its people
 typically carry, in `data.items`. An entry is `{key?, model?, name?, img?, kind?,

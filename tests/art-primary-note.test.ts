@@ -422,6 +422,14 @@ describe("from an indexed tree", () => {
     const text = (value: any) =>
         `${value.package}-${value.system}-${value.type}-${value.shortcode}`;
 
+    it("includes published GM notes in the primary note index", () => {
+        const record = records.find((item) => item.type === "being");
+        expect(record).toBeDefined();
+        const tagged = { ...record, tags: ["gm"] };
+        const indexed = buildPrimaryNoteIndex([tagged]);
+        expect(indexed.publicNotes.has(text(record.address.canonical))).toBe(true);
+    });
+
     it("records the images each note names on the note's index record", () => {
         const named = (shortcode: string) =>
             records.find((record) => record.shortcode === shortcode)?.namedImages.map(text);

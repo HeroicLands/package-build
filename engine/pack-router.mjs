@@ -40,8 +40,7 @@
  *   another document type, or a companion pack, which no note may address —
  *   fails the build, naming the note and what it asked for. A silent fall-back
  *   to the default would publish an address into the wrong compendium.
- * - A note's **derived** documents use the default of their type. GM-only
- *   prose uses a private pack of that type. An item's `pack:` names where the
+ * - A note's **derived** documents use the default of their type. An item's `pack:` names where the
  *   item goes, not its prose JournalEntry.
  * - A note feeding **more than one system** declares `pack:` inside the block
  *   that differs. `pack` needed no new mechanism for that: it is an
@@ -79,7 +78,6 @@
 import { NO_PACK, packForType } from "./ids.mjs";
 import { loadPackConfig } from "./pack-config.mjs";
 import { blockDataProperty, systemBlock } from "./system-block.mjs";
-import { isGmNote } from "./note-vocabulary.mjs";
 
 /**
  * A note that cannot be routed to a pack. Thrown rather than returned so no
@@ -359,20 +357,7 @@ export function createPackRouter(packs) {
             return declared;
         }
 
-        let fallback = defaultFor(docType, system);
-        if (isGmNote(fm) && docType !== ownDocType) {
-            const privatePacks = (byType.get(docType) ?? []).filter(
-                (name) => byName.get(name)?.private === true && !byName.get(name)?.system,
-            );
-            if (!fallback || !byName.get(fallback)?.private) {
-                fallback = privatePacks.length === 1 ? privatePacks[0] : undefined;
-            }
-            if (!fallback) {
-                throw new PackRoutingError(
-                    `${noteLabel(fm)} needs one private ${docType} pack for its GM-only prose.`,
-                );
-            }
-        }
+        const fallback = defaultFor(docType, system);
         if (!fallback) {
             const candidates =
                 system === undefined ?

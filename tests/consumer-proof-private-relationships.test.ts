@@ -9,6 +9,7 @@ import {
     privateRelationshipOverlay,
     verifyPrivateIndex,
     verifyPublicRelationshipHtml,
+    unwrapGmProofFences,
 } from "../ci/consumer-proof-private-relationships.mjs";
 
 const workflow = YAML.parse(
@@ -60,32 +61,40 @@ it("changes only the declared relationship and refuses drift in the pinned sourc
     ).toThrow();
 });
 
-it("fails on a GM companion or an identity leaked into another published field", () => {
-    const secret = {
+it("unwraps titled GM fences without changing secret fields or their prose", () => {
+    const raw =
+        '---\ntype: place\ntags: [gm]\ndata:\n  government: {ref: affiliation-hidden, secret: true}\n---\n\n:::secret {title="A hidden account"}\nThe account stays.\n:::\n';
+    const result = unwrapGmProofFences(raw);
+    expect(result.blocks).toBe(1);
+    expect(result.text).toContain("government: {ref: affiliation-hidden, secret: true}");
+    expect(result.text).toContain("**A hidden account**\nThe account stays.");
+    expect(result.text).not.toContain(":::secret");
+    expect(unwrapGmProofFences(raw.replace("tags: [gm]", "tags: [draft]")).text).toBe(
+        raw.replace("tags: [gm]", "tags: [draft]"),
+    );
+});
+
+it("refuses to unwrap a GM fence with an invalid page heading", () => {
+    const raw =
+        '---\ntype: doc\ntags: [gm]\n---\n\n:::secret {title="A heading"}\n# Invalid page\n\nText.\n:::\n';
+    expect(() => unwrapGmProofFences(raw)).toThrow("GM source has no block syntax findings");
+});
+
+it("requires published GM identities while withholding secret relationships", () => {
+    const gm = {
         type: "affiliation",
         shortcode: "hidden",
         tags: ["gm"],
         name: { full: "Hidden Council" },
+        data: { seat: { ref: "place-vale", secret: true } },
     };
-    expect(() => verifyPrivateIndex([secret], [])).not.toThrow();
-    expect(() =>
-        verifyPrivateIndex(
-            [secret],
-            [
-                {
-                    type: "affiliation",
-                    shortcode: "hidden",
-                    documents: "demo-sohl-affiliation-hidden",
-                },
-            ],
-        ),
-    ).toThrow();
-    expect(() =>
-        verifyPrivateIndex(
-            [secret],
-            [{ type: "being", shortcode: "public", data: { affiliations: { hidden: {} } } }],
-        ),
-    ).toThrow();
+    const own = { ...gm, data: {} };
+    const companion = { ...own, documents: "demo-sohl-affiliation-hidden" };
+    expect(() => verifyPrivateIndex([gm], [own, companion])).not.toThrow();
+    expect(() => verifyPrivateIndex([gm], [])).toThrow();
+    expect(() => verifyPrivateIndex([gm], [{ ...own, tags: [] }])).toThrow();
+    expect(() => verifyPrivateIndex([gm], [own, { ...companion, tags: [] }])).toThrow();
+    expect(() => verifyPrivateIndex([gm], [{ ...own, data: gm.data }])).toThrow();
 });
 
 it("checks generated public fields while preserving the secret-prose presentation contract", () => {

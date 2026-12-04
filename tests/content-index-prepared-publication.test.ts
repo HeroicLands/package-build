@@ -240,6 +240,20 @@ beforeAll(async () => {
             `# Private register {#private}\n\n\`\`\`sql\n${audienceQuery}\n\`\`\``,
         ),
     );
+    write(
+        path.join(content, "GmSkill.md"),
+        note(
+            {
+                type: "skill",
+                subType: "physical",
+                shortcode: "gmskill",
+                name: { full: "GM Skill" },
+                tags: ["gm"],
+                sohl: { subType: "physical", templatePriority: null },
+            },
+            "# Method {#method}\n\nGM instructions.",
+        ),
+    );
     const result = run(publisher, "content-index");
     expect(result.status, result.output).toBe(0);
     const metadata = path.join(publisher.config.paths.contentIndex, "pub-metadata.jsonl");
@@ -280,13 +294,17 @@ describe("prepared content-index publication", () => {
     it("publishes real SQL-section and scalar span targets through the publisher CLI", () => {
         expect(fetchedBytes).toBe(publishedBytes);
         const record = recordFor(published, "register");
-        for (const slug of ["sql-stamp", "scalar-stamp", "public-stamp"])
+        for (const slug of ["sql-stamp", "scalar-stamp", "hidden-stamp"])
             expect(record.anchors).toEqual(
                 expect.arrayContaining([expect.objectContaining({ slug, kind: "prose" })]),
             );
         const hit = foreign.index.get("pub-note-lore-register");
         expect(hit?.anchors?.["sql-stamp"]).toMatch(/JournalEntryPage\.[A-Za-z0-9]+$/);
         expect(hit?.anchors?.["scalar-stamp"]).toMatch(/JournalEntryPage\.[A-Za-z0-9]+$/);
+        expect(hit?.noteAnchors).toEqual(
+            expect.arrayContaining([expect.objectContaining({ slug: "hidden-stamp" })]),
+        );
+        expect(hit?.anchors?.["hidden-stamp"]).toBeUndefined();
         const craft = foreign.index.get("pub-note-skill-craft");
         expect(craft?.anchors?.["scalar-stamp"]).toMatch(/JournalEntryPage\.[A-Za-z0-9]+$/);
     });
@@ -404,7 +422,7 @@ describe("prepared content-index publication", () => {
     it(
         "accepts a declared SQL target on public and native surfaces",
         () => {
-            const body = "Read [[pub-note-lore-register#public-stamp|the public stamp]].";
+            const body = "Read [[pub-note-lore-register#sql-stamp|the public stamp]].";
             write(
                 path.join(leaf.config.paths.content, "Reader.md"),
                 note({ type: "doc", shortcode: "reader" }, body),
@@ -419,7 +437,7 @@ describe("prepared content-index publication", () => {
                 }),
             });
             expect(native.unresolved).toEqual([]);
-            const target = foreign.index.get("pub-note-lore-register")?.anchors?.["public-stamp"];
+            const target = foreign.index.get("pub-note-lore-register")?.anchors?.["sql-stamp"];
             expect(target).toBeTruthy();
             expect(native.markdown).toContain(`@UUID[${target}]{the public stamp}`);
             const errors: any[] = [];
@@ -429,12 +447,17 @@ describe("prepared content-index publication", () => {
                 contentPackage: "leaf",
             });
             expect(errors, web).toEqual([]);
-            expect(web).toContain("/lore-register/#public-stamp");
+            expect(web).toContain("/lore-register/#sql-stamp");
             const checked = run(leaf, "links");
             expect(checked.status, checked.output).toBe(0);
         },
         subprocessTimeout(1),
     );
+
+    it("retains GM tags on an item's documentation record", () => {
+        expect(recordFor(published, "gmskill").tags).toContain("gm");
+        expect(recordFor(published, "gmskill", true).tags).toContain("gm");
+    });
 
     it("addresses readable documentation anchors to the NOTE journal in emitted JSON", () => {
         const documentation = recordFor(published, "craft", true);
@@ -687,8 +710,8 @@ describe("prepared content-index publication", () => {
         const source = path.join(publisher.config.paths.content, "Register.md");
         const privateSource = path.join(publisher.config.paths.content, "GmRegister.md");
         expect(publication.parsed.has(source)).toBe(true);
-        expect(publication.expandedBodies.get(source).markdown).toContain("{#public-stamp}");
-        expect(publication.expandedBodies.get(source).markdown).not.toContain("{#hidden-stamp}");
+        expect(publication.expandedBodies.get(source).markdown).toContain("{#hidden-stamp}");
+        expect(publication.foundryBodies.get(source).markdown).toContain("{#public-stamp}");
         expect(publication.expandedBodies.get(source).markdown).toContain("{#scalar-stamp}");
         expect(publication.expandedBodies.get(privateSource).markdown).toContain("{#hidden-stamp}");
     });
@@ -740,37 +763,93 @@ describe("prepared content-index publication", () => {
         expect(renderFoundryMarkdown(actual.markdown)).toContain('id="shared-stamp"');
         const publication = await prepare(repo);
         const sourceBody = publication.expandedBodies.get(source).markdown;
-        expect(sourceBody).toContain("{#public-page}");
-        expect(sourceBody).toContain("{#public-stamp}");
+        expect(sourceBody).toContain("{#secret-page}");
+        expect(sourceBody).toContain("{#hidden-stamp}");
         const records = parse(emit(repo, publication).file);
         const record = recordFor(records, "register");
         const declared = record.anchors.map((one: any) => one.slug);
         expect(declared).toEqual(
-            expect.arrayContaining(["public-page", "public-stamp", "shared-stamp"]),
+            expect.arrayContaining(["secret-page", "hidden-stamp", "shared-stamp"]),
         );
         const native = record.foundry.note;
         expect(native.anchors["public-stamp"]).toBeTruthy();
         expect(native.anchors["public-page"]).toBeTruthy();
+        const inbound = convertWikilinks("[[doc-register#public-stamp|the stamp]]", {
+            type: "doc",
+            id: "reader",
+            index: corpus.audiences.public.linkIndex,
+        });
+        expect(inbound.unresolved).toEqual([]);
+        expect(inbound.markdown).toContain(`@UUID[${native.anchors["public-stamp"]}]{the stamp}`);
         expect(native.anchors["hidden-stamp"]).toBeUndefined();
         expect(native.anchors["secret-page"]).toBeUndefined();
         const containing = splitPages(actual.markdown).find((page) =>
             renderFoundryMarkdown(page.markdown).includes('id="shared-stamp"'),
         );
-        const publicContaining = splitPages(sourceBody).find((page) =>
-            renderFoundryMarkdown(page.markdown).includes('id="shared-stamp"'),
-        );
+        const publicContaining = splitPages(
+            publication.foundryBodies.get(source).publicBody.markdown,
+        ).find((page) => renderFoundryMarkdown(page.markdown).includes('id="shared-stamp"'));
         expect(containing).toBeTruthy();
         const entryId = native.uuid.split(".").at(-1);
         const page = journalPageId(entryId, containing);
         expect(page).toBe(journalPageId(entryId, publicContaining));
         expect(native.anchors["shared-stamp"]).toBe(`${native.uuid}.JournalEntryPage.${page}`);
         expect(native.anchors.$lead).toBeTruthy();
-        expect(JSON.stringify(record)).not.toMatch(/SECRET|secret-page|hidden-stamp/);
-        expect(records.some((record) => record.shortcode === "gmregister")).toBe(false);
+        expect(record.foundry.note.anchors["secret-page"]).toBeUndefined();
+        expect(records.some((record) => record.shortcode === "gmregister")).toBe(true);
         const privateTarget = corpus.audiences.all.linkIndex.byShortcode.get("doc/gmregister");
         expect(privateTarget.anchors.has("hidden-stamp")).toBe(true);
         expect(privateTarget.anchorUuids["hidden-stamp"]).toBeTruthy();
         expect(publication.foundryBodies.get(source).markdown).toBe(actual.markdown);
+    });
+
+    it("publishes a web-only note whose SQL selects GM rows", async () => {
+        const repo = configure("webonlygm");
+        const query = `SELECT name.full AS "Entry" FROM notes WHERE shortcode = 'gmonly'`;
+        write(
+            path.join(repo.config.paths.content, "Reader.md"),
+            note(
+                { type: "doc", shortcode: "reader", data: { pack: "none" } },
+                `# Reader\n\n{{sql "SELECT name.full FROM notes WHERE shortcode = 'gmonly'"}}\n\n\`\`\`sql\n${query}\n\`\`\``,
+            ),
+        );
+        write(
+            path.join(repo.config.paths.content, "Gm.md"),
+            note({ type: "doc", shortcode: "gmonly", name: { full: "GM entry" }, tags: ["gm"] }),
+        );
+        const publication = await prepare(repo);
+        expect(
+            publication.expandedBodies.get(path.join(repo.config.paths.content, "Reader.md"))
+                .markdown,
+        ).toContain("GM entry");
+        expect(recordFor(parse(emit(repo, publication).file), "reader")).toBeDefined();
+    });
+
+    it("keeps website-only generated anchors separate from Foundry targets", async () => {
+        const repo = configure("projected");
+        const query = `SELECT name.full || ' {#' || shortcode || '}' AS "_section", 'Entry' AS "Entry" FROM notes WHERE shortcode IN ('base', 'gmonly') ORDER BY shortcode`;
+        write(
+            path.join(repo.config.paths.content, "Base.md"),
+            note(
+                { type: "doc", shortcode: "base", name: { full: "Base" } },
+                `# Overview\n\n\`\`\`sql\n${query}\n\`\`\``,
+            ),
+        );
+        write(
+            path.join(repo.config.paths.content, "Gm.md"),
+            note({ type: "doc", shortcode: "gmonly", name: { full: "GM entry" }, tags: ["gm"] }),
+        );
+        const publication = await prepare(repo);
+        const source = path.join(repo.config.paths.content, "Base.md");
+        const html = createRenderer("web").render(publication.expandedBodies.get(source).markdown);
+        expect(html).toContain('id="base"');
+        expect(html).toContain('id="gmonly"');
+        const record = recordFor(parse(emit(repo, publication).file), "base");
+        expect(record.anchors.map((entry: any) => entry.slug)).toEqual(
+            expect.arrayContaining(["base", "gmonly"]),
+        );
+        expect(record.foundry.note.anchors.base).toBeTruthy();
+        expect(record.foundry.note.anchors.gmonly).toBeUndefined();
     });
 
     it("projects frozen supplied records and bodies without changing them", async () => {

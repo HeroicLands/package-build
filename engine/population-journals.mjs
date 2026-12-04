@@ -16,6 +16,7 @@ import { makeId } from "./ids.mjs";
 import { renderAddress } from "./address.mjs";
 import { encodeAddresses } from "./address-values.mjs";
 import { authoredFrontmatter, isNoteRecord, noteFile } from "./index-records.mjs";
+import { isGmNote } from "./note-vocabulary.mjs";
 import { journalHasContent } from "./note-state.mjs";
 import { configSourcePath } from "./pack-config.mjs";
 import { populationActual, populationApparent, populationDiffers } from "./population-values.mjs";
@@ -76,7 +77,8 @@ export function populationJournalPlan(
     { router, config, parsed, contentBase, privateTables },
 ) {
     const subjects = [];
-    const compiledPack = (name) => !config.packs?.find((pack) => pack.name === name)?.prebuilt;
+    const compiledPack = (name) =>
+        Boolean(name) && !config.packs?.find((pack) => pack.name === name)?.prebuilt;
     for (const record of records) {
         if (!isNoteRecord(record)) continue;
         const fm = authoredFrontmatter(record);
@@ -100,7 +102,7 @@ export function populationJournalPlan(
                 ?.declared?.some((section) => section.slug === "settlements");
         if (
             compiledPack(ownPack) &&
-            router.privateOf(ownPack) &&
+            (router.privateOf(ownPack) || isGmNote(fm)) &&
             journalHasContent(body ?? "") &&
             (!inlineFacts || generatedInline)
         )

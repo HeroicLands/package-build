@@ -69,27 +69,13 @@ function cultureFixture(route: string, override?: string) {
     return { root, records, note, findings };
 }
 
-it.each(["seat", "parents", "governed"])(
-    "locates a private culture derived through %s at its authored cause",
-    (route) => {
-        const { root, records, note, findings } = cultureFixture(route);
-        expect(note.fm.data.culture.shortcode).toBe("hidden");
-        expect(note.raw).not.toContain("culture:");
-        const derived = findings.filter((finding) => finding.message.includes("resolves to"));
-        expect(derived).toHaveLength(1);
-        const file = path.join(root, route === "governed" ? "source.md" : "reader.md");
-        expect(derived[0].file).toBe(file);
-        const line = fs.readFileSync(file, "utf8").split("\n")[derived[0].line - 1];
-        expect(line.slice(derived[0].column - 1)).toContain(
-            route === "governed" ? "lore-hidden"
-            : route === "parents" ? "affiliation-source"
-            : "place-source",
-        );
-        expect(derived[0].message).toContain("explicit public `data.culture`");
-        expect(derived[0].message).not.toContain("{ref:");
-        expect(JSON.stringify(records)).not.toContain("cultureSource");
-    },
-);
+it.each(["seat", "parents", "governed"])("accepts a GM culture derived through %s", (route) => {
+    const { records, note, findings } = cultureFixture(route);
+    expect(note.fm.data.culture.shortcode).toBe("hidden");
+    expect(note.raw).not.toContain("culture:");
+    expect(findings).toEqual([]);
+    expect(JSON.stringify(records)).not.toContain("cultureSource");
+});
 
 it.each(["seat", "parents", "governed"])(
     "accepts an explicit public culture over the %s derivation",
@@ -100,14 +86,10 @@ it.each(["seat", "parents", "governed"])(
     },
 );
 
-it("locates an explicit private culture at its own authored field", () => {
-    const { root, note, findings } = cultureFixture("seat", "hidden");
+it("accepts an explicit GM culture", () => {
+    const { note, findings } = cultureFixture("seat", "hidden");
     expect(note.cultureSource).toBeUndefined();
-    expect(findings).toHaveLength(1);
-    expect(findings[0].file).toBe(path.join(root, "reader.md"));
-    const line = note.raw.split("\n")[findings[0].line - 1];
-    expect(line.slice(findings[0].column - 1)).toContain("lore-hidden");
-    expect(findings[0].message).toContain("`data.culture` names");
+    expect(findings).toEqual([]);
 });
 
 const cases = [
@@ -190,21 +172,15 @@ function check(
     return { raw, findings: findings.filter((finding) => finding.message.includes("GM-only")) };
 }
 
-it.each(cases)("locates a public $path reference to a private source", (input) => {
-    const { raw, findings } = check(input);
-    expect(findings).toHaveLength(1);
-    expect(findings[0]).toMatchObject({ file: "/notes/Reader.md", severity: "error" });
-    expect(findings[0].message).toContain(input.path);
-    expect(raw.split("\n")[findings[0].line - 1].slice(findings[0].column - 1)).toContain("hidden");
-    expect(findings[0].message.includes("{ref: Address, secret: true}")).toBe(input.secret);
-    if (!input.secret) expect(findings[0].message).toContain("remove the reference");
+it.each(cases)("accepts a public $path reference to a GM source", (input) => {
+    expect(check(input).findings).toEqual([]);
 });
 
 it.each(cases)("keeps actual and ordinary references for $path", (input) => {
     expect(check(input, { privateSource: true }).findings).toEqual([]);
     expect(check(input, { privateTarget: false }).findings).toEqual([]);
     expect(check(input, { foreign: true }).findings).toEqual([]);
-    expect(check(input, { decoded: true }).findings).toHaveLength(1);
+    expect(check(input, { decoded: true }).findings).toEqual([]);
 });
 
 it("permits supported secret forms, null and body links without changing the source", () => {
@@ -223,21 +199,19 @@ it("permits supported secret forms, null and body links without changing the sou
     expect(check({ type: "place", subType: "site", data: {} }).findings).toEqual([]);
 });
 
-it("checks a typed system Address and locates an entry after an ordinary list target", () => {
+it("accepts typed system and list addresses to GM notes", () => {
     const system = check({
         type: "affiliation",
         subType: "guild",
         target: "place",
         sohl: { system: { seat: "place-hidden" } },
     });
-    expect(system.findings).toHaveLength(1);
-    expect(system.findings[0].message).toContain("sohl.system.seat");
+    expect(system.findings).toEqual([]);
     const list = check({
         type: "place",
         subType: "site",
         target: "place",
         data: { parents: [null, "place-hidden"] },
     });
-    expect(list.findings).toHaveLength(1);
-    expect(list.findings[0].message).toContain("data.parents.1");
+    expect(list.findings).toEqual([]);
 });

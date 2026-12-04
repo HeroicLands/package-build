@@ -21,6 +21,10 @@ import YAML from "yaml";
 import { DOMParser } from "@xmldom/xmldom";
 import { verifyPopulationIndex, selectSiteFile } from "./consumer-proof-populations.mjs";
 import { canonicalKey } from "../engine/address.mjs";
+import { scanBlocks } from "../engine/content-blocks.mjs";
+import { scanSpans } from "../engine/content-spans.mjs";
+import { scanHeadingAttributes } from "../engine/heading-attributes.mjs";
+import { isGmNote } from "../engine/note-vocabulary.mjs";
 
 /** The exact retained source commit required by the relationship overlay. */
 export const PRIVACY_SOURCE_SHA = "1a3a95966e3538b6fd1e13fdf2d8bb36e9aac423";
@@ -102,31 +106,20 @@ export function privateRelationshipOverlay(frontmatter) {
     return fm;
 }
 
-/** Refuse any GM source identity, including companion identities, in public JSONL. */
+/** Check published identities and withhold each declared secret relationship. */
 export function verifyPrivateIndex(source, published) {
-    const bytes = JSON.stringify(published);
     for (const record of source) {
         const matches = published.filter((entry) => identity(entry) === identity(record));
+        const own = matches.filter((entry) => !entry.documents);
+        assert.equal(own.length, 1, `${identity(record)}: published source`);
         if ((record.tags ?? []).includes("gm")) {
-            assert.equal(matches.length, 0, `${identity(record)}: GM-owned public record`);
-            assert.ok(
-                !bytes.includes(record.shortcode),
-                `${identity(record)}: private Address in public metadata`,
-            );
-            assert.ok(
-                !bytes.includes(record.name.full),
-                `${identity(record)}: private name in public metadata`,
-            );
-        } else {
-            assert.equal(
-                matches.filter((entry) => !entry.documents).length,
-                1,
-                `${identity(record)}: public source`,
-            );
-            assert.ok(
-                !Object.hasOwn(matches.find((entry) => !entry.documents).data ?? {}, "government"),
-                "public government field",
-            );
+            assert.ok(own[0].tags?.includes("gm"), `${identity(record)}: GM tag`);
+            for (const companion of matches.filter((entry) => entry.documents))
+                assert.ok(companion.tags?.includes("gm"), `${identity(record)}: GM companion tag`);
+        }
+        for (const key of ["government", "seat"]) {
+            if (record.data?.[key]?.secret === true)
+                assert.ok(!Object.hasOwn(own[0].data ?? {}, key), `public ${key} field`);
         }
     }
 }
@@ -170,6 +163,50 @@ export function verifyPublicRelationshipHtml(html, hidden) {
     }
 }
 
+/** Remove the pinned GM notes' disclosure fences while retaining their titles and bodies. */
+export function unwrapGmProofFences(raw) {
+    const match = /^(?:\uFEFF)?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw);
+    if (!match || !isGmNote(YAML.parse(match[1]))) return { text: raw, blocks: 0 };
+    const body = raw.slice(match[0].length);
+    const lines = body.split("\n");
+    const scan = scanBlocks(body);
+    assert.deepEqual(scan.errors, [], "GM source has no block syntax findings");
+    const secret = scan.blocks.filter(
+        (block) => block.name === "secret" || block.classes.includes("secret"),
+    );
+    assert.ok(
+        !scanSpans(body).spans.some((span) =>
+            span.attrs.some(
+                ([key, value]) => key === "class" && value.split(/\s+/).includes("secret"),
+            ),
+        ),
+        "no GM secret spans in pinned source",
+    );
+    assert.ok(
+        !scanHeadingAttributes(body, 1).headings.some((heading) =>
+            heading.classes.includes("secret"),
+        ),
+        "no GM secret headings in pinned source",
+    );
+    for (const block of secret) {
+        assert.equal(block.name, "secret", "expected named secret block");
+        assert.ok(block.title && block.title !== "Secret", "expected authored block title");
+        assert.ok(
+            !block.id && !block.classes.length && !Object.keys(block.attributes).length,
+            "expected plain block attributes",
+        );
+        assert.ok(
+            !scanBlocks(block.body).blocks.some(
+                (inner) => inner.name === "secret" || inner.classes.includes("secret"),
+            ),
+            "no nested secret blocks",
+        );
+        lines[block.start] = `**${block.title}**`;
+        lines[block.end] = "";
+    }
+    return { text: match[0] + lines.join("\n"), blocks: secret.length };
+}
+
 function prepare(proof) {
     retainedSource(proof);
     assert.equal(
@@ -178,7 +215,24 @@ function prepare(proof) {
         "the deterministic overlay requires its exact reviewed base",
     );
     const source = [],
-        changes = [];
+        changes = [],
+        markupChanges = [];
+    let markupBlocks = 0;
+    for (const file of files("assets/content").filter((name) => name.endsWith(".md"))) {
+        const before = fs.readFileSync(file, "utf8");
+        const unwrapped = unwrapGmProofFences(before);
+        if (!unwrapped.blocks) continue;
+        fs.writeFileSync(file, unwrapped.text);
+        markupBlocks += unwrapped.blocks;
+        markupChanges.push({
+            file,
+            blocks: unwrapped.blocks,
+            before: sha(before),
+            after: sha(unwrapped.text),
+        });
+    }
+    assert.equal(markupChanges.length, 48, "pinned GM fence files");
+    assert.equal(markupBlocks, 118, "pinned GM fence count");
     for (const file of files("assets/content").filter((name) => name.endsWith(".md"))) {
         const raw = fs.readFileSync(file, "utf8");
         const match = /^(?:\uFEFF)?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(raw);
@@ -241,7 +295,7 @@ function prepare(proof) {
     });
     fs.writeFileSync(
         path.join(proof, "privacy-evidence/overlay.json"),
-        JSON.stringify({ source: PRIVACY_SOURCE_SHA, changes }, null, 2) + "\n",
+        JSON.stringify({ source: PRIVACY_SOURCE_SHA, changes, markupChanges }, null, 2) + "\n",
     );
 }
 
@@ -272,9 +326,6 @@ async function verify(proof) {
     verifyPrivateIndex(source, published);
     const publicAddresses = source.filter((record) => !record.tags?.includes("gm")).map(addressOf);
     const figures = verifyPopulationIndex(source, published, publicAddresses);
-    const hidden = source
-        .filter((record) => record.tags?.includes("gm"))
-        .flatMap((record) => [record.shortcode, record.name.full]);
     const docs = (config.packs ?? [])
         .filter((pack) => !pack.prebuilt)
         .flatMap((pack) => {
@@ -289,13 +340,131 @@ async function verify(proof) {
                         .map((file) => ({ pack, file, document: readJson(file) }))
                 :   [];
         });
+    // A fixed in-memory rank exercises secret membership and a public control.
+    const { dictionaryAndTermRows } = await installed("engine/dictionary-rows.mjs");
+    const owner = canonicalKey("thalorna", "note", "affiliation", "proofcouncil");
+    const secretBeing = canonicalKey("thalorna", "note", "being", "proofsecret");
+    const openBeing = canonicalKey("thalorna", "note", "being", "proofopen");
+    const lexicalFixture = [
+        {
+            package: "thalorna",
+            type: "affiliation",
+            shortcode: "proofcouncil",
+            tags: ["gm"],
+            data: {
+                glossary: [{ name: "Warden" }],
+                governance: { ranks: [{ level: 1, title: "Warden", description: "A rank." }] },
+            },
+        },
+        {
+            package: "thalorna",
+            type: "being",
+            shortcode: "proofsecret",
+            data: { affiliations: { [owner]: { rank: 1, secret: true } } },
+        },
+        {
+            package: "thalorna",
+            type: "being",
+            shortcode: "proofopen",
+            data: { affiliations: { [owner]: { rank: 1 } } },
+        },
+    ];
+    const publicTerms = dictionaryAndTermRows(lexicalFixture).terms.filter(
+        (row) => row.owner === owner && row.name === "Warden",
+    );
+    const allTerms = dictionaryAndTermRows(lexicalFixture, lexicalFixture, {
+        audience: "all",
+    }).terms.filter((row) => row.owner === owner && row.name === "Warden");
+    assert.ok(
+        publicTerms.length > 0 && allTerms.length > 0,
+        "lexical privacy fixture produces matching rows",
+    );
+    assert.ok(
+        publicTerms.some((row) => row.usage.includes(openBeing)),
+        "public standing appears in public terms",
+    );
+    assert.ok(
+        publicTerms.every((row) => !row.usage.includes(secretBeing)),
+        "secret standing absent from public terms",
+    );
+    assert.ok(
+        allTerms.some((row) => row.usage.includes(secretBeing)),
+        "secret standing appears in GM terms",
+    );
+    const { configFromData } = await installed("engine/pack-config.mjs");
+    const { prepareContentIndex, emitContentIndex } = await installed("engine/content-index.mjs");
+    const fixtureRoot = path.join(proof, "lexical-fixture");
+    const fixtureConfigFile = path.join(fixtureRoot, "package-build.config.yaml");
+    fs.mkdirSync(path.join(fixtureRoot, "assets/content"), { recursive: true });
+    fs.writeFileSync(
+        path.join(fixtureRoot, "package.json"),
+        JSON.stringify({ name: "thalorna", version: "1.0.0" }),
+    );
+    const fixtureConfig = configFromData(
+        {
+            contentPackage: "thalorna",
+            packageKind: "modules",
+            compatibility: { minimum: "14", verified: "14.367" },
+            stats: { lastModifiedBy: "populationtest01" },
+            systems: { sohl: { compatibility: { verified: "0.9.0" } } },
+            packs: [
+                { name: "items", type: "Item", system: "sohl", default: true },
+                { name: "journals", type: "JournalEntry", default: true },
+            ],
+        },
+        fixtureConfigFile,
+    );
+    for (const record of lexicalFixture) {
+        const { package: _package, ...frontmatter } = record;
+        frontmatter.name = { full: record.shortcode };
+        fs.writeFileSync(
+            path.join(fixtureRoot, "assets/content", `${record.shortcode}.md`),
+            `---\n${YAML.stringify(frontmatter)}---\n\nA record.\n`,
+        );
+    }
+    const lexicalPublication = await prepareContentIndex({ config: fixtureConfig });
+    const lexicalOutput = emitContentIndex({
+        config: fixtureConfig,
+        publication: lexicalPublication,
+    });
+    const emittedTerms = fs
+        .readFileSync(lexicalOutput.terms.file, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map(JSON.parse)
+        .filter((row) => row.owner === owner && row.name === "Warden");
+    assert.ok(emittedTerms.length > 0, "emitted lexical fixture contains matching terms");
+    assert.ok(
+        emittedTerms.some((row) => row.usage.includes(openBeing)),
+        "emitted public standing",
+    );
+    assert.ok(
+        emittedTerms.every((row) => !row.usage.includes(secretBeing)),
+        "emitted terms omit secret standing",
+    );
     const session = await createContentSession({ config });
     const outputs = [];
     for (const relation of ["dictionary", "terms"]) {
         const file = path.join(config.paths.contentIndex, `thalorna-${relation}.jsonl`);
         const text = fs.readFileSync(file, "utf8");
-        for (const value of hidden)
-            assert.ok(!text.includes(value), `private identity in public ${relation} datafile`);
+        const rows = text.split("\n").filter(Boolean).map(JSON.parse);
+        for (const being of source.filter((entry) => entry.type === "being")) {
+            for (const [body, standing] of Object.entries(being.data?.affiliations ?? {})) {
+                if (standing?.secret !== true) continue;
+                const owner = canonicalKey(
+                    "thalorna",
+                    "note",
+                    "affiliation",
+                    body.replace(/^affiliation-/, ""),
+                );
+                const subject = identity(being);
+                for (const row of rows.filter((entry) => entry.owner === owner))
+                    assert.ok(
+                        !(row.usage ?? []).includes(subject),
+                        "secret membership absent from lexical usage",
+                    );
+            }
+        }
         outputs.push({ file, sha256: hash(file) });
     }
     const documentOf = (uuid) => {
@@ -330,14 +499,32 @@ async function verify(proof) {
                 );
                 assert.equal(companions.length, 1, "one GM documentation record");
                 const journal = documentOf(companions[0].foundry?.note?.uuid);
-                assert.equal(journal.pack.private, true, "GM documentation destination");
+                assert.notEqual(
+                    journal.pack.private,
+                    true,
+                    "ordinary GM documentation destination",
+                );
                 assert.equal(journal.document.ownership?.default, 0, "GM documentation ownership");
                 const html = htmlOf(journal.document);
                 assert.ok(html.trim(), "GM journal retains prose");
                 let native;
                 if (authored.sohl) {
                     native = documentOf(record.foundry?.sohl?.uuid);
-                    assert.equal(native.pack.private, true, "GM native destination");
+                    const explicit = config.packs.find(
+                        (pack) => pack.name === (authored.sohl?.pack ?? authored.data?.pack),
+                    );
+                    if (explicit?.type === native.pack.type)
+                        assert.equal(
+                            native.pack.name,
+                            explicit.name,
+                            "explicit GM native destination",
+                        );
+                    else
+                        assert.notEqual(
+                            native.pack.private,
+                            true,
+                            "ordinary GM native destination",
+                        );
                     assert.equal(native.document.ownership?.default, 0, "GM native ownership");
                 } else {
                     assert.equal(
@@ -389,14 +576,17 @@ async function verify(proof) {
             );
             const journal = documentOf(result.foundry.note.uuid);
             assert.notEqual(journal.pack.private, true);
-            verifyPublicRelationshipHtml(htmlOf(journal.document), hidden);
+            const pair = PRIVATE_RELATIONSHIPS.find((entry) => entry.place === authored.shortcode);
+            const concealed = source.find((entry) => entry.shortcode === pair.polity);
+            const relationship = [concealed.shortcode, concealed.name.full];
+            verifyPublicRelationshipHtml(htmlOf(journal.document), relationship);
             const site = selectSiteFile(
                 files(path.resolve("build/site")).filter((file) => file.endsWith("index.html")),
                 result,
                 result,
                 addressOf(authored),
             );
-            verifyPublicRelationshipHtml(fs.readFileSync(site, "utf8"), hidden);
+            verifyPublicRelationshipHtml(fs.readFileSync(site, "utf8"), relationship);
             outputs.push({ file: site, sha256: hash(site) });
             const privateMatches = docs.filter(
                 (entry) =>
@@ -411,7 +601,6 @@ async function verify(proof) {
             assert.equal(supplement.pack.private, true);
             assert.equal(supplement.document.ownership.default, 0);
             const html = htmlOf(supplement.document);
-            const pair = PRIVATE_RELATIONSHIPS.find((entry) => entry.place === authored.shortcode);
             assert.ok(
                 html.includes("Government") &&
                     html.includes(
@@ -474,13 +663,8 @@ async function verify(proof) {
         ["privacyproof"],
     );
     assert.equal(foreign.stale.length, 0, "dependency reload diagnostics");
-    for (const record of source) {
-        const keys = [addressOf(record), identity(record)];
-        if (record.tags?.includes("gm"))
-            for (const key of keys)
-                assert.ok(!foreign.index.has(key), "GM foreign identity absent");
-        else assert.ok(foreign.index.has(addressOf(record)), "public foreign identity resolves");
-    }
+    for (const record of source)
+        assert.ok(foreign.index.has(addressOf(record)), "published foreign identity resolves");
     const [{ lintNote }, { NOTE_SCHEMAS }, { NOTE_VOCABULARY }] = await Promise.all([
         installed("engine/frontmatter-lint.mjs"),
         installed("sohl/note-schemas.mjs"),
@@ -511,14 +695,12 @@ async function verify(proof) {
         },
     );
     assert.ok(
-        findings.some(
+        !findings.some(
             (finding) =>
                 finding.message.includes("data.government") &&
-                finding.message.includes("does not resolve") &&
-                finding.line > 1 &&
-                finding.column > 0,
+                finding.message.includes("does not resolve"),
         ),
-        "ordinary located missing foreign reference",
+        "published GM foreign reference resolves",
     );
     assert.equal(hash(cached), digest, "reloaded projected JSONL digest");
     const candidateArchiveSha256 = hash(path.join(proof, "candidate.tgz"));

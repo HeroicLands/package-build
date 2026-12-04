@@ -3113,6 +3113,10 @@ summary.info-sidebar-title::after {
   --pb-alert-color: #d29922;
   --pb-alert-background: #241d10;
 }
+.single-content .alert-gm {
+  --pb-alert-color: #5eead4;
+  --pb-alert-background: #102522;
+}
 
 /* Inline spoiler controls remain inline, with links outside the button. */
 [data-inline-secret] .inline-secret-content[hidden] { display: none !important; }

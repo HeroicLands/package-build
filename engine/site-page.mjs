@@ -49,7 +49,6 @@ import { routerFor } from "./pack-router.mjs";
 import { applyComputedBeingAge } from "./being-age.mjs";
 import { resolvedDateFields } from "./note-dates.mjs";
 import { isStubNote } from "./note-state.mjs";
-import { isGmNote } from "./note-vocabulary.mjs";
 import { ART_SLOTS, artPathname } from "./art-fields.mjs";
 import { embedRole } from "./content-embeds.mjs";
 import { isHomepage } from "./homepage.mjs";
@@ -108,7 +107,7 @@ export function parseNote(source, file, ctx) {
  *   note belongs to; the pages `site.sections` names; and the present and
  *   reckoning a being's age is computed in.
  * @returns {{page?: object, fmLinks: object[], addressFinding?: object}|null}
- *   `null` for a note with no page: a homepage, a stub, a GM note, or one
+ *   `null` for a note with no page: a homepage, a stub, or one
  *   outside the published packages. Otherwise the page, or the finding that
  *   says why it has no address, with any wikilink authored in frontmatter.
  */
@@ -130,7 +129,7 @@ export function contentPage(note, ctx) {
     // the index apply one rule from one module and a note that cannot be
     // addressed for some *other* reason still reaches the finding below
     // that says so.
-    if (isStubNote(fm, body) || isGmNote(fm)) return null;
+    if (isStubNote(fm, body)) return null;
 
     const fmLinks = frontmatterWikilinks(fm).map((hit) => ({ file, ...hit }));
 

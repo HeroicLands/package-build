@@ -53,6 +53,9 @@
  */
 
 import { documentationMetadataProblems } from "./documentation-commands.mjs";
+import { scanBlocks } from "./content-blocks.mjs";
+import { scanSpans } from "./content-spans.mjs";
+import { scanHeadingAttributes } from "./heading-attributes.mjs";
 import { isAddressTuple } from "./address.mjs";
 import { fail } from "../config.mjs";
 import { normalizeSettlementPopulation } from "./settlement-population.mjs";
@@ -70,8 +73,6 @@ import {
 import { AddressEntries, AddressLink } from "./address-values.mjs";
 import { resolveEventReference } from "./note-events.mjs";
 import { addressPositions } from "./note-addresses.mjs";
-import { isSecretReference } from "./secret-references.mjs";
-import { publicStandings } from "./standings.mjs";
 import { authoredFields } from "./field-spec.mjs";
 import {
     inBlockKey,
@@ -84,6 +85,7 @@ import {
     frontmatterValueAt,
     positionInFrontmatter,
     positionOfFrontmatterPath,
+    splitFrontmatter,
 } from "./diagnostics.mjs";
 import { pathnameProblem } from "./pathnames.mjs";
 import { checkHomepageAddressFields } from "./homepage.mjs";
@@ -760,106 +762,6 @@ function valuesAtAddressPath(value, path, actual = []) {
     return valuesAtAddressPath(value[head], tail, [...actual, head]);
 }
 
-/** Expand a declared Address slot without changing its authored positions. */
-function addressValues(fm, position) {
-    return valuesAtAddressPath(fm, position.path).flatMap((candidate) => {
-        if (position.secretReference && isSecretReference(candidate.value)) return [];
-        if (position.shape === "list")
-            return Array.isArray(candidate.value) ?
-                    candidate.value.map((value, index) => ({
-                        value,
-                        path: [...candidate.path, index],
-                    }))
-                :   [];
-        if (position.shape === "keys") {
-            if (candidate.value instanceof AddressEntries)
-                return candidate.value.entries.map((entry) => ({
-                    value: entry.target,
-                    path: [...candidate.path, entry.sourceKey],
-                    key: true,
-                }));
-            return isPlainMap(candidate.value) && !isAddressTuple(candidate.value) ?
-                    Object.keys(candidate.value).map((key) => ({
-                        value: key,
-                        path: [...candidate.path, key],
-                        key: true,
-                    }))
-                :   [];
-        }
-        if (position.shape === "scalar-or-map" && mapEntries(candidate.value))
-            return Object.entries(mapEntries(candidate.value)).map(([key, value]) => ({
-                value,
-                path: [...candidate.path, key],
-            }));
-        return [candidate];
-    });
-}
-
-/** Public typed fields cannot publish the identity of a local GM-only source. */
-function publicAddressFindings(note, { index, schemas, systems, context }) {
-    const fm = note.fm ?? {};
-    if (!index?.addressHit || isGmNote(fm)) return [];
-    const visible =
-        isPlainMap(fm.data) ?
-            { ...fm, data: { ...fm.data, affiliations: publicStandings(fm.data.affiliations) } }
-        :   fm;
-    const findings = [],
-        seen = new Set();
-    for (const position of addressPositions(visible, { schemas, systemBlocks: systems })) {
-        if (
-            position.path[0] === "data" &&
-            note.inheritedCultureFields?.has(position.path.slice(1).join("."))
-        )
-            continue;
-        for (const item of addressValues(visible, position)) {
-            if (item.value == null || item.value === "" || item.value === position.declines)
-                continue;
-            const value = item.value instanceof AddressLink ? item.value.target : item.value;
-            const written = typeof value === "string" ? splitAnchor(value).address : value;
-            if (
-                position.text &&
-                typeof written === "string" &&
-                parseAddress(written, { ...context, type: undefined }, { declared: true }).reason
-            )
-                continue;
-            const tuple = parseAddress(
-                written,
-                { ...context, system: position.system ?? "note", type: position.type },
-                { declared: true },
-            );
-            if (tuple.reason || tuple.package !== index.contentPackage) continue;
-            const target = renderAddress(tuple);
-            const hit = index.addressHit(target);
-            if (!hit || !isGmNote(hit.fm ?? hit)) continue;
-            const key = JSON.stringify(item.path);
-            if (seen.has(key)) continue;
-            seen.add(key);
-            const remedy =
-                position.secretReference ?
-                    "use {ref: Address, secret: true} to keep this relationship private"
-                :   "remove the reference from this public field or make its source note GM-only";
-            const cultureSource =
-                item.path.length === 2 && item.path[0] === "data" && item.path[1] === "culture" ?
-                    note.cultureSource
-                :   undefined;
-            findings.push({
-                file: cultureSource?.file ?? note.file,
-                ...positionOfFrontmatterPath(
-                    cultureSource?.raw ?? note.raw ?? "",
-                    cultureSource?.path ?? item.path,
-                    { key: item.key },
-                ),
-                severity: "error",
-                message:
-                    cultureSource ?
-                        `The culture of ${fm.type}-${fm.shortcode} resolves to the same-package GM-only note ${target} through \`${cultureSource.path.join(".")}\`; state an explicit public \`data.culture\` on ${fm.type}-${fm.shortcode} or make that note GM-only`
-                    :   `\`${item.path.join(".")}\` names the same-package GM-only note ${target}; ${remedy}`,
-            });
-        }
-    }
-    return findings;
-}
-
 /**
  * Resolve system-block addresses declared by the system's own field schema.
  * @param {object} note - A note from the link index.
@@ -1404,6 +1306,57 @@ export function lintNote(
     const settlementPopulation = normalizeSettlementPopulation(authoredPopulation, fail);
     const findings = [];
     const fm = note.fm ?? {};
+    if (isGmNote(fm) && typeof note.body === "string") {
+        const body = note.body;
+        const rawSource = String(note.raw ?? "");
+        const split = splitFrontmatter(rawSource);
+        const bodyLine =
+            split ? rawSource.slice(0, rawSource.length - split.body.length).split("\n").length : 1;
+        const positions = [];
+        const collectBlocks = (source, offset = 0) => {
+            const lines = source.split("\n");
+            for (const block of scanBlocks(source).blocks) {
+                if (block.name === "secret" || block.classes.includes("secret"))
+                    positions.push({
+                        line: bodyLine + offset + block.start,
+                        column: lines[block.start].indexOf(":::") + 1,
+                        construct: "secret block",
+                    });
+                if (block.end > block.start + 1)
+                    collectBlocks(
+                        lines.slice(block.start + 1, block.end).join("\n"),
+                        offset + block.start + 1,
+                    );
+            }
+        };
+        collectBlocks(body);
+        for (const heading of scanHeadingAttributes(body, bodyLine).headings)
+            if (heading.classes.includes("secret"))
+                positions.push({
+                    line: heading.line,
+                    column: body.split("\n")[heading.line - bodyLine].indexOf("#") + 1,
+                    construct: "secret heading",
+                });
+        for (const span of scanSpans(body).spans)
+            if (
+                span.attrs.some(
+                    ([key, value]) => key === "class" && value.split(/\s+/).includes("secret"),
+                )
+            )
+                positions.push({
+                    line: bodyLine + span.line - 1,
+                    column: span.column,
+                    construct: "secret span",
+                });
+        for (const position of positions.sort((a, b) => a.line - b.line || a.column - b.column))
+            findings.push({
+                file: note.file,
+                line: position.line,
+                column: position.column,
+                severity: "error",
+                message: `${position.construct} in a note tagged \`gm\`; the whole note is a spoiler, so remove the markup and keep its text`,
+            });
+    }
     const referenceContext = {
         package: index?.contentPackage,
         system: "note",
@@ -2002,9 +1955,6 @@ export function lintNote(
     }
 
     findings.push(...systemAddressFindings(note, { index, schemas, systems }));
-    findings.push(
-        ...publicAddressFindings(note, { index, schemas, systems, context: referenceContext }),
-    );
 
     return findings;
 }

@@ -6,6 +6,7 @@
 <article class="single">
   {{> search-meta article.search}}
   <div class="single-content">
+    {{#if article.isGm}}{{> gm-banner}}{{/if}}
     {{#if article.meta}}
     <div class="single-meta blog-meta">
       {{#if article.meta.series}}

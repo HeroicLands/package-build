@@ -12,9 +12,9 @@ texinfo:
 
 `data.government` and `data.seat` accept an ordinary Address or the closed map `{ref: Address, secret: true}`. Public output omits a secret field; private output resolves its actual Address. Explicit government null means complete anarchy, and omission means unspecified government. A district's inherited government retains its secrecy marker.
 
-The public metadata index excludes GM-tagged source notes and every companion record they own. Other packages cannot resolve those private identities through that index. Complete local records remain available to compilers, culture resolution and settlement calculations. Public SQL infers fields only from public records; fields unique to GM-owned records are absent and queries naming them report missing columns. It exposes ordinary scalar government and seat references and null for withheld values; private SQL exposes the actual scalar reference. Private journals deliver actual relationships, including relationship-only supplements for public notes. See [authoring private governments and seats](../authoring/frontmatter.md#private-governments-and-seats).
+The published metadata index includes GM-tagged source notes and their companion records. Public SQL infers fields from public records and exposes ordinary scalar government and seat references and null for withheld values; private SQL exposes the actual scalar reference. Private journals deliver actual relationships, including relationship-only supplements for public notes. See [authoring private governments and seats](../authoring/frontmatter.md#private-governments-and-seats).
 
-Derived citations in public metadata and SQL omit GM-owned targets. The complete local citation and language lineage records remain available for private output and resolution; public lexical rows use public definitions and omit hidden citation and ancestor identities.
+Published metadata and website SQL carry GM-note citations. Player Foundry journals and the book omit GM-owned targets; complete local citation and language lineage records remain available for private output and resolution.
 
 ## Content format: how a note becomes documents
 
@@ -667,12 +667,10 @@ is declared, so a near miss is a finding that names what you probably meant.
 | **state**           | any                    | `draft`                                                                                                                                                                                                                                                                                                                                                 |
 | **audience**        | any                    | `gm`                                                                                                                                                                                                                                                                                                                                                    |
 
-`gm` marks a note for GM access. It is excluded from public site pages, SQL
-tables on the public site, and the book. Foundry compiles it only to private
-compendiums. Any note may reference it with an ordinary wikilink; the
-reference is automatically a spoiler. The `.show` override reveals that
-reference without changing the destination's audience or access permissions;
-see [references to secret subjects](#references-to-secret-subjects).
+`gm` marks a note for GMs. Its website page carries a spoiler banner, and
+Foundry gives its documents GM-only default ownership. GM notes use ordinary
+packs unless they name an explicit destination. Their links work normally;
+the main book omits GM notes.
 
 **`draft` marks unfinished content.** It does two things and nothing
 else: a link _into_ a draft note renders marked, and the note itself states that
@@ -1935,35 +1933,9 @@ carries its pipe like every other link.
 
 #### References to secret subjects
 
-Use `[[doc-divineactn|The Truth of Divine Action]]` for an indexed subject,
-including one with a GM-only audience. The renderer derives spoiler presentation
-from the resolved destination and conceals the whole reference, including its
-label. A public destination has no automatic concealment. An anchor inside secret
-content is a secret destination, including a same-note anchor reference. A
-link to the whole public note does not inherit a section's secrecy.
+Use `[[doc-divineactn|The Truth of Divine Action]]` for an indexed subject, including a GM-tagged note. The reference is an ordinary visible link. An anchor inside a secret section or span conceals its reference, including a same-note anchor; linking to the whole note does not inherit a section's secrecy.
 
-The website renders an inline show/hide spoiler; an omitted GM-only target
-retains its reference as text without a dead link. A published secret section
-retains its link. Foundry renders a CSS-redacted inline spoiler, revealed on
-hover or keyboard focus, with destination access controlled by private packs
-and page permissions. Books ignore inline `.secret` presentation and print
-references normally, retaining text without a link when the GM-only destination
-is omitted. `.show` bypasses automatic spoiler presentation on the website and
-in Foundry; book references already print normally. An unavailable destination
-still has no link.
-
-An immediately following `.show` attribute explicitly reveals the reference:
-
-```markdown
-[[doc-divineactn|The Truth of Divine Action]]{.show}
-[[doc-magictruth|The Truth of Magic]]{.show}
-```
-
-This override changes the reference's presentation only. It does not publish a
-GM-only note, alter Foundry permissions or reveal the destination's content.
-It is redundant for public destinations. `[text]{.secret}` separately marks
-text itself as a spoiler; it declares no destination audience. See
-[inline spans](#inline-spans) for inline spoiler syntax and surface behavior.
+The website renders a show/hide spoiler for a secret anchor. Foundry renders a CSS-redacted inline spoiler revealed on hover or keyboard focus; a withheld page's ownership governs access. The book prints references normally. An immediately following `.show` attribute reveals an automatically concealed reference on the website and in Foundry, without changing the destination's ownership. `[text]{.secret}` marks the text itself independently of any destination. See [inline spans](#inline-spans).
 
 #### Marking names in prose
 
@@ -2879,8 +2851,8 @@ repeated: asking for them is an error.
 `hl:name` and `hl:primarynote` are repeated only when the caller passes
 `notePublic: true`, which is the visibility the content index records for the
 image's primary note; asking for them otherwise is an error. With the supplied
-primary-note index, the check verifies both visibility and values, refusing
-fields from a GM-only note. Without an index, note fields must equal the master's
+primary-note index, the check verifies both visibility and values; published
+GM-tagged notes are eligible. Without an index, note fields must equal the master's
 values; the caller remains responsible for the writer's visibility assertion.
 
 The provenance check reports, at the file:
@@ -3742,8 +3714,7 @@ a date with no position on the axis — `unknown`, or a year-`0` day that recurs
 every year. Every Address is a string, as in every other relation, and a list
 stays a list: `list_contains("where".locus, 'thalorna-note-place-ironfells')`.
 `when` and `where` are SQL keywords, so a query names those columns in double
-quotes, `"when"` and `"where"`. A note tagged `gm` contributes no row on a
-public surface.
+quotes, `"when"` and `"where"`. The website includes rows from notes tagged `gm`; the main book omits them.
 
 **`words`** is one row per word — per entry of `data.words` on every
 [language note](#a-languages-words), stubs included — in the order the note
@@ -3759,9 +3730,8 @@ states them:
 | `senses`                    | The word's senses as a list, one per entry of a `gloss` list, or the one `gloss` states; `gloss` itself reads as the senses joined by `; `. |
 | `attested`                  | The Addresses of the notes whose prose cites the word, derived as [a language's words](#a-languages-words) says; `NULL` where none does.    |
 
-A key no word writes is still a column, `NULL` in every row, and a word of a
-language note tagged `gm` contributes no row on a public surface, nor does a
-`gm` note among a word's `attested`. A row holds
+A key no word writes is still a column, `NULL` in every row, and the website includes words and attestations from notes tagged `gm`.
+The main book omits them. A row holds
 the words its own note states, and nothing more: a daughter language's
 inherited words are read through `language_lineage`.
 
@@ -3770,8 +3740,8 @@ and **`fields`** one per entry of `data.fields`, in the order the note states
 them. Each has `language` and `position` as `words` does, then every key of the
 entry as its own column: `form`, `zero`, `kind`, `given`, `where`, `gloss`, `attaches`, `replaces`, `attachesTo`, `lengthens`, `front`, `examples`, `barredAfter`
 and `tones` for an affix, then `written`, its form as a table prints it (`∅` for a zero affix), `name` and `holds` for a field. A key an entry does not state is
-`NULL`, `examples` is a list, and a language note tagged `gm` contributes no
-row on a public surface. An affix's `tones` is the tone pattern it carries,
+`NULL`, and `examples` is a list. The website includes rows from language notes
+tagged `gm`; the main book omits them. An affix's `tones` is the tone pattern it carries,
 written as a word's `tones` is; it is a key of its own and is never read out of
 `attaches`.
 
@@ -3779,7 +3749,8 @@ written as a word's `tones` is; it is a key of its own and is never read out of
 row per entry of the key it is read from, in the order the note states them,
 each with `language` (the language note's Address) and, for a list, `position`,
 then every key of the entry as its own column. A key an entry does not state is
-`NULL`, and a language note tagged `gm` contributes no row on a public surface.
+`NULL`. The website includes rows from language notes tagged `gm`; the main
+book omits them.
 See [a language's register, sounds and history](#a-languages-register-sounds-and-history)
 for the keys.
 
@@ -3847,8 +3818,8 @@ ORDER BY owner, line, "column"
 ```
 
 A native Item's source uses its NOTE page as `owner`. Declared dependency
-metadata supplies `names` in that package's SQL schema. Public queries exclude
-GM-only owners; all/native contexts retain them. Only authored occurrences
+metadata supplies `names` in that package's SQL schema. Website queries include
+GM-tagged owners; the main book omits them. Only authored occurrences
 contribute rows, so generated queries and sections add no further names.
 
 **`runs`** is one row per span, generic div and verse div an authored note
@@ -3891,7 +3862,8 @@ The native form of a word with no entry is computed on demand, by the map's
 rows: `package-build lexicon` lists every word with it.
 
 Declared dependency metadata supplies `runs`, `maps` and `natives` in that
-package's SQL schema, and public queries exclude GM-only owners, as for `names`.
+package's SQL schema. Website queries include GM-tagged owners, as for `names`;
+the main book omits them.
 
 **`language_lineage`** is one row per language note and each language it
 inherits words from through [`data.family`](#a-languages-words): `language`,
@@ -3899,9 +3871,9 @@ inherits words from through [`data.family`](#a-languages-words): `language`,
 `1`, and so on up the chain. Joining `words` on `words.language =
 language_lineage.ancestor` gives a language's words with its inherited ones,
 and `depth` says how far up each was found. A chain stops at a parent that is
-no language note of the same package. Public rows omit GM-only ancestor identities;
-resolution still traverses the complete local chain to reach public definitions,
-and each visible ancestor retains its actual depth.
+no language note of the same package. Website rows include GM-tagged ancestors;
+the main book omits them while traversing the complete local chain. Each visible
+ancestor retains its actual depth.
 
 **`glossary`** is one row per entry of a culture's or an affiliation's
 [`data.glossary`](#glossary-terms): `note` (the Address of the culture or
@@ -4257,9 +4229,8 @@ the tag itself is exact. Nothing guesses at a near miss.
 **What a list holds.** Every note of this package that carries the tag and
 publishes a page. A **stub** publishes no page, so it holds no address and joins
 no list. A documentation journal is not listed beside the note it documents,
-because they are one page. A note tagged `gm` is listed in Foundry and left out
-of the website and the book, which is the same audience rule a content table's
-relations follow.
+because they are one page. The website lists notes tagged `gm`; Foundry lists
+them in GM-note page lists, and the main book omits them.
 
 **Each entry is a link, resolved by the surface that is building.** The
 directive is answered before the body is walked and spliced in where the fence
@@ -8597,15 +8568,14 @@ entry common. Naming the rank also admits a title of one word.
 the index: `<package>-dictionary.jsonl`, sorted by `language`, `name_sort` and
 `name`, and `<package>-terms.jsonl`, sorted by `owner`, `name_sort` and
 `name`. Each holds one row per line, keys sorted at every depth, and is
-byte-identical between two builds of an unchanged tree. They hold public notes'
-rows; GM-owned rows and their owner Addresses are excluded. Complete local records supply resolution context without adding private rows to these files. Nothing in the build reads them;
+byte-identical between two builds of an unchanged tree. They hold rows for published notes, including GM-tagged notes and their owner Addresses. Complete local records supply resolution context. Nothing in the build reads them;
 they are there for `jq`, an editor or another package.
 
 #### Calendar note structure
 
 The calendar keys belong to `subType: calendar`. A calendar declares `months`, `epoch`, and `eras`. The world's `place` note declares the year length; the calendar's months sum to that length. A calendar with no week omits `weekdays`.
 
-Calendar artifacts read the published metadata index. A GM-only calendar is absent from that index and produces neither a calendar definition artifact nor a Calendaria import artifact; its complete local record remains available to local compilation.
+Calendar artifacts read the published metadata index. A GM-tagged calendar produces a calendar definition artifact and a Calendaria import artifact.
 
 ```yaml
 shortcode: commoncal

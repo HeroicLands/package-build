@@ -19,7 +19,7 @@ import { readMatter } from "./note-matter.mjs";
 import { scanFigures } from "./content-figures.mjs";
 import { createRenderer, inertHtml } from "./content-render.mjs";
 import { PREVIEW_HELPERS, colored, wikiSource } from "./preview-source.mjs";
-import { dataFields } from "./note-vocabulary.mjs";
+import { dataFields, isGmNote } from "./note-vocabulary.mjs";
 import { applyComputedBeingAge } from "./being-age.mjs";
 import { DEFAULT_CURRENT_DATE, normalizeCurrentDate } from "./current-date.mjs";
 import { scanRuns } from "./content-scripts.mjs";
@@ -148,7 +148,7 @@ export function renderPreview(
     const profile = infobox ? localInfobox(frontmatter, renderer.md) : "";
     return {
         ok: !findings.some((finding) => finding.severity === "error"),
-        html: `<div class="hl-preview hl-preview-${dark ? "dark" : "light"}">${profile}<main class="hl-preview-main">${content}</main></div>`,
+        html: `<div class="hl-preview hl-preview-${dark ? "dark" : "light"}">${profile}<main class="hl-preview-main">${isGmNote(frontmatter) ? '<aside class="alert alert-gm"><header class="alert-title">GM</header><p>This note contains spoilers and is for GMs only</p></aside>' : ""}${content}</main></div>`,
         frontmatter,
         findings,
     };
@@ -204,6 +204,8 @@ export function previewStyles() {
 .hl-preview .alert-tip { --hl-accent:var(--hl-tip); --hl-alert-bg:var(--hl-tip-bg); }
 .hl-preview .alert-important { --hl-accent:var(--hl-important); --hl-alert-bg:var(--hl-important-bg); }
 .hl-preview .alert-warning { --hl-accent:var(--hl-warning); --hl-alert-bg:var(--hl-warning-bg); }
+.hl-preview.hl-preview-light .alert-gm { --hl-accent:#006b60; --hl-alert-bg:#e8f7f4; }
+.hl-preview.hl-preview-dark .alert-gm { --hl-accent:#5eead4; --hl-alert-bg:#102522; }
 .hl-preview .alert .alert-title { color:var(--hl-accent); font-weight:700; opacity:1; }
 .hl-preview .alert .alert-icon { width:1em; height:1em; margin-right:.5em; vertical-align:-.1em; color:var(--hl-accent); fill:currentColor; }
 ${sharedContentRules(".hl-preview")}

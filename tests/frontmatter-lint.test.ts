@@ -37,6 +37,57 @@ const indexOf = (...addresses: string[]) => ({
 const messages = (findings: Array<{ message: string }>) =>
     findings.map((f) => f.message).join("\n");
 
+describe("GM note secret markup", () => {
+    it("locates secret blocks, sections and spans in GM notes", () => {
+        const body = "# Hidden {.secret}\n\n:::secret\nHidden.\n:::\n\n[Hidden]{.secret}\n";
+        const source = { ...note("lore", {}, { tags: ["gm"] }), body };
+        const raw = `---\ntype: lore\ntags: [gm]\n---\n${body}`;
+        const findings = lintNote({ ...source, raw }, { schemas: { lore: [] } as any }).filter(
+            (finding) => finding.message.includes("tagged `gm`"),
+        );
+        expect(findings.map(({ line, column }) => [line, column])).toEqual([
+            [5, 1],
+            [7, 1],
+            [11, 1],
+        ]);
+        expect(findings.map((finding) => finding.message)).toEqual([
+            expect.stringContaining("secret heading"),
+            expect.stringContaining("secret block"),
+            expect.stringContaining("secret span"),
+        ]);
+    });
+
+    it("locates an indented secret heading at its marker", () => {
+        const body = "  ## Hidden {.secret}\n";
+        const raw = `---\ntype: lore\ntags: [gm]\n---\n${body}`;
+        const findings = lintNote(
+            { ...note("lore", {}, { tags: ["gm"] }), raw, body },
+            { schemas: { lore: [] } as any },
+        ).filter((finding) => finding.message.includes("secret heading"));
+        expect(findings.map(({ line, column }) => [line, column])).toEqual([[5, 3]]);
+    });
+
+    it("locates class-form blocks nested in divs after a blank line", () => {
+        const body = "\n::: {.notice}\n  ::: {.secret}\nHidden.\n  :::\n:::\n";
+        const raw = `---\ntype: lore\ntags: [gm]\n---\n${body}`;
+        const findings = lintNote(
+            { ...note("lore", {}, { tags: ["gm"] }), raw, body },
+            { schemas: { lore: [] } as any },
+        ).filter((finding) => finding.message.includes("tagged `gm`"));
+        expect(findings.map(({ line, column }) => [line, column])).toEqual([[7, 3]]);
+    });
+
+    it("does not report examples in code or secret frontmatter references", () => {
+        const body = "```md\n:::secret\n# Hidden {.secret}\n[Hidden]{.secret}\n:::\n```\n";
+        const raw = `---\ntype: lore\ntags: [gm]\ndata:\n  owner: {ref: example, secret: true}\n---\n${body}`;
+        const findings = lintNote(
+            { ...note("lore", {}, { tags: ["gm"] }), raw, body },
+            { schemas: { lore: [] } as any },
+        );
+        expect(messages(findings)).not.toContain("tagged `gm`");
+    });
+});
+
 describe("matchesKind", () => {
     it("accepts a number however YAML spelled it, and rejects a word", () => {
         expect(matchesKind(12, "number")).toBe(true);

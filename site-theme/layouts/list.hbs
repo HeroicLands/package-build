@@ -5,6 +5,7 @@
 {{#if hasBody}}
 <article class="single">
   <div class="single-content">
+    {{#if isGm}}{{> gm-banner}}{{/if}}
     <div class="single-body" data-pagefind-body>
       {{{body}}}
     </div>
@@ -14,6 +15,7 @@
 {{else if hasMembers}}
 <article class="single">
   <div class="single-content">
+    {{#if isGm}}{{> gm-banner}}{{/if}}
     {{> list-members}}
   </div>
 </article>

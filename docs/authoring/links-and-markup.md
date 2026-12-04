@@ -28,39 +28,21 @@ An HTML comment is an aside to whoever reads the note next, and no surface shows
 
 ## References to secret subjects
 
-Use an ordinary wikilink for an indexed subject, including a GM-only note in the same package. Another package cannot resolve that private subject through the published dependency index:
+Use an ordinary wikilink for an indexed subject, including a GM-tagged note. The published dependency index carries GM-note identities, so another package can resolve them.
 
 ```markdown
 [[doc-divineactn|The Truth of Divine Action]]
 ```
 
-The renderer reads the destination's audience and conceals the entire reference,
-including its label, as a spoiler. Authors do not repeat that audience at each
-reference. A reference to a public subject stays visible. A link to an anchor inside secret content
-conceals its reference too, including a same-note `[[#anchor|label]]`.
-Linking to the public note as a whole does not inherit a section's secrecy.
+A reference to a GM note is an ordinary visible link. A reference to an anchor inside a secret section or span is concealed as a spoiler, including a same-note `[[#anchor|label]]`. Linking to the whole note does not inherit a section's secrecy.
 
-| Surface | Reference to a secret destination                                                                                                                                      |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Website | An inline show/hide spoiler conceals its label. An omitted GM-only destination produces text without an unusable link. A published secret heading can still be linked. |
-| Foundry | A CSS-redacted inline spoiler reveals the reference on hover or keyboard focus. Private pack and page permissions govern whether its destination can be opened.        |
-| Book    | The reference prints normally, preserving emphasis and name styling. An omitted GM-only destination produces text without a link.                                      |
+| Surface | Reference to a secret anchor                                                                                                      |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Website | An inline show/hide control conceals its label.                                                                                   |
+| Foundry | A CSS-redacted inline spoiler reveals the reference on hover or keyboard focus. Page ownership governs access to a withheld page. |
+| Book    | The reference prints normally.                                                                                                    |
 
-`.show` removes automatic spoiler presentation on the website and in Foundry.
-Book references already print normally. Where the target is unavailable the
-reference still produces text without a link.
-
-To intentionally reveal this reference, add `.show` immediately after the link:
-
-```markdown
-[[doc-divineactn|The Truth of Divine Action]]{.show}
-[[doc-magictruth|The Truth of Magic]]{.show}
-```
-
-`.show` reveals only this reference. It does not publish the destination, change
-its audience or grant Foundry access. It is redundant for a public target.
-Use `[text]{.secret}` when the text itself is a spoiler, independently of any
-destination; see [inline spoilers](#inline-spoilers).
+An immediately following `.show` attribute reveals the reference on the website and in Foundry. It changes only the reference's presentation, not the destination's ownership or content. `[text]{.secret}` separately marks text as a spoiler; see [inline spoilers](#inline-spoilers).
 
 ## Marking names in prose
 
@@ -361,9 +343,7 @@ This does not change native Foundry secret-section controls. The book ignores
 links, anchors and a name's first-use bold. Secret sections and `:::secret` fences
 retain their visible labelled boxes.
 
-Published web HTML contains the spoiler's text. Revealing the spoiler or reading
-the page source exposes it; this is presentation, not access control. GM-only
-destination notes remain absent from public site and book output.
+Published web HTML contains the spoiler's text. Revealing the spoiler or reading the page source exposes it; this is presentation, not access control. GM-tagged destination notes are published on the website with a banner and omitted from the book.
 
 A `.secret` span does not start a journal page or change surrounding text.
 Use a [secret heading](#a-section-players-must-not-read) to withhold a whole
@@ -1622,7 +1602,7 @@ The `natives.enc` SQL column preserves the authored reference. Conversion
 inputs resolve native encoding references to canonical Addresses in each
 source note's own package.
 
-Nested frontmatter is addressed exactly as a note writes it: `name.full`, `sohl.weight`, `data.born`. Every Address is a string — the full canonical Address, as in `list_contains(data.parents, 'thalorna-note-place-xerathia')` — whichever package published it. Every note carries a computed `state` column of `full`, `draft` or `stub`, and a `nameSort` column holding its `name.sort` or, without one, its `name.full`, to `ORDER BY`. Notes tagged `gm` are absent from the relations on public surfaces, and a public relation's `data.affiliations` omits every membership marked `secret: true`.
+Nested frontmatter is addressed exactly as a note writes it: `name.full`, `sohl.weight`, `data.born`. Every Address is a string — the full canonical Address, as in `list_contains(data.parents, 'thalorna-note-place-xerathia')` — whichever package published it. Every note carries a computed `state` column of `full`, `draft` or `stub`, and a `nameSort` column holding its `name.sort` or, without one, its `name.full`, to `ORDER BY`. The website relations include notes tagged `gm`; the main book relations omit them. A public relation's `data.affiliations` omits every membership marked `secret: true`.
 
 ### Sections the build adds
 
@@ -2176,10 +2156,7 @@ affiliation using the same language choose independently, and a word may be
 common in one glossary and absent from another. Dictionaries mark nothing
 common.
 
-Public dictionaries omit citations to GM-only notes, and a rank or office term never cites a being through a membership marked `secret: true`. `links` checks generated
-tables in the source note's audience: public notes use public rows, and GM
-notes retain GM citations. An authored wikilink from a public note to a GM-only
-note is valid and follows the [secret-reference rules](#references-to-secret-subjects).
+The website and the published dictionary cite GM-tagged notes. Player Foundry journals and the book omit those citations. A rank or office term never cites a being through a membership marked `secret: true`. `links` checks generated tables in the source note's audience. An authored wikilink to a GM-tagged note is an ordinary link.
 
 #### Custom views
 
@@ -2325,7 +2302,7 @@ That list names the `lore` notes tagged `key-concept`, grouped by type and alpha
 
 **A tag no page carries is a finding** at the fence's own line, naming the tag it looked for. A misspelled tag is the whole of what goes wrong here, and a heading with an empty list under it is how one goes unnoticed. Write `{allow-empty=true}` where a group that is genuinely empty is intended; the directive then leaves nothing behind rather than an empty list.
 
-A page list names this package's own pages. A **stub** — a note with neither an authored body nor automatic lexical content — publishes no page, so it joins no list. A note tagged `gm` is listed in Foundry and left out of the website and the book, exactly as it is left out of a content table's relations.
+A page list names this package's own pages. A **stub** — a note with neither an authored body nor automatic lexical content — publishes no page, so it joins no list. The website lists notes tagged `gm`; Foundry lists them in GM-note page lists, and the main book omits them.
 
 See [page-list details](../reference/format-details.md#page-lists) for the directive's full behaviour.
 

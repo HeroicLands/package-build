@@ -137,7 +137,7 @@ describe("automatic lexical sections use their source audience", () => {
         expect(body).toContain("[[demo-note-lore-gmuse|SECRET use]]");
     });
 
-    it("agrees with the publisher projection and the public preparation used by site and book", () => {
+    it("agrees with the public projection used by player journals and books", () => {
         const sections = lexicalSectionsFor(
             corpus.records.filter((record: any) => !isGmNote(record)),
             corpus.records,

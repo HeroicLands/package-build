@@ -26,21 +26,9 @@ The content index uses JSON Lines. A record can retain the note's full frontmatt
 
 ## Reference presentation and access
 
-An indexed subject has one ordinary wikilink syntax regardless of its audience.
-The renderer derives spoiler presentation from the actual destination, so an
-author does not duplicate a privacy declaration on every mention. The `.show`
-override reveals a particular reference without changing the destination's
-audience. A separate inline `.secret` span marks authored text as a spoiler.
+An indexed subject has one ordinary wikilink syntax. Links to GM-tagged notes are visible, and the website marks those notes with a GM banner. A link to a secret anchor is concealed; `.show` reveals that reference. An authored `.secret` span marks its text independently.
 
-Concealment and access remain separate decisions. Public site and book builds
-omit GM-only notes; a reference to an omitted destination carries no unusable
-link. Foundry's private packs and page permissions govern destination access.
-Web inline spoilers use a separate show/hide control beside their content, so
-a revealed link is independently usable. Foundry inline spoilers use a CSS
-redaction revealed on hover or keyboard focus; they have no native secret-section
-permission behavior. Books ignore inline `.secret` and preserve normal text
-formatting. A spoiler in published HTML remains readable in the source. See the
-[authoring contract](authoring/links-and-markup.md#references-to-secret-subjects)
+Published metadata and website SQL include GM-tagged notes; player Foundry journals and the book omit their rows. Foundry's document and page ownership govern access. The book omits GM-tagged notes and prints an unavailable reference as text. Website spoiler controls are presentation, and their contents remain readable in HTML source. See the [authoring contract](authoring/links-and-markup.md#references-to-secret-subjects).
 for syntax and surface presentation.
 
 ## Build boundaries

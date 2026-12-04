@@ -100,7 +100,7 @@ const FILES = [
 ] as const;
 
 describe("the datafiles", () => {
-    it("omits GM-owned lexical rows while retaining the complete local resolution corpus", async () => {
+    it("publishes GM-owned lexical rows and retains the complete local resolution corpus", async () => {
         const input = config();
         const tree = path.join(dir, "private-tree");
         fs.cpSync(TREE, tree, { recursive: true });
@@ -126,14 +126,14 @@ describe("the datafiles", () => {
         expect(publication.records.some((record) => record.shortcode === "kingdom")).toBe(true);
         for (const relation of ["dictionary", "terms"]) {
             const bytes = fs.readFileSync(result[relation].file, "utf8");
-            expect(bytes).not.toMatch(/demo-(?:sohl|note)-affiliation-kingdom|secretsong/);
+            expect(bytes).toMatch(/demo-(?:sohl|note)-affiliation-kingdom|secretsong/);
             expect(result[relation].rows).toBeGreaterThan(0);
         }
         expect(
             read(result.dictionary.file, (row) => [row.language]).rows.some(
                 (row) => row.language === "demo-note-skill-provnzlng",
             ),
-        ).toBe(false);
+        ).toBe(true);
         const db = await openNotesDatabase(publication.records, {
             audience: "all",
             dir: path.join(dir, "private-db"),

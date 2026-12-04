@@ -70,7 +70,6 @@ import { indexRecordsFor, publicationIndexRecordsFor } from "./content-index.mjs
 import { normalizeCurrentDate } from "./current-date.mjs";
 import { reckoningContext } from "./reckoning-markers.mjs";
 import { isNoteRecord, noteFile } from "./index-records.mjs";
-import { isGmNote } from "./note-vocabulary.mjs";
 import { artPathname, assetAddressIndex } from "./art-fields.mjs";
 import { embedRole } from "./content-embeds.mjs";
 import { checkHomepageCount, homepageFrontmatter, homepageTitle, isHomepage } from "./homepage.mjs";
@@ -258,10 +257,6 @@ export function collectHomepages(contentBase, ctx) {
     for (const file of siteCorpusFiles(contentBase, ctx)) {
         const note = readNote(file, ctx);
         if (!note || !isHomepage(note.fm)) continue;
-        if (isGmNote(note.fm)) {
-            addressFindings.push({ file, reason: "a GM-tagged homepage cannot publish publicly" });
-            continue;
-        }
         try {
             addressSlug(note.fm);
         } catch (err) {

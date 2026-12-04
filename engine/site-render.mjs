@@ -839,7 +839,8 @@ export async function buildPackageSite({
         const sqlTables = await prepareTreeSqlTables(config.paths.content, {
             skipDirectories: config.skipDirectories,
             config,
-            audience: "public",
+            audience: "all",
+            populationAudience: "public",
             records: session?.records,
             parsed: session?.parsed,
         });

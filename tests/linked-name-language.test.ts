@@ -110,7 +110,7 @@ describe("language-marked references", () => {
     );
 
     it.each(["web", "foundry", "book"])(
-        "keeps destination spoilers and consumes .show in %s",
+        "links GM destinations normally and consumes .show in %s",
         (target) => {
             const hidden = renderRuns(resolve(source, target, true), ctx).markdown;
             const shown = renderRuns(
@@ -121,7 +121,7 @@ describe("language-marked references", () => {
                 ),
                 ctx,
             ).markdown;
-            expect(hidden).toContain(".secret");
+            expect(hidden).not.toContain(".secret");
             expect(shown).not.toContain(".secret");
             expect(shown).not.toContain(".show");
             expect(hidden).toContain(glyph);
@@ -202,10 +202,10 @@ describe("language-marked references", () => {
         expect(result.markdown).toContain("lang=art-x-vyl");
     });
 
-    it("keeps book draft and navigation cues in the page font while retaining spoiler scope", () => {
+    it("keeps book draft and navigation cues in the page font", () => {
         const resolved = resolve(source, "book", true, true);
         const rewritten = renderRuns(resolved, ctx, undefined, { target: "book" }).markdown;
-        expect(rewritten).toMatch(/\) \(draft\)\]\{\.secret\}/);
+        expect(rewritten).toContain(") (draft)");
         const printed = markdownToTypst(
             resolve(`[[${address}|Marendas]]{lang=vyl enc=letters}`, "book"),
             {

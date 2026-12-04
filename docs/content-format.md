@@ -103,12 +103,7 @@ A query selects notes by property, tag or address, never by where a note's file 
 
 An inline `{{sql "SELECT COUNT(*) FROM notes"}}` expression inserts one scalar query result. Use `{{words (sql "SELECT COUNT(*) FROM notes")}}` for a count in running prose, or `{{digits (sql "SELECT COUNT(*) FROM entries")}}` for grouped numerals. The query must return exactly one row and one column with a nonempty value; a mismatch is a located build error. Prefix `\{{` to show the syntax literally. The [expression reference](reference/format-details.md#dates-and-calendars) describes the helpers and the available SQL relations.
 
-Add `gm` to `tags` for a GM-only note. Public site and book builds omit it;
-Foundry compiles it only into private compendiums. Ordinary wikilinks to it
-conceal the whole reference as a spoiler; `.show` reveals just the reference.
-`[text]{.secret}` marks text itself as a spoiler. Neither changes the target's
-access permissions. The [frontmatter guide](authoring/frontmatter.md#frontmatter-and-system-blocks)
-explains routing for documents and their prose journals.
+Add `gm` to `tags` for a note intended for the Game Master. The website publishes it with an automatic spoiler banner; Foundry compiles its documents into ordinary packs with default ownership set to the Game Master alone. The book excludes GM notes. A GM note cannot contain secret markup. Ordinary links to the note are visible; `[text]{.secret}` marks text itself as a spoiler in a note without the tag. The [frontmatter guide](authoring/frontmatter.md#frontmatter-and-system-blocks) explains routing for documents and their prose journals.
 
 A note can also produce a system document: an Actor, Item, Scene, or Macro according to its type and system blocks. The `sohl:` and `hm3:` blocks supply game-specific mechanics and overrides; they do not create separate prose. The JournalEntry is shared between systems.
 
@@ -279,7 +274,7 @@ The [first-note guide](authoring/first-note.md) shows the build commands and how
 
 Place notes may declare a governing affiliation with `data.government`, or explicit `null` for complete anarchy. A populated settlement requires a government that resolves to a polity or lineage; other populated places with an omitted government produce an advisory. See [place governments](authoring/frontmatter.md#place-governments).
 
-Government and seat fields also accept `{ref: Address, secret: true}`. Public fields omit these relationships; local GM output retains their actual targets. GM-tagged notes and their companion identities are excluded from the published dependency index. See [private governments and seats](authoring/frontmatter.md#private-governments-and-seats).
+Government and seat fields also accept `{ref: Address, secret: true}`. Public fields omit these relationships; local GM output retains their actual targets. The published dependency index includes GM-tagged notes and their companion identities. See [private governments and seats](authoring/frontmatter.md#private-governments-and-seats).
 
 A polity (`affiliation`, `subType: polity`) lists settlements without notes in
 `data.settlements`. Each row names its settlement and polity and states its type, population and market.

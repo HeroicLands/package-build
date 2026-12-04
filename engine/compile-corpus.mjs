@@ -212,7 +212,7 @@ export function buildCompileAudiences(
             if (!isNoteRecord(record)) continue;
             const file = noteFile(contentBase, record);
             const nativeBody = bodies.foundryBodies.get(file)?.markdown;
-            const publicBody = bodies.expandedBodies.get(file)?.markdown;
+            const publicBody = bodies.foundryBodies.get(file)?.publicBody?.markdown;
             if (nativeBody === undefined || !record.address?.slug) continue;
             const fm = authoredFrontmatter(record);
             const entries = entriesForNote(
@@ -264,7 +264,7 @@ export function buildCompileAudiences(
                     const anchors =
                         links.get(file)?.anchors ??
                         collectAnchors(
-                            bodies.expandedBodies.get(file)?.markdown ?? "",
+                            bodies.foundryBodies.get(file)?.publicBody?.markdown ?? "",
                             1,
                             undefined,
                             syntax,

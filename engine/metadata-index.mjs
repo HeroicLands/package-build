@@ -678,7 +678,7 @@ export function loadForeignIndexes(config, localPackages, bases = PACKAGE_BASE) 
                 // must tolerate that rather than invent an href, exactly as it
                 // already tolerates an entry with no `uuid`.
                 url:
-                    !web || !record.address.slug || isGmNote(record) ? undefined
+                    !web || !record.address.slug ? undefined
                         // A package's homepage is its root: the note is the
                         // mount's `_index.md`, so `[[thalorna-homepage-root]]`
                         // lands on `/thalorna/`, not on a page below it.

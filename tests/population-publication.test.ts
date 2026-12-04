@@ -363,7 +363,7 @@ it.each([
             .filter(Boolean)
             .map((line) => JSON.parse(line))
             .find((one) => one.type === "place" && one.shortcode === "hidden");
-        expect(published).toBeUndefined();
+        expect(published).toBeDefined();
         expect(bytes).not.toContain("Actual 2300 residents");
         expect(bytes).not.toContain("hidden-count");
         const corpus = await session.compileCorpus();

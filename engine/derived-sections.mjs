@@ -286,6 +286,7 @@ export function drawMapsFrom(records, { outDir, foreignIndex = new Map(), config
  * @param {(file:string)=>string|undefined} [opts.rawOf] - Captured source locators.
  * @param {"public"|"all"} [opts.audience="public"] - Population visibility at this output.
  * @param {object[]} [opts.all=records] - Complete records for settlement validation.
+ * @param {boolean} [opts.includeGm=false] - Include GM-tagged notes with public field visibility.
  * @param {string|Set<string>} [opts.only] - The note file, or files, to give
  *   sections to; absent, every note.
  * @returns {Map<string, Map<string, string>>} Note file to its sections, each
@@ -293,10 +294,19 @@ export function drawMapsFrom(records, { outDir, foreignIndex = new Map(), config
  */
 export function derivedSections(
     records,
-    { fileOf, foreignIndex = new Map(), config, only, rawOf, all = records, audience = "public" },
+    {
+        fileOf,
+        foreignIndex = new Map(),
+        config,
+        only,
+        rawOf,
+        all = records,
+        audience = "public",
+        includeGm = false,
+    },
 ) {
     assertSettlementRecords(all, { fileOf, foreignIndex, rawOf, config });
-    const notes = (audience === "public" ? publicContentRecords(records) : records)
+    const notes = (audience === "public" && !includeGm ? publicContentRecords(records) : records)
         .filter((record) => isNoteRecord(record) && record.shortcode)
         .map((record) => projectPopulationFrontmatter(record, audience));
     const pages = notes.filter((record) => record.address);

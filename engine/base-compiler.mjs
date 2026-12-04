@@ -447,7 +447,6 @@ export class BasePackCompiler {
      *   routes to no pack at all — a build failure, never a silent drop.
      */
     routesHere(fm) {
-        if (isGmNote(fm) && !this.router?.privateOf?.(this.packName)) return false;
         if (!this.router || !this.packName || !this.docType) return true;
         return (
             this.router.resolve(fm, this.docType, this.packSystem ?? undefined) === this.packName
@@ -852,7 +851,7 @@ export class BasePackCompiler {
     journalPageSource(fm) {
         const router = this.journalRouter ?? this.router;
         const pack = router?.resolveOrNull(fm, "JournalEntry");
-        if (!router?.privateOf(pack)) return undefined;
+        if (!router?.privateOf(pack) && !isGmNote(fm)) return undefined;
         if (!this.currentPageSource)
             throw Object.assign(
                 new Error(
@@ -1197,6 +1196,10 @@ export class BasePackCompiler {
      */
     compileNote(fm, markdown) {
         const doc = this.buildEntry(fm, markdown);
+        if (isGmNote(fm)) {
+            doc.ownership = { default: 0 };
+            for (const page of doc.pages ?? []) page.ownership = { default: 0 };
+        }
         this.writeEntry(doc);
         return doc;
     }
@@ -1321,7 +1324,7 @@ export class BasePackCompiler {
             const { body, bodyLine, bodyColumn, raw } = parsed;
             const fm = projectPopulationFrontmatter(
                 cloneAddressState(authoredFrontmatter(record)),
-                this.populationAudience,
+                isGmNote(authoredFrontmatter(record)) ? "all" : this.populationAudience,
             );
             // Which note this pass is on, so anything it calls can report a
             // position without every method having to be handed one.
@@ -1444,7 +1447,16 @@ export class BasePackCompiler {
             idOwners.set(fm.id, absPath);
 
             log.debug(`Processing ${this.noteLabel(fm)}: ${resolveName(fm)} (${absPath})`);
+            const priorAudience = this.populationAudience;
+            const priorIndex = this.linkIndex;
+            const priorSql = this.sqlTables;
             try {
+                const gmAudience = isGmNote(fm) ? this.corpus?.audiences?.all : undefined;
+                if (gmAudience) {
+                    this.populationAudience = "all";
+                    this.linkIndex = gmAudience.linkIndex;
+                    if (this.constructor.convertsWikilinks) this.sqlTables = gmAudience.sqlTables;
+                }
                 const doc = this.compileNote(fm, this.convertBody(fm, body));
                 stats.compiled++;
                 this.onCompiled(fm, doc);
@@ -1467,6 +1479,10 @@ export class BasePackCompiler {
                 // unresolved address, a bad table directive — so the report
                 // points at the line rather than at the note.
                 this.noteError(`${this.noteLabel(fm)} failed to compile: ${err.message}`, position);
+            } finally {
+                this.populationAudience = priorAudience;
+                this.linkIndex = priorIndex;
+                this.sqlTables = priorSql;
             }
         }
 

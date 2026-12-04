@@ -635,7 +635,7 @@ it("renders stable derivatives and preserves targets across a private master mov
     sessionAfter.dispose();
 });
 
-it("withholds private note names and safely excludes unknown classification", async () => {
+it("publishes GM note names and safely excludes unknown classification", async () => {
     const privateRoot = path.join(root, "private");
     fs.mkdirSync(privateRoot, { recursive: true });
     const svg =
@@ -673,11 +673,10 @@ it("withholds private note names and safely excludes unknown classification", as
         path.join(root, "build/.cache/art"),
     );
     const outputBytes = fs.readFileSync(prepared.get(address)!);
-    for (const secret of ["sample-note-being-person", "Private name", "private text"])
-        expect(outputBytes.includes(Buffer.from(secret))).toBe(false);
+    expect(outputBytes.includes(Buffer.from("private text"))).toBe(false);
     const output = readSvgProvenance(outputBytes).record;
-    expect(output.name).toBeUndefined();
-    expect(output.primaryNote).toBeUndefined();
+    expect(output.name).toBe("Private name");
+    expect(output.primaryNote).toBe("sample-note-being-person");
     expect(output.prompt).toBeUndefined();
     const stage = stagePackageAssets({
         assetsBase: path.join(root, "assets"),
@@ -728,14 +727,17 @@ it.each([
                 ).bytes;
         fs.writeFileSync(path.join(privateRoot, `master.${format}`), bytes);
         const master = collectArtMasters([privateRoot], "sample");
-        const notes = [
-            {
-                type: "being",
-                address: { canonical: fields.primaryNote },
-                name: { full: publicNote ? "Public name" : "Private name" },
-                tags: publicNote ? [] : ["gm"],
-            },
-        ];
+        const notes =
+            publicNote ?
+                [
+                    {
+                        type: "being",
+                        address: { canonical: fields.primaryNote },
+                        name: { full: "Public name" },
+                        tags: [],
+                    },
+                ]
+            :   [];
         const rendered = await renderArtMasters(
             master.masters,
             notes,

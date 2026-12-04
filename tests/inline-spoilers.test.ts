@@ -44,11 +44,9 @@ describe("inline spoiler presentation", () => {
         expect(html).toContain("Joe *Blow*");
         expect(html).toMatch(/^Before .* after\.$/);
     });
-    it("conceals private labels, consumes .show and emits plain text for unavailable targets", () => {
+    it("prints GM-note references normally and consumes .show", () => {
         const ctx = web();
-        expect(resolveWebWikilinks("[[doc-truth|The *truth*]]", ctx)).toBe(
-            "[The *truth*]{.secret}",
-        );
+        expect(resolveWebWikilinks("[[doc-truth|The *truth*]]", ctx)).toBe("The *truth*");
         expect(resolveWebWikilinks("[[doc-truth|Visible]]{.show}", ctx)).toBe("Visible");
         expect(ctx.errors).toEqual([]);
     });
@@ -73,7 +71,7 @@ describe("inline spoiler presentation", () => {
         );
         expect(ctx.errors.map((e: any) => e.reason)).toEqual(["unknown-anchor", "unresolved"]);
     });
-    it("marks Foundry references without changing the target UUID or permission", () => {
+    it("prints Foundry references to GM notes without a spoiler wrapper", () => {
         const index = buildWikilinkIndex(
             [
                 {
@@ -90,10 +88,8 @@ describe("inline spoiler presentation", () => {
         );
         const ctx = { index, type: "doc", id: "aaaaaaaaaaaaaaa2" };
         const normal = convertWikilinks("[[doc-truth|Truth]]", ctx).markdown;
-        expect(normal).toMatch(/^\[@UUID\[.*\]\{Truth\}\]\{.secret\}$/);
-        expect(convertWikilinks("[[doc-truth|Truth]]{.show}", ctx).markdown).toBe(
-            normal.slice(1, -10),
-        );
+        expect(normal).toMatch(/^@UUID\[.*\]\{Truth\}$/);
+        expect(convertWikilinks("[[doc-truth|Truth]]{.show}", ctx).markdown).toBe(normal);
         expect(renderFoundryMarkdown("[Joe *Blow*]{.name .secret}")).toContain(
             'class="name secret"',
         );
@@ -180,7 +176,7 @@ describe("shared spoiler audience metadata", () => {
         expect(found.find((anchor) => anchor.slug === "outside")?.secret).toBeUndefined();
         expect(found.find((anchor) => anchor.slug === "block")?.secret).toBe(true);
     });
-    it("resolves private records omitted from the site without publishing their content or URL", () => {
+    it("resolves records without URLs and preserves secret-anchor presentation", () => {
         const records = [
             {
                 package: "demo",
@@ -210,7 +206,7 @@ describe("shared spoiler audience metadata", () => {
                 "[[being-joe|Joe]] [[demo-note-being-joe#truth|Truth]]{.show}",
                 ctx,
             ),
-        ).toBe("[Joe]{.secret} Truth");
+        ).toBe("Joe Truth");
         expect(errors).toEqual([]);
         expect(site.index.has("doc/stub")).toBe(false);
         resolveWebWikilinks("[[being-joe#missing|Joe]]{.show}", ctx);
@@ -219,7 +215,7 @@ describe("shared spoiler audience metadata", () => {
     it("prints private reference text without inline secrecy in books", () => {
         const ctx = { ...web(), output: "book" };
         const result = resolveWebWikilinks("[[doc-truth|Truth]]", ctx);
-        expect(markdownToTypst(result)).toBe("#box[Truth]");
+        expect(markdownToTypst(result)).toBe("Truth");
         expect(renderSpans("[[Go](/truth/)]{.secret}").markdown).toContain(
             "hidden>[Go](/truth/)</span>",
         );
@@ -242,11 +238,9 @@ describe("trailing reference attributes", () => {
             },
         ]);
     });
-    it("retains navigation when an audience-aware publisher supplies the private URL", () => {
+    it("retains navigation to a published GM note", () => {
         const ctx = web(true, "/available/");
-        expect(resolveWebWikilinks("[[doc-truth|Truth]]", ctx)).toBe(
-            "[[Truth](/available/)]{.secret}",
-        );
+        expect(resolveWebWikilinks("[[doc-truth|Truth]]", ctx)).toBe("[Truth](/available/)");
         expect(resolveWebWikilinks("[[doc-truth|Truth]]{.show}", ctx)).toBe("[Truth](/available/)");
     });
     it("does not seed a real private stub into the site index", () => {

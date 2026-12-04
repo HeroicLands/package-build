@@ -1016,40 +1016,30 @@ export const CONSTRUCTS: Record<string, Construct> = {
     },
 
     "wikilink-concealed": {
-        summary: "A link to a GM-only note conceals the whole reference.",
+        summary: "A link to a GM-tagged note resolves to its published page.",
         probe: "[[lore-vault|the vault]]",
         foundry: {
-            sees: [
-                new RegExp(
-                    String.raw`<span class="secret" data-inline-spoiler="" tabindex="0"[^>]*>${UUID}\{the vault\}</span>`,
-                ),
-            ],
+            sees: [new RegExp(String.raw`${UUID}\{the vault\}`)],
         },
         web: {
-            sees: [
-                /<span class="inline-secret-content" hidden>the vault<\/span>/,
-                /data-inline-secret data-pagefind-ignore>/,
-            ],
+            sees: [/<a href="\/parity\/lore-vault\/">the vault<\/a>/],
         },
         preview: {
             sees: [
                 /the concealed one is <span class="hl-preview-bracket">\[\[<\/span><span class="hl-preview-address">lore-vault<\/span>[\s\S]*?hl-preview-label">the vault<\/span>/,
             ],
-            differs:
-                "The buffer-only preview shows the source of a link to a GM-only note without concealing it: it cannot know the note is GM-only.",
+            differs: "The buffer-only preview has no index, so it shows the link's source.",
             bufferOnly: true,
         },
         indexed: {
-            sees: [
-                /the concealed one is <span class="secret" data-inline-spoiler="" tabindex="0"[^>]*>the vault<\/span>\./,
-            ],
-            absent: [/lore-vault/],
+            sees: [/<a href="\/parity\/lore-vault\/">the vault<\/a>/],
         },
         book: {
-            sees: [/the concealed one is #box\[the vault\]\./],
+            sees: [
+                /the concealed one is #link\("https:\/\/www\.heroiclands\.org\/parity\/lore-vault\/"\)\[the vault\]\./,
+            ],
             absent: [/#link\(<lore-vault>\)/],
-            differs:
-                "The book prints the label of a link to a GM-only note plainly, with no link and no concealment.",
+            differs: "The book links to the published web page.",
         },
     },
 

@@ -1126,16 +1126,13 @@ packs:
 | `packs[].prebuilt`    | string (directory)                                                    | no       | `null`                                                                                                 |
 | `packs[].system`      | string                                                                | no       | `null` — an ActiveEffect, Actor or Item pack falls back to `stats.systemId`; any other pack names none |
 
-`private: true` restricts a Foundry compendium to GMs. A note tagged `gm`
-compiles only into private packs. Set `data.pack` to a private pack for the
-note's own document. A note that also creates a JournalEntry needs one private
-JournalEntry pack; the derived entry routes there automatically when the
-ordinary JournalEntry default is public.
+`private: true` restricts a Foundry compendium to GMs. A note tagged `gm` compiles into its ordinary pack with default ownership set to the GM alone. A note can explicitly name a private pack; a derived JournalEntry uses its document type’s default pack.
 
 A note whose `data.population` states differing `actual` and `apparent`
 figures gets a small GM entry holding both figures, unless its own JournalEntry
-pack is private and compiled (not `prebuilt`) and the page already has
-content, with its generated Settlements section when settlement rows differ.
+pack is compiled (not `prebuilt`), the pack is private or the note is tagged
+`gm`, and the page already has content, with its generated Settlements section
+when settlement rows differ.
 Notes that get the entry share one destination: a private JournalEntry pack
 that is compiled and declares no `system`. The destination is the JournalEntry
 default when the default is such a pack; otherwise it is the single such pack

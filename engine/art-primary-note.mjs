@@ -29,7 +29,6 @@
 
 import { renderAddress, readCanonicalKey } from "./address.mjs";
 import { isNoteRecord } from "./index-records.mjs";
-import { isGmNote } from "./note-vocabulary.mjs";
 
 /** The note types whose images carry a primary note. */
 export const PRIMARY_NOTE_TYPES = Object.freeze(["being", "affiliation"]);
@@ -90,8 +89,7 @@ export function buildPrimaryNoteIndex(records = []) {
         if (!isNoteRecord(record) || !record.address) continue;
         const address = addressText(record.address.canonical);
         if (!address) continue;
-        if (isGmNote(record)) publicNotes.delete(address);
-        else publicNotes.add(address);
+        publicNotes.add(address);
         notes.set(address, {
             address,
             type: String(record.type ?? ""),

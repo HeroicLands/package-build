@@ -4,6 +4,7 @@
 {{/if}}
 <article class="single">
   <div class="single-content">
+    {{#if isGm}}{{> gm-banner}}{{/if}}
     {{#if body}}
     <div class="single-body">
       {{{body}}}

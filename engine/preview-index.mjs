@@ -34,7 +34,6 @@ import { eventNoteIndex } from "./event-fields.mjs";
 import { homepageTitle, isHomepage } from "./homepage.mjs";
 import { authoredFrontmatter, isNoteRecord, isStub } from "./index-records.mjs";
 import { noContentIndexPackages } from "./metadata-index.mjs";
-import { isGmNote } from "./note-vocabulary.mjs";
 import { assetAddressIndex } from "./art-fields.mjs";
 import { assetPathnameKey, pathnameProblem, resolvePathname } from "./pathnames.mjs";
 import { buildSiteIndex, resolveInfoboxRef } from "./site-index.mjs";
@@ -89,7 +88,7 @@ export function recordSiteContext({ config, records, foreign, anchorsOf = () => 
     for (const record of records) {
         if (!isNoteRecord(record) || isStub(record)) continue;
         const fm = authoredFrontmatter(record);
-        if (isGmNote(fm) || typeof fm.shortcode !== "string" || !fm.shortcode) continue;
+        if (typeof fm.shortcode !== "string" || !fm.shortcode) continue;
         const slug = addressSlug(fm);
         const home = isHomepage(fm);
         const url =

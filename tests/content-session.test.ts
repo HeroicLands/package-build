@@ -318,7 +318,7 @@ describe("one invocation owns the shared content session", () => {
             expect(outputBytes(input.config.paths.packJson)).toEqual(expectedPacks);
             expect({ records: session.records, parsed: [...session.parsed] }).toEqual(before);
             expect(publication.expandedBodies.get([...input.files.keys()][0]).markdown).toContain(
-                "Public",
+                "Private",
             );
             expect(publication.foundryBodies.get([...input.files.keys()][0]).markdown).toContain(
                 "Public",

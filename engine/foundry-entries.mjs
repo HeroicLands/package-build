@@ -208,8 +208,9 @@ export function anchorsOf(entryUuid, entryId, body, name, syntax, pageSource) {
 export function entriesForNote(fm, name, address, body, ctx) {
     const { contentPackage, foundryPackageId, packRouter } = ctx;
     const journalPack = packRouter.resolveOrNull(fm, "JournalEntry");
+    const nativeAudience = packRouter.privateOf?.(journalPack) || isGmNote(fm);
     const pageSource =
-        packRouter.privateOf?.(journalPack) && ctx.pageSource ?
+        nativeAudience && ctx.pageSource ?
             {
                 file: ctx.file,
                 bodyLine: ctx.bodyLine,
@@ -218,7 +219,7 @@ export function entriesForNote(fm, name, address, body, ctx) {
                     target ? (ctx.pageSource.referenceName ?? ctx.referenceName)?.(target) : name,
             }
         :   undefined;
-    if (packRouter.privateOf?.(journalPack) && typeof pageSource?.source !== "string") {
+    if (nativeAudience && typeof pageSource?.source !== "string") {
         throw Object.assign(
             new Error(
                 `${pageSource?.file || ctx.file || "<journal>"}:${pageSource?.bodyLine ?? ctx.bodyLine ?? 1}:1: error: private journal has no captured source`,
@@ -291,8 +292,6 @@ export function entriesForNote(fm, name, address, body, ctx) {
             routeFm ?
                 packRouter.resolveOrNull(routeFm, docType, system)
             :   packRouter.defaultOf("JournalEntry");
-        if (isGmNote(fm) && !packRouter.privateOf?.(pack)) return undefined;
-
         // **A system block is what makes a game document**, so a note carrying
         // none compiles into no Actor and no Item — and an address naming one
         // would send every consumer to a document that is not there. The same

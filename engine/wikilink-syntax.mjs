@@ -12,7 +12,6 @@
  */
 
 import { parseExtensionAttributes, refusedAttributes } from "./extension-attributes.mjs";
-import { isGmNote } from "./note-vocabulary.mjs";
 
 import { parseAddress, isAddressTuple, splitAnchor } from "./address.mjs";
 
@@ -426,13 +425,11 @@ export function readWikilink(inner, context, literal = "") {
 /** Whether the actual referenced destination needs spoiler presentation.
  * @param {object} destination - Resolved note metadata.
  * @param {string} [anchor] - Referenced prose anchor.
- * @returns {boolean} Whole-note or section audience.
+ * @returns {boolean} Whether the anchor is a secret section.
  */
 export function secretDestination(destination, anchor = "") {
     return Boolean(
-        destination?.gm ||
-        isGmNote(destination?.fm ?? destination) ||
-        (anchor && destination?.noteAnchors?.some((one) => one.slug === anchor && one.secret)),
+        anchor && destination?.noteAnchors?.some((one) => one.slug === anchor && one.secret),
     );
 }
 

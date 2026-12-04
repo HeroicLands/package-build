@@ -15,6 +15,7 @@
   {{/if}}
   {{#if hasMain}}
   <div class="single-content">
+    {{#if isGm}}{{> gm-banner}}{{/if}}
     {{#if meta}}
     <div class="single-meta">
       {{#if meta.date}}

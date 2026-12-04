@@ -64,7 +64,7 @@ data: { lang: tenl }
 
 `description` is the short page summary. `tags` hold draft state and descriptive labels. The note type's classification belongs in `subType` where it is declared. `data` holds facts about the subject shared by systems. A YAML comment is the place for an author-only note: commented values remain valid YAML but do not enter the content index or generated documents.
 
-Use `tags: [gm]` for a note intended only for the GM. It is absent from the public website and book. Foundry includes it only when its document routes to a pack with `private: true`. A note with `gm` that also creates a prose JournalEntry needs a private JournalEntry pack. A note in the same package can reference a GM note with an ordinary wikilink. The public dependency index omits GM-owned identities. The whole reference is automatically a spoiler; `.show` reveals only that reference, without changing the target's audience or permissions. See [references to secret subjects](links-and-markup.md#references-to-secret-subjects).
+Use `tags: [gm]` for a note intended for the GM. The website publishes the note with an automatic spoiler banner. Foundry puts its documents in their ordinary packs with default ownership set to the GM alone; an explicitly declared private pack remains available. The book excludes GM notes. A GM note cannot contain secret blocks, secret sections, or inline `.secret` spans; the whole note is already marked. Frontmatter references marked `secret: true` are separate and remain available. GM identities appear in the published dependency index, and references to them use ordinary links. See [references to secret subjects](links-and-markup.md#references-to-secret-subjects).
 
 The formatter keeps a collection on one line when the full line is under 100 characters. Longer collections use full YAML block form. Run `package-build format --write` to apply key order and collection formatting.
 
@@ -210,7 +210,7 @@ GM population entry. A private default is selected when available; otherwise
 exactly one eligible private pack is required. An absent or ambiguous destination
 stops the compile before writing: configure one eligible pack or select a private
 default. Site-only and index-only operations need no private pack. The private
-entry contains the actual and apparent figures; an existing private entry that
+entry contains the actual and apparent figures; an existing private or GM-tagged entry that
 already provides them needs no duplicate.
 
 Keep private counts out of public prose and other independently published facts.
@@ -273,9 +273,7 @@ data:
 
 ### Private governments and seats
 
-A public typed Address field cannot name a GM-only note in the same package. Lint reports the authored field's location: use the secret reference form for government or seat, or remove the reference or make the source note GM-only. Other fields, such as parents and homes, do not accept the reference wrapper. Memberships use their own documented `secret: true` standing, and body wikilinks retain their same-package spoiler behavior.
-
-A culture derived through a secret seat, a parent or a governed place is still a public field. If it names a GM-only culture, lint locates the authored source of that derivation. State an explicit public `data.culture` on the affected note or make that note GM-only; `data.culture` does not accept a secret wrapper.
+Public typed Address fields may name GM-tagged notes. The secret reference form marks a government or seat relationship separately; memberships use their own documented `secret: true` standing. Other fields, such as parents and homes, do not accept the reference wrapper.
 
 A place can conceal its government with `government: {ref: affiliation-council, secret: true}`. An affiliation can conceal its seat with `seat: {ref: place-vale, secret: true}`. Use the ordinary Address form for a public relationship. The map takes exactly `ref` and `secret`: the reference must resolve to the field's accepted note type and the marker must be the boolean `true`.
 
@@ -283,7 +281,7 @@ Public metadata, SQL, infoboxes and generated relationship lists omit the secret
 
 A public note's private journal supplement includes its hidden relationships even when its populations are equal and its body contains no secret prose. Configure one system-neutral private `JournalEntry` destination, or make one private destination the default. An existing private journal containing the actual fields supplies those facts directly. Population supplement identities stay stable.
 
-Notes tagged `gm`, including their companion documentation identities, are absent from the published metadata index. Complete local records remain available for private compilation. Dependencies read the public index, so references to omitted GM notes in another package produce the ordinary unresolved-reference finding; there is no private dependency index.
+Notes tagged `gm`, including their companion documentation identities, appear in the published metadata index. Dependencies can resolve their addresses. Secret relationships remain omitted from public fields.
 
 ## Publication and summaries
 

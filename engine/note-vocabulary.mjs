@@ -1759,7 +1759,7 @@ export function isDraftNote(fm) {
     return hasTag(fm, DRAFT_TAG);
 }
 
-/** Whether a note is restricted to GM-facing output. */
+/** Whether a note is tagged as a published GM spoiler. */
 export function isGmNote(fm) {
     return hasTag(fm, GM_TAG);
 }

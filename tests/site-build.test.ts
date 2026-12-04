@@ -18,6 +18,8 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import fs from "node:fs";
 import { readMatter } from "../engine/note-matter.mjs";
+import { createRenderer } from "../engine/content-render.mjs";
+import { createSiteTheme } from "../engine/site-theme.mjs";
 import { builtPages } from "./helpers/built-pages";
 import os from "node:os";
 import path from "node:path";
@@ -320,7 +322,7 @@ describe("the consumer's own passes are named, not imported", () => {
 });
 
 describe("buildSite end to end", () => {
-    it("does not publish a GM-tagged note", () => {
+    it("publishes a GM-tagged note", () => {
         const file = note(
             "Rules/Secret.md",
             "type: doc\nsubType: concept\nshortcode: secret\nname: { full: Secret }\ntags: [gm]",
@@ -329,7 +331,25 @@ describe("buildSite end to end", () => {
         try {
             const result = buildSite({ config: configFor() });
             expect(gatesFailed(result.gates)).toBe(false);
-            expect(builtPages(result)).not.toHaveProperty(["doc-secret.md"]);
+            expect(builtPages(result)).toHaveProperty(["doc-secret.md"]);
+            const entry = result.site.pages.find((page: any) => page.page.slug === "doc-secret");
+            expect(entry).toBeDefined();
+            const content = createRenderer("web").render(entry.markdown, {
+                runs: result.site.runs,
+                figures: entry.figures,
+                resolveSrc: (src: string) => src,
+            });
+            const html = createSiteTheme({
+                site: { title: "Demo", baseURL: "https://example.org/", year: 2026 },
+            }).render({
+                kind: "page",
+                title: "Secret",
+                url: "/doc-secret/",
+                params: entry.data,
+                content,
+            });
+            expect(html).toContain("This note contains spoilers and is for GMs only");
+            expect(html.indexOf("for GMs only")).toBeLessThan(html.indexOf("GM material."));
         } finally {
             fs.rmSync(file);
         }

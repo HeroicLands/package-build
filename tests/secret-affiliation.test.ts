@@ -13,6 +13,7 @@ import { buildLinkIndex } from "../engine/content-links.mjs";
 import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 import { derivedSections } from "../engine/derived-sections.mjs";
+import { generatedSectionsFor } from "../engine/sql-tables.mjs";
 import { officeHolders } from "../engine/office-holders.mjs";
 import { noteInfobox } from "../engine/infobox.mjs";
 import { projectPopulationFrontmatter } from "../engine/population-values.mjs";
@@ -235,6 +236,31 @@ describe("a secret affiliation", () => {
             expect(usage()).not.toContain("sohl-note-being-mara");
             expect(usage("all")).toContain("sohl-note-being-mara");
         }));
+
+    it("publishes GM-owned glossary rows without secret membership usage", async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "gm-glossary-"));
+        try {
+            for (const [file, raw] of Object.entries({
+                ...realm(),
+                "Crown.md": crownNote({ tags: ["gm"] }),
+            }))
+                fs.writeFileSync(path.join(root, file), raw);
+            const records = recordsOf(root);
+            const visible = await generatedSectionsFor(undefined, records, root, {
+                audience: "public",
+                includeGm: true,
+            });
+            const rows = [...visible.lexical.values()]
+                .flat()
+                .flatMap((section: any) => section.result.rows)
+                .flatMap((row: any) => row.usage);
+            expect(visible.lexical.has(path.join(root, "Crown.md"))).toBe(true);
+            expect(rows).toContain("sohl-note-being-aldwyn");
+            expect(rows).not.toContain("sohl-note-being-mara");
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
 
     it("is not cited by the generated glossary of a public audience", () =>
         withTree(realm(), (root) => {

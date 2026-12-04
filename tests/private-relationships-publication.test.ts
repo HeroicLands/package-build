@@ -38,7 +38,10 @@ const council = {
     tags: ["gm"],
     name: { full: "Hidden Council" },
     address: { canonical: "demo-sohl-affiliation-council" },
-    data: { seat: { ref: "demo-note-place-vale", secret: true } },
+    data: {
+        seat: { ref: "demo-note-place-vale", secret: true },
+        territorial_population: { actual: 1 },
+    },
 };
 const companion = {
     package: "demo",
@@ -84,7 +87,7 @@ it("reads actual seat links in a standalone private system section", () => {
 });
 
 it.each([true, false])(
-    "omits a GM source and every companion by identity, including an absent destination (%s)",
+    "publishes a GM source and its companion while withholding secret relationships (%s)",
     (made) => {
         const records = [
             place,
@@ -93,10 +96,15 @@ it.each([true, false])(
         ];
         const before = structuredClone(records);
         const published = publishedIndexRecords(records, "demo");
-        expect(published).toEqual([place]);
+        expect(published).toEqual(records);
         const text = serializeContentIndex(published);
-        expect(text).not.toMatch(/Hidden Council|council|secret|documents/);
-        expect(JSON.parse(text).data.population).toEqual({ actual: 20, apparent: 20 });
+        expect(text).toContain("Hidden Council");
+        expect(text).toContain('"documents"');
+        expect(text).not.toContain('"secret":true');
+        expect(JSON.parse(text.split("\n")[0]).data.population).toEqual({
+            actual: 20,
+            apparent: 20,
+        });
         expect(records).toEqual(before);
         expect(publishedIndexRecords([{ ...council, tags: [] }, companion], "demo")).toHaveLength(
             2,
@@ -143,7 +151,7 @@ it.each([false, true])(
         const records = [place, council, companion, language];
         const before = structuredClone(records);
         const text = serializeContentIndex(publishedIndexRecords(records, "demo"));
-        expect(text).not.toContain("council");
+        expect(text).toContain("council");
         expect(text).toContain("demo-note-lore-missing");
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), "private-citations-"));
         try {
@@ -259,4 +267,23 @@ it("uses actual relationships for private settlement and holdings lists while pu
     const complete = derivedSections(records, { ...options, audience: "all" });
     expect(complete.get("place-vale.md")?.get("governedby")).toContain("council");
     expect(complete.get("affiliation-council.md")?.get("governedplaces")).toContain("vale");
+});
+
+it("includes GM children on the website while withholding secret relationships", () => {
+    const child = {
+        ...place,
+        shortcode: "hiddenchild",
+        name: { full: "Hidden Child" },
+        tags: ["gm"],
+        address: { canonical: "demo-note-place-hiddenchild", slug: "place-hiddenchild" },
+        data: { parents: ["demo-note-place-vale"] },
+    };
+    const sections = derivedSections([place, child, council], {
+        fileOf: (record) => `${record.shortcode}.md`,
+        config: { contentPackage: "demo" },
+        audience: "public",
+        includeGm: true,
+    });
+    expect(sections.get("vale.md")?.get("within")).toContain("hiddenchild");
+    expect(sections.get("vale.md")?.has("governedby")).not.toBe(true);
 });

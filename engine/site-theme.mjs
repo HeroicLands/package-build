@@ -83,6 +83,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import Handlebars from "handlebars";
 import MarkdownIt from "markdown-it";
+import { isGmNote } from "./note-vocabulary.mjs";
 
 import { siteCodeStylesheet } from "./content-styles.mjs";
 import { groupDictionaryLists } from "./dictionary-html.mjs";
@@ -671,6 +672,7 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
                 : "") +
                 (draft ? " single-with-notice" : ""),
             isDraft: draft,
+            isGm: isGmNote(frontmatter),
             notice: text(params.draftNotice) || DRAFT_NOTICE,
             search: searchOf(page, hero),
             boxes,
@@ -776,6 +778,7 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
             const body = present(page.content) ? groupDictionaryLists(page.content) : "";
             const empty = !items.length && !labelled;
             return {
+                isGm: isGmNote(page.params ?? {}),
                 hero: heroOf(page),
                 body,
                 hasBody: body !== "",
@@ -806,6 +809,7 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
                 };
             });
             return {
+                isGm: isGmNote(page.params ?? {}),
                 hero: heroOf(page),
                 body: present(page.content) ? groupDictionaryLists(page.content) : "",
                 posts: items.length ? items : undefined,
@@ -835,7 +839,7 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
                 hero,
                 article:
                     meta || content || related || nav ?
-                        { meta, content, related, nav, search }
+                        { meta, content, related, nav, search, isGm: isGmNote(frontmatter) }
                     :   undefined,
             };
         },

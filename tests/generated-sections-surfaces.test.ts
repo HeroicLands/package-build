@@ -274,7 +274,7 @@ function repo(): string {
             "packs:",
             "    - { name: items, label: Items, type: Item, system: sohl, mayBeEmpty: true }",
             "    - { name: journals, label: Journals, type: JournalEntry, default: true }",
-            "    - { name: gm-journals, label: Private Journals, type: JournalEntry, private: true }",
+            "    - { name: gm-journals, label: Private Journals, type: JournalEntry, private: true, mayBeEmpty: true }",
             "pdf:",
             "    unprinted: \"type = 'homepage' OR (type = 'lore' AND subType <> 'culture') OR shortcode = 'mere'\"",
             "    books:",
@@ -376,7 +376,8 @@ beforeAll(async () => {
         sqlTables: await prepareTreeSqlTables(config.paths.content, {
             skipDirectories: config.skipDirectories,
             config,
-            audience: "public",
+            audience: "all",
+            populationAudience: "public",
         }),
     });
     expect(gatesFailed(built.gates), JSON.stringify(built.gates)).toBe(false);
@@ -408,11 +409,14 @@ beforeAll(async () => {
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 describe("on the website", () => {
-    it("uses the same public lexical providers in the published site, journal and book artifacts", () => {
+    it("includes GM lexical providers on the website and public providers in journals and books", () => {
         const language = readMatter(site["skill-tongue.md"]).content;
         const journal = foundry.journals.Tongue.find((page) => page.name === "Lexicon")!.text;
         const printed = bookEntry(book.source, "Tongue");
-        for (const body of [language, journal, printed]) {
+        expect(language).toContain("SECRET replacement.");
+        expect(language).toContain("privateonly");
+        expect(language).not.toContain("A public elder.");
+        for (const body of [journal, printed]) {
             expect(body).toContain("A public elder.");
             expect(body).not.toContain("SECRET");
             expect(body).not.toContain("privateonly");
@@ -420,7 +424,7 @@ describe("on the website", () => {
         expect(language).toContain("[Folk](/demo/lore-folk/)");
         expect(journal).toMatch(/@UUID\[[^\]]+\]\{Folk\}/);
         expect(printed).toMatch(/#link\(<[^>]*lore-folk[^>]*>\)\[Folk\]/);
-        const gm = foundry.privateJournals.Hidden.map((page) => page.text).join("\n");
+        const gm = foundry.journals.Hidden.map((page) => page.text).join("\n");
         expect(gm).toContain("SECRET replacement.");
         expect(gm).toContain("privateonly");
     });

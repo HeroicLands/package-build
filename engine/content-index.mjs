@@ -91,7 +91,6 @@ import { separateFootnotes } from "./content-footnotes.mjs";
 import { assertSettlementRecords } from "./settlement-tables.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
-import { publicContentRecords } from "./publication-records.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import { configFileIn, resolveNoteCalendars } from "./note-calendars.mjs";
 import { resolveNoteLanguages } from "./note-language.mjs";
@@ -719,6 +718,7 @@ function buildDocRecord({ frontmatter, address, entry, file, contentPackage, anc
             type: frontmatter.type,
             shortcode: frontmatter.shortcode,
             name: frontmatter.name,
+            ...(frontmatter.tags ? { tags: frontmatter.tags } : {}),
             // The journal's own `_id`, taken from the entry rather than
             // re-derived: every entry the index gives an identity to publishes
             // both the id and the UUID, computed once by whatever owns that
@@ -1523,14 +1523,10 @@ export function collectContentIndex(
     // does; no body lists a membership marked secret, since the index is
     // published.
     phase("index office holders");
-    const publicHolders = officeHolders(
-        records.filter((record) => !isGmNote(record)),
-        "public",
-    );
-    const gmBodyHolders = officeHolders(records, "public");
+    const publicHolders = officeHolders(records, "public");
     for (const record of records) {
         if (!isNoteRecord(record) || record.type !== "affiliation") continue;
-        const held = (isGmNote(record) ? gmBodyHolders : publicHolders).get(officeBodyKey(record));
+        const held = publicHolders.get(officeBodyKey(record));
         if (!held) continue;
         record.officeHolders = [...held].map(([office, holders]) => ({
             office,
@@ -1548,19 +1544,26 @@ export function collectContentIndex(
     phase("index lexical sections");
     const visible = records.filter((record) => !isGmNote(record));
     const publicSections = lexicalSectionsFor(visible, records);
+    const webSections = lexicalSectionsFor(records, records);
     const allSections = lexicalSectionsFor(records, records, { audience: "all" });
     for (const { record, body } of bodies) {
         const key = canonicalKey(contentPackage, "note", record.type, record.shortcode);
-        const sections = (isGmNote(record) ? allSections : publicSections).get(key);
+        const sections = webSections.get(key);
         if (!sections) continue;
         const expanded = insertLexicalSections(body, sections, { syntax });
+        const native = insertLexicalSections(
+            body,
+            (isGmNote(record) ? allSections : publicSections).get(key),
+            { syntax },
+        );
         const file = noteFile(contentBase, record);
         projectPublicationBody(records, record, expanded.markdown, {
             contentPackage,
             manifest,
             resolveRole,
+            foundryBody: native.markdown,
             pageSource: {
-                ...expanded,
+                ...native,
                 source: body,
                 file,
                 bodyLine: parsed.get(file)?.bodyLine,
@@ -1642,8 +1645,7 @@ export function serializeContentIndex(records) {
 /**
  * The records a package publishes in its own content index.
  *
- * GM-owned source and documentation records are excluded. The complete local
- * index remains available to private compilers. Picture records from packages
+ * Picture records from packages
  * declared under `art.packages` are excluded: each picture package's index is the publisher
  * of its addresses, so a package downstream resolves them through that index
  * and never through this one.
@@ -1653,9 +1655,7 @@ export function serializeContentIndex(records) {
  * @returns {Record<string, any>[]} The records to serialize.
  */
 export function publishedIndexRecords(records, contentPackage) {
-    return publicContentRecords(records).filter(
-        (record) => !(record.asset && record.package !== contentPackage),
-    );
+    return records.filter((record) => !(record.asset && record.package !== contentPackage));
 }
 
 /**
@@ -1969,10 +1969,11 @@ function publicHeadingDeclarations(expanded) {
 function publicationExpressions(
     expanded,
     context,
-    { privateMetadata = false, privateHeadings = false, referenceFindings } = {},
+    { privateMetadata = false, privateHeadings = false, referenceFindings, validate = true } = {},
 ) {
     if (privateHeadings) {
-        if (!privateMetadata) publicationExpressions(expanded, context, { referenceFindings });
+        if (!privateMetadata)
+            publicationExpressions(expanded, context, { referenceFindings, validate });
         expanded = publicHeadingDeclarations(expanded);
     }
     const source = expanded.markdown;
@@ -2011,7 +2012,7 @@ function publicationExpressions(
         return result.markdown;
     });
     publicationProblems(
-        findings.filter((finding) => {
+        (validate ? findings : []).filter((finding) => {
             if (referenceFindings && finding.code === "reference") {
                 referenceFindings.push(finding);
                 return false;
@@ -2132,6 +2133,7 @@ export async function preparePublicationBodies({
     const pageListFindings = [];
     const expandedBodies = new Map();
     const foundryBodies = new Map();
+    const restrictedBodies = new Map();
     const referenceName = sourceReferenceNames(records, {
         contentPackage: resolved.contentPackage,
         config: resolved,
@@ -2158,9 +2160,12 @@ export async function preparePublicationBodies({
     const notes = records.filter(isNoteRecord);
     const nativeRouter = router ?? routerFor(resolved);
     const nativeAudience = (record) =>
-        nativeRouter.privateOf(nativeRouter.resolveOrNull(record, "JournalEntry")) ? "all" : (
-            "public"
-        );
+        (
+            isGmNote(record) ||
+            nativeRouter.privateOf(nativeRouter.resolveOrNull(record, "JournalEntry"))
+        ) ?
+            "all"
+        :   "public";
     for (const [audience, populationAudience] of [
         ["public", "public"],
         ["all", "public"],
@@ -2182,6 +2187,11 @@ export async function preparePublicationBodies({
                     foreignIndex: foreign.index,
                     syntax,
                 });
+        const usesProjection = (record) =>
+            (audience === "all" && populationAudience === "public") ||
+            (Boolean(nativeRouter.resolveOrNull(record, "JournalEntry")) &&
+                nativeAudience(record) === populationAudience &&
+                audience === populationAudience);
         const bodies = new Map();
         const figuresByFile = new Map();
         const figuresByAddress = new Map();
@@ -2195,8 +2205,9 @@ export async function preparePublicationBodies({
                 sqlTables: prepared?.get(file),
                 pageLists: prepared?.pageLists?.get(file),
             });
+            const usedProjection = usesProjection(record);
             publicationProblems(
-                expanded.errors.flatMap((problem) => {
+                (usedProjection ? expanded.errors : []).flatMap((problem) => {
                     const finding = {
                         file,
                         line: (authored.bodyLine ?? 1) + problem.line,
@@ -2305,6 +2316,7 @@ export async function preparePublicationBodies({
                 {
                     privateMetadata,
                     privateHeadings,
+                    validate: usesProjection(record),
                     referenceFindings: deferReferences ? referenceFindings : undefined,
                 },
             );
@@ -2320,15 +2332,17 @@ export async function preparePublicationBodies({
                     bodyLine: authored.bodyLine,
                     referenceName: (target) => (target ? referenceName(target) : record.name?.full),
                 });
+            if (populationAudience === "public" && audience === "all")
+                expandedBodies.set(file, expanded);
             if (
                 populationAudience === "public" &&
                 (isGmNote(record) ? "all" : "public") === audience
             )
-                expandedBodies.set(file, expanded);
+                restrictedBodies.set(file, expanded);
         }
     }
     for (const [file, native] of foundryBodies) {
-        const projected = expandedBodies.get(file);
+        const projected = restrictedBodies.get(file);
         const publicAnchors = new Map(
             collectAnchors(projected.markdown, 1, undefined, syntax)
                 .filter((anchor) => anchor.kind === "prose")
@@ -2550,6 +2564,7 @@ export function emitContentIndex({ contentBase, outDir, config, publication } = 
                 rawOf: (file) => parsed.get(file)?.raw,
                 fileOf: (record) => noteFile(tree, record),
                 config: resolved,
+                includeGm: true,
                 foreignIndex: loadForeignIndexes(resolved, [contentPackage]).index,
             }).size > 0);
     if (needsPreparation)
@@ -2580,26 +2595,37 @@ export function emitContentIndex({ contentBase, outDir, config, publication } = 
         foreignReferences: () => loadForeignIndexes(resolved, [contentPackage]).references,
     });
     const art = assetAddressIndex(records, { config: resolved });
-    const publicLexical =
+    const publicLexical = publication ? undefined : lexicalSectionsFor(records, records);
+    const allLexical =
+        publication ? undefined : lexicalSectionsFor(records, records, { audience: "all" });
+    const nativePublicLexical =
         publication ? undefined : (
             lexicalSectionsFor(
-                records.filter((record) => !isGmNote(record)),
+                records.filter((entry) => !isGmNote(entry)),
                 records,
             )
         );
-    const allLexical =
-        publication ? undefined : lexicalSectionsFor(records, records, { audience: "all" });
     for (const record of notes) {
         const file = noteFile(tree, record);
-        const lexical = (isGmNote(record) ? allLexical : publicLexical)?.get(
+        const lexical = publicLexical?.get(
             canonicalKey(contentPackage, "note", record.type, record.shortcode),
         );
         const authored = parsed.get(file);
         const expanded =
             publication?.expandedBodies.get(file) ??
             insertLexicalSections(authored.body, lexical, { syntax: publication?.syntax });
+        const native =
+            publication ? undefined : (
+                insertLexicalSections(
+                    authored.body,
+                    (isGmNote(record) ? allLexical : nativePublicLexical)?.get(
+                        canonicalKey(contentPackage, "note", record.type, record.shortcode),
+                    ),
+                    { syntax: publication?.syntax },
+                )
+            );
         const pageSource = publication?.foundryBodies.get(file) ?? {
-            ...expanded,
+            ...native,
             source: authored.body,
             file,
             bodyLine: authored.bodyLine,

@@ -20,7 +20,7 @@ class JournalPass extends BasePackCompiler {
         return true;
     }
     override buildEntry() {
-        return {};
+        return { pages: [{ name: "Prose" }, { name: "Properties" }] };
     }
 }
 
@@ -33,7 +33,7 @@ describe("GM note routing", () => {
         expect(declaredTags("being")).toContain("gm");
     });
 
-    it("emits a GM journal only into a private compendium and publishes only its real UUID", () => {
+    it("routes a GM journal to the ordinary pack and preserves an explicit private pack", () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), "gm-route-"));
         try {
             const pass = (packName: string) =>
@@ -52,14 +52,29 @@ describe("GM note routing", () => {
                 id: "aaaaaaaaaaaaaaaa",
                 tags: ["gm"],
             };
-            expect(pass("journals").routesHere(fm)).toBe(false);
+            expect(pass("journals").routesHere(fm)).toBe(true);
             expect(
                 entriesForNote(fm, "Secret", "doc-secret", "Secret prose.", {
                     contentPackage: "demo",
                     foundryPackageId: "demo",
                     packRouter: router,
+                    pageSource: { source: "Secret prose." },
                 })[0].uuid,
-            ).toBeUndefined();
+            ).toContain(".journals.");
+
+            const compiled = pass("journals");
+            let saved: any;
+            compiled.writeEntry = (doc: any) => {
+                saved = doc;
+            };
+            compiled.compileNote(fm, "Secret prose.");
+            expect(saved.ownership.default).toBe(0);
+            expect(saved.pages.map((page: any) => page.ownership)).toEqual([
+                { default: 0 },
+                { default: 0 },
+            ]);
+            compiled.compileNote({ ...fm, tags: [] }, "Public prose.");
+            expect(saved.pages.every((page: any) => page.ownership === undefined)).toBe(true);
 
             const privateFm = { ...fm, data: { pack: "gm-journals" } };
             expect(pass("journals").routesHere(privateFm)).toBe(false);
@@ -77,7 +92,7 @@ describe("GM note routing", () => {
         }
     });
 
-    it("routes a GM item's derived journal to the private journal pack", () => {
+    it("routes a GM item's derived journal to the ordinary default journal pack", () => {
         const itemRouter = createPackRouter([
             ...packs,
             { name: "items", type: "Item", default: true },
@@ -92,7 +107,7 @@ describe("GM note routing", () => {
             sohl: { system: {} },
         };
         expect(itemRouter.resolve(fm, "Item")).toBe("gm-items");
-        expect(itemRouter.resolve(fm, "JournalEntry")).toBe("gm-journals");
+        expect(itemRouter.resolve(fm, "JournalEntry")).toBe("journals");
         const entries = entriesForNote(fm, "Secret", "skill-secret", "Prose.", {
             contentPackage: "demo",
             foundryPackageId: "demo",
@@ -100,6 +115,6 @@ describe("GM note routing", () => {
             pageSource: { source: "Prose." },
         });
         expect(entries[0].uuid).toContain("gm-items");
-        expect(entries[1].uuid).toContain("gm-journals");
+        expect(entries[1].uuid).toContain(".journals.");
     });
 });

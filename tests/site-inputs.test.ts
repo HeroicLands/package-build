@@ -38,6 +38,33 @@ const output = (files: unknown, navigation: unknown = []) =>
     `export default () => (${JSON.stringify({ navigation, files })});`;
 afterAll(() => roots.forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
+it("builds GM pages with SQL tables using the public projection", async () => {
+    const { root, out } = fixture(provider);
+    const config = siteBuildConfig(fixtureConfig(root));
+    fs.mkdirSync(config.paths.content, { recursive: true });
+    fs.writeFileSync(
+        path.join(config.paths.content, "gm-sql.md"),
+        `---
+type: doc
+subType: concept
+shortcode: gmsql
+name: { full: GM SQL }
+tags: [gm]
+---
+
+# Register
+
+\`\`\`sql
+SELECT name.full AS Name FROM notes WHERE shortcode = 'gmsql'
+\`\`\`
+`,
+    );
+    const result = await buildPackageSite({ config, out });
+    expect(result.written).not.toBeNull();
+    const page = result.pages.find((entry) => entry.url.includes("doc-gmsql"));
+    expect(page.content).toContain("GM SQL");
+});
+
 describe("site input providers", () => {
     it.each(["internal.heroiclands.org", "heroiclands.org"])(
         "builds with %s inputs without a navigation cache",

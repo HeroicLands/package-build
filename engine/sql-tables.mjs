@@ -1867,6 +1867,7 @@ export async function prepareInlineSqlExpressions(db, sources) {
  *   again.
  * @param {Map<string,{raw?:string}>} [opts.parsed] - Captured source locators.
  * @param {"public"|"all"} [opts.audience="public"] - Population visibility.
+ * @param {boolean} [opts.includeGm=false] - Include GM-tagged notes with public field visibility.
  * @param {object[]} [opts.all=records] - Complete records for lexical lineage
  *   traversal through providers outside the surface's audience.
  * @returns {Promise<{sections: Map<string, string>, views: Set<string>,
@@ -1881,7 +1882,16 @@ export async function generatedSectionsFor(
     db,
     records,
     contentBase,
-    { only, foreignIndex, config, derived: given, all = records, parsed, audience = "public" } = {},
+    {
+        only,
+        foreignIndex,
+        config,
+        derived: given,
+        all = records,
+        parsed,
+        audience = "public",
+        includeGm = false,
+    } = {},
 ) {
     const notes = records.filter((record) => isNoteRecord(record));
     const fileOf = (record) => noteFile(contentBase, record);
@@ -1897,6 +1907,7 @@ export async function generatedSectionsFor(
             all,
             rawOf: (file) => parsed?.get(file)?.raw,
             audience,
+            includeGm,
         });
     const answers = new Map();
     const views = db ? await eventViewSections(db, notes, fileOf, only, answers) : new Map();
@@ -1926,10 +1937,10 @@ export async function generatedSectionsFor(
     const allOwners =
         publicRecords.length === records.length ?
             publicOwners
-        :   lexicalSectionsFor(records, all, { audience: "all" });
+        :   lexicalSectionsFor(records, all, { audience: includeGm ? "public" : "all" });
     const lexical = new Map();
     for (const note of notes) {
-        const owners = isGmNote(note) ? allOwners : publicOwners;
+        const owners = isGmNote(note) || includeGm ? allOwners : publicOwners;
         const key = renderAddress({
             package: note.package,
             system: "note",
@@ -2061,7 +2072,8 @@ async function attachPreparedAnchors(prepared, records, contentBase, parsed, con
         );
         const router = identities.packRouter;
         if (
-            router.privateOf(router.resolveOrNull(frontmatter, "JournalEntry")) &&
+            (router.privateOf(router.resolveOrNull(frontmatter, "JournalEntry")) ||
+                isGmNote(frontmatter)) &&
             splitPages(
                 expanded.markdown,
                 frontmatter.name?.full ?? record.file.name,
@@ -2267,6 +2279,7 @@ export async function prepareTreeSqlTables(
         config,
         all: allRecords,
         audience: populationAudience,
+        includeGm: audience === "all" && populationAudience === "public",
         only,
     });
     if (
@@ -2357,6 +2370,8 @@ export async function prepareTreeSqlTables(
             parsed,
             derived: derivedOnly.derived,
             all: allRecords,
+            audience: populationAudience,
+            includeGm: audience === "all" && populationAudience === "public",
             only,
         });
         joinGeneratedSections(generated, sources, notes);

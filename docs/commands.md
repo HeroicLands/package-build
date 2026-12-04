@@ -457,7 +457,7 @@ package-build calendars --calendaria-version <version>
 
 Reads the package's current JSONL content index and writes
 `build/calendars/<shortcode>.json` and
-`build/calendars/<shortcode>.calendaria.json` for each published calendar note. GM-only calendars are absent from that index and produce no calendar artifacts. The
+`build/calendars/<shortcode>.calendaria.json` for each published calendar note. GM-tagged calendars are present in the index and produce calendar artifacts. The
 import file contains the same definition and a fixed `exportedAt` sentinel,
 making both files reproducible. A package with no calendars gets an empty
 `build/calendars/` directory. Run `package-build content-index` after changing
@@ -3125,7 +3125,7 @@ content tree named by `root`, defaulting to `paths.content`; writes
 `<contentPackage>-terms.jsonl` into `--out`, defaulting to the configured
 `paths.contentIndex`.
 
-The metadata, dictionary and terms files omit GM-owned notes and their documentation companions. Secret government, seat and membership fields are excluded; complete local source records remain available for GM compilation and reference resolution. References from other packages cannot resolve omitted GM identities.
+The metadata, dictionary and terms files include GM-tagged notes and their documentation companions, marked by the `gm` tag. Dependencies resolve their identities. Secret government, seat and membership fields are excluded; complete local source records remain available for GM compilation and reference resolution.
 
 Metadata includes each own note's authored `.name` occurrences under `names`,
 with visible text, nullable type/subtype and original source line/column.

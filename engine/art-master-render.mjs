@@ -18,7 +18,6 @@ import sharp from "sharp";
 import { readCanonicalKey, renderAddress } from "./address.mjs";
 import { writeDerivativeProvenance } from "./art-provenance.mjs";
 import { isNoteRecord } from "./index-records.mjs";
-import { isGmNote } from "./note-vocabulary.mjs";
 import { assertPrivateArtRoots, masterAssetRecords } from "./art-masters.mjs";
 import { deriveRecord, provenancePacket } from "./art-provenance-core.mjs";
 import { artRendererIdentity, cachedArtRender } from "./art-render-cache.mjs";
@@ -40,7 +39,7 @@ export async function renderArtMasters(masters, records, outDir, cacheDir) {
     );
     const notes = new Map();
     for (const record of records) {
-        if (!isNoteRecord(record) || isGmNote(record)) continue;
+        if (!isNoteRecord(record)) continue;
         const tuple = readCanonicalKey(record.address?.canonical);
         if (tuple) notes.set(renderAddress(tuple), record);
     }

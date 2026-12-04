@@ -86,6 +86,44 @@ const box = (sections: object[], extra: object = {}) => ({
     ...extra,
 });
 
+it("renders a GM banner before a GM note's body", () => {
+    const theme = createSiteTheme({ site: BARE });
+    const html = theme.render({
+        kind: "page",
+        title: "Secret",
+        url: "/secret/",
+        params: { tags: ["gm"] },
+        content: "<p>Body.</p>",
+    });
+    expect(html).toContain("This note contains spoilers and is for GMs only");
+    expect(html).toContain("fa-hat-wizard");
+    expect(html.indexOf("for GMs only")).toBeLessThan(html.indexOf("Body."));
+    expect(
+        theme.render({
+            kind: "page",
+            title: "Open",
+            url: "/open/",
+            params: {},
+            content: "<p>Body.</p>",
+        }),
+    ).not.toContain("for GMs only");
+});
+
+it("shows GM banners on feed and empty section pages", () => {
+    const theme = createSiteTheme({ site: BARE });
+    for (const section of ["blog", "other"]) {
+        const html = theme.render({
+            kind: "section",
+            section,
+            title: "GM section",
+            url: `/${section}/`,
+            params: { tags: ["gm"] },
+            content: "",
+        });
+        expect(html).toContain("This note contains spoilers and is for GMs only");
+    }
+});
+
 /** Pages the layouts are drawn from, complete and not. */
 const PAGES: Record<string, object> = {
     "a page with a title only": {

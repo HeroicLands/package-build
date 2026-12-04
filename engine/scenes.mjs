@@ -56,6 +56,7 @@ import { renderAddress } from "./address.mjs";
 import { itemDocEntryId } from "./item-docs.mjs";
 import { artPathname, pathnameRoles } from "./art-fields.mjs";
 import { buildExportedScene } from "./exported-scene.mjs";
+import { isGmNote } from "./note-vocabulary.mjs";
 
 /**
  * Scenes pack compiler.
@@ -163,6 +164,7 @@ export class Scenes extends BasePackCompiler {
                 return resolveImg(result.pathname);
             },
         });
+        if (isGmNote(fm)) scene.ownership = { default: 0 };
         this.writeEntry(scene);
 
         // The journal the pins point at, derived here exactly as the journals
@@ -185,6 +187,9 @@ export class Scenes extends BasePackCompiler {
                     folder: this.folderResolver(authoredFolder, { isAddress: true }),
                 })
             :   null;
+        if (journal && isGmNote(fm)) {
+            for (const page of journal.pages) page.ownership = { default: 0 };
+        }
 
         // The compile hands `data.place` over as its resolved Address, and the
         // rendered form keys the place.

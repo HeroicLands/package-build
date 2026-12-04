@@ -230,7 +230,7 @@ export function buildSiteIndex(
     // a stale vendored manifest and a shadowed local page.
     const { ambiguous } = mergeForeign(index, foreignIndex);
 
-    // Private notes have no public page, but still resolve references safely.
+    // A GM stub resolves references even when no content page replaces it.
     for (const record of records) {
         if (!isGmNote(record) || !record.address || !record.shortcode) continue;
         contentTypes.add(record.type);
