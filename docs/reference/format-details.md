@@ -2913,13 +2913,13 @@ The repository keeps every picture; the Foundry package carries a filtered copy.
 `package-build assets` stages a file from `assets/icons/` or `assets/images/`
 only when its resolved record says `ai: false` **and** its `license` is one of:
 
-| Licence                      | Spelled                      |
-| ---------------------------- | ---------------------------- |
-| Public domain                | `LicenseRef-PublicDomain`    |
-| Creative Commons Zero        | `CC0-1.0`, or `CC0`          |
-| Creative Commons Attribution | `CC-BY-3.0`, `CC-BY-4.0`     |
-| Attribution-ShareAlike       | `CC-BY-SA-4.0`               |
-| Noun Project Pro             | `LicenseRef-NounProject-Pro` |
+| License                      | Spelled                        |
+| ---------------------------- | ------------------------------ |
+| Public domain                | `LicenseRef-PublicDomain`      |
+| Creative Commons Zero        | `CC0-1.0`, or `CC0`            |
+| Creative Commons Attribution | `CC-BY-3.0`, `CC-BY-4.0`       |
+| Attribution-ShareAlike       | `CC-BY-SA-3.0`, `CC-BY-SA-4.0` |
+| Noun Project Pro             | `LicenseRef-NounProject-Pro`   |
 
 The spelling is matched exactly; nothing is normalised. A package adds licences
 to this list with `packageBuild.shippingLicenses`, and ships under the list

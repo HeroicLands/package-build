@@ -37,9 +37,27 @@ function shared(packageBuild: Record<string, unknown> = {}) {
 }
 
 describe("the filter reads the default list together with the additions", () => {
+    it("selects non-AI CC-BY-SA-3.0 pictures for shipping", () => {
+        const picture = record("photo", "CC-BY-SA-3.0");
+        const generated = record("generated", "CC-BY-SA-3.0", true);
+
+        const { staged, excluded } = selectStagedAssets([picture, generated]);
+        expect(staged).toEqual([picture]);
+        expect(excluded).toHaveLength(1);
+        expect(excluded[0].record).toEqual(generated);
+    });
+
     it("excludes a licence on neither list", () => {
         expect(exclusionReason(record("a", FAN))).toMatch(/not one a package ships/);
         expect(shipsAsset(record("a", FAN))).toBe(false);
+    });
+
+    it("excludes nearby spellings of CC-BY-SA-3.0", () => {
+        for (const license of ["CC-BY-SA-2.0", "CC-BY-SA-3.0-IGO", "CC BY-SA 3.0"]) {
+            expect(exclusionReason(record("a", license)), license).toMatch(
+                /not one a package ships/,
+            );
+        }
     });
 
     it("ships a licence a package adds", () => {
