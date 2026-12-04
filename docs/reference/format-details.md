@@ -2683,9 +2683,8 @@ sits after the image data, the RIFF size is rewritten, and every image and
 animation chunk is copied byte for byte.
 
 The content index records, on each note that names any image, `namedImages`:
-the Addresses (each an Address object, as everywhere in the index) of its own
-package's images and available picture-package images that it names through an
-art slot, an embed or a body image. The **primary note** of an image is the single being or
+the Addresses (each an Address object, as everywhere in the index) of the package's images it names through an art slot, an embed or
+a body image. The **primary note** of an image is the single being or
 affiliation note whose `namedImages` lists the image's Address, so the writers
 and the check read the index and never a note file. A note of another type
 that names the image does not compete.

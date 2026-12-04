@@ -39,7 +39,7 @@ export async function renderArtMasters(masters, records, outDir, cacheDir) {
         [outDir, cacheDir],
     );
     const notes = new Map();
-    const beingMasters = classifyBeingMasters(masters, records);
+    const beingMasters = classifyBeingMasters(masters);
     for (const record of records) {
         if (!isNoteRecord(record)) continue;
         const tuple = readCanonicalKey(record.address?.canonical);

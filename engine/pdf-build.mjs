@@ -1183,7 +1183,7 @@ async function prepareWorld(resolved, { contentBase, findings, edition, companio
                 parsed,
             });
         const masters = session?.masters ?? new Map();
-        const beingMasters = classifyBeingMasters(masters, records);
+        const beingMasters = classifyBeingMasters(masters);
         const addressText = (record) => {
             const tuple = readCanonicalKey(record.address?.canonical);
             return tuple ? renderAddress(tuple) : undefined;

@@ -13,35 +13,46 @@
 
 import path from "node:path";
 import sharp from "sharp";
-import { buildPrimaryNoteIndex, resolvePrimaryNote } from "./art-primary-note.mjs";
+import { readCanonicalKey } from "./address.mjs";
+
+// Both package names identify the same artwork collection during its address transition.
+const ART_PACKAGES = new Set(["thalorna", "artthalorna"]);
+const BEING_KINDS = new Set(["portrait", "creature-landscape"]);
+const OTHER_ROLES = new Set([
+    "banner",
+    "icon",
+    "icon-source",
+    "emblem",
+    "map",
+    "background",
+    "media",
+]);
 
 /**
- * Identify masters named by being notes, including their linked alternatives.
- * Only the image addresses are retained for the rendering pass.
+ * Identify being masters from their artwork provenance, not from notes.
+ * The artwork collection's own kind describes each master and alternative.
  * @param {Map<string, any>} masters Private master records by image Address.
- * @param {readonly Record<string, any>[]} records Content index records.
  * @returns {Set<string>} Being image Addresses.
  */
-export function classifyBeingMasters(masters, records) {
-    const index = buildPrimaryNoteIndex(records);
+export function classifyBeingMasters(masters) {
     const addresses = new Set();
-    for (const [address] of masters) {
-        if (resolvePrimaryNote(index, address).note?.type === "being") addresses.add(address);
-    }
-    for (const address of [...addresses]) {
-        const master = masters.get(address);
-        const alternative =
-            master.indexed ? master.indexed.nonAiAlternative : master.record.nonAiAlternative;
-        const other = masters.get(alternative);
-        const sourceNote = resolvePrimaryNote(index, address).note;
-        const alternativeNote = resolvePrimaryNote(index, alternative);
+    for (const [address, master] of masters) {
+        const tuple = readCanonicalKey(address);
         if (
-            other &&
-            sourceNote &&
-            other.record.primaryNote === sourceNote.address &&
-            ["no-note", "not-being-or-affiliation"].includes(alternativeNote.reason)
+            !tuple ||
+            tuple.system !== "none" ||
+            tuple.type !== "image" ||
+            !ART_PACKAGES.has(tuple.package) ||
+            (master.dependency && !master.indexed) ||
+            !BEING_KINDS.has(master.record.kind) ||
+            OTHER_ROLES.has(
+                String(master.record.role ?? "")
+                    .trim()
+                    .toLowerCase(),
+            )
         )
-            addresses.add(alternative);
+            continue;
+        addresses.add(address);
     }
     return addresses;
 }

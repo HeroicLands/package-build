@@ -296,14 +296,16 @@ it("book cache separates profiles, placements and public metadata", async () => 
 });
 
 it.each([false, true])(
-    "rejects a distorted cached being master with dependency=%s",
+    "rejects a distorted cached being master with dependency=%s and no note",
     async (dependency) => {
         const root = directory();
         const source = path.join(root, "private", "source.png");
         fs.mkdirSync(path.dirname(source));
         const record = {
-            address: "sample-none-image-portrait",
-            primaryNote: "sample-note-being-subject",
+            address:
+                dependency ? "artthalorna-none-image-portrait" : "thalorna-none-image-portrait",
+            kind: "creature-landscape",
+            primaryNote: "sample-note-being-privateperson",
             creator: ["Artist"],
             rights: "Rights",
         };
@@ -314,89 +316,39 @@ it.each([false, true])(
             record,
         ).bytes;
         fs.writeFileSync(source, bytes);
-        const masters = collectArtMasters([path.dirname(source)], "sample").masters;
-        const master = masters.get(record.address)!;
-        master.dependency = dependency;
-        const records = [
-            {
-                type: "being",
-                address: { canonical: record.primaryNote },
-                namedImages: [record.address],
-                tags: ["gm"],
-            },
-        ];
+        const masters = collectArtMasters([path.dirname(source)], "thalorna", {
+            dependencyPackages: dependency ? ["artthalorna"] : [],
+        }).masters;
+        if (dependency) {
+            masters.get(record.address)!.indexed = {
+                attribution: ["Artist"],
+                license: "",
+                ai: null,
+                nonAiAlternative: null,
+                width: 90,
+                height: 70,
+            };
+        }
         const cache = path.join(root, "cache");
         const out = path.join(root, "out");
-        await renderArtMasters(masters, records, out, cache);
+        const result = await renderArtMasters(masters, [], out, cache);
+        const published = fs.readFileSync(result.get(record.address)!);
+        expect(readJpegProvenance(published).record).not.toHaveProperty("primaryNote");
         const distorted = await sharp({
             create: { width: 90, height: 110, channels: 3, background: "white" },
         })
             .jpeg()
             .toBuffer();
         replaceCachedRender(path.join(cache, fs.readdirSync(cache)[0]), distorted);
-        const check = renderArtMasters(masters, records, out, cache);
+        const check = renderArtMasters(masters, [], out, cache);
         await expect(check).rejects.toThrow(
             "being picture derivative proportions differ from its master",
         );
         await expect(check).rejects.not.toThrow(record.primaryNote);
+        masters.get(record.address)!.record.role = "banner";
+        await expect(renderArtMasters(masters, [], out, cache)).resolves.toBeInstanceOf(Map);
     },
 );
-
-it("does not treat an embedded dependency alternative as approved when its pinned index says none", async () => {
-    const root = directory();
-    const privateRoot = path.join(root, "private");
-    fs.mkdirSync(privateRoot);
-    const sourceAddress = "sample-none-image-source";
-    const otherAddress = "sample-none-image-alternative";
-    const note = "sample-note-being-subject";
-    const raw = await sharp({
-        create: { width: 90, height: 70, channels: 3, background: "white" },
-    })
-        .png()
-        .toBuffer();
-    for (const [name, record] of [
-        [
-            "source.png",
-            { address: sourceAddress, primaryNote: note, nonAiAlternative: otherAddress },
-        ],
-        ["alternative.png", { address: otherAddress, primaryNote: note }],
-    ] as const) {
-        fs.writeFileSync(
-            path.join(privateRoot, name),
-            writeProvenance(raw, { ...record, creator: ["Artist"], rights: "Rights" }).bytes,
-        );
-    }
-    const masters = collectArtMasters([privateRoot], "sample").masters;
-    const source = masters.get(sourceAddress)!;
-    source.dependency = true;
-    source.indexed = {
-        attribution: ["Artist"],
-        license: "",
-        ai: null,
-        nonAiAlternative: null,
-        width: 90,
-        height: 70,
-    };
-    const records = [{ type: "being", address: { canonical: note }, namedImages: [sourceAddress] }];
-    const cache = path.join(root, "cache");
-    const out = path.join(root, "out");
-    const rendered = await renderArtMasters(masters, records, out, cache);
-    const output = fs.readFileSync(rendered.get(otherAddress)!);
-    const entry = fs.readdirSync(cache).find((name) =>
-        fs
-            .readFileSync(path.join(cache, name))
-            .subarray(7 + 64)
-            .equals(output),
-    );
-    expect(entry).toBeDefined();
-    const distorted = await sharp({
-        create: { width: 90, height: 110, channels: 3, background: "white" },
-    })
-        .jpeg()
-        .toBuffer();
-    replaceCachedRender(path.join(cache, entry!), distorted);
-    await expect(renderArtMasters(masters, records, out, cache)).resolves.toBeInstanceOf(Map);
-});
 
 it.each(["screen", "print"] as const)(
     "rejects a distorted cached book derivative in %s edition",
