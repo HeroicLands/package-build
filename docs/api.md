@@ -442,15 +442,15 @@ The infobox declarations this toolchain ships, one per system, and the single ca
 
 Drawing a declared infobox: HTML for separate Foundry pages appended after authored pages, Typst panels after each note’s authored body in the book. The website's boxes travel in front matter and the site theme draws them, so there is no renderer for it here.
 
-| Export                 | Signature                                                | Returns   | Use it when                                                                                                |
-| ---------------------- | -------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------- |
-| `infoboxTypstPreamble` | `infoboxTypstPreamble()`                                 | `string`  | emitting the panel definitions the book's bodies call, once per document                                   |
-| `infoboxesToHtml`      | `infoboxesToHtml(boxes, { link } = {})`                  | `string`  | drawing the boxes as `<details>` disclosures, open by default                                              |
-| `infoboxesToTypst`     | `infoboxesToTypst(boxes, { link } = {})`                 | `string`  | drawing the boxes as panels that break between their sections                                              |
-| `linkToHtml`           | `linkToHtml(value)`                                      | `string`  | drawing a link value as an anchor on its URL                                                               |
-| `linkToTypst`          | `linkToTypst(value, links, labelFor, site?, elsewhere?)` | `string`  | drawing a link value as a cross-reference into the book, or as a book and page when another book prints it |
-| `linkToUuid`           | `linkToUuid(value)`                                      | `string`  | drawing a link value as a Foundry document reference                                                       |
-| `sectionHasContent`    | `sectionHasContent(section)`                             | `boolean` | deciding whether a section holds anything worth drawing                                                    |
+| Export                 | Signature                                                               | Returns   | Use it when                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------- |
+| `infoboxTypstPreamble` | `infoboxTypstPreamble()`                                                | `string`  | emitting the panel definitions the book's bodies call, once per document                                   |
+| `infoboxesToHtml`      | `infoboxesToHtml(boxes, { link } = {})`                                 | `string`  | drawing the boxes as `<details>` disclosures, open by default                                              |
+| `infoboxesToTypst`     | `infoboxesToTypst(boxes, { link } = {})`                                | `string`  | drawing the boxes as panels that break between their sections                                              |
+| `linkToHtml`           | `linkToHtml(value)`                                                     | `string`  | drawing a link value as an anchor on its URL                                                               |
+| `linkToTypst`          | `linkToTypst(value, links, labelFor, site?, elsewhere?, textOnlyUrls?)` | `string`  | drawing a link value as a cross-reference into the book, or as a book and page when another book prints it |
+| `linkToUuid`           | `linkToUuid(value)`                                                     | `string`  | drawing a link value as a Foundry document reference                                                       |
+| `sectionHasContent`    | `sectionHasContent(section)`                                            | `boolean` | deciding whether a section holds anything worth drawing                                                    |
 
 ### `engine.noteState`
 
