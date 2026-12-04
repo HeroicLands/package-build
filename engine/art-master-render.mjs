@@ -21,6 +21,7 @@ import { isNoteRecord } from "./index-records.mjs";
 import { assertPrivateArtRoots, masterAssetRecords } from "./art-masters.mjs";
 import { deriveRecord, provenancePacket } from "./art-provenance-core.mjs";
 import { artRendererIdentity, cachedArtRender } from "./art-render-cache.mjs";
+import { assertBeingRatio, classifyBeingMasters } from "./art-being-ratio.mjs";
 
 /**
  * Render private masters under the build directory.
@@ -38,6 +39,7 @@ export async function renderArtMasters(masters, records, outDir, cacheDir) {
         [outDir, cacheDir],
     );
     const notes = new Map();
+    const beingMasters = classifyBeingMasters(masters, records);
     for (const record of records) {
         if (!isNoteRecord(record)) continue;
         const tuple = readCanonicalKey(record.address?.canonical);
@@ -78,6 +80,7 @@ export async function renderArtMasters(masters, records, outDir, cacheDir) {
                 return writeDerivativeProvenance(input, publicMaster, options).bytes;
             },
         );
+        if (beingMasters.has(address)) await assertBeingRatio(bytes, rendered, master.file);
         const file = path.join(outDir, ...target.split("/"));
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, rendered);

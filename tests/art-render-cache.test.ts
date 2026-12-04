@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { afterEach, expect, it } from "vitest";
 import sharp from "sharp";
 import { renderArtMasters } from "../engine/art-master-render.mjs";
@@ -23,6 +24,16 @@ const directory = () => {
     roots.push(root);
     return root;
 };
+
+/** Preserve a cache entry's key and checksum while replacing its render. */
+function replaceCachedRender(file: string, bytes: Buffer) {
+    const entry = fs.readFileSync(file);
+    const prefix = entry.subarray(0, 7 + 32);
+    fs.writeFileSync(
+        file,
+        Buffer.concat([prefix, createHash("sha256").update(bytes).digest(), bytes]),
+    );
+}
 afterEach(() => {
     for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
@@ -283,3 +294,93 @@ it("book cache separates profiles, placements and public metadata", async () => 
     expect(await run("screen")).toEqual(publicBytes);
     expect(fs.readFileSync(source)).toEqual(bytes);
 });
+
+it.each([false, true])(
+    "rejects a distorted cached being master with dependency=%s",
+    async (dependency) => {
+        const root = directory();
+        const source = path.join(root, "private", "source.png");
+        fs.mkdirSync(path.dirname(source));
+        const record = {
+            address: "sample-none-image-portrait",
+            primaryNote: "sample-note-being-subject",
+            creator: ["Artist"],
+            rights: "Rights",
+        };
+        const bytes = writeProvenance(
+            await sharp({ create: { width: 90, height: 70, channels: 3, background: "white" } })
+                .png()
+                .toBuffer(),
+            record,
+        ).bytes;
+        fs.writeFileSync(source, bytes);
+        const masters = collectArtMasters([path.dirname(source)], "sample").masters;
+        const master = masters.get(record.address)!;
+        master.dependency = dependency;
+        const records = [
+            {
+                type: "being",
+                address: { canonical: record.primaryNote },
+                namedImages: [record.address],
+                tags: ["gm"],
+            },
+        ];
+        const cache = path.join(root, "cache");
+        const out = path.join(root, "out");
+        await renderArtMasters(masters, records, out, cache);
+        const distorted = await sharp({
+            create: { width: 90, height: 110, channels: 3, background: "white" },
+        })
+            .jpeg()
+            .toBuffer();
+        replaceCachedRender(path.join(cache, fs.readdirSync(cache)[0]), distorted);
+        const check = renderArtMasters(masters, records, out, cache);
+        await expect(check).rejects.toThrow(
+            "being picture derivative proportions differ from its master",
+        );
+        await expect(check).rejects.not.toThrow(record.primaryNote);
+    },
+);
+
+it.each(["screen", "print"] as const)(
+    "rejects a distorted cached book derivative in %s edition",
+    async (edition) => {
+        const root = directory();
+        const source = path.join(root, "private.png");
+        const bytes = writeProvenance(
+            await sharp({ create: { width: 90, height: 70, channels: 3, background: "white" } })
+                .png()
+                .toBuffer(),
+            { address: "sample-none-image-portrait", creator: ["Artist"], rights: "Rights" },
+        ).bytes;
+        fs.writeFileSync(source, bytes);
+        const record = {
+            address: "sample-none-image-portrait",
+            creator: ["Artist"],
+            rights: "Rights",
+        };
+        const candidate = {
+            from: source,
+            to: "images/portrait.jpg",
+            relative: "images/portrait.webp",
+            file: "note.md",
+            uses: [{ width: 2, height: 2 }],
+            master: { file: source, record, notePublic: false, being: true },
+        };
+        const candidates = new Map<string, any>([[record.address, candidate]]);
+        const cache = path.join(root, "cache");
+        const out = path.join(root, "out");
+        await resamplePdfImages(candidates, out, edition, cache);
+        const distorted = await sharp({
+            create: { width: 90, height: 110, channels: 3, background: "white" },
+        })
+            .jpeg()
+            .toBuffer();
+        replaceCachedRender(path.join(cache, fs.readdirSync(cache)[0]), distorted);
+        await expect(resamplePdfImages(candidates, out, edition, cache)).rejects.toThrow(
+            "note.md: error: being picture derivative proportions differ from its master",
+        );
+        candidate.master.being = false;
+        await expect(resamplePdfImages(candidates, out, edition, cache)).resolves.toEqual([]);
+    },
+);

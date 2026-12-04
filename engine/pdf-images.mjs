@@ -18,6 +18,7 @@ import { deriveRecord, provenancePacket } from "./art-provenance-core.mjs";
 import { writeDerivativeProvenance } from "./art-provenance.mjs";
 import { assertPrivateArtRoots } from "./art-masters.mjs";
 import { artRendererIdentity, cachedArtRender } from "./art-render-cache.mjs";
+import { assertBeingRatio } from "./art-being-ratio.mjs";
 
 /** The resolution and compression of each book edition. */
 export const PDF_EDITIONS = Object.freeze({
@@ -203,6 +204,7 @@ export async function resamplePdfImages(candidates, outDir, edition, cacheDir) {
                         candidate.master.notePublic,
                     ),
             );
+            if (candidate.master.being) await assertBeingRatio(source, output, candidate.file);
             const destination = path.join(outDir, candidate.to);
             await fs.mkdir(path.dirname(destination), { recursive: true });
             await fs.writeFile(destination, output);

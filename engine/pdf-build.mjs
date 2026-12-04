@@ -90,6 +90,7 @@ import { indexRecordsFor } from "./content-index.mjs";
 import { createContentSession } from "./content-session.mjs";
 import { privateArtRoots } from "./art-inputs.mjs";
 import { renderArtMasters } from "./art-master-render.mjs";
+import { classifyBeingMasters } from "./art-being-ratio.mjs";
 import { assertPrivateArtRoots } from "./art-masters.mjs";
 import { ownDocumentSystem, readCanonicalKey, renderAddress } from "./address.mjs";
 import { canonicalKey } from "./content-address.mjs";
@@ -1182,6 +1183,7 @@ async function prepareWorld(resolved, { contentBase, findings, edition, companio
                 parsed,
             });
         const masters = session?.masters ?? new Map();
+        const beingMasters = classifyBeingMasters(masters, records);
         const addressText = (record) => {
             const tuple = readCanonicalKey(record.address?.canonical);
             return tuple ? renderAddress(tuple) : undefined;
@@ -1216,7 +1218,12 @@ async function prepareWorld(resolved, { contentBase, findings, edition, companio
             const note = publicNotes.get(master.record.primaryNote);
             const provenance = { ...master.record };
             if (note) provenance.name = note.name?.full;
-            masterByPath.set(key, { ...master, record: provenance, notePublic: Boolean(note) });
+            masterByPath.set(key, {
+                ...master,
+                record: provenance,
+                notePublic: Boolean(note),
+                being: beingMasters.has(addressText(record)),
+            });
         }
 
         dir = fs.mkdtempSync(path.join(os.tmpdir(), "content-pdf-"));
