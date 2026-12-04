@@ -24,7 +24,7 @@
  */
 
 import { artTarget, ART_SLOTS } from "./art-fields.mjs";
-import { isAddressTuple, renderAddress } from "./address.mjs";
+import { isAddressTuple, readCanonicalKey, renderAddress } from "./address.mjs";
 import {
     ASSET_SYSTEM,
     ASSET_TYPE_NAMES,
@@ -36,11 +36,10 @@ import { imagesIn } from "./content-images.mjs";
 import { resolvePathname } from "./pathnames.mjs";
 
 /**
- * The canonical Addresses of the package's own images a note names.
+ * The canonical Addresses of the available images a note names.
  *
- * A reference naming another package, or one that does not parse as an
- * Address, is not returned. A body image names a file by pathname, so it is
- * mapped to its Address through the package's asset records.
+ * A foreign reference is included only when the supplied asset records hold
+ * that Address. A body image's pathname is mapped through those records.
  *
  * @param {object} input
  * @param {Record<string, any>} input.frontmatter - The note's frontmatter as authored.
@@ -51,23 +50,28 @@ import { resolvePathname } from "./pathnames.mjs";
  * @returns {string[]} Distinct canonical Addresses, sorted.
  */
 export function namedImages({ frontmatter, body, contentPackage, assetRecords = [] }) {
+    const available = new Set();
+    const packages = new Set([contentPackage]);
+    for (const record of assetRecords) {
+        const tuple = readCanonicalKey(record.address?.canonical);
+        if (!tuple) continue;
+        available.add(renderAddress(tuple));
+        packages.add(tuple.package);
+    }
     const vocabulary = {
         system: ASSET_SYSTEM,
         package: contentPackage,
         types: ASSET_TYPE_NAMES,
-        packages: new Set([contentPackage]),
+        packages,
     };
-    const own = (value, defaultType, accepts) => {
-        if (isAddressTuple(value)) {
-            return value.package === contentPackage && isAssetType(value.type) ?
-                    renderAddress(value)
-                :   undefined;
-        }
-        const tuple = artTarget(value, defaultType, accepts, vocabulary);
-        if (tuple.reason || tuple.package !== contentPackage || !isAssetType(tuple.type)) {
+    const named = (value, defaultType, accepts) => {
+        const tuple =
+            isAddressTuple(value) ? value : artTarget(value, defaultType, accepts, vocabulary);
+        if (tuple.reason || !isAssetType(tuple.type)) {
             return undefined;
         }
-        return renderAddress(tuple);
+        const address = renderAddress(tuple);
+        return tuple.package === contentPackage || available.has(address) ? address : undefined;
     };
     const byPath = new Map(
         assetRecords
@@ -79,12 +83,12 @@ export function namedImages({ frontmatter, body, contentPackage, assetRecords = 
         const value = frontmatter?.data?.[slot.key];
         if (!value || value === slot.declines) continue;
         if (typeof value !== "string" && !isAddressTuple(value)) continue;
-        const address = own(value, slot.type, slot.accepts);
+        const address = named(value, slot.type, slot.accepts);
         if (address) found.add(address);
     }
     const text = body ?? "";
     for (const embed of embedsIn(text)) {
-        const address = own(embed.written, EMBED_DEFAULT_TYPE, undefined);
+        const address = named(embed.written, EMBED_DEFAULT_TYPE, undefined);
         if (address) found.add(address);
     }
     for (const image of imagesIn(text)) {
