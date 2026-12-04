@@ -14,6 +14,7 @@
 import path from "node:path";
 import sharp from "sharp";
 import { readCanonicalKey } from "./address.mjs";
+import { decodeSvg, locateSvg, sniffFormat } from "./art-provenance-core.mjs";
 
 // Both package names identify the same artwork collection during its address transition.
 const ART_PACKAGES = new Set(["thalorna", "artthalorna"]);
@@ -27,6 +28,49 @@ const OTHER_ROLES = new Set([
     "background",
     "media",
 ]);
+const SVG_LENGTH = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*(px|pt|pc|in|cm|mm|q)?\s*$/i;
+const CSS_PIXELS = Object.freeze({
+    "": 1,
+    px: 1,
+    pt: 4 / 3,
+    pc: 16,
+    in: 96,
+    cm: 96 / 2.54,
+    mm: 96 / 25.4,
+    q: 96 / 101.6,
+});
+
+/** Read a vector's absolute root dimensions without raster rounding. */
+function svgDimensions(bytes) {
+    const { attrs } = locateSvg(decodeSvg(bytes)).root;
+    const width = attrs.width;
+    const height = attrs.height;
+    if (width !== undefined || height !== undefined) {
+        if (width === undefined || height === undefined) throw new Error("incomplete SVG size");
+        const lengths = [width, height].map((value) => {
+            const match = SVG_LENGTH.exec(value);
+            const result =
+                match ? Number(match[1]) * CSS_PIXELS[(match[2] ?? "").toLowerCase()] : 0;
+            if (!Number.isFinite(result) || result <= 0) throw new Error("invalid SVG size");
+            return result;
+        });
+        return { width: lengths[0], height: lengths[1], vector: true };
+    }
+    const box = (attrs.viewBox ?? "")
+        .trim()
+        .split(/[\s,]+/)
+        .map(Number);
+    if (box.length !== 4 || !box.every(Number.isFinite) || box[2] <= 0 || box[3] <= 0)
+        throw new Error("invalid SVG viewBox");
+    return { width: box[2], height: box[3], vector: true };
+}
+
+/** Read raster pixel dimensions or an SVG's unrounded root dimensions. */
+async function dimensions(bytes) {
+    const metadata = await sharp(bytes).metadata();
+    if (sniffFormat(bytes) === "svg") return svgDimensions(bytes);
+    return { width: metadata.width, height: metadata.height, vector: false };
+}
 
 /**
  * Identify being masters from their artwork provenance, not from notes.
@@ -77,12 +121,16 @@ export async function assertBeingRatio(source, output, file) {
     let original;
     let derived;
     try {
-        original = await sharp(source).metadata();
-        derived = await sharp(output).metadata();
+        original = await dimensions(source);
+        derived = await dimensions(output);
     } catch {
         throw failure();
     }
     const { width: sw, height: sh } = original;
     const { width: dw, height: dh } = derived;
-    if (!sw || !sh || !dw || !dh || Math.abs(sw * dh - sh * dw) > sw) throw failure();
+    if (!sw || !sh || !dw || !dh) throw failure();
+    const difference = Math.abs(sw * dh - sh * dw);
+    const epsilon = Number.EPSILON * Math.max(sw * dh, sh * dw, 1) * 16;
+    const tolerance = derived.vector ? epsilon : sw + epsilon;
+    if (difference > tolerance) throw failure();
 }

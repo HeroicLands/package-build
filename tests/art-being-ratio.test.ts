@@ -101,4 +101,47 @@ describe("being derivative proportions", () => {
             "picture.png: error: being picture derivative proportions differ from its master",
         );
     });
+
+    it("compares fractional SVG dimensions without rounding them before raster output", async () => {
+        const source = Buffer.from(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="8.4" height="10.8"><rect width="8.4" height="10.8"/></svg>',
+        );
+        await expect(
+            assertBeingRatio(source, await raster(700, 900), "picture.svg"),
+        ).resolves.toBeUndefined();
+        await expect(
+            assertBeingRatio(source, await raster(700, 902), "picture.svg"),
+        ).rejects.toThrow(
+            "picture.svg: error: being picture derivative proportions differ from its master",
+        );
+    });
+
+    it("compares fractional viewBoxes and absolute SVG units", async () => {
+        const source = Buffer.from(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8.4 10.8"/>',
+        );
+        const same = Buffer.from(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="0.0875in" height="0.1125in"/>',
+        );
+        const distorted = Buffer.from(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="8.4" height="11.8"/>',
+        );
+        await expect(assertBeingRatio(source, same, "picture.svg")).resolves.toBeUndefined();
+        await expect(assertBeingRatio(source, distorted, "picture.svg")).rejects.toThrow(
+            "picture.svg: error: being picture derivative proportions differ from its master",
+        );
+    });
+
+    it.each([
+        '<svg xmlns="http://www.w3.org/2000/svg" width="50%" height="10"/>',
+        '<svg xmlns="http://www.w3.org/2000/svg" width="8.4"/>',
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 0 10"/>',
+        '<svg xmlns="http://www.w3.org/2000/svg" width="8.4" height="10.8">',
+    ])("locates an SVG without a valid absolute size", async (badSvg) => {
+        await expect(
+            assertBeingRatio(Buffer.from(badSvg), await raster(700, 900), "picture.svg"),
+        ).rejects.toThrow(
+            "picture.svg: error: being picture derivative proportions differ from its master",
+        );
+    });
 });

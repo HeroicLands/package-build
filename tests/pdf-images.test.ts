@@ -21,8 +21,51 @@ import {
     resamplePdfImages,
 } from "../engine/pdf-images.mjs";
 import { BOOK_IMAGE_WIDTHS, bookTypstPreamble } from "../engine/pdf-render.mjs";
+import { writeSvgProvenance } from "../engine/art-provenance.mjs";
 
 describe("PDF raster staging", () => {
+    it("renders a fractional SVG master at its unrounded proportions", async () => {
+        const root = await fs.mkdtemp(path.join(os.tmpdir(), "pdf-vector-ratio-"));
+        try {
+            const source = path.join(root, "master.svg");
+            const record = {
+                address: "artthalorna-none-image-portrait",
+                kind: "portrait",
+                creator: ["Artist"],
+                rights: "Rights",
+            };
+            const original = writeSvgProvenance(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="8.4" height="10.8"><rect width="8.4" height="10.8"/></svg>',
+                record,
+            ).bytes;
+            await fs.writeFile(source, original);
+            const candidates = new Map<string, any>([
+                [
+                    record.address,
+                    {
+                        from: source,
+                        to: "images/portrait.jpg",
+                        relative: "images/portrait.svg",
+                        file: "note.md",
+                        uses: [{ width: 700 / 300, height: 4 }],
+                        master: { file: source, record, notePublic: false, being: true },
+                    },
+                ],
+            ]);
+            await resamplePdfImages(candidates, root, "print", path.join(root, "cache"));
+            const result = await sharp(
+                await fs.readFile(path.join(root, "images/portrait.jpg")),
+            ).metadata();
+            expect({ width: result.width, height: result.height }).toEqual({
+                width: 700,
+                height: 900,
+            });
+            expect(await fs.readFile(source)).toEqual(original);
+        } finally {
+            await fs.rm(root, { recursive: true, force: true });
+        }
+    });
+
     it("uses the same named widths and page geometry as Typst", () => {
         for (const [name, inches] of Object.entries(PDF_IMAGE_INCHES)) {
             expect(parseFloat(BOOK_IMAGE_WIDTHS[name]) / 2.54).toBeCloseTo(inches);
