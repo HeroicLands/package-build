@@ -385,9 +385,11 @@ it.each(["screen", "print"] as const)(
             .jpeg()
             .toBuffer();
         replaceCachedRender(path.join(cache, fs.readdirSync(cache)[0]), distorted);
-        await expect(resamplePdfImages(candidates, out, edition, cache)).rejects.toThrow(
-            "note.md: error: being picture derivative proportions differ from its master",
+        const check = resamplePdfImages(candidates, out, edition, cache);
+        await expect(check).rejects.toThrow(
+            `${path.relative(process.cwd(), source)}: error: being picture derivative proportions differ from its master`,
         );
+        await expect(check).rejects.not.toThrow(candidate.file);
         candidate.master.being = false;
         await expect(resamplePdfImages(candidates, out, edition, cache)).resolves.toEqual([]);
     },

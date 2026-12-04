@@ -204,7 +204,8 @@ export async function resamplePdfImages(candidates, outDir, edition, cacheDir) {
                         candidate.master.notePublic,
                     ),
             );
-            if (candidate.master.being) await assertBeingRatio(source, output, candidate.file);
+            if (candidate.master.being)
+                await assertBeingRatio(source, output, candidate.master.file);
             const destination = path.join(outDir, candidate.to);
             await fs.mkdir(path.dirname(destination), { recursive: true });
             await fs.writeFile(destination, output);
