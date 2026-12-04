@@ -200,13 +200,22 @@ it.each(["png", "svg"])(
         expect(await run()).toEqual(publicBytes);
         expect(fs.readdirSync(cache)).toHaveLength(1);
         notes[0].tags = ["gm"];
+        const gmBytes = await run();
+        expect(read(gmBytes).record.name).toBe("Public identity");
+        expect(read(gmBytes).record.primaryNote).toBe(record.primaryNote);
+        expect(gmBytes.includes(Buffer.from("Private prompt"))).toBe(false);
+        notes.splice(0, 1);
         const privateBytes = await run();
         expect(read(privateBytes).record).not.toHaveProperty("name");
         expect(read(privateBytes).record).not.toHaveProperty("primaryNote");
         expect(privateBytes.includes(Buffer.from("Private prompt"))).toBe(false);
         expect(fs.readdirSync(cache)).toHaveLength(2);
-        notes[0].tags = [];
-        notes[0].name.full = "Changed identity";
+        notes.push({
+            type: "being",
+            address: { canonical: record.primaryNote },
+            name: { full: "Changed identity" },
+            tags: [],
+        });
         const changed = await run();
         expect(read(changed).record.name).toBe("Changed identity");
         expect(fs.readdirSync(cache)).toHaveLength(3);

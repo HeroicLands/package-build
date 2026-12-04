@@ -2017,14 +2017,14 @@ describe("generated derivative authorities", () => {
                     .map((f) => f.message),
             ).toContainEqual(expect.stringMatching(/hl:name.*index/));
         });
-        it(`${format} refuses private, missing and differing indexed note values`, async () => {
+        it(`${format} accepts GM note values and refuses missing and differing indexed values`, async () => {
             const entries = await pair(format, { name: "Current name" });
-            for (const index of [
-                indexFor("Current name", ["gm"]),
-                buildPrimaryNoteIndex([]),
-                indexFor("Other name"),
-                indexFor(""),
-            ]) {
+            expect(
+                checkProvenance(entries, { index: indexFor("Current name", ["gm"]) }).filter((f) =>
+                    f.file.startsWith("derived."),
+                ),
+            ).toEqual([]);
+            for (const index of [buildPrimaryNoteIndex([]), indexFor("Other name"), indexFor("")]) {
                 expect(
                     checkProvenance(entries, { index }).filter((f) => f.file.startsWith("derived."))
                         .length,

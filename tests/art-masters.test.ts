@@ -691,87 +691,87 @@ it("publishes GM note names and safely excludes unknown classification", async (
 });
 
 it.each([
-    { format: "png", publicNote: false },
-    { format: "svg", publicNote: true },
-])(
-    "keeps private metadata out of $format derivatives (public note: $publicNote)",
-    async ({ format, publicNote }) => {
-        const privateRoot = path.join(root, "private");
-        fs.mkdirSync(privateRoot, { recursive: true });
-        const secret = "sample-note-being-hidden Private name private text";
-        const packet = `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:p="urn:private"><p:credit>${secret}</p:credit></rdf:Description></rdf:RDF></x:xmpmeta>`;
-        const fields = {
-            address: "sample-none-image-example",
-            primaryNote: publicNote ? "sample-note-being-public" : "sample-note-being-hidden",
-            name: "Private name",
-            prompt: "private text",
-            nonAiAlternative: "sample-none-icon-placeholder",
-            creator: ["Author"],
-            rights: "Terms",
-        };
-        const bytes =
-            format === "png" ?
-                writeProvenance(
-                    await sharp({
-                        create: { width: 2, height: 2, channels: 3, background: "white" },
-                    })
-                        .withExif({ IFD0: { ImageDescription: secret } })
-                        .withXmp(packet)
-                        .png()
-                        .toBuffer(),
-                    fields,
-                ).bytes
-            :   writeSvgProvenance(
-                    `<svg xmlns="http://www.w3.org/2000/svg"><metadata>${packet}</metadata><rect width="1" height="1"/></svg>`,
-                    fields,
-                ).bytes;
-        fs.writeFileSync(path.join(privateRoot, `master.${format}`), bytes);
-        const master = collectArtMasters([privateRoot], "sample");
-        const notes =
-            publicNote ?
-                [
-                    {
-                        type: "being",
-                        address: { canonical: fields.primaryNote },
-                        name: { full: "Public name" },
-                        tags: [],
-                    },
-                ]
-            :   [];
-        const rendered = await renderArtMasters(
-            master.masters,
-            notes,
-            path.join(root, "render"),
-            path.join(root, "build/.cache/art"),
-        );
-        const output = fs.readFileSync(rendered.get(fields.address)!);
-        for (const value of ["sample-note-being-hidden", "Private name", "private text"]) {
-            expect(bytes.includes(Buffer.from(value))).toBe(true);
-            expect(output.includes(Buffer.from(value))).toBe(false);
-        }
-        const record =
-            format === "png" ? readJpegProvenance(output).record : readSvgProvenance(output).record;
-        expect(record).toMatchObject({
-            address: fields.address,
-            creator: ["Author"],
-            rights: "Terms",
-        });
-        expect(record.primaryNote).toBe(publicNote ? fields.primaryNote : undefined);
-        expect(record.name).toBe(publicNote ? "Public name" : undefined);
-        expect(fs.readFileSync(path.join(privateRoot, `master.${format}`))).toEqual(bytes);
-        const findings = checkProvenance(
+    { format: "png", note: "absent" },
+    { format: "png", note: "public" },
+    { format: "png", note: "gm" },
+    { format: "svg", note: "absent" },
+    { format: "svg", note: "public" },
+    { format: "svg", note: "gm" },
+])("keeps private metadata out of $format derivatives (note: $note)", async ({ format, note }) => {
+    const publicNote = note !== "absent";
+    const privateRoot = path.join(root, "private");
+    fs.mkdirSync(privateRoot, { recursive: true });
+    const secret = "sample-note-being-hidden Private name private text";
+    const packet = `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:p="urn:private"><p:credit>${secret}</p:credit></rdf:Description></rdf:RDF></x:xmpmeta>`;
+    const fields = {
+        address: "sample-none-image-example",
+        primaryNote: publicNote ? "sample-note-being-public" : "sample-note-being-hidden",
+        name: "Private name",
+        prompt: "private text",
+        nonAiAlternative: "sample-none-icon-placeholder",
+        creator: ["Author"],
+        rights: "Terms",
+    };
+    const bytes =
+        format === "png" ?
+            writeProvenance(
+                await sharp({
+                    create: { width: 2, height: 2, channels: 3, background: "white" },
+                })
+                    .withExif({ IFD0: { ImageDescription: secret } })
+                    .withXmp(packet)
+                    .png()
+                    .toBuffer(),
+                fields,
+            ).bytes
+        :   writeSvgProvenance(
+                `<svg xmlns="http://www.w3.org/2000/svg"><metadata>${packet}</metadata><rect width="1" height="1"/></svg>`,
+                fields,
+            ).bytes;
+    fs.writeFileSync(path.join(privateRoot, `master.${format}`), bytes);
+    const master = collectArtMasters([privateRoot], "sample");
+    const notes =
+        publicNote ?
             [
-                { file: "master", bytes },
-                { file: "derived", bytes: output },
-            ],
-            { index: buildPrimaryNoteIndex(notes) },
-        );
-        expect(findings.filter((finding) => finding.file === "derived")).toEqual([]);
-        expect(findings.filter((finding) => finding.file === "master")).toHaveLength(
-            publicNote ? 1 : 0,
-        );
-    },
-);
+                {
+                    type: "being",
+                    address: { canonical: fields.primaryNote },
+                    name: { full: "Public name" },
+                    tags: note === "gm" ? ["gm"] : [],
+                },
+            ]
+        :   [];
+    const rendered = await renderArtMasters(
+        master.masters,
+        notes,
+        path.join(root, "render"),
+        path.join(root, "build/.cache/art"),
+    );
+    const output = fs.readFileSync(rendered.get(fields.address)!);
+    for (const value of ["sample-note-being-hidden", "Private name", "private text"]) {
+        expect(bytes.includes(Buffer.from(value))).toBe(true);
+        expect(output.includes(Buffer.from(value))).toBe(false);
+    }
+    const record =
+        format === "png" ? readJpegProvenance(output).record : readSvgProvenance(output).record;
+    expect(record).toMatchObject({
+        address: fields.address,
+        creator: ["Author"],
+        rights: "Terms",
+    });
+    expect(record.primaryNote).toBe(publicNote ? fields.primaryNote : undefined);
+    expect(record.name).toBe(publicNote ? "Public name" : undefined);
+    expect(fs.readFileSync(path.join(privateRoot, `master.${format}`))).toEqual(bytes);
+    const findings = checkProvenance(
+        [
+            { file: "master", bytes },
+            { file: "derived", bytes: output },
+        ],
+        { index: buildPrimaryNoteIndex(notes) },
+    );
+    expect(findings.filter((finding) => finding.file === "derived")).toEqual([]);
+    expect(findings.filter((finding) => finding.file === "master")).toHaveLength(1);
+});
 
 it("captures masters once per session and observes changed inputs in a fresh session", async () => {
     const privateRoot = path.join(root, "private");
