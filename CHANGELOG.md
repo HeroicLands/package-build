@@ -1,5 +1,17 @@
 # @heroiclands/package-build
 
+## 25.13.2
+
+**Content and notes**
+
+- Publish GM notes on the website with a spoiler banner and in the dependency index.
+- Compile GM notes into ordinary Foundry packs with GM-only ownership.
+- Use ordinary links to GM notes and keep secret markup out of those notes.
+
+**Builds and commands**
+
+- A content build spends less time on SQL tables and on the chronologies of places, with the same output.
+
 ## 25.13.1
 
 **Builds and commands**
