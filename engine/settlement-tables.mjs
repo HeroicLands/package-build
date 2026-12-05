@@ -40,6 +40,7 @@ import {
     canonicalKey,
 } from "./address.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
+import { encodeAddresses } from "./address-values.mjs";
 import { isNoteRecord } from "./index-records.mjs";
 import { isGmNote, NOTE_VOCABULARY } from "./note-vocabulary.mjs";
 import {
@@ -1029,6 +1030,14 @@ export function assertSettlementRecords(
             fm,
             file,
             raw: rawOf?.(file) ?? (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : ""),
+            ...(fm.address !== undefined ?
+                {
+                    address:
+                        fm.address?.canonical == null ?
+                            null
+                        :   encodeAddresses(fm.address.canonical),
+                }
+            :   {}),
         };
     });
     const index = {

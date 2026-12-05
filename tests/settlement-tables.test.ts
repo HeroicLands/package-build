@@ -1365,6 +1365,66 @@ describe("settlement graph reuse", () => {
 });
 
 describe("settlement exceptions", () => {
+    it("does not suppress a publishing finding for an indexed record with a mismatched canonical address", () =>
+        checked(
+            (notes) => {
+                delete notes[3].data.notes;
+            },
+            ({ root, records }) => {
+                const all = records();
+                const capital = all.find(
+                    (record: any) =>
+                        record.type === "place" &&
+                        record.shortcode === "capital" &&
+                        !record.documents,
+                )!;
+                const exceptions = [entry("settlement.notes", "place-capital")];
+                for (const address of [
+                    { ...capital.address, canonical: `${capital.package}-note-place-town` },
+                    { ...capital.address, canonical: `${capital.package}-note-place-CAPITAL` },
+                    { ...capital.address, canonical: `${capital.package}-bogus-place-capital` },
+                    { ...capital.address, canonical: null },
+                    null,
+                ]) {
+                    const altered = all.map((record: any) =>
+                        record === capital ? { ...record, address } : record,
+                    );
+                    let caught: any;
+                    try {
+                        assertSettlementRecords(altered, {
+                            fileOf: (record: any) => path.join(root, `${record.shortcode}.md`),
+                            config: {
+                                exceptions,
+                                packageBuild: { settlementPopulation: { mode: "complete" } },
+                            },
+                        });
+                    } catch (error) {
+                        caught = error;
+                    }
+                    expect(caught?.findings).toEqual(
+                        expect.arrayContaining([
+                            expect.objectContaining({
+                                rule: "settlement.notes",
+                                file: path.join(root, "capital.md"),
+                            }),
+                        ]),
+                    );
+                }
+                const { address: _absent, ...withoutAddress } = capital;
+                const absent = all.map((record: any) =>
+                    record === capital ? withoutAddress : record,
+                );
+                expect(() =>
+                    assertSettlementRecords(absent, {
+                        fileOf: (record: any) => path.join(root, `${record.shortcode}.md`),
+                        config: {
+                            exceptions,
+                            packageBuild: { settlementPopulation: { mode: "complete" } },
+                        },
+                    }),
+                ).not.toThrow();
+            },
+        ));
     it("does not suppress a finding using a malformed or mismatched note identity", () => {
         const finding = { rule: "settlement.notes", message: "missing notes" };
         const entries = [entry("settlement.notes", "place-town")];
