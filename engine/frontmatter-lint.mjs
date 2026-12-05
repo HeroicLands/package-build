@@ -52,6 +52,8 @@
  * @module
  */
 
+import { createExceptionTracker } from "./diagnostic-rules.mjs";
+import { createPackageDiagnosticRuleRegistry } from "./rule-registry.mjs";
 import { documentationMetadataProblems } from "./documentation-commands.mjs";
 import { scanBlocks } from "./content-blocks.mjs";
 import { scanSpans } from "./content-spans.mjs";
@@ -2064,10 +2066,28 @@ export function lintFrontmatter(
     const findings = [];
     const settlementPopulation = normalizeSettlementPopulation(authoredPopulation, fail);
     validateSettlementExceptions(exceptions, settlementPopulation);
-    const settlementEntries = exceptions.filter((entry) => entry.rule.startsWith("settlement."));
-    const tracker = settlementExemptionTracker(settlementEntries, index.contentPackage, {
-        tracker: exceptionTracker,
+    const rules = createPackageDiagnosticRuleRegistry();
+    const participant =
+        exceptionTracker ??
+        createExceptionTracker({
+            rules,
+            entries: exceptions,
+            contentPackage: index.contentPackage,
+        });
+    const settlementTracker = settlementExemptionTracker([], index.contentPackage, {
+        tracker: participant,
     });
+    const tracker = {
+        ...settlementTracker,
+        filter(note, findings) {
+            if (note.address == null || !settlementNoteAddress(note, index.contentPackage))
+                return findings;
+            return settlementTracker.filter(note, findings);
+        },
+        get count() {
+            return settlementTracker.count;
+        },
+    };
     const notes = [...index.notes].sort((a, b) =>
         a.file < b.file ? -1
         : a.file > b.file ? 1
@@ -2075,11 +2095,11 @@ export function lintFrontmatter(
     );
     tracker.registerNotes(
         notes.flatMap((note) => {
-            const address = settlementNoteAddress(note, index.contentPackage);
+            const address =
+                note.address == null ? null : settlementNoteAddress(note, index.contentPackage);
             return address ? [address] : [];
         }),
     );
-    const exceptionRules = new Set(exceptions.map((entry) => entry.rule));
     for (const note of notes) {
         const noteFindings = lintNote(note, {
             schemas,
@@ -2102,14 +2122,13 @@ export function lintFrontmatter(
             note.address == null ? null : settlementNoteAddress(note, index.contentPackage);
         for (const finding of noteFindings) {
             if (
-                exceptionTracker &&
                 address &&
                 finding.file === note.file &&
                 finding.address === address &&
                 typeof finding.rule === "string" &&
                 !finding.rule.startsWith("settlement.") &&
-                exceptionRules.has(finding.rule) &&
-                exceptionTracker.suppress({ rule: finding.rule, address })
+                rules.has(finding.rule) &&
+                participant.suppress({ rule: finding.rule, address })
             )
                 continue;
             findings.push(finding);
@@ -2124,8 +2143,8 @@ export function lintFrontmatter(
             // A missing configuration has no authored position.
         }
         for (const issue of tracker.tracker.audit()) {
-            const entry = settlementEntries[issue.index];
-            const index = exceptions.indexOf(entry);
+            const entry = exceptions[issue.index];
+            const index = issue.index;
             findings.push({
                 file: configFile,
                 ...positionOfYamlPath(source, ["exceptions", index, "address"], {
