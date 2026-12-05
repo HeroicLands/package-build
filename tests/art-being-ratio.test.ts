@@ -80,7 +80,7 @@ describe("being derivative proportions", () => {
         const source = await raster(70, 90);
         const output = await raster(35, 55);
         await expect(assertBeingRatio(source, output, "pictures/master.png")).rejects.toThrow(
-            "pictures/master.png: error: being picture derivative proportions differ from its master",
+            "pictures/master.png: error: being picture derivative: is 35x55; expected 35x45 within one pixel to keep master 70x90",
         );
     });
 
@@ -90,7 +90,7 @@ describe("being derivative proportions", () => {
             assertBeingRatio(source, await raster(36, 46), "picture.png"),
         ).resolves.toBeUndefined();
         await expect(assertBeingRatio(source, await raster(36, 45), "picture.png")).rejects.toThrow(
-            "picture.png: error: being picture derivative proportions differ from its master",
+            "picture.png: error: being picture derivative: is 36x45; expected 36x46.285714 within one pixel to keep master 70x90",
         );
     });
 
@@ -98,7 +98,29 @@ describe("being derivative proportions", () => {
         await expect(
             assertBeingRatio(await raster(70, 90), Buffer.from("invalid"), "picture.png"),
         ).rejects.toThrow(
-            "picture.png: error: being picture derivative proportions differ from its master",
+            "picture.png: error: being picture derivative: cannot read output dimensions",
+        );
+    });
+
+    it("names the edition, output and exact cache entry in a distorted derivative diagnostic", async () => {
+        await expect(
+            assertBeingRatio(await raster(90, 70), await raster(40, 40), "picture.png", {
+                output: "print book output images/portrait.jpg",
+                cacheEntry: "/cache/entry123",
+            }),
+        ).rejects.toThrow(
+            "picture.png: error: being picture print book output images/portrait.jpg: is 40x40; expected 40x31.111111 within one pixel to keep master 90x70; cache entry: /cache/entry123",
+        );
+    });
+
+    it("names the cache entry when an output has unreadable dimensions", async () => {
+        await expect(
+            assertBeingRatio(await raster(70, 90), Buffer.from("bad"), "picture.png", {
+                output: "site/Foundry output image.webp",
+                cacheEntry: "/cache/entry123",
+            }),
+        ).rejects.toThrow(
+            "site/Foundry output image.webp: cannot read output dimensions; cache entry: /cache/entry123",
         );
     });
 
@@ -112,7 +134,7 @@ describe("being derivative proportions", () => {
         await expect(
             assertBeingRatio(source, await raster(700, 902), "picture.svg"),
         ).rejects.toThrow(
-            "picture.svg: error: being picture derivative proportions differ from its master",
+            "picture.svg: error: being picture derivative: is 700x902; expected 700x900 within one pixel to keep master 8.4x10.8",
         );
     });
 
@@ -128,7 +150,7 @@ describe("being derivative proportions", () => {
         );
         await expect(assertBeingRatio(source, same, "picture.svg")).resolves.toBeUndefined();
         await expect(assertBeingRatio(source, distorted, "picture.svg")).rejects.toThrow(
-            "picture.svg: error: being picture derivative proportions differ from its master",
+            "picture.svg: error: being picture derivative: is 8.4x11.8; expected 8.4x10.8 at the same ratio to keep master 8.4x10.8",
         );
     });
 
@@ -151,7 +173,7 @@ describe("being derivative proportions", () => {
         );
         await expect(assertBeingRatio(source, same, "tiny.svg")).resolves.toBeUndefined();
         await expect(assertBeingRatio(source, distorted, "tiny.svg")).rejects.toThrow(
-            "tiny.svg: error: being picture derivative proportions differ from its master",
+            "tiny.svg: error: being picture derivative: is 7e-9x1.8e-8; expected 7e-9x9e-9 at the same ratio to keep master 7e-9x9e-9",
         );
     });
 
@@ -164,7 +186,7 @@ describe("being derivative proportions", () => {
         await expect(
             assertBeingRatio(Buffer.from(badSvg), await raster(700, 900), "picture.svg"),
         ).rejects.toThrow(
-            "picture.svg: error: being picture derivative proportions differ from its master",
+            "picture.svg: error: being picture derivative: cannot read master dimensions",
         );
     });
 });

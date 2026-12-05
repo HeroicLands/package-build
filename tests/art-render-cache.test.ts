@@ -341,9 +341,9 @@ it.each([false, true])(
             .toBuffer();
         replaceCachedRender(path.join(cache, fs.readdirSync(cache)[0]), distorted);
         const check = renderArtMasters(masters, [], out, cache);
-        await expect(check).rejects.toThrow(
-            "being picture derivative proportions differ from its master",
-        );
+        await expect(check).rejects.toThrow(`site/Foundry output`);
+        await expect(check).rejects.toThrow("is 90x110; expected 90x70 within one pixel");
+        await expect(check).rejects.toThrow(path.join(cache, fs.readdirSync(cache)[0]));
         await expect(check).rejects.not.toThrow(record.primaryNote);
         masters.get(record.address)!.record.role = "banner";
         await expect(renderArtMasters(masters, [], out, cache)).resolves.toBeInstanceOf(Map);
@@ -387,8 +387,9 @@ it.each(["screen", "print"] as const)(
         replaceCachedRender(path.join(cache, fs.readdirSync(cache)[0]), distorted);
         const check = resamplePdfImages(candidates, out, edition, cache);
         await expect(check).rejects.toThrow(
-            `${path.relative(process.cwd(), source)}: error: being picture derivative proportions differ from its master`,
+            `${path.relative(process.cwd(), source)}: error: being picture ${edition} book output images/portrait.jpg: is 90x110; expected 90x70 within one pixel`,
         );
+        await expect(check).rejects.toThrow(path.join(cache, fs.readdirSync(cache)[0]));
         await expect(check).rejects.not.toThrow(candidate.file);
         candidate.master.being = false;
         await expect(resamplePdfImages(candidates, out, edition, cache)).resolves.toEqual([]);

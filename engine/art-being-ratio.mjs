@@ -107,44 +107,62 @@ export function classifyBeingMasters(masters) {
  * @param {Buffer|Uint8Array} source Master bytes.
  * @param {Buffer|Uint8Array} output Derived bytes, including cached bytes.
  * @param {string} file Source file for the diagnostic.
+ * @param {{output?: string, cacheEntry?: string}} [context] Output and cache identifiers.
  * @returns {Promise<void>} Resolves when proportions match.
  */
-export async function assertBeingRatio(source, output, file) {
+export async function assertBeingRatio(source, output, file, context = {}) {
     const relative = path.relative(process.cwd(), file) || file;
-    const failure = () => {
-        const error = new Error(
-            `${relative}: error: being picture derivative proportions differ from its master`,
-        );
+    const target = context.output ?? "derivative";
+    const failure = (message, includeCache = false) => {
+        const cache =
+            includeCache && context.cacheEntry ? `; cache entry: ${context.cacheEntry}` : "";
+        const error = new Error(`${relative}: error: being picture ${target}: ${message}${cache}`);
         error.located = true;
         return error;
     };
-    let original;
-    let derived;
-    try {
-        original = await dimensions(source);
-        derived = await dimensions(output);
-    } catch {
-        throw failure();
-    }
+    const readSize = async (bytes, label) => {
+        let size;
+        try {
+            size = await dimensions(bytes);
+        } catch {
+            throw failure(`cannot read ${label} dimensions`, label === "output");
+        }
+        if (
+            !Number.isFinite(size.width) ||
+            !Number.isFinite(size.height) ||
+            size.width <= 0 ||
+            size.height <= 0
+        )
+            throw failure(`cannot read ${label} dimensions`, label === "output");
+        return size;
+    };
+    const original = await readSize(source, "master");
+    const derived = await readSize(output, "output");
     const { width: sw, height: sh } = original;
     const { width: dw, height: dh } = derived;
-    if (!sw || !sh || !dw || !dh) throw failure();
     const sourceRatio = sh / sw;
     const outputRatio = dh / dw;
-    if (
-        !Number.isFinite(sourceRatio) ||
-        !Number.isFinite(outputRatio) ||
-        !sourceRatio ||
-        !outputRatio
-    )
-        throw failure();
-    if (derived.vector) {
-        const tolerance = Number.EPSILON * Math.max(sourceRatio, outputRatio) * 16;
-        if (Math.abs(sourceRatio - outputRatio) > tolerance) throw failure();
-    } else {
-        const expectedHeight = dw * sourceRatio;
-        if (!Number.isFinite(expectedHeight)) throw failure();
-        const tolerance = 1 + Number.EPSILON * Math.max(expectedHeight, dh) * 16;
-        if (Math.abs(expectedHeight - dh) > tolerance) throw failure();
+    if (!Number.isFinite(sourceRatio) || !sourceRatio)
+        throw failure("cannot read master dimensions");
+    if (!Number.isFinite(outputRatio) || !outputRatio)
+        throw failure("cannot read output dimensions", true);
+    const expectedHeight = dw * sourceRatio;
+    if (!Number.isFinite(expectedHeight))
+        throw failure("cannot calculate expected output dimensions", true);
+    const tolerance =
+        derived.vector ?
+            Number.EPSILON * Math.max(sourceRatio, outputRatio) * 16
+        :   1 + Number.EPSILON * Math.max(expectedHeight, dh) * 16;
+    const mismatch =
+        derived.vector ?
+            Math.abs(sourceRatio - outputRatio) > tolerance
+        :   Math.abs(expectedHeight - dh) > tolerance;
+    if (mismatch) {
+        const expected = Number(expectedHeight.toPrecision(8));
+        const allowance = derived.vector ? "at the same ratio" : "within one pixel";
+        throw failure(
+            `is ${dw}x${dh}; expected ${dw}x${expected} ${allowance} to keep master ${sw}x${sh}`,
+            true,
+        );
     }
 }

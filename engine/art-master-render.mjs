@@ -59,6 +59,7 @@ export async function renderArtMasters(masters, records, outDir, cacheDir) {
         const options = { repeat, notePublic: Boolean(note) };
         const target = masterAssetRecords(new Map([[address, master]]))[0].asset.path;
         const format = path.extname(target) === ".jpg" ? "jpeg" : path.extname(target).slice(1);
+        let cacheEntry;
         const rendered = await cachedArtRender(
             bytes,
             {
@@ -79,8 +80,17 @@ export async function renderArtMasters(masters, records, outDir, cacheDir) {
                 const input = format === "webp" ? await sharp(bytes).webp().toBuffer() : bytes;
                 return writeDerivativeProvenance(input, publicMaster, options).bytes;
             },
+            {
+                onEntry: (file) => {
+                    cacheEntry = file;
+                },
+            },
         );
-        if (beingMasters.has(address)) await assertBeingRatio(bytes, rendered, master.file);
+        if (beingMasters.has(address))
+            await assertBeingRatio(bytes, rendered, master.file, {
+                output: `site/Foundry output ${target}`,
+                cacheEntry,
+            });
         const file = path.join(outDir, ...target.split("/"));
         fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, rendered);
