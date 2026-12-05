@@ -79,11 +79,32 @@ describe("calendar year eras and named formats", () => {
                 }),
             ]),
         );
+        for (const prefix of ["", "~"]) {
+            const twoArguments = renderMarkdownExpressions(
+                `Text {{dateformat "${prefix}datefrom commoncal 1 VR" "std"}}`,
+                { file: "event.md", bodyLine: 8, dates: context },
+            );
+            expect(twoArguments.findings).toEqual([
+                expect.objectContaining({
+                    rule: "calendar.format-adjacent-numeric",
+                    file: "event.md",
+                    line: 8,
+                    column: 6,
+                }),
+            ]);
+        }
         const invalidDate = renderMarkdownExpressions('{{dateformat "not a date"}}', {
             file: "event.md",
             dates: context,
         });
         expect(invalidDate.findings).toEqual(
+            expect.arrayContaining([expect.objectContaining({ rule: "expression.date-invalid" })]),
+        );
+        const invalidTwoArguments = renderMarkdownExpressions('{{dateformat "bogus" "std"}}', {
+            file: "event.md",
+            dates: context,
+        });
+        expect(invalidTwoArguments.findings).toEqual(
             expect.arrayContaining([expect.objectContaining({ rule: "expression.date-invalid" })]),
         );
     });
