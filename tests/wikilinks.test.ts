@@ -18,6 +18,8 @@ import {
     resolveReference,
 } from "../engine/wikilinks.mjs";
 import { itemDocEntryId } from "../engine/item-docs.mjs";
+import { LINK_FINDING_REASONS } from "../engine/wikilink-syntax.mjs";
+import { CONTENT_LINK_RULES, LINK_REASON_RULES } from "../engine/rules-content-links.mjs";
 
 /** A small stand-in content tree spanning three packs. */
 const DOCS = [
@@ -75,6 +77,35 @@ const index = buildWikilinkIndex(DOCS, "sohl");
 const from = { type: "doc", id: "aaaaaaaaaaaaaaa2" }; // "Bleeding"
 
 const convert = (src: string, ctx = from) => convertWikilinks(src, { ...ctx, index });
+
+describe("wikilink diagnostic rules", () => {
+    it("declares a distinct rule for each resolver finding", () => {
+        const codes = [...LINK_FINDING_REASONS]
+            .filter((reason) => reason !== "invalid-attributes")
+            .map((reason) => LINK_REASON_RULES[reason]);
+        expect(codes.every(Boolean)).toBe(true);
+        expect(new Set(codes).size).toBe(codes.length);
+        for (const code of codes)
+            expect(CONTENT_LINK_RULES.some((rule) => rule.code === code)).toBe(true);
+    });
+
+    it("reports different unresolved link defects with their own rules", () => {
+        const { unresolved } = convert("[[skill-missing|Missing]] [[#absent]]");
+        expect(unresolved).toMatchObject([
+            { reason: "unresolved", rule: "link.unresolved" },
+            { reason: "unlabelled", rule: "link.unlabelled" },
+        ]);
+    });
+
+    it("retains each independently actionable attribute defect", () => {
+        const { unresolved } = convert("[[doc-shock|Shock]]{bad key=one key=two ref=doc-shock}");
+        expect(unresolved.map((finding) => finding.rule)).toEqual([
+            "content.attribute-assignment-invalid",
+            "content.attribute-key-duplicate",
+            "link.ref-attribute",
+        ]);
+    });
+});
 
 describe("packForType (content type → the pack it compiles into)", () => {
     it("routes the non-item types to their own packs", () => {
