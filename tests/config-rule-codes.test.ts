@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as YAML from "yaml";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -132,6 +133,17 @@ export default { rootDir: ${JSON.stringify(root)}, contentPackage: "demo", packa
         expect(child.stderr).not.toContain("Warning:");
     });
 
+    it("does not warn when a YAML set or ordered map retains object keys", () => {
+        for (const yaml of [
+            "%YAML 1.1\n---\nvalue: !!set { ? [a, b] : null }\n",
+            "%YAML 1.1\n---\nvalue: !!omap [ { ? [a, b] : c } ]\n",
+        ]) {
+            const { child } = run(yaml);
+            expect(child.stderr).not.toContain("config.yaml-collection-key");
+            expect(child.stderr).not.toContain("Warning:");
+        }
+    });
+
     it("distinguishes an invalid YAML merge source", () => {
         const { child } = run("%YAML 1.1\n---\nx: { <<: 3 }\n");
         expect(child.stderr).toMatch(
@@ -211,6 +223,28 @@ describe("configuration loader diagnostics", () => {
         fs.writeFileSync(file, text);
         return file;
     }
+
+    it("resolves many missing aliases in one ordered traversal", () => {
+        const resolve = vi.spyOn(YAML.Alias.prototype, "resolve");
+        try {
+            const file = yamlFile(`values: [${Array(2500).fill("*missing").join(",")}]\n`);
+            const error = failure(() => readPackConfig(file));
+            expect(error.rule).toBe("config.yaml-unresolved-alias");
+            expect(resolve).not.toHaveBeenCalled();
+        } finally {
+            resolve.mockRestore();
+        }
+    });
+
+    it("respects anchor redefinitions and self-references", () => {
+        const file = yamlFile(
+            "a: &x one\nb: *x\nc: &x two\nd: *x\ne: &self [*self]\nmissing: *later\nlater: &later value\n",
+        );
+        const error = failure(() => readPackConfig(file));
+        expect(error.rule).toBe("config.yaml-unresolved-alias");
+        expect(error.message).toContain("*later");
+        expect((error as Error & { findings: unknown[] }).findings).toHaveLength(1);
+    });
 
     it("reports a duplicate key separately from malformed syntax on a single diagnostic line", () => {
         const duplicate = failure(() => readPackConfig(yamlFile("name: x\nname: y\n")));

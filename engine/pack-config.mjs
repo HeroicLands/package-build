@@ -861,17 +861,25 @@ export function readPackConfig(configPath) {
     }
     /** @type {Array<{file: string, line?: number, column?: number, severity: "error", rule: string, message: string}>} */
     const unresolved = [];
-    YAML.visit(document, {
-        Alias(_key, alias) {
-            if (alias.resolve(document)) return;
+    const anchors = new Map();
+    const aliasTargets = new WeakMap();
+    YAML.visit(document, (_key, node) => {
+        if (YAML.isAlias(node)) {
+            const target = anchors.get(node.source);
+            if (target) {
+                aliasTargets.set(node, target);
+                return;
+            }
             unresolved.push({
                 file: configPath,
-                ...position(alias.range?.[0]),
+                ...position(node.range?.[0]),
                 severity: "error",
                 rule: "config.yaml-unresolved-alias",
-                message: `The alias *${alias.source} has no preceding anchor.`,
+                message: `The alias *${node.source} has no preceding anchor.`,
             });
-        },
+        } else if (YAML.isNode(node) && node.anchor) {
+            anchors.set(node.anchor, node);
+        }
     });
     if (unresolved.length) {
         const first = unresolved[0];
@@ -884,9 +892,12 @@ export function readPackConfig(configPath) {
     // The YAML converter stringifies object keys when producing objects.
     // Report them from the syntax tree so each warning has an authored location.
     YAML.visit(document, {
-        Pair(_key, pair) {
-            const key = YAML.isAlias(pair.key) ? pair.key.resolve(document) : pair.key;
-            if (YAML.isCollection(key)) {
+        Pair(_key, pair, path) {
+            const parent = path.at(-1);
+            const keepsObjectKeys =
+                parent?.tag === "tag:yaml.org,2002:set" || parent?.tag === "tag:yaml.org,2002:omap";
+            const key = YAML.isAlias(pair.key) ? aliasTargets.get(pair.key) : pair.key;
+            if (!keepsObjectKeys && YAML.isCollection(key)) {
                 emitDiagnostic({
                     file: configPath,
                     ...position(pair.key?.range?.[0]),
@@ -895,7 +906,12 @@ export function readPackConfig(configPath) {
                     message: "A collection used as a mapping key is converted to a string.",
                 });
             }
-            if (YAML.isScalar(key) && key.value !== null && typeof key.value === "object") {
+            if (
+                !keepsObjectKeys &&
+                YAML.isScalar(key) &&
+                key.value !== null &&
+                typeof key.value === "object"
+            ) {
                 emitDiagnostic({
                     file: configPath,
                     ...position(pair.key?.range?.[0]),
@@ -916,7 +932,7 @@ export function readPackConfig(configPath) {
                 )
             )
                 return;
-            const resolve = (node) => (YAML.isAlias(node) ? node.resolve(document) : node);
+            const resolve = (node) => (YAML.isAlias(node) ? aliasTargets.get(node) : node);
             const source = resolve(pair.value);
             const values = YAML.isSeq(source) ? source.items : [source];
             const invalidIndex = values.findIndex((value) => !YAML.isMap(resolve(value)));
