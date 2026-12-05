@@ -10,6 +10,8 @@ import { renderArtMasters } from "../engine/art-master-render.mjs";
 import { resamplePdfImages } from "../engine/pdf-images.mjs";
 import { collectArtMasters, masterAssetRecords } from "../engine/art-masters.mjs";
 import { bookMasterPaths } from "../engine/pdf-build.mjs";
+import { assetPathnameKey } from "../engine/pathnames.mjs";
+import { defineConfig } from "../index.mjs";
 import {
     readSvgProvenance,
     readJpegProvenance,
@@ -429,12 +431,25 @@ it("wires collected master classification into print-book image checks", async (
     })
         .jpeg()
         .toBuffer();
-    for (const [assetPath, master] of bound) {
-        const isPerson = assetPath.includes("person");
+    const config = defineConfig({
+        rootDir: root,
+        contentPackage: "thalorna",
+        foundryPackage: "sohl-thalorna",
+        packageKind: "modules",
+        compatibility: { minimum: "14.359" },
+        stats: { lastModifiedBy: "thalornabuild000" },
+        packs: [{ name: "items", type: "Item" }],
+    } as never);
+    for (const name of ["person", "banner"]) {
+        const assetPath = assetPathnameKey(`images/${name}.jpg`, config);
+        expect(assetPath).toBe(`thalorna/assets/images/${name}.jpg`);
+        const master = bound.get(assetPath!);
+        expect(master).toBeDefined();
+        const isPerson = name === "person";
         const cache = path.join(root, isPerson ? "person-cache" : "banner-cache");
         const out = path.join(root, isPerson ? "person-out" : "banner-out");
         const candidate = { to: "images/test.jpg", uses: [{ width: 2, height: 2 }], master };
-        const candidates = new Map<string, any>([[assetPath, candidate]]);
+        const candidates = new Map<string, any>([[assetPath!, candidate]]);
         await resamplePdfImages(candidates, out, "print", cache);
         replaceCachedRender(path.join(cache, fs.readdirSync(cache)[0]), distorted);
         if (isPerson) {
