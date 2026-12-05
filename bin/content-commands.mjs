@@ -1176,7 +1176,16 @@ function lintCommand() {
                     skipDirectories: config.skipDirectories,
                     config,
                     records,
+                    problems: [...corpusProblems],
                 });
+                const reportedShortcodes = new Set(
+                    corpusProblems
+                        .filter(
+                            (problem) =>
+                                problem.identity && problem.rule === "content.note-shortcode",
+                        )
+                        .map((problem) => path.resolve(problem.file)),
+                );
                 // One index, built once, for the reference check. It is the
                 // same resolver the wikilink audit uses, so a frontmatter
                 // reference and a body link answer the same way.
@@ -1469,7 +1478,11 @@ function lintCommand() {
                     ...index.notes.flatMap(firstUseChecker),
                     ...index.notes.flatMap(nameRefChecker),
                     ...(names ? [names] : []),
-                    ...addresses.findings,
+                    ...addresses.findings.filter(
+                        (finding) =>
+                            finding.rule !== "content.note-shortcode" ||
+                            !reportedShortcodes.has(path.resolve(finding.file)),
+                    ),
                     ...frontmatter.findings,
                     ...schemaFindings,
                     ...charset.findings,
