@@ -94,7 +94,7 @@ import {
     positionOfFrontmatterPath,
     splitFrontmatter,
 } from "./diagnostics.mjs";
-import { pathnameProblem } from "./pathnames.mjs";
+import { pathnameFinding } from "./pathnames.mjs";
 import { checkHomepageAddressFields } from "./homepage.mjs";
 import {
     parseAddress,
@@ -380,6 +380,18 @@ function dataBlock(fm) {
 }
 
 /**
+ * Attach a rule and a verified source-note address when available.
+ * @param {object} note The source note.
+ * @param {string} contentPackage The configured content package.
+ * @param {string} rule The diagnostic rule.
+ * @returns {{rule: string, address?: string}} Diagnostic identity.
+ */
+function verifiedRuleFields(note, contentPackage, rule) {
+    const address = note.address == null ? null : settlementNoteAddress(note, contentPackage);
+    return { rule, ...(address ? { address } : {}) };
+}
+
+/**
  * Check a note's `data:` container against the closed vocabulary its type
  * declares.
  *
@@ -585,7 +597,14 @@ function checkDataContainer(
         const written = field.kind === "scalar-or-map" ? mapEntries(value) : null;
         if (written) {
             findings.push(
-                ...checkKeyedMap(note, { field, segments, entries: written, raw, packs }),
+                ...checkKeyedMap(note, {
+                    field,
+                    segments,
+                    entries: written,
+                    raw,
+                    packs,
+                    contentPackage: index?.contentPackage ?? addressContext?.package,
+                }),
             );
         }
     }
@@ -747,22 +766,35 @@ function checkDataReferences(note, field, value, segments, context, index) {
         else if (check.kind === "address" && hasAnchor(check.value) && !field.anchors) {
             reason = NO_ANCHOR;
             rule = "content.address-anchor";
-        } else if (!matchesKind(check.value, check.kind, defaults))
-            reason = `should be ${check.kind === "address" ? "an Address" : "a Shortcode"}`;
-        else if (check.kind === "address") {
+        } else if (!matchesKind(check.value, check.kind, defaults)) {
+            reason = `should be ${
+                check.kind === "address" ? "an Address"
+                : check.kind === "shortcode" ? "a Shortcode"
+                : check.kind === "string" ? "a string"
+                : check.kind
+            }`;
+            rule =
+                check.kind === "address" ? "content.address-invalid"
+                : check.kind === "shortcode" ? "frontmatter.reference-shortcode"
+                : check.kind === "string" ? "frontmatter.entry-string"
+                : undefined;
+        } else if (check.kind === "address") {
             const tuple = parseAddress(check.value, defaults, { declared: true });
-            if (accepted && !acceptsType(tuple, accepted))
+            if (accepted && !acceptsType(tuple, accepted)) {
                 reason = `accepts ${accepted.join(" or ")}, not ${tuple.type}`;
-            else if (
+                rule = "content.address-type";
+            } else if (
                 index?.addressHit &&
                 (!slot || slot.declines !== undefined) &&
                 !index.addressHit(renderAddress(tuple))
-            )
+            ) {
                 reason =
                     `names ${renderAddress(tuple)}, which does not resolve in this package or its declared dependencies` +
                     (slot?.declines === undefined ?
                         ""
                     :   `; write \`${slot.declines}\` to decline the image on purpose`);
+                rule = "frontmatter.address-unresolved";
+            }
         }
         if (!reason) continue;
         if (
@@ -889,8 +921,7 @@ export function systemAddressFindings(note, { index, schemas, systems } = {}) {
                     file: note.file,
                     ...positionOfFrontmatterPath(note.raw ?? "", path, { key: item.key }),
                     severity: "error",
-                    rule: "link.system-unresolved",
-                    ...(typeof note.address === "string" ? { address: note.address } : {}),
+                    ...verifiedRuleFields(note, index.contentPackage, "link.system-unresolved"),
                     message:
                         `\`${path.map(String).join(".")}\` names ${target}, which does not ` +
                         `resolve in this package or its declared dependencies`,
@@ -921,7 +952,7 @@ export function systemAddressFindings(note, { index, schemas, systems } = {}) {
  * @param {readonly string[]} [opts.packs] - The declared pack names, if known.
  * @returns {object[]} Findings, one per offending entry.
  */
-function checkKeyedMap(note, { field, segments, entries, raw, packs }) {
+function checkKeyedMap(note, { field, segments, entries, raw, packs, contentPackage }) {
     const findings = [];
     const known = field.keys === "pack" && packs?.length ? new Set(packs) : undefined;
 
@@ -938,6 +969,7 @@ function checkKeyedMap(note, { field, segments, entries, raw, packs }) {
                 file: note.file,
                 ...positionOfFrontmatterPath(raw, path, { key: true }),
                 severity: "error",
+                ...verifiedRuleFields(note, contentPackage, "frontmatter.pack-key"),
                 message:
                     `"${key}" is not a pack this package declares, so ` +
                     `\`${named}\` states a hierarchy nothing reads` +
@@ -958,6 +990,7 @@ function checkKeyedMap(note, { field, segments, entries, raw, packs }) {
             // the message names.
             ...positionOfFrontmatterPath(raw, path, { key: true }),
             severity: "error",
+            ...verifiedRuleFields(note, contentPackage, "frontmatter.map-entry-shape"),
             message:
                 `\`${named}\` should be ${field.entryShape ?? "a scalar"}, ` +
                 `but reads ${JSON.stringify(value)}`,
@@ -1002,7 +1035,7 @@ function checkKeyedMap(note, { field, segments, entries, raw, packs }) {
  * @param {object} opts.entry - The type's vocabulary entry.
  * @returns {object[]} Findings.
  */
-function checkSubType(note, { type, entry }) {
+function checkSubType(note, { type, entry, contentPackage }) {
     const fm = note.fm ?? {};
     if (!Object.hasOwn(fm, "subType") || fm.subType == null || fm.subType === "") return [];
 
@@ -1015,6 +1048,7 @@ function checkSubType(note, { type, entry }) {
                 file: note.file,
                 ...at,
                 severity: "error",
+                ...verifiedRuleFields(note, contentPackage, "frontmatter.subtype-forbidden"),
                 message:
                     `\`subType\` is not a property declared by ${type}; it ` +
                     `declares no subtypes, so nothing reads this value`,
@@ -1033,6 +1067,7 @@ function checkSubType(note, { type, entry }) {
                 file: note.file,
                 ...at,
                 severity: "error",
+                ...verifiedRuleFields(note, contentPackage, "frontmatter.subtype-charset"),
                 message: subTypeCharsetMessage(value),
             },
         ];
@@ -1049,6 +1084,7 @@ function checkSubType(note, { type, entry }) {
             file: note.file,
             ...at,
             severity: "error",
+            ...verifiedRuleFields(note, contentPackage, "frontmatter.subtype-unknown"),
             message:
                 `\`subType\` "${value}" is not one of the subtypes ` +
                 `${type} declares (${values.join(", ")})` +
@@ -1081,7 +1117,7 @@ function checkSubType(note, { type, entry }) {
  *   groups checked against.
  * @returns {object[]} Findings.
  */
-function checkTags(note, { type }) {
+function checkTags(note, { type, contentPackage }) {
     const authored = (note.fm ?? {}).tags;
     if (!Array.isArray(authored)) return [];
 
@@ -1099,6 +1135,7 @@ function checkTags(note, { type }) {
             file: note.file,
             ...positionInFrontmatter(note.raw ?? "", "tags"),
             severity: "error",
+            ...verifiedRuleFields(note, contentPackage, "frontmatter.tag-near-miss"),
             message:
                 `tag "${value}" is not declared, and is a near miss for the declared ` +
                 `tag "${guess}". A classifying tag is queried, so a misspelt one drops ` +
@@ -1259,7 +1296,7 @@ function authoredValue(fm, key, { inData = false, blockCollides = false } = {}) 
  * @param {string} blockName - The system block whose `items` to check.
  * @returns {object[]} One finding per collision, at the later entry.
  */
-function checkEmbeddedShortcodes(note, blockName) {
+function checkEmbeddedShortcodes(note, blockName, contentPackage) {
     const findings = [];
     const block = systemBlock(note.fm ?? {}, blockName);
     const entries = block?.items;
@@ -1287,6 +1324,7 @@ function checkEmbeddedShortcodes(note, blockName) {
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", [blockName, "items", index]),
             severity: "error",
+            ...verifiedRuleFields(note, contentPackage, "frontmatter.embedded-shortcode-duplicate"),
             message:
                 `"${type}:${key}" is already the shortcode of ` +
                 `\`${blockName}.items[${first}]\` on this actor; ` +
@@ -1586,6 +1624,7 @@ export function lintNote(
             file: note.file,
             ...at("package"),
             severity: "error",
+            ...ruleFields("frontmatter.package-forbidden"),
             message:
                 "`package:` is not a frontmatter field — delete it. A note's package " +
                 "is this repository's configured `contentPackage`, in " +
@@ -1655,6 +1694,7 @@ export function lintNote(
             file: note.file,
             ...at(key),
             severity: "warning",
+            ...ruleFields("frontmatter.art-inert"),
             message:
                 `\`${key}:\` reaches no document from a \`${type}\` note — ` +
                 (emitted?.document ?
@@ -1681,13 +1721,14 @@ export function lintNote(
         if (typeof authored !== "string" && !isAddressTuple(authored)) continue;
         // An empty value has its own finding below.
         if (authored === "") continue;
-        const problem = pathnameProblem(authored);
+        const problem = pathnameFinding(authored);
         if (!problem) continue;
         findings.push({
             file: note.file,
             ...at(key, authored),
             severity: "error",
-            message: problem,
+            ...ruleFields(problem.rule),
+            message: problem.message,
         });
     }
 
@@ -1698,6 +1739,7 @@ export function lintNote(
             file: note.file,
             ...at(key),
             severity: "error",
+            ...ruleFields("frontmatter.art-empty"),
             message:
                 `\`${key}: ""\` is not a valid art value — an empty value names no ` +
                 `image. Remove the key to name none, or name an image`,
@@ -1709,7 +1751,12 @@ export function lintNote(
     // Tags are checked here for the same reason: a classifying tag is not a
     // type's property — `draft` belongs to any note and `village` to a place —
     // so the finding must survive the early returns below.
-    findings.push(...checkTags(note, { type }));
+    findings.push(
+        ...checkTags(note, {
+            type,
+            contentPackage: index?.contentPackage ?? addressContext?.package,
+        }),
+    );
 
     // A refused field must be one the note *wrote*: `resolveNoteId` fills
     // `fm.id` in place, so the parsed frontmatter carries a derived id the
@@ -1755,6 +1802,7 @@ export function lintNote(
             file: note.file,
             ...positionOfFrontmatterPath(raw(), problem.path, { key: problem.key }),
             severity: "error",
+            ...(problem.rule ? ruleFields(problem.rule) : {}),
             message: problem.message,
         });
     }
@@ -1838,7 +1886,13 @@ export function lintNote(
                 index,
             }),
         );
-        findings.push(...checkSubType(note, { type, entry }));
+        findings.push(
+            ...checkSubType(note, {
+                type,
+                entry,
+                contentPackage: index?.contentPackage ?? addressContext?.package,
+            }),
+        );
         // A field that declares a check of its own, beyond its shape. Handed
         // the index the reference check resolves through, so a value naming
         // another note reads that note — local or in a fetched index — the
@@ -1879,7 +1933,13 @@ export function lintNote(
         // Before the `continue` below, because it is a statement about the
         // block's *shape* and holds whether or not this system declares a
         // vocabulary for the note's type.
-        findings.push(...checkEmbeddedShortcodes(note, blockName));
+        findings.push(
+            ...checkEmbeddedShortcodes(
+                note,
+                blockName,
+                index?.contentPackage ?? addressContext?.package,
+            ),
+        );
         findings.push(...checkSystemItemKeys(note, blockName));
         // A block is checked only where its system speaks about this type. A
         // type a system's registry does not name is a type it says nothing

@@ -11,6 +11,7 @@ import {
     createExceptionTracker,
 } from "../engine/diagnostic-rules.mjs";
 import { FRONTMATTER_RULES } from "../engine/rules-frontmatter.mjs";
+import { FRONTMATTER_MORE_RULES } from "../engine/rules-frontmatter-more.mjs";
 import { CONTENT_INDEX_RULES } from "../engine/rules-content-index.mjs";
 
 import {
@@ -898,5 +899,118 @@ describe("anchored data references", () => {
                 .map((finding) => finding.address),
         ).toEqual([undefined, undefined, undefined]);
         expect(tracker.counts()).toEqual([3]);
+    });
+});
+
+describe("additional frontmatter diagnostic exceptions", () => {
+    it("suppresses only the selected subtype condition on the selected note", () => {
+        const makeNote = (shortcode: string, subType: string, address: string) => ({
+            file: `/tree/${shortcode}.md`,
+            address,
+            type: "lore",
+            raw: `---\ntype: lore\nshortcode: ${shortcode}\nsubType: ${subType}\n---\n`,
+            fm: { type: "lore", shortcode, subType },
+        });
+        const notes = [
+            makeNote("one", "invalid", "demo-note-lore-one"),
+            makeNote("two", "invalid", "demo-note-lore-two"),
+            makeNote("three", "bad-value", "demo-note-lore-wrong"),
+        ];
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry([...FRONTMATTER_MORE_RULES]),
+            contentPackage: "demo",
+            entries: [
+                {
+                    rule: "frontmatter.subtype-unknown",
+                    address: "demo-note-lore-one",
+                    reason: "Example.",
+                },
+            ],
+        });
+        const result = lintFrontmatter({ notes, contentPackage: "demo", types: ["lore"] } as any, {
+            schemas: { lore: [] } as any,
+            vocabulary: { lore: { subTypes: ["valid"] } },
+            references: false,
+            exceptionTracker: tracker,
+        });
+        const findings = result.findings.filter((finding) =>
+            finding.rule?.startsWith("frontmatter.subtype-"),
+        );
+        expect(findings.map(({ file, rule, address }) => [file, rule, address])).toEqual([
+            ["/tree/three.md", "frontmatter.subtype-charset", undefined],
+            ["/tree/two.md", "frontmatter.subtype-unknown", "demo-note-lore-two"],
+        ]);
+        expect(tracker.counts()).toEqual([1]);
+    });
+});
+
+describe("vehicle text entry diagnostics", () => {
+    it("keeps malformed vehicle text entries separate from shortcode exceptions", () => {
+        const makeVehicle = (shortcode: string) => ({
+            file: `/tree/${shortcode}.md`,
+            type: "vehicle",
+            address: `demo-sohl-vehicle-${shortcode}`,
+            raw: `---\ntype: vehicle\nshortcode: ${shortcode}\ndata:\n  locomotion: [{mode: floating}]\n  role: [{kind: merchant}]\n  codes: {bad-code: value}\n---\n`,
+            fm: {
+                type: "vehicle",
+                shortcode,
+                data: {
+                    locomotion: [{ mode: "floating" }],
+                    role: [{ kind: "merchant" }],
+                    codes: { "bad-code": "value" },
+                },
+            },
+        });
+        const vehicleVocabulary = {
+            ...NOTE_VOCABULARY,
+            vehicle: {
+                ...NOTE_VOCABULARY.vehicle,
+                data: [
+                    ...NOTE_VOCABULARY.vehicle.data,
+                    { name: "codes", kind: "map", keyKind: "shortcode" },
+                ],
+            },
+        };
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry([...FRONTMATTER_MORE_RULES]),
+            contentPackage: "demo",
+            entries: [
+                {
+                    rule: "frontmatter.reference-shortcode",
+                    address: "demo-sohl-vehicle-one",
+                    reason: "Example.",
+                },
+            ],
+        });
+        const result = lintFrontmatter(
+            {
+                notes: [makeVehicle("one"), makeVehicle("two")],
+                contentPackage: "demo",
+                types: ["vehicle"],
+            } as any,
+            {
+                schemas: NOTE_SCHEMAS,
+                vocabulary: vehicleVocabulary,
+                references: false,
+                exceptionTracker: tracker,
+            },
+        );
+        const findings = result.findings.filter((finding) =>
+            ["frontmatter.entry-string", "frontmatter.reference-shortcode"].includes(finding.rule),
+        );
+        expect(
+            findings.filter((finding) => finding.rule === "frontmatter.entry-string"),
+        ).toHaveLength(4);
+        expect(
+            findings
+                .filter((finding) => finding.rule === "frontmatter.entry-string")
+                .every((finding) => finding.message.includes("should be a string")),
+        ).toBe(true);
+        expect(
+            findings
+                .filter((finding) => finding.rule === "frontmatter.reference-shortcode")
+                .map((finding) => finding.address),
+        ).toEqual(["demo-sohl-vehicle-two"]);
+        expect(tracker.counts()).toEqual([1]);
     });
 });
