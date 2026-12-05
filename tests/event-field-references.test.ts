@@ -166,6 +166,7 @@ describe("an inline reference to an event's field", () => {
                     line: 12,
                     column: 12,
                     severity: "error",
+                    rule: expect.any(String),
                     message: expect.stringContaining(message),
                 },
             ]);

@@ -125,6 +125,7 @@ describe("the ref expression helper", () => {
                 line: 5,
                 column: 1,
                 severity: "error",
+                rule: expect.any(String),
                 message: expect.stringContaining(
                     "form must be a quoted string — one of number, full, title",
                 ),
@@ -144,6 +145,7 @@ describe("the ref expression helper", () => {
                 line: 1,
                 column: 1,
                 severity: "error",
+                rule: expect.any(String),
                 message: expect.stringContaining("form must be one of number, full, title"),
             },
         ]);
@@ -162,6 +164,7 @@ describe("the ref expression helper", () => {
                 line: 1,
                 column: 1,
                 severity: "error",
+                rule: expect.any(String),
                 message: expect.stringContaining(
                     'form="full" needs a caption, and figure "#plain" has none',
                 ),
@@ -189,6 +192,7 @@ describe("the ref expression helper", () => {
                 line: 1,
                 column: 1,
                 severity: "error",
+                rule: expect.any(String),
                 message: expect.stringContaining('names no figure for anchor "#nosuch"'),
             },
         ]);
@@ -282,6 +286,7 @@ describe("the ref expression helper, addressing another note", () => {
                 line: 1,
                 column: 1,
                 severity: "error",
+                rule: expect.any(String),
                 message: expect.stringContaining(
                     'names no figure for anchor "#nosuch" in "place-thornford"',
                 ),
@@ -301,6 +306,7 @@ describe("the ref expression helper, addressing another note", () => {
                 line: 1,
                 column: 1,
                 severity: "error",
+                rule: expect.any(String),
                 message: expect.stringContaining(
                     'addresses "place-nowhere", which names no note this build resolves',
                 ),

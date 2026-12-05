@@ -52,7 +52,9 @@ function underThousand(value) {
 /** Spell a SQL integer in running prose, using American cardinal style. */
 export function numberWords(value) {
     if (typeof value !== "bigint" && (typeof value !== "number" || !Number.isSafeInteger(value))) {
-        throw new TypeError("words needs a whole number; use digits for decimals");
+        throw Object.assign(new TypeError("words needs a whole number; use digits for decimals"), {
+            rule: "expression.words-integer",
+        });
     }
     let remaining = BigInt(value);
     if (remaining === 0n) return "zero";
@@ -61,7 +63,10 @@ export function numberWords(value) {
     const parts = [];
     let scale = 0;
     while (remaining > 0n) {
-        if (scale >= SCALES.length) throw new RangeError("words cannot spell a number this large");
+        if (scale >= SCALES.length)
+            throw Object.assign(new RangeError("words cannot spell a number this large"), {
+                rule: "expression.words-range",
+            });
         const group = Number(remaining % 1000n);
         if (group)
             parts.unshift(`${underThousand(group)}${SCALES[scale] ? ` ${SCALES[scale]}` : ""}`);
@@ -75,7 +80,9 @@ export function numberWords(value) {
 export function numberDigits(value) {
     if (typeof value === "bigint") return value.toLocaleString("en-US");
     if (typeof value !== "number" || !Number.isFinite(value)) {
-        throw new TypeError("digits needs a finite number");
+        throw Object.assign(new TypeError("digits needs a finite number"), {
+            rule: "expression.digits-number",
+        });
     }
     if (/[eE]/.test(String(value))) {
         return new Intl.NumberFormat("en-US", { maximumFractionDigits: 20 }).format(value);

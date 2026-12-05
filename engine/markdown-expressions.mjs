@@ -23,6 +23,15 @@ import { WIKILINK, authoredLabel, isSamePage, parseWikilink } from "./wikilink-s
 import { EVENT_REFERENCE_FIELDS, eventFieldText, printEventDate } from "./event-fields.mjs";
 import { noteCalendar } from "./note-calendars.mjs";
 
+/** Attach a stable rule to an authored expression error. */
+function expressionError(Type, rule, message) {
+    return Object.assign(new Type(message), { rule });
+}
+
+function referenceFault(rule, message) {
+    return { rule, message };
+}
+
 /**
  * An inline expression, as an author writes one.
  *
@@ -167,11 +176,24 @@ const HELPERS = Object.freeze([
             ({ sqlResults }) =>
             (query) => {
                 if (typeof query !== "string" || !query.trim())
-                    throw new TypeError("sql needs a nonempty query string");
+                    throw expressionError(
+                        TypeError,
+                        "expression.sql-query",
+                        "sql needs a nonempty query string",
+                    );
                 const result = sqlResults?.get(query);
                 if (!result)
-                    throw new RangeError(`SQL expression has no prepared result: ${query}`);
-                if (result.error) throw new RangeError(`SQL expression failed: ${result.error}`);
+                    throw expressionError(
+                        RangeError,
+                        "expression.sql-unprepared",
+                        `SQL expression has no prepared result: ${query}`,
+                    );
+                if (result.error)
+                    throw expressionError(
+                        RangeError,
+                        result.rule,
+                        `SQL expression failed: ${result.error}`,
+                    );
                 return result.value;
             },
     }),
@@ -202,11 +224,19 @@ const HELPERS = Object.freeze([
                     !["string", "number"].includes(typeof authored) ||
                     !(format === undefined || typeof format === "string")
                 )
-                    throw new TypeError("dateformat needs a date, and takes a calendar Address");
+                    throw expressionError(
+                        TypeError,
+                        "expression.date-arguments",
+                        "dateformat needs a date, and takes a calendar Address",
+                    );
                 const parsed = parseNoteDate(authored, { ...dates, allowUnknown: false });
                 const error = parsed.findings.find((item) => item.severity === "error");
                 if (error || !parsed.date)
-                    throw new RangeError(error?.message ?? "date does not resolve");
+                    throw expressionError(
+                        RangeError,
+                        "expression.date-invalid",
+                        error?.message ?? "date does not resolve",
+                    );
                 const reference =
                     calendar === undefined ? noteCalendar(fm, dates)
                     : isAddressTuple(calendar) ? renderAddress(calendar)
@@ -217,7 +247,11 @@ const HELPERS = Object.freeze([
                     display: true,
                 });
                 if (!printable)
-                    throw new RangeError(`date cannot be printed in calendar ${reference}`);
+                    throw expressionError(
+                        RangeError,
+                        "expression.date-calendar",
+                        `date cannot be printed in calendar ${reference}`,
+                    );
                 return printable.prose ?? printable.text;
             },
     }),
@@ -243,25 +277,47 @@ const HELPERS = Object.freeze([
             (address, options) => {
                 const hash = options?.hash ?? {};
                 if (Object.hasOwn(hash, "field")) {
-                    if (Object.hasOwn(hash, "form")) throw new RangeError(REF_BOTH_FAULT);
+                    if (Object.hasOwn(hash, "form"))
+                        throw expressionError(
+                            RangeError,
+                            "expression.ref-form-and-field",
+                            REF_BOTH_FAULT,
+                        );
                     const result = eventReference(address, hash.field, { events, fm, dates });
-                    if (result.problem) throw new RangeError(result.problem);
+                    if (result.problem)
+                        throw expressionError(RangeError, result.rule, result.problem);
                     return result.text;
                 }
                 const form = Object.hasOwn(hash, "form") ? hash.form : "number";
                 const formFault = refFormFault(form);
-                if (formFault) throw new RangeError(formFault);
+                if (formFault) throw expressionError(RangeError, "expression.ref-form", formFault);
                 if (typeof address !== "string" || !address.trim())
-                    throw new TypeError("ref needs an address naming a figure's anchor");
+                    throw expressionError(
+                        TypeError,
+                        "expression.ref-address",
+                        "ref needs an address naming a figure's anchor",
+                    );
                 const { parsed, figure, crossNote, noteFound, url } = refFigure(address, figures);
                 if (!figure)
-                    throw new RangeError(refNotFoundFault(address, parsed, crossNote, noteFound));
+                    throw expressionError(
+                        RangeError,
+                        !crossNote ? "expression.ref-own-figure"
+                        : !noteFound ? "expression.ref-target-note"
+                        : "expression.ref-target-figure",
+                        refNotFoundFault(address, parsed, crossNote, noteFound),
+                    );
                 if (form === "number" && !figure.label)
-                    throw new RangeError(
+                    throw expressionError(
+                        RangeError,
+                        "expression.ref-unnumbered",
                         'a reference to an unnumbered caption requires form="title" or form="full"',
                     );
                 if (form !== "number" && !figure.hasCaption)
-                    throw new RangeError(refNoCaptionFault(form, parsed));
+                    throw expressionError(
+                        RangeError,
+                        "expression.ref-caption",
+                        refNoCaptionFault(form, parsed),
+                    );
                 return renderRef(figure, parsed, form, { url, link: figures?.link });
             },
     }),
@@ -284,21 +340,31 @@ const REF_BOTH_FAULT = "ref takes form= for a figure or field= for an event, not
  *   own?: (fm: object) => object|undefined}, fm?: object,
  *   dates?: object}} context - Every note's events, this note's frontmatter,
  *   and the reckoning context.
- * @returns {{text: string}|{problem: string}} The text, with any link reduced to
+ * @returns {{text: string}|{problem: string, rule: string}} The text, with any link reduced to
  *   its label, or the finding's message.
  */
 function eventReference(address, field, { events, fm, dates } = {}) {
     if (!EVENT_REFERENCE_FIELDS.includes(field))
-        return { problem: `ref's field must be one of ${EVENT_REFERENCE_FIELDS.join(", ")}` };
+        return {
+            rule: "expression.event-field",
+            problem: `ref's field must be one of ${EVENT_REFERENCE_FIELDS.join(", ")}`,
+        };
     if (typeof address !== "string" || !address.trim())
-        return { problem: "ref needs an address naming an event" };
+        return {
+            rule: "expression.event-address",
+            problem: "ref needs an address naming an event",
+        };
     if (!events?.note)
-        return { problem: `ref "${address}" names an event, and this build resolves none` };
+        return {
+            rule: "expression.event-resolution",
+            problem: `ref "${address}" names an event, and this build resolves none`,
+        };
     const parsed = parseWikilink(address);
     const same = isSamePage(parsed);
     const note = same ? events.own?.(fm) : events.note(parsed.target);
     if (!note)
         return {
+            rule: same ? "expression.event-own-note" : "expression.event-target-note",
             problem:
                 same ?
                     `ref "${address}" names an event of this note, which this build does not resolve`
@@ -310,17 +376,23 @@ function eventReference(address, field, { events, fm, dates } = {}) {
         event = note.events.find((one) => one.id === parsed.anchor);
         if (anchor && anchor.kind !== "event")
             return {
+                rule: "expression.event-anchor-kind",
                 problem:
                     `ref "${address}" names "#${parsed.anchor}", a ${anchor.kind ?? "prose"} ` +
                     "anchor — field= reads an event",
             };
         if (!event)
             return {
+                rule: "expression.event-anchor-missing",
                 problem: `ref "${address}" names no anchor "#${parsed.anchor}" in "${note.target}"`,
             };
     } else {
         if (note.events.length !== 1)
             return {
+                rule:
+                    note.events.length === 0 ?
+                        "expression.event-absent"
+                    :   "expression.event-ambiguous",
                 problem:
                     note.events.length === 0 ?
                         `ref "${address}" names "${note.target}", which holds no events`
@@ -331,7 +403,10 @@ function eventReference(address, field, { events, fm, dates } = {}) {
     }
     const value = eventFieldText(event, field, dates, fm ? noteCalendar(fm, dates) : undefined);
     if (value.missing)
-        return { problem: `ref "${address}" field="${field}": that event states no ${field}` };
+        return {
+            rule: "expression.event-field-missing",
+            problem: `ref "${address}" field="${field}": that event states no ${field}`,
+        };
     return { text: flattenCaptionLinks(value.text) };
 }
 
@@ -478,7 +553,11 @@ function numericCompare(name, compare) {
         const finite = (value) =>
             typeof value === "bigint" || (typeof value === "number" && Number.isFinite(value));
         if (!finite(left) || !finite(right))
-            throw new TypeError(`${name} needs two finite numbers`);
+            throw expressionError(
+                TypeError,
+                "expression.comparison-operands",
+                `${name} needs two finite numbers`,
+            );
         return compare(left, right);
     };
 }
@@ -535,38 +614,51 @@ export function sqlQueriesInMarkdown(body, fm = {}) {
  *   note's — see {@link refFigure}.
  * @param {object} [eventContext] - What an event reference reads — see
  *   {@link eventReference}.
- * @returns {string|null} A finding message, or `null` when the call is sound.
+ * @returns {{rule: string, message: string}|null} A finding, or `null` when the call is sound.
  */
 function refCallFault(node, figures, eventContext) {
     const pair = node.hash?.pairs?.find((entry) => entry.key === "form");
     const fieldPair = node.hash?.pairs?.find((entry) => entry.key === "field");
     if (fieldPair) {
         if (fieldPair.value.type !== "StringLiteral")
-            return (
-                "ref's field must be a quoted string — one of " + EVENT_REFERENCE_FIELDS.join(", ")
+            return referenceFault(
+                "expression.ref-field-quoted",
+                "ref's field must be a quoted string — one of " + EVENT_REFERENCE_FIELDS.join(", "),
             );
-        if (pair) return REF_BOTH_FAULT;
+        if (pair) return referenceFault("expression.ref-form-and-field", REF_BOTH_FAULT);
         const addressParam = node.params?.[0];
         if (addressParam?.type !== "StringLiteral") return null;
-        return (
-            eventReference(addressParam.value, fieldPair.value.value, eventContext).problem ?? null
-        );
+        const result = eventReference(addressParam.value, fieldPair.value.value, eventContext);
+        return result.problem ? referenceFault(result.rule, result.problem) : null;
     }
     if (pair && pair.value.type !== "StringLiteral")
-        return `ref's form must be a quoted string — one of ${REF_FORMS.join(", ")}`;
+        return referenceFault(
+            "expression.ref-form-quoted",
+            `ref's form must be a quoted string — one of ${REF_FORMS.join(", ")}`,
+        );
     const form = pair ? pair.value.value : "number";
     const formFault = refFormFault(form);
-    if (formFault) return formFault;
+    if (formFault) return referenceFault("expression.ref-form", formFault);
     const addressParam = node.params?.[0];
     const address = addressParam?.type === "StringLiteral" ? addressParam.value : null;
     // Not a literal address: left to the render pass, which reports whatever
     // the resolved value turns out to be.
     if (typeof address !== "string" || !address.trim()) return null;
     const { parsed, figure, crossNote, noteFound } = refFigure(address, figures);
-    if (!figure) return refNotFoundFault(address, parsed, crossNote, noteFound);
+    if (!figure)
+        return referenceFault(
+            !crossNote ? "expression.ref-own-figure"
+            : !noteFound ? "expression.ref-target-note"
+            : "expression.ref-target-figure",
+            refNotFoundFault(address, parsed, crossNote, noteFound),
+        );
     if (form === "number" && !figure.label)
-        return 'a reference to an unnumbered caption requires form="title" or form="full"';
-    if (form !== "number" && !figure.hasCaption) return refNoCaptionFault(form, parsed);
+        return referenceFault(
+            "expression.ref-unnumbered",
+            'a reference to an unnumbered caption requires form="title" or form="full"',
+        );
+    if (form !== "number" && !figure.hasCaption)
+        return referenceFault("expression.ref-caption", refNoCaptionFault(form, parsed));
     return null;
 }
 
@@ -581,7 +673,7 @@ function refCallFault(node, figures, eventContext) {
  *   note's — see {@link refFigure}.
  * @param {object} [eventContext] - What an event reference reads — see
  *   {@link eventReference}.
- * @returns {Array<{offset: number, message: string, referenceOnly: boolean}>} One entry per faulty
+ * @returns {Array<{offset: number, rule: string, message: string, referenceOnly: boolean}>} One entry per faulty
  *   `{{...}}` expression, `offset` into `body`, and whether it contains no SQL call.
  */
 function refFaults(body, figures, eventContext) {
@@ -601,14 +693,22 @@ function refFaults(body, figures, eventContext) {
         const visit = (node) => {
             if (!node || typeof node !== "object") return;
             if (node.path?.original === "ref") {
-                const message = refCallFault(node, figures, eventContext);
-                if (message) faults.push({ offset: match.index, message, referenceOnly });
+                const fault = refCallFault(node, figures, eventContext);
+                if (fault) faults.push({ offset: match.index, ...fault, referenceOnly });
             }
             for (const parameter of node.params ?? []) visit(parameter);
         };
         for (const node of program) visit(node);
     }
     return faults;
+}
+
+function expressionContainsSql(source) {
+    const contains = (node) =>
+        node &&
+        typeof node === "object" &&
+        (node.path?.original === "sql" || Object.values(node).some(contains));
+    return Boolean(contains(Handlebars.parse(source).body));
 }
 
 /** Where an offset into `body` sits, in the file's own line and column. */
@@ -627,7 +727,7 @@ function positionAt(body, offset, bodyLine) {
  *   {url: string|null, figures: Map<string, object>}|undefined,
  *   link?: Function}, events?: {note: (written: string) => object|undefined,
  *   own?: (fm: object) => object|undefined},
- *   file?: string, bodyLine?: number, audience?: "public"|"all",
+ *   file?: string, address?: string, bodyLine?: number, audience?: "public"|"all",
  *   onExpansion?: (expansion: {offset: number, source: string, rendered: string}) => void}} [options] -
  *   `figures` is the `ref` helper's own view of the corpus: `get` reads this
  *   note's captioned items by id, and `note` resolves another note's the
@@ -650,6 +750,7 @@ export function renderMarkdownExpressions(
         figures,
         events,
         file,
+        address,
         bodyLine = 1,
         audience = "public",
         onExpansion,
@@ -660,22 +761,45 @@ export function renderMarkdownExpressions(
     const engine = Handlebars.create();
     for (const helper of HELPERS)
         engine.registerHelper(helper.name, helper.make({ sqlResults, dates, figures, events, fm }));
-    const staticFaults = new Map(
-        refFaults(body, figures, { events, fm, dates }).map((f) => [f.offset, f]),
-    );
+    const staticFaults = new Map();
+    for (const fault of refFaults(body, figures, { events, fm, dates })) {
+        const atOffset = staticFaults.get(fault.offset) ?? [];
+        atOffset.push(fault);
+        staticFaults.set(fault.offset, atOffset);
+    }
     const markdown = replaceOutsideCode(body, EXPRESSION, (source, _inside, offset) => {
-        const fault = staticFaults.get(offset);
-        if (fault) {
+        const faults = staticFaults.get(offset);
+        if (faults?.length) {
             const { line, column } = positionAt(body, offset, bodyLine);
-            const finding = {
+            for (const fault of faults) {
+                const finding = {
+                    ...(file ? { file } : {}),
+                    line,
+                    column,
+                    severity: "error",
+                    ...(fault.rule ? { rule: fault.rule } : {}),
+                    ...(typeof address === "string" ? { address } : {}),
+                    message: `Markdown expression ${source} failed: ${fault.message}`,
+                };
+                if (fault.referenceOnly)
+                    Object.defineProperty(finding, "code", { value: "reference" });
+                findings.push(finding);
+            }
+            return source;
+        }
+        try {
+            Handlebars.parse(source);
+        } catch (error) {
+            const { line, column } = positionAt(body, offset, bodyLine);
+            findings.push({
                 ...(file ? { file } : {}),
+                ...(typeof address === "string" ? { address } : {}),
                 line,
                 column,
                 severity: "error",
-                message: `Markdown expression ${source} failed: ${fault.message}`,
-            };
-            if (fault.referenceOnly) Object.defineProperty(finding, "code", { value: "reference" });
-            findings.push(finding);
+                rule: "expression.syntax",
+                message: `Markdown expression ${source} failed: ${error.message}`,
+            });
             return source;
         }
         try {
@@ -684,13 +808,23 @@ export function renderMarkdownExpressions(
             return rendered;
         } catch (error) {
             const { line, column } = positionAt(body, offset, bodyLine);
-            findings.push({
+            const finding = {
                 ...(file ? { file } : {}),
                 line,
                 column,
                 severity: "error",
+                ...(typeof error.rule === "string" ? { rule: error.rule } : {}),
+                ...(typeof address === "string" ? { address } : {}),
                 message: `Markdown expression ${source} failed: ${error.message}`,
-            });
+            };
+            if (
+                typeof error.rule === "string" &&
+                (error.rule.startsWith("expression.ref-") ||
+                    error.rule.startsWith("expression.event-")) &&
+                !expressionContainsSql(source)
+            )
+                Object.defineProperty(finding, "code", { value: "reference" });
+            findings.push(finding);
             return source;
         }
     });
