@@ -238,6 +238,7 @@ export function scanSpans(source) {
         spans = [],
         errors = [];
     const sourcePositions = new Map();
+    const unclosedSpanAttributes = new Set();
     const lines = text.split("\n"),
         starts = [];
     let offset = 0;
@@ -260,6 +261,8 @@ export function scanSpans(source) {
             if (!child.meta?.span) continue;
             const start = position(child.meta.start),
                 end = position(child.meta.end);
+            if (child.meta.problemRules?.includes("content.span-attributes-unclosed"))
+                unclosedSpanAttributes.add(start);
             const { line, column } = located(start, end);
             let depth = 1,
                 close = index + 1;
@@ -377,7 +380,8 @@ export function scanSpans(source) {
             spans.some(
                 (span) =>
                     span.contentEnd + 1 === match.index &&
-                    span.end >= match.index + match[0].length,
+                    (span.end >= match.index + match[0].length ||
+                        (span.end === match.index && unclosedSpanAttributes.has(span.start))),
             )
         )
             continue;

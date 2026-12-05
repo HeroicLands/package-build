@@ -30,6 +30,23 @@ describe("span diagnostic rules", () => {
         );
     });
 
+    it("does not report broken brackets for a balanced span with unclosed verse attributes", () => {
+        expect(scanSpans("[Words]{.verse").errors).toEqual([
+            expect.objectContaining({
+                line: 1,
+                column: 1,
+                rule: "content.span-attributes-unclosed",
+            }),
+        ]);
+        expect(scanSpans("[Words]]{.verse}").errors).toEqual([
+            expect.objectContaining({
+                line: 1,
+                column: 9,
+                rule: "content.span-verse-brackets",
+            }),
+        ]);
+    });
+
     it("declares each locally emitted code exactly once", () => {
         const rules = CONTENT_SPAN_RULES.map((rule) => rule.code);
         expect(rules).toEqual(
