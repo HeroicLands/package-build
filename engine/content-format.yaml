@@ -420,6 +420,9 @@ types:
             - parents
             - culture
             - population
+            - sites
+            - condition
+            - occupants
             - government
             - type
             - fortification

@@ -13,6 +13,7 @@
 
 /** Indexed polity settlement facts, validation and shared table markup. @module */
 import { isSecretReference, referenceValue } from "./secret-references.mjs";
+import { assertSiteRecords } from "./site-tables.mjs";
 import {
     populationActual,
     populationApparent,
@@ -936,13 +937,19 @@ export function checkSettlementTables(
 /**
  * Fail publishing before invalid settlement facts become output.
  * @param {object[]} records - Indexed notes.
- * @param {{fileOf?: Function, foreignIndex?: Map<string, object>, rawOf?: Function, config?: object}} [options] - Source, configuration and dependency access.
+ * @param {{fileOf?: Function, foreignIndex?: Map<string, object>, foreignStubs?: Map<string, object>, rawOf?: Function, config?: object}} [options] - Source, configuration and dependency access.
  * @returns {void}
  */
 export function assertSettlementRecords(
     records,
-    { fileOf, foreignIndex = new Map(), rawOf, config } = {},
+    { fileOf, foreignIndex = new Map(), foreignStubs = new Map(), rawOf, config } = {},
 ) {
+    assertSiteRecords(records, {
+        fileOf,
+        rawOf,
+        foreignIndex: new Map([...foreignStubs, ...foreignIndex]),
+        config,
+    });
     const notes = records.filter(isNoteRecord).map((fm) => {
         const file = fileOf(fm);
         return {

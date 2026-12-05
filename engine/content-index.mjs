@@ -91,6 +91,7 @@ import { separateFootnotes } from "./content-footnotes.mjs";
 import { assertSettlementRecords } from "./settlement-tables.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
+import { mergeSitePopulations } from "./site-tables.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import { configFileIn, resolveNoteCalendars } from "./note-calendars.mjs";
 import { resolveNoteLanguages } from "./note-language.mjs";
@@ -1631,9 +1632,9 @@ export function collectContentIndex(
  *   empty set serializes to the empty string rather than to a lone newline, so
  *   the file is exactly the lines it holds.
  */
-export function serializeContentIndex(records) {
+export function serializeContentIndex(records, foreign) {
     if (records.length === 0) return "";
-    const lines = records.map((record) => {
+    const lines = mergeSitePopulations(records, foreign).map((record) => {
         const published = publishAddresses(projectPopulationFrontmatter(record));
         if (record.asset?.nonAiAlternative != null)
             published.asset.nonAiAlternative = encodeAddresses(record.asset.nonAiAlternative);
@@ -2151,13 +2152,15 @@ export async function preparePublicationBodies({
         fileOf: (record) => noteFile(tree, record),
         rawOf: (file) => parsed.get(file)?.raw,
         foreignIndex: foreign.index,
+        foreignStubs: foreign.stubs,
         config: resolved,
     });
     // Dynamic import keeps SQL preparation out of the synchronous reader's import cycle.
     const { prepareTreeSqlTables } = await import("./sql-tables.mjs");
     const { buildSiteIndex, figureIndexKeys, resolveCrossNoteFigures } =
         await import("./site-index.mjs");
-    const notes = records.filter(isNoteRecord);
+    const effectiveRecords = mergeSitePopulations(records, foreign);
+    const notes = effectiveRecords.filter(isNoteRecord);
     const nativeRouter = router ?? routerFor(resolved);
     const nativeAudience = (record) =>
         (
@@ -2171,7 +2174,7 @@ export async function preparePublicationBodies({
         ["all", "public"],
         ["all", "all"],
     ]) {
-        const visible = records
+        const visible = effectiveRecords
             .filter((record) => audience === "all" || !isGmNote(record))
             .map((record) => projectPopulationFrontmatter(record, populationAudience));
         const sources = audience === "all" ? notes : notes.filter((record) => !isGmNote(record));
@@ -2185,6 +2188,7 @@ export async function preparePublicationBodies({
                     audience,
                     populationAudience,
                     foreignIndex: foreign.index,
+                    foreignStubs: foreign.stubs,
                     syntax,
                 });
         const usesProjection = (record) =>
@@ -2550,6 +2554,7 @@ export function emitContentIndex({ contentBase, outDir, config, publication } = 
         fileOf: (record) => noteFile(tree, record),
         rawOf: (file) => parsed.get(file)?.raw,
         foreignIndex: loadForeignIndexes(resolved, [contentPackage]).index,
+        foreignStubs: loadForeignIndexes(resolved, [contentPackage]).stubs,
         config: resolved,
     });
     const notes = records.filter(isNoteRecord);
@@ -2566,6 +2571,7 @@ export function emitContentIndex({ contentBase, outDir, config, publication } = 
                 config: resolved,
                 includeGm: true,
                 foreignIndex: loadForeignIndexes(resolved, [contentPackage]).index,
+                foreignStubs: loadForeignIndexes(resolved, [contentPackage]).stubs,
             }).size > 0);
     if (needsPreparation)
         throw new Error(
@@ -2653,7 +2659,7 @@ export function emitContentIndex({ contentBase, outDir, config, publication } = 
     }
 
     const visible = publishedIndexRecords(records, contentPackage);
-    const text = serializeContentIndex(visible);
+    const text = serializeContentIndex(visible, loadForeignIndexes(resolved, [contentPackage]));
     const file = path.join(dir, metadataFileName(contentPackage));
 
     // The `dictionary` and `terms` relations as datafiles beside the index, for

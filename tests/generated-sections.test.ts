@@ -179,6 +179,7 @@ describe("the generated sections", () => {
     it("follow the author's text in one fixed order", () => {
         expect(GENERATED_SECTIONS.map((section) => section.slug)).toEqual([
             "settlements",
+            "sites",
             "settlementindex",
             "within",
             "governedby",

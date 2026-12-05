@@ -884,7 +884,15 @@ export function loadForeignIndexes(config, localPackages, bases = PACKAGE_BASE) 
     const stubs = new Map();
     for (const record of stubRecords) {
         for (const [key, value] of buildReferenceTargets([record], new Map(), config)) {
-            stubs.set(key, { ...stubs.get(key), ...value, type: record.type });
+            stubs.set(key, {
+                ...stubs.get(key),
+                ...value,
+                type: record.type,
+                gm: isGmNote(record),
+                ...(["place", "affiliation"].includes(record.type) ?
+                    { settlementRecord: record }
+                :   {}),
+            });
         }
     }
 

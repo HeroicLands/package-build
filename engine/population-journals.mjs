@@ -21,6 +21,7 @@ import { journalHasContent } from "./note-state.mjs";
 import { configSourcePath } from "./pack-config.mjs";
 import { populationActual, populationApparent, populationDiffers } from "./population-values.mjs";
 import { isSecretReference, referenceValue } from "./secret-references.mjs";
+import { mergeSitePopulations } from "./site-tables.mjs";
 
 /**
  * Population facts whose public estimate differs from their actual value.
@@ -39,9 +40,14 @@ export function privatePopulationFacts(fm) {
     };
     add(fm?.data?.population, fm?.type === "affiliation" ? "Membership" : "Population");
     add(fm?.data?.territorial_population, "Territorial population");
-    for (const row of fm?.data?.settlements ?? []) {
-        const location = row.location ? ` (${encodeAddresses(row.location)})` : "";
-        add(row.population, `${row.settlement}${location}`);
+    for (const [field, name] of [
+        ["settlements", "settlement"],
+        ["sites", "site"],
+    ]) {
+        for (const row of fm?.data?.[field] ?? []) {
+            const location = row.location ? ` (${encodeAddresses(row.location)})` : "";
+            add(row.population, `${row[name]}${location}`);
+        }
     }
     return facts;
 }
@@ -70,16 +76,17 @@ export function privateRelationshipFacts(fm) {
  * @param {Map<string, object>} [options.parsed] - Captured authored bodies.
  * @param {string} [options.contentBase] - The source root.
  * @param {Map<string, object[]>} [options.privateTables] - Private prepared sections establishing inline delivery.
+ * @param {object} [options.foreign] - Dependency records for site populations.
  * @returns {{pack:string|undefined, subjects:object[]}}
  */
 export function populationJournalPlan(
     records,
-    { router, config, parsed, contentBase, privateTables },
+    { router, config, parsed, contentBase, privateTables, foreign },
 ) {
     const subjects = [];
     const compiledPack = (name) =>
         Boolean(name) && !config.packs?.find((pack) => pack.name === name)?.prebuilt;
-    for (const record of records) {
+    for (const record of mergeSitePopulations(records, foreign)) {
         if (!isNoteRecord(record)) continue;
         const fm = authoredFrontmatter(record);
         const facts = privatePopulationFacts(fm);
@@ -92,19 +99,18 @@ export function populationJournalPlan(
             :   undefined;
         // An emitted private page already carries the note's actual fields.
         // Prepared section metadata establishes whether inline rows reach that page.
-        const inlineFacts = (fm.data?.settlements ?? []).some((row) =>
-            populationDiffers(row.population),
+        const inlineSections = ["settlements", "sites"].filter((field) =>
+            (fm.data?.[field] ?? []).some((row) => populationDiffers(row.population)),
         );
-        const generatedInline =
-            contentBase &&
-            privateTables
-                ?.get(noteFile(contentBase, record))
-                ?.declared?.some((section) => section.slug === "settlements");
+        const declared = contentBase && privateTables?.get(noteFile(contentBase, record))?.declared;
+        const generatedInline = inlineSections.every((slug) =>
+            declared?.some((section) => section.slug === slug),
+        );
         if (
             compiledPack(ownPack) &&
             (router.privateOf(ownPack) || isGmNote(fm)) &&
             journalHasContent(body ?? "") &&
-            (!inlineFacts || generatedInline)
+            generatedInline
         )
             continue;
         const address =

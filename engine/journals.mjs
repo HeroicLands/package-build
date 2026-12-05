@@ -1207,6 +1207,7 @@ export class Journals extends BasePackCompiler {
             parsed: this.corpus.parsed,
             contentBase: this.contentBase,
             privateTables: this.corpus.audiences?.all.sqlTables,
+            foreign: this.corpus.foreign,
         });
     }
 

@@ -43,6 +43,7 @@ import { loadForeignIndexes } from "./metadata-index.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { authoredFrontmatter, isNoteRecord, noteFile } from "./index-records.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
+import { mergeSitePopulations } from "./site-tables.mjs";
 import { collectAnchors } from "./anchors.mjs";
 import { entriesForNote, foundryIdentities } from "./foundry-entries.mjs";
 import { indexRecordsFor, preparePublicationBodies } from "./content-index.mjs";
@@ -142,10 +143,17 @@ export async function buildCompileCorpus({
         fileOf: (record) => noteFile(contentBase, record),
         rawOf: (file) => parsed.get(file)?.raw,
         foreignIndex: foreign.index,
+        foreignStubs: foreign.stubs,
         config: resolved,
     });
     const corpusOptions = { config: resolved, records };
-    const sqlOptions = { ...corpusOptions, skipDirectories, parsed };
+    const sqlOptions = {
+        ...corpusOptions,
+        skipDirectories,
+        parsed,
+        foreignIndex: foreign.index,
+        foreignStubs: foreign.stubs,
+    };
     const tables = {};
     for (const audience of ["public", "all"])
         tables[audience] = await prepareTreeSqlTables(contentBase, { ...sqlOptions, audience });
@@ -175,6 +183,7 @@ export async function buildCompileCorpus({
             referenceName: (target) => resolveReference(linkIndex, target)?.name,
         }),
         records,
+        foreign,
         parsed,
         pageSources: bodies.foundryBodies,
         problems: collected,
@@ -257,7 +266,7 @@ export function buildCompileAudiences(
             sqlTables,
             linkIndex: buildContentLinkIndex(contentBase, router, {
                 config,
-                records: records.map((record) => {
+                records: mergeSitePopulations(records, foreign).map((record) => {
                     const projected = projectPopulationFrontmatter(record, audience);
                     if (audience !== "public" || !isNoteRecord(record)) return projected;
                     const file = noteFile(contentBase, record);

@@ -272,7 +272,7 @@ The note's readable Address is `<package>-note-lore-harbor`. In prose, link to i
 
 The [first-note guide](authoring/first-note.md) shows the build commands and how to add a system document. Use the [command reference](commands.md) for exact flags and the [diagnostics guide](diagnostics.md) for located errors.
 
-Place notes may declare a governing affiliation with `data.government`, or explicit `null` for complete anarchy. A populated settlement requires a government that resolves to a polity or lineage; other populated places with an omitted government produce an advisory. See [place governments](authoring/frontmatter.md#place-governments).
+Place notes may declare a governing affiliation with `data.government`, or explicit `null` for complete anarchy. A populated settlement requires a government that resolves to a polity or lineage; other populated places, except sites, produce an advisory when government is omitted. Sites may leave government unspecified. See [place governments](authoring/frontmatter.md#place-governments).
 
 Government and seat fields also accept `{ref: Address, secret: true}`. Public fields omit these relationships; local GM output retains their actual targets. The published dependency index includes GM-tagged notes and their companion identities. See [private governments and seats](authoring/frontmatter.md#private-governments-and-seats).
 
@@ -424,3 +424,32 @@ Blockquote alerts use `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, or `[!WARNING]`, with
 A vehicle note with a `sohl` block compiles to a vehicle Actor. Generic occupant capacity, movement profiles and roster rows supply defaults; explicit native values override them. Descriptive capacities and travel probabilities remain in the note.
 
 Vehicle notes can list actual cargo and fittings in `data.items`; an item entry may name an item model or define an item inline, using the same fields, including `chance`, as a being’s items. A vehicle picture record pairs `data.portrait` and `data.portraitSettings` with an authored `data.icon` image or icon Address. The text-only [vehicle prompt command](commands.md#package-build-vehicle) composes from indexed facts and items without writing the note.
+
+## Site lists
+
+A place can declare `data.sites` for sites within
+it, including sites without their own note. Each row supplies `site`,
+`location`, `type`, and `condition`; `occupants`, `population`, and `notes`
+are optional. Types are `ruin`, `nest`, `lair`, `tomb`, `temple`, `shrine`,
+`cave`, `mine`, `monument`, `battlefield`, and `other`. `other` requires
+`notes`. Conditions are `intact`, `damaged`, `ruined`, and `buried`. Population
+uses `actual` and optional `apparent` figures, as for a place.
+
+```yaml
+data:
+  population: { actual: 100 }
+  sites:
+    - site: Old tower
+      location: place-valley
+      type: ruin
+      condition: ruined
+    - site: High nest
+      location: place-valley
+      type: nest
+      condition: intact
+      population: { actual: 20 }
+```
+
+A site note names its enclosing place in `data.parents`. Its fields merge with
+a same-name row in that place; conflicting facts need correction. A site whose
+existence is secret belongs in a GM note rather than a public row.

@@ -61,12 +61,17 @@ import { runContext } from "./content-scripts.mjs";
 import { scanFigures } from "./content-figures.mjs";
 import { resolvePathname } from "./pathnames.mjs";
 import { buildSiteIndex, figureIndexKeys, resolveInfoboxRef } from "./site-index.mjs";
-import { loadForeignIndexes, noContentIndexPackages } from "./metadata-index.mjs";
-import { formatUnaddressableFinding, unaddressableForeignPackages } from "./metadata-index.mjs";
+import {
+    formatUnaddressableFinding,
+    loadForeignIndexes,
+    noContentIndexPackages,
+    unaddressableForeignPackages,
+} from "./metadata-index.mjs";
 import { loadPackConfig } from "./pack-config.mjs";
 import { searchableFrontmatter } from "./note-package.mjs";
 // The corpus, from the one pass that derives it.
 import { indexRecordsFor, publicationIndexRecordsFor } from "./content-index.mjs";
+import { mergeSitePopulations } from "./site-tables.mjs";
 import { normalizeCurrentDate } from "./current-date.mjs";
 import { reckoningContext } from "./reckoning-markers.mjs";
 import { isNoteRecord, noteFile } from "./index-records.mjs";
@@ -179,6 +184,16 @@ export function collectContentPages(contentBase, ctx) {
             config: ctx.config,
             skipDirectories: ctx.skipDirectories,
         });
+    const foreign =
+        ctx.foreign ??
+        (ctx.config?.docEntryTypes ?
+            loadForeignIndexes(ctx.config, [ctx.contentPackage])
+        :   undefined);
+    const effective = new Map(
+        mergeSitePopulations(records, foreign)
+            .filter((record, i) => isNoteRecord(record) && record !== records[i])
+            .map((record) => [noteFile(contentBase, record), record]),
+    );
     const present = normalizeCurrentDate(ctx.config?.currentDate);
     const dates = reckoningContext({ notes: records });
 
@@ -186,6 +201,16 @@ export function collectContentPages(contentBase, ctx) {
         if (ctx.only && file !== ctx.only) continue;
         const note = readNote(file, ctx);
         if (!note) continue;
+        const data = effective.get(file)?.data;
+        if (data && note.fm?.data) {
+            if (data.population !== undefined) note.fm.data.population = data.population;
+            if (Array.isArray(note.fm.data.sites) && Array.isArray(data.sites))
+                note.fm.data.sites = note.fm.data.sites.map((row, i) =>
+                    row && data.sites[i]?.population !== undefined ?
+                        { ...row, population: data.sites[i].population }
+                    :   row,
+                );
+        }
         const made = contentPage(note, {
             ...ctx,
             file,
@@ -993,6 +1018,10 @@ export function buildSite({ config, sqlTables, records, progress = () => {} } = 
                 if (
                     !before ||
                     !after ||
+                    before.fm.subType === "site" ||
+                    after.fm.subType === "site" ||
+                    before.fm.data?.sites !== undefined ||
+                    after.fm.data?.sites !== undefined ||
                     after.url !== before.url ||
                     after.name !== before.name ||
                     String(after.fm.type) !== String(before.fm.type)

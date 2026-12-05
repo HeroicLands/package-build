@@ -23,6 +23,7 @@
  * @module
  */
 import { referenceValue } from "./secret-references.mjs";
+import { isGmNote } from "./note-vocabulary.mjs";
 import { fitsKind } from "./data-keys.mjs";
 import { populationActual } from "./population-values.mjs";
 import { isAddressTuple, ownDocumentSystem, parseAddress, renderAddress } from "./address.mjs";
@@ -167,9 +168,15 @@ export function holdingsNode(
 }
 
 /** @param {Map<string,object>|undefined} foreignIndex @returns {HoldingsNode[]} */
-export function foreignHoldingsNodes(foreignIndex) {
+export function foreignHoldingsNodes(foreignIndex, { includeGm = true } = {}) {
     const out = [];
     for (const [canonical, entry] of foreignIndex ?? []) {
+        if (
+            !includeGm &&
+            entry?.subType === "site" &&
+            (entry?.gm === true || isGmNote(entry?.settlementRecord ?? entry))
+        )
+            continue;
         const tuple = readCanonicalKey(canonical);
         const type = String(entry?.type ?? "");
         if (!tuple || (type !== "place" && type !== "affiliation")) continue;
@@ -381,7 +388,7 @@ export function inheritDistrictGovernments(records, { foreignRecord } = {}) {
  */
 export function checkGovernment(note) {
     const fm = note.fm ?? {};
-    if (fm.type !== "place") return [];
+    if (fm.type !== "place" || fm.subType === "site") return [];
     const data = fm.data;
     if (!data || typeof data !== "object" || Array.isArray(data)) return [];
     const population =

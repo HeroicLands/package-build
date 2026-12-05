@@ -147,6 +147,11 @@ may be omitted or null. Rows may also state households, economicFocus and genera
 settlement notes may state households and economicFocus. Culture notes may state a
 positive householdSize.
 
+A place lists sites, including sites without notes, in `data.sites`. Rows state
+a name, location, site type and condition; occupants, population and notes are
+optional. A matching site note supplies its own facts, and conflicting values
+are errors. Secret sites belong in GM notes. See [site lists](docs/content-format.md#site-lists).
+
 A settlement with a note states its own facts in `data`, with `government`
 naming its governing polity or lineage and `parents` naming its enclosing places. A settlement
 governed by a polity has no authored row in that polity. The build merges the two sources into a Settlements table
