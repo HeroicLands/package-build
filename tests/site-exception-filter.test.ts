@@ -79,6 +79,8 @@ describe("site exceptions", () => {
             const cacheHome = path.join(root, "user-cache");
             vi.stubEnv("XDG_CACHE_HOME", cacheHome);
             let config = initialConfig;
+            let archiveFile: string | undefined;
+            let archiveBytes: Buffer | undefined;
             if (archive) {
                 const icon = writeSvgProvenance('<svg xmlns="http://www.w3.org/2000/svg"/>', {
                     address: "searchdemo-none-icon-standin",
@@ -91,7 +93,9 @@ describe("site exceptions", () => {
                 const bytes = Buffer.from(zipSync({ "icons/standin.svg": icon }));
                 const sha256 = createHash("sha256").update(bytes).digest("hex");
                 fs.mkdirSync(path.join(cacheHome, "heroiclands/downloads"), { recursive: true });
-                fs.writeFileSync(path.join(cacheHome, "heroiclands/downloads", sha256), bytes);
+                archiveFile = path.join(cacheHome, "heroiclands/downloads", sha256);
+                archiveBytes = bytes;
+                fs.writeFileSync(archiveFile, bytes);
                 config = {
                     ...initialConfig,
                     art: {
@@ -120,6 +124,7 @@ describe("site exceptions", () => {
                 const stage = run.stage("build");
                 const events: string[] = [];
                 const details: string[] = [];
+                const progress: string[] = [];
                 const served = await serveSite({
                     config: configured,
                     out: path.join(root, `build/site-${waived}/searchdemo`),
@@ -129,6 +134,7 @@ describe("site exceptions", () => {
                     report: (event) => {
                         events.push(event.kind);
                         if (event.error) details.push(String(event.error));
+                        if (event.message) progress.push(event.message);
                     },
                 });
                 const waitFor = async (kind: string, count = 1) => {
@@ -148,6 +154,10 @@ describe("site exceptions", () => {
                     stage.finish();
                     expect(run.finalize().counts).toEqual(waived ? [0] : []);
                     const initialFindings = run.snapshot("build").stages[0].findings.length;
+                    const initialIndexing = progress.filter(
+                        (message) => message === "indexing content",
+                    ).length;
+                    if (archiveFile) fs.unlinkSync(archiveFile);
                     fs.writeFileSync(
                         file,
                         original.replace("Portlow is a place of the small world.", "TBD"),
@@ -157,6 +167,10 @@ describe("site exceptions", () => {
                         await fetch(new URL("place-portlow/", served.url))
                     ).text();
                     expect(afterEdit).toContain(waived ? "TBD" : "small world");
+                    expect(
+                        progress.filter((message) => message === "indexing content"),
+                    ).toHaveLength(initialIndexing);
+                    if (archiveFile && archiveBytes) fs.writeFileSync(archiveFile, archiveBytes);
                     const failedBefore = events.filter((event) => event === "failed").length;
                     fs.writeFileSync(
                         file,
@@ -169,6 +183,9 @@ describe("site exceptions", () => {
                         await fetch(new URL("place-portlow/", served.url))
                     ).text();
                     expect(afterRebuild).toContain(waived ? "Portlow Village" : "small world");
+                    expect(
+                        progress.filter((message) => message === "indexing content"),
+                    ).toHaveLength(initialIndexing + 1);
                     expect(run.snapshot("build").stages[0].findings).toHaveLength(initialFindings);
                 } finally {
                     await served.close();

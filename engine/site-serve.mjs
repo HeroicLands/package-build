@@ -47,9 +47,9 @@ import { SITE_STATIC_DIR, buildPackageSite, writeSite, writeThemeFiles } from ".
 import { siteBase } from "../content-config.mjs";
 import { SEARCH_DIR, indexSite } from "./site-root.mjs";
 import { readCachedNavigation, siteSettings } from "./site-config.mjs";
-import { createContentSession } from "./content-session.mjs";
 import { lintNoteStates } from "./stub-lint.mjs";
 import { isNoteRecord, noteFile } from "./index-records.mjs";
+import { parseMarkdownFile } from "./helpers.mjs";
 
 /** The address a served page listens on for the server's reloads. */
 export const RELOAD_PATH = "/__package-build/reload";
@@ -265,41 +265,6 @@ export async function serveSite({
 
     const redrawNotes = async (files) => {
         if (!state) return false;
-        const capture = await createContentSession({ config, indexExceptionStage: previewTracker });
-        try {
-            const changedFiles = new Set(files.map((file) => path.resolve(file)));
-            const records = capture.records.filter(
-                (record) =>
-                    isNoteRecord(record) &&
-                    changedFiles.has(path.resolve(noteFile(config.paths.content, record))),
-            );
-            const findings = [
-                ...capture.problems,
-                ...lintNoteStates(config.paths.content, {
-                    records,
-                    parsed: capture.parsed,
-                    contentPackage: config.contentPackage,
-                }).findings.filter(
-                    (finding) =>
-                        finding.severity === "error" &&
-                        !(
-                            previewTracker &&
-                            finding.rule &&
-                            finding.address &&
-                            previewTracker.suppress({
-                                rule: finding.rule,
-                                address: finding.address,
-                            })
-                        ),
-                ),
-            ];
-            if (findings.length) {
-                report({ kind: "failed", findings });
-                return null;
-            }
-        } finally {
-            await capture.dispose();
-        }
         const changed = new Set();
         let pages = state.pages;
         for (const file of files) {
@@ -307,6 +272,44 @@ export async function serveSite({
             if (!file.endsWith(".md") || !text || holdsQuery(text)) return false;
             const entry = state.built.site.renderNote(file);
             if (!entry) return false;
+            const prior = state.built.site.records.find(
+                (record) =>
+                    isNoteRecord(record) &&
+                    path.resolve(noteFile(config.paths.content, record)) === path.resolve(file),
+            );
+            const source = parseMarkdownFile(file);
+            if (
+                !prior ||
+                !source.frontmatter ||
+                source.frontmatter.type !== prior.type ||
+                source.frontmatter.shortcode !== prior.shortcode ||
+                source.frontmatter.package !== undefined
+            )
+                return false;
+            const record = {
+                ...source.frontmatter,
+                file: prior.file,
+                address: prior.address,
+                package: prior.package,
+            };
+            const findings = lintNoteStates(config.paths.content, {
+                records: [record],
+                parsed: new Map([[file, source]]),
+                contentPackage: config.contentPackage,
+            }).findings.filter(
+                (finding) =>
+                    finding.severity === "error" &&
+                    !(
+                        previewTracker &&
+                        finding.rule &&
+                        finding.address &&
+                        previewTracker.suppress({ rule: finding.rule, address: finding.address })
+                    ),
+            );
+            if (findings.length) {
+                report({ kind: "failed", findings });
+                return null;
+            }
             if (entry.findings.length) {
                 report({ kind: "failed", findings: entry.findings });
                 return null;
