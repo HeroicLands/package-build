@@ -607,10 +607,24 @@ function withBodyPreflight(
                 if (shouldCheck(config, argv)) {
                     const contentBase = contentRoot(config, argv);
                     if (!fs.existsSync(contentBase)) return handler(argv);
+                    const localRun =
+                        shareCapture && config.exceptions?.length && !argv[CONTENT_SESSION] ?
+                            createExceptionRun({
+                                runId: createExceptionRunId(),
+                                contentPackage: config.contentPackage,
+                                entries: config.exceptions,
+                                stages: ["index", "compile"],
+                            })
+                        :   undefined;
                     const session =
                         shareCapture || config.art?.archives?.length ?
                             (argv[CONTENT_SESSION] ??
-                            (owned = await createContentSession({ config, contentBase })))
+                            (owned = await createContentSession({
+                                config,
+                                contentBase,
+                                indexExceptionStage: localRun?.stage("index"),
+                                exceptionStage: localRun?.stage("compile"),
+                            })))
                         :   undefined;
                     const problems = [];
                     const records =
@@ -2288,11 +2302,27 @@ function linksCommand() {
                     argv[CONTENT_SESSION]?.config ?? argv[CONTENT_CONFIG] ?? loadPackConfig();
                 const contentBase = argv.root ?? config.paths.content;
 
+                const localRun =
+                    config.exceptions?.length && !argv[CONTENT_SESSION] ?
+                        createExceptionRun({
+                            runId: createExceptionRunId(),
+                            contentPackage: config.contentPackage,
+                            entries: config.exceptions,
+                            stages: ["index", "links"],
+                        })
+                    :   undefined;
+                const localLinkStage = argv[EXCEPTION_LINK_STAGE] ?? localRun?.stage("links");
+
                 const scope = { skipDirectories: config.skipDirectories };
                 // Enumerated once and shared, as in `lint`, and a note
                 // it cannot record is reported rather than thrown.
                 session =
-                    argv[CONTENT_SESSION] ?? (await createContentSession({ config, contentBase }));
+                    argv[CONTENT_SESSION] ??
+                    (await createContentSession({
+                        config,
+                        contentBase,
+                        indexExceptionStage: localRun?.stage("index"),
+                    }));
                 session.assertContext({ config, contentBase });
                 const { problems: corpusProblems } = session;
                 if (!argv[PREPARATION_REPORTED])
@@ -2348,7 +2378,7 @@ function linksCommand() {
                         }),
                     )
                     .filter((finding) => {
-                        const stage = argv[EXCEPTION_LINK_STAGE];
+                        const stage = localLinkStage;
                         return !(
                             stage &&
                             typeof finding.rule === "string" &&
@@ -2519,8 +2549,22 @@ function contentIndexCommand() {
                 const config =
                     argv[CONTENT_SESSION]?.config ?? argv[CONTENT_CONFIG] ?? loadPackConfig();
                 const contentBase = argv.root ?? config.paths.content;
+                const localRun =
+                    config.exceptions?.length && !argv[CONTENT_SESSION] ?
+                        createExceptionRun({
+                            runId: createExceptionRunId(),
+                            contentPackage: config.contentPackage,
+                            entries: config.exceptions,
+                            stages: ["index"],
+                        })
+                    :   undefined;
                 session =
-                    argv[CONTENT_SESSION] ?? (await createContentSession({ config, contentBase }));
+                    argv[CONTENT_SESSION] ??
+                    (await createContentSession({
+                        config,
+                        contentBase,
+                        indexExceptionStage: localRun?.stage("index"),
+                    }));
                 session.assertContext({ config, contentBase });
                 const publication = await session.publication();
                 const { file, notes, bytes, full, draft, stub, dictionary, terms } =

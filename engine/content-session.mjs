@@ -255,21 +255,30 @@ async function createContentSessionInternal(
     );
     if (indexExceptionStage) {
         registerExceptionNotes(indexExceptionStage, records);
+        const missingRecords = new Set();
         for (const collection of [problems, warnings]) {
-            const retained = collection.filter(
-                (finding) =>
-                    !(
-                        typeof finding.rule === "string" &&
-                        typeof finding.address === "string" &&
-                        config.exceptions?.some((entry) => entry.rule === finding.rule) &&
-                        indexExceptionStage.suppress({
-                            rule: finding.rule,
-                            address: finding.address,
-                        })
-                    ),
-            );
+            const retained = collection.filter((finding) => {
+                const suppressed =
+                    typeof finding.rule === "string" &&
+                    typeof finding.address === "string" &&
+                    config.exceptions?.some((entry) => entry.rule === finding.rule) &&
+                    indexExceptionStage.suppress({
+                        rule: finding.rule,
+                        address: finding.address,
+                    });
+                if (suppressed && finding.recordMissing && finding.severity === "error")
+                    missingRecords.add(finding.file);
+                return !suppressed;
+            });
             collection.splice(0, collection.length, ...retained);
         }
+        for (const file of missingRecords)
+            problems.push({
+                file,
+                severity: "error",
+                rule: "content.index-incomplete",
+                message: "the note cannot be included in the content index",
+            });
     }
     const memo = (key, make) => {
         active();

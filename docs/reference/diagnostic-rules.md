@@ -148,6 +148,7 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.glyph-size`                       | Glyph size.                                                                                 |
 | `content.glyph-slug-invalid`               | Glyph slug invalid.                                                                         |
 | `content.glyph-slug-required`              | Glyph slug required.                                                                        |
+| `content.index-incomplete`                 | Every authored note can be included in the content index.                                   |
 | `content.note-shortcode`                   | A note shortcode uses lowercase letters and digits.                                         |
 | `content.package-type`                     | A documentation package uses note types it can publish.                                     |
 | `content.scroll-attribute-unknown`         | A scroll attribute is recognized.                                                           |

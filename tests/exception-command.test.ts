@@ -11,6 +11,102 @@ import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
 const CLI = path.resolve(__dirname, "../bin/package-build.mjs");
 
 describe("exception auditing in a full content run", () => {
+    it(
+        "does not publish an index missing a note rejected during derivation",
+        () => {
+            const input = fixture(8);
+            try {
+                const file = path.join(input.config.paths.content, "Rejected.md");
+                write(
+                    file,
+                    note({
+                        type: "lore",
+                        subType: "history",
+                        shortcode: "rejected",
+                        name: { full: "Rejected" },
+                        anchors: [],
+                    }),
+                );
+                const config = YAML.parse(fs.readFileSync(input.configFile, "utf8"));
+                config.exceptions = [
+                    { rule: "content.derived-field", address: "lore-rejected", reason: "Example." },
+                ];
+                write(input.configFile, YAML.stringify(config));
+                const outputDir = input.config.paths.contentIndex;
+                fs.mkdirSync(outputDir, { recursive: true });
+                const sentinel = path.join(outputDir, "sentinel");
+                fs.writeFileSync(sentinel, "unchanged");
+                const result = spawnSync(process.execPath, [CLI, "content", "run", "index"], {
+                    cwd: input.root,
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                    encoding: "utf8",
+                });
+                const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+                expect(result.status, output).not.toBe(0);
+                expect(output).toContain("[content.index-incomplete]");
+                expect(output).not.toContain("[content.derived-field]");
+                expect(fs.readFileSync(sentinel, "utf8")).toBe("unchanged");
+                expect(fs.readdirSync(outputDir)).toEqual(["sentinel"]);
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+    it.each([
+        [["content-index"], ["content", "run", "index"]],
+        [["links"], ["content", "run", "links"]],
+    ])(
+        "applies the same index exception to %s and its partial runner",
+        (direct, combined) => {
+            const input = fixture(8);
+            try {
+                const content = input.config.paths.content;
+                for (const [shortcode, type, data] of [
+                    ["northfolk", "lore", { lang: "en" }],
+                    ["southfolk", "lore", { lang: "en" }],
+                    ["north", "place", { culture: "lore-northfolk" }],
+                    ["south", "place", { culture: "lore-southfolk" }],
+                    ["pass", "place", { parents: ["north", "south"] }],
+                ] as const) {
+                    write(
+                        path.join(content, `${shortcode}.md`),
+                        note({
+                            type,
+                            ...(type === "lore" ? { subType: "culture" } : {}),
+                            shortcode,
+                            name: { full: shortcode },
+                            data,
+                        }),
+                    );
+                }
+                const run = (args: string[]) =>
+                    spawnSync(process.execPath, [CLI, ...args], {
+                        cwd: input.root,
+                        env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                        encoding: "utf8",
+                    });
+                const baseline = run(direct);
+                expect(`${baseline.stdout ?? ""}${baseline.stderr ?? ""}`).toContain(
+                    "[content.culture-conflict]",
+                );
+                const config = YAML.parse(fs.readFileSync(input.configFile, "utf8"));
+                config.exceptions = [
+                    { rule: "content.culture-conflict", address: "place-pass", reason: "Example." },
+                ];
+                write(input.configFile, YAML.stringify(config));
+                for (const args of [direct, combined]) {
+                    const result = run(args);
+                    const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+                    expect(output).not.toContain("[content.culture-conflict]");
+                    expect(output).not.toContain("unused exception");
+                }
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
     it.each(["index", "compile"])(
         "uses the shared tracker in the %s publication path",
         (target) => {

@@ -1453,6 +1453,7 @@ export function collectContentIndex(
                 for (const found of err.findings)
                     problems.push({
                         file: absPath,
+                        recordMissing: true,
                         ...(found.position ?? {}),
                         severity: "error",
                         ...(found.rule ? { rule: found.rule } : {}),
@@ -1466,6 +1467,7 @@ export function collectContentIndex(
             }
             problems.push({
                 file: absPath,
+                recordMissing: true,
                 ...(err.position ?? {}),
                 severity: "error",
                 ...(err.rule ? { rule: err.rule } : {}),

@@ -6,6 +6,10 @@
 /** Diagnostic rules raised while reading and publishing the content index. */
 export const CONTENT_INDEX_RULES = Object.freeze([
     {
+        code: "content.index-incomplete",
+        description: "Every authored note can be included in the content index.",
+    },
+    {
         code: "content.note-shortcode",
         description: "A note shortcode uses lowercase letters and digits.",
     },
