@@ -204,6 +204,38 @@ describe("link surface findings", () => {
             ).toThrow();
             expect(findings.filter((f) => f.rule === "link.pathname-empty")).toHaveLength(1);
             expect(findings.some((f) => f.message.includes("shares its paragraph"))).toBe(true);
+            findings.length = 0;
+            expect(() =>
+                compiler.convertBody(
+                    { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
+                    "[[skill-clmb|Climb]]{.a .a .b .b}",
+                ),
+            ).toThrow();
+            expect(
+                findings.filter((f) => f.rule === "content.attribute-class-duplicate"),
+            ).toHaveLength(2);
+            const sqlTables = new Map();
+            sqlTables.set(fileA, [
+                {
+                    markdown: "| [[skill-missing|Missing]] | [[skill-lost|Lost]] |\n| --- | --- |",
+                    rows: 1,
+                },
+            ]);
+            compiler.sqlTables = sqlTables;
+            findings.length = 0;
+            expect(() =>
+                compiler.convertBody(
+                    { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
+                    "```sql\nSELECT name FROM notes\n```",
+                ),
+            ).toThrow();
+            const generatedFindings = findings.filter((f) => f.rule === "link.unresolved");
+            expect(generatedFindings).toHaveLength(2);
+            expect(generatedFindings.every((f) => f.line === 7 && f.column === undefined)).toBe(
+                true,
+            );
+            expect(generatedFindings.every((f) => f.address === "sohl-sohl-skill-clmb")).toBe(true);
+            compiler.sqlTables = undefined;
             actualIndex.assets.set("sohl-none-image-sample", {
                 package: "sohl",
                 asset: { path: "images/a-very-long-picture-filename.webp" },
