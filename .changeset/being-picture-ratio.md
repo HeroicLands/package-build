@@ -4,4 +4,4 @@
 
 **Rendering and sites**
 
-- Being pictures keep their master's proportions in site, Foundry and book outputs.
+- The build reports an error when a being picture's site, Foundry or book image does not keep its master's proportions.

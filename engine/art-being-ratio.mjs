@@ -16,7 +16,7 @@ import sharp from "sharp";
 import { readCanonicalKey } from "./address.mjs";
 import { decodeSvg, locateSvg, sniffFormat } from "./art-provenance-core.mjs";
 
-// Both package names identify the same artwork collection during its address transition.
+// Both package names identify the artwork collection.
 const ART_PACKAGES = new Set(["thalorna", "artthalorna"]);
 const BEING_KINDS = new Set(["portrait", "creature-landscape"]);
 const OTHER_ROLES = new Set([
