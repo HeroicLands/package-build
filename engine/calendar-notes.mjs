@@ -74,8 +74,8 @@ import {
 } from "./calendars.mjs";
 import {
     CALENDAR_FORMAT_TOKENS,
-    calendarFormatSyntaxError,
-    readableCalendarFormatError,
+    calendarFormatSyntaxFinding,
+    readableCalendarFormatFinding,
     selectCalendarFormat,
     printableCalendarFormatError,
 } from "./calendar-format.mjs";
@@ -544,9 +544,11 @@ export function checkCalendarDateFormats(note) {
         }
         // A pattern that is not a string is the inner-key check's finding.
         if (typeof value !== "string") continue;
-        const syntaxError = calendarFormatSyntaxError(value);
+        const syntaxError = calendarFormatSyntaxFinding(value);
         if (syntaxError)
-            findings.push(atData(undefined, note, ["formats", slot], "error", syntaxError));
+            findings.push(
+                atData(syntaxError.rule, note, ["formats", slot], "error", syntaxError.message),
+            );
         else if (slot === "display") {
             const printError = printableCalendarFormatError(value);
             if (printError)
@@ -558,8 +560,9 @@ export function checkCalendarDateFormats(note) {
     const readable = Object.keys(formats).filter((slot) => slot !== "display");
     const standard = Object.hasOwn(formats, "std") ? "std" : readable[0];
     if (standard !== undefined && typeof formats[standard] === "string") {
-        const error = readableCalendarFormatError(formats[standard]);
-        if (error) findings.push(atData(undefined, note, ["formats", standard], "error", error));
+        const error = readableCalendarFormatFinding(formats[standard]);
+        if (error)
+            findings.push(atData(error.rule, note, ["formats", standard], "error", error.message));
     }
     return findings;
 }
@@ -1118,7 +1121,7 @@ export function compileCalendar({ note, invariants, contentPackage, dateContext 
     const formatError = checkCalendarDateFormats(note).find(
         (finding) => finding.severity === "error",
     );
-    if (formatError) throw new RangeError(formatError.message);
+    if (formatError) throw Object.assign(new RangeError(formatError.message), formatError);
     const epoch = parseCanonicalDate(String(data.epoch ?? ""), year.days);
     if (!epoch || epoch.year === 0 || epoch.seconds !== undefined)
         throw new RangeError("data.epoch needs a canonical <year>.<day> specific day");

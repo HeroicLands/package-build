@@ -16,7 +16,12 @@ import Handlebars from "handlebars";
 
 import { isAddressTuple, renderAddress } from "./address.mjs";
 import { matchAllOutsideCode, replaceOutsideCode } from "./code-fences.mjs";
-import { calendarEras, formatDateInCalendar, parseNoteDate } from "./note-dates.mjs";
+import {
+    calendarEras,
+    DATEFROM_PATTERN,
+    formatDateInCalendar,
+    parseNoteDate,
+} from "./note-dates.mjs";
 import { numberWords, numberDigits } from "./number-words.mjs";
 import { slugify } from "./content-slug.mjs";
 import { WIKILINK, authoredLabel, isSamePage, parseWikilink } from "./wikilink-syntax.mjs";
@@ -62,6 +67,9 @@ function dateformatArguments(given, dates) {
     if (first === undefined || first === null) return { authored: second };
     if (typeof first === "number") return { authored: first, format: second };
     if (typeof first === "string" && !namesCalendar(first, dates)) {
+        const trimmed = first.trim();
+        const unmarked = trimmed.startsWith("~") ? trimmed.slice(1).trim() : trimmed;
+        if (DATEFROM_PATTERN.test(unmarked)) return { authored: first, format: second };
         const parsed = parseNoteDate(first, { ...dates, allowUnknown: false });
         if (parsed.date && !parsed.findings.some((item) => item.severity === "error"))
             return { authored: first, format: second };
@@ -234,7 +242,7 @@ const HELPERS = Object.freeze([
                 if (error || !parsed.date)
                     throw expressionError(
                         RangeError,
-                        "expression.date-invalid",
+                        error?.rule ?? "expression.date-invalid",
                         error?.message ?? "date does not resolve",
                     );
                 const reference =
