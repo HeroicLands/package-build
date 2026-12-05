@@ -33,6 +33,7 @@ it("keeps all ordered credits through masters, index, public pictures and JPEG",
         .png()
         .toBuffer();
     const fields = {
+        subject: "graphic",
         address: "sample-none-image-one",
         creator: credits,
         rights: "Rights",
@@ -116,7 +117,7 @@ it.each([
 
 it("accepts namespace aliases and inherited language without changing the raw master credits", () => {
     const packet =
-        '<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://purl.org/dc/elements/1.1/" xmlns:h="https://heroiclands.org/ns/1.0/" xml:lang="en"><r:Description h:address="sample-none-image-one"><c:creator><r:Seq><r:li>First</r:li><r:li xml:lang="">Second</r:li></r:Seq></c:creator></r:Description></r:RDF>';
+        '<r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:c="http://purl.org/dc/elements/1.1/" xmlns:h="https://heroiclands.org/ns/1.0/" xml:lang="en"><r:Description h:address="sample-none-image-one" h:subject="graphic"><c:creator><r:Seq><r:li>First</r:li><r:li xml:lang="">Second</r:li></r:Seq></c:creator></r:Description></r:RDF>';
     expect(() => assertPublicCreators(packet)).not.toThrow();
     const svg = `<svg xmlns="http://www.w3.org/2000/svg"><metadata id="hl-provenance">${packet}</metadata></svg>`;
     const edited = writeSvgProvenance(svg, { title: "Title" });

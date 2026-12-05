@@ -1330,13 +1330,13 @@ The asset record: one line of the content index per addressable file. The record
 
 The supported provenance entry is
 `@heroiclands/package-build/engine/art-provenance`. These functions
-read and return image bytes; they do not open or write files. A master is a PNG
+read and return image bytes; they do not open or write files. The exported `ART_SUBJECTS` array lists the permitted subject values. A master is a PNG
 or SVG without `derived`. A WebP, SVG or JPEG derivative carries `derived: "true"`
 and the same embedded Address as its master. One Address identifies one master
 and any number of derivatives; neither a filename nor a sidecar supplies identity.
 
 `ProvenanceRecord` has optional string fields `address`, `identifier`, `kind`,
-`name`, `primaryNote`, `nonAiAlternative`, `role`, `derived`, `derivedFrom`, `prompt`, `generator`,
+`name`, `primaryNote`, `subject`, `nonAiAlternative`, `role`, `derived`, `derivedFrom`, `prompt`, `generator`,
 `title`, `creator`, `rights`, `license`, `digitalSourceType`, `created`, `software`,
 `description`, `source` and `processing`. It also has optional `formerNames: string[]`,
 `composition: ArtComposition` and `ai: boolean`.
@@ -1535,6 +1535,7 @@ The lower-level PNG/XMP helpers and constants are also exported:
 
 | Export                               | Signature / value              | Returns / use                                                                                                                                                           |
 | ------------------------------------ | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ART_SUBJECTS`                       | `const`                        | The closed list of author-declared picture subjects.                                                                                                                    |
 | `HL_NAMESPACE`                       | `const`                        | `https://heroiclands.org/ns/1.0/`                                                                                                                                       |
 | `XMP_KEYWORD`                        | `const`                        | `XML:com.adobe.xmp`                                                                                                                                                     |
 | `SVG_METADATA_ID`                    | `const`                        | `hl-provenance`                                                                                                                                                         |
@@ -1586,6 +1587,7 @@ const master = writeSvgProvenance(
   drawing,
   {
     address,
+    subject: "person-figure",
     creator: ["Example artist"],
     rights: "Example artist, licensed under CC BY-SA 4.0",
     license: "CC-BY-SA-4.0",
@@ -1630,6 +1632,7 @@ import {
 
 const master = writeProvenance(await readFile("input.png"), {
   address: "example-none-image-sample",
+  subject: "scenery",
   creator: ["Example artist"],
   rights: "Example artist, licensed under CC BY-SA 4.0",
   license: "CC-BY-SA-4.0",
@@ -3471,6 +3474,7 @@ one of them a status:
 | `engine/art-render-cache`            | internal  |
 | `engine/art-slots`                   | internal  |
 | `engine/art-source`                  | internal  |
+| `engine/art-subjects`                | supported |
 | `engine/asset-bindings`              | internal  |
 | `engine/asset-index`                 | supported |
 | `engine/asset-references`            | supported |

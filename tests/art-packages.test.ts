@@ -58,6 +58,7 @@ const SVG = '<svg xmlns="http://www.w3.org/2000/svg"/>';
 function master(address: string, fields: Record<string, unknown> = {}) {
     return writeSvgProvenance(SVG, {
         address,
+        subject: "graphic",
         ai: false,
         creator: ["Artist"],
         license: "CC-BY-SA-4.0",
@@ -618,6 +619,7 @@ it("refuses a pinned index row whose path leaves the package's pictures", async 
 it("compares the dimensions of a raster master with its indexed row", async () => {
     const credit = {
         address: "artsample-none-image-map",
+        subject: "scenery",
         ai: false,
         creator: ["Artist"],
         license: "CC-BY-SA-4.0",

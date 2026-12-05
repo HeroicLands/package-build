@@ -3,9 +3,9 @@
     "index": [
         "{\"package\":\"sample\",\"packageModules\":[\"library\"]}",
         "{\"address\":{\"canonical\":{\"address\":\"sample-note-lore-harbor\",\"anchor\":null,\"anchorKind\":null},\"slug\":\"lore-harbor\"},\"anchors\":[],\"description\":\"The harbor.\",\"documentation\":null,\"file\":{\"folder\":\"\",\"name\":\"harbor\",\"path\":\"harbor.md\"},\"formsAscii\":{},\"foundry\":{\"note\":{\"anchors\":{\"$lead\":\"Compendium.sample.journals.JournalEntry.e9f6ebe7298ba9d8.JournalEntryPage.538773adceb07a04\"},\"uuid\":\"Compendium.sample.journals.JournalEntry.e9f6ebe7298ba9d8\"}},\"id\":\"e9f6ebe7298ba9d8\",\"lang\":\"en\",\"name\":{\"full\":\"The Harbor\"},\"nameAscii\":\"The Harbor\",\"namedImages\":[{\"address\":\"sample-none-icon-hammer\",\"anchor\":null,\"anchorKind\":null},{\"address\":\"sample-none-image-harbor\",\"anchor\":null,\"anchorKind\":null}],\"names\":[],\"package\":\"sample\",\"runs\":[],\"shortcode\":\"harbor\",\"subType\":\"history\",\"type\":\"lore\"}",
-        "{\"address\":{\"canonical\":{\"address\":\"sample-none-icon-anvil\",\"anchor\":null,\"anchorKind\":null}},\"asset\":{\"ai\":false,\"attribution\":[\"Artist\"],\"height\":\"\",\"license\":\"CC-BY-SA-4.0\",\"nonAiAlternative\":null,\"notes\":\"\",\"path\":\"icons/anvil.svg\",\"role\":\"\",\"source\":\"\",\"width\":\"\"},\"package\":\"sample\",\"shortcode\":\"anvil\",\"type\":\"icon\"}",
-        "{\"address\":{\"canonical\":{\"address\":\"sample-none-icon-hammer\",\"anchor\":null,\"anchorKind\":null}},\"asset\":{\"ai\":false,\"attribution\":[\"Artist\"],\"height\":\"\",\"license\":\"CC-BY-SA-4.0\",\"nonAiAlternative\":null,\"notes\":\"\",\"path\":\"icons/tools/hammer.svg\",\"role\":\"\",\"source\":\"\",\"width\":\"\"},\"package\":\"sample\",\"shortcode\":\"hammer\",\"type\":\"icon\"}",
-        "{\"address\":{\"canonical\":{\"address\":\"sample-none-image-harbor\",\"anchor\":null,\"anchorKind\":null}},\"asset\":{\"ai\":false,\"attribution\":[\"Artist\"],\"height\":2,\"license\":\"CC-BY-SA-4.0\",\"nonAiAlternative\":null,\"notes\":\"\",\"path\":\"images/harbor.jpg\",\"role\":\"\",\"source\":\"\",\"width\":3},\"package\":\"sample\",\"shortcode\":\"harbor\",\"type\":\"image\"}",
+        "{\"address\":{\"canonical\":{\"address\":\"sample-none-icon-anvil\",\"anchor\":null,\"anchorKind\":null}},\"asset\":{\"ai\":false,\"attribution\":[\"Artist\"],\"height\":\"\",\"kind\":null,\"license\":\"CC-BY-SA-4.0\",\"nonAiAlternative\":null,\"notes\":\"\",\"path\":\"icons/anvil.svg\",\"role\":\"\",\"source\":\"\",\"subject\":\"graphic\",\"width\":\"\"},\"package\":\"sample\",\"shortcode\":\"anvil\",\"type\":\"icon\"}",
+        "{\"address\":{\"canonical\":{\"address\":\"sample-none-icon-hammer\",\"anchor\":null,\"anchorKind\":null}},\"asset\":{\"ai\":false,\"attribution\":[\"Artist\"],\"height\":\"\",\"kind\":\"\",\"license\":\"CC-BY-SA-4.0\",\"nonAiAlternative\":null,\"notes\":\"\",\"path\":\"icons/tools/hammer.svg\",\"role\":\"\",\"source\":\"\",\"subject\":\"graphic\",\"width\":\"\"},\"package\":\"sample\",\"shortcode\":\"hammer\",\"type\":\"icon\"}",
+        "{\"address\":{\"canonical\":{\"address\":\"sample-none-image-harbor\",\"anchor\":null,\"anchorKind\":null}},\"asset\":{\"ai\":false,\"attribution\":[\"Artist\"],\"height\":2,\"kind\":null,\"license\":\"CC-BY-SA-4.0\",\"nonAiAlternative\":null,\"notes\":\"\",\"path\":\"images/harbor.jpg\",\"role\":\"\",\"source\":\"\",\"subject\":\"graphic\",\"width\":3},\"package\":\"sample\",\"shortcode\":\"harbor\",\"type\":\"image\"}",
         ""
     ],
     "stage": [
@@ -18,9 +18,9 @@
         ["images/harbor.jpg", "beeb805a4b0ea3ec34d666b04c20f2cc8e66dd39faf61122189d2540cac39f7b"]
     ],
     "cdn": [
-        ["sample/icons/anvil.svg", 665],
+        ["sample/icons/anvil.svg", 701],
         ["sample/icons/hammer.svg", 41],
-        ["sample/images/harbor.jpg", 792]
+        ["sample/images/harbor.jpg", 828]
     ],
     "dependencies": {
         "cached": [["library", "build/cache/metadata/library@1.0.0/library-metadata.jsonl"]],

@@ -144,6 +144,7 @@ const GENERATOR = JSON.stringify({
     seed: "unrecorded",
 });
 const FIELDS = {
+    subject: "creature-figure",
     address: "thalorna-note-being-abyssdrk",
     kind: "creature-landscape",
     nonAiAlternative: "sample-none-icon-placeholder",
@@ -213,6 +214,7 @@ describe("writeProvenance", () => {
         expect(read.xmp).toEqual({
             address: FIELDS.address,
             identifier: FIELDS.address,
+            subject: FIELDS.subject,
             kind: FIELDS.kind,
             nonAiAlternative: FIELDS.nonAiAlternative,
             prompt: PROMPT,
@@ -361,7 +363,9 @@ describe("writeProvenance", () => {
     it("refuses a missing or malformed address and a bad generator", () => {
         const { address: _address, ...rest } = FIELDS;
         expect(() => writeProvenance(png, rest)).toThrow(/needs an address/);
-        expect(() => writeProvenance(png, { ...FIELDS, address: "abyssdrk" })).toThrow(/complete/);
+        expect(() =>
+            writeProvenance(png, { ...FIELDS, address: "abyssdrk", subject: "graphic" }),
+        ).toThrow(/complete/);
         expect(() => writeProvenance(png, { ...FIELDS, generator: "nope" })).toThrow(/JSON object/);
         expect(() => writeProvenance(png, { ...FIELDS, prompt: "bad\u0001char" })).toThrow(/XML/);
         expect(() => writeProvenance(Buffer.from("nope"), FIELDS)).toThrow(/not a PNG/);
@@ -457,7 +461,8 @@ describe("master names", () => {
 });
 
 describe("checkProvenance", () => {
-    const written = (address: string) => writeProvenance(png, { ...FIELDS, address }).bytes;
+    const written = (address: string) =>
+        writeProvenance(png, { ...FIELDS, address, subject: "graphic" }).bytes;
 
     it("omits unknown positions and retains authored positions in formatted findings", () => {
         const finding = { file: "art.png", severity: "error" as const, message: "problem" };
@@ -582,6 +587,7 @@ describe("SVG provenance", () => {
         expect(read.xmp).toEqual({
             address: FIELDS.address,
             identifier: FIELDS.address,
+            subject: FIELDS.subject,
             kind: FIELDS.kind,
             nonAiAlternative: FIELDS.nonAiAlternative,
             prompt: PROMPT,
@@ -752,7 +758,7 @@ describe("addresses of other packages", () => {
             "harnensemble-none-image-fff1031",
             "harnensemble-none-icon-fff704atok",
         ]) {
-            const out = writeProvenance(png, { ...FIELDS, address });
+            const out = writeProvenance(png, { ...FIELDS, address, subject: "graphic" });
             expect(readProvenance(out.bytes).xmp.address).toBe(address);
             expect(checkProvenance([{ file: "a.png", bytes: out.bytes }])).toEqual([]);
         }
@@ -764,7 +770,9 @@ describe("addresses of other packages", () => {
             "harn-ensemble-none-image-a",
             "harnensemble-none-image",
         ]) {
-            expect(() => writeProvenance(png, { ...FIELDS, address })).toThrow(/Address/);
+            expect(() => writeProvenance(png, { ...FIELDS, address, subject: "graphic" })).toThrow(
+                /Address/,
+            );
         }
     });
 });
@@ -808,9 +816,9 @@ describe("checkProvenance by master and derivative", () => {
         webp = await sharp(png).webp().toBuffer();
     });
     const png2 = (address: string, extra = {}) =>
-        writeProvenance(png, { ...FIELDS, address, ...extra }).bytes;
+        writeProvenance(png, { ...FIELDS, address, subject: "graphic", ...extra }).bytes;
     const svg2 = (address: string, extra = {}) =>
-        writeSvgProvenance("<svg/>", { ...FIELDS, address, ...extra }).bytes;
+        writeSvgProvenance("<svg/>", { ...FIELDS, address, subject: "graphic", ...extra }).bytes;
     const webp2 = (address: string, extra: object = {}) =>
         writeWebpProvenance(webp, { ...FIELDS, address, ...extra }).bytes;
     const webpD = (address: string) =>
@@ -991,7 +999,9 @@ describe("checkProvenance by master and derivative", () => {
             expect(read(bytes).derived).toBe("true");
             const again = (write as any)(bytes, { title: "Other" });
             expect(read(again.bytes).derived).toBe("true");
-            expect((write as any)(bytes, { derived: null }).record.derived).toBeUndefined();
+            expect(
+                (write as any)(bytes, { derived: null, subject: "graphic" }).record.derived,
+            ).toBeUndefined();
         }
         expect(readProvenance(png2(A)).xmp.derived).toBeUndefined();
     });
@@ -1055,6 +1065,7 @@ describe("checkProvenance by master and derivative", () => {
         const malformed = writeSvgProvenance("<svg/>", {
             ...FIELDS,
             address: "thalorna-note-being-aaa",
+            subject: "graphic",
         }).text.replace("thalorna-note-being-aaa", "Being aaa");
         expect(
             checkProvenance([{ file: "m.svg", bytes: Buffer.from(malformed) }])
@@ -1094,6 +1105,7 @@ describe.skipIf(!fs.existsSync(ICONS))("real SVG masters", () => {
             const out = writeSvgProvenance(original, {
                 ...FIELDS,
                 address: `thalorna-note-being-icon${index}`,
+                subject: "graphic",
                 role: "icon-source",
             });
             expect(out.text.replace(MANAGED, ""), file).toBe(original.toString("utf8"));
@@ -1934,6 +1946,7 @@ describe("generated derivative authorities", () => {
     const primaryNote = "sample-note-being-subject";
     const record = {
         address,
+        subject: "graphic",
         creator: ["Artist"],
         rights: "Terms",
         primaryNote,
@@ -2450,7 +2463,7 @@ describe("independent AI status", () => {
 
 describe("non-AI alternatives", () => {
     const alternative = "library-none-icon-placeholder";
-    const fields = { address: "sample-none-image-example", ai: true };
+    const fields = { address: "sample-none-image-example", subject: "graphic", ai: true };
     const formats = [
         { name: "PNG", input: () => png, write: writeProvenance, read: readProvenance },
         { name: "SVG", input: () => "<svg/>", write: writeSvgProvenance, read: readSvgProvenance },
@@ -2507,7 +2520,11 @@ describe("non-AI alternatives", () => {
         ["generated source", { digitalSourceType: "trainedAlgorithmicMedia" }],
         ["composite source", { digitalSourceType: "compositeWithTrainedAlgorithmicMedia" }],
     ])("requires an alternative for a master with %s AI status", (_label, status) => {
-        const bare = writeSvgProvenance("<svg/>", { address: fields.address, ...status }).bytes;
+        const bare = writeSvgProvenance("<svg/>", {
+            address: fields.address,
+            subject: "graphic",
+            ...status,
+        }).bytes;
         expect(checkProvenance([{ file: "master.svg", bytes: bare }])).toEqual([
             {
                 file: "master.svg",
@@ -2525,7 +2542,11 @@ describe("non-AI alternatives", () => {
         { ai: false },
         { digitalSourceType: "digitalCreation" },
     ])("keeps unknown or non-AI classification without requiring an alternative: %j", (status) => {
-        const out = writeSvgProvenance("<svg/>", { address: fields.address, ...status });
+        const out = writeSvgProvenance("<svg/>", {
+            address: fields.address,
+            subject: "graphic",
+            ...status,
+        });
         expect(checkProvenance([{ file: "master.svg", bytes: out.bytes }])).toEqual([]);
         expect(readSvgProvenance(out.bytes).record.ai).toBe((status as { ai?: boolean }).ai);
     });
@@ -2583,7 +2604,11 @@ describe("non-AI alternatives", () => {
 describe("non-AI alternative XMP namespaces", () => {
     const alternative = "sample-none-icon-placeholder";
     const bare = () =>
-        writeSvgProvenance("<svg/>", { address: "sample-none-image-example", ai: true });
+        writeSvgProvenance("<svg/>", {
+            address: "sample-none-image-example",
+            subject: "graphic",
+            ai: true,
+        });
     const declarations = [
         {
             name: "aliased element",
@@ -2702,6 +2727,7 @@ describe("managed provenance namespace bindings", () => {
     const iptc = "http://iptc.org/std/Iptc4xmpExt/2008-02-29/";
     const fields = {
         address: "sample-none-image-example",
+        subject: "graphic",
         identifier: "sample-none-image-example",
         kind: "portrait",
         name: "Subject",
@@ -2753,7 +2779,7 @@ describe("managed provenance namespace bindings", () => {
                 format === "png" ?
                     withChunks(png, [makeTextChunk(XMP_KEYWORD, raw).raw])
                 :   `<svg><metadata id="hl-provenance">${raw}</metadata></svg>`;
-            const edited = write(input, { title: "New title" });
+            const edited = write(input, { title: "New title", subject: "graphic" });
             expect(values(edited.bytes, "creator").map(([text]) => text)).toEqual([
                 "First & artist",
                 "Second artist",
@@ -2766,7 +2792,9 @@ describe("managed provenance namespace bindings", () => {
                 creator: ["First & artist", "Second artist"],
                 rights: "Default rights",
             });
-            expect(write(edited.bytes, { title: "New title" }).bytes).toEqual(edited.bytes);
+            expect(write(edited.bytes, { title: "New title", subject: "graphic" }).bytes).toEqual(
+                edited.bytes,
+            );
             const replaced = write(edited.bytes, { creator: ["Replacement"], rights: "New terms" });
             expect(values(replaced.bytes, "creator").map(([text]) => text)).toEqual([
                 "Replacement",
@@ -2790,7 +2818,7 @@ describe("managed provenance namespace bindings", () => {
                 format === "png" ?
                     withChunks(png, [makeTextChunk(XMP_KEYWORD, packet).raw])
                 :   `<svg><metadata id="hl-provenance">${packet}</metadata></svg>`;
-            const edited = write(input, { title: "New title" });
+            const edited = write(input, { title: "New title", subject: "graphic" });
             const doc = new DOMParser().parseFromString(
                 read(edited.bytes).packet!,
                 "application/xml",
@@ -2803,7 +2831,9 @@ describe("managed provenance namespace bindings", () => {
             expect(
                 entries.item(0)!.getAttributeNS("http://www.w3.org/XML/1998/namespace", "lang"),
             ).toBe("de");
-            expect(write(edited.bytes, { title: "New title" }).bytes).toEqual(edited.bytes);
+            expect(write(edited.bytes, { title: "New title", subject: "graphic" }).bytes).toEqual(
+                edited.bytes,
+            );
         },
     );
 
@@ -2843,7 +2873,7 @@ describe("managed provenance namespace bindings", () => {
                             : Buffer.from(
                                     `<svg><metadata id="hl-provenance">${raw}</metadata></svg>`,
                                 );
-                        const edited = write(input, { title: "New title" });
+                        const edited = write(input, { title: "New title", subject: "graphic" });
                         expect(edited.foreignXmp).toBe("discarded");
                         expect(edited.foreignXmpReason).toBeTruthy();
                         expect(read(edited.bytes).record).toMatchObject({
@@ -2852,9 +2882,9 @@ describe("managed provenance namespace bindings", () => {
                             [field]:
                                 field === "creator" ? ["Artist & colleague"] : "Artist & colleague",
                         });
-                        expect(write(edited.bytes, { title: "New title" }).bytes).toEqual(
-                            edited.bytes,
-                        );
+                        expect(
+                            write(edited.bytes, { title: "New title", subject: "graphic" }).bytes,
+                        ).toEqual(edited.bytes);
                     }
                 }
             }
@@ -2886,16 +2916,18 @@ describe("managed provenance namespace bindings", () => {
                     :   Buffer.from(`<svg><metadata id="hl-provenance">${packet}</metadata></svg>`);
                 const write = format === "png" ? writeProvenance : writeSvgProvenance;
                 const read = format === "png" ? readProvenance : readSvgProvenance;
-                expect(() => write(input, { title: "New title" })).toThrow(
+                expect(() => write(input, { title: "New title", subject: "graphic" })).toThrow(
                     `${field}: cannot preserve`,
                 );
                 const replacement = field === "creator" ? ["Replacement"] : "Replacement";
-                expect(read(write(input, { [field]: replacement }).bytes).record[field]).toEqual(
-                    replacement,
-                );
-                expect(read(write(input, { [field]: null }).bytes).record).not.toHaveProperty(
-                    field,
-                );
+                expect(
+                    read(write(input, { [field]: replacement, subject: "graphic" }).bytes).record[
+                        field
+                    ],
+                ).toEqual(replacement);
+                expect(
+                    read(write(input, { [field]: null, subject: "graphic" }).bytes).record,
+                ).not.toHaveProperty(field);
             }
         }
     });
@@ -2903,7 +2935,7 @@ describe("managed provenance namespace bindings", () => {
     it("refuses an unrelated edit when a single rights language cannot be retained", () => {
         const packet = `<rdf:RDF xmlns:rdf="${rdf}" xmlns:dc="${dc}" xmlns:hl="urn:foreign" xmlns:p="${HL_NAMESPACE}"><rdf:Description p:address="sample-none-image-example"><dc:rights><rdf:Alt><rdf:li xml:lang="de">Weitere Rechte</rdf:li></rdf:Alt></dc:rights></rdf:Description></rdf:RDF>`;
         const input = `<svg><metadata id="hl-provenance">${packet}</metadata></svg>`;
-        expect(() => writeSvgProvenance(input, { title: "New title" })).toThrow(
+        expect(() => writeSvgProvenance(input, { title: "New title", subject: "graphic" })).toThrow(
             /rights.*cannot preserve/,
         );
     });
@@ -2912,8 +2944,9 @@ describe("managed provenance namespace bindings", () => {
         const packet = `<rdf:RDF xmlns:rdf="${rdf}" xmlns:dc="${dc}" xmlns:hl="urn:foreign" xmlns:p="${HL_NAMESPACE}"><rdf:Description p:address="sample-none-image-example"><dc:creator><rdf:Seq><rdf:li>First</rdf:li><rdf:li>Second</rdf:li></rdf:Seq></dc:creator></rdf:Description></rdf:RDF>`;
         const input = `<svg><metadata id="hl-provenance">${packet}</metadata></svg>`;
         expect(
-            readSvgProvenance(writeSvgProvenance(input, { title: "New title" }).bytes).record
-                .creator,
+            readSvgProvenance(
+                writeSvgProvenance(input, { title: "New title", subject: "graphic" }).bytes,
+            ).record.creator,
         ).toEqual(["First", "Second"]);
     });
 
@@ -2941,14 +2974,14 @@ describe("managed provenance namespace bindings", () => {
                         :   `<svg><metadata id="hl-provenance">${packet}</metadata></svg>`;
                     const write = format === "png" ? writeProvenance : writeSvgProvenance;
                     const read = format === "png" ? readProvenance : readSvgProvenance;
-                    expect(() => write(input, { title: "New title" })).toThrow(
+                    expect(() => write(input, { title: "New title", subject: "graphic" })).toThrow(
                         `${field}: duplicate XMP properties`,
                     );
                     const replacement =
                         field === "creator" ? ["Replacement credit"] : "Replacement credit";
-                    const replaced = write(input, { [field]: replacement });
+                    const replaced = write(input, { [field]: replacement, subject: "graphic" });
                     expect(read(replaced.bytes).record[field]).toEqual(replacement);
-                    const removed = write(input, { [field]: null });
+                    const removed = write(input, { [field]: null, subject: "graphic" });
                     expect(read(removed.bytes).record).not.toHaveProperty(field);
                     for (const output of [replaced, removed]) {
                         expect(read(output.bytes).packet).not.toContain("First credit");
@@ -2980,11 +3013,13 @@ describe("managed provenance namespace bindings", () => {
             const write = format === "png" ? writeProvenance : writeSvgProvenance;
             const read = format === "png" ? readProvenance : readSvgProvenance;
             const before = read(input).record;
-            const edited = write(input, { title: "New title" });
+            const edited = write(input, { title: "New title", subject: "graphic" });
             expect(read(edited.bytes).record).toEqual({ ...before, title: "New title" });
             expect(read(edited.bytes).record.license).toBe(fields.license);
             expect(read(edited.bytes).record.creator).toEqual(fields.creator);
-            expect(write(edited.bytes, { title: "New title" }).changed).toBe(false);
+            expect(write(edited.bytes, { title: "New title", subject: "graphic" }).changed).toBe(
+                false,
+            );
         },
     );
 
@@ -3008,7 +3043,7 @@ describe("managed provenance namespace bindings", () => {
         const packet = `<rdf:RDF xmlns:rdf="${rdf}" xmlns:hl="${HL_NAMESPACE}" xmlns:dc="${dc}"><rdf:Description hl:address="${fields.address}"><hl:license xmlns:hl="urn:foreign">Wrong terms</hl:license><dc:creator xmlns:dc="urn:foreign">Wrong credit</dc:creator></rdf:Description><rdf:Description xmlns:hl="urn:foreign" xmlns:dc="urn:foreign" hl:license="Also wrong" dc:title="Wrong title"/></rdf:RDF>`;
         expect(readXmpRecord(packet)).toEqual({ address: fields.address });
         const input = `<svg><metadata id="hl-provenance">${packet}</metadata></svg>`;
-        const edited = writeSvgProvenance(input, { title: "New title" });
+        const edited = writeSvgProvenance(input, { title: "New title", subject: "graphic" });
         expect(edited.record).not.toHaveProperty("license");
         expect(edited.record).not.toHaveProperty("creator");
         expect(edited.text).toContain("Wrong terms");
@@ -3020,7 +3055,7 @@ describe("managed provenance namespace bindings", () => {
         expect(readXmpRecord(packet).license).toBe(fields.license);
         const edited = writeSvgProvenance(
             `<svg><metadata id="hl-provenance">${packet}</metadata></svg>`,
-            { title: "New title" },
+            { title: "New title", subject: "graphic" },
         );
         expect(edited.record.license).toBe(fields.license);
     });
@@ -3070,7 +3105,7 @@ describe("foreign metadata under namespace-equivalent RDF roots", () => {
                 },
             ];
             for (const { input, write, read } of inputs) {
-                const result = write(input, { title: "Updated title" });
+                const result = write(input, { title: "Updated title", subject: "graphic" });
                 expect(result.foreignXmp).toBe("kept");
                 const output = read(result.bytes).packet!;
                 expect(output).toContain("inside-rdf");
@@ -3090,7 +3125,9 @@ describe("foreign metadata under namespace-equivalent RDF roots", () => {
                         (node) => node.getAttributeNS(editor, "label") === "retained-label",
                     ),
                 ).toBe(true);
-                expect(write(result.bytes, { title: "Updated title" }).bytes).toEqual(result.bytes);
+                expect(
+                    write(result.bytes, { title: "Updated title", subject: "graphic" }).bytes,
+                ).toEqual(result.bytes);
             }
         },
     );
@@ -3099,7 +3136,7 @@ describe("foreign metadata under namespace-equivalent RDF roots", () => {
         const xmp = packet("rdf", false).replace(`xmlns:rdf="${rdf}"`, 'xmlns:rdf="urn:foreign"');
         const result = writeSvgProvenance(
             `<svg><metadata id="hl-provenance">${xmp}</metadata></svg>`,
-            { title: "Updated title" },
+            { title: "Updated title", subject: "graphic" },
         );
         expect(result.foreignXmp).toBe("discarded");
         expect(result.foreignXmpReason).toMatch(/not RDF/);
@@ -3117,7 +3154,7 @@ describe("foreign metadata under namespace-equivalent RDF roots", () => {
         const onlyOutside = `<meta:xmpmeta xmlns:meta="adobe:ns:meta/" xmlns:data="${rdf}"><!-- outside-rdf --><data:RDF><data:Description xmlns:hl="${HL_NAMESPACE}"><hl:address>${address}</hl:address></data:Description></data:RDF></meta:xmpmeta>`;
         const clean = writeSvgProvenance(
             `<svg><metadata id="hl-provenance">${onlyOutside}</metadata></svg>`,
-            { title: "Updated title" },
+            { title: "Updated title", subject: "graphic" },
         );
         expect(clean.foreignXmp).toBe("none");
         expect(clean.text).not.toContain("outside-rdf");

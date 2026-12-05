@@ -90,7 +90,7 @@ function makeRepo(mode: "homepage" | "content", withPdf = true, withTree = true)
         fs.mkdirSync(path.join(dir, "assets", root), { recursive: true });
         fs.writeFileSync(
             path.join(dir, "assets", root, "provenance.yaml"),
-            "attribution: Tom Rodriguez\nlicense: CC-BY-SA-4.0\nai: false\n",
+            "attribution: Tom Rodriguez\nlicense: CC-BY-SA-4.0\nai: false\nsubject: graphic\n",
         );
     }
 
@@ -184,6 +184,7 @@ it(
                     .toBuffer(),
                 {
                     address: "sohl-none-image-picture",
+                    subject: "graphic",
                     creator: ["Artist"],
                     rights: "Rights",
                     digitalSourceType: "digitalCreation",
@@ -235,6 +236,7 @@ it(
                 .toBuffer();
             const source = writeProvenance(png, {
                 address: "sohl-none-image-portrait",
+                subject: "graphic",
                 creator: ["Artist"],
                 rights: "Rights",
                 nonAiAlternative: "sohl-none-image-drawing",
@@ -244,6 +246,7 @@ it(
                 path.join(masters, "drawing.png"),
                 writeProvenance(png, {
                     address: "sohl-none-image-drawing",
+                    subject: "graphic",
                     creator: ["Artist"],
                     rights: "Rights",
                     license: "CC0-1.0",
@@ -968,6 +971,7 @@ describe("a picture's declared role sizes it in the book", () => {
                         "attribution: Tom Rodriguez",
                         "license: CC-BY-SA-4.0",
                         "ai: false",
+                        "subject: graphic",
                         "role: portrait",
                     ].join("\n"),
                 );

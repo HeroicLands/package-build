@@ -335,7 +335,11 @@ it("round-trips the exact license ID in PNG and SVG master provenance", async ()
     const png = await sharp({ create: { width: 1, height: 1, channels: 3, background: "white" } })
         .png()
         .toBuffer();
-    const fields = { address: "sample-none-image-example", license: "CC-BY-SA-4.0" };
+    const fields = {
+        address: "sample-none-image-example",
+        subject: "graphic",
+        license: "CC-BY-SA-4.0",
+    };
     expect(readProvenance(writeProvenance(png, fields).bytes).record.license).toBe(fields.license);
     expect(
         readSvgProvenance(
@@ -377,7 +381,10 @@ it("locates diagnostics at the master without publishing the source path", async
     const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: "white" } })
         .png()
         .toBuffer();
-    fs.writeFileSync(source, writeProvenance(png, { address: "sample-none-image-example" }).bytes);
+    fs.writeFileSync(
+        source,
+        writeProvenance(png, { address: "sample-none-image-example", subject: "graphic" }).bytes,
+    );
     const assets = path.join(root, "assets");
     const reads = vi.spyOn(fs, "readFileSync");
     const master = collectArtMasters([privateRoot], "sample");
@@ -426,12 +433,13 @@ it("indexes PNG and SVG identities and reports missing and duplicate identities"
     const address = "sample-none-image-example";
     fs.writeFileSync(
         path.join(root, "one.png"),
-        writeProvenance(png, { address, digitalSourceType: "none" }).bytes,
+        writeProvenance(png, { address, subject: "graphic", digitalSourceType: "none" }).bytes,
     );
     fs.writeFileSync(
         path.join(root, "two.svg"),
         writeSvgProvenance('<svg xmlns="http://www.w3.org/2000/svg"/>', {
             address: "sample-none-icon-example",
+            subject: "graphic",
         }).bytes,
     );
     fs.writeFileSync(path.join(root, "ignored.webp"), Buffer.from("ignored"));
@@ -454,6 +462,7 @@ it("refuses malformed addresses and derivative SVGs", () => {
     const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
     const valid = writeSvgProvenance(svg, {
         address: "sample-none-image-example",
+        subject: "graphic",
     }).bytes.toString();
     fs.writeFileSync(
         path.join(root, "bad.svg"),
@@ -461,7 +470,11 @@ it("refuses malformed addresses and derivative SVGs", () => {
     );
     fs.writeFileSync(
         path.join(root, "derived.svg"),
-        writeSvgProvenance(svg, { address: "sample-none-image-example", derived: "true" }).bytes,
+        writeSvgProvenance(svg, {
+            address: "sample-none-image-example",
+            subject: "graphic",
+            derived: "true",
+        }).bytes,
     );
     const result = collectArtMasters([root], "sample");
     expect(result.masters.size).toBe(0);
@@ -499,6 +512,7 @@ it("renders stable derivatives and preserves targets across a private master mov
     const address = "sample-none-image-example";
     const original = writeProvenance(png, {
         address,
+        subject: "graphic",
         license: "CC-BY-SA-4.0",
         creator: ["Author"],
         rights: "Terms",
@@ -643,6 +657,7 @@ it("publishes GM note names and safely excludes unknown classification", async (
     const address = "sample-none-image-example";
     const bytes = writeSvgProvenance(svg, {
         address,
+        subject: "graphic",
         license: "CC-BY-SA-4.0",
         creator: ["Author"],
         rights: "Terms",
@@ -704,6 +719,7 @@ it.each([
     const secret = "sample-note-being-hidden Private name private text";
     const packet = `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:p="urn:private"><p:credit>${secret}</p:credit></rdf:Description></rdf:RDF></x:xmpmeta>`;
     const fields = {
+        subject: "graphic",
         address: "sample-none-image-example",
         primaryNote: publicNote ? "sample-note-being-public" : "sample-note-being-hidden",
         name: "Private name",
@@ -797,6 +813,7 @@ it("captures masters once per session and observes changed inputs in a fresh ses
         file,
         writeSvgProvenance(svg, {
             address: "sample-none-image-first",
+            subject: "graphic",
             license: "CC-BY-SA-4.0",
             digitalSourceType: "digitalCreation",
         }).bytes,
@@ -877,7 +894,10 @@ if (!indexRecordsFor({config}).some(record => record.address?.canonical?.shortco
         session: first,
     });
     expect(fs.readFileSync(path.join(root, "outside", "public.txt"), "utf8")).toBe("public input");
-    fs.writeFileSync(file, writeSvgProvenance(svg, { address: "sample-none-image-second" }).bytes);
+    fs.writeFileSync(
+        file,
+        writeSvgProvenance(svg, { address: "sample-none-image-second", subject: "graphic" }).bytes,
+    );
     expect(() => first.assertUnchanged()).toThrow(/Content sources changed/);
     fs.unlinkSync(publicFile);
     const second = await createContentSession({ config });
@@ -891,7 +911,7 @@ if (!indexRecordsFor({config}).some(record => record.address?.canonical?.shortco
     ).toBe(true);
     fs.writeFileSync(
         path.join(privateRoot, "two.svg"),
-        writeSvgProvenance(svg, { address: "sample-none-image-third" }).bytes,
+        writeSvgProvenance(svg, { address: "sample-none-image-third", subject: "graphic" }).bytes,
     );
     const thirdTree = await noteTree(config, { toolchain: "test" });
     expect(thirdTree.cache.tree).toBe("miss");
@@ -967,6 +987,7 @@ it.each([
             path.join(privateRoot, "source.svg"),
             writeSvgProvenance(svg, {
                 address,
+                subject: "graphic",
                 ai,
                 license,
                 creator: ["Author"],
@@ -1006,6 +1027,7 @@ it("publishes alternative Addresses through standard JSONL without private sourc
         path.join(componentRoot, "source.svg"),
         writeSvgProvenance("<svg/>", {
             address: "sample-none-image-component",
+            subject: "graphic",
             ai: false,
             creator: ["Artist"],
             rights: "Terms",
@@ -1020,6 +1042,7 @@ it("publishes alternative Addresses through standard JSONL without private sourc
             path.join(privateRoot, `${shortcode}.svg`),
             writeSvgProvenance("<svg/>", {
                 address: `sample-none-image-${shortcode}`,
+                subject: "graphic",
                 ...status,
                 ...(shortcode === "explicit" ?
                     { composition: { layers: [{ address: "sample-none-image-component" }] } }

@@ -64,6 +64,7 @@ async function fixture(alpha = false) {
         .toBuffer();
     const master = writeProvenance(source, {
         address: "sample-none-image-portrait",
+        subject: "graphic",
         creator: ["Artist", "Credit"],
         rights: "Terms",
         license: "CC-BY-SA-4.0",
@@ -336,6 +337,7 @@ it.each(["corrupt", "invalid master", "second archive"])(
         } else {
             const invalid = writeProvenance(f.master, {
                 address: "foreign-none-image-portrait",
+                subject: "graphic",
             }).bytes;
             f.configData.art.archives = [f.seed(invalid)];
             f.save();
@@ -406,6 +408,7 @@ it("builds a site with archive artwork and closes its source session", async () 
     const { siteBuildConfig } = await import("../content-config.mjs");
     const standin = writeSvgProvenance('<svg xmlns="http://www.w3.org/2000/svg"/>', {
         address: "sample-none-icon-standin",
+        subject: "graphic",
         creator: ["Artist"],
         rights: "Terms",
         license: "CC-BY-SA-4.0",
@@ -417,6 +420,7 @@ it("builds a site with archive artwork and closes its source session", async () 
     }).bytes;
     const unknown = writeSvgProvenance('<svg xmlns="http://www.w3.org/2000/svg"/>', {
         address: "sample-none-icon-unknown",
+        subject: "graphic",
         creator: ["Artist"],
         rights: "Terms",
         license: "CC-BY-SA-4.0",

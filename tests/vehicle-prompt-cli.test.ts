@@ -118,7 +118,7 @@ it(
             fs.writeFileSync(picture, "image");
             fs.writeFileSync(
                 path.join(path.dirname(picture), "provenance.yaml"),
-                "attribution: Someone\nlicense: CC-BY-4.0\nai: false\n",
+                "attribution: Someone\nlicense: CC-BY-4.0\nai: false\nsubject: graphic\n",
             );
             const fm = YAML.parse(source.split("---\n")[1]);
             fm.data.icon = "image-cart";

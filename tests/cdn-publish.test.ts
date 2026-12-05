@@ -44,7 +44,7 @@ const KEY_ID = "TESTKEYID";
 const SECRET = "test-secret-never-printed";
 
 const record = (license: string, ai: boolean) =>
-    YAML.stringify({ attribution: "Someone", license, ai });
+    YAML.stringify({ attribution: "Someone", license, ai, subject: "graphic" });
 
 /** Shipped: anvil, missing (icons), gate (image). Left out: bolt (icon), fort, hero (images). */
 const PICTURES: Record<string, string> = {

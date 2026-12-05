@@ -76,6 +76,7 @@ import { readCanonicalKey, renderAddress } from "./address.mjs";
 import YAML from "yaml";
 
 import { canonicalKey } from "./content-address.mjs";
+import { ART_SUBJECTS } from "./art-subjects.mjs";
 import { formatDiagnostic, positionOfYamlPath } from "./diagnostics.mjs";
 import { ASSET_SYSTEM, ASSET_TYPES, imageDimensions, isAssetShortcode } from "./asset-types.mjs";
 
@@ -185,6 +186,17 @@ export const ASSET_RECORD_FIELDS = Object.freeze([
             "is a finding, never read as `false`.",
     }),
     Object.freeze({
+        name: "subject",
+        from: "provenance",
+        values: ART_SUBJECTS,
+        describe: "The author-declared subject of an image or icon.",
+    }),
+    Object.freeze({
+        name: "kind",
+        from: "provenance",
+        describe: "The optional kind of an image or icon.",
+    }),
+    Object.freeze({
         name: "nonAiAlternative",
         from: "master",
         type: "address",
@@ -239,11 +251,12 @@ export const ASSET_RECORD_FIELDS = Object.freeze([
  * @type {ReadonlySet<string>}
  */
 export const PROVENANCE_KEYS = Object.freeze(
-    new Set(
-        ASSET_RECORD_FIELDS.filter((field) => field.from === "provenance").map(
+    new Set([
+        ...ASSET_RECORD_FIELDS.filter((field) => field.from === "provenance").map(
             (field) => field.name,
         ),
-    ),
+        "description",
+    ]),
 );
 
 /**
@@ -351,12 +364,12 @@ function readProvenanceFile(file, findings) {
             continue;
         }
         const field = PROVENANCE_FIELD_BY_KEY.get(key);
-        if (key === "attribution" && typeof value !== "string") {
+        if (["attribution", "kind", "description"].includes(key) && typeof value !== "string") {
             findings.push({
                 file,
                 ...positionOfYamlPath(text, [key], { key: true }),
                 severity: "error",
-                message: "`attribution` must be a single text string",
+                message: `\`${key}\` must be a single text string`,
             });
             continue;
         }
@@ -485,6 +498,10 @@ function assetBlock(walkValues, provenance, type) {
             block[field.name] = null;
             continue;
         }
+        if (["subject", "kind"].includes(field.name) && !["image", "icon"].includes(type)) {
+            block[field.name] = null;
+            continue;
+        }
         if (field.onlyType && field.onlyType !== type) {
             block[field.name] = field.type === "boolean" ? false : "";
             continue;
@@ -578,6 +595,7 @@ export function collectAssetRecords(
     // while a reader gets every one at once instead of losing the rest to the
     // first bad filename.
     const report = (file, message) => findings.push({ file, severity: "error", message });
+    const subjectReports = new Set();
 
     for (const { type, root, extensions } of ASSET_TYPES) {
         if (assetRecords !== undefined && ["image", "icon"].includes(type)) continue;
@@ -636,6 +654,39 @@ export function collectAssetRecords(
                         "its attribution, its licence and whether it is machine-generated, " +
                         "and the stage ships a file only on those answers",
                 );
+            }
+
+            if (["image", "icon"].includes(type) && provenance !== null) {
+                let source = sidecar;
+                if (!fs.existsSync(source)) {
+                    let dir = path.dirname(absPath);
+                    while (true) {
+                        const candidate = path.join(dir, PROVENANCE_FILE);
+                        if (fs.existsSync(candidate)) {
+                            source = candidate;
+                            break;
+                        }
+                        if (path.resolve(dir) === path.resolve(rootDir)) break;
+                        dir = path.dirname(dir);
+                    }
+                }
+                const message =
+                    !provenance.subject ?
+                        `an image or icon needs a subject: ${ART_SUBJECTS.join(", ")}`
+                    : provenance.subject === "other" && !provenance.description?.trim() ?
+                        "subject other requires a short description in provenance"
+                    :   undefined;
+                const key = `${source}\0${message}`;
+                if (message && !subjectReports.has(key)) {
+                    subjectReports.add(key);
+                    const location =
+                        provenance.subject ?
+                            positionOfYamlPath(fs.readFileSync(source, "utf8"), ["subject"], {
+                                key: true,
+                            })
+                        :   {};
+                    findings.push({ file: source, ...location, severity: "error", message });
+                }
             }
 
             for (const field of ASSET_RECORD_FIELDS) {

@@ -21,6 +21,8 @@ import { renderAddress } from "./address.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import {
     provenanceAi,
+    validateArtSubject,
+    artSubjectPosition,
     assertPublicCreators,
     MISSING_ALTERNATIVE,
     readProvenance,
@@ -123,7 +125,15 @@ export function collectArtMasters(
     const findings = [];
     const paths = [];
     const reported = new Set();
-    const add = (file, message) => findings.push({ file, severity: "error", message });
+    const add = (file, message) => {
+        let position = {};
+        if (message.includes("hl:subject")) {
+            try {
+                position = artSubjectPosition(fs.readFileSync(file));
+            } catch {}
+        }
+        findings.push({ file, ...position, severity: "error", message });
+    };
     const visit = (dir, publication) => {
         paths.push(dir);
         let entries;
@@ -160,6 +170,7 @@ export function collectArtMasters(
                 const { record, xmp, standard, packet } =
                     format === "png" ? readProvenance(bytes) : readSvgProvenance(bytes);
                 assertPublicCreators(packet);
+                validateArtSubject(record);
                 if (xmp.derived !== undefined)
                     throw new Error("a master must not carry hl:derived");
                 if (xmp.address && xmp.identifier && xmp.address !== xmp.identifier)
@@ -284,6 +295,8 @@ export function masterAssetRecords(masters) {
                         license: indexed ? indexed.license : (master.record.license ?? ""),
                         notes: "",
                         role: "",
+                        kind: indexed ? indexed.kind : (master.record.kind ?? null),
+                        subject: indexed ? indexed.subject : master.record.subject,
                         width: indexed ? indexed.width : (dimensions?.width ?? ""),
                         height: indexed ? indexed.height : (dimensions?.height ?? ""),
                     },

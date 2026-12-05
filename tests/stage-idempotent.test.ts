@@ -29,11 +29,21 @@ beforeEach(() => {
     fs.mkdirSync(path.join(assetsBase, "icons"), { recursive: true });
     fs.writeFileSync(
         path.join(assetsBase, "images", "provenance.yaml"),
-        YAML.stringify({ attribution: "Someone", license: "CC-BY-4.0", ai: false }),
+        YAML.stringify({
+            attribution: "Someone",
+            license: "CC-BY-4.0",
+            ai: false,
+            subject: "graphic",
+        }),
     );
     fs.writeFileSync(
         path.join(assetsBase, "icons", "provenance.yaml"),
-        YAML.stringify({ attribution: "Someone", license: "CC-BY-4.0", ai: false }),
+        YAML.stringify({
+            attribution: "Someone",
+            license: "CC-BY-4.0",
+            ai: false,
+            subject: "graphic",
+        }),
     );
     fs.writeFileSync(path.join(assetsBase, "images", "places", "gate.png"), "gate");
     fs.writeFileSync(path.join(assetsBase, "icons", "anvil.svg"), "<svg>anvil</svg>");
