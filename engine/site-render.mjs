@@ -93,6 +93,8 @@ import {
     unlinkEntries,
 } from "./site-reach.mjs";
 import { prepareTreeSqlTables } from "./sql-tables.mjs";
+import { lintNoteStates } from "./stub-lint.mjs";
+import { splitFrontmatter } from "./diagnostics.mjs";
 import { placeGeography, searchMetadata } from "./site-search.mjs";
 import {
     createSiteTheme,
@@ -833,10 +835,39 @@ export async function buildPackageSite({
     progress("indexing content");
     let session = suppliedSession;
     try {
-        if (!session && config.art?.archives?.length) {
+        if (!session) {
             const { createContentSession } = await import("./content-session.mjs");
-            session = await createContentSession({ config });
-            await session.prepare(["index"]);
+            const indexStage =
+                exceptionTracker && typeof exceptionTracker.registerNotes !== "function" ?
+                    {
+                        registerNotes: () => {},
+                        suppress: (finding) => exceptionTracker.suppress(finding),
+                    }
+                :   exceptionTracker;
+            session = await createContentSession({ config, indexExceptionStage: indexStage });
+            if (session.problems.length)
+                throw Object.assign(new Error("Content preparation failed"), {
+                    findings: session.problems,
+                });
+            const stateErrors = lintNoteStates(config.paths.content, {
+                records: session.records,
+                parsed: session.parsed,
+                contentPackage: config.contentPackage,
+            }).findings.filter(
+                (finding) =>
+                    finding.severity === "error" &&
+                    !(
+                        exceptionTracker &&
+                        finding.rule &&
+                        finding.address &&
+                        exceptionTracker.suppress({ rule: finding.rule, address: finding.address })
+                    ),
+            );
+            if (stateErrors.length)
+                throw Object.assign(new Error("Content preparation failed"), {
+                    findings: stateErrors,
+                });
+            if (config.art?.archives?.length) await session.publication();
         }
         const sqlTables = await prepareTreeSqlTables(config.paths.content, {
             skipDirectories: config.skipDirectories,
@@ -895,7 +926,10 @@ export async function buildPackageSite({
         const texinfo = buildTexinfo({ config, out, base: siteBase(config) });
         written.findings.push(...texinfo.findings);
         const fonts = deliverSiteFonts(config, out);
-        return { built, written, fonts, texinfo, info, site, pages, pageOf };
+        const frontmatter = new Map(
+            [...session.parsed].map(([file, source]) => [file, splitFrontmatter(source.raw)?.yaml]),
+        );
+        return { built, written, fonts, texinfo, info, site, pages, pageOf, frontmatter };
     } finally {
         if (!suppliedSession) await session?.dispose();
     }

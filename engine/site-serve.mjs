@@ -47,6 +47,10 @@ import { SITE_STATIC_DIR, buildPackageSite, writeSite, writeThemeFiles } from ".
 import { siteBase } from "../content-config.mjs";
 import { SEARCH_DIR, indexSite } from "./site-root.mjs";
 import { readCachedNavigation, siteSettings } from "./site-config.mjs";
+import { lintNoteStates } from "./stub-lint.mjs";
+import { isNoteRecord, noteFile } from "./index-records.mjs";
+import { parseMarkdownFile } from "./helpers.mjs";
+import { splitFrontmatter } from "./diagnostics.mjs";
 
 /** The address a served page listens on for the server's reloads. */
 export const RELOAD_PATH = "/__package-build/reload";
@@ -71,6 +75,7 @@ const holdsQuery = (text) => /```\s*sql\b|\{\{[^}]*\bsql\b/.test(text);
  * @param {boolean} [options.search] - Build the search index with each whole
  *   build, where the site has one.
  * @param {number} [options.year] - The year the footer states.
+ * @param {import("./content-session.mjs").ContentSession} [options.session] - Captured initial content.
  * @param {{suppress: (finding: {rule: string, address?: string}) => boolean, matches?: (finding: {rule: string, address?: string}) => boolean}} [options.exceptionTracker] - Shared run participant for note findings.
  * @param {(event: {kind: string, built?: object, files?: string[], findings?: object[], error?: unknown, message?: string, fatal?: boolean}) => void} [options.report] -
  *   Told of progress (`message`) and each build: `built` for a whole build, `page` for one note's page,
@@ -92,6 +97,7 @@ export async function serveSite({
     search = true,
     year,
     exceptionTracker,
+    session,
     report = () => {},
 }) {
     // Refuse a site that cannot be described before starting its server.
@@ -194,36 +200,47 @@ export async function serveSite({
             }
         :   undefined;
 
-    const buildAll = async (tracker = previewTracker) => {
-        const result = await publish(async (staged) => {
-            const built = await buildPackageSite({
-                config,
-                out: staged,
-                year,
-                exceptionTracker: tracker,
-                progress,
-            });
-            const findings = [...(built.written?.findings ?? []), ...(built.fonts?.findings ?? [])];
-            if (
-                !built.written ||
-                siteBuildFailed(built.built) ||
-                built.fonts?.findings.length ||
-                findings.some((finding) => finding.severity === "error")
-            ) {
-                report({ kind: "failed", built: built.built, findings });
-                return null;
-            }
-            if (search && config.site.search !== false) {
-                progress("building the search index");
-                const indexed = await indexSite({
-                    site: staged,
-                    output: path.join(staged, SEARCH_DIR),
-                    base: siteBase(config),
+    const buildAll = async (tracker = previewTracker, capture) => {
+        let result;
+        try {
+            result = await publish(async (staged) => {
+                const built = await buildPackageSite({
+                    config,
+                    out: staged,
+                    year,
+                    session: capture,
+                    exceptionTracker: tracker,
+                    progress,
                 });
-                progress(`indexed ${indexed.pages} page(s) for search`);
-            }
-            return { ...built, findings };
-        });
+                const findings = [
+                    ...(built.written?.findings ?? []),
+                    ...(built.fonts?.findings ?? []),
+                ];
+                if (
+                    !built.written ||
+                    siteBuildFailed(built.built) ||
+                    built.fonts?.findings.length ||
+                    findings.some((finding) => finding.severity === "error")
+                ) {
+                    report({ kind: "failed", built: built.built, findings });
+                    return null;
+                }
+                if (search && config.site.search !== false) {
+                    progress("building the search index");
+                    const indexed = await indexSite({
+                        site: staged,
+                        output: path.join(staged, SEARCH_DIR),
+                        base: siteBase(config),
+                    });
+                    progress(`indexed ${indexed.pages} page(s) for search`);
+                }
+                return { ...built, findings };
+            });
+        } catch (error) {
+            if (!Array.isArray(error.findings)) throw error;
+            report({ kind: "failed", findings: error.findings });
+            return false;
+        }
         if (!result) return false;
         state = result;
         report({ kind: "built", built: result.built, findings: result.findings });
@@ -254,8 +271,42 @@ export async function serveSite({
         for (const file of files) {
             const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
             if (!file.endsWith(".md") || !text || holdsQuery(text)) return false;
+            const metadata = splitFrontmatter(text)?.yaml;
+            if (metadata === undefined || metadata !== state.frontmatter.get(file)) return false;
             const entry = state.built.site.renderNote(file);
             if (!entry) return false;
+            const prior = state.built.site.records.find(
+                (record) =>
+                    isNoteRecord(record) &&
+                    path.resolve(noteFile(config.paths.content, record)) === path.resolve(file),
+            );
+            const source = parseMarkdownFile(file);
+            if (
+                !prior ||
+                !source.frontmatter ||
+                source.frontmatter.type !== prior.type ||
+                source.frontmatter.shortcode !== prior.shortcode ||
+                source.frontmatter.package !== undefined
+            )
+                return false;
+            const findings = lintNoteStates(config.paths.content, {
+                records: [prior],
+                parsed: new Map([[file, source]]),
+                contentPackage: config.contentPackage,
+            }).findings.filter(
+                (finding) =>
+                    finding.severity === "error" &&
+                    !(
+                        previewTracker &&
+                        finding.rule &&
+                        finding.address &&
+                        previewTracker.suppress({ rule: finding.rule, address: finding.address })
+                    ),
+            );
+            if (findings.length) {
+                report({ kind: "failed", findings });
+                return null;
+            }
             if (entry.findings.length) {
                 report({ kind: "failed", findings: entry.findings });
                 return null;
@@ -331,7 +382,7 @@ export async function serveSite({
     // Return the listening address before beginning the first long build.
     work = new Promise((resolve) => setImmediate(resolve)).then(async () => {
         try {
-            if (await buildAll(exceptionTracker)) reload();
+            if (await buildAll(exceptionTracker, session)) reload();
         } catch (error) {
             if (error !== workerFailure) report({ kind: "error", error });
         }

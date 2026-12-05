@@ -3,10 +3,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createHash } from "node:crypto";
+import { zipSync } from "fflate";
+import { writeSvgProvenance } from "../engine/art-provenance.mjs";
 import { defineConfig } from "../index.mjs";
 import { buildSite, siteBuildFailed } from "../engine/site-build.mjs";
 import { buildPackageSite } from "../engine/site-render.mjs";
@@ -19,6 +22,8 @@ import { TABLE_FIGURE_RULES } from "../engine/rules-table-figure.mjs";
 import { SQL_TABLE_RULES } from "../engine/rules-sql-tables.mjs";
 import { preparePageLists } from "../engine/page-lists.mjs";
 import { findSqlBlocks } from "../engine/sql-tables.mjs";
+import { prepareTreeSqlTables } from "../engine/sql-tables.mjs";
+import { createContentSession } from "../engine/content-session.mjs";
 import { createExceptionRun, createExceptionRunId } from "../engine/exception-run.mjs";
 import { serveSite } from "../engine/site-serve.mjs";
 import { cacheNavigation, fixtureConfig } from "./helpers/parity";
@@ -26,6 +31,7 @@ import { cacheNavigation, fixtureConfig } from "./helpers/parity";
 const roots: string[] = [];
 afterEach(() => {
     for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+    vi.unstubAllEnvs();
 });
 
 function fixture() {
@@ -59,6 +65,317 @@ function fixture() {
 }
 
 describe("site exceptions", () => {
+    it("revalidates frontmatter edits and retains the last good page on a new culture conflict", async () => {
+        const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "site-parent-live-")));
+        roots.push(root);
+        fs.cpSync(path.join(process.cwd(), "tests/fixtures/site-search"), root, {
+            recursive: true,
+        });
+        const content = path.join(root, "assets/content");
+        for (const [code, type, data] of [
+            ["northfolk", "lore", "lang: en"],
+            ["southfolk", "lore", "lang: en"],
+            ["north", "place", "culture: lore-northfolk"],
+            ["south", "place", "culture: lore-southfolk"],
+            ["pass", "place", "parents: [north]"],
+        ])
+            fs.writeFileSync(
+                path.join(content, `${code}.md`),
+                `---\ntype: ${type}\n${type === "lore" ? "subType: culture\n" : ""}shortcode: ${code}\nname: { full: ${code} }\ndata: { ${data} }\n---\n\nOriginal body.\n`,
+            );
+        const config = fixtureConfig(root);
+        cacheNavigation(config);
+        const run = createExceptionRun({
+            runId: createExceptionRunId(),
+            contentPackage: config.contentPackage,
+            entries: [],
+            stages: ["build"],
+        });
+        const stage = run.stage("build");
+        const events: any[] = [];
+        const served = await serveSite({
+            config,
+            out: path.join(root, "build/site/searchdemo"),
+            port: 0,
+            search: false,
+            exceptionTracker: stage,
+            report: (event) => events.push(event),
+        });
+        try {
+            await served.settled();
+            expect(events.some((event) => event.kind === "built")).toBe(true);
+            stage.finish();
+            expect(run.finalize().counts).toEqual([]);
+            const before = run.snapshot("build").stages[0].findings.length;
+            const file = path.join(content, "pass.md");
+            fs.writeFileSync(
+                file,
+                fs
+                    .readFileSync(file, "utf8")
+                    .replace("parents: [north]", "parents: [north, south]")
+                    .replace("Original body.", "Invalid changed body."),
+            );
+            for (let i = 0; i < 200 && !events.some((event) => event.kind === "failed"); i++)
+                await new Promise((resolve) => setTimeout(resolve, 25));
+            const failure = events.find((event) => event.kind === "failed");
+            expect(
+                failure?.findings?.some(
+                    (finding: any) => finding.rule === "content.culture-conflict",
+                ),
+            ).toBe(true);
+            expect(
+                events.filter(
+                    (event) => event.kind === "progress" && event.message === "indexing content",
+                ),
+            ).toHaveLength(2);
+            const html = await (await fetch(new URL("place-pass/", served.url))).text();
+            expect(html).toContain("Original body.");
+            expect(html).not.toContain("Invalid changed body.");
+            expect(run.snapshot("build").stages[0].findings).toHaveLength(before);
+        } finally {
+            await served.close();
+        }
+    }, 240_000);
+    it.each([false, true])(
+        "validates live edits with archive=%s and keeps the last good site",
+        async (archive) => {
+            const root = fs.realpathSync(
+                fs.mkdtempSync(path.join(os.tmpdir(), "site-state-live-")),
+            );
+            roots.push(root);
+            fs.cpSync(path.join(process.cwd(), "tests/fixtures/site-search"), root, {
+                recursive: true,
+            });
+            const initialConfig = fixtureConfig(root);
+            const cacheHome = path.join(root, "user-cache");
+            vi.stubEnv("XDG_CACHE_HOME", cacheHome);
+            let config = initialConfig;
+            let archiveFile: string | undefined;
+            let archiveBytes: Buffer | undefined;
+            if (archive) {
+                const icon = writeSvgProvenance('<svg xmlns="http://www.w3.org/2000/svg"/>', {
+                    address: "searchdemo-none-icon-standin",
+                    subject: "graphic",
+                    creator: ["Artist"],
+                    rights: "Terms",
+                    license: "CC-BY-SA-4.0",
+                    ai: false,
+                }).bytes;
+                const bytes = Buffer.from(zipSync({ "icons/standin.svg": icon }));
+                const sha256 = createHash("sha256").update(bytes).digest("hex");
+                fs.mkdirSync(path.join(cacheHome, "heroiclands/downloads"), { recursive: true });
+                archiveFile = path.join(cacheHome, "heroiclands/downloads", sha256);
+                archiveBytes = bytes;
+                fs.writeFileSync(archiveFile, bytes);
+                config = {
+                    ...initialConfig,
+                    art: {
+                        ...initialConfig.art,
+                        archives: [{ url: "https://127.0.0.1:1/archive.zip", sha256 }],
+                    },
+                };
+            }
+            cacheNavigation(config);
+            const file = path.join(root, "assets/content/Places/portlow.md");
+            const original = fs.readFileSync(file, "utf8");
+            const rule = {
+                rule: "content.note-body-placeholder",
+                address: "place-portlow",
+                reason: "Known",
+            };
+            for (const waived of [false, true]) {
+                fs.writeFileSync(file, original);
+                const configured = { ...config, exceptions: waived ? [rule] : [] };
+                const run = createExceptionRun({
+                    runId: createExceptionRunId(),
+                    contentPackage: config.contentPackage,
+                    entries: configured.exceptions,
+                    stages: ["build"],
+                });
+                const stage = run.stage("build");
+                const events: string[] = [];
+                const details: string[] = [];
+                const progress: string[] = [];
+                const served = await serveSite({
+                    config: configured,
+                    out: path.join(root, `build/site-${waived}/searchdemo`),
+                    port: 0,
+                    search: false,
+                    exceptionTracker: stage,
+                    report: (event) => {
+                        events.push(event.kind);
+                        if (event.error) details.push(String(event.error));
+                        if (event.message) progress.push(event.message);
+                    },
+                });
+                const waitFor = async (kind: string, count = 1) => {
+                    for (
+                        let i = 0;
+                        i < 200 && events.filter((event) => event === kind).length < count;
+                        i++
+                    )
+                        await new Promise((resolve) => setTimeout(resolve, 25));
+                    expect(events.filter((event) => event === kind).length).toBeGreaterThanOrEqual(
+                        count,
+                    );
+                };
+                try {
+                    await served.settled();
+                    expect(events, details.join("\n")).toContain("built");
+                    stage.finish();
+                    expect(run.finalize().counts).toEqual(waived ? [0] : []);
+                    const initialFindings = run.snapshot("build").stages[0].findings.length;
+                    const initialIndexing = progress.filter(
+                        (message) => message === "indexing content",
+                    ).length;
+                    if (archiveFile) fs.unlinkSync(archiveFile);
+                    fs.writeFileSync(
+                        file,
+                        original.replace("Portlow is a place of the small world.", "TBD"),
+                    );
+                    await waitFor(waived ? "page" : "failed");
+                    const afterEdit = await (
+                        await fetch(new URL("place-portlow/", served.url))
+                    ).text();
+                    expect(afterEdit).toContain(waived ? "TBD" : "small world");
+                    expect(
+                        progress.filter((message) => message === "indexing content"),
+                    ).toHaveLength(initialIndexing);
+                    if (archiveFile && archiveBytes) fs.writeFileSync(archiveFile, archiveBytes);
+                    const failedBefore = events.filter((event) => event === "failed").length;
+                    fs.writeFileSync(
+                        file,
+                        fs
+                            .readFileSync(file, "utf8")
+                            .replace("full: Portlow", "full: Portlow Village"),
+                    );
+                    await waitFor(waived ? "built" : "failed", waived ? 2 : failedBefore + 1);
+                    const afterRebuild = await (
+                        await fetch(new URL("place-portlow/", served.url))
+                    ).text();
+                    expect(afterRebuild).toContain(waived ? "Portlow Village" : "small world");
+                    expect(
+                        progress.filter((message) => message === "indexing content"),
+                    ).toHaveLength(initialIndexing + 1);
+                    expect(run.snapshot("build").stages[0].findings).toHaveLength(initialFindings);
+                } finally {
+                    await served.close();
+                }
+            }
+        },
+        240_000,
+    );
+    it("serves and fully rebuilds a site after a waived culture conflict without recounting", async () => {
+        const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "site-culture-live-")));
+        roots.push(root);
+        fs.cpSync(path.join(process.cwd(), "tests/fixtures/site-search"), root, {
+            recursive: true,
+        });
+        const content = path.join(root, "assets/content");
+        for (const [code, type, data] of [
+            ["northfolk", "lore", "lang: en"],
+            ["southfolk", "lore", "lang: en"],
+            ["north", "place", "culture: lore-northfolk"],
+            ["south", "place", "culture: lore-southfolk"],
+            ["pass", "place", "parents: [north, south]"],
+        ])
+            fs.writeFileSync(
+                path.join(content, `${code}.md`),
+                `---\ntype: ${type}\n${type === "lore" ? "subType: culture\n" : ""}shortcode: ${code}\nname: { full: ${code} }\ndata: { ${data} }\n---\n\nPublished content.\n`,
+            );
+        const rule = { rule: "content.culture-conflict", address: "place-pass", reason: "Known" };
+        const config = { ...fixtureConfig(root), exceptions: [rule] };
+        cacheNavigation(config);
+        const run = createExceptionRun({
+            runId: createExceptionRunId(),
+            contentPackage: config.contentPackage,
+            entries: [rule],
+            stages: ["build"],
+        });
+        const stage = run.stage("build");
+        const session = await createContentSession({ config, indexExceptionStage: stage });
+        expect(session.problems).toEqual([]);
+        const events: string[] = [];
+        const served = await serveSite({
+            config,
+            out: path.join(root, "build/site/searchdemo"),
+            port: 0,
+            search: false,
+            session,
+            exceptionTracker: stage,
+            report: (event) => events.push(event.kind),
+        });
+        try {
+            await served.settled();
+            expect(events).toContain("built");
+            stage.finish();
+            expect(run.finalize().counts).toEqual([1]);
+            const initial = run.snapshot("build").stages[0].findings.length;
+            const file = path.join(content, "pass.md");
+            fs.writeFileSync(
+                file,
+                fs.readFileSync(file, "utf8").replace("full: pass", "full: pass changed"),
+            );
+            for (let i = 0; i < 200 && events.filter((event) => event === "built").length < 2; i++)
+                await new Promise((resolve) => setTimeout(resolve, 25));
+            expect(events.filter((event) => event === "built")).toHaveLength(2);
+            expect(await (await fetch(new URL("place-pass/", served.url))).text()).toContain(
+                "pass changed",
+            );
+            expect(run.snapshot("build").stages[0].findings).toHaveLength(initial);
+        } finally {
+            await served.close();
+            await session.dispose();
+        }
+    }, 240_000);
+    it("uses a validated index for site SQL preparation after a culture exception", async () => {
+        const { root, config } = fixture();
+        const content = path.join(root, "assets/content");
+        for (const [code, type, data] of [
+            ["northfolk", "lore", "lang: en"],
+            ["southfolk", "lore", "lang: en"],
+            ["north", "place", "culture: lore-northfolk"],
+            ["south", "place", "culture: lore-southfolk"],
+            ["pass", "place", "parents: [north, south]"],
+        ])
+            fs.writeFileSync(
+                path.join(content, `${code}.md`),
+                `---\ntype: ${type}\n${type === "lore" ? "subType: culture\n" : ""}shortcode: ${code}\nname: { full: ${code} }\ndata: { ${data} }\n---\n\nPublished content.\n`,
+            );
+        const rule = { rule: "content.culture-conflict", address: "place-pass", reason: "Known" };
+        const configured = { ...config, exceptions: [rule] };
+        const tracker = createExceptionTracker({
+            rules: createPackageDiagnosticRuleRegistry(),
+            contentPackage: "demo",
+            entries: [rule],
+        });
+        const session = await createContentSession({
+            config: configured,
+            indexExceptionStage: tracker,
+        });
+        try {
+            expect(session.problems).toEqual([]);
+            expect(tracker.counts()).toEqual([1]);
+            const sqlTables = await prepareTreeSqlTables(content, {
+                config: configured,
+                records: session.records,
+                parsed: session.parsed,
+                audience: "all",
+                populationAudience: "public",
+            });
+            expect(
+                buildSite({
+                    config: configured,
+                    sqlTables,
+                    records: session.records,
+                    exceptionTracker: tracker,
+                }).site,
+            ).toBeDefined();
+            expect(tracker.counts()).toEqual([1]);
+        } finally {
+            await session.dispose();
+        }
+    });
     it("blocks unsafe page lists even when their findings are waived and permits a waived empty list", () => {
         const { root, config } = fixture();
         const registry = createPackageDiagnosticRuleRegistry();

@@ -579,6 +579,7 @@ describe("the stub lint", () => {
             const { findings } = lint({ "Empty.md": text });
             expect(findings).toHaveLength(1);
             expect(findings[0]).toMatchObject({ severity: "error", line: 2, column: 7 });
+            expect(findings[0].rule).toBe("content.note-body-empty");
             expect(findings[0].message).toContain("no body");
             expect(findings[0].message).not.toContain("remove the tag");
             expect(findings[0].message).not.toContain("description");
@@ -598,6 +599,10 @@ describe("the stub lint", () => {
     it("refuses a body that reduces to a placeholder, and names the phrase", () => {
         const { findings } = lint({
             "A.md": note(["shortcode: a"], "## Overview\n\n_To be written._"),
+        });
+        expect(findings[0]).toMatchObject({
+            rule: "content.note-body-placeholder",
+            address: "thalorna-note-place-a",
         });
         expect(findings).toHaveLength(1);
         expect(findings[0].severity).toBe("error");
