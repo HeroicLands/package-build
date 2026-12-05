@@ -5,12 +5,27 @@
 
 const RULE_CODE = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/;
 
+/** @typedef {{code: string, description: string}} DiagnosticRule */
+/**
+ * @typedef {object} DiagnosticRuleRegistry
+ * @property {(code: string) => boolean} has - Whether a rule is declared.
+ * @property {() => DiagnosticRule[]} list - Declared rules.
+ * @property {(more: DiagnosticRule[]) => DiagnosticRuleRegistry} extend - Registry including additional rules.
+ */
+/**
+ * @typedef {object} ExceptionTracker
+ * @property {(addresses: string[]) => void} registerNotes - Register local note addresses.
+ * @property {(finding: {rule: string, address?: string}) => boolean} suppress - Record a suppressed finding.
+ * @property {() => number[]} counts - Suppression count per authored entry.
+ * @property {() => {index: number, kind: "unmatched-address"|"unused-exception"}[]} audit - Entries requiring attention.
+ */
+
 /**
  * Declare diagnostic rules and reject duplicate or undocumented codes.
  * External guards extend the registry with their own rule declarations.
  *
- * @param {{code: string, description: string}[]} definitions - Declared rules.
- * @returns {{has: (code: string) => boolean, list: () => {code: string, description: string}[], extend: (more: {code: string, description: string}[]) => object}} Immutable rule registry.
+ * @param {DiagnosticRule[]} definitions - Declared rules.
+ * @returns {DiagnosticRuleRegistry} Immutable rule registry.
  */
 export function createDiagnosticRuleRegistry(definitions) {
     if (!Array.isArray(definitions)) throw new TypeError("diagnostic rules must be a list");
@@ -47,7 +62,7 @@ export function createDiagnosticRuleRegistry(definitions) {
  * @param {{has: (code: string) => boolean}} options.rules - Known rule registry.
  * @param {{rule: string, address: string, reason: string}[]} options.entries - Authored exceptions.
  * @param {string} options.contentPackage - Local content package.
- * @returns {object} A run-scoped exception tracker.
+ * @returns {ExceptionTracker} A run-scoped exception tracker.
  */
 export function createExceptionTracker({ rules, entries, contentPackage }) {
     if (!rules || typeof rules.has !== "function")
@@ -55,12 +70,16 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
     if (typeof contentPackage !== "string" || !contentPackage.trim())
         throw new TypeError("a content package is required");
     if (!Array.isArray(entries)) throw new TypeError("exceptions must be a list");
-    const prefix = `${contentPackage}-`;
     function localAddress(address) {
-        if (typeof address !== "string" || !address.startsWith(prefix)) return null;
-        const tail = address.slice(prefix.length);
-        const separator = tail.indexOf("-");
-        return separator > 0 && separator < tail.length - 1 ? tail.slice(separator + 1) : null;
+        if (typeof address !== "string") return null;
+        const segments = address.split("-");
+        return (
+                segments.length === 4 &&
+                    segments[0] === contentPackage &&
+                    segments.every((segment) => /^[a-z0-9]+$/.test(segment))
+            ) ?
+                segments
+            :   null;
     }
     const prepared = entries.map((entry, index) => {
         if (
@@ -75,9 +94,9 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
             throw new TypeError(`exception ${index + 1} requires only rule, address and reason`);
         if (!rules.has(entry.rule))
             throw new TypeError(`exception ${index + 1} names unknown rule ${entry.rule}`);
-        const pattern =
-            entry.address.startsWith(prefix) ? localAddress(entry.address) : entry.address;
-        if (typeof pattern !== "string" || !/^[a-zA-Z0-9*_-]+$/.test(pattern))
+        const pattern = entry.address;
+        const segments = pattern.split("-");
+        if (segments.length > 4 || segments.some((segment) => !/^[a-z0-9*]+$/.test(segment)))
             throw new TypeError(`exception ${index + 1} has an invalid address pattern`);
         const matcher = new RegExp(
             `^${pattern
@@ -85,14 +104,16 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
                 .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
                 .join(".*")}$`,
         );
-        return { rule: entry.rule, matcher, count: 0, matched: false };
+        return { rule: entry.rule, matcher, segments: segments.length, count: 0, matched: false };
     });
     return {
         registerNotes(addresses) {
             for (const address of addresses) {
                 const local = localAddress(address);
                 if (!local) continue;
-                for (const entry of prepared) if (entry.matcher.test(local)) entry.matched = true;
+                for (const entry of prepared)
+                    if (entry.matcher.test(local.slice(-entry.segments).join("-")))
+                        entry.matched = true;
             }
         },
         suppress({ rule, address }) {
@@ -100,7 +121,9 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
             const local = localAddress(address);
             if (!local) return false;
             const entry = prepared.find(
-                (candidate) => candidate.rule === rule && candidate.matcher.test(local),
+                (candidate) =>
+                    candidate.rule === rule &&
+                    candidate.matcher.test(local.slice(-candidate.segments).join("-")),
             );
             if (!entry) return false;
             entry.count++;
