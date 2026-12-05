@@ -632,6 +632,7 @@ describe("what the book cannot set", () => {
                 column: 1,
                 severity: "error",
                 message: "div block needs a closing ::: line",
+                rule: "content.block-unclosed",
             },
         ]);
     });
@@ -764,6 +765,7 @@ describe("what the book cannot set", () => {
             line: 13,
             severity: "error",
             message: "div block needs a closing ::: line",
+            rule: "content.block-unclosed",
         });
     });
 
