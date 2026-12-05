@@ -17,6 +17,10 @@ describe("package diagnostic registry", () => {
         expect(registry.has("art.subject-xmp-duplicate")).toBe(true);
         expect(registry.has("content.note-shortcode")).toBe(true);
         expect(registry.has("content.empty-tree")).toBe(true);
+        expect(registry.has("settlement.urban-share")).toBe(true);
+        expect(registry.has("content.span-attributes-unclosed")).toBe(true);
+        expect(registry.has("expression.sql-query-failed")).toBe(true);
+        expect(registry.has("homepage.required")).toBe(true);
         expect(registry.has("coverage.blacksmith")).toBe(true);
         expect(() =>
             createPackageDiagnosticRuleRegistry([

@@ -475,7 +475,7 @@ function positionInConfig(configPath, field, explicitPath) {
  */
 export function locateConfigError(err, configPath) {
     const failure =
-        /** @type {{field?: unknown, keyPath?: Array<string|number>, located?: boolean, message?: string, file?: string, line?: number, column?: number}} */ (
+        /** @type {{field?: unknown, keyPath?: Array<string|number>, rule?: string, located?: boolean, message?: string, file?: string, line?: number, column?: number}} */ (
             err
         );
     if (!(err instanceof Error)) return err;
@@ -493,6 +493,7 @@ export function locateConfigError(err, configPath) {
         ...at,
         severity: "error",
         message: /** @type {string} */ (failure.message),
+        ...(failure.rule ? { rule: failure.rule } : {}),
     });
     return err;
 }

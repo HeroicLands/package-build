@@ -166,6 +166,8 @@ import { emitCalendarArtifacts } from "../engine/calendar-artifacts.mjs";
 import { stagePackageBuildAssets } from "../engine/build-assets.mjs";
 import { DEPLOYED_ASSET_TYPES } from "../engine/asset-types.mjs";
 import { createContentSession, CONTENT_TARGETS } from "../engine/content-session.mjs";
+import { createExceptionRun, createExceptionRunId } from "../engine/exception-run.mjs";
+import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
 import { createFirstUseChecker } from "../engine/first-use.mjs";
 import { createNameRefChecker } from "../engine/name-refs.mjs";
 import { createNameCatalog, createNamesReport, namesReportFinding } from "../engine/names.mjs";
@@ -243,6 +245,50 @@ prefix.apply(log, {
 });
 
 const CONTENT_SESSION = Symbol("content session");
+const EXCEPTION_LINT_STAGE = Symbol("exception lint stage");
+
+function reportExceptionAudit(run, config) {
+    const file = configSourcePath(config) ?? packConfigPath();
+    let source = "";
+    try {
+        source = fs.readFileSync(file, "utf8");
+    } catch {
+        /* No authored position is available. */
+    }
+    let findings;
+    try {
+        ({ findings } = run.finalize());
+    } catch (error) {
+        emitDiagnostic({
+            file,
+            severity: "error",
+            rule: "config.exception-incomplete",
+            message: error instanceof Error ? error.message : String(error),
+        });
+        process.exitCode = 1;
+        return;
+    }
+    for (const finding of findings) {
+        const entry = config.exceptions[finding.index];
+        emitDiagnostic({
+            file,
+            ...positionOfYamlPath(source, ["exceptions", finding.index, "address"], {
+                key: true,
+                expectedValue: entry.address,
+            }),
+            severity: "error",
+            rule:
+                finding.kind === "unmatched-address" ?
+                    "config.exception-unmatched"
+                :   "config.exception-unused",
+            message:
+                finding.kind === "unmatched-address" ?
+                    `exception ${JSON.stringify(entry.address)} matches no note`
+                :   `unused exception for ${entry.rule} at ${JSON.stringify(entry.address)}`,
+        });
+    }
+    if (findings.length) process.exitCode = 1;
+}
 const CONTENT_CONFIG = Symbol("content configuration");
 const PREPARATION_REPORTED = Symbol("preparation reported");
 const REPORTED_FAILURES = Symbol("reported preparation failures");
@@ -1235,6 +1281,7 @@ function lintCommand() {
                 }
                 const frontmatter = lintFrontmatter(index, {
                     exceptions,
+                    exceptionTracker: argv[EXCEPTION_LINT_STAGE],
                     settlementPopulation: config.packageBuild?.settlementPopulation,
                     configFile: packConfigPath(),
                     currentDate: config.currentDate,
@@ -1458,6 +1505,7 @@ function lintCommand() {
                     ),
                 );
                 const reportedLoaders = new Set();
+                const diagnosticRules = createPackageDiagnosticRuleRegistry();
                 const findings = [
                     ...index.notes.flatMap((note) =>
                         markupFindings(note.raw, note.file, session.syntax, runs),
@@ -1489,6 +1537,15 @@ function lintCommand() {
                     ...generatedArt,
                     ...artSizes,
                 ].filter((one) => {
+                    const stage = argv[EXCEPTION_LINT_STAGE];
+                    if (
+                        stage &&
+                        typeof one.rule === "string" &&
+                        typeof one.address === "string" &&
+                        diagnosticRules.has(one.rule) &&
+                        stage.suppress({ rule: one.rule, address: one.address })
+                    )
+                        return false;
                     const key = JSON.stringify([one.file, one.line, one.column, one.message]);
                     if (!loaderLocations.has(key)) return true;
                     if (reportedLoaders.has(key)) return false;
@@ -1924,6 +1981,18 @@ function contentBuildCommand() {
             };
             try {
                 const config = loadPackConfig();
+                const exceptionRun =
+                    config.exceptions?.length ?
+                        createExceptionRun({
+                            runId: createExceptionRunId(),
+                            contentPackage: config.contentPackage,
+                            entries: config.exceptions,
+                            stages: ["index", "lint", "links", "compile", "external"],
+                        })
+                    :   undefined;
+                const lintExceptionStage = exceptionRun?.stage("lint");
+                const compileExceptionStage = exceptionRun?.stage("compile");
+                if (lintExceptionStage) shared[EXCEPTION_LINT_STAGE] = lintExceptionStage;
                 const marker = path.join(config.paths.contentIndex, ".publication-ready");
                 const packaging = loadPackageBuildConfig();
                 const checked = contentBuildOutputs(config, packaging, {
@@ -1936,6 +2005,7 @@ function contentBuildCommand() {
                     timings,
                     trackChanges: true,
                     sqlTimings,
+                    exceptionStage: compileExceptionStage,
                 });
                 if (config.art?.archives?.length && session.problems.length)
                     throw Object.assign(new Error("Content preparation failed"), {
@@ -2009,6 +2079,11 @@ function contentBuildCommand() {
                     await timings.measure("compile", () =>
                         packageCommand().handler({ ...shared, action: "compile" }),
                     );
+                if (exceptionRun && staged && !process.exitCode) {
+                    lintExceptionStage.finish();
+                    compileExceptionStage.finish();
+                    reportExceptionAudit(exceptionRun, config);
+                }
             } catch (error) {
                 if (Array.isArray(error.findings) && error.findings.length) {
                     for (const finding of error.findings) emitDiagnostic(finding);
@@ -2077,9 +2152,29 @@ function contentRunCommand() {
             const shared = { ...argv, [PREPARATION_REPORTED]: true, [REPORTED_FAILURES]: failures };
             try {
                 const config = argv[CONTENT_CONFIG] ?? loadPackConfig();
-                session = await createContentSession({ config });
-                shared[CONTENT_SESSION] = session;
                 const targets = CONTENT_TARGETS.filter((target) => argv.targets.includes(target));
+                const fullExceptionRun =
+                    (
+                        config.exceptions?.length &&
+                        targets.includes("lint") &&
+                        targets.includes("compile") &&
+                        argv.references !== false
+                    ) ?
+                        createExceptionRun({
+                            runId: createExceptionRunId(),
+                            contentPackage: config.contentPackage,
+                            entries: config.exceptions,
+                            stages: ["index", "lint", "links", "compile", "external"],
+                        })
+                    :   undefined;
+                const lintExceptionStage = fullExceptionRun?.stage("lint");
+                const compileExceptionStage = fullExceptionRun?.stage("compile");
+                session = await createContentSession({
+                    config,
+                    exceptionStage: compileExceptionStage,
+                });
+                shared[CONTENT_SESSION] = session;
+                if (lintExceptionStage) shared[EXCEPTION_LINT_STAGE] = lintExceptionStage;
                 let preparationFailed = false;
                 try {
                     if (targets.includes("compile")) assertCompendiumOperation(config, "compile");
@@ -2105,6 +2200,11 @@ function contentRunCommand() {
                     else if (target === "lint") await lintCommand().handler(shared);
                     else if (target === "links") await linksCommand().handler(shared);
                     else await packageCommand().handler({ ...shared, action: "compile" });
+                }
+                if (fullExceptionRun && !preparationFailed && !process.exitCode) {
+                    lintExceptionStage.finish();
+                    compileExceptionStage.finish();
+                    reportExceptionAudit(fullExceptionRun, config);
                 }
             } catch (error) {
                 reportContentFailure(error, shared);

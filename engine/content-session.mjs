@@ -54,6 +54,7 @@ import { lintNoteStates } from "./stub-lint.mjs";
  * @property {ReturnType<import("./art-masters.mjs").collectArtMasters>["masters"]} masters
  * @property {ReturnType<typeof loadForeignIndexes>} foreign
  * @property {ContentSyntax} syntax
+ * @property {import("./exception-run.mjs").ExceptionStage|undefined} exceptionStage
  * @property {(options?: ContentSessionContext) => void} assertContext
  * @property {(audience?: "all"|"public") => ReturnType<typeof sql.prepareTreeSqlTables>} sqlTables
  * @property {() => ReturnType<typeof sql.prepareLinkSqlTables>} linkTables
@@ -85,6 +86,7 @@ export const CONTENT_TARGETS = Object.freeze(["index", "lint", "links", "compile
  * @param {ReturnType<typeof routerFor>} [options.router] - One router shared by this session's compile.
  * @param {boolean} [options.trackChanges] - Snapshot physical input metadata for build phase guards.
  * @param {ReturnType<typeof createContentTimings>} [options.timings] - Invocation stage accounting.
+ * @param {import("./exception-run.mjs").ExceptionStage} [options.exceptionStage] - Shared compilation exception participant.
  * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [options.sqlTimings] - Per-query SQL accounting; absent, queries are not timed.
  * @param {string[]} [archiveRoots] Verified session-owned archive roots.
  * @returns {Promise<ContentSession>} Captured sources and lazy prepared views; dispose after use.
@@ -99,6 +101,7 @@ async function createContentSessionInternal(
         timings = createContentTimings(),
         trackChanges = false,
         sqlTimings,
+        exceptionStage,
     } = {},
     archiveRoots,
 ) {
@@ -127,6 +130,7 @@ async function createContentSessionInternal(
                     timings,
                     trackChanges,
                     sqlTimings,
+                    exceptionStage,
                 },
                 opened.map((entry) => entry.root),
             );
@@ -255,6 +259,7 @@ async function createContentSessionInternal(
         masters: art.masters,
         foreign,
         syntax,
+        exceptionStage,
         /** Refuse a stale capture after any build phase changes an input. */
         assertUnchanged() {
             active();
@@ -380,6 +385,7 @@ async function createContentSessionInternal(
                     foreignIndex: foreign.index,
                     foreignStubs: foreign.stubs,
                     config,
+                    exceptionTracker: exceptionStage,
                 });
                 const tables = {};
                 for (const audience of ["public", "all"])

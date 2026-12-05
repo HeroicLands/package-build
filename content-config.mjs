@@ -86,6 +86,7 @@ import { MAP_TYPES, NO_PACK, PACK_BY_TYPE } from "./engine/ids.mjs";
 import { ACTOR_TYPES } from "./engine/subtype-registry.mjs";
 import { NOTE_VOCABULARY } from "./engine/note-vocabulary.mjs";
 import { DEFAULT_SQL_MEMORY_LIMIT, sqlMemoryLimitProblem } from "./engine/sql-memory-limit.mjs";
+import { createPackageDiagnosticRuleRegistry } from "./engine/rule-registry.mjs";
 
 /**
  * What kind of package this is.
@@ -3283,26 +3284,49 @@ function normalizePublish(value) {
  * @returns {readonly Readonly<{rule:string,address:string,reason:string}>[]} Validated exceptions.
  */
 export function normalizeDiagnosticExceptions(value) {
-    if (value === undefined) return Object.freeze([]);
-    if (!Array.isArray(value)) fail("exceptions", "must be a list");
-    return Object.freeze(
-        value.map((entry, index) => {
-            const where = `exceptions[${index}]`;
-            if (!isPlainObject(entry)) fail(where, "must be a mapping");
-            rejectUnknownKeys(entry, ["rule", "address", "reason"], `${where}.`);
-            for (const key of ["rule", "address", "reason"])
-                requireNonEmptyString(entry[key], `${where}.${key}`);
-            if (!/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/.test(entry.rule))
-                fail(`${where}.rule`, "must be a dotted rule code");
-            if (!/^[a-z0-9*]+(?:-[a-z0-9*]+){0,3}$/.test(entry.address))
-                fail(`${where}.address`, "must be a note address pattern");
-            return Object.freeze({
-                rule: entry.rule,
-                address: entry.address,
-                reason: entry.reason,
-            });
-        }),
-    );
+    try {
+        if (value === undefined) return Object.freeze([]);
+        if (!Array.isArray(value)) fail("exceptions", "must be a list");
+        const rules = createPackageDiagnosticRuleRegistry();
+        return Object.freeze(
+            value.map((entry, index) => {
+                const where = `exceptions[${index}]`;
+                if (!isPlainObject(entry)) fail(where, "must be a mapping");
+                rejectUnknownKeys(entry, ["rule", "address", "reason"], `${where}.`);
+                for (const key of ["rule", "address", "reason"])
+                    requireNonEmptyString(entry[key], `${where}.${key}`);
+                if (!/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/.test(entry.rule))
+                    fail(`${where}.rule`, "must be a dotted rule code");
+                if (!rules.has(entry.rule)) {
+                    const error = Object.assign(
+                        new TypeError(
+                            `package-build config: \`${where}.rule\` names unknown rule ${entry.rule}.`,
+                        ),
+                        { field: `${where}.rule`, rule: "config.exception-unknown-rule" },
+                    );
+                    throw error;
+                }
+                if (!/^[a-z0-9*]+(?:-[a-z0-9*]+){0,3}$/.test(entry.address))
+                    fail(`${where}.address`, "must be a note address pattern");
+                return Object.freeze({
+                    rule: entry.rule,
+                    address: entry.address,
+                    reason: entry.reason,
+                });
+            }),
+        );
+    } catch (error) {
+        const failure = /** @type {Error & {rule?: string, field?: string}} */ (error);
+        if (failure instanceof Error && !failure.rule) {
+            const field = typeof failure.field === "string" ? failure.field : "";
+            failure.rule =
+                field.endsWith(".rule") ? "config.exception-rule"
+                : field.endsWith(".address") ? "config.exception-address"
+                : field.endsWith(".reason") ? "config.exception-reason"
+                : "config.exception-shape";
+        }
+        throw error;
+    }
 }
 
 /**
