@@ -4,8 +4,11 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { fork } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { createExceptionTracker } from "./diagnostic-rules.mjs";
 import { createPackageDiagnosticRuleRegistry } from "./rule-registry.mjs";
+import { EXTERNAL_GUARD_RULES } from "./rules-external-guards.mjs";
 
 /**
  * @typedef {object} ExceptionStage
@@ -32,6 +35,120 @@ import { createPackageDiagnosticRuleRegistry } from "./rule-registry.mjs";
 /** @returns {string} A new invocation identifier for participating processes. */
 export function createExceptionRunId() {
     return randomUUID();
+}
+
+/**
+ * Create the participant used by a guard launched by the coordinator.
+ *
+ * @param {{contentPackage: string, entries: {rule: string, address: string, reason: string}[]}} options - The loaded package configuration.
+ * @returns {{stage: ExceptionStage, finish: () => Promise<void>}} Guard participant and snapshot sender.
+ */
+export function createCoordinatedGuard({ contentPackage, entries }) {
+    const runId = process.env.PACKAGE_BUILD_EXCEPTION_RUN_ID;
+    const name = process.env.PACKAGE_BUILD_EXCEPTION_STAGE;
+    if (!runId || !name || typeof process.send !== "function")
+        throw new Error("the exception guard requires a coordinator IPC channel");
+    const run = createExceptionRun({ runId, contentPackage, entries, stages: [name] });
+    const stage = run.stage(name);
+    return {
+        stage,
+        async finish() {
+            stage.finish();
+            await sendExceptionSnapshot(run.snapshot(name));
+        },
+    };
+}
+
+/** @param {ExceptionRunSnapshot} snapshot - A completed participant result. */
+export async function sendExceptionSnapshot(snapshot) {
+    if (typeof process.send !== "function")
+        throw new Error("the exception participant requires a coordinator IPC channel");
+    await new Promise((resolve, reject) => {
+        process.send({ kind: "package-build-exception-snapshot", snapshot }, (error) =>
+            error ? reject(error) : resolve(undefined),
+        );
+    });
+}
+
+/**
+ * Run the content stages and external guards under one exception audit.
+ * Each guard is a Node module that uses createCoordinatedGuard and sends its
+ * snapshot before exiting. Participant names are assigned by this caller.
+ *
+ * @param {object} options - Coordinator inputs.
+ * @param {string} options.contentPackage - Local package name.
+ * @param {{rule: string, address: string, reason: string}[]} options.entries - Loaded exceptions.
+ * @param {string} options.cwd - Consumer working directory.
+ * @param {{name: string, module: string, args?: string[]}[]} options.guards - Trusted guard programs.
+ * @param {NodeJS.ProcessEnv} [options.env] - Environment passed to child processes.
+ * @returns {Promise<{exitCode: number, counts: number[], findings: {index: number, kind: "unmatched-address"|"unused-exception"}[]}>} Process and audit result.
+ */
+export async function runCoordinatedExceptions({
+    contentPackage,
+    entries,
+    cwd,
+    guards,
+    env = process.env,
+}) {
+    if (!Array.isArray(guards)) throw new TypeError("exception guards must be a list");
+    const contentStages = ["index", "lint", "links", "compile"];
+    const guardNames = guards.map(({ name }) => name);
+    const stages = [...contentStages, ...guardNames];
+    const runId = createExceptionRunId();
+    // Validate names, rules and entries before launching any process.
+    createExceptionRun({ runId, contentPackage, entries, stages });
+    const externalCodes = new Set(EXTERNAL_GUARD_RULES.map(({ code }) => code));
+    if (entries.some(({ rule }) => externalCodes.has(rule)) && guards.length === 0)
+        throw new Error("external exception rules require a participating guard");
+    if (entries.some(({ rule }) => !rule.startsWith("settlement.") && !externalCodes.has(rule)))
+        throw new Error("exception accounting is incomplete for this rule");
+    const cli = fileURLToPath(new URL("../bin/package-build.mjs", import.meta.url));
+    const programs = [
+        {
+            name: "content",
+            module: cli,
+            args: ["content", "run", ...contentStages],
+            expected: contentStages,
+        },
+        ...guards.map(({ name, module, args = [] }) => ({ name, module, args, expected: [name] })),
+    ];
+    const snapshots = [];
+    let exitCode = 0;
+    for (const program of programs) {
+        if (typeof program.module !== "string" || !program.module)
+            throw new TypeError("an exception participant requires a module");
+        const result = await new Promise((resolve, reject) => {
+            const child = fork(program.module, program.args, {
+                cwd,
+                env: {
+                    ...env,
+                    PACKAGE_BUILD_EXCEPTION_RUN_ID: runId,
+                    PACKAGE_BUILD_EXCEPTION_STAGE: program.name,
+                },
+                stdio: ["inherit", "inherit", "inherit", "ipc"],
+            });
+            const received = [];
+            child.on("message", (message) => {
+                if (message && message.kind === "package-build-exception-snapshot")
+                    received.push(message.snapshot);
+            });
+            child.once("error", reject);
+            child.once("close", (code, signal) => {
+                if (signal || code === null)
+                    return reject(
+                        new Error(`exception participant ${program.name} did not complete`),
+                    );
+                resolve({ code, received });
+            });
+        });
+        exitCode ||= result.code;
+        if (result.received.length !== program.expected.length)
+            throw new Error(`exception participant ${program.name} did not report every stage`);
+        for (let index = 0; index < program.expected.length; index++)
+            snapshots.push({ stage: program.expected[index], snapshot: result.received[index] });
+    }
+    const audit = mergeExceptionRunSnapshots({ runId, contentPackage, entries, stages, snapshots });
+    return { exitCode: exitCode || (audit.findings.length ? 1 : 0), ...audit };
 }
 
 /**

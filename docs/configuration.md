@@ -2392,6 +2392,21 @@ Each `exceptions[].rule` identifies a registered rule. Each `exceptions[].addres
 selects notes in the current package. Each `exceptions[].reason` records why the
 rule does not apply.
 
+External guards participate in the same final audit through the programmatic
+`runCoordinatedExceptions` API in `@heroiclands/package-build/engine/exception-run`.
+The caller supplies the loaded `contentPackage` and `exceptions`, the consumer
+working directory, and a list of trusted guard modules with a distinct name for
+each. The coordinator runs the complete content command and those guards as
+separate processes, then returns the combined counts, audit findings and exit
+code. A guard loads the same configuration, calls `createCoordinatedGuard`,
+registers the notes it sees, and calls `stage.suppress({rule, address})` before
+reporting each finding. After its checks complete it awaits `finish()`. A missing
+or invalid participant result makes the coordinator fail; the caller reports the
+returned audit findings and uses the returned exit code. Partial standalone
+commands do not perform the complete audit. Rules whose producer is not a
+participating stage cause the coordinated run to fail rather than skipping the
+check.
+
 > ``package-build config: `exceptions` must be a list.``
 
 > ``package-build config: `exceptions[<index>]` must be a mapping.``
