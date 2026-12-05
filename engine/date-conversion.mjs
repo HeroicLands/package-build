@@ -42,13 +42,16 @@ export function dateFromCalendar(reference, value, context) {
 /** Convert a canonical day to the date in the covering era of a calendar. */
 export function dateToCalendar(reference, value, context, formatName) {
     const text = String(value ?? "");
+    const result = parseNoteDate(value, { ...context, allowZeroYear: false });
+    const failure = result.findings.find((finding) => finding.severity === "error");
+    if (failure) throw Object.assign(new RangeError(failure.message), failure);
     const canonical = parseCanonicalDate(
         text.startsWith("~") ? text.slice(1) : text,
         context?.daysPerYear,
     );
     if (!canonical)
         throw new RangeError("dateto needs <year>.<day>[:HHMMSS] within the world's year");
-    const parsed = parseNoteDate(value, context).date;
+    const parsed = result.date;
     const era = eraCovering(parsed, calendarEras(reference, context), context.daysPerYear);
     if (!era) throw new RangeError(`canonical date falls outside calendar ${reference}`);
     const printed = formatNoteDate(parsed, era, context.daysPerYear, formatName);

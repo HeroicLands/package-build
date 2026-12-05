@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import { normalizeCurrentDate } from "../engine/current-date.mjs";
-import { dateFromCalendar } from "../engine/date-conversion.mjs";
+import { dateFromCalendar, dateToCalendar } from "../engine/date-conversion.mjs";
 import { renderMarkdownExpressions } from "../engine/markdown-expressions.mjs";
 import { parseNoteDate, calendarEras, eraCovering } from "../engine/note-dates.mjs";
 import { canonicalDayOffset, eraYear } from "../engine/calendars.mjs";
@@ -91,6 +91,70 @@ describe("date runtime diagnostic rules", () => {
                 column: 3,
             }),
         ]);
+    });
+    it("preserves precise date refusals from canonical-to-calendar conversion", () => {
+        const record = {
+            package: "demo",
+            fm: {
+                type: "lore",
+                subType: "calendar",
+                shortcode: "cal",
+                data: {
+                    epoch: "1.1",
+                    months: [{ name: "First", days: 365 }],
+                    eras: [
+                        { shortcode: "before", start: null, abbreviation: "BC" },
+                        { shortcode: "era", start: 1, abbreviation: "CE" },
+                    ],
+                },
+            },
+        };
+        const context = { ...resolveReckoningMarkers({ notes: [record] }, 365), daysPerYear: 365 };
+        for (const [value, rule] of [
+            ["0.1", "date.year-zero"],
+            ["1.366", "date.canonical-day-range"],
+            ["1.1:246000", "date.canonical-time-range"],
+        ]) {
+            expect(() => dateToCalendar("cal", value, context)).toThrowError(
+                expect.objectContaining({ rule }),
+            );
+        }
+        expect(() => dateToCalendar("cal", "1/1/1", context)).toThrow(/dateto needs/);
+        expect(dateToCalendar("cal", "1.1", context)).toContain("1");
+    });
+    it("keeps recognized invalid date arguments while preserving calendar-first precedence", () => {
+        for (const [date, rule] of [
+            ["unknown", "date.unknown-disallowed"],
+            ["1 absent.era", "date.era-unknown"],
+        ]) {
+            const findings = renderMarkdownExpressions(`A {{dateformat "${date}" "std"}}`, {
+                file: "note.md",
+                bodyLine: 7,
+                dates: { eras: new Map(), daysPerYear: 365 },
+            }).findings;
+            expect(findings).toEqual([
+                expect.objectContaining({ rule, file: "note.md", line: 7, column: 3 }),
+            ]);
+        }
+        const record = {
+            package: "demo",
+            fm: {
+                type: "lore",
+                subType: "calendar",
+                shortcode: "cal",
+                data: {
+                    epoch: "1.1",
+                    months: [{ name: "First", days: 365 }],
+                    eras: [
+                        { shortcode: "before", start: null, abbreviation: "BC" },
+                        { shortcode: "era", start: 1, abbreviation: "CE" },
+                    ],
+                },
+            },
+        };
+        const context = { ...resolveReckoningMarkers({ notes: [record] }, 365), daysPerYear: 365 };
+        const result = renderMarkdownExpressions('{{dateformat "cal" "1.1"}}', { dates: context });
+        expect(result.findings).toEqual([]);
     });
     it("waives one date rule without hiding a different date fault", () => {
         const tracker = createExceptionTracker({
