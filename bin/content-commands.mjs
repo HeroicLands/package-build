@@ -352,6 +352,14 @@ function reportFailure(err) {
             ...(err.rule ? { rule: err.rule } : {}),
             ...(err.address ? { address: err.address } : {}),
         });
+    else if (err?.file && err?.rule && !err?.located)
+        emitDiagnostic({
+            file: err.file,
+            ...(err.position ?? {}),
+            severity: "error",
+            message,
+            rule: err.rule,
+        });
     else if (/** @type {{located?: boolean}} */ (err)?.located) console.error(message);
     else log.error(message);
 }
@@ -2855,7 +2863,33 @@ function withSiteBuildConfig(command) {
         handler: async (argv) => {
             try {
                 const authored = argv[CONTENT_CONFIG] ?? loadPackConfig();
-                checkHomepage(authored.homepage, authored.contentPackage, authored.site.base);
+                try {
+                    checkHomepage(authored.homepage, authored.contentPackage, authored.site.base);
+                } catch (error) {
+                    const failure = /** @type {{field?: string, rule?: string}} */ (error);
+                    if (error instanceof Error && failure.field === "homepage" && failure.rule) {
+                        const source = configSourcePath(authored) ?? packConfigPath();
+                        const file =
+                            source?.endsWith(".mjs") ? source : (
+                                path.join(authored.rootDir, "package.json")
+                            );
+                        let position = {};
+                        try {
+                            if (!file.endsWith(".mjs"))
+                                position = positionOfYamlPath(
+                                    fs.readFileSync(file, "utf8"),
+                                    ["homepage"],
+                                    {
+                                        key: true,
+                                    },
+                                );
+                        } catch {
+                            // A missing package manifest has no recoverable key position.
+                        }
+                        Object.assign(error, { file, position });
+                    }
+                    throw error;
+                }
                 const config = siteBuildConfig(authored, {
                     root: argv.root,
                     baseUrl: argv.baseUrl,
