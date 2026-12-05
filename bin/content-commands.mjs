@@ -2395,6 +2395,15 @@ function linksCommand() {
                     return;
                 }
 
+                const audited = auditLinks(index);
+                const retain = (finding) =>
+                    !(
+                        localLinkStage &&
+                        typeof finding.rule === "string" &&
+                        typeof finding.address === "string" &&
+                        config.exceptions?.some((entry) => entry.rule === finding.rule) &&
+                        localLinkStage.suppress({ rule: finding.rule, address: finding.address })
+                    );
                 const {
                     deadAnchors,
                     deadAddresses,
@@ -2403,7 +2412,15 @@ function linksCommand() {
                     frontmatterLinks,
                     homepageLinks,
                     usedManifest,
-                } = auditLinks(index);
+                } = {
+                    ...audited,
+                    deadAnchors: audited.deadAnchors.filter(retain),
+                    deadAddresses: audited.deadAddresses.filter(retain),
+                    deadEmbeds: audited.deadEmbeds.filter(retain),
+                    unlabelledLinks: audited.unlabelledLinks.filter(retain),
+                    frontmatterLinks: audited.frontmatterLinks.filter(retain),
+                    homepageLinks: audited.homepageLinks.filter(retain),
+                };
                 const systemReferences = index.notes
                     .flatMap((note) =>
                         systemAddressFindings(note, {
@@ -2412,16 +2429,7 @@ function linksCommand() {
                             systems: systemBlocksFor(config, { schemaSystem: "sohl" }),
                         }),
                     )
-                    .filter((finding) => {
-                        const stage = localLinkStage;
-                        return !(
-                            stage &&
-                            typeof finding.rule === "string" &&
-                            typeof finding.address === "string" &&
-                            config.exceptions?.some((entry) => entry.rule === finding.rule) &&
-                            stage.suppress({ rule: finding.rule, address: finding.address })
-                        );
-                    });
+                    .filter(retain);
 
                 // Worded by the shared table, like every finding below it: a
                 // sentence written here is free to describe the same defect
@@ -2432,6 +2440,8 @@ function linksCommand() {
                         file: d.note.file,
                         ...positionOfLiteral(d.note.raw, d.text, d.occurrence),
                         severity: "error",
+                        ...(d.rule ? { rule: d.rule } : {}),
+                        ...(d.address ? { address: d.address } : {}),
                         message: linkFindingMessage({
                             reason: d.reason,
                             target: d.target,
@@ -2449,6 +2459,8 @@ function linksCommand() {
                         file: d.note.file,
                         ...positionOfLiteral(d.note.raw, d.text, d.occurrence),
                         severity: "error",
+                        ...(d.rule ? { rule: d.rule } : {}),
+                        ...(d.address ? { address: d.address } : {}),
                         // An embed's directive speaks the image vocabulary and
                         // carries its own sentence; everything else is worded
                         // by the shared table.
@@ -2460,6 +2472,8 @@ function linksCommand() {
                         file: f.note.file,
                         ...positionOfLiteral(f.note.raw, f.link),
                         severity: "error",
+                        ...(f.rule ? { rule: f.rule } : {}),
+                        ...(f.address ? { address: f.address } : {}),
                         message:
                             `wikilink ${f.link} authored in frontmatter at ` +
                             `${f.path} — frontmatter is data and is never resolved`,
@@ -2476,6 +2490,8 @@ function linksCommand() {
                         file: h.note.file,
                         ...positionOfLiteral(h.note.raw, h.text, h.occurrence),
                         severity: "error",
+                        ...(h.rule ? { rule: h.rule } : {}),
+                        ...(h.address ? { address: h.address } : {}),
                         message: `${h.field}: ${h.message}`,
                     });
                 }
