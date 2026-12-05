@@ -26,6 +26,7 @@ function guardOwners(externalRules) {
 
 /**
  * @typedef {object} ExceptionStage
+ * @property {(rule: string) => boolean} supportsRule - Whether this participant can evaluate the rule.
  * @property {(addresses: string[]) => void} registerNotes - Register local note addresses.
  * @property {(finding: {rule: string, address?: string}) => boolean} matches - Check a matching exception without recording use.
  * @property {(finding: {rule: string, address?: string}) => boolean} suppress - Record a matching exception.

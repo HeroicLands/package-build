@@ -14,6 +14,7 @@ const RULE_CODE = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/;
  */
 /**
  * @typedef {object} ExceptionTracker
+ * @property {(rule: string) => boolean} supportsRule - Whether this participant can evaluate the rule.
  * @property {(addresses: string[]) => void} registerNotes - Register local note addresses.
  * @property {(finding: {rule: string, address?: string}) => boolean} matches - Check a matching exception without recording use.
  * @property {(finding: {rule: string, address?: string}) => boolean} suppress - Record a suppressed finding.

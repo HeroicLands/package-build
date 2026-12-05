@@ -2039,7 +2039,7 @@ export function lintNote(
  * @param {(type: string) => {document: string|null, art: readonly string[]}|null} [opts.emittedArt]
  *   What art a type reaches its document through; see {@link lintNote}.
  * @param {readonly {rule:string,address:string,reason:string}[]} [opts.exceptions] Reasoned exceptions.
- * @param {object} [opts.exceptionTracker] Shared run-scoped exception tracker.
+ * @param {import("./diagnostic-rules.mjs").ExceptionTracker | import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] Shared run-scoped exception participant.
  * @param {{mode?: "ceiling"|"complete", urbanShare?: number}} [opts.settlementPopulation] Aggregate population policy.
  * @returns {{findings: object[], notes: number, settlementExemptNotes: number}} Findings and note counts.
  */
@@ -2071,12 +2071,19 @@ export function lintFrontmatter(
                 contentPackage: index.contentPackage,
             })
         :   undefined);
+    if (
+        participant &&
+        ["supportsRule", "registerNotes", "suppress"].some(
+            (method) => typeof participant[method] !== "function",
+        )
+    )
+        throw new TypeError(
+            "an exception participant requires supportsRule, registerNotes, and suppress methods",
+        );
     const safeParticipant = participant && {
         registerNotes: (addresses) => participant.registerNotes(addresses),
         suppress: (finding) =>
-            typeof participant.supportsRule === "function" &&
-            participant.supportsRule(finding.rule) &&
-            participant.suppress(finding),
+            participant.supportsRule(finding.rule) && participant.suppress(finding),
     };
     const settlementTracker =
         safeParticipant &&

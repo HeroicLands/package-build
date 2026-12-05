@@ -336,6 +336,35 @@ describe("data.glossary", () => {
         expect(tracker.counts()).toEqual([1]);
     });
 
+    it("accepts a complete exception adapter and rejects an incomplete one", () => {
+        const text = culture(["    - {name: Stone}", "    - {name: Stone}"]);
+        const entries = [
+            { rule: "glossary.duplicate-name", address: "lore-sinaleclt", reason: "Example" },
+        ];
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(GLOSSARY_RULES),
+            contentPackage: "sohl",
+            entries,
+        });
+        const adapter = {
+            supportsRule: (rule: string) => tracker.supportsRule(rule),
+            registerNotes: (addresses: string[]) => tracker.registerNotes(addresses),
+            matches: (finding: any) => tracker.matches(finding),
+            suppress: (finding: any) => tracker.suppress(finding),
+            counts: () => tracker.counts(),
+            audit: () => tracker.audit(),
+        };
+        const findings = lint(text, "Lore/Sinale.md", SUPPORT, false, {
+            exceptionTracker: adapter,
+        });
+        expect(findings.some((f: any) => f.rule === "glossary.duplicate-name")).toBe(false);
+        expect(tracker.counts()).toEqual([1]);
+        const { supportsRule: _, ...incomplete } = adapter;
+        expect(() =>
+            lint(text, "Lore/Sinale.md", SUPPORT, false, { exceptionTracker: incomplete }),
+        ).toThrow(/supportsRule/);
+    });
+
     it("retains findings outside a supplied tracker's registry", () => {
         const text = culture(["    - {name: Stone}", "    - {name: Stone}"]);
         const entries = [
