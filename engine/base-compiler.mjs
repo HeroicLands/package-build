@@ -665,11 +665,17 @@ export class BasePackCompiler {
                 (finding.address === undefined || finding.address === owner)
             ) {
                 let suppressed;
-                if (file && Number.isInteger(finding.line) && Number.isInteger(finding.column)) {
+                if (
+                    file &&
+                    Number.isInteger(finding.line) &&
+                    (Number.isInteger(finding.column) ||
+                        typeof finding.generatedOccurrence === "string")
+                ) {
                     const key = JSON.stringify([
                         file,
                         finding.line,
                         finding.column,
+                        finding.generatedOccurrence,
                         finding.rule,
                         owner,
                         finding.message,

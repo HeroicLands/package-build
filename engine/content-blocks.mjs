@@ -149,7 +149,20 @@ export function scanBlocks(source) {
             raw = named?.[2] ?? div?.[1] ?? "";
         const at = { line: i + 1, column: line.indexOf(":::") + 1 };
         const node = { start: i, name, parent: stack.at(-1), closed: false, rejected: false };
-        if (name === "secret" || (name === "div" && /(?:^|[\s{])\.secret(?:[\s}]|$)/.test(raw)))
+        const attributeText = raw.trim();
+        const secretAttributes = parseExtensionAttributes(
+            attributeText.replace(/^\{/, "").replace(/\}$/, ""),
+        );
+        const assignedClasses = secretAttributes.assignments
+            .filter(({ key }) => key.toLowerCase() === "class")
+            .flatMap(({ value }) =>
+                value.split(/\s+/).map((part) => part.replace(/^['"]|['"]$/g, "")),
+            );
+        if (
+            name === "secret" ||
+            (name === "div" &&
+                (secretAttributes.classes.includes("secret") || assignedClasses.includes("secret")))
+        )
             secretNodes.push(node);
         if (name !== "div" && !Object.hasOwn(BLOCK_NAMES, name)) {
             errors.push({

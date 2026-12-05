@@ -1071,9 +1071,25 @@ export function convertNoteWikilinks(
         const at = locate(u, text);
         // A link this build wrote is not at any authored position, so say
         // where it came from rather than implying an edit site.
+        const preceding = text.slice(0, u.offset);
+        const generatedLine = preceding.split("\n").length - 1;
+        const generatedOccurrence =
+            at.generated ?
+                JSON.stringify([
+                    lineMap
+                        .slice(0, generatedLine)
+                        .filter(
+                            (entry) =>
+                                entry.generated && entry.line === lineMap[generatedLine]?.line,
+                        ).length,
+                    preceding.length - preceding.lastIndexOf("\n") - 1,
+                    text.split("\n")[generatedLine],
+                ])
+            :   undefined;
         failures.push({
             file,
             ...at,
+            ...(generatedOccurrence === undefined ? {} : { generatedOccurrence }),
             message:
                 at.generated ? `${message} Emitted by the content table on this line.` : message,
             ...(u.rule ? { rule: u.rule } : {}),

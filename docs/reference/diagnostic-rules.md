@@ -224,6 +224,7 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.derived-field`                    | A note cannot declare a derived index field.                                                |
 | `content.duplicate-address`                | A note address identifies one note in its package.                                          |
 | `content.empty-tree`                       | A content tree contains at least one content note.                                          |
+| `content.foundry-incomplete`               | A secret block can be safely rendered in Foundry.                                           |
 | `content.frontmatter-parse`                | A note's frontmatter can be parsed.                                                         |
 | `content.glyph-alt-label`                  | Glyph alt label.                                                                            |
 | `content.glyph-attribute-refused`          | Glyph attribute refused.                                                                    |

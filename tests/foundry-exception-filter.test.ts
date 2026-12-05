@@ -10,6 +10,7 @@ import {
     createDiagnosticRuleRegistry,
     createExceptionTracker,
 } from "../engine/diagnostic-rules.mjs";
+import { SPAN_HELPER_RULES } from "../engine/rules-span-helpers.mjs";
 import { CONTENT_BLOCK_RULES } from "../engine/rules-content-blocks.mjs";
 import { CONTENT_LINK_RULES } from "../engine/rules-content-links.mjs";
 
@@ -111,6 +112,18 @@ describe("Foundry exception filtering", () => {
             source("bbb", "::: {.wrapper}\n:::secret\nNested hidden text"),
         );
         fs.writeFileSync(path.join(content, "c.md"), source("ccc", "::: {.ordinary}\nSafe text"));
+        fs.writeFileSync(
+            path.join(content, "d.md"),
+            source("ddd", '::: {class="secret"}\nPrivate one\n:::'),
+        );
+        fs.writeFileSync(
+            path.join(content, "e.md"),
+            source("eee", '::: {.wrapper}\n::: {CLASS=" other  secret \"}\nPrivate two\n:::\n:::'),
+        );
+        fs.writeFileSync(
+            path.join(content, "f.md"),
+            source("fff", '::: {class="ordinary" class="secret"}\nPrivate three\n:::'),
+        );
         try {
             const records: any[] = indexRecordsFor({ contentBase: content, skipDirectories: [] });
             const index: any = buildContentLinkIndex(
@@ -119,10 +132,12 @@ describe("Foundry exception filtering", () => {
                 { records },
             );
             const tracker = createExceptionTracker({
-                rules: createDiagnosticRuleRegistry(CONTENT_BLOCK_RULES),
+                rules: createDiagnosticRuleRegistry([...CONTENT_BLOCK_RULES, ...SPAN_HELPER_RULES]),
                 entries: [
                     { rule: "content.block-unclosed", address: "*", reason: "Known" },
                     { rule: "content.foundry-incomplete", address: "*", reason: "Known" },
+                    { rule: "content.attribute-owned", address: "*", reason: "Known" },
+                    { rule: "content.attribute-key-duplicate", address: "*", reason: "Known" },
                 ],
                 contentPackage: "sohl",
             });
@@ -130,6 +145,9 @@ describe("Foundry exception filtering", () => {
                 "sohl-sohl-skill-aaa",
                 "sohl-sohl-skill-bbb",
                 "sohl-sohl-skill-ccc",
+                "sohl-sohl-skill-ddd",
+                "sohl-sohl-skill-eee",
+                "sohl-sohl-skill-fff",
             ]);
             const pass: any = new SkillPass({
                 contentBase: content,
@@ -154,7 +172,7 @@ describe("Foundry exception filtering", () => {
                     .map((name) => JSON.parse(fs.readFileSync(path.join(dest, name), "utf8")));
                 expect(entries.map((entry) => entry.name)).toEqual(["ccc"]);
                 expect(JSON.stringify(entries)).not.toContain("hidden text");
-                expect(pass.errorCount).toBe(2);
+                expect(pass.errorCount).toBe(5);
                 expect(tracker.counts()[1]).toBe(0);
             } finally {
                 errors.mockRestore();
@@ -180,7 +198,7 @@ describe("Foundry exception filtering", () => {
         fs.mkdirSync(dest);
         fs.writeFileSync(
             path.join(content, "a.md"),
-            `---\ntype: skill\nshortcode: clmb\nname:\n  full: Climbing\n---\n\n[[skill-missing|Missing]]\n`,
+            `---\ntype: skill\nshortcode: clmb\nname:\n  full: Climbing\n---\n\n\`\`\`sql\nSELECT name FROM notes\n\`\`\`\n`,
         );
         try {
             const records: any[] = indexRecordsFor({ contentBase: content, skipDirectories: [] });
@@ -203,15 +221,33 @@ describe("Foundry exception filtering", () => {
                 skipDirectories: [],
                 exceptionTracker: tracker,
             } as any);
+            const sqlTables = new Map([
+                [
+                    path.join(content, "a.md"),
+                    [
+                        {
+                            markdown:
+                                "| Name |\n| --- |\n| [[skill-missing|Missing]] |\n| [[skill-missing|Missing]] |",
+                            rows: 2,
+                            allowEmpty: false,
+                            stubsExcluded: 0,
+                        },
+                    ],
+                ],
+            ]);
             pass.corpus = {
                 records,
                 parsed: new Map(),
                 foreign: {},
-                audiences: { public: { linkIndex: index }, all: { linkIndex: index } },
+                audiences: {
+                    public: { linkIndex: index, sqlTables },
+                    all: { linkIndex: index, sqlTables },
+                },
             };
             pass.linkIndex = index;
             pass.eventNotes = () => [];
             pass.currentDate = "1";
+            pass.populationAudience = "public";
             pass.journalRouter = { resolveOrNull: () => "private", privateOf: () => true };
             await pass.compile();
             const entries = fs
@@ -219,7 +255,7 @@ describe("Foundry exception filtering", () => {
                 .map((name) => JSON.parse(fs.readFileSync(path.join(dest, name), "utf8")));
             expect(entries).toHaveLength(1);
             expect(entries[0].privateBody).toContain("Missing");
-            expect(tracker.counts()).toEqual([1]);
+            expect(tracker.counts()).toEqual([2]);
         } finally {
             fs.rmSync(root, { recursive: true, force: true });
         }
