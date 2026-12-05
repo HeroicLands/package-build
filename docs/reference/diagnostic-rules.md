@@ -150,6 +150,13 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.glyph-slug-required`              | Glyph slug required.                                                                        |
 | `content.note-shortcode`                   | A note shortcode uses lowercase letters and digits.                                         |
 | `content.package-type`                     | A documentation package uses note types it can publish.                                     |
+| `content.scroll-attribute-unknown`         | A scroll attribute is recognized.                                                           |
+| `content.scroll-attributes-braces`         | Scroll attributes use braces.                                                               |
+| `content.scroll-cols`                      | A scroll column count is a positive whole number.                                           |
+| `content.scroll-empty`                     | A scroll contains text.                                                                     |
+| `content.scroll-id`                        | A scroll does not declare an ID.                                                            |
+| `content.scroll-rows`                      | A scroll row count is a positive whole number.                                              |
+| `content.scroll-unclosed`                  | A scroll has a closing fence.                                                               |
 | `content.secret-reference-flag`            | A secret reference sets secret to true.                                                     |
 | `content.secret-reference-key`             | A secret reference contains only declared keys.                                             |
 | `content.secret-reference-target`          | A secret reference names an address.                                                        |

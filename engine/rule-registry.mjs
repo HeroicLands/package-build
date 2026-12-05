@@ -17,6 +17,7 @@ import { CALENDAR_RULES } from "./rules-calendar.mjs";
 import { EXTERNAL_GUARD_RULES } from "./rules-external-guards.mjs";
 import { CALENDAR_FORMAT_RULES } from "./rules-calendar-format.mjs";
 import { CONTENT_BLOCK_RULES } from "./rules-content-blocks.mjs";
+import { CONTENT_SCROLL_RULES } from "./rules-content-scroll.mjs";
 
 export const EXCEPTION_RULES = Object.freeze([
     {
@@ -62,6 +63,7 @@ export function createPackageDiagnosticRuleRegistry(externalRules = []) {
         ...CALENDAR_RULES,
         ...CALENDAR_FORMAT_RULES,
         ...CONTENT_BLOCK_RULES,
+        ...CONTENT_SCROLL_RULES,
         ...EXTERNAL_GUARD_RULES,
         ...EXCEPTION_RULES,
         ...externalRules,
