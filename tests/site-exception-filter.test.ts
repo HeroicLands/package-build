@@ -3,10 +3,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createHash } from "node:crypto";
+import { zipSync } from "fflate";
+import { writeSvgProvenance } from "../engine/art-provenance.mjs";
 import { defineConfig } from "../index.mjs";
 import { buildSite, siteBuildFailed } from "../engine/site-build.mjs";
 import { buildPackageSite } from "../engine/site-render.mjs";
@@ -28,6 +31,7 @@ import { cacheNavigation, fixtureConfig } from "./helpers/parity";
 const roots: string[] = [];
 afterEach(() => {
     for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+    vi.unstubAllEnvs();
 });
 
 function fixture() {
@@ -61,6 +65,118 @@ function fixture() {
 }
 
 describe("site exceptions", () => {
+    it.each([false, true])(
+        "validates live edits with archive=%s and keeps the last good site",
+        async (archive) => {
+            const root = fs.realpathSync(
+                fs.mkdtempSync(path.join(os.tmpdir(), "site-state-live-")),
+            );
+            roots.push(root);
+            fs.cpSync(path.join(process.cwd(), "tests/fixtures/site-search"), root, {
+                recursive: true,
+            });
+            const initialConfig = fixtureConfig(root);
+            const cacheHome = path.join(root, "user-cache");
+            vi.stubEnv("XDG_CACHE_HOME", cacheHome);
+            let config = initialConfig;
+            if (archive) {
+                const icon = writeSvgProvenance('<svg xmlns="http://www.w3.org/2000/svg"/>', {
+                    address: "searchdemo-none-icon-standin",
+                    subject: "graphic",
+                    creator: ["Artist"],
+                    rights: "Terms",
+                    license: "CC-BY-SA-4.0",
+                    ai: false,
+                }).bytes;
+                const bytes = Buffer.from(zipSync({ "icons/standin.svg": icon }));
+                const sha256 = createHash("sha256").update(bytes).digest("hex");
+                fs.mkdirSync(path.join(cacheHome, "heroiclands/downloads"), { recursive: true });
+                fs.writeFileSync(path.join(cacheHome, "heroiclands/downloads", sha256), bytes);
+                config = {
+                    ...initialConfig,
+                    art: {
+                        ...initialConfig.art,
+                        archives: [{ url: "https://127.0.0.1:1/archive.zip", sha256 }],
+                    },
+                };
+            }
+            cacheNavigation(config);
+            const file = path.join(root, "assets/content/Places/portlow.md");
+            const original = fs.readFileSync(file, "utf8");
+            const rule = {
+                rule: "content.note-body-placeholder",
+                address: "place-portlow",
+                reason: "Known",
+            };
+            for (const waived of [false, true]) {
+                fs.writeFileSync(file, original);
+                const configured = { ...config, exceptions: waived ? [rule] : [] };
+                const run = createExceptionRun({
+                    runId: createExceptionRunId(),
+                    contentPackage: config.contentPackage,
+                    entries: configured.exceptions,
+                    stages: ["build"],
+                });
+                const stage = run.stage("build");
+                const events: string[] = [];
+                const details: string[] = [];
+                const served = await serveSite({
+                    config: configured,
+                    out: path.join(root, `build/site-${waived}/searchdemo`),
+                    port: 0,
+                    search: false,
+                    exceptionTracker: stage,
+                    report: (event) => {
+                        events.push(event.kind);
+                        if (event.error) details.push(String(event.error));
+                    },
+                });
+                const waitFor = async (kind: string, count = 1) => {
+                    for (
+                        let i = 0;
+                        i < 200 && events.filter((event) => event === kind).length < count;
+                        i++
+                    )
+                        await new Promise((resolve) => setTimeout(resolve, 25));
+                    expect(events.filter((event) => event === kind).length).toBeGreaterThanOrEqual(
+                        count,
+                    );
+                };
+                try {
+                    await served.settled();
+                    expect(events, details.join("\n")).toContain("built");
+                    stage.finish();
+                    expect(run.finalize().counts).toEqual(waived ? [0] : []);
+                    const initialFindings = run.snapshot("build").stages[0].findings.length;
+                    fs.writeFileSync(
+                        file,
+                        original.replace("Portlow is a place of the small world.", "TBD"),
+                    );
+                    await waitFor(waived ? "page" : "failed");
+                    const afterEdit = await (
+                        await fetch(new URL("place-portlow/", served.url))
+                    ).text();
+                    expect(afterEdit).toContain(waived ? "TBD" : "small world");
+                    const failedBefore = events.filter((event) => event === "failed").length;
+                    fs.writeFileSync(
+                        file,
+                        fs
+                            .readFileSync(file, "utf8")
+                            .replace("full: Portlow", "full: Portlow Village"),
+                    );
+                    await waitFor(waived ? "built" : "failed", waived ? 2 : failedBefore + 1);
+                    const afterRebuild = await (
+                        await fetch(new URL("place-portlow/", served.url))
+                    ).text();
+                    expect(afterRebuild).toContain(waived ? "Portlow Village" : "small world");
+                    expect(run.snapshot("build").stages[0].findings).toHaveLength(initialFindings);
+                } finally {
+                    await served.close();
+                }
+            }
+        },
+        240_000,
+    );
     it("serves and fully rebuilds a site after a waived culture conflict without recounting", async () => {
         const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "site-culture-live-")));
         roots.push(root);

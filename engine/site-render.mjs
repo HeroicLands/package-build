@@ -93,6 +93,7 @@ import {
     unlinkEntries,
 } from "./site-reach.mjs";
 import { prepareTreeSqlTables } from "./sql-tables.mjs";
+import { lintNoteStates } from "./stub-lint.mjs";
 import { placeGeography, searchMetadata } from "./site-search.mjs";
 import {
     createSiteTheme,
@@ -833,7 +834,7 @@ export async function buildPackageSite({
     progress("indexing content");
     let session = suppliedSession;
     try {
-        if (!session && (exceptionTracker || config.art?.archives?.length)) {
+        if (!session) {
             const { createContentSession } = await import("./content-session.mjs");
             const indexStage =
                 exceptionTracker && typeof exceptionTracker.registerNotes !== "function" ?
@@ -847,7 +848,25 @@ export async function buildPackageSite({
                 throw Object.assign(new Error("Content preparation failed"), {
                     findings: session.problems,
                 });
-            if (config.art?.archives?.length) await session.prepare(["index"]);
+            const stateErrors = lintNoteStates(config.paths.content, {
+                records: session.records,
+                parsed: session.parsed,
+                contentPackage: config.contentPackage,
+            }).findings.filter(
+                (finding) =>
+                    finding.severity === "error" &&
+                    !(
+                        exceptionTracker &&
+                        finding.rule &&
+                        finding.address &&
+                        exceptionTracker.suppress({ rule: finding.rule, address: finding.address })
+                    ),
+            );
+            if (stateErrors.length)
+                throw Object.assign(new Error("Content preparation failed"), {
+                    findings: stateErrors,
+                });
+            if (config.art?.archives?.length) await session.publication();
         }
         const sqlTables = await prepareTreeSqlTables(config.paths.content, {
             skipDirectories: config.skipDirectories,

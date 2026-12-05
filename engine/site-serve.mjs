@@ -47,6 +47,9 @@ import { SITE_STATIC_DIR, buildPackageSite, writeSite, writeThemeFiles } from ".
 import { siteBase } from "../content-config.mjs";
 import { SEARCH_DIR, indexSite } from "./site-root.mjs";
 import { readCachedNavigation, siteSettings } from "./site-config.mjs";
+import { createContentSession } from "./content-session.mjs";
+import { lintNoteStates } from "./stub-lint.mjs";
+import { isNoteRecord, noteFile } from "./index-records.mjs";
 
 /** The address a served page listens on for the server's reloads. */
 export const RELOAD_PATH = "/__package-build/reload";
@@ -197,36 +200,46 @@ export async function serveSite({
         :   undefined;
 
     const buildAll = async (tracker = previewTracker, capture) => {
-        const result = await publish(async (staged) => {
-            const built = await buildPackageSite({
-                config,
-                out: staged,
-                year,
-                session: capture,
-                exceptionTracker: tracker,
-                progress,
-            });
-            const findings = [...(built.written?.findings ?? []), ...(built.fonts?.findings ?? [])];
-            if (
-                !built.written ||
-                siteBuildFailed(built.built) ||
-                built.fonts?.findings.length ||
-                findings.some((finding) => finding.severity === "error")
-            ) {
-                report({ kind: "failed", built: built.built, findings });
-                return null;
-            }
-            if (search && config.site.search !== false) {
-                progress("building the search index");
-                const indexed = await indexSite({
-                    site: staged,
-                    output: path.join(staged, SEARCH_DIR),
-                    base: siteBase(config),
+        let result;
+        try {
+            result = await publish(async (staged) => {
+                const built = await buildPackageSite({
+                    config,
+                    out: staged,
+                    year,
+                    session: capture,
+                    exceptionTracker: tracker,
+                    progress,
                 });
-                progress(`indexed ${indexed.pages} page(s) for search`);
-            }
-            return { ...built, findings };
-        });
+                const findings = [
+                    ...(built.written?.findings ?? []),
+                    ...(built.fonts?.findings ?? []),
+                ];
+                if (
+                    !built.written ||
+                    siteBuildFailed(built.built) ||
+                    built.fonts?.findings.length ||
+                    findings.some((finding) => finding.severity === "error")
+                ) {
+                    report({ kind: "failed", built: built.built, findings });
+                    return null;
+                }
+                if (search && config.site.search !== false) {
+                    progress("building the search index");
+                    const indexed = await indexSite({
+                        site: staged,
+                        output: path.join(staged, SEARCH_DIR),
+                        base: siteBase(config),
+                    });
+                    progress(`indexed ${indexed.pages} page(s) for search`);
+                }
+                return { ...built, findings };
+            });
+        } catch (error) {
+            if (!Array.isArray(error.findings)) throw error;
+            report({ kind: "failed", findings: error.findings });
+            return false;
+        }
         if (!result) return false;
         state = result;
         report({ kind: "built", built: result.built, findings: result.findings });
@@ -252,6 +265,41 @@ export async function serveSite({
 
     const redrawNotes = async (files) => {
         if (!state) return false;
+        const capture = await createContentSession({ config, indexExceptionStage: previewTracker });
+        try {
+            const changedFiles = new Set(files.map((file) => path.resolve(file)));
+            const records = capture.records.filter(
+                (record) =>
+                    isNoteRecord(record) &&
+                    changedFiles.has(path.resolve(noteFile(config.paths.content, record))),
+            );
+            const findings = [
+                ...capture.problems,
+                ...lintNoteStates(config.paths.content, {
+                    records,
+                    parsed: capture.parsed,
+                    contentPackage: config.contentPackage,
+                }).findings.filter(
+                    (finding) =>
+                        finding.severity === "error" &&
+                        !(
+                            previewTracker &&
+                            finding.rule &&
+                            finding.address &&
+                            previewTracker.suppress({
+                                rule: finding.rule,
+                                address: finding.address,
+                            })
+                        ),
+                ),
+            ];
+            if (findings.length) {
+                report({ kind: "failed", findings });
+                return null;
+            }
+        } finally {
+            await capture.dispose();
+        }
         const changed = new Set();
         let pages = state.pages;
         for (const file of files) {
