@@ -254,30 +254,44 @@ export function parseNoteDate(value, options) {
                 `Quote a canonical date that states a day, \`"${text}"\` or ` +
                 `\`"${grown}"\`, so the digits the note states are the digits the ` +
                 `build reads`,
+            "date.ambiguous-numeric-day",
         );
     }
 
     const resolveEra = (parsed, reckoning, label) => {
-        if (parsed.year < 1) return refuse(`${subject} needs a positive year in ${label}`);
+        if (parsed.year < 1)
+            return refuse(`${subject} needs a positive year in ${label}`, "date.era-year-positive");
         if (!Number.isSafeInteger(daysPerYear) || daysPerYear < 1)
-            return refuse(`${subject} needs the world's year length to resolve ${label}`);
+            return refuse(
+                `${subject} needs the world's year length to resolve ${label}`,
+                "date.world-year-required",
+            );
         const { months } = calendarStructure(reckoning.calendar);
-        if (!months) return refuse(`${subject} names ${label}, whose calendar declares no months`);
+        if (!months)
+            return refuse(
+                `${subject} names ${label}, whose calendar declares no months`,
+                "date.era-months-required",
+            );
         if (parsed.month !== null && parsed.month > months.length)
             return refuse(
                 `${subject} writes month ${parsed.month}, and ${label} keeps ${months.length} months`,
+                "date.month-range",
             );
         const length = parsed.month === null ? null : daysInMonth(reckoning.calendar, parsed.month);
         if (parsed.day !== null && length !== null && parsed.day > length)
             return refuse(
                 `${subject} writes day ${parsed.day}, and month ${parsed.month} is ${length} days long`,
+                "date.day-range",
             );
         const ordinal = dayOfYear(months, parsed.month ?? 1, parsed.day ?? 1);
         const start = canonicalDayOffset(reckoning.epochYear, reckoning.epochDay, 1, daysPerYear);
         const yearOffset = reckoning.beforeEra ? -parsed.year : parsed.year - 1;
         const offset = start + yearOffset * daysPerYear + ordinal - 1;
         if (!Number.isSafeInteger(offset))
-            return refuse(`${subject} lies outside the supported canonical day range`);
+            return refuse(
+                `${subject} lies outside the supported canonical day range`,
+                "date.canonical-range",
+            );
         const spanDays =
             parsed.precision === "year" ? daysPerYear
             : parsed.precision === "month" ? length
@@ -287,7 +301,7 @@ export function parseNoteDate(value, options) {
             reckoning.endOffset !== undefined &&
             offset + spanDays - 1 > reckoning.endOffset
         )
-            return refuse(`${subject} lies after the end of ${label}`);
+            return refuse(`${subject} lies after the end of ${label}`, "date.era-ended");
         const canonical = canonicalDateFromOffset(offset, 1, daysPerYear);
         return {
             date: {
@@ -313,6 +327,7 @@ export function parseNoteDate(value, options) {
                 `the date is not known, which only a field whose absence means it ` +
                 `never happened has any use for. \`${field ?? "this field"}\` is not ` +
                 `one, so leave it out instead`,
+            "date.unknown-disallowed",
         );
     }
 
@@ -327,7 +342,8 @@ export function parseNoteDate(value, options) {
                 human.trim(),
                 calendarEras(reference, { eras }),
             );
-            if (!addressed) return refuse(`${subject} needs a named calendar date`);
+            if (!addressed)
+                return refuse(`${subject} needs a named calendar date`, "date.named-required");
             const parsed = parseNoteDate(`${approximateInput ? "~" : ""}${addressed}`, {
                 markers,
                 eras,
@@ -356,11 +372,13 @@ export function parseNoteDate(value, options) {
         return refuse(
             `${subject} writes year 0, and no reckoning has one — the years either ` +
                 `side of an epoch are -1 and 1`,
+            "date.year-zero",
         );
     if (field && !/^-?\d+(?:\.\d+(?::\d{6})?)?$/.test(unmarked))
         return refuse(
             `${subject} is not a frontmatter date — write ` +
                 "`<year>[.<day>[:HHMMSS]]` or `datefrom <calendar> <date>`",
+            "date.frontmatter-syntax",
         );
     if (unmarked.includes(".")) {
         const canonical = parseCanonicalDate(unmarked, daysPerYear ?? Number.MAX_SAFE_INTEGER);
@@ -410,10 +428,28 @@ export function parseNoteDate(value, options) {
                 findings,
             };
         }
-        if (/^-?\d+\.\d+/.test(trimmed))
+        if (/^-?\d+\.\d+/.test(unmarked)) {
+            const components = /^(-?\d+)\.(\d+)(?::(\d{2})(\d{2})(\d{2}))?$/.exec(unmarked);
+            let rule = "date.canonical-syntax";
+            if (components) {
+                const [, yearText, dayText, hour, minute, second] = components;
+                const year = Number(yearText);
+                const day = Number(dayText);
+                if (!Number.isSafeInteger(year) || !Number.isSafeInteger(day))
+                    rule = "date.number-range";
+                else if (day < 1 || day > (daysPerYear ?? Number.MAX_SAFE_INTEGER))
+                    rule = "date.canonical-day-range";
+                else if (
+                    hour !== undefined &&
+                    (Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59)
+                )
+                    rule = "date.canonical-time-range";
+            }
             return refuse(
                 `${subject} is not a canonical date — write \`<year>.<day>[:HHMMSS]\` with a day inside the world's year`,
+                rule,
             );
+        }
     }
     const match = NOTE_DATE_PATTERN.exec(trimmed);
     if (!match) {
@@ -422,6 +458,7 @@ export function parseNoteDate(value, options) {
                 `${subject} writes a day with no month — a date is written to the ` +
                     `year, to the month or to the day, and each level needs the one ` +
                     `above it`,
+                "date.day-without-month",
             );
         }
         if (MALFORMED_ERA_PATTERN.test(trimmed)) {
@@ -429,6 +466,7 @@ export function parseNoteDate(value, options) {
                 `${subject} — an era is written ` +
                     `\`<calendar shortcode>.<era shortcode>\`, lowercase letters ` +
                     `and digits only`,
+                "date.era-qualifier-invalid",
             );
         }
         if (DOTLESS_TOKEN_PATTERN.test(trimmed)) {
@@ -440,12 +478,14 @@ export function parseNoteDate(value, options) {
                     `\`<calendar shortcode>.<era shortcode>\`: a year before ` +
                     `an era's epoch is written negative, and a year after it ` +
                     `simply drops the token`,
+                "date.era-qualifier-required",
             );
         }
         return refuse(
             `${subject} is not a date — write ` +
                 `\`<year>[.<day>[:HHMMSS]]\` or ` +
                 `\`datefrom <calendar> <date>\``,
+            "date.syntax",
         );
     }
 
@@ -467,6 +507,7 @@ export function parseNoteDate(value, options) {
     )
         return refuse(
             `${subject} needs whole year, month, and day numbers inside the supported range`,
+            "date.number-range",
         );
 
     // No year zero, in any reckoning: the years either side of an epoch are -1
@@ -475,6 +516,7 @@ export function parseNoteDate(value, options) {
         return refuse(
             `${subject} writes year 0, and no reckoning has one — the years either ` +
                 `side of an epoch are -1 and 1`,
+            "date.year-zero",
         );
     }
     if (
@@ -483,11 +525,14 @@ export function parseNoteDate(value, options) {
             Number(timeText.slice(2, 4)) > 59 ||
             Number(timeText.slice(4, 6)) > 59)
     )
-        return refuse(`${subject} needs a 24-hour time in HHMMSS form`);
+        return refuse(`${subject} needs a 24-hour time in HHMMSS form`, "date.time-range");
 
     const { months } = calendarStructure(calendar);
     if (month !== null && month < 1) {
-        return refuse(`${subject} writes month ${month}, and a month is numbered from 1`);
+        return refuse(
+            `${subject} writes month ${month}, and a month is numbered from 1`,
+            "date.month-range",
+        );
     }
     // An upper bound is checked only where the calendar states its months.
     // Twelve Gregorian months assumed here would refuse `667/2/30`, which is a
@@ -496,10 +541,14 @@ export function parseNoteDate(value, options) {
         return refuse(
             `${subject} writes month ${month}, and the calendar it is written in ` +
                 `keeps ${months.length} months`,
+            "date.month-range",
         );
     }
     if (day !== null && day < 1) {
-        return refuse(`${subject} writes day ${day}, and a day is numbered from 1`);
+        return refuse(
+            `${subject} writes day ${day}, and a day is numbered from 1`,
+            "date.day-range",
+        );
     }
     // Per month, because the months differ: a five-day month sits in the list
     // wherever its people put it, and a bound taken from the longest month
@@ -510,6 +559,7 @@ export function parseNoteDate(value, options) {
         return refuse(
             `${subject} writes day ${day}, and ${named ? `${named}` : `month ${month}`} ` +
                 `is ${length} days long`,
+            "date.day-range",
         );
     }
 
@@ -521,6 +571,7 @@ export function parseNoteDate(value, options) {
         findings.push({
             ...at(),
             severity: "warning",
+            rule: "date.approximate-day",
             message:
                 `${subject} marks a day approximate, which is nearly always a slip ` +
                 `— drop the \`~\`, or write the month or the year the date is ` +
@@ -547,8 +598,10 @@ export function parseNoteDate(value, options) {
         if (reckoning?.ambiguous)
             return refuse(
                 `${subject} names ambiguous calendar era ${era}; qualify its package and system`,
+                "date.era-ambiguous",
             );
-        if (!reckoning) return refuse(`${subject} names unknown calendar era ${era}`);
+        if (!reckoning)
+            return refuse(`${subject} names unknown calendar era ${era}`, "date.era-unknown");
         return resolveEra(date, reckoning, `calendar era ${era}`);
     }
     if (era === undefined) {
@@ -579,8 +632,11 @@ export function eraCovering(date, eraRows, daysPerYear) {
             (era.endOffset === undefined || end <= era.endOffset),
     );
     if (matches.length > 1)
-        throw new RangeError(
-            `date is covered by overlapping eras ${matches.map((era) => era.era).join(", ")}`,
+        throw Object.assign(
+            new RangeError(
+                `date is covered by overlapping eras ${matches.map((era) => era.era).join(", ")}`,
+            ),
+            { rule: "calendar.eras-overlap" },
         );
     return matches[0] ?? null;
 }
@@ -592,7 +648,10 @@ export function calendarEras(reference, context) {
         (era) => era && !era.ambiguous && era.era,
     );
     const explicit = context?.eras?.get(name);
-    if (explicit?.ambiguous) throw new RangeError(`calendar era ${name} is ambiguous`);
+    if (explicit?.ambiguous)
+        throw Object.assign(new RangeError(`calendar era ${name} is ambiguous`), {
+            rule: "calendar.era-ambiguous",
+        });
     if (explicit?.era) return [explicit];
     const calendars = new Map();
     for (const era of rows) {
@@ -604,9 +663,14 @@ export function calendarEras(reference, context) {
             calendars.set(full, list);
         }
     }
-    if (calendars.size === 0) throw new RangeError(`calendar ${name} does not resolve`);
+    if (calendars.size === 0)
+        throw Object.assign(new RangeError(`calendar ${name} does not resolve`), {
+            rule: "calendar.reference-missing",
+        });
     if (calendars.size > 1)
-        throw new RangeError(`calendar ${name} is ambiguous; use its full Address`);
+        throw Object.assign(new RangeError(`calendar ${name} is ambiguous; use its full Address`), {
+            rule: "calendar.reference-ambiguous",
+        });
     return [...calendars.values()][0];
 }
 
@@ -616,7 +680,9 @@ export function formatDateInCalendar(date, reference, context, formatName, optio
     const chosen = eraCovering(date, eras, context?.daysPerYear);
     const name = String(reference ?? "");
     if (context?.eras?.get(name)?.era && chosen === null)
-        throw new RangeError(`date falls outside calendar era ${name}`);
+        throw Object.assign(new RangeError(`date falls outside calendar era ${name}`), {
+            rule: "calendar.date-outside-era",
+        });
     return formatNoteDate(date, chosen, context?.daysPerYear, formatName, options);
 }
 

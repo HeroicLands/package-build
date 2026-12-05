@@ -69,7 +69,12 @@ function dateformatArguments(given, dates) {
     if (typeof first === "string" && !namesCalendar(first, dates)) {
         const trimmed = first.trim();
         const unmarked = trimmed.startsWith("~") ? trimmed.slice(1).trim() : trimmed;
-        if (DATEFROM_PATTERN.test(unmarked)) return { authored: first, format: second };
+        if (
+            DATEFROM_PATTERN.test(unmarked) ||
+            unmarked === "unknown" ||
+            /^-?\d+(?:[./:\s]|$)/.test(unmarked)
+        )
+            return { authored: first, format: second };
         const parsed = parseNoteDate(first, { ...dates, allowUnknown: false });
         if (parsed.date && !parsed.findings.some((item) => item.severity === "error"))
             return { authored: first, format: second };
