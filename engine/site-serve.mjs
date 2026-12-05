@@ -187,6 +187,8 @@ export async function serveSite({
     const previewTracker =
         exceptionTracker?.matches ?
             {
+                registerNotes: () => {},
+                supportsRule: (rule) => exceptionTracker.supportsRule?.(rule) ?? true,
                 suppress: (finding) => exceptionTracker.matches(finding),
                 matches: (finding) => exceptionTracker.matches(finding),
             }

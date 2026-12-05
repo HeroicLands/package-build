@@ -845,6 +845,7 @@ export async function buildPackageSite({
             populationAudience: "public",
             records: session?.records,
             parsed: session?.parsed,
+            exceptionTracker,
         });
         const built = buildSite({
             config,

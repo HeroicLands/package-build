@@ -307,9 +307,17 @@ export function derivedSections(
         all = records,
         audience = "public",
         includeGm = false,
+        exceptionTracker,
     },
 ) {
-    assertSettlementRecords(all, { fileOf, foreignIndex, foreignStubs, rawOf, config });
+    assertSettlementRecords(all, {
+        fileOf,
+        foreignIndex,
+        foreignStubs,
+        rawOf,
+        config,
+        exceptionTracker,
+    });
     const effectiveRecords = mergeSitePopulations(records, {
         index: foreignIndex,
         stubs: foreignStubs,
