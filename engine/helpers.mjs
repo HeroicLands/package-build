@@ -1142,6 +1142,7 @@ export function convertNoteWikilinks(
         err.file = file;
         err.position = failures[0];
         err.findings = failures;
+        err.partialResult = result;
         throw err;
     }
     return result;
