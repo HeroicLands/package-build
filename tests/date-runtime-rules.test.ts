@@ -151,6 +151,15 @@ describe("date runtime diagnostic rules", () => {
             expect.objectContaining({ rule: "calendar.date-unprintable" }),
         );
         expect(dateToCalendar("cal", "1.1", context)).toContain("1");
+        expect(dateToCalendar("cal.era", 675.281, context)).toBe(
+            dateToCalendar("cal.era", "675.281", context),
+        );
+        expect(() => dateToCalendar("cal", 667.13, context)).toThrowError(
+            expect.objectContaining({ rule: "date.ambiguous-numeric-day" }),
+        );
+        expect(() => dateToCalendar("cal", { value: "675.281" }, context)).toThrowError(
+            expect.objectContaining({ rule: "date.canonical-required" }),
+        );
     });
     it("keeps recognized invalid date arguments while preserving calendar-first precedence", () => {
         for (const [date, rule] of [

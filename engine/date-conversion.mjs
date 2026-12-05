@@ -42,7 +42,7 @@ export function dateFromCalendar(reference, value, context) {
 /** Convert a canonical day to the date in the covering era of a calendar. */
 export function dateToCalendar(reference, value, context, formatName) {
     const text = String(value ?? "");
-    if (typeof value !== "string" || !/^~?-?\d+\.\d+/.test(text))
+    if ((typeof value !== "string" && typeof value !== "number") || !/^~?-?\d+\.\d+/.test(text))
         throw Object.assign(
             new RangeError("dateto needs <year>.<day>[:HHMMSS] within the world's year"),
             { rule: "date.canonical-required" },
