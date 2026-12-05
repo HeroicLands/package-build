@@ -30,6 +30,7 @@ export function reportEncodingFindings(findings, file) {
     for (const finding of findings) {
         emitDiagnostic({
             ...finding,
+            message: finding.message,
             file: finding.file ?? file,
             severity: finding.severity ?? "error",
         });
@@ -69,11 +70,11 @@ async function execute(direction, argv) {
                 return;
             }
             const context = runContext(config, records);
-            if (context.encodingFindings?.length)
-                throw Object.assign(
-                    new Error(context.encodingFindings[0].message),
-                    context.encodingFindings[0],
-                );
+            if (context.encodingFindings?.length) {
+                reportEncodingFindings(context.encodingFindings, source);
+                process.exitCode = 1;
+                return;
+            }
             encoding =
                 context.encodings.get(String(argv.enc)) ??
                 context.encodings.get(encodingAddress(String(argv.enc), config.contentPackage));
