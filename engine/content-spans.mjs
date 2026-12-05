@@ -99,6 +99,7 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
             return false;
         let finish = end + 1;
         let parsed = { id: "", classes: [], values: {}, problems: [] };
+        let unclosedAttributes = false;
         if (state.src[finish] === "{") {
             let quote = false,
                 escape = false,
@@ -116,9 +117,10 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
                 if (char === '"') quote = !quote;
                 if (char === "}" && !quote) break;
             }
-            if (close === state.posMax)
+            if (close === state.posMax) {
+                unclosedAttributes = true;
                 parsed.problems.push("span attributes need closing {…} braces");
-            else {
+            } else {
                 parsed = parseExtensionAttributes(state.src.slice(finish + 1, close), {
                     positions: true,
                 });
@@ -178,6 +180,7 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
             end: finish,
             text: state.src.slice(start + 1, end),
             problems,
+            problemRules: unclosedAttributes ? ["content.span-attributes-unclosed"] : [],
             attributePositions: Object.fromEntries(
                 Object.entries(parsed.positions ?? {}).map(([key, positions]) => [
                     key,
@@ -294,7 +297,12 @@ export function scanSpans(source) {
                     ]),
                 ),
             });
-            for (const message of child.meta.problems) errors.push({ line, column, message });
+            for (const [index, problem] of child.meta.problems.entries()) {
+                const message = typeof problem === "string" ? problem : problem.message;
+                const rule =
+                    typeof problem === "string" ? child.meta.problemRules?.[index] : problem.rule;
+                errors.push({ line, column, message, ...(rule ? { rule } : {}) });
+            }
         }
     };
     let row;
@@ -377,6 +385,7 @@ export function scanSpans(source) {
         errors.push({
             line,
             column,
+            rule: "content.span-verse-brackets",
             message:
                 "an inline .verse quotation needs balanced brackets and closing {…} attributes",
         });

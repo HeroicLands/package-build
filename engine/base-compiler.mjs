@@ -661,6 +661,8 @@ export class BasePackCompiler {
                 file: finding.file,
                 line: finding.line,
                 column: finding.column,
+                rule: finding.rule,
+                address: finding.address,
             });
         }
         if (findings.length) {
@@ -717,7 +719,12 @@ export class BasePackCompiler {
             ...scanRuns(body, this.corpus?.runs, syntax).errors,
             ...markupAnchorFindings(body, syntax),
         ]) {
-            findings.push({ message: secretError.message, ...inFile(secretError) });
+            findings.push({
+                message: secretError.message,
+                ...inFile(secretError),
+                ...(secretError.rule ? { rule: secretError.rule } : {}),
+                ...(secretError.address ? { address: secretError.address } : {}),
+            });
         }
         // A heading's attribute block, and a `.secret` written where no surface
         // can honour it. Read off the body as authored, before the tables
@@ -1002,7 +1009,7 @@ export class BasePackCompiler {
      * Reports an error about the note being compiled.
      *
      * @param {string} message - What is wrong, in one sentence.
-     * @param {{file?: string, line?: number, column?: number}} [position] - Where, if known.
+     * @param {{file?: string, line?: number, column?: number, rule?: string, address?: string}} [position] - Where, if known.
      * @returns {void}
      */
     noteError(message, position) {
@@ -1010,6 +1017,8 @@ export class BasePackCompiler {
             file: position?.file ?? this.currentNote?.absPath,
             line: position?.line,
             column: position?.column,
+            ...(position?.rule ? { rule: position.rule } : {}),
+            ...(position?.address ? { address: position.address } : {}),
             severity: "error",
             message,
         });
