@@ -55,11 +55,11 @@ export function nodeNameFor(plain) {
  * One finding as the toolchain prints it: `file:line:column: severity: message`.
  * @param {import("../bin/report.mjs").Finding} finding
  */
-export function formatFinding({ file, line, column, severity, message }) {
+export function formatFinding({ file, line, column, severity, message, rule }) {
     const where = [file, line, line === undefined ? undefined : column]
         .filter((part) => part !== undefined)
         .join(":");
-    return `${where}: ${severity}: ${message}`;
+    return `${where}: ${severity}: ${message}${rule === undefined ? "" : ` [${rule}]`}`;
 }
 
 /** The Info fill column a multitable's column fractions are measured against. */
