@@ -2832,6 +2832,7 @@ export function sniffFormat(input) {
  * @property {number} [line] - The 1-based line, when known.
  * @property {number} [column] - The 1-based column, when known.
  * @property {"error"} severity - The severity.
+ * @property {string} [rule] - The diagnostic rule code.
  * @property {string} message - What is wrong.
  */
 

@@ -142,7 +142,11 @@ it("reports missing and duplicate component identities at their source", async (
         componentRoots: [path.join(root, "components")],
     } as any);
     expect(result.findings).toContainEqual(
-        expect.objectContaining({ file, message: expect.stringMatching(/missing.*component/) }),
+        expect.objectContaining({
+            file,
+            rule: "art.composition-component-missing",
+            message: expect.stringMatching(/missing.*component/),
+        }),
     );
     fs.copyFileSync(
         path.join(root, "components", "red.png"),
@@ -157,7 +161,11 @@ it("checks relationship completeness in provenance audits", async () => {
     const { file } = await fixture();
     const entries = [{ file, bytes: fs.readFileSync(file) }];
     expect(checkProvenance(entries)).toContainEqual(
-        expect.objectContaining({ file, message: expect.stringMatching(/missing.*component/) }),
+        expect.objectContaining({
+            file,
+            rule: "art.composition-component-missing",
+            message: expect.stringMatching(/missing.*component/),
+        }),
     );
 });
 it("honors layer order deterministically and leaves sources unchanged", async () => {
