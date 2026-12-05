@@ -31,56 +31,94 @@ export function documentationPath(value) {
 /**
  * Validate the closed documentation frontmatter shapes without reading files.
  * @param {object} front - The page's parsed frontmatter.
- * @returns {Array<{path: (string|number)[], message: string, key: boolean}>} Authored paths, errors and whether each finding addresses a key.
+ * @returns {Array<{rule: string, path: (string|number)[], message: string, key: boolean}>} Authored paths, rules, errors and whether each finding addresses a key.
  */
 export function documentationMetadataProblems(front) {
     const problems = [];
-    const add = (path, message, key = false) => problems.push({ path, message, key });
+    const add = (rule, path, message, key = false) => problems.push({ rule, path, message, key });
     const mapping = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
     if (front.texinfo !== undefined) {
         const value = front.texinfo;
-        if (!mapping(value)) add(["texinfo"], "texinfo must be a mapping");
+        if (!mapping(value))
+            add("frontmatter.texinfo-mapping", ["texinfo"], "texinfo must be a mapping");
         else {
             for (const key of Object.keys(value))
                 if (!["parent", "before", "after"].includes(key))
-                    add(["texinfo", key], `unknown texinfo key ${JSON.stringify(key)}`, true);
+                    add(
+                        "frontmatter.texinfo-unknown-key",
+                        ["texinfo", key],
+                        `unknown texinfo key ${JSON.stringify(key)}`,
+                        true,
+                    );
             if (!("parent" in value) || (value.parent !== null && !named(value.parent)))
-                add(["texinfo", "parent"], "texinfo.parent must name a page Address or be null");
+                add(
+                    "frontmatter.texinfo-parent",
+                    ["texinfo", "parent"],
+                    "texinfo.parent must name a page Address or be null",
+                );
             for (const key of ["before", "after"])
                 if (
                     value[key] !== undefined &&
                     (!Array.isArray(value[key]) || value[key].some((item) => !named(item)))
                 )
-                    add(["texinfo", key], `texinfo.${key} must be a list of page Addresses`);
+                    add(
+                        key === "before" ?
+                            "frontmatter.texinfo-before"
+                        :   "frontmatter.texinfo-after",
+                        ["texinfo", key],
+                        `texinfo.${key} must be a list of page Addresses`,
+                    );
         }
     }
     if (front.commands === undefined) return problems;
     if (!Array.isArray(front.commands)) {
-        add(["commands"], "commands must be a list");
+        add("frontmatter.commands-list", ["commands"], "commands must be a list");
         return problems;
     }
     for (const [index, record] of front.commands.entries()) {
         const at = ["commands", index];
         if (!mapping(record)) {
-            add(at, "a command must be a mapping");
+            add("frontmatter.command-mapping", at, "a command must be a mapping");
             continue;
         }
         for (const key of Object.keys(record))
             if (!["name", "script", "file", "anchor"].includes(key))
-                add([...at, key], `unknown command key ${JSON.stringify(key)}`, true);
+                add(
+                    "frontmatter.command-unknown-key",
+                    [...at, key],
+                    `unknown command key ${JSON.stringify(key)}`,
+                    true,
+                );
         if (!named(record.name))
-            add([...at, "name"], "command.name must be a nonempty single-line invocation");
+            add(
+                "frontmatter.command-name",
+                [...at, "name"],
+                "command.name must be a nonempty single-line invocation",
+            );
         if ((record.script !== undefined) === (record.file !== undefined))
-            add(at, "a command must declare exactly one of script or file");
+            add(
+                "frontmatter.command-source",
+                at,
+                "a command must declare exactly one of script or file",
+            );
         if (record.script !== undefined && !named(record.script))
-            add([...at, "script"], "command.script must name an npm script");
+            add(
+                "frontmatter.command-script",
+                [...at, "script"],
+                "command.script must name an npm script",
+            );
         if (record.file !== undefined && !documentationPath(record.file))
             add(
+                "frontmatter.command-file",
                 [...at, "file"],
                 "command.file must be a repository-relative path without dot segments",
             );
         if (record.anchor !== undefined && !named(record.anchor))
-            add([...at, "anchor"], "command.anchor must name a heading anchor on this page");
+            add(
+                "frontmatter.command-anchor",
+                [...at, "anchor"],
+                "command.anchor must name a heading anchor on this page",
+            );
     }
     return problems;
 }
@@ -126,9 +164,10 @@ export function readDocumentationCommands({ source, file, packageJson, exists })
     }
     if (!front || typeof front !== "object" || Array.isArray(front))
         return { commands: [], findings: [] };
-    const findings = documentationMetadataProblems(front).map(({ path, message, key }) => ({
+    const findings = documentationMetadataProblems(front).map(({ path, message, key, rule }) => ({
         ...position(path, { key }),
         severity: "error",
+        rule,
         message,
     }));
     if (findings.length) return { commands: [], findings };
