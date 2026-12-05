@@ -82,4 +82,41 @@ describe("verse div diagnostic rules", () => {
         ]);
         expect(tracker.counts()).toEqual([4]);
     });
+
+    it("compares a later canto against the first version that contains it", () => {
+        const block = (body: string) => `::: {.verse work=w}\n${body}\n:::`;
+        const source = [
+            block("One"),
+            block("Two\n\n--- {.canto}\n\nThree\n\nFour"),
+            block("Five\n\n--- {.canto}\n\nSix\n\nSeven\n\nEight"),
+        ].join("\n\n");
+        const result = scanVerse(source);
+        const stanzaFindings = result.errors.filter(
+            ({ rule }) => rule === "content.verse-work-stanza-count",
+        );
+        expect(stanzaFindings).toHaveLength(2);
+        expect(stanzaFindings.map(({ line }) => line)).toEqual([
+            result.blocks[1].start + 1,
+            result.blocks[2].start + 1,
+        ]);
+        expect(stanzaFindings.every(({ message }) => message.includes("canto 2"))).toBe(true);
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(VERSE_REMAINING_RULES),
+            contentPackage: "demo",
+            entries: [
+                {
+                    rule: "content.verse-work-canto-count",
+                    address: "lore-poem",
+                    reason: "Different traditions",
+                },
+            ],
+        });
+        tracker.registerNotes(["demo-note-lore-poem"]);
+        expect(
+            result.errors.filter(
+                (finding) =>
+                    !tracker.suppress({ rule: finding.rule, address: "demo-note-lore-poem" }),
+            ),
+        ).toEqual(stanzaFindings);
+    });
 });

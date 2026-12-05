@@ -776,6 +776,7 @@ export function workShapeFindings(blocks) {
         const first = versions[0];
         const shape = (block) => block.model.cantos.map((canto) => canto.stanzas.length);
         const expected = shape(first);
+        const cantoBaselines = expected.map((count) => ({ block: first, count }));
         const seen = new Set();
         for (const version of versions.slice(1)) {
             const actual = shape(version);
@@ -793,10 +794,16 @@ export function workShapeFindings(blocks) {
                     }
                 }
             }
-            for (let canto = 0; canto < Math.min(expected.length, actual.length); canto++) {
-                if (expected[canto] === actual[canto]) continue;
-                const message = `work=${key}, canto ${canto + 1}: ${expected[canto] ?? 0} stanzas in the first version and ${actual[canto] ?? 0} in this version`;
-                for (const block of [first, version]) {
+            for (let canto = 0; canto < actual.length; canto++) {
+                const baseline = cantoBaselines[canto];
+                if (!baseline) {
+                    cantoBaselines[canto] = { block: version, count: actual[canto] };
+                    continue;
+                }
+                if (baseline.count === actual[canto]) continue;
+                const reference = baseline.block === first ? "first" : "earlier";
+                const message = `work=${key}, canto ${canto + 1}: ${baseline.count} stanzas in the ${reference} version and ${actual[canto]} in this version`;
+                for (const block of [baseline.block, version]) {
                     const identity = `${block.start}:${message}`;
                     if (!seen.has(identity)) {
                         errors.push({
