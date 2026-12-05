@@ -350,7 +350,7 @@ function reportUnrenderable(source, definitions, opts, original) {
 
     const blocks = scanBlocks(source);
     for (const error of [...blocks.errors, ...scanAlerts(source).errors])
-        report(linePosition(error.line, error.column, opts), "error", error.message);
+        report(linePosition(error.line, error.column, opts), "error", error.message, error);
     // A container's body, read for faults of its own — an empty box, an
     // attribute that does not parse — which the scan above passes over, because
     // there an inner opener is a counted line rather than a block.
@@ -370,6 +370,7 @@ function reportUnrenderable(source, definitions, opts, original) {
                     linePosition(block.start + 1 + error.line, error.column, opts),
                     "error",
                     error.message,
+                    error,
                 );
         }
     }

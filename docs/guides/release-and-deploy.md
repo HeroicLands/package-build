@@ -19,6 +19,9 @@ commands:
   - { name: npm run lint:markdown, script: "lint:markdown" }
   - { name: npm run lint:docs-links, script: "lint:docs-links" }
   - { name: npm run lint:docs-commands, script: "lint:docs-commands" }
+  - { name: npm run docs:diagnostic-rules, script: "docs:diagnostic-rules" }
+  - { name: npm run lint:diagnostic-rules-reference, script: "lint:diagnostic-rules-reference" }
+  - { name: npm run inspect:diagnostic-coverage, script: "inspect:diagnostic-coverage" }
   - { name: npm run lint:yaml, script: "lint:yaml" }
   - { name: npm run lint:image-roles, script: "lint:image-roles" }
   - { name: npm run lint:banners, script: "lint:banners" }
@@ -316,3 +319,7 @@ The `package-build docs info` command writes configured manuals to `build/info`;
 archive, separate from its contents.
 
 The shared Foundry release workflow accepts Info asset basenames made of ASCII letters, digits, periods, underscores, plus signs and hyphens. Use a compatible `out` name in `packageBuild.texinfo` when the default name contains other characters.
+
+## Diagnostic rule reference
+
+`npm run docs:diagnostic-rules` writes the [diagnostic rule reference](../reference/diagnostic-rules.md) from the rule registry. `npm run lint:diagnostic-rules-reference` checks the page against that registry. `npm run inspect:diagnostic-coverage` lists missing or unknown rule codes and source sites that require review. The source screen identifies candidates and exits unsuccessfully because JavaScript data flow and runtime reporting require separate verification.
