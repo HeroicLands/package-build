@@ -13,21 +13,9 @@
 
 import path from "node:path";
 import sharp from "sharp";
-import { readCanonicalKey } from "./address.mjs";
 import { decodeSvg, locateSvg, sniffFormat } from "./art-provenance-core.mjs";
 
-// Both package names identify the artwork collection.
-const ART_PACKAGES = new Set(["thalorna", "artthalorna"]);
-const BEING_KINDS = new Set(["portrait", "creature-landscape"]);
-const OTHER_ROLES = new Set([
-    "banner",
-    "icon",
-    "icon-source",
-    "emblem",
-    "map",
-    "background",
-    "media",
-]);
+const BEING_SUBJECTS = new Set(["person-figure", "creature-figure"]);
 const SVG_LENGTH = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*(px|pt|pc|in|cm|mm|q)?\s*$/i;
 const CSS_PIXELS = Object.freeze({
     "": 1,
@@ -73,30 +61,14 @@ async function dimensions(bytes) {
 }
 
 /**
- * Identify being masters from their artwork provenance, not from notes.
- * The artwork collection's own kind describes each master and alternative.
+ * Identify figure masters by each original's declared subject.
  * @param {Map<string, any>} masters Private master records by image Address.
- * @returns {Set<string>} Being image Addresses.
+ * @returns {Set<string>} Figure image Addresses.
  */
 export function classifyBeingMasters(masters) {
     const addresses = new Set();
     for (const [address, master] of masters) {
-        const tuple = readCanonicalKey(address);
-        if (
-            !tuple ||
-            tuple.system !== "none" ||
-            tuple.type !== "image" ||
-            !ART_PACKAGES.has(tuple.package) ||
-            (master.dependency && !master.indexed) ||
-            !BEING_KINDS.has(master.record.kind) ||
-            OTHER_ROLES.has(
-                String(master.record.role ?? "")
-                    .trim()
-                    .toLowerCase(),
-            )
-        )
-            continue;
-        addresses.add(address);
+        if (BEING_SUBJECTS.has(master.record.subject)) addresses.add(address);
     }
     return addresses;
 }

@@ -1774,7 +1774,7 @@ marks component entries with `publication: "component"`; asset indexing and
 master rendering exclude those entries even when maps are combined. `screenRasterFormat(pngBytes)` returns `"jpeg"` when every decoded pixel is opaque and `"webp"` when any pixel is transparent; invalid PNG input throws. The choice applies to icons and other raster artwork alike, including opaque PNGs with an alpha channel. SVG remains vector.
 `art-master-render` exports `renderArtMasters` for public rendering under the
 build directory. `art-being-ratio` exports `classifyBeingMasters` to identify
-the artwork collection's being masters from provenance kinds, and `assertBeingRatio` to
+figure masters from their declared subjects, and `assertBeingRatio` to
 check that derived bytes retain a master's proportions. `art-source` exports `setArtSource(record, file, {master}?)`,
 `copyArtSource(from, to)`, `artSource(record, assetsBase)` and
 `hasMasterSource(record)` for diagnostic locations held only in memory. The

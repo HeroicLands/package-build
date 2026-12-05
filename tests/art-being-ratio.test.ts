@@ -10,54 +10,36 @@ import sharp from "sharp";
 import { assertBeingRatio, classifyBeingMasters } from "../engine/art-being-ratio.mjs";
 
 describe("being image identification", () => {
-    it("uses the artwork collection's declared kinds without any note relationship", () => {
+    it("classifies every original solely by its own subject", () => {
         const masters = new Map<string, any>([
-            ["thalorna-none-image-person", { record: { kind: "portrait" } }],
+            ["other-none-image-person", { record: { subject: "person-figure", role: "banner" } }],
+            ["sample-none-image-animal", { record: { subject: "creature-figure", kind: "other" } }],
             [
-                "artthalorna-none-image-animal",
-                { dependency: true, indexed: {}, record: { kind: "creature-landscape" } },
+                "sample-none-image-alternative",
+                {
+                    dependency: true,
+                    indexed: { subject: "person-figure" },
+                    record: { subject: "person-figure", ai: false },
+                },
             ],
             [
-                "artthalorna-none-image-photo",
-                { dependency: true, indexed: {}, record: { kind: "portrait", ai: false } },
+                "sample-none-image-dependency",
+                { dependency: true, record: { subject: "creature-figure" } },
             ],
-            ["other-none-image-person", { record: { kind: "portrait" } }],
-            ["thalorna-none-icon-person", { record: { kind: "portrait" } }],
-            ["thalorna-none-image-map", { record: { kind: "portrait", role: "map" } }],
-            ["thalorna-none-image-banner", { record: { kind: "portrait", role: "banner" } }],
-            ["thalorna-none-image-emblem", { record: { kind: "portrait", role: "emblem" } }],
-            ["thalorna-none-image-poem", { record: { kind: "poem-landscape" } }],
-            [
-                "artthalorna-none-image-unverified",
-                { dependency: true, record: { kind: "portrait" } },
-            ],
+            ["thalorna-none-image-map", { record: { subject: "scenery", kind: "portrait" } }],
+            ["thalorna-none-image-group", { record: { subject: "being-group", kind: "portrait" } }],
+            ["thalorna-none-image-unspecified", { record: { kind: "portrait" } }],
         ]);
         expect([...classifyBeingMasters(masters)].sort()).toEqual(
             [
-                "thalorna-none-image-person",
-                "artthalorna-none-image-animal",
-                "artthalorna-none-image-photo",
+                "other-none-image-person",
+                "sample-none-image-animal",
+                "sample-none-image-alternative",
+                "sample-none-image-dependency",
             ].sort(),
         );
-    });
-
-    it("classifies each verified alternative by its own kind, even without notes", () => {
-        const source = "artthalorna-none-image-source";
-        const alternate = "artthalorna-none-image-alternative";
-        const masters = new Map<string, any>([
-            [
-                source,
-                {
-                    dependency: true,
-                    indexed: { nonAiAlternative: alternate },
-                    record: { kind: "portrait" },
-                },
-            ],
-            [alternate, { dependency: true, indexed: { ai: false }, record: { kind: "portrait" } }],
-        ]);
-        expect([...classifyBeingMasters(masters)].sort()).toEqual([source, alternate].sort());
-        masters.get(alternate)!.record.kind = "poem-landscape";
-        expect([...classifyBeingMasters(masters)]).toEqual([source]);
+        masters.get("sample-none-image-alternative")!.record.subject = "scenery";
+        expect(classifyBeingMasters(masters).has("sample-none-image-alternative")).toBe(false);
     });
 });
 

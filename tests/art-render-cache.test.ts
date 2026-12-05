@@ -310,6 +310,7 @@ it.each([false, true])(
             address:
                 dependency ? "artthalorna-none-image-portrait" : "thalorna-none-image-portrait",
             kind: "creature-landscape",
+            subject: "creature-figure",
             primaryNote: "sample-note-being-privateperson",
             creator: ["Artist"],
             rights: "Rights",
@@ -327,6 +328,7 @@ it.each([false, true])(
         if (dependency) {
             masters.get(record.address)!.indexed = {
                 attribution: ["Artist"],
+                subject: "creature-figure",
                 license: "",
                 ai: null,
                 nonAiAlternative: null,
@@ -350,7 +352,7 @@ it.each([false, true])(
         await expect(check).rejects.toThrow("is 90x110; expected 90x70 within one pixel");
         await expect(check).rejects.toThrow(path.join(cache, fs.readdirSync(cache)[0]));
         await expect(check).rejects.not.toThrow(record.primaryNote);
-        masters.get(record.address)!.record.role = "banner";
+        masters.get(record.address)!.record.subject = "scenery";
         await expect(renderArtMasters(masters, [], out, cache)).resolves.toBeInstanceOf(Map);
     },
 );
@@ -364,11 +366,17 @@ it.each(["screen", "print"] as const)(
             await sharp({ create: { width: 90, height: 70, channels: 3, background: "white" } })
                 .png()
                 .toBuffer(),
-            { address: "sample-none-image-portrait", creator: ["Artist"], rights: "Rights" },
+            {
+                address: "sample-none-image-portrait",
+                subject: "person-figure",
+                creator: ["Artist"],
+                rights: "Rights",
+            },
         ).bytes;
         fs.writeFileSync(source, bytes);
         const record = {
             address: "sample-none-image-portrait",
+            subject: "person-figure",
             creator: ["Artist"],
             rights: "Rights",
         };
@@ -419,6 +427,7 @@ it("wires collected master classification into print-book image checks", async (
             writeProvenance(bytes, {
                 address: `thalorna-none-image-${name}`,
                 kind: "portrait",
+                subject: name === "person" ? "person-figure" : "scenery",
                 role,
                 creator: ["Artist"],
                 rights: "Rights",

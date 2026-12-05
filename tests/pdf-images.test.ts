@@ -31,6 +31,7 @@ describe("PDF raster staging", () => {
             const record = {
                 address: "artthalorna-none-image-portrait",
                 kind: "portrait",
+                subject: "person-figure",
                 creator: ["Artist"],
                 rights: "Rights",
             };

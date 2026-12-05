@@ -168,7 +168,12 @@ it("classifies pinned being masters and alternatives from their own provenance w
     const photo = "artthalorna-none-image-photo";
     const image =
         '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="70"><rect width="90" height="70"/></svg>';
-    const fields = { creator: ["Artist"], license: "CC-BY-SA-4.0", kind: "portrait" };
+    const fields = {
+        creator: ["Artist"],
+        license: "CC-BY-SA-4.0",
+        kind: "portrait",
+        subject: "person-figure",
+    };
     const original = writeSvgProvenance(image, {
         ...fields,
         address: portrait,
