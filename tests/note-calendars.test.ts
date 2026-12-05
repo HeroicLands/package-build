@@ -260,6 +260,8 @@ describe("a note's calendar", () => {
                 line,
                 column: lines[line - 1].indexOf("parents") + 1,
                 severity: "error",
+                rule: "calendar.parent-conflict",
+                address: "demo-note-place-edge",
                 message:
                     `place edge: data.parents resolve to different calendars ` +
                     `(${ALPHA} via north, ${BETA} via south); state data.calendar`,
@@ -315,6 +317,7 @@ describe("a note's calendar", () => {
                         line: 2,
                         column: 1,
                         severity: "error",
+                        rule: "calendar.default-invalid",
                         message:
                             `defaultCalendar ${named} names no calendar note in demo; ` +
                             "name the shortcode of a lore note with subType: calendar",

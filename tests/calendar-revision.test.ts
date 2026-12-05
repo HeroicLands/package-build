@@ -130,8 +130,8 @@ describe("calendar year eras and named formats", () => {
         const findings = checkCalendarNote(invalid, { index: { notes: [world, invalid] } });
         expect(findings.map((finding) => finding.message)).toEqual(
             expect.arrayContaining([
-                expect.stringContaining("season starts must increase within the year"),
-                expect.stringContaining("named days need distinct days within the year"),
+                expect.stringContaining("season starts must increase"),
+                expect.stringContaining("named days must fall within the year"),
             ]),
         );
         expect(() =>

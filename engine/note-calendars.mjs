@@ -146,6 +146,7 @@ export function resolveNoteCalendars(
             file,
             ...(source ? positionOfYamlPath(source, [DEFAULT_CALENDAR_KEY], { key: true }) : {}),
             severity: "error",
+            rule: "calendar.default-invalid",
             message: fallback.problem,
         });
     }
@@ -196,6 +197,8 @@ export function resolveNoteCalendars(
             file,
             ...position,
             severity: "error",
+            rule: "calendar.parent-conflict",
+            address: canonicalKey(contentPackage, NOTE_SYSTEM, record.type, record.shortcode),
             message:
                 `place ${record.shortcode}: data.parents resolve to different calendars ` +
                 `(${named.join(", ")}); state data.calendar`,
