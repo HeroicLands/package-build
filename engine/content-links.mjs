@@ -53,6 +53,7 @@
  */
 
 import { readWikilink } from "./wikilink-syntax.mjs";
+import { LINK_REASON_RULES } from "./rules-content-links.mjs";
 import { encodeAddresses } from "./address-values.mjs";
 import fs from "node:fs";
 import { cultureRecordProblems, cultureInheritedFields } from "./culture-parents.mjs";
@@ -447,6 +448,7 @@ export function buildLinkIndex(
                     .map((image) => ({
                         text: image.link,
                         message: foundryAddressProblem(image.pathname, resolved),
+                        rule: "link.embed-foundry-path",
                     }))
                     .filter((finding) => finding.message)
             :   [];
@@ -472,6 +474,7 @@ export function buildLinkIndex(
             ...problems.map((problem) => ({
                 text: problem.link,
                 message: problem.message,
+                ...(problem.rule ? { rule: problem.rule } : {}),
             })),
             ...dead,
         ].map((finding) => ({ ...finding, occurrence: at(finding.text) }));
@@ -915,8 +918,17 @@ export function auditHomepageLinks(index) {
             seen.set(text, occurrence);
             return occurrence;
         };
-        const report = (field, url, text, occurrence, message) =>
-            findings.push({ note, field, url, text, occurrence, message });
+        const report = (field, url, text, occurrence, message, rule) =>
+            findings.push({
+                note,
+                field,
+                url,
+                text,
+                occurrence,
+                message,
+                rule,
+                ...(typeof note.address === "string" ? { address: note.address } : {}),
+            });
 
         for (const [all, rawInner] of matchAllOutsideCode(
             note.body,
@@ -931,6 +943,7 @@ export function auditHomepageLinks(index) {
                 `wikilink ${all} on the package homepage — a homepage is ` +
                     `published verbatim, so nothing ` +
                     `resolves it; write a markdown link, package-relative`,
+                "link.homepage-wikilink",
             );
         }
 
@@ -962,6 +975,7 @@ export function auditHomepageLinks(index) {
                         `emitted verbatim, and resolves through the package ` +
                         `roster rather than through an index, so it holds ` +
                         `where no content tree is walked`,
+                    "link.homepage-landing-url",
                 );
             } else if (shape === "absolute" && prefix) {
                 const rest = segments.slice(1).join("/");
@@ -979,6 +993,7 @@ export function auditHomepageLinks(index) {
                             `— resolve it through that package's link ` +
                             `manifest, whose entries carry the address, so a ` +
                             `relocation does not leave this page behind`,
+                    "link.homepage-package-url",
                 );
             }
         }
@@ -1192,12 +1207,21 @@ export function auditLinks(index) {
         }
     }
 
+    const withOwner = (finding) => ({
+        ...finding,
+        ...(finding.rule ? {}
+        : LINK_REASON_RULES[finding.reason] ? { rule: LINK_REASON_RULES[finding.reason] }
+        : {}),
+        ...(typeof finding.note?.address === "string" ? { address: finding.note.address } : {}),
+    });
     return {
-        deadAnchors,
-        deadAddresses,
-        deadEmbeds,
-        unlabelledLinks,
-        frontmatterLinks: index.frontmatterLinks,
+        deadAnchors: deadAnchors.map(withOwner),
+        deadAddresses: deadAddresses.map(withOwner),
+        deadEmbeds: deadEmbeds.map(withOwner),
+        unlabelledLinks: unlabelledLinks.map(withOwner),
+        frontmatterLinks: index.frontmatterLinks.map((finding) =>
+            withOwner({ ...finding, rule: "link.frontmatter-wikilink" }),
+        ),
         homepageLinks: auditHomepageLinks(index),
         usedManifest,
     };

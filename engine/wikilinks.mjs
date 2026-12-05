@@ -36,6 +36,7 @@
  */
 
 import { resolveShortcodeReference } from "./shortcode-references.mjs";
+import { LINK_REASON_RULES } from "./rules-content-links.mjs";
 
 import crypto from "crypto";
 
@@ -546,7 +547,7 @@ function resolveWikilink(literal, rawInner, view, { markdown, captionLabels }) {
         ...base,
         kind: "unresolved",
         text,
-        finding: { target, ...finding },
+        finding: { target, ...finding, rule: LINK_REASON_RULES[finding.reason] },
     });
 
     if (parsed.attributes?.problems.length)
@@ -1182,6 +1183,9 @@ export function resolveWebWikilinks(body, ctx) {
             link: literal,
             occurrence,
             ...finding,
+            ...(finding.rule ? {}
+            : LINK_REASON_RULES[finding.reason] ? { rule: LINK_REASON_RULES[finding.reason] }
+            : {}),
         });
     };
     // An embed names a file, so it resolves before anything looks for a link.
