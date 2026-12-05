@@ -20,7 +20,11 @@ import { inlineSyntaxRanges, verseRegions } from "./verse-regions.mjs";
 import { blockTokens } from "./markdown-blocks.mjs";
 import { slugify } from "./content-slug.mjs";
 import { scanSpans, spanMarkdownPlugin } from "./content-spans.mjs";
-import { parseExtensionAttributes, refusedAttributes } from "./extension-attributes.mjs";
+import {
+    parseExtensionAttributes,
+    refusedAttributes,
+    refusedAttributeFindings,
+} from "./extension-attributes.mjs";
 
 const lineParser = new MarkdownIt({ html: true }).use(footnotePlugin).use(spanMarkdownPlugin);
 
@@ -140,6 +144,7 @@ export function scanVerse(source, { checkWorks = true } = {}) {
             errors.push({
                 line: token.map[0] + 1,
                 ...(marker !== undefined && marker >= 0 ? { column: marker + 1 } : {}),
+                rule: "content.verse-div-syntax",
                 message: "verse uses a .verse div: write ::: {.verse …} and a closing :::",
             });
         }
@@ -149,23 +154,35 @@ export function scanVerse(source, { checkWorks = true } = {}) {
         const at = { line: region.start + 1, column: region.contentStarts[0] - region.from + 1 };
         for (const message of [...region.problems, ...refusedAttributes(region.attributes)])
             errors.push({ ...at, message });
-        if (!region.closed) errors.push({ ...at, message: "verse div needs a closing ::: line" });
-        if (!region.logicalBody.trim()) errors.push({ ...at, message: "verse div is empty" });
+        if (!region.closed)
+            errors.push({
+                ...at,
+                rule: "content.verse-div-unclosed",
+                message: "verse div needs a closing ::: line",
+            });
+        if (!region.logicalBody.trim())
+            errors.push({ ...at, rule: "content.verse-div-empty", message: "verse div is empty" });
         for (const key of Object.keys(region.attributes))
             if (!VERSE_KEYS.includes(key))
                 errors.push({
                     ...at,
                     column: keyColumn(lines[region.start], key),
+                    rule: "content.verse-attribute-refused",
                     message: `${key}= is not a verse attribute`,
                 });
         if (region.classes.includes(VERTICAL_VERSE_CLASS))
             errors.push({
                 ...at,
                 column: keyColumn(lines[region.start], `.${VERTICAL_VERSE_CLASS}`),
+                rule: "content.verse-vertical-class",
                 message: `.${VERTICAL_VERSE_CLASS} is set from the script note's direction, not written`,
             });
         if (region.attributes.work !== undefined && !region.attributes.work.trim())
-            errors.push({ ...at, message: "work= needs a nonempty page-local key" });
+            errors.push({
+                ...at,
+                rule: "content.verse-work-empty",
+                message: "work= needs a nonempty page-local key",
+            });
         const model = parseVerse(region.logicalBody, {
             footnotes: definedFootnotes,
             sourceOffsets: region.bodyOffsets,
@@ -176,6 +193,7 @@ export function scanVerse(source, { checkWorks = true } = {}) {
                 line: preceding.split("\n").length,
                 column: preceding.length - preceding.lastIndexOf("\n"),
                 message: finding.message,
+                ...(finding.rule ? { rule: finding.rule } : {}),
             });
         }
         for (const match of region.body.matchAll(/\t/g)) {
@@ -183,6 +201,7 @@ export function scanVerse(source, { checkWorks = true } = {}) {
             errors.push({
                 line: preceding.split("\n").length,
                 column: preceding.length - preceding.lastIndexOf("\n"),
+                rule: "content.verse-tab",
                 message: "tabs are not allowed in verse",
             });
         }
@@ -241,7 +260,7 @@ function keyColumn(opening, key) {
  * @typedef {VerseStanza & {canto: number, stanza: number, label: string, cantoBreak?: false}} VerseTextGroup
  * @typedef {{cantoBreak: true, from: number, to: number, text?: string, id?: string, title?: string}} VerseCantoBreak
  * @typedef {{kind: "line"|"stanza"|"canto", sourceOffset: number}} VerseBoundary
- * @typedef {{offset: number, message: string}} VerseFinding
+ * @typedef {{offset: number, message: string, rule?: string}} VerseFinding
  */
 
 /**
@@ -266,7 +285,7 @@ function keyColumn(opening, key) {
  * @property {number} bodyStart - First body offset.
  * @property {number} bodyEnd - Offset past body text.
  * @property {boolean} closed - Whether the closing delimiter exists.
- * @property {string[]} problems - Attribute syntax findings.
+ * @property {{message: string, rule?: string}[]} problems - Attribute syntax findings.
  * @property {"verse"} name - Region name.
  * @property {Record<string, string>} attributes - Authored attribute values.
  * @property {string} id - Authored anchor, or the empty string.
@@ -278,7 +297,7 @@ function keyColumn(opening, key) {
  * @property {VerseModel} model - Logical structure relative to the body.
  */
 
-/** @typedef {{line: number, column?: number, message: string}} VerseDiagnostic */
+/** @typedef {{line: number, column?: number, message: string, rule?: string}} VerseDiagnostic */
 
 /**
  * An encoded verse's shared display model and native-cell presentation.
@@ -295,15 +314,31 @@ function cantoLine(line) {
     const closed = match[1].endsWith("}");
     const parsed = parseExtensionAttributes(closed ? match[1].slice(1, -1) : match[1].slice(1));
     if (!parsed.classes.includes("canto")) return undefined;
-    if (!closed) parsed.problems.push("a canto break needs --- {.canto} attribute braces");
+    const findings = parsed.problems.map((message, index) => ({
+        message,
+        rule: parsed.problemRules[index],
+    }));
+    if (!closed)
+        findings.push({
+            rule: "content.verse-canto-braces",
+            message: "a canto break needs --- {.canto} attribute braces",
+        });
     for (const key of Object.keys(parsed.values))
-        if (key !== "title") parsed.problems.push(`${key}= is not a canto attribute`);
+        if (key !== "title")
+            findings.push({
+                rule: "content.verse-canto-attribute",
+                message: `${key}= is not a canto attribute`,
+            });
     for (const name of parsed.classes)
-        if (name !== "canto") parsed.problems.push(`.${name} is not a canto class`);
+        if (name !== "canto")
+            findings.push({
+                rule: "content.verse-canto-class",
+                message: `.${name} is not a canto class`,
+            });
     return {
         id: parsed.id,
         title: parsed.values.title ?? "",
-        problems: [...parsed.problems, ...refusedAttributes(parsed.values)],
+        problems: [...findings, ...refusedAttributeFindings(parsed.values)],
     };
 }
 
@@ -325,6 +360,7 @@ export function parseVerse(body, { inline = false, footnotes = new Set(), source
         for (const match of source.matchAll(/\r?\n[ \t]*\r?\n/g))
             errors.push({
                 offset: match.index,
+                rule: "content.verse-inline-blank-line",
                 message: "an inline .verse quotation uses // for a stanza break, not a blank line",
             });
     const cantos = [{ stanzas: [] }];
@@ -362,6 +398,7 @@ export function parseVerse(body, { inline = false, footnotes = new Set(), source
                 continue;
             errors.push({
                 offset: match.index,
+                rule: "content.verse-inline-canto",
                 message: "an inline .verse quotation has no canto breaks",
             });
         }
@@ -384,6 +421,7 @@ export function parseVerse(body, { inline = false, footnotes = new Set(), source
             )
                 errors.push({
                     offset: from,
+                    rule: "content.verse-canto-syntax",
                     message: "write a canto break as --- {.canto}, preceded by a blank line",
                 });
             let lineText = trimmed,
@@ -511,6 +549,7 @@ export function parseVerse(body, { inline = false, footnotes = new Set(), source
             if (STANZA_BREAK.test(physical.trim()))
                 errors.push({
                     offset: at,
+                    rule: "content.verse-canto-syntax",
                     message: "write a canto break as --- {.canto}, preceded by a blank line",
                 });
             const canto = cantoLine(physical);
@@ -519,10 +558,11 @@ export function parseVerse(body, { inline = false, footnotes = new Set(), source
                     if (!errors.some((error) => error.offset === at))
                         errors.push({
                             offset: at,
+                            rule: "content.verse-inline-canto",
                             message: "an inline .verse quotation has no canto breaks",
                         });
                 } else {
-                    for (const message of canto.problems) errors.push({ offset: at, message });
+                    for (const finding of canto.problems) errors.push({ offset: at, ...finding });
                     if (
                         at &&
                         source.slice(0, at).trimEnd().length &&
@@ -530,11 +570,13 @@ export function parseVerse(body, { inline = false, footnotes = new Set(), source
                     )
                         errors.push({
                             offset: at,
+                            rule: "content.verse-canto-blank-line",
                             message: "a canto break needs a blank line before it",
                         });
                     if (canto.id && cantoIds.has(canto.id))
                         errors.push({
                             offset: at,
+                            rule: "content.verse-canto-anchor-duplicate",
                             message: `canto anchor #${canto.id} is written more than once`,
                         });
                     if (canto.id) cantoIds.add(canto.id);
@@ -542,6 +584,7 @@ export function parseVerse(body, { inline = false, footnotes = new Set(), source
                     if (!cantos.at(-1).stanzas.length)
                         errors.push({
                             offset: at,
+                            rule: "content.verse-canto-stanza",
                             message: "a canto break needs a stanza before and after it",
                         });
                     else {
@@ -606,6 +649,7 @@ export function parseVerse(body, { inline = false, footnotes = new Set(), source
         if (!errors.some((error) => error.offset === pendingBreak))
             errors.push({
                 offset: pendingBreak,
+                rule: "content.verse-canto-stanza",
                 message: "a canto break needs a stanza before and after it",
             });
         cantos.pop();
@@ -665,13 +709,18 @@ export function inlineVerseFindings(span, source) {
     ];
     for (const [key] of span.attrs)
         if (["form", "work", "scan"].includes(key))
-            findings.push({ offset: 0, message: `${key}= is not an inline .verse attribute` });
+            findings.push({
+                offset: 0,
+                rule: "content.verse-inline-attribute",
+                message: `${key}= is not an inline .verse attribute`,
+            });
     return findings.map((finding) => {
         const prefix = source.slice(0, span.start + 1 + finding.offset);
         return {
             line: prefix.split("\n").length,
             column: prefix.length - prefix.lastIndexOf("\n"),
             message: finding.message,
+            ...(finding.rule ? { rule: finding.rule } : {}),
         };
     });
 }

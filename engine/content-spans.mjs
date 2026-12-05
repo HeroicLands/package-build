@@ -20,9 +20,13 @@ import { codeRegions } from "./code-fences.mjs";
 import { footnoteLabels } from "./content-footnotes.mjs";
 import footnotePlugin from "markdown-it-footnote";
 import deflistPlugin from "markdown-it-deflist";
-import { parseExtensionAttributes, refusedAttributes } from "./extension-attributes.mjs";
+import {
+    parseExtensionAttributes,
+    refusedAttributes,
+    refusedAttributeFindings,
+} from "./extension-attributes.mjs";
 import { inlineText } from "./name-markup.mjs";
-import { cartoucheProblems, glyphProblems } from "./content-glyphs.mjs";
+import { cartoucheProblemFindings, glyphProblemFindings } from "./content-glyphs.mjs";
 
 /**
  * Whether the text before `at` ends in `@` and one or more ASCII letters, as
@@ -98,7 +102,7 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
         )
             return false;
         let finish = end + 1;
-        let parsed = { id: "", classes: [], values: {}, problems: [] };
+        let parsed = { id: "", classes: [], values: {}, problems: [], problemRules: [] };
         let unclosedAttributes = false;
         let unclosedVerse = false;
         if (state.src[finish] === "{") {
@@ -145,9 +149,18 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
             )
         )
             return false;
-        const problems = [...parsed.problems, ...refusedAttributes(parsed.values)];
-        if (parsed.classes.includes("glyph")) problems.push(...glyphProblems(parsed));
-        else if (parsed.classes.includes("cartouche")) problems.push(...cartoucheProblems(parsed));
+        const problems = [
+            ...parsed.problems.map((message, index) => ({
+                message,
+                rule:
+                    parsed.problemRules?.[index] ??
+                    (unclosedAttributes ? "content.span-attributes-unclosed" : undefined),
+            })),
+            ...refusedAttributeFindings(parsed.values),
+        ];
+        if (parsed.classes.includes("glyph")) problems.push(...glyphProblemFindings(parsed));
+        else if (parsed.classes.includes("cartouche"))
+            problems.push(...cartoucheProblemFindings(parsed));
         if (silent) {
             state.pos = finish;
             return true;
@@ -183,8 +196,8 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
             start,
             end: finish,
             text: state.src.slice(start + 1, end),
-            problems,
-            problemRules: unclosedAttributes ? ["content.span-attributes-unclosed"] : [],
+            problems: problems.map((problem) => problem.message),
+            problemRules: problems.map((problem) => problem.rule),
             unclosedVerse,
             attributePositions: Object.fromEntries(
                 Object.entries(parsed.positions ?? {}).map(([key, positions]) => [
