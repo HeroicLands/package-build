@@ -463,10 +463,13 @@ The rule code identifies a diagnostic independently of its wording.
 | `frontmatter.art-empty`                    | An artwork field names an image or is omitted.                                              |
 | `frontmatter.art-inert`                    | An artwork field reaches the note's emitted document.                                       |
 | `frontmatter.command-anchor`               | A command anchor names a heading.                                                           |
+| `frontmatter.command-anchor-missing`       | A documented anchor names a heading on its page.                                            |
 | `frontmatter.command-file`                 | A command file is a repository-relative path without dot segments.                          |
+| `frontmatter.command-file-missing`         | A documented program names an existing regular file.                                        |
 | `frontmatter.command-mapping`              | A command declaration is a mapping.                                                         |
 | `frontmatter.command-name`                 | A command has a nonempty single-line invocation.                                            |
 | `frontmatter.command-script`               | A command script names an npm script.                                                       |
+| `frontmatter.command-script-missing`       | A documented script exists in package.json.                                                 |
 | `frontmatter.command-source`               | A command states exactly one script or file.                                                |
 | `frontmatter.command-unknown-key`          | A command declaration uses declared keys.                                                   |
 | `frontmatter.commands-list`                | Commands metadata is a list.                                                                |
@@ -475,6 +478,7 @@ The rule code identifies a diagnostic independently of its wording.
 | `frontmatter.data-key`                     | The data block contains fields declared for the note type.                                  |
 | `frontmatter.data-map`                     | The data block is a map.                                                                    |
 | `frontmatter.data-misplaced`               | A data field is written in the data block.                                                  |
+| `frontmatter.documentation-yaml-syntax`    | Documentation frontmatter uses valid YAML syntax.                                           |
 | `frontmatter.embedded-shortcode-duplicate` | Embedded items have unique type and shortcode pairs.                                        |
 | `frontmatter.entry-string`                 | A text entry has a string shape.                                                            |
 | `frontmatter.field-required`               | A required field is present.                                                                |
