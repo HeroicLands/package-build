@@ -177,7 +177,7 @@ function figureKind(first, contents, resolveRole) {
  *   hasCaption: boolean, classes: string[], attributes: Record<string,string>,
  *   kind: string, numbered: boolean, number: number, label: string, line: number,
  *   bodyStart: number, bodyEnd: number, captionStart: number, captionEnd: number, close: number}>,
- *   errors: Array<{line: number, column: number, message: string}>}}
+ *   errors: Array<{line: number, column: number, message: string, rule: string}>}}
  */
 export function scanFigures(source, { resolveRole = () => undefined } = {}) {
     const lines = String(source ?? "").split("\n");
@@ -427,7 +427,7 @@ export function scanFigures(source, { resolveRole = () => undefined } = {}) {
  *   {@link scanFigures}.
  * @param {(markdown: string) => string} [options.renderInline] - How a caption
  *   is rendered; omitted, a caption is plain inline Markdown.
- * @returns {{markdown: string, errors: Array<{line: number, column: number, message: string}>}}
+ * @returns {{markdown: string, errors: Array<{line: number, column: number, message: string, rule: string}>}}
  */
 export function renderFigureBlocks(
     source,

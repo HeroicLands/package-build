@@ -100,8 +100,8 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                     : !prepared.reason && prepared.pages === 0 && !prepared.allowEmpty ?
                         { rule: "content.page-list-empty" }
                     :   {}),
-                    line: i,
-                    column: indent.length + 1,
+                    line: prepared?.line ?? i,
+                    column: prepared?.column ?? indent.length + 1,
                 };
                 Object.defineProperty(finding, "code", { value: "page-list" });
                 errors.push(finding);

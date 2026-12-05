@@ -77,5 +77,20 @@ describe("table and caption diagnostics", () => {
                 ],
             }).errors[0].rule,
         ).toBe("content.page-list-selector");
+        const positioned = expandContentTables(source, {
+            pageLists: [
+                {
+                    reason: "invalid selector",
+                    rule: "content.page-list-selector",
+                    line: 12,
+                    column: 7,
+                },
+            ],
+        }).errors[0];
+        expect(positioned).toMatchObject({
+            rule: "content.page-list-selector",
+            line: 12,
+            column: 7,
+        });
     });
 });
