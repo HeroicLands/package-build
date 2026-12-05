@@ -100,4 +100,22 @@ describe("exception tracker", () => {
         expect(tracker.counts()).toEqual([1, 0]);
         expect(tracker.audit()).toEqual([{ index: 1, kind: "unused-exception" }]);
     });
+
+    it("accepts local canonical addresses with the note's native system", () => {
+        const tracker = createExceptionTracker({
+            rules,
+            contentPackage: "demo",
+            entries: [
+                { rule: "coverage.blacksmith", address: "affiliation-realm", reason: "Remote." },
+            ],
+        });
+        tracker.registerNotes(["demo-sohl-affiliation-realm"]);
+        expect(
+            tracker.suppress({
+                rule: "coverage.blacksmith",
+                address: "demo-sohl-affiliation-realm",
+            }),
+        ).toBe(true);
+        expect(tracker.audit()).toEqual([]);
+    });
 });

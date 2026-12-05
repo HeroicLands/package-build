@@ -55,7 +55,13 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
     if (typeof contentPackage !== "string" || !contentPackage.trim())
         throw new TypeError("a content package is required");
     if (!Array.isArray(entries)) throw new TypeError("exceptions must be a list");
-    const prefix = `${contentPackage}-note-`;
+    const prefix = `${contentPackage}-`;
+    function localAddress(address) {
+        if (typeof address !== "string" || !address.startsWith(prefix)) return null;
+        const tail = address.slice(prefix.length);
+        const separator = tail.indexOf("-");
+        return separator > 0 && separator < tail.length - 1 ? tail.slice(separator + 1) : null;
+    }
     const prepared = entries.map((entry, index) => {
         if (
             !entry ||
@@ -70,8 +76,8 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
         if (!rules.has(entry.rule))
             throw new TypeError(`exception ${index + 1} names unknown rule ${entry.rule}`);
         const pattern =
-            entry.address.startsWith(prefix) ? entry.address.slice(prefix.length) : entry.address;
-        if (!/^[a-zA-Z0-9*_-]+$/.test(pattern))
+            entry.address.startsWith(prefix) ? localAddress(entry.address) : entry.address;
+        if (typeof pattern !== "string" || !/^[a-zA-Z0-9*_-]+$/.test(pattern))
             throw new TypeError(`exception ${index + 1} has an invalid address pattern`);
         const matcher = new RegExp(
             `^${pattern
@@ -81,11 +87,6 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
         );
         return { rule: entry.rule, matcher, count: 0, matched: false };
     });
-    function localAddress(address) {
-        return typeof address === "string" && address.startsWith(prefix) ?
-                address.slice(prefix.length)
-            :   null;
-    }
     return {
         registerNotes(addresses) {
             for (const address of addresses) {
