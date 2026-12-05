@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { buildIndexRecord, collectContentIndex } from "../engine/content-index.mjs";
+import { lintContentTree } from "../engine/content-lint.mjs";
 import { decodeIndexAddresses, decodeNoteAddresses } from "../engine/note-addresses.mjs";
 
 describe("content index diagnostic rules", () => {
@@ -92,7 +93,34 @@ describe("content index diagnostic rules", () => {
                 { rule: "content.address-invalid", address: undefined },
             ]);
             expect(problems[0].message).toContain('shortcode "Vale"');
+            expect(problems[0].identity).toEqual({ type: "place", shortcode: "Vale" });
             expect(problems[1].message).toContain("bad address");
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it("retains malformed note identity without reporting its derived address twice", () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "invalid-identity-"));
+        try {
+            fs.writeFileSync(
+                path.join(dir, "bad.md"),
+                "---\ntype: place\nshortcode: notalphanumeric!\nname: {full: Bad}\n---\nA place.\n",
+            );
+            const problems: any[] = [];
+            collectContentIndex(dir, { contentPackage: "world", skipDirectories: [], problems });
+            expect(problems).toHaveLength(1);
+            expect(problems[0]).toMatchObject({
+                rule: "content.note-shortcode",
+                identity: { type: "place", shortcode: "notalphanumeric!" },
+            });
+            const lintProblems: any[] = [];
+            const lint = lintContentTree(dir, { skipDirectories: [], problems: lintProblems });
+            expect(lint.notes).toBe(1);
+            expect(lint.findings.some((finding: any) => /alphanumeric/.test(finding.message))).toBe(
+                true,
+            );
+            expect(lintProblems).toEqual([]);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

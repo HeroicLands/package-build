@@ -1426,7 +1426,17 @@ export function collectContentIndex(
                         identity: { type: fm.type, shortcode: fm.shortcode },
                     },
                 );
-                shortcodeError.findings = [shortcodeError, ...(err.findings ?? [err])];
+                const independent = (err.findings ?? [err]).filter(
+                    (finding) =>
+                        !(
+                            (finding.keyPath?.length === 1 &&
+                                ["documentation", "documents"].includes(finding.keyPath[0])) ||
+                            (finding.keyPath?.length === 2 &&
+                                finding.keyPath[0] === "address" &&
+                                finding.keyPath[1] === "canonical")
+                        ),
+                );
+                shortcodeError.findings = [shortcodeError, ...independent];
                 err = shortcodeError;
             }
             err.file = absPath;
@@ -1446,6 +1456,7 @@ export function collectContentIndex(
                         ...(found.position ?? {}),
                         severity: "error",
                         ...(found.rule ? { rule: found.rule } : {}),
+                        ...(found.identity ? { identity: found.identity } : {}),
                         ...(diagnosticAddress(fm, contentPackage) ?
                             { address: diagnosticAddress(fm, contentPackage) }
                         :   {}),
