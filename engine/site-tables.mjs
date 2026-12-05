@@ -657,7 +657,9 @@ export function assertSiteRecords(
         const shape =
             data.sites === undefined ?
                 []
-            :   checkDataKeys({ ...note, fm: { data: { sites: data.sites } } }, [SITES_FIELD]);
+            :   checkDataKeys({ ...note, fm: { data: { sites: data.sites } } }, [SITES_FIELD], {
+                    includePath: true,
+                });
         return [
             ...shape
                 .filter((finding) => {
@@ -689,9 +691,15 @@ export function assertSiteRecords(
                         });
                         cached.set(key, verdicts);
                     }
+                    const [, , rowIndex, field] = finding.fieldPath ?? [];
+                    const value = data.sites?.[rowIndex]?.[field];
+                    const renderableScalar =
+                        ["type", "condition", "notes"].includes(field) &&
+                        value != null &&
+                        ["string", "number", "boolean"].includes(typeof value);
                     if (
                         verdicts[ordinal] &&
-                        (finding.rule === "data-key.shape" ||
+                        ((finding.rule === "data-key.shape" && !renderableScalar) ||
                             (Array.isArray(data.sites) &&
                                 data.sites.some((row) => !text(row?.site))))
                     )
@@ -705,7 +713,10 @@ export function assertSiteRecords(
                         });
                     return !verdicts[ordinal];
                 })
-                .map((finding) => ({ ...finding, ...(address ? { address } : {}) })),
+                .map(({ fieldPath, ...finding }) => ({
+                    ...finding,
+                    ...(address ? { address } : {}),
+                })),
             ...unsafe,
             ...checkSiteTables(note, {
                 index,

@@ -455,6 +455,17 @@ describe("site table exception builds", () => {
             "mysterious",
         );
         expect(conditionTracker.counts()).toEqual([1]);
+        write("site: Old tower\n      notes: 123");
+        const scalarTracker = tracker("data-key.shape");
+        const scalarBuild = await buildPackageSite({
+            config,
+            out,
+            year: 2026,
+            exceptionTracker: scalarTracker,
+        });
+        expect(scalarBuild.written).toBeTruthy();
+        expect(fs.readFileSync(path.join(out, "place-world/index.html"), "utf8")).toContain("123");
+        expect(scalarTracker.counts()).toEqual([1]);
         write("site: Old tower\n      notes: {text: Hidden chamber}");
         const shapeTracker = tracker("data-key.shape");
         await expect(
