@@ -160,8 +160,8 @@ export function scanBlocks(source) {
             );
         if (
             name === "secret" ||
-            (name === "div" &&
-                (secretAttributes.classes.includes("secret") || assignedClasses.includes("secret")))
+            secretAttributes.classes.includes("secret") ||
+            assignedClasses.includes("secret")
         )
             secretNodes.push(node);
         if (name !== "div" && !Object.hasOwn(BLOCK_NAMES, name)) {

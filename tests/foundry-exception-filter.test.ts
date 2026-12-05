@@ -37,7 +37,11 @@ describe("Foundry exception filtering", () => {
             `---\ntype: skill\nshortcode: ${shortcode}\nname:\n  full: ${title}\n---\n\n${body}\n`;
         fs.writeFileSync(
             path.join(content, "a.md"),
-            source("clmb", "Climbing", "[[skill-missing|Missing]]"),
+            source(
+                "clmb",
+                "Climbing",
+                "[[skill-missing|Missing]]\n\n![[nosuchthing|Missing picture]]",
+            ),
         );
         fs.writeFileSync(
             path.join(content, "b.md"),
@@ -76,9 +80,9 @@ describe("Foundry exception filtering", () => {
             const errors = vi.spyOn(console, "error").mockImplementation(() => {});
             try {
                 await pass.compile();
-                expect(pass.compiledCount).toBe(1);
+                expect(pass.compiledCount, JSON.stringify(errors.mock.calls)).toBe(1);
                 expect(pass.errorCount).toBe(2);
-                expect(tracker.counts()).toEqual([1]);
+                expect(tracker.counts()).toEqual([2]);
                 const entries = fs
                     .readdirSync(dest)
                     .map((name) => JSON.parse(fs.readFileSync(path.join(dest, name), "utf8")));
@@ -87,6 +91,8 @@ describe("Foundry exception filtering", () => {
                 expect(entries[0].body).toContain("Missing");
                 expect(entries[0].body).toContain('class="sohl-unresolved-link"');
                 expect(entries[0].body).not.toContain("[[skill-missing");
+                expect(entries[0].body).toContain("Missing picture");
+                expect(entries[0].body).not.toContain("![[nosuchthing");
                 expect(errors.mock.calls.map((call) => String(call[0])).join("\n")).toContain(
                     "link.unlabelled",
                 );
@@ -124,6 +130,10 @@ describe("Foundry exception filtering", () => {
             path.join(content, "f.md"),
             source("fff", '::: {class="ordinary" class="secret"}\nPrivate three\n:::'),
         );
+        fs.writeFileSync(
+            path.join(content, "g.md"),
+            source("ggg", ":::unknown {.secret}\nPrivate four\n:::"),
+        );
         try {
             const records: any[] = indexRecordsFor({ contentBase: content, skipDirectories: [] });
             const index: any = buildContentLinkIndex(
@@ -135,6 +145,7 @@ describe("Foundry exception filtering", () => {
                 rules: createDiagnosticRuleRegistry([...CONTENT_BLOCK_RULES, ...SPAN_HELPER_RULES]),
                 entries: [
                     { rule: "content.block-unclosed", address: "*", reason: "Known" },
+                    { rule: "content.block-unknown", address: "*", reason: "Known" },
                     { rule: "content.foundry-incomplete", address: "*", reason: "Known" },
                     { rule: "content.attribute-owned", address: "*", reason: "Known" },
                     { rule: "content.attribute-key-duplicate", address: "*", reason: "Known" },
@@ -148,6 +159,7 @@ describe("Foundry exception filtering", () => {
                 "sohl-sohl-skill-ddd",
                 "sohl-sohl-skill-eee",
                 "sohl-sohl-skill-fff",
+                "sohl-sohl-skill-ggg",
             ]);
             const pass: any = new SkillPass({
                 contentBase: content,
@@ -172,8 +184,8 @@ describe("Foundry exception filtering", () => {
                     .map((name) => JSON.parse(fs.readFileSync(path.join(dest, name), "utf8")));
                 expect(entries.map((entry) => entry.name)).toEqual(["ccc"]);
                 expect(JSON.stringify(entries)).not.toContain("hidden text");
-                expect(pass.errorCount).toBe(5);
-                expect(tracker.counts()[1]).toBe(0);
+                expect(pass.errorCount).toBe(6);
+                expect(tracker.counts()[2]).toBe(0);
             } finally {
                 errors.mockRestore();
             }
@@ -235,13 +247,27 @@ describe("Foundry exception filtering", () => {
                     ],
                 ],
             ]);
+            const allTables = new Map([
+                [
+                    path.join(content, "a.md"),
+                    [
+                        {
+                            markdown:
+                                "| Name | Value |\n| --- | --- |\n| Private | 3 |\n| [[skill-missing|Missing]] | 9 |\n| [[skill-missing|Missing]] | 8 |",
+                            rows: 3,
+                            allowEmpty: false,
+                            stubsExcluded: 0,
+                        },
+                    ],
+                ],
+            ]);
             pass.corpus = {
                 records,
                 parsed: new Map(),
                 foreign: {},
                 audiences: {
                     public: { linkIndex: index, sqlTables },
-                    all: { linkIndex: index, sqlTables },
+                    all: { linkIndex: index, sqlTables: allTables },
                 },
             };
             pass.linkIndex = index;

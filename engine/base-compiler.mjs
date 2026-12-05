@@ -668,14 +668,12 @@ export class BasePackCompiler {
                 if (
                     file &&
                     Number.isInteger(finding.line) &&
-                    (Number.isInteger(finding.column) ||
-                        typeof finding.generatedOccurrence === "string")
+                    (Number.isInteger(finding.column) || finding.generated === true)
                 ) {
                     const key = JSON.stringify([
                         file,
                         finding.line,
                         finding.column,
-                        finding.generatedOccurrence,
                         finding.rule,
                         owner,
                         finding.message,

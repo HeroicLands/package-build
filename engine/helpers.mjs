@@ -1017,7 +1017,18 @@ export function convertNoteWikilinks(
     // rewrite it produces carries no newline, so the line every later offset
     // lands on — and the `lineMap` a generated table supplied — survive it, and
     // only the embed's own findings need the authored text to locate against.
-    const embedded = resolveEmbeds(source, { index });
+    const embedded = resolveEmbeds(source, {
+        index,
+        unresolvedFallback: (embed) => {
+            const label = embed.display || embed.target || "Image";
+            const escaped = String(label)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+            return `<span class="sohl-unresolved-link">${escaped}</span>`;
+        },
+    });
     // The link and image scans read the rewritten text. Map each offset back
     // through the embed replacements before locating it in the authored body.
     const authoredOffset = (offset) => {
@@ -1071,25 +1082,9 @@ export function convertNoteWikilinks(
         const at = locate(u, text);
         // A link this build wrote is not at any authored position, so say
         // where it came from rather than implying an edit site.
-        const preceding = text.slice(0, u.offset);
-        const generatedLine = preceding.split("\n").length - 1;
-        const generatedOccurrence =
-            at.generated ?
-                JSON.stringify([
-                    lineMap
-                        .slice(0, generatedLine)
-                        .filter(
-                            (entry) =>
-                                entry.generated && entry.line === lineMap[generatedLine]?.line,
-                        ).length,
-                    preceding.length - preceding.lastIndexOf("\n") - 1,
-                    text.split("\n")[generatedLine],
-                ])
-            :   undefined;
         failures.push({
             file,
             ...at,
-            ...(generatedOccurrence === undefined ? {} : { generatedOccurrence }),
             message:
                 at.generated ? `${message} Emitted by the content table on this line.` : message,
             ...(u.rule ? { rule: u.rule } : {}),
