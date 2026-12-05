@@ -5,6 +5,7 @@
 
 /** Date and reckoning diagnostic rule definitions. */
 export const DATE_RUNTIME_RULES = Object.freeze([
+    { code: "date.canonical-day-range", description: "A canonical day is inside the world year." },
     {
         code: "calendar.date-outside-era",
         description: "A date falls within the requested calendar era.",

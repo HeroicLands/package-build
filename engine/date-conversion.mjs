@@ -25,7 +25,7 @@ export function dateFromCalendar(reference, value, context) {
     const authored = `${approximate ? "~" : ""}${named}`;
     const parsed = parseNoteDate(authored, { ...context, allowUnknown: false });
     const error = parsed.findings.find((finding) => finding.severity === "error");
-    if (error) throw new RangeError(error.message);
+    if (error) throw Object.assign(new RangeError(error.message), error);
     const date = parsed.date;
     if (!date || date.precision !== "day" || !Number.isSafeInteger(date.canonicalDay))
         throw new RangeError("datefrom needs a calendar date precise to the day");

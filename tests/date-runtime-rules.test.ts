@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
+import { normalizeCurrentDate } from "../engine/current-date.mjs";
+import { dateFromCalendar } from "../engine/date-conversion.mjs";
+import { renderMarkdownExpressions } from "../engine/markdown-expressions.mjs";
 import { parseNoteDate, calendarEras, eraCovering } from "../engine/note-dates.mjs";
 import { canonicalDayOffset, eraYear } from "../engine/calendars.mjs";
 import { resolveReckoningMarkers } from "../engine/reckoning-markers.mjs";
@@ -35,6 +38,58 @@ describe("date runtime diagnostic rules", () => {
         });
         expect(parsed.findings).toEqual([
             expect.objectContaining({ file: "event.md", rule: "calendar.reference-missing" }),
+        ]);
+    });
+    it("distinguishes canonical day, time, and shape for exact and approximate dates", () => {
+        for (const prefix of ["", "~"]) {
+            expect(parseNoteDate(`${prefix}1.366`, { daysPerYear: 365 }).findings[0]).toMatchObject(
+                { rule: "date.canonical-day-range" },
+            );
+            expect(
+                parseNoteDate(`${prefix}1.1:246000`, { daysPerYear: 365 }).findings[0],
+            ).toMatchObject({ rule: "date.canonical-time-range" });
+            expect(
+                parseNoteDate(`${prefix}1.1:2460`, { daysPerYear: 365 }).findings[0],
+            ).toMatchObject({ rule: "date.canonical-syntax" });
+        }
+    });
+    it("retains date parser rules through current date and named-date conversion", () => {
+        expect(() => normalizeCurrentDate("0")).toThrowError(
+            expect.objectContaining({ rule: "date.year-zero" }),
+        );
+        const record = {
+            package: "demo",
+            fm: {
+                type: "lore",
+                subType: "calendar",
+                shortcode: "cal",
+                data: {
+                    epoch: "1.1",
+                    months: [{ name: "First", days: 30 }],
+                    eras: [
+                        { shortcode: "before", start: null, abbreviation: "BC" },
+                        { shortcode: "era", start: 1, abbreviation: "CE" },
+                    ],
+                },
+            },
+        };
+        const context = { ...resolveReckoningMarkers({ notes: [record] }, 365), daysPerYear: 365 };
+        expect(() => dateFromCalendar("cal", "31 First 1 CE", context)).toThrowError(
+            expect.objectContaining({ rule: "date.day-range" }),
+        );
+    });
+    it("retains the first authored date failure in the two-argument expression", () => {
+        const findings = renderMarkdownExpressions('A {{dateformat "0" "std"}}', {
+            file: "note.md",
+            bodyLine: 7,
+        }).findings;
+        expect(findings).toEqual([
+            expect.objectContaining({
+                rule: "date.year-zero",
+                file: "note.md",
+                line: 7,
+                column: 3,
+            }),
         ]);
     });
     it("waives one date rule without hiding a different date fault", () => {

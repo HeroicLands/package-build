@@ -428,11 +428,28 @@ export function parseNoteDate(value, options) {
                 findings,
             };
         }
-        if (/^-?\d+\.\d+/.test(trimmed))
+        if (/^-?\d+\.\d+/.test(unmarked)) {
+            const components = /^(-?\d+)\.(\d+)(?::(\d{2})(\d{2})(\d{2}))?$/.exec(unmarked);
+            let rule = "date.canonical-syntax";
+            if (components) {
+                const [, yearText, dayText, hour, minute, second] = components;
+                const year = Number(yearText);
+                const day = Number(dayText);
+                if (!Number.isSafeInteger(year) || !Number.isSafeInteger(day))
+                    rule = "date.number-range";
+                else if (day < 1 || day > (daysPerYear ?? Number.MAX_SAFE_INTEGER))
+                    rule = "date.canonical-day-range";
+                else if (
+                    hour !== undefined &&
+                    (Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59)
+                )
+                    rule = "date.canonical-time-range";
+            }
             return refuse(
                 `${subject} is not a canonical date — write \`<year>.<day>[:HHMMSS]\` with a day inside the world's year`,
-                "date.canonical-syntax",
+                rule,
             );
+        }
     }
     const match = NOTE_DATE_PATTERN.exec(trimmed);
     if (!match) {
