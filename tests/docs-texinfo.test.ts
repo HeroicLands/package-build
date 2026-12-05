@@ -1087,3 +1087,18 @@ describe("the fixture manual", () => {
         }, 300_000);
     });
 });
+
+it("retains documentation command rules in Texinfo findings", () => {
+    const files = small({
+        "docs/commands.md": note(
+            "Commands",
+            "  parent: pkg-none-doc-index",
+            "# Commands",
+            "commands: [{name: missing, script: absent}]\n",
+        ),
+    });
+    const result = run(files);
+    expect(result.findings).toContainEqual(
+        expect.objectContaining({ rule: "frontmatter.command-script-missing", kind: "commands" }),
+    );
+});

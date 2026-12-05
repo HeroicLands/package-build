@@ -62,6 +62,7 @@ describe("declared documentation commands", () => {
                 {
                     file: "docs/commands.md",
                     severity: "error",
+                    rule: "frontmatter.command-script-missing",
                     message: 'npm script "missing" does not exist in package.json',
                 },
             ]);
@@ -80,4 +81,26 @@ describe("declared documentation commands", () => {
             ).findings[0].message,
         ).toContain("typo");
     });
+});
+
+it("identifies command resolution and YAML errors independently", () => {
+    const cases = [
+        ["---\ncommands: [\n---\n", "frontmatter.documentation-yaml-syntax"],
+        [source("  - name: absent\n    script: absent"), "frontmatter.command-script-missing"],
+        [
+            source("  - name: absent\n    file: tools/absent.mjs"),
+            "frontmatter.command-file-missing",
+        ],
+        [
+            source("  - name: check\n    script: check\n    anchor: absent"),
+            "frontmatter.command-anchor-missing",
+        ],
+    ];
+    for (const [text, rule] of cases) {
+        expect(read(text).findings[0]).toMatchObject({
+            rule,
+            file: "docs/commands.md",
+            severity: "error",
+        });
+    }
 });

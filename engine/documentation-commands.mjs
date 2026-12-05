@@ -157,6 +157,7 @@ export function readDocumentationCommands({ source, file, packageJson, exists })
                     file,
                     ...(at ? { line: at.line + 1, column: at.col } : {}),
                     severity: "error",
+                    rule: "frontmatter.documentation-yaml-syntax",
                     message: `front matter is not YAML: ${error.message}`,
                 },
             ],
@@ -176,22 +177,30 @@ export function readDocumentationCommands({ source, file, packageJson, exists })
     );
     const commands = [];
     for (const [index, record] of (front.commands ?? []).entries()) {
-        const add = (key, message) =>
-            findings.push({ ...position(["commands", index, key]), severity: "error", message });
+        const add = (key, rule, message) =>
+            findings.push({
+                ...position(["commands", index, key]),
+                severity: "error",
+                rule,
+                message,
+            });
         const before = findings.length;
         if (record.script !== undefined && !Object.hasOwn(packageJson.scripts ?? {}, record.script))
             add(
                 "script",
+                "frontmatter.command-script-missing",
                 `npm script ${JSON.stringify(record.script)} does not exist in package.json`,
             );
         if (record.file !== undefined && !exists(record.file))
             add(
                 "file",
+                "frontmatter.command-file-missing",
                 `command program ${JSON.stringify(record.file)} does not name an existing regular file`,
             );
         if (record.anchor !== undefined && !anchors.has(record.anchor))
             add(
                 "anchor",
+                "frontmatter.command-anchor-missing",
                 `command anchor ${JSON.stringify(record.anchor)} does not name a heading on this page`,
             );
         if (findings.length === before)
