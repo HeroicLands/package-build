@@ -1142,21 +1142,6 @@ function mergePreparedTables(publicTables, gmTables) {
 }
 
 /**
- * Everything every book reads and none writes: the corpus, the notes database,
- * the collected pages and their gates, the SQL tables, the address space
- * pictures resolve against and the staging options.
- *
- * Built once per run. A book renders from it; coverage and the home book are
- * computed over it.
- *
- * @param {object} resolved - The resolved configuration.
- * @param {object} shared - Options.
- * @param {string} shared.contentBase - The content tree.
- * @param {object[]} shared.findings - Collected here rather than thrown.
- * @returns {Promise<object|null>} The world, or null when a site gate fired
- *   and the findings say why.
- */
-/**
  * Bind print-book asset paths to their source masters and public note data.
  * @param {Record<string, any>[]} records Indexed content and asset records.
  * @param {Map<string, any>} masters Source masters keyed by address.
@@ -1191,6 +1176,21 @@ export function bookMasterPaths(records, masters) {
     return masterByPath;
 }
 
+/**
+ * Everything every book reads and none writes: the corpus, the notes database,
+ * the collected pages and their gates, the SQL tables, the address space
+ * pictures resolve against and the staging options.
+ *
+ * Built once per run. A book renders from it; coverage and the home book are
+ * computed over it.
+ *
+ * @param {object} resolved - The resolved configuration.
+ * @param {object} shared - Options.
+ * @param {string} shared.contentBase - The content tree.
+ * @param {object[]} shared.findings - Collected here rather than thrown.
+ * @returns {Promise<object|null>} The world, or null when a site gate fired
+ *   and the findings say why.
+ */
 async function prepareWorld(resolved, { contentBase, findings, edition, companions = false }) {
     // The corpus, once — the same records the index, the site and the SQL
     // tables read, so the book cannot select a note the other surfaces do not
