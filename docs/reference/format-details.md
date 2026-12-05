@@ -4529,6 +4529,7 @@ the authored text as H1 sections with fixed anchors, in this order:
 | Section           | Anchor            | On                                                       | Content                                                                                                                                                                                                                                                      |
 | ----------------- | ----------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Settlements       | `settlements`     | an `affiliation` that is a polity                        | its direct settlements as a table: the rows of its `data.settlements`, the settlement notes naming it as their `data.government`, its own `data.seat` and each direct subordinate polity through its seat, or as a linked polity row where no seat is stated |
+| Sites             | `sites`           | a place                                                  | its listed and noted sites                                                                                                                                                                                                                                   |
 | Settlement index  | `settlementindex` | an `affiliation` that is a polity                        | a table of the settlements beneath it that the Settlements table does not list, such as those held by subordinate polities and lords' domains                                                                                                                |
 | Within            | `within`          | a `place`                                                | the places whose `data.parents` names it, one paragraph to each kind of place, in the order the place vocabulary lists its `subType`s                                                                                                                        |
 | Governed by       | `governedby`      | a `place`                                                | the affiliation its `data.government` names, as a list entry with the affiliation's kind                                                                                                                                                                     |
@@ -4543,8 +4544,8 @@ the authored text as H1 sections with fixed anchors, in this order:
 
 - **Relationship and event sections follow the author's text in the table's order.**
 - **A section with nothing to show is not generated.**
-- **An author's own relationship or event section replaces its generated one.** Settlements and Settlement index are the exception, below. A note whose body declares a prose anchor with the section's slug — `# Within {#within}`, or a block or span with that `id` — gets no generated section for it, and its own section is left exactly as written. This is the one way to turn a section off, and the way to choose different contents for it.
-- **Settlements and Settlement index are filled, not replaced.** A section of the note carrying the anchor (`# Settlements {#settlements}`) or a heading whose text is the section's name receives the table after its introduction, and the heading is given the anchor when it has none. An authored table in that section is an error, and the section cannot be turned off this way. With neither authored, Settlements precedes Settlement index.
+- **An author's own relationship or event section replaces its generated one.** Sites, Settlements and Settlement index are the exception, below. A note whose body declares a prose anchor with the section's slug — `# Within {#within}`, or a block or span with that `id` — gets no generated section for it, and its own section is left exactly as written. This is the one way to turn a section off, and the way to choose different contents for it.
+- **Sites, Settlements and Settlement index are filled, not replaced.** A section of the note carrying the anchor (`# Settlements {#settlements}`) or a heading whose text is the section's name receives the table after its introduction, and the heading is given the anchor when it has none. An authored table in that section is an error, and the section cannot be turned off this way. With neither authored, Settlements precedes Settlement index.
 - **A relationship list entry links to the note it names**, written `[[<address>|]]` so each surface resolves it and shows the note's current name. An entry naming a stub, which publishes no page, is its name as plain text. The lists take in the places, affiliations and works a fetched index carries.
 - **The map is a drawing the build makes**, named `generated/from-<shortcode>.svg`. The website sets it inline so its place names are links, the Foundry compile stages it into the module at `assets/generated/`, and the book draws it beside its source. `generated/` is the build's: an authored image addressed there is an error. `site.maps: false` gives no place the section.
 - A stub publishes no page and is given no section.
@@ -8830,6 +8831,18 @@ in their parent's **Within** section under **Districts** and **Routes**.
 | `lore`                            | `Address[]`                                                                        | Lore concerning this place — its peoples, its law, its calendar, its history                              |
 | `parents`                         | `Address[]`                                                                        | Enclosing places within which this place is located                                                       |
 | `culture`                         | `Address`                                                                          | The people this place belongs to, naming a lore note with `subType: culture`                              |
+| `sites`                           | list of site rows                                                                  | Sites in this place, including sites without notes.                                                       |
+| `sites[].site`                    | site name                                                                          | The site's name.                                                                                          |
+| `sites[].location`                | place Address                                                                      | The enclosing place.                                                                                      |
+| `sites[].type`                    | site type                                                                          | The kind of site.                                                                                         |
+| `sites[].condition`               | site condition                                                                     | The site's condition.                                                                                     |
+| `sites[].occupants`               | species or affiliation Address                                                     | The occupants.                                                                                            |
+| `sites[].population`              | `{actual, apparent?}`                                                              | The actual and apparent populations.                                                                      |
+| `sites[].population.actual`       | number or null, required                                                           | The actual figure; null means unknown.                                                                    |
+| `sites[].population.apparent`     | number or null, optional                                                           | The public figure; omitted uses actual.                                                                   |
+| `sites[].notes`                   | short text                                                                         | A short note about the site.                                                                              |
+| `condition`                       | site condition                                                                     | The site's condition.                                                                                     |
+| `occupants`                       | species or affiliation Address                                                     | The site's occupants.                                                                                     |
 | `population`                      | `{actual, apparent?}`                                                              | Approximate population (precision 2 significant digits)                                                   |
 | `population.actual`               | `number` or null, required                                                         | The actual figure; null means unknown.                                                                    |
 | `population.apparent`             | `number` or null, optional                                                         | The public figure; omitted uses actual, and null means unknown.                                           |
@@ -9796,4 +9809,56 @@ data:
     verse:
       - work: song
         lines: [first line, second line]
+```
+
+## Site tables
+
+A place declares sites in `data.sites`. Each row
+contains a name in `site`, a place Address in `location`, a site `type`, and a
+`condition`. The optional `occupants` names a species lore note or an
+ordinary affiliation. The optional `population` is a map with `actual` and
+optional `apparent` figures; each figure is null or a nonnegative whole number
+to at most two significant digits. `notes` states a short distinguishing fact.
+A site of type `other` requires `notes`.
+
+Site types are `ruin`, `nest`, `lair`, `tomb`, `temple`, `shrine`, `cave`,
+`mine`, `monument`, `battlefield`, and `other`. Conditions are `intact`,
+`damaged`, `ruined`, and `buried`. A site note has `subType: site`, names its
+containing places in `data.parents`, and states the same site details in its
+own `data`.
+
+The generated Sites section combines listed rows with site notes of the same
+name at the listed location. The note supplies its stated facts and the row
+supplies facts the note omits. Conflicting facts and ambiguous matches are
+errors. When the place's actual population is known, its known site populations
+cannot exceed that figure. Complete mode permits the known site populations to
+exceed it by up to five percent. A place can list sites when its actual
+population is unknown. A site in such a place states its type and condition in
+its note or a matching row. Places without `data.sites` need not add these facts
+to existing sites. A site with no note is listed as text. A GM site is not
+matched or linked in a public place's table. In the GM view, GM sites appear as
+separate rows and do not match public rows. To keep a site's existence secret,
+use a GM note rather than a row on a public place.
+
+```yaml
+type: place
+subType: region
+shortcode: valley
+name:
+  full: Valley
+data:
+  population: { actual: 100 }
+  sites:
+    - site: Old tower
+      location: place-valley
+      type: ruin
+      condition: ruined
+      notes: A collapsed tower guards the pass.
+    - site: High nest
+      location: place-valley
+      type: nest
+      condition: intact
+      population:
+        actual: 20
+        apparent: 10
 ```

@@ -823,6 +823,7 @@ export async function generatePacksJson({
         parsed: corpus.parsed,
         contentBase,
         privateTables: corpus.audiences.all.sqlTables,
+        foreign: corpus.foreign,
     });
     if (reportPreparation) for (const problem of corpusProblems) emitDiagnostic(problem);
     for (const finding of await stageGeneratedDrawings(corpus.records, config))

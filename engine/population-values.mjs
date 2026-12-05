@@ -94,16 +94,17 @@ export function projectPopulationFrontmatter(fm, audience = "public") {
     }
     if (audience === "public" && Object.hasOwn(data, "affiliations"))
         projected.affiliations = publicStandings(data.affiliations);
-    if (Array.isArray(data.settlements))
-        projected.settlements = data.settlements.map((row) => {
-            if (
-                !row ||
-                typeof row !== "object" ||
-                ![Object.prototype, null].includes(Object.getPrototypeOf(row)) ||
-                !Object.hasOwn(row, "population")
-            )
-                return row;
-            return { ...row, population: projectPopulation(row.population, audience) };
-        });
+    for (const key of ["settlements", "sites"])
+        if (Array.isArray(data[key]))
+            projected[key] = data[key].map((row) => {
+                if (
+                    !row ||
+                    typeof row !== "object" ||
+                    ![Object.prototype, null].includes(Object.getPrototypeOf(row)) ||
+                    !Object.hasOwn(row, "population")
+                )
+                    return row;
+                return { ...row, population: projectPopulation(row.population, audience) };
+            });
     return { ...fm, data: projected };
 }

@@ -63,6 +63,7 @@
 
 import { resolveReference } from "./wikilinks.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
+import { mergeSitePopulations } from "./site-tables.mjs";
 import { scanPageBreaks } from "./page-breaks.mjs";
 import { scanAlerts } from "./content-alerts.mjs";
 import { authoredFrontmatter } from "./index-records.mjs";
@@ -1316,7 +1317,7 @@ export class BasePackCompiler {
         const dates = reckoningContext({ notes: this.corpus.records });
         /** The note first filed under each document id in this pass. @type {Map<string, string>} */
         const idOwners = new Map();
-        for (const record of this.corpus.records) {
+        for (const record of mergeSitePopulations(this.corpus.records, this.corpus.foreign)) {
             if (!isNoteRecord(record)) continue;
             const absPath = noteFile(this.contentBase, record);
             const parsed = this.corpus.parsed.get(absPath) ?? parseMarkdownFile(absPath);

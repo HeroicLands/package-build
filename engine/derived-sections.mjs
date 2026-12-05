@@ -18,6 +18,7 @@
  *
  * | Section           | Anchor           | On                   | Lists                                                       |
  * | ----------------- | ---------------- | -------------------- | ----------------------------------------------------------- |
+ * | Sites             | `sites`          | a place              | its listed and noted sites                                   |
  * | Within            | `within`         | a place              | the places whose `parents` names it, grouped by kind         |
  * | Governed by       | `governedby`     | a place              | the affiliation its `data.government` names                  |
  * | Governed places   | `governedplaces` | an affiliation       | the places naming it as government, grouped by kind          |
@@ -42,6 +43,7 @@
 
 import fs from "node:fs";
 import { assertSettlementRecords, settlementMarkdown } from "./settlement-tables.mjs";
+import { mergeSitePopulations, siteMarkdown } from "./site-tables.mjs";
 import path from "node:path";
 
 import {
@@ -59,7 +61,7 @@ import { buildMaps, relatedPlaces } from "./map-build.mjs";
 import { mapWorld } from "./map-places.mjs";
 import { officeBodyKey, officeHolders } from "./office-holders.mjs";
 import { renderAddress } from "./address.mjs";
-import { NOTE_VOCABULARY } from "./note-vocabulary.mjs";
+import { NOTE_VOCABULARY, isGmNote } from "./note-vocabulary.mjs";
 import { outsideOnly } from "./prepared-only.mjs";
 
 /**
@@ -282,6 +284,7 @@ export function drawMapsFrom(records, { outDir, foreignIndex = new Map(), config
  * @param {(record: object) => string} opts.fileOf - A record's note file, as
  *   prepared results are keyed.
  * @param {Map<string, object>} [opts.foreignIndex] - The fetched indexes.
+ * @param {Map<string, object>} [opts.foreignStubs] - Dependency records without pages.
  * @param {object} [opts.config] - The resolved configuration.
  * @param {(file:string)=>string|undefined} [opts.rawOf] - Captured source locators.
  * @param {"public"|"all"} [opts.audience="public"] - Population visibility at this output.
@@ -297,6 +300,7 @@ export function derivedSections(
     {
         fileOf,
         foreignIndex = new Map(),
+        foreignStubs = new Map(),
         config,
         only,
         rawOf,
@@ -305,11 +309,27 @@ export function derivedSections(
         includeGm = false,
     },
 ) {
-    assertSettlementRecords(all, { fileOf, foreignIndex, rawOf, config });
-    const notes = (audience === "public" && !includeGm ? publicContentRecords(records) : records)
-        .filter((record) => isNoteRecord(record) && record.shortcode)
-        .map((record) => projectPopulationFrontmatter(record, audience));
+    assertSettlementRecords(all, { fileOf, foreignIndex, foreignStubs, rawOf, config });
+    const effectiveRecords = mergeSitePopulations(records, {
+        index: foreignIndex,
+        stubs: foreignStubs,
+    });
+    const authoredNotes = (
+        audience === "public" && !includeGm ?
+            publicContentRecords(effectiveRecords)
+        :   effectiveRecords).filter((record) => isNoteRecord(record) && record.shortcode);
+    const notes = authoredNotes.map((record) => projectPopulationFrontmatter(record, audience));
     const pages = notes.filter((record) => record.address);
+    const siteSources = new Map(
+        authoredNotes
+            .filter((record) => record.address)
+            .map((record) => [record.address.canonical, record]),
+    );
+    const siteRecords = [...authoredNotes, ...foreignIndex.values(), ...foreignStubs.values()];
+    const siteReferences = new Map([
+        ...[...foreignStubs].map(([key, value]) => [key, { ...value, address: null }]),
+        ...foreignIndex,
+    ]);
     const nodeOf = (record) => ({
         title: titleOf(record),
         ...(record.address ? { url: record.address.canonical } : {}),
@@ -322,6 +342,12 @@ export function derivedSections(
     const holdings = holdingsPages([
         ...notes.map((record) => holdingsNode(record, nodeOf(record))),
         ...foreignHoldingsNodes(foreignIndex),
+    ]);
+    const publicHoldings = holdingsPages([
+        ...notes
+            .filter((record) => !(record.subType === "site" && isGmNote(record)))
+            .map((record) => holdingsNode(record, nodeOf(record))),
+        ...foreignHoldingsNodes(foreignIndex, { includeGm: false }),
     ]);
     const works = worksPages(
         [
@@ -338,12 +364,18 @@ export function derivedSections(
     for (const record of pages) {
         if (outsideOnly(only, fileOf(record))) continue;
         const key = record.address.canonical;
-        const lists = holdings.get(key) ?? {};
+        const lists =
+            (audience === "all" || isGmNote(record) ? holdings : publicHoldings).get(key) ?? {};
         const sections = new Map();
         const add = (slug, content) => {
             if (content && !authoredSection(record, slug))
                 sections.set(slug, section(slug, content));
         };
+        const sites = siteMarkdown(siteSources.get(key) ?? record, siteRecords, {
+            audience,
+            references: siteReferences,
+        });
+        if (sites) sections.set("sites", section("sites", sites));
         const settlements = settlementMarkdown(record, settlementRecords, { audience });
         if (settlements) sections.set("settlements", section("settlements", settlements));
         const settlementIndex = settlementMarkdown(record, settlementRecords, {

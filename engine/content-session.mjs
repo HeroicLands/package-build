@@ -293,6 +293,7 @@ async function createContentSessionInternal(
                         audience,
                         skipDirectories: scope,
                         foreignIndex: foreign.index,
+                        foreignStubs: foreign.stubs,
                         syntax,
                         sqlTimings,
                         database: async () => {
@@ -305,6 +306,7 @@ async function createContentSessionInternal(
                                     config,
                                     {
                                         dependencies,
+                                        foreign,
                                         contentBase: tree,
                                     },
                                 );
@@ -376,6 +378,7 @@ async function createContentSessionInternal(
                     fileOf: (record) => noteFile(tree, record),
                     rawOf: (file) => parsed.get(file)?.raw,
                     foreignIndex: foreign.index,
+                    foreignStubs: foreign.stubs,
                     config,
                 });
                 const tables = {};
@@ -399,6 +402,7 @@ async function createContentSessionInternal(
                         referenceName: (target) => resolveReference(linkIndex, target)?.name,
                     }),
                     records,
+                    foreign,
                     parsed,
                     pageSources: bodies.foundryBodies,
                     problems,

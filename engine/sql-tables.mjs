@@ -27,6 +27,7 @@
  */
 
 import { projectPopulationFrontmatter } from "./population-values.mjs";
+import { mergeSitePopulations } from "./site-tables.mjs";
 import { referenceValue } from "./secret-references.mjs";
 import { publicContentRecords } from "./publication-records.mjs";
 import { parseAddress, readCanonicalKey, renderAddress, isAddressTuple } from "./address.mjs";
@@ -351,6 +352,7 @@ function sqlRecord(record) {
  * @param {string} [opts.dir] - Directory for the temporary file.
  * @param {Array<{id: string, file: string}>} [opts.dependencies] - Each
  *   declared dependency's cached index, attached as a schema named `id`.
+ * @param {object} [opts.foreign] - Dependency records for site population resolution.
  * @param {object} [opts.addressContext] - Address resolution context.
  * @param {"all"|"public"} [opts.audience] - Whether to exclude GM notes from
  *   local and dependency relations.
@@ -406,6 +408,7 @@ async function openDatabase(
     {
         dir,
         dependencies = [],
+        foreign,
         addressContext,
         audience = "all",
         populationAudience = audience,
@@ -416,7 +419,7 @@ async function openDatabase(
     shared,
 ) {
     const { DuckDBInstance } = await import("@duckdb/node-api");
-    const complete = records.map((record) =>
+    const complete = mergeSitePopulations(records, foreign).map((record) =>
         sqlRecord(encodeAddresses(projectPopulationFrontmatter(record, populationAudience))),
     );
     // Hidden providers remain resolution context, never public backing rows.
@@ -1859,6 +1862,7 @@ export async function prepareInlineSqlExpressions(db, sources) {
  * @param {object} [opts]
  * @param {string|Set<string>} [opts.only] - The note file, or files, to give
  *   sections to; absent, every note.
+ * @param {Map<string, object>} [opts.foreignStubs] - Unaddressable dependency records.
  * @param {Map<string, object>} [opts.foreignIndex] - The fetched indexes, whose
  *   places, affiliations and works the lists take in.
  * @param {object} [opts.config] - The resolved configuration.
@@ -1885,6 +1889,7 @@ export async function generatedSectionsFor(
     {
         only,
         foreignIndex,
+        foreignStubs,
         config,
         derived: given,
         all = records,
@@ -1902,6 +1907,7 @@ export async function generatedSectionsFor(
         (await import("./derived-sections.mjs")).derivedSections(notes, {
             fileOf,
             foreignIndex,
+            foreignStubs,
             config,
             only,
             all,
@@ -1918,6 +1924,7 @@ export async function generatedSectionsFor(
         const tables = [];
         for (const [slug, heading] of [
             ["settlements", "Settlements"],
+            ["sites", "Sites"],
             ["settlementindex", "Settlement index"],
         ]) {
             const markdown = lists.get(slug);
@@ -2185,6 +2192,7 @@ export async function cachedDependencies(config) {
  *   accepted and called only when this preparation needs SQL.
  * @param {"all"|"public"} [opts.audience] - Whether to exclude GM notes.
  * @param {"all"|"public"} [opts.populationAudience=opts.audience] - Population values available to this preparation.
+ * @param {Map<string, object>} [opts.foreignStubs] - Unaddressable dependency records.
  * @param {Map<string, object>} [opts.foreignIndex] - The fetched indexes the
  *   generated sections take in, where the caller holds them already; absent,
  *   they are read from the cache.
@@ -2209,6 +2217,7 @@ export async function prepareTreeSqlTables(
         audience = "all",
         populationAudience = audience,
         foreignIndex,
+        foreignStubs,
         syntax,
         only,
         sqlTimings,
@@ -2264,11 +2273,13 @@ export async function prepareTreeSqlTables(
     // The derived lists read no database, so they are found before one is
     // opened, and a tree whose notes are given only those opens none.
     let foreign = foreignIndex;
+    let stubs = foreignStubs;
     if (!foreign) {
         try {
             const { loadForeignIndexes } = await import("./metadata-index.mjs");
-            foreign =
-                config ? loadForeignIndexes(config, [config.contentPackage]).index : new Map();
+            const loaded = config ? loadForeignIndexes(config, [config.contentPackage]) : undefined;
+            foreign = loaded?.index ?? new Map();
+            stubs = loaded?.stubs;
         } catch {
             foreign = new Map();
         }
@@ -2276,6 +2287,7 @@ export async function prepareTreeSqlTables(
     const derivedOnly = await generatedSectionsFor(undefined, indexRecords, contentBase, {
         parsed,
         foreignIndex: foreign,
+        foreignStubs: stubs,
         config,
         all: allRecords,
         audience: populationAudience,
@@ -2348,6 +2360,7 @@ export async function prepareTreeSqlTables(
         (typeof database === "function" ? await database() : database) ??
         (await openConfiguredNotesDatabase(allRecords, config, {
             dependencies: await cachedDependencies(config),
+            foreign: { index: foreign, stubs },
             audience,
             populationAudience,
             contentBase,

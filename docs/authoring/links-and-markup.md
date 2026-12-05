@@ -1613,6 +1613,7 @@ The build adds sections to the end of a note, after everything you wrote, listin
 | Section           | Anchor            | Lists                                                                                                                                    |
 | ----------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Settlements       | `settlements`     | on a polity, its direct settlements: those it lists, those that name it as their `government`, its own seat and its subordinate polities |
+| Sites             | `sites`           | a place, its listed and noted sites                                                                                                      |
 | Settlement index  | `settlementindex` | on a polity, the settlements beneath it that its Settlements table does not list                                                         |
 | Within            | `within`          | on a place, the places whose `parents` name it, grouped by kind                                                                          |
 | Governed by       | `governedby`      | on a place, the affiliation its `government` names                                                                                       |
@@ -1621,7 +1622,7 @@ The build adds sections to the end of a note, after everything you wrote, listin
 | In song and story | `insongandstory`  | the works of literature whose `subjects` name the note or its events                                                                     |
 | From here         | `fromhere`        | on a place with borders or routes, the map drawn from it                                                                                 |
 
-The event sections below sit among them, and the [format reference](../reference/format-details.md#generated-sections) gives the order. Each entry links to the note it names; a note with no page of its own is named in plain text. Replace a section the way you replace an event view, by writing your own with the same anchor. Settlements and Settlement index are the exception: write a section with their anchor or heading and the build adds the table after your introduction, and a table of your own there is an error.
+The event sections below sit among them, and the [format reference](../reference/format-details.md#generated-sections) gives the order. Each entry links to the note it names; a note with no page of its own is named in plain text. Replace a section the way you replace an event view, by writing your own with the same anchor. Sites, Settlements and Settlement index are the exception: write a section with their anchor or heading and the build adds the table after your introduction, and a table of your own there is an error.
 
 To replace another section:
 

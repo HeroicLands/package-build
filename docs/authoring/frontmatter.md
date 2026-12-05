@@ -171,6 +171,31 @@ inferred connections in **Related**. A destination also found among backlinks
 or mentions appears only in See also. Foundry journals and books append a
 **See also** section. An omitted or empty list adds no section or group.
 
+## Sites
+
+A place lists sites in `data.sites`, including sites without their own notes.
+Each row states its name, location, type and condition. Occupants, population
+and notes are optional; an `other` type requires notes. For example:
+
+```yaml
+data:
+  sites:
+    - site: Old tower
+      location: place-valley
+      type: ruin
+      condition: ruined
+    - site: High nest
+      location: place-valley
+      type: nest
+      condition: intact
+      population: { actual: 20 }
+```
+
+A matching site note supplies its own facts, and the row supplies missing
+values. Conflicting values are errors. Put a site whose existence is secret in
+a GM note, not a public row. See [site lists](../content-format.md#site-lists)
+for the field and value lists.
+
 ## Population figures
 
 A place, an affiliation, or a settlement row states a population as a map with
@@ -230,12 +255,13 @@ data:
 
 Write `government: null` for **complete anarchy**. Omitting the key leaves government unspecified. Null is retained in published metadata and displayed as “Complete anarchy” in website, Foundry and book infoboxes; an omitted key has no Government row. A reference displays a link to the governing affiliation.
 
-| Population            | Government          | Governance advisory              |
-| --------------------- | ------------------- | -------------------------------- |
-| Positive              | Omitted             | Warning at `data.population`     |
-| Missing, zero or null | Omitted             | None                             |
-| Any                   | Explicit `null`     | None; complete anarchy           |
-| Any                   | Affiliation Address | None; the reference must resolve |
+| Population             | Government          | Governance advisory              |
+| ---------------------- | ------------------- | -------------------------------- |
+| Positive, except sites | Omitted             | Warning at `data.population`     |
+| Any, for sites         | Omitted             | None                             |
+| Missing, zero or null  | Omitted             | None                             |
+| Any                    | Explicit `null`     | None; complete anarchy           |
+| Any                    | Affiliation Address | None; the reference must resolve |
 
 A settlement with a positive population requires a government that resolves to a polity or lineage. The advisory and explicit anarchy rules apply to other place subtypes. Empty strings, numbers, lists, undeclared map keys, references to another note type and unresolved references are errors. They do not declare anarchy. `parents`, containment and capitals do not supply a government, with one exception: a `district` that omits the key falls under the government of its nearest parent that states one, and is treated as stating that value, so it receives no advisory. An explicit value on the district, `null` included, is its own. The generated **Governed by** and **Governed places** sections use the explicit references and these inherited ones.
 

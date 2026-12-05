@@ -30,7 +30,7 @@ describe("explicit place government", () => {
         decodeNoteAddresses(fm, { package: "demo" });
         expect(fm.data.government).toMatchObject({ type: "affiliation", shortcode: "temple" });
     });
-    it.each(["settlement", "site", "structure", "feature", "region", "world"])(
+    it.each(["settlement", "structure", "feature", "region", "world"])(
         "uses population for %s",
         (subType) => {
             for (const population of [undefined, null, 0]) {
@@ -51,6 +51,12 @@ describe("explicit place government", () => {
             );
         },
     );
+
+    it("allows inhabited sites without government", () => {
+        const site = note({ population: { actual: 100 } }, "site");
+        expect(checkGovernment(site)).toEqual([]);
+        expect(NOTE_VOCABULARY.place.check?.(site, {})).toEqual([]);
+    });
 
     it.each(["", 42, [], {}, "missing", "demo-note-place-town"].map((value) => [value]))(
         "rejects invalid government %j",

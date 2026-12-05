@@ -9,6 +9,8 @@ import {
     privatePopulationFacts,
 } from "../engine/population-journals.mjs";
 import { buildJournalEntry, Journals } from "../engine/journals.mjs";
+import { projectPopulationFrontmatter } from "../engine/population-values.mjs";
+import { siteMarkdown } from "../engine/site-tables.mjs";
 
 const packs = [
     { name: "journals", type: "JournalEntry", default: true },
@@ -177,4 +179,91 @@ it("uses a full private polity's generated inline section without a duplicate su
     expect(
         plan([privateRecord], packs, { contentBase, parsed, privateTables }).subjects,
     ).toHaveLength(1);
+});
+
+it("delivers differing listed site populations privately", () => {
+    const place = {
+        ...record,
+        type: "place",
+        subType: "region",
+        address: { canonical: "demo-note-place-hidden", slug: "place-hidden" },
+        data: {
+            sites: [
+                {
+                    site: "High nest",
+                    location: "place-hidden",
+                    population: { actual: 20, apparent: 10 },
+                },
+            ],
+        },
+    };
+    const result = plan([place as any]);
+    expect(result.subjects).toHaveLength(1);
+    expect(result.subjects[0].facts).toEqual([
+        { label: "High nest (place-hidden)", actual: 20, apparent: 10 },
+    ]);
+    expect(populationJournalMarkdown(result.subjects[0])).toContain(
+        "| High nest (place-hidden) | 20 | 10 |",
+    );
+});
+
+it("requires each private inline population section to be emitted", () => {
+    const place = {
+        ...record,
+        type: "place",
+        subType: "region",
+        tags: ["gm"],
+        data: {
+            pack: "private",
+            sites: [{ site: "Nest", population: { actual: 20, apparent: 10 } }],
+        },
+    };
+    const contentBase = path.resolve("population-fixture");
+    const file = path.join(contentBase, "hidden.md");
+    const parsed = new Map([[file, { body: "A private account." }]]);
+    const section = [] as any;
+    const privateTables = new Map([[file, section]]);
+    section.declared = [{ slug: "settlements" }];
+    expect(
+        plan([place as any], packs, { contentBase, parsed, privateTables }).subjects,
+    ).toHaveLength(1);
+    section.declared = [{ slug: "sites" }];
+    expect(plan([place as any], packs, { contentBase, parsed, privateTables }).subjects).toEqual(
+        [],
+    );
+});
+
+it("keeps site actual population out of a public journal and in its private supplement", () => {
+    const place = {
+        ...record,
+        type: "place",
+        subType: "region",
+        shortcode: "hidden",
+        address: { canonical: "demo-note-place-hidden", slug: "place-hidden" },
+        data: {
+            sites: [
+                {
+                    site: "Nest",
+                    location: "place-hidden",
+                    type: "nest",
+                    condition: "intact",
+                    population: { actual: 20, apparent: 10 },
+                },
+            ],
+        },
+    };
+    const publicPlace = projectPopulationFrontmatter(place, "public");
+    const markdown = siteMarkdown(publicPlace, [publicPlace]);
+    const publicDocument = buildJournalEntry({
+        id: "0123456789abcdef",
+        name: "Place",
+        markdown,
+        stats: {},
+    });
+    expect(publicDocument.pages[0].text.content).toContain("10");
+    expect(markdown).not.toContain("| 20 |");
+    const privatePlan = plan([place as any]);
+    expect(populationJournalMarkdown(privatePlan.subjects[0])).toContain(
+        "| Nest (place-hidden) | 20 | 10 |",
+    );
 });

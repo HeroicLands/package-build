@@ -173,7 +173,14 @@ import { checkCitedPopulations, checkPopulation } from "./populations.mjs";
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
 import { checkSettlementTables } from "./settlement-tables.mjs";
 import { checkMarket } from "./market-class.mjs";
-import { SETTLEMENTS_FIELD, SETTLEMENT_ROW_FIELDS, populationField } from "./settlement-terms.mjs";
+import {
+    SETTLEMENTS_FIELD,
+    SETTLEMENT_ROW_FIELDS,
+    SETTLEMENT_TYPES,
+    populationField,
+} from "./settlement-terms.mjs";
+import { SITES_FIELD, SITE_TYPES, SITE_CONDITIONS } from "./site-terms.mjs";
+import { checkSiteTables } from "./site-tables.mjs";
 import { checkConceptList, checkCoreFlag } from "./core-vocabulary.mjs";
 import { METRE_KINDS, checkMetresField } from "./metre-declaration.mjs";
 import { checkLanguageEmphasis, checkScriptField } from "./script-emphasis.mjs";
@@ -1456,6 +1463,7 @@ function checkPlace(note, opts) {
         ...checkGovernment(note),
         ...checkWorldFacts(note, opts),
         ...checkSettlementTables(note, opts),
+        ...checkSiteTables(note, opts),
         ...checkPlaceKind(note, opts),
     ];
 }
@@ -2913,6 +2921,19 @@ export const NOTE_VOCABULARY = Object.freeze({
         check: checkPlace,
         data: Object.freeze([
             EVENTS_FIELD,
+            SITES_FIELD,
+            {
+                name: "condition",
+                ...TEXT,
+                allowed: SITE_CONDITIONS,
+                describe: "The condition of a site.",
+            },
+            {
+                name: "occupants",
+                ...LINK,
+                accepts: ["lore", "affiliation"],
+                describe: "The species or affiliation occupying a site.",
+            },
             {
                 name: "demonym",
                 ...TEXT,
@@ -2975,7 +2996,15 @@ export const NOTE_VOCABULARY = Object.freeze({
                     "economicFocus",
                 ].includes(field.name),
             ).map(({ required, ...field }) =>
-                field.name === "market" ? { ...field, allowed: undefined, check: checkMarket }
+                field.name === "type" ?
+                    {
+                        ...field,
+                        allowed: [...SETTLEMENT_TYPES, ...SITE_TYPES],
+                        shape: "a settlement or site type",
+                        describe:
+                            "The type of settlement or site; allowed values depend on the place subtype.",
+                    }
+                : field.name === "market" ? { ...field, allowed: undefined, check: checkMarket }
                 : field.name === "households" ? { ...field, kind: "number" }
                 : field,
             ),
