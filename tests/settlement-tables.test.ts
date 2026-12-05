@@ -3,6 +3,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import { describe, it, expect, vi } from "vitest";
+import {
+    createDiagnosticRuleRegistry,
+    createExceptionTracker,
+} from "../engine/diagnostic-rules.mjs";
+import { SETTLEMENT_RULES } from "../engine/settlement-rules.mjs";
 import { normalizeDiagnosticExceptions } from "../content-config.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -1360,6 +1365,37 @@ describe("settlement graph reuse", () => {
 });
 
 describe("settlement exceptions", () => {
+    it("defers auditing a shared tracker until another check consumes its entry", () =>
+        checked(
+            () => {},
+            ({ index }) => {
+                const exceptions = [entry("settlement.notes", "place-town")];
+                const tracker = createExceptionTracker({
+                    rules: createDiagnosticRuleRegistry(SETTLEMENT_RULES),
+                    entries: exceptions,
+                    contentPackage: index.contentPackage,
+                });
+                const result = lintFrontmatter(index, {
+                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                    vocabulary: NOTE_VOCABULARY,
+                    exceptions,
+                    exceptionTracker: tracker,
+                });
+                expect(
+                    result.findings.some((finding: any) =>
+                        /unused exception/.test(finding.message),
+                    ),
+                ).toBe(false);
+                expect(tracker.audit()).toEqual([{ index: 0, kind: "unused-exception" }]);
+                expect(
+                    tracker.suppress({
+                        rule: "settlement.notes",
+                        address: `${index.contentPackage}-note-place-town`,
+                    }),
+                ).toBe(true);
+                expect(tracker.audit()).toEqual([]);
+            },
+        ));
     const entry = (rule: string, address: string) => ({
         rule,
         address,

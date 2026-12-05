@@ -2366,6 +2366,48 @@ Any other key under `sql` is refused:
 
 ---
 
+### Diagnostic exceptions
+
+The top-level `exceptions` list contains one mapping for each rule and note
+address pattern. Each mapping has exactly three nonempty fields: `rule`,
+`address`, and `reason`. The rule is a published diagnostic code. The address
+is a typed note address or an address pattern; `*` matches any sequence of
+characters. A pattern of `*` covers notes throughout the package.
+
+```yaml
+exceptions:
+  - rule: settlement.urban-share
+    address: affiliation-towncouncil
+    reason: The territory consists of its seat and the seat's districts.
+  - rule: settlement.notes
+    address: place-north-*
+    reason: The notes are recorded in the regional gazetteer.
+```
+
+An exception for `settlement.urban-share` does not suppress a separate
+`settlement.territorial-ceiling` finding on the same polity. Each exception
+names the particular rule whose finding it covers.
+
+Each `exceptions[].rule` identifies a registered rule. Each `exceptions[].address`
+selects notes in the current package. Each `exceptions[].reason` records why the
+rule does not apply.
+
+> ``package-build config: `exceptions` must be a list.``
+
+> ``package-build config: `exceptions[<index>]` must be a mapping.``
+
+> ``package-build config: `exceptions[<index>].scope` is not a recognized option (expected one of: rule, address, reason).``
+
+> ``package-build config: `exceptions[<index>].rule` must be a non-empty string.``
+
+> ``package-build config: `exceptions[<index>].address` must be a note address pattern.``
+
+> ``package-build config: `exceptions[<index>].address` must be a non-empty string.``
+
+> ``package-build config: `exceptions[<index>].reason` must be a non-empty string.``
+
+> ``package-build config: `exceptions[<index>].rule` must be a dotted rule code.``
+
 ## The `packageBuild` section
 
 Validated by `resolvePackageBuildConfig` in `config.mjs`. Content settings
@@ -3197,28 +3239,6 @@ ships with that stage in the release archive. See the
 > ``package-build config: `packageBuild.converterData` must be a non-empty string.``
 
 > ``package-build config: `packageBuild.converterData` must name a JSON artifact within the build stage, such as data/converter.json.``
-
-### Diagnostic exceptions
-
-The top-level `exceptions` list contains one mapping for each rule and note
-address pattern. Each mapping has exactly three nonempty fields: `rule`,
-`address`, and `reason`. The rule is a published diagnostic code. The address
-is a typed note address or an address pattern; `*` matches any sequence of
-characters. A pattern of `*` covers notes throughout the package.
-
-```yaml
-exceptions:
-  - rule: settlement.urban-share
-    address: affiliation-towncouncil
-    reason: The territory consists of its seat and the seat's districts.
-  - rule: settlement.notes
-    address: place-north-*
-    reason: The notes are recorded in the regional gazetteer.
-```
-
-An exception for `settlement.urban-share` does not suppress a separate
-`settlement.territorial-ceiling` finding on the same polity. Each exception
-names the particular rule whose finding it covers.
 
 ### Settlement population
 

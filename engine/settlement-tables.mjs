@@ -36,6 +36,8 @@ import {
     parseAddress,
     readQualifier,
     splitAnchor,
+    ownDocumentSystem,
+    canonicalKey,
 } from "./address.mjs";
 import { isNoteRecord } from "./index-records.mjs";
 import { isGmNote, NOTE_VOCABULARY } from "./note-vocabulary.mjs";
@@ -451,6 +453,32 @@ export function createSettlementMembership(
 }
 
 /**
+ * Resolve a note's own address for exception matching.
+ * @param {object} note The indexed note.
+ * @param {string} contentPackage Local package.
+ * @returns {string|null} The canonical address, if the note is local.
+ */
+export function settlementNoteAddress(note, contentPackage) {
+    const fm = fmOf(note);
+    if (!fm.type || !fm.shortcode || (fm.package && fm.package !== contentPackage)) return null;
+    if (typeof note.address === "string") return note.address;
+    return canonicalKey(contentPackage, ownDocumentSystem(fm.type), fm.type, fm.shortcode);
+}
+
+/**
+ * Refuse urban-share exceptions when the population policy has no urban-share rule.
+ * @param {readonly {rule:string,address:string,reason:string}[]} entries Configured exceptions.
+ * @param {{mode?: string}} population Population policy.
+ * @returns {void}
+ */
+export function validateSettlementExceptions(entries, population) {
+    if (population.mode !== "complete") return;
+    const index = entries.findIndex((entry) => entry.rule === "settlement.urban-share");
+    if (index !== -1)
+        fail(`exceptions[${index}].rule`, "urban-share is not allowed in complete mode");
+}
+
+/**
  * Adapt a run-scoped exception tracker to settlement validation.
  * @param {readonly {rule:string,address:string,reason:string}[]} entries Configured exceptions.
  * @param {string} contentPackage Local package.
@@ -467,10 +495,8 @@ export function settlementExemptionTracker(entries = [], contentPackage = "local
             tracker.registerNotes(addresses);
         },
         filter(note, findings) {
-            const fm = fmOf(note);
-            if (!fm.type || !fm.shortcode || (fm.package && fm.package !== contentPackage))
-                return findings;
-            const address = `${contentPackage}-note-${fm.type}-${fm.shortcode}`;
+            const address = settlementNoteAddress(note, contentPackage);
+            if (!address) return findings;
             const retained = findings.filter(
                 (finding) => !tracker.suppress({ rule: finding.rule, address }),
             );
@@ -976,13 +1002,17 @@ export function assertSettlementRecords(
         config?.packageBuild?.settlementPopulation,
         fail,
     );
+    validateSettlementExceptions(config?.exceptions ?? [], settlementPopulation);
     const tracker = settlementExemptionTracker(
         (config?.exceptions ?? []).filter((entry) => entry.rule.startsWith("settlement.")),
         index.contentPackage,
         { tracker: exceptionTracker },
     );
     tracker.registerNotes(
-        notes.map((note) => `${index.contentPackage}-note-${note.fm.type}-${note.fm.shortcode}`),
+        notes.flatMap((note) => {
+            const address = settlementNoteAddress(note, index.contentPackage);
+            return address ? [address] : [];
+        }),
     );
     const sourceField = {
         name: "settlements",

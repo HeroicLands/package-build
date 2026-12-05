@@ -59,7 +59,12 @@ import { scanHeadingAttributes } from "./heading-attributes.mjs";
 import { isAddressTuple } from "./address.mjs";
 import { fail } from "../config.mjs";
 import { normalizeSettlementPopulation } from "./settlement-population.mjs";
-import { settlementExemptionTracker } from "./settlement-tables.mjs";
+import fs from "node:fs";
+import {
+    settlementExemptionTracker,
+    settlementNoteAddress,
+    validateSettlementExceptions,
+} from "./settlement-tables.mjs";
 import { listed, nearest } from "./near-miss.mjs";
 import { checkDataKeys, fitsKind, isPlainMap, pathLabel } from "./data-keys.mjs";
 import { FALLBACK_LANGUAGE, normalizeName } from "./name-forms.mjs";
@@ -85,6 +90,7 @@ import {
     frontmatterValueAt,
     positionInFrontmatter,
     positionOfFrontmatterPath,
+    positionOfYamlPath,
     splitFrontmatter,
 } from "./diagnostics.mjs";
 import { pathnameProblem } from "./pathnames.mjs";
@@ -2003,18 +2009,21 @@ export function lintFrontmatter(
 ) {
     const findings = [];
     const settlementPopulation = normalizeSettlementPopulation(authoredPopulation, fail);
-    const tracker = settlementExemptionTracker(
-        exceptions.filter((entry) => entry.rule.startsWith("settlement.")),
-        index.contentPackage,
-        { tracker: exceptionTracker },
-    );
+    validateSettlementExceptions(exceptions, settlementPopulation);
+    const settlementEntries = exceptions.filter((entry) => entry.rule.startsWith("settlement."));
+    const tracker = settlementExemptionTracker(settlementEntries, index.contentPackage, {
+        tracker: exceptionTracker,
+    });
     const notes = [...index.notes].sort((a, b) =>
         a.file < b.file ? -1
         : a.file > b.file ? 1
         : 0,
     );
     tracker.registerNotes(
-        notes.map((note) => `${index.contentPackage}-note-${note.fm?.type}-${note.fm?.shortcode}`),
+        notes.flatMap((note) => {
+            const address = settlementNoteAddress(note, index.contentPackage);
+            return address ? [address] : [];
+        }),
     );
     for (const note of notes) {
         findings.push(
@@ -2036,6 +2045,31 @@ export function lintFrontmatter(
                 ...(systems ? { systems } : {}),
             }),
         );
+    }
+    // A caller supplying a shared tracker owns the audit after all stages run.
+    if (!exceptionTracker) {
+        let source = "";
+        try {
+            source = fs.readFileSync(configFile, "utf8");
+        } catch {
+            // A missing configuration has no authored position.
+        }
+        for (const issue of tracker.tracker.audit()) {
+            const entry = settlementEntries[issue.index];
+            const index = exceptions.indexOf(entry);
+            findings.push({
+                file: configFile,
+                ...positionOfYamlPath(source, ["exceptions", index, "address"], {
+                    key: true,
+                    expectedValue: entry.address,
+                }),
+                severity: "error",
+                message:
+                    issue.kind === "unmatched-address" ?
+                        `exception ${JSON.stringify(entry.address)} matches no note`
+                    :   `unused exception for ${entry.rule} at ${JSON.stringify(entry.address)}`,
+            });
+        }
     }
     return { findings, notes: notes.length, settlementExemptNotes: tracker.count };
 }
