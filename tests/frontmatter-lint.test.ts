@@ -943,3 +943,74 @@ describe("additional frontmatter diagnostic exceptions", () => {
         expect(tracker.counts()).toEqual([1]);
     });
 });
+
+describe("vehicle text entry diagnostics", () => {
+    it("keeps malformed vehicle text entries separate from shortcode exceptions", () => {
+        const makeVehicle = (shortcode: string) => ({
+            file: `/tree/${shortcode}.md`,
+            type: "vehicle",
+            address: `demo-sohl-vehicle-${shortcode}`,
+            raw: `---\ntype: vehicle\nshortcode: ${shortcode}\ndata:\n  locomotion: [{mode: floating}]\n  role: [{kind: merchant}]\n  codes: {bad-code: value}\n---\n`,
+            fm: {
+                type: "vehicle",
+                shortcode,
+                data: {
+                    locomotion: [{ mode: "floating" }],
+                    role: [{ kind: "merchant" }],
+                    codes: { "bad-code": "value" },
+                },
+            },
+        });
+        const vehicleVocabulary = {
+            ...NOTE_VOCABULARY,
+            vehicle: {
+                ...NOTE_VOCABULARY.vehicle,
+                data: [
+                    ...NOTE_VOCABULARY.vehicle.data,
+                    { name: "codes", kind: "map", keyKind: "shortcode" },
+                ],
+            },
+        };
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry([...FRONTMATTER_MORE_RULES]),
+            contentPackage: "demo",
+            entries: [
+                {
+                    rule: "frontmatter.reference-shortcode",
+                    address: "demo-sohl-vehicle-one",
+                    reason: "Example.",
+                },
+            ],
+        });
+        const result = lintFrontmatter(
+            {
+                notes: [makeVehicle("one"), makeVehicle("two")],
+                contentPackage: "demo",
+                types: ["vehicle"],
+            } as any,
+            {
+                schemas: NOTE_SCHEMAS,
+                vocabulary: vehicleVocabulary,
+                references: false,
+                exceptionTracker: tracker,
+            },
+        );
+        const findings = result.findings.filter((finding) =>
+            ["frontmatter.entry-string", "frontmatter.reference-shortcode"].includes(finding.rule),
+        );
+        expect(
+            findings.filter((finding) => finding.rule === "frontmatter.entry-string"),
+        ).toHaveLength(4);
+        expect(
+            findings
+                .filter((finding) => finding.rule === "frontmatter.entry-string")
+                .every((finding) => finding.message.includes("should be a string")),
+        ).toBe(true);
+        expect(
+            findings
+                .filter((finding) => finding.rule === "frontmatter.reference-shortcode")
+                .map((finding) => finding.address),
+        ).toEqual(["demo-sohl-vehicle-two"]);
+        expect(tracker.counts()).toEqual([1]);
+    });
+});

@@ -491,7 +491,6 @@ function checkDataContainer(
                     ...positionOfFrontmatterPath(raw, ["data", ...path]),
                     severity: "error",
                     fieldPath: ["data", ...path],
-                    ...ruleFields("frontmatter.population-map"),
                     message,
                 },
             ]);
@@ -768,11 +767,17 @@ function checkDataReferences(note, field, value, segments, context, index) {
             reason = NO_ANCHOR;
             rule = "content.address-anchor";
         } else if (!matchesKind(check.value, check.kind, defaults)) {
-            reason = `should be ${check.kind === "address" ? "an Address" : "a Shortcode"}`;
+            reason = `should be ${
+                check.kind === "address" ? "an Address"
+                : check.kind === "shortcode" ? "a Shortcode"
+                : check.kind === "string" ? "a string"
+                : check.kind
+            }`;
             rule =
-                check.kind === "address" ?
-                    "content.address-invalid"
-                :   "frontmatter.reference-shortcode";
+                check.kind === "address" ? "content.address-invalid"
+                : check.kind === "shortcode" ? "frontmatter.reference-shortcode"
+                : check.kind === "string" ? "frontmatter.entry-string"
+                : undefined;
         } else if (check.kind === "address") {
             const tuple = parseAddress(check.value, defaults, { declared: true });
             if (accepted && !acceptsType(tuple, accepted)) {
@@ -1797,6 +1802,7 @@ export function lintNote(
             file: note.file,
             ...positionOfFrontmatterPath(raw(), problem.path, { key: problem.key }),
             severity: "error",
+            ...(problem.rule ? ruleFields(problem.rule) : {}),
             message: problem.message,
         });
     }

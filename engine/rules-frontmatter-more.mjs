@@ -6,10 +6,6 @@
 /** Additional diagnostic rules for note metadata. */
 export const FRONTMATTER_MORE_RULES = Object.freeze([
     {
-        code: "frontmatter.population-map",
-        description: "A population map contains an actual figure.",
-    },
-    {
         code: "frontmatter.pack-key",
         description: "A keyed map names a declared pack or its default.",
     },
@@ -43,6 +39,7 @@ export const FRONTMATTER_MORE_RULES = Object.freeze([
         code: "frontmatter.art-inert",
         description: "An artwork field reaches the note's emitted document.",
     },
+    { code: "frontmatter.entry-string", description: "A text entry has a string shape." },
     {
         code: "frontmatter.reference-shortcode",
         description: "A reference shortcode uses the accepted format.",
