@@ -27,7 +27,7 @@
  * should reach it.
  *
  * The emitted form is the toolchain's diagnostic contract —
- * `file:line:column: severity: message`, the path starting the line, a field
+ * `file:line:column: severity: message [rule]`, the path starting the line, a field
  * dropped rather than guessed — which `@heroiclands/package-build` already
  * owns. This module maps findings onto it rather than restating it, so the two
  * packages cannot drift into two nearly-identical formats.
@@ -48,6 +48,8 @@ import { emitDiagnostic } from "../engine/diagnostics.mjs";
  * @property {"warning"|"error"} [severity]   Defaults to `error`.
  * @property {number} [line]                  1-based line, when known.
  * @property {number} [column]                1-based column, when known.
+ * @property {string} [rule]                  Stable rule code, when declared.
+ * @property {string} [address]               Address of the note the finding concerns.
  */
 
 /**
@@ -73,7 +75,8 @@ import { emitDiagnostic } from "../engine/diagnostics.mjs";
  *   directory, so the emitted line is one an editor or `cc`-style parser can
  *   open. Optional only for a rule whose every finding carries its own.
  * @returns {Array<{file: string, line?: number, column?: number,
- *   severity: "warning"|"error", message: string}>} The diagnostics, in the
+ *   severity: "warning"|"error", message: string, rule?: string,
+ *   address?: string}>} The diagnostics, in the
  *   order the rule reported them.
  */
 export function toDiagnostics(findings, { file }) {
@@ -88,6 +91,8 @@ export function toDiagnostics(findings, { file }) {
             ...(hasLine && hasColumn ? { column: finding.column } : {}),
             severity: finding.severity ?? "error",
             message: finding.message,
+            ...(finding.rule === undefined ? {} : { rule: finding.rule }),
+            ...(finding.address === undefined ? {} : { address: finding.address }),
         };
     });
 }

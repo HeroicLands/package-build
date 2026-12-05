@@ -24,10 +24,10 @@
  * compiler, `tsc` and ESLint already use:
  *
  * ```text
- * assets/content/Nomes/Capital.md:42:17: warning: unresolved wikilink [[Kenbet_Pat]] (unknown)
+ * assets/content/Nomes/Capital.md:42:17: warning: unresolved wikilink [[Kenbet_Pat]] (unknown) [links.unresolved]
  * ```
  *
- * `file:line:column: severity: message`. Nothing here is invented, which is
+ * `file:line:column: severity: message [rule]`. Nothing here is invented, which is
  * the point: an editor, a CI annotator or a `grep` already parses it, with no
  * knowledge of this build and nothing extra for it to emit.
  *
@@ -94,12 +94,13 @@ export function formatLocator({ file, line, column } = {}) {
  * @param {number} [d.column] - 1-based column.
  * @param {"warning"|"error"} d.severity - Which of the two levels this is.
  * @param {string} d.message - What is wrong, in one sentence.
- * @returns {string} `file:line:column: severity: message`, with any unknown
- *   leading field omitted.
+ * @param {string} [d.rule] - Stable rule code.
+ * @returns {string} `file:line:column: severity: message [rule]`, with any
+ *   unknown leading field omitted.
  */
-export function formatDiagnostic({ file, line, column, severity, message }) {
+export function formatDiagnostic({ file, line, column, severity, message, rule }) {
     const locator = formatLocator({ file, line, column });
-    return `${locator ? `${locator}: ` : ""}${severity}: ${message}`;
+    return `${locator ? `${locator}: ` : ""}${severity}: ${message}${rule === undefined ? "" : ` [${rule}]`}`;
 }
 
 /**

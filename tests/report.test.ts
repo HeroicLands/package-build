@@ -21,8 +21,31 @@
 import { describe, it, expect } from "vitest";
 
 import { reportFindings, toDiagnostics } from "../bin/report.mjs";
+import { formatDiagnostic } from "../engine/diagnostics.mjs";
 
 describe("toDiagnostics", () => {
+    it("carries explicit rule codes through the reporting adapter", () => {
+        const diagnostics = toDiagnostics(
+            [
+                {
+                    severity: "warning",
+                    message: "first",
+                    rule: "settlement.urban-share",
+                    address: "example-note-place-vale",
+                },
+                { severity: "error", message: "second", rule: "coverage.homed-being", line: 7 },
+                { message: "uncoded" },
+            ],
+            { file: "notes/Vale.md" },
+        );
+        expect(diagnostics[0]).toMatchObject({
+            rule: "settlement.urban-share",
+            address: "example-note-place-vale",
+            severity: "warning",
+        });
+        expect(diagnostics[1]).toMatchObject({ rule: "coverage.homed-being", line: 7 });
+        expect(diagnostics[2]).not.toHaveProperty("rule");
+    });
     it("attaches the file every finding is about", () => {
         // A rule reports a position within a file it was handed; it never
         // learns the path, so the caller is the only one who can say it.
@@ -115,6 +138,27 @@ describe("toDiagnostics", () => {
 });
 
 describe("reportFindings", () => {
+    it("retains codes and positions through emission for both severities", () => {
+        const lines: string[] = [];
+        const errors = reportFindings(
+            [
+                {
+                    rule: "settlement.urban-share",
+                    severity: "warning",
+                    message: "too many",
+                    line: 4,
+                    column: 2,
+                },
+                { rule: "coverage.homed-being", severity: "error", message: "missing" },
+            ],
+            { file: "notes/Vale.md", emit: (d: any) => lines.push(formatDiagnostic(d)) },
+        );
+        expect(errors).toBe(1);
+        expect(lines).toEqual([
+            "notes/Vale.md:4:2: warning: too many [settlement.urban-share]",
+            "notes/Vale.md: error: missing [coverage.homed-being]",
+        ]);
+    });
     it("emits one diagnostic per finding, in order", () => {
         const seen: unknown[] = [];
         reportFindings(

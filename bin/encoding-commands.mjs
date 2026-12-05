@@ -18,6 +18,23 @@ import { encodeWithLanguage, decodeWithLanguage } from "../engine/encoding-langu
 import { serializeLexicon } from "../engine/encoding-lexicon.mjs";
 import { encodingAddress } from "../engine/encoding-notes.mjs";
 import { readStdin } from "../engine/read-stdin.mjs";
+import { emitDiagnostic } from "../engine/diagnostics.mjs";
+
+/**
+ * Report encoding findings with their source positions and rule codes.
+ * @param {Array<{file?: string, line?: number, column?: number, severity?: "warning"|"error", message: string, rule?: string}>} findings - Findings to emit.
+ * @param {string} file - Input path when a finding does not name a file.
+ * @returns {void}
+ */
+export function reportEncodingFindings(findings, file) {
+    for (const finding of findings) {
+        emitDiagnostic({
+            ...finding,
+            file: finding.file ?? file,
+            severity: finding.severity ?? "error",
+        });
+    }
+}
 
 /** Apply one of the conversion commands; all conversion is shared with the build. */
 async function execute(direction, argv) {
@@ -46,7 +63,11 @@ async function execute(direction, argv) {
             const config = loadPackConfig(),
                 problems = [];
             const records = await indexRecordsWithArtwork({ config, problems });
-            if (problems.length) throw new Error(problems.map((one) => one.message).join("\n"));
+            if (problems.length) {
+                reportEncodingFindings(problems, source);
+                process.exitCode = 1;
+                return;
+            }
             const context = runContext(config, records);
             if (context.encodingFindings?.length)
                 throw Object.assign(
@@ -85,10 +106,7 @@ async function execute(direction, argv) {
                         encodeWithLanguage(encoding, input, { lexicon })
                     :   decodeWithLanguage(encoding, input, { lexicon });
                 if (result.findings.length) {
-                    for (const finding of result.findings)
-                        console.error(
-                            `${source}:${finding.line}:${finding.column}: error: ${finding.message}`,
-                        );
+                    reportEncodingFindings(result.findings, source);
                     process.exitCode = 1;
                     return;
                 }
@@ -101,9 +119,7 @@ async function execute(direction, argv) {
         if (argv.out !== undefined) fs.writeFileSync(String(argv.out), output, "utf8");
         else process.stdout.write(output + (argv.in === undefined ? "\n" : ""));
     } catch (error) {
-        const file = error.file ?? source;
-        const position = error.line !== undefined ? `:${error.line}:${error.column ?? 1}` : "";
-        console.error(`${file}${position}: error: ${error.message}`);
+        reportEncodingFindings([error], source);
         process.exitCode = 1;
     }
 }
