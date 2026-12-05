@@ -10,6 +10,7 @@ import {
     createDiagnosticRuleRegistry,
     createExceptionTracker,
 } from "../engine/diagnostic-rules.mjs";
+import { CONTENT_BLOCK_RULES } from "../engine/rules-content-blocks.mjs";
 import { CONTENT_LINK_RULES } from "../engine/rules-content-links.mjs";
 
 class SkillPass extends BasePackCompiler {
@@ -91,6 +92,134 @@ describe("Foundry exception filtering", () => {
             } finally {
                 errors.mockRestore();
             }
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("blocks unsafe secret output even when exceptions match", async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "foundry-secret-"));
+        const content = path.join(root, "content"),
+            dest = path.join(root, "out");
+        fs.mkdirSync(content);
+        fs.mkdirSync(dest);
+        const source = (shortcode: string, body: string) =>
+            `---\ntype: skill\nshortcode: ${shortcode}\nname:\n  full: ${shortcode}\n---\n\n${body}\n`;
+        fs.writeFileSync(path.join(content, "a.md"), source("aaa", ":::secret\nHidden text"));
+        fs.writeFileSync(
+            path.join(content, "b.md"),
+            source("bbb", "::: {.wrapper}\n:::secret\nNested hidden text"),
+        );
+        fs.writeFileSync(path.join(content, "c.md"), source("ccc", "::: {.ordinary}\nSafe text"));
+        try {
+            const records: any[] = indexRecordsFor({ contentBase: content, skipDirectories: [] });
+            const index: any = buildContentLinkIndex(
+                content,
+                { resolveOrNull: () => null },
+                { records },
+            );
+            const tracker = createExceptionTracker({
+                rules: createDiagnosticRuleRegistry(CONTENT_BLOCK_RULES),
+                entries: [
+                    { rule: "content.block-unclosed", address: "*", reason: "Known" },
+                    { rule: "content.foundry-incomplete", address: "*", reason: "Known" },
+                ],
+                contentPackage: "sohl",
+            });
+            tracker.registerNotes([
+                "sohl-sohl-skill-aaa",
+                "sohl-sohl-skill-bbb",
+                "sohl-sohl-skill-ccc",
+            ]);
+            const pass: any = new SkillPass({
+                contentBase: content,
+                dest,
+                skipDirectories: [],
+                exceptionTracker: tracker,
+            } as any);
+            pass.corpus = {
+                records,
+                parsed: new Map(),
+                foreign: {},
+                audiences: { public: { linkIndex: index }, all: { linkIndex: index } },
+            };
+            pass.linkIndex = index;
+            pass.eventNotes = () => [];
+            pass.currentDate = "1";
+            const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+            try {
+                await pass.compile();
+                const entries = fs
+                    .readdirSync(dest)
+                    .map((name) => JSON.parse(fs.readFileSync(path.join(dest, name), "utf8")));
+                expect(entries.map((entry) => entry.name)).toEqual(["ccc"]);
+                expect(JSON.stringify(entries)).not.toContain("hidden text");
+                expect(pass.errorCount).toBe(2);
+                expect(tracker.counts()[1]).toBe(0);
+            } finally {
+                errors.mockRestore();
+            }
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("counts a private documentation rendering of the same finding once", async () => {
+        class DocumentationPass extends SkillPass {
+            buildEntry(fm: any, markdown: string) {
+                return {
+                    ...super.buildEntry(fm, markdown),
+                    privateBody: this.documentationBody(fm, markdown),
+                };
+            }
+        }
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "foundry-doc-"));
+        const content = path.join(root, "content"),
+            dest = path.join(root, "out");
+        fs.mkdirSync(content);
+        fs.mkdirSync(dest);
+        fs.writeFileSync(
+            path.join(content, "a.md"),
+            `---\ntype: skill\nshortcode: clmb\nname:\n  full: Climbing\n---\n\n[[skill-missing|Missing]]\n`,
+        );
+        try {
+            const records: any[] = indexRecordsFor({ contentBase: content, skipDirectories: [] });
+            const index: any = buildContentLinkIndex(
+                content,
+                { resolveOrNull: () => null },
+                { records },
+            );
+            const tracker = createExceptionTracker({
+                rules: createDiagnosticRuleRegistry(CONTENT_LINK_RULES),
+                entries: [
+                    { rule: "link.unresolved", address: "sohl-sohl-skill-clmb", reason: "Known" },
+                ],
+                contentPackage: "sohl",
+            });
+            tracker.registerNotes(["sohl-sohl-skill-clmb"]);
+            const pass: any = new DocumentationPass({
+                contentBase: content,
+                dest,
+                skipDirectories: [],
+                exceptionTracker: tracker,
+            } as any);
+            pass.corpus = {
+                records,
+                parsed: new Map(),
+                foreign: {},
+                audiences: { public: { linkIndex: index }, all: { linkIndex: index } },
+            };
+            pass.linkIndex = index;
+            pass.eventNotes = () => [];
+            pass.currentDate = "1";
+            pass.journalRouter = { resolveOrNull: () => "private", privateOf: () => true };
+            await pass.compile();
+            const entries = fs
+                .readdirSync(dest)
+                .map((name) => JSON.parse(fs.readFileSync(path.join(dest, name), "utf8")));
+            expect(entries).toHaveLength(1);
+            expect(entries[0].privateBody).toContain("Missing");
+            expect(tracker.counts()).toEqual([1]);
         } finally {
             fs.rmSync(root, { recursive: true, force: true });
         }

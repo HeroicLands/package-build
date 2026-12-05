@@ -61,6 +61,8 @@
  * @module
  */
 
+const exceptionOccurrences = new WeakMap();
+
 import { resolveReference } from "./wikilinks.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
@@ -649,19 +651,51 @@ export class BasePackCompiler {
     reportConvertBodyFindings(findings) {
         this.externalBodyFindings ??= new Set();
         let retained = 0;
+        const occurrences = new Map();
         for (const finding of findings) {
             const file = finding.file ?? this.currentNote?.absPath;
             const audience = this.corpus?.audiences?.[this.populationAudience];
             const index = audience?.linkIndex ?? this.linkIndex;
             const owner = index?.sourceAddresses?.get(file);
             if (
+                finding.suppressible !== false &&
                 this.exceptionTracker &&
                 typeof finding.rule === "string" &&
                 typeof owner === "string" &&
-                (finding.address === undefined || finding.address === owner) &&
-                this.exceptionTracker.suppress({ rule: finding.rule, address: owner })
-            )
-                continue;
+                (finding.address === undefined || finding.address === owner)
+            ) {
+                let suppressed;
+                if (file && Number.isInteger(finding.line) && Number.isInteger(finding.column)) {
+                    const key = JSON.stringify([
+                        file,
+                        finding.line,
+                        finding.column,
+                        finding.rule,
+                        owner,
+                        finding.message,
+                    ]);
+                    const ordinal = occurrences.get(key) ?? 0;
+                    occurrences.set(key, ordinal + 1);
+                    let cache = exceptionOccurrences.get(this.exceptionTracker);
+                    if (!cache)
+                        exceptionOccurrences.set(this.exceptionTracker, (cache = new Map()));
+                    const verdicts = cache.get(key) ?? [];
+                    if (ordinal in verdicts) suppressed = verdicts[ordinal];
+                    else {
+                        suppressed = this.exceptionTracker.suppress({
+                            rule: finding.rule,
+                            address: owner,
+                        });
+                        verdicts[ordinal] = suppressed;
+                        cache.set(key, verdicts);
+                    }
+                } else
+                    suppressed = this.exceptionTracker.suppress({
+                        rule: finding.rule,
+                        address: owner,
+                    });
+                if (suppressed) continue;
+            }
             retained++;
             if (finding.file && finding.file !== this.currentNote?.absPath) {
                 const key = JSON.stringify([
@@ -729,8 +763,17 @@ export class BasePackCompiler {
                 };
         const syntax = this.corpus?.syntax;
         const scanned = syntax?.(body);
+        const blockScan = scanned?.blocks ?? scanBlocks(body);
+        for (const secret of blockScan.unsafeSecrets ?? []) {
+            findings.push({
+                message: "a secret block cannot be safely rendered",
+                ...inFile(secret),
+                rule: "content.foundry-incomplete",
+                suppressible: false,
+            });
+        }
         for (const secretError of [
-            ...(scanned?.blocks ?? scanBlocks(body)).errors,
+            ...blockScan.errors,
             ...(scanned?.alerts ?? scanAlerts(body)).errors,
             ...scanPageBreaks(body).errors,
             ...(scanned?.spans ?? scanSpans(body)).errors,
