@@ -425,11 +425,35 @@ describe("preparing directives ahead of expansion", () => {
         expect(result.reason).toBe(
             result.findings.map((finding: { message: string }) => finding.message).join("; "),
         );
+        const expanded = expandContentTables(markdown, { source: "N.md", sqlTables: [result] });
+        expect(expanded.errors.map((finding) => finding.rule)).toEqual([
+            "table.sql-allow-empty-boolean",
+            "table.sql-section-level-invalid",
+        ]);
+        expect(expanded.errors.every((finding) => finding.line === 0 && finding.column === 1)).toBe(
+            true,
+        );
+        expect(expanded.unsafe).toHaveLength(1);
         expect(
             result.findings.filter(
                 (finding: { rule: string }) => finding.rule !== "table.sql-allow-empty-boolean",
             ),
         ).toHaveLength(1);
+    });
+
+    it("reports actual empty SQL results unless the directive allows them", async () => {
+        for (const allow of [false, true]) {
+            const markdown = `\`\`\`sql${allow ? " {allow-empty=true}" : ""}\nSELECT name.full AS "Name" FROM notes WHERE type = 'absent'\n\`\`\``;
+            const prepared = await prepareSqlTables(db, [{ source: "N.md", markdown }]);
+            const result = prepared.get("N.md")![0];
+            expect(result.rows).toBe(0);
+            const expanded = expandContentTables(markdown, { source: "N.md", sqlTables: [result] });
+            expect(expanded.errors.map((finding) => finding.rule)).toEqual(
+                allow ? [] : ["table.sql-empty"],
+            );
+            expect(expanded.unsafe).toEqual([]);
+            expect(expanded.markdown).not.toContain("SELECT");
+        }
     });
 
     it("does not assign a broad waiver to parse, bind, resource or clone failures", async () => {

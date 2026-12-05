@@ -40,10 +40,6 @@ export const TABLE_FIGURE_RULES = Object.freeze([
     { code: "content.table-sql-unprepared", description: "A SQL table has a prepared result." },
     { code: "content.table-sql-fence-unclosed", description: "A SQL table has a closing fence." },
     {
-        code: "content.table-sql-empty",
-        description: "A SQL table returns rows or allows an empty result.",
-    },
-    {
         code: "content.table-sql-stubs-excluded",
         description: "A SQL table identifies excluded stubs.",
     },

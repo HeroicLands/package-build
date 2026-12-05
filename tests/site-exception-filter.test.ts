@@ -14,7 +14,9 @@ import { createExceptionTracker } from "../engine/diagnostic-rules.mjs";
 import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
 import { PAGE_LIST_RULES } from "../engine/rules-page-lists.mjs";
 import { TABLE_FIGURE_RULES } from "../engine/rules-table-figure.mjs";
+import { SQL_TABLE_RULES } from "../engine/rules-sql-tables.mjs";
 import { preparePageLists } from "../engine/page-lists.mjs";
+import { findSqlBlocks } from "../engine/sql-tables.mjs";
 import { createExceptionRun, createExceptionRunId } from "../engine/exception-run.mjs";
 import { serveSite } from "../engine/site-serve.mjs";
 import { cacheNavigation, fixtureConfig } from "./helpers/parity";
@@ -59,7 +61,9 @@ describe("site exceptions", () => {
         const { root, config } = fixture();
         const registry = createPackageDiagnosticRuleRegistry();
         const rules = registry.extend(
-            [...PAGE_LIST_RULES, ...TABLE_FIGURE_RULES].filter((rule) => !registry.has(rule.code)),
+            [...PAGE_LIST_RULES, ...TABLE_FIGURE_RULES, ...SQL_TABLE_RULES].filter(
+                (rule) => !registry.has(rule.code),
+            ),
         );
         const note = path.join(root, "assets/content/first.md");
         const write = (body: string) =>
@@ -130,9 +134,34 @@ describe("site exceptions", () => {
             entries: [
                 "content.table-sql-unprepared",
                 "content.table-incomplete",
-                "content.table-sql-empty",
+                "table.sql-empty",
             ].map((rule) => ({ rule, address: "doc-*", reason: "Known" })),
         });
+        const invalidHeader = "```sql {allow-empty=yes section-level=9}\nSELECT 1\n```";
+        write(invalidHeader);
+        const [header] = findSqlBlocks(invalidHeader);
+        const headerTables = new Map([
+            [note, [{ reason: header.problems.join("; "), findings: header.findings }]],
+        ]);
+        const selective = createExceptionTracker({
+            rules,
+            contentPackage: "demo",
+            entries: [{ rule: "table.sql-allow-empty-boolean", address: "doc-*", reason: "Known" }],
+        });
+        const headerResult = buildSite({
+            config,
+            sqlTables: headerTables,
+            exceptionTracker: selective,
+        });
+        expect(headerResult.tableErrors.map((finding) => finding.rule)).toEqual([
+            "table.sql-section-level-invalid",
+            "content.table-incomplete",
+        ]);
+        expect(selective.counts()).toEqual([1]);
+        expect(
+            headerResult.site!.pages.find((entry) => entry.page.fm.shortcode === "first")!.markdown,
+        ).not.toContain("SELECT 1");
+        write(sql);
         const unprepared = buildSite({ config, exceptionTracker: sqlTracker });
         expect(siteBuildFailed(unprepared)).toBe(true);
         expect(

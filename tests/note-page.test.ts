@@ -393,6 +393,18 @@ describe("the note cache", () => {
             { kind: "note-answers", pageLists: [{ markdown: "", pages: "x", empty: "" }] },
             { kind: "note-answers", inline: new Map([["SELECT 7", { error: 7 }]]) },
             { kind: "note-answers", rows: [{ reason: "", line: 1, column: 1 }] },
+            { kind: "note-answers", rows: [{ reason: "bad", rule: 42 }] },
+            {
+                kind: "note-answers",
+                rows: [{ reason: "bad", findings: [{ rule: "table.sql-empty", message: 9 }] }],
+            },
+            { kind: "note-answers", rows: [{ markdown: "", rows: 0, emptyRule: "invalid" }] },
+            {
+                kind: "note-answers",
+                pageLists: [{ reason: "bad", findings: [{ message: "bad" }] }],
+            },
+            { kind: "note-answers", pageLists: [{ reason: "bad", rule: "invalid" }] },
+            { kind: "note-answers", pageLists: [{ markdown: "", pages: 0, emptyRule: false }] },
             { kind: "note-answers", pageLists: [{ reason: "" }] },
             { kind: "note-answers", inline: new Map([["SELECT 7", { error: "" }]]) },
         ]) {

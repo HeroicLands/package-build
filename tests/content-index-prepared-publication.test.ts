@@ -30,10 +30,62 @@ import { buildSiteIndex, figureIndexKeys, wikiContext } from "../engine/site-ind
 import { createRenderer } from "../engine/content-render.mjs";
 import { renderSitePage } from "../engine/site-build.mjs";
 import { prepareTreeSqlTables } from "../engine/sql-tables.mjs";
+import { createContentSession } from "../engine/content-session.mjs";
+import { createExceptionTracker } from "../engine/diagnostic-rules.mjs";
+import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
+import { SQL_TABLE_RULES } from "../engine/rules-sql-tables.mjs";
+import { TABLE_FIGURE_RULES } from "../engine/rules-table-figure.mjs";
 import { resolveWebWikilinks, convertWikilinks } from "../engine/wikilinks.mjs";
 import { subprocessTimeout } from "./subprocess-timeout.js";
 
 const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+
+it("applies SQL exceptions to verified publication owners and rejects unsafe output", async () => {
+    const repo = configure("sqlpublication");
+    const file = path.join(repo.config.paths.content, "Skill.md");
+    const fm = {
+        type: "skill",
+        subType: "craft",
+        shortcode: "craft",
+        name: { full: "Craft" },
+        sohl: { subType: "craft" },
+    };
+    const registry = createPackageDiagnosticRuleRegistry();
+    const rules = registry.extend(
+        [...SQL_TABLE_RULES, ...TABLE_FIGURE_RULES].filter((rule) => !registry.has(rule.code)),
+    );
+    const tracker = createExceptionTracker({
+        rules,
+        contentPackage: "sqlpublication",
+        entries: [
+            { rule: "table.sql-empty", address: "skill-craft", reason: "Known" },
+            { rule: "table.sql-allow-empty-boolean", address: "skill-craft", reason: "Known" },
+        ],
+    });
+    write(
+        file,
+        note(fm, "```sql\nSELECT name.full AS \"Name\" FROM notes WHERE type = 'absent'\n```"),
+    );
+    let session = await createContentSession({ config: repo.config, indexExceptionStage: tracker });
+    try {
+        await expect(
+            contentIndex.prepareContentIndex({ config: repo.config, session }),
+        ).resolves.toBeDefined();
+        expect(tracker.counts()[0]).toBe(1);
+    } finally {
+        await session.dispose();
+    }
+    write(file, note(fm, "```sql {allow-empty=yes}\nSELECT 1\n```"));
+    session = await createContentSession({ config: repo.config, indexExceptionStage: tracker });
+    try {
+        await expect(
+            contentIndex.prepareContentIndex({ config: repo.config, session }),
+        ).rejects.toThrow(/content\.table-incomplete/);
+        expect(tracker.counts()[1]).toBe(1);
+    } finally {
+        await session.dispose();
+    }
+}, 120_000);
 const CLI = path.join(PACKAGE_ROOT, "bin/package-build.mjs");
 const scalarQuery =
     "SELECT '[the scalar stamp]' || chr(123) || '#scalar-stamp' || chr(125) AS stamp";

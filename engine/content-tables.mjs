@@ -122,7 +122,7 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                     errors.push(finding);
                 }
                 if (!prepared || prepared.reason) {
-                    unsafe.push({ source, line: i, column: indent.length + 1 });
+                    unsafe.push({ source, line: i, column: indent.length + 1, kind: "page-list" });
                     i = close;
                     continue;
                 }
@@ -154,23 +154,33 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
             : typeof prepared.markdown !== "string" ? "SQL content table was not prepared"
             : undefined;
         if (failure) {
-            errors.push({
-                source,
-                directive: block.join("\n"),
-                reason: failure,
-                ...(close >= lines.length ? { rule: "content.table-sql-fence-unclosed" }
-                : !prepared ? { rule: "content.table-sql-unprepared" }
-                : prepared.rule ? { rule: prepared.rule }
-                : !prepared.reason && prepared.rows === 0 && !prepared.allowEmpty ?
-                    { rule: "content.table-sql-empty" }
-                : prepared.reason ? {}
-                : { rule: "content.table-sql-unprepared" }),
-                line: close >= lines.length ? i : (prepared?.line ?? i),
-                column:
-                    close >= lines.length ?
-                        indent.length + 1
-                    :   (prepared?.column ?? indent.length + 1),
-            });
+            const problems =
+                close < lines.length && prepared?.reason && prepared.findings?.length ?
+                    prepared.findings
+                :   [
+                        {
+                            message: failure,
+                            ...(close >= lines.length ? { rule: "content.table-sql-fence-unclosed" }
+                            : !prepared ? { rule: "content.table-sql-unprepared" }
+                            : prepared.rule ? { rule: prepared.rule }
+                            : !prepared.reason && prepared.rows === 0 && !prepared.allowEmpty ?
+                                { rule: prepared.emptyRule ?? "table.sql-empty" }
+                            : prepared.reason ? {}
+                            : { rule: "content.table-sql-unprepared" }),
+                        },
+                    ];
+            for (const problem of problems)
+                errors.push({
+                    source,
+                    directive: block.join("\n"),
+                    reason: problem.message,
+                    ...(problem.rule ? { rule: problem.rule } : {}),
+                    line: close >= lines.length ? i : (problem.line ?? prepared?.line ?? i),
+                    column:
+                        close >= lines.length ?
+                            indent.length + 1
+                        :   (problem.column ?? prepared?.column ?? indent.length + 1),
+                });
             if (
                 !prepared ||
                 prepared.reason ||
