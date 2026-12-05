@@ -153,6 +153,30 @@ describe("site exceptions", () => {
         expect(rendered).toContain("Name");
         expect(rendered).not.toContain("SELECT private");
         expect(sqlTracker.counts()).toEqual([1, 0, 1]);
+        const missingMarkdown = new Map([[note, [{ rows: 0, allowEmpty: false }]]]);
+        const missing = buildSite({
+            config,
+            sqlTables: missingMarkdown,
+            exceptionTracker: sqlTracker,
+        });
+        expect(siteBuildFailed(missing)).toBe(true);
+        expect(
+            missing.tableErrors.some((finding) => finding.rule === "content.table-incomplete"),
+        ).toBe(true);
+        expect(
+            missing.site!.pages.find((entry) => entry.page.fm.shortcode === "first")!.markdown,
+        ).not.toContain("SELECT private");
+        write("```sql\nSELECT private");
+        const unclosed = buildSite({ config, exceptionTracker: sqlTracker });
+        expect(siteBuildFailed(unclosed)).toBe(true);
+        expect(
+            unclosed.tableErrors.some(
+                (finding) => finding.rule === "content.table-sql-fence-unclosed",
+            ),
+        ).toBe(true);
+        expect(
+            unclosed.site!.pages.find((entry) => entry.page.fm.shortcode === "first")!.markdown,
+        ).not.toContain("SELECT private");
     });
     it("filters only the selected rule and note while retaining all rendered pages", () => {
         const { config } = fixture();

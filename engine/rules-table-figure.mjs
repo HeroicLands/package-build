@@ -38,6 +38,7 @@ export const TABLE_FIGURE_RULES = Object.freeze([
         description: "A content table has a safe prepared output.",
     },
     { code: "content.table-sql-unprepared", description: "A SQL table has a prepared result." },
+    { code: "content.table-sql-fence-unclosed", description: "A SQL table has a closing fence." },
     {
         code: "content.table-sql-empty",
         description: "A SQL table returns rows or allows an empty result.",

@@ -58,7 +58,7 @@ describe("page list diagnostic rules", () => {
         const result = expandContentTables("```sql\nSELECT private", {
             sqlTables: [{ markdown: "safe", rows: 1 }],
         });
-        expect(result.errors[0].rule).toBe("content.table-sql-unprepared");
+        expect(result.errors[0].rule).toBe("content.table-sql-fence-unclosed");
         expect(result.unsafe).toHaveLength(1);
         expect(result.markdown).not.toContain("SELECT private");
     });
@@ -197,6 +197,24 @@ describe("page list diagnostic rules", () => {
             expect(result).not.toContain("SELECT private");
             expect(errors).not.toHaveBeenCalled();
             expect(sqlTracker.counts()).toEqual([1, 0, 1]);
+            tables.set(file, [{ rows: 0, allowEmpty: false }]);
+            errors.mockClear();
+            expect(() =>
+                pass.convertBody({ type: "skill", name: { full: "Climbing" } }, sql),
+            ).toThrow();
+            expect(errors.mock.calls.map((entry) => String(entry[0])).join("\n")).toContain(
+                "[content.table-incomplete]",
+            );
+            errors.mockClear();
+            expect(() =>
+                pass.convertBody(
+                    { type: "skill", name: { full: "Climbing" } },
+                    "```sql\nSELECT private",
+                ),
+            ).toThrow();
+            expect(errors.mock.calls.map((entry) => String(entry[0])).join("\n")).toContain(
+                "[content.table-sql-fence-unclosed]",
+            );
         } finally {
             errors.mockRestore();
             fs.rmSync(root, { recursive: true, force: true });

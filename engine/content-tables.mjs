@@ -144,27 +144,38 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
         }
         const prepared = sqlTables?.[sqlOrdinal++];
         const failure =
-            !prepared || close >= lines.length ? "SQL content table was not prepared"
+            close >= lines.length ? "SQL content table has no closing fence"
+            : !prepared ? "SQL content table was not prepared"
             : prepared.reason ? prepared.reason
             : prepared.rows === 0 && !prepared.allowEmpty ?
                 prepared.stubsExcluded > 0 ?
                     `SQL query selects no notes; ${prepared.stubsExcluded} matching stubs are excluded by FROM notes. Use FROM entries or {allow-empty=true}`
                 :   "SQL query selects no notes; use {allow-empty=true} if this is intended"
-            :   undefined;
+            : typeof prepared.markdown !== "string" ? "SQL content table was not prepared"
+            : undefined;
         if (failure) {
             errors.push({
                 source,
                 directive: block.join("\n"),
                 reason: failure,
-                ...(!prepared || close >= lines.length ? { rule: "content.table-sql-unprepared" }
+                ...(close >= lines.length ? { rule: "content.table-sql-fence-unclosed" }
+                : !prepared ? { rule: "content.table-sql-unprepared" }
                 : prepared.rule ? { rule: prepared.rule }
                 : !prepared.reason && prepared.rows === 0 && !prepared.allowEmpty ?
                     { rule: "content.table-sql-empty" }
-                :   {}),
-                line: prepared?.line ?? i,
-                column: prepared?.column ?? indent.length + 1,
+                :   { rule: "content.table-sql-unprepared" }),
+                line: close >= lines.length ? i : (prepared?.line ?? i),
+                column:
+                    close >= lines.length ?
+                        indent.length + 1
+                    :   (prepared?.column ?? indent.length + 1),
             });
-            if (!prepared || prepared.reason || close >= lines.length) {
+            if (
+                !prepared ||
+                prepared.reason ||
+                close >= lines.length ||
+                typeof prepared.markdown !== "string"
+            ) {
                 unsafe.push({ source, line: i, column: indent.length + 1 });
                 i = close;
                 continue;

@@ -540,11 +540,11 @@ describe("preparing directives ahead of expansion", () => {
     });
 
     it("reports a directive this pass was given no results for", () => {
-        const { errors, markdown } = expandContentTables(body, { source: "N.md" });
+        const { errors, markdown, unsafe } = expandContentTables(body, { source: "N.md" });
 
         expect(errors[0].reason).toMatch(/was not prepared/);
-        // Left verbatim, so the failure is visible in the output too.
-        expect(markdown).toContain("```sql");
+        expect(unsafe).toHaveLength(1);
+        expect(markdown).not.toContain("```sql");
     });
 });
 
