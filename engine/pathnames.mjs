@@ -214,30 +214,44 @@ function convertedSpelling(s) {
 /**
  * What is wrong with an authored pathname, or `""` when nothing is.
  *
- * Config-free, and a sentence rather than a code, so the lint that has a line
- * and a column to attach it to and the resolver that has only a file say the
- * same thing about the same value.
+ * The finding carries a rule code and the sentence shared by the lint and
+ * resolver.
  *
  * @param {string|null|undefined} raw - The pathname, as authored.
+ * @returns {{rule: string, message: string}|null} The problem, or null.
+ */
+export function pathnameFinding(raw) {
+    if (raw == null) return null;
+    const s = String(raw);
+    if (!s)
+        return {
+            rule: "link.pathname-empty",
+            message: "an empty pathname names no file — remove the key, or name an image",
+        };
+    if (isExternal(s)) return null;
+    const root = s.split("/")[0];
+    if (!FOUNDRY_ROOTS.includes(root)) return null;
+    return {
+        rule: "link.pathname-foundry-root",
+        message:
+            `\`${s}\` is a Foundry address — write \`${convertedSpelling(s)}\`. A pathname ` +
+            "names the package that owns the file and the path inside that package's " +
+            "`assets/`, and each surface derives its own address from it: Foundry gets " +
+            "the path inside the install, the website gets one on the asset host, and " +
+            "the book gets a staged copy. A `" +
+            `${root}/` +
+            "` path is only one of those three, so the other two serve a file that " +
+            "is not there",
+    };
+}
+
+/**
+ * The pathname problem as a sentence, or an empty string.
+ * @param {string|null|undefined} raw - The authored pathname.
  * @returns {string} The problem sentence, or an empty string.
  */
 export function pathnameProblem(raw) {
-    if (raw == null) return "";
-    const s = String(raw);
-    if (!s) return "an empty pathname names no file — remove the key, or name an image";
-    if (isExternal(s)) return "";
-    const root = s.split("/")[0];
-    if (!FOUNDRY_ROOTS.includes(root)) return "";
-    return (
-        `\`${s}\` is a Foundry address — write \`${convertedSpelling(s)}\`. A pathname ` +
-        "names the package that owns the file and the path inside that package's " +
-        "`assets/`, and each surface derives its own address from it: Foundry gets " +
-        "the path inside the install, the website gets one on the asset host, and " +
-        "the book gets a staged copy. A `" +
-        `${root}/` +
-        "` path is only one of those three, so the other two serve a file that " +
-        "is not there"
-    );
+    return pathnameFinding(raw)?.message ?? "";
 }
 
 /**

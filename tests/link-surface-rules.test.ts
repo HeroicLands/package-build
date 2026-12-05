@@ -149,6 +149,25 @@ describe("link surface findings", () => {
                 ),
             ).toThrow();
             expect(findings).toHaveLength(1);
+            expect(findings[0]).toMatchObject({
+                rule: "link.pathname-foundry-root",
+                address: "sohl-sohl-skill-clmb",
+                line: 7,
+                column: 1,
+            });
+            const imageTracker = createExceptionTracker({
+                rules: createDiagnosticRuleRegistry(CONTENT_LINK_RULES),
+                entries: [
+                    {
+                        rule: "link.pathname-foundry-root",
+                        address: "sohl-sohl-skill-clmb",
+                        reason: "Known path",
+                    },
+                ],
+                contentPackage: "sohl",
+            });
+            imageTracker.registerNotes(["sohl-sohl-skill-clmb"]);
+            expect(imageTracker.suppress(findings[0])).toBe(true);
             actualIndex.assets.set("sohl-none-image-sample", {
                 package: "sohl",
                 asset: { path: "images/a-very-long-picture-filename.webp" },

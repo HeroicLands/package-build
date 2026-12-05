@@ -20,6 +20,11 @@ export const LINK_REASON_RULES = Object.freeze({
 });
 
 export const CONTENT_LINK_RULES = Object.freeze([
+    { code: "link.pathname-empty", description: "A pathname names a file." },
+    {
+        code: "link.pathname-foundry-root",
+        description: "A pathname uses a package address rather than a Foundry installation path.",
+    },
     { code: "link.ref-attribute", description: "A wikilink does not declare a ref attribute." },
     { code: "link.unlabelled", description: "A wikilink carries a label." },
     { code: "link.invalid-address", description: "A link target uses the address grammar." },

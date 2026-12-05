@@ -47,6 +47,7 @@ import {
     assetPathnameKey,
     foundryAddressFinding,
     foundryAddressProblem,
+    pathnameFinding,
     pathnameProblem,
     resolvePathname,
 } from "./pathnames.mjs";
@@ -1109,9 +1110,8 @@ export function convertNoteWikilinks(
     if (images.length) {
         const resolved = config ?? loadPackConfig();
         for (const image of images) {
-            const malformed = pathnameProblem(image.src);
             const problem =
-                malformed ? { message: malformed } : foundryAddressFinding(image.src, resolved);
+                pathnameFinding(image.src) ?? foundryAddressFinding(image.src, resolved);
             if (!problem) continue;
             fail(
                 {

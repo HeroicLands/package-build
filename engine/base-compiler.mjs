@@ -823,15 +823,18 @@ export class BasePackCompiler {
         if (Array.isArray(expanded.linkError?.findings)) {
             const owner = linkIndex?.sourceAddresses?.get(absPath);
             for (const finding of expanded.linkError.findings) {
-                if (
-                    findings.some(
-                        (earlier) =>
-                            earlier.line === finding.line &&
-                            earlier.column === finding.column &&
-                            finding.message === `${earlier.message} — in "${name}".`,
-                    )
-                )
+                const earlier = findings.find(
+                    (earlier) =>
+                        earlier.line === finding.line &&
+                        earlier.column === finding.column &&
+                        finding.message === `${earlier.message} — in "${name}".`,
+                );
+                if (earlier) {
+                    if (finding.rule) earlier.rule = finding.rule;
+                    if (typeof owner === "string" && (!finding.file || finding.file === absPath))
+                        earlier.address = owner;
                     continue;
+                }
                 findings.push({
                     ...finding,
                     ...(typeof owner === "string" && (!finding.file || finding.file === absPath) ?
