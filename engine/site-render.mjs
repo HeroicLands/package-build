@@ -94,6 +94,7 @@ import {
 } from "./site-reach.mjs";
 import { prepareTreeSqlTables } from "./sql-tables.mjs";
 import { lintNoteStates } from "./stub-lint.mjs";
+import { splitFrontmatter } from "./diagnostics.mjs";
 import { placeGeography, searchMetadata } from "./site-search.mjs";
 import {
     createSiteTheme,
@@ -925,7 +926,10 @@ export async function buildPackageSite({
         const texinfo = buildTexinfo({ config, out, base: siteBase(config) });
         written.findings.push(...texinfo.findings);
         const fonts = deliverSiteFonts(config, out);
-        return { built, written, fonts, texinfo, info, site, pages, pageOf };
+        const frontmatter = new Map(
+            [...session.parsed].map(([file, source]) => [file, splitFrontmatter(source.raw)?.yaml]),
+        );
+        return { built, written, fonts, texinfo, info, site, pages, pageOf, frontmatter };
     } finally {
         if (!suppliedSession) await session?.dispose();
     }

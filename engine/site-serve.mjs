@@ -50,6 +50,7 @@ import { readCachedNavigation, siteSettings } from "./site-config.mjs";
 import { lintNoteStates } from "./stub-lint.mjs";
 import { isNoteRecord, noteFile } from "./index-records.mjs";
 import { parseMarkdownFile } from "./helpers.mjs";
+import { splitFrontmatter } from "./diagnostics.mjs";
 
 /** The address a served page listens on for the server's reloads. */
 export const RELOAD_PATH = "/__package-build/reload";
@@ -270,6 +271,8 @@ export async function serveSite({
         for (const file of files) {
             const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
             if (!file.endsWith(".md") || !text || holdsQuery(text)) return false;
+            const metadata = splitFrontmatter(text)?.yaml;
+            if (metadata === undefined || metadata !== state.frontmatter.get(file)) return false;
             const entry = state.built.site.renderNote(file);
             if (!entry) return false;
             const prior = state.built.site.records.find(
@@ -286,14 +289,8 @@ export async function serveSite({
                 source.frontmatter.package !== undefined
             )
                 return false;
-            const record = {
-                ...source.frontmatter,
-                file: prior.file,
-                address: prior.address,
-                package: prior.package,
-            };
             const findings = lintNoteStates(config.paths.content, {
-                records: [record],
+                records: [prior],
                 parsed: new Map([[file, source]]),
                 contentPackage: config.contentPackage,
             }).findings.filter(

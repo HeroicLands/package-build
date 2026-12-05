@@ -65,6 +65,77 @@ function fixture() {
 }
 
 describe("site exceptions", () => {
+    it("revalidates frontmatter edits and retains the last good page on a new culture conflict", async () => {
+        const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "site-parent-live-")));
+        roots.push(root);
+        fs.cpSync(path.join(process.cwd(), "tests/fixtures/site-search"), root, {
+            recursive: true,
+        });
+        const content = path.join(root, "assets/content");
+        for (const [code, type, data] of [
+            ["northfolk", "lore", "lang: en"],
+            ["southfolk", "lore", "lang: en"],
+            ["north", "place", "culture: lore-northfolk"],
+            ["south", "place", "culture: lore-southfolk"],
+            ["pass", "place", "parents: [north]"],
+        ])
+            fs.writeFileSync(
+                path.join(content, `${code}.md`),
+                `---\ntype: ${type}\n${type === "lore" ? "subType: culture\n" : ""}shortcode: ${code}\nname: { full: ${code} }\ndata: { ${data} }\n---\n\nOriginal body.\n`,
+            );
+        const config = fixtureConfig(root);
+        cacheNavigation(config);
+        const run = createExceptionRun({
+            runId: createExceptionRunId(),
+            contentPackage: config.contentPackage,
+            entries: [],
+            stages: ["build"],
+        });
+        const stage = run.stage("build");
+        const events: any[] = [];
+        const served = await serveSite({
+            config,
+            out: path.join(root, "build/site/searchdemo"),
+            port: 0,
+            search: false,
+            exceptionTracker: stage,
+            report: (event) => events.push(event),
+        });
+        try {
+            await served.settled();
+            expect(events.some((event) => event.kind === "built")).toBe(true);
+            stage.finish();
+            expect(run.finalize().counts).toEqual([]);
+            const before = run.snapshot("build").stages[0].findings.length;
+            const file = path.join(content, "pass.md");
+            fs.writeFileSync(
+                file,
+                fs
+                    .readFileSync(file, "utf8")
+                    .replace("parents: [north]", "parents: [north, south]")
+                    .replace("Original body.", "Invalid changed body."),
+            );
+            for (let i = 0; i < 200 && !events.some((event) => event.kind === "failed"); i++)
+                await new Promise((resolve) => setTimeout(resolve, 25));
+            const failure = events.find((event) => event.kind === "failed");
+            expect(
+                failure?.findings?.some(
+                    (finding: any) => finding.rule === "content.culture-conflict",
+                ),
+            ).toBe(true);
+            expect(
+                events.filter(
+                    (event) => event.kind === "progress" && event.message === "indexing content",
+                ),
+            ).toHaveLength(2);
+            const html = await (await fetch(new URL("place-pass/", served.url))).text();
+            expect(html).toContain("Original body.");
+            expect(html).not.toContain("Invalid changed body.");
+            expect(run.snapshot("build").stages[0].findings).toHaveLength(before);
+        } finally {
+            await served.close();
+        }
+    }, 240_000);
     it.each([false, true])(
         "validates live edits with archive=%s and keeps the last good site",
         async (archive) => {
