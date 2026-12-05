@@ -35,8 +35,8 @@ export function resolveReckoningMarkers(index, daysPerYear) {
             {}
         :   positionOfFrontmatterPath(note.raw, ["data", "eras", position, key])),
     });
-    const error = (note, position, key, message) =>
-        findings.push({ ...location(note, position, key), severity: "error", message });
+    const error = (note, position, key, message, rule) =>
+        findings.push({ ...location(note, position, key), severity: "error", message, rule });
 
     for (const note of index?.notes ?? []) {
         const fm = note?.fm ?? note?.frontmatter ?? note;
@@ -54,6 +54,7 @@ export function resolveReckoningMarkers(index, daysPerYear) {
                     {}
                 :   positionOfFrontmatterPath(note.raw, ["data", "epoch"])),
                 severity: "error",
+                rule: "calendar.epoch-invalid",
                 message:
                     "data.epoch must be a canonical <year>.<day> anchoring calendar year 1, day 1",
             });
@@ -102,6 +103,7 @@ export function resolveReckoningMarkers(index, daysPerYear) {
                         position,
                         "marker",
                         "an era marker needs uppercase letters and digits",
+                        "calendar.marker-invalid",
                     );
                 else if (markerOwners.has(era.marker))
                     error(
@@ -109,6 +111,7 @@ export function resolveReckoningMarkers(index, daysPerYear) {
                         position,
                         "marker",
                         `reckoning marker ${era.marker} is declared more than once`,
+                        "calendar.marker-duplicate",
                     );
                 else markerOwners.set(era.marker, key);
             }
@@ -118,6 +121,7 @@ export function resolveReckoningMarkers(index, daysPerYear) {
                     position,
                     "end",
                     "an era ends when the next calendar year era begins; omit end",
+                    "calendar.era-end-explicit",
                 );
         }
         calendarRows.push({ note, declared, epochOffset });
@@ -132,6 +136,7 @@ export function resolveReckoningMarkers(index, daysPerYear) {
                 nullRows[0]?.position ?? 0,
                 "start",
                 "a calendar needs exactly one start: null era before year 1",
+                "calendar.era-before-required",
             );
         if (firstRows.length !== 1)
             error(
@@ -139,6 +144,7 @@ export function resolveReckoningMarkers(index, daysPerYear) {
                 firstRows[0]?.position ?? 0,
                 "start",
                 "a calendar needs exactly one era with start: 1",
+                "calendar.era-first-required",
             );
         const byStart = new Map();
         for (const row of declared) {
@@ -150,11 +156,18 @@ export function resolveReckoningMarkers(index, daysPerYear) {
                     row.position,
                     "start",
                     "an era start is null or a positive integer calendar year",
+                    "calendar.era-start-invalid",
                 );
                 continue;
             }
             if (byStart.has(row.start)) {
-                error(note, row.position, "start", `calendar eras cannot share start ${row.start}`);
+                error(
+                    note,
+                    row.position,
+                    "start",
+                    `calendar eras cannot share start ${row.start}`,
+                    "calendar.era-start-duplicate",
+                );
                 continue;
             }
             byStart.set(row.start, row);
@@ -173,6 +186,7 @@ export function resolveReckoningMarkers(index, daysPerYear) {
                     row.position,
                     "start",
                     "era start lies outside the supported day range",
+                    "calendar.era-start-range",
                 );
                 continue;
             }

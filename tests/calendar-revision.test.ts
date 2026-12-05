@@ -98,14 +98,23 @@ describe("calendar year eras and named formats", () => {
             dates: context,
         });
         expect(invalidDate.findings).toEqual(
-            expect.arrayContaining([expect.objectContaining({ rule: "expression.date-invalid" })]),
+            expect.arrayContaining([expect.objectContaining({ rule: "date.syntax" })]),
         );
         const invalidTwoArguments = renderMarkdownExpressions('{{dateformat "bogus" "std"}}', {
             file: "event.md",
             dates: context,
         });
         expect(invalidTwoArguments.findings).toEqual(
-            expect.arrayContaining([expect.objectContaining({ rule: "expression.date-invalid" })]),
+            expect.arrayContaining([expect.objectContaining({ rule: "date.syntax" })]),
+        );
+        const invalidArguments = renderMarkdownExpressions("{{dateformat true}}", {
+            file: "event.md",
+            dates: context,
+        });
+        expect(invalidArguments.findings).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ rule: "expression.date-arguments" }),
+            ]),
         );
     });
 

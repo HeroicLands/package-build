@@ -107,7 +107,10 @@ export function canonicalYear(year, epoch = CANONICAL_EPOCH) {
 /** The signed year a reckoning counts at a canonical year, without year zero. */
 export function eraYear(canonical, epoch = CANONICAL_EPOCH) {
     if (!Number.isSafeInteger(canonical) || !Number.isSafeInteger(epoch))
-        throw new RangeError("era conversion needs whole canonical and epoch years");
+        throw Object.assign(
+            new RangeError("era conversion needs whole canonical and epoch years"),
+            { rule: "date.era-conversion-invalid" },
+        );
     return canonical >= epoch ? canonical - epoch + 1 : canonical - epoch;
 }
 
@@ -155,13 +158,16 @@ export function canonicalDayOffset(year, day, originYear, daysPerYear) {
         day < 1 ||
         day > daysPerYear
     ) {
-        throw new RangeError(
-            "a canonical date needs an integer year and a day in the world's year",
+        throw Object.assign(
+            new RangeError("a canonical date needs an integer year and a day in the world's year"),
+            { rule: "date.canonical-parts-invalid" },
         );
     }
     const offset = (year - originYear) * daysPerYear + day - 1;
     if (!Number.isSafeInteger(offset))
-        throw new RangeError("canonical day offset exceeds integer range");
+        throw Object.assign(new RangeError("canonical day offset exceeds integer range"), {
+            rule: "date.canonical-offset-range",
+        });
     return offset;
 }
 
@@ -181,11 +187,17 @@ export function canonicalDateFromOffset(offset, originYear, daysPerYear) {
         !Number.isSafeInteger(daysPerYear) ||
         daysPerYear < 1
     ) {
-        throw new RangeError("a canonical offset needs integer days, origin year, and year length");
+        throw Object.assign(
+            new RangeError("a canonical offset needs integer days, origin year, and year length"),
+            { rule: "date.canonical-offset-invalid" },
+        );
     }
     const years = Math.floor(offset / daysPerYear);
     const year = originYear + years;
-    if (!Number.isSafeInteger(year)) throw new RangeError("canonical year exceeds integer range");
+    if (!Number.isSafeInteger(year))
+        throw Object.assign(new RangeError("canonical year exceeds integer range"), {
+            rule: "date.canonical-year-range",
+        });
     return { year, day: offset - years * daysPerYear + 1 };
 }
 
@@ -200,7 +212,9 @@ export function formatCanonicalDate(date, daysPerYear) {
     canonicalDayOffset(date?.year, date?.day, date?.year, daysPerYear);
     if (date.seconds === undefined) return `${date.year}.${date.day}`;
     if (!Number.isSafeInteger(date.seconds) || date.seconds < 0 || date.seconds >= 86400) {
-        throw new RangeError("canonical time is a whole second within one day");
+        throw Object.assign(new RangeError("canonical time is a whole second within one day"), {
+            rule: "date.canonical-time-range",
+        });
     }
     const hour = String(Math.floor(date.seconds / 3600)).padStart(2, "0");
     const minute = String(Math.floor((date.seconds % 3600) / 60)).padStart(2, "0");

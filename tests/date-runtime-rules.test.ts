@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { describe, expect, it } from "vitest";
+import { parseNoteDate, calendarEras, eraCovering } from "../engine/note-dates.mjs";
+import { canonicalDayOffset, eraYear } from "../engine/calendars.mjs";
+import { resolveReckoningMarkers } from "../engine/reckoning-markers.mjs";
+import { DATE_RUNTIME_RULES } from "../engine/rules-date-runtime.mjs";
+import {
+    createDiagnosticRuleRegistry,
+    createExceptionTracker,
+} from "../engine/diagnostic-rules.mjs";
+
+describe("date runtime diagnostic rules", () => {
+    it("distinguishes date errors and warnings without assigning a guessed note", () => {
+        expect(parseNoteDate(667.13, { daysPerYear: 365 }).findings[0]).toMatchObject({
+            rule: "date.ambiguous-numeric-day",
+        });
+        expect(parseNoteDate("0", {}).findings[0]).toMatchObject({ rule: "date.year-zero" });
+        expect(parseNoteDate("1//2", {}).findings[0]).toMatchObject({
+            rule: "date.day-without-month",
+        });
+        expect(parseNoteDate("~1/1/1", {}).findings[0]).toMatchObject({
+            rule: "date.approximate-day",
+            severity: "warning",
+        });
+        expect(parseNoteDate("1 BAD", {}).findings[0]).toMatchObject({
+            rule: "date.era-qualifier-required",
+        });
+        expect(parseNoteDate("0", {}).findings[0]).not.toHaveProperty("address");
+    });
+    it("preserves the coded cause of a named calendar failure", () => {
+        const parsed = parseNoteDate("datefrom missing 1 January 1", {
+            file: "event.md",
+            eras: new Map(),
+            daysPerYear: 365,
+        });
+        expect(parsed.findings).toEqual([
+            expect.objectContaining({ file: "event.md", rule: "calendar.reference-missing" }),
+        ]);
+    });
+    it("waives one date rule without hiding a different date fault", () => {
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(DATE_RUNTIME_RULES),
+            contentPackage: "demo",
+            entries: [{ rule: "date.year-zero", address: "place-town", reason: "A special date." }],
+        });
+        tracker.registerNotes(["demo-note-place-town"]);
+        const year = parseNoteDate("0", { file: "town.md" }).findings[0];
+        const syntax = parseNoteDate("not a date", { file: "town.md" }).findings[0];
+        expect(tracker.suppress({ rule: year.rule, address: "demo-note-place-town" })).toBe(true);
+        expect(tracker.suppress({ rule: syntax.rule, address: "demo-note-place-town" })).toBe(
+            false,
+        );
+        expect(tracker.counts()).toEqual([1]);
+    });
+    it("retains semantic codes through thrown calendar resolution and arithmetic", () => {
+        expect(() => calendarEras("missing", { eras: new Map() })).toThrowError(
+            expect.objectContaining({ rule: "calendar.reference-missing" }),
+        );
+        expect(() => canonicalDayOffset(1, 0, 1, 365)).toThrowError(
+            expect.objectContaining({ rule: "date.canonical-parts-invalid" }),
+        );
+        expect(() => eraYear(0.1)).toThrowError(
+            expect.objectContaining({ rule: "date.era-conversion-invalid" }),
+        );
+        expect(() =>
+            eraCovering(
+                { known: true, canonicalYear: 1, spanDays: 1 },
+                [
+                    { era: "a", startOffset: 0 },
+                    { era: "b", startOffset: 0 },
+                ],
+                365,
+            ),
+        ).toThrowError(expect.objectContaining({ rule: "calendar.eras-overlap" }));
+    });
+    it("gives independent marker violations distinct registered rules", () => {
+        const index = {
+            contentPackage: "demo",
+            notes: [
+                {
+                    file: "calendar.md",
+                    fm: {
+                        type: "lore",
+                        subType: "calendar",
+                        shortcode: "test",
+                        data: {
+                            epoch: "1.1",
+                            eras: [
+                                { shortcode: "a", start: null, marker: "bad" },
+                                { shortcode: "b", start: 1, marker: "DUP" },
+                                { shortcode: "c", start: 2, marker: "DUP", end: 3 },
+                            ],
+                        },
+                    },
+                },
+            ],
+        };
+        const findings = resolveReckoningMarkers(index, 365).findings;
+        expect(findings.map((f) => f.rule)).toEqual(
+            expect.arrayContaining([
+                "calendar.marker-invalid",
+                "calendar.marker-duplicate",
+                "calendar.era-end-explicit",
+            ]),
+        );
+        expect(new Set(DATE_RUNTIME_RULES.map((r) => r.code)).size).toBe(DATE_RUNTIME_RULES.length);
+        for (const finding of findings)
+            expect(DATE_RUNTIME_RULES.some((r) => r.code === finding.rule)).toBe(true);
+    });
+});
