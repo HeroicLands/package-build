@@ -75,6 +75,7 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                 source,
                 directive: block.join("\n"),
                 reason: "this table query language is unsupported; use a SQL fence",
+                rule: "content.table-language-unsupported",
                 line: i,
                 column: indent.length + 1,
             });
@@ -94,6 +95,11 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                     source,
                     directive: block.join("\n"),
                     reason: failure,
+                    ...(!prepared ? { rule: "content.page-list-unprepared" }
+                    : prepared.rule ? { rule: prepared.rule }
+                    : !prepared.reason && prepared.pages === 0 && !prepared.allowEmpty ?
+                        { rule: "content.page-list-empty" }
+                    :   {}),
                     line: i,
                     column: indent.length + 1,
                 };
@@ -132,6 +138,11 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                 source,
                 directive: block.join("\n"),
                 reason: failure,
+                ...(!prepared ? { rule: "content.table-sql-unprepared" }
+                : prepared.rule ? { rule: prepared.rule }
+                : !prepared.reason && prepared.rows === 0 && !prepared.allowEmpty ?
+                    { rule: "content.table-sql-empty" }
+                :   {}),
                 line: prepared?.line ?? i,
                 column: prepared?.column ?? indent.length + 1,
             });
@@ -144,6 +155,7 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                 source,
                 line: i,
                 column: indent.length + 1,
+                rule: "content.table-sql-stubs-excluded",
                 reason: `this table selects FROM notes; ${prepared.stubsExcluded} matching stubs require FROM entries`,
             });
         }

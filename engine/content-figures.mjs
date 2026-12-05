@@ -20,7 +20,7 @@ import deflistPlugin from "markdown-it-deflist";
 
 import { verseRegions } from "./verse-regions.mjs";
 import { slugify } from "./content-slug.mjs";
-import { parseExtensionAttributes, refusedAttributes } from "./extension-attributes.mjs";
+import { parseExtensionAttributes, refusedAttributeFindings } from "./extension-attributes.mjs";
 import { HEADING_LINE, splitHeadingAttributes } from "./heading-attributes.mjs";
 import { IMAGE_PATTERN } from "./content-images.mjs";
 
@@ -196,7 +196,8 @@ export function scanFigures(source, { resolveRole = () => undefined } = {}) {
         ),
     );
     let codeFence = null;
-    const fault = (line, message) => errors.push({ line: line + 1, column: 1, message });
+    const fault = (line, message, rule) =>
+        errors.push({ line: line + 1, column: 1, message, rule });
     for (let i = 0; i < lines.length; i++) {
         if (verseLines.has(i)) continue;
         const fence = FENCE.exec(lines[i]);
@@ -211,13 +212,18 @@ export function scanFigures(source, { resolveRole = () => undefined } = {}) {
         }
         const match = /^ {0,3}:(@)?[ \t]+(.+?)\s*$/.exec(lines[i]);
         if (!match) {
-            if (/^ {0,3}:@?[ \t]*$/.test(lines[i])) fault(i, "a caption needs text");
+            if (/^ {0,3}:@?[ \t]*$/.test(lines[i]))
+                fault(i, "a caption needs text", "content.caption-text-required");
             continue;
         }
         // A definition-list description has a nonblank term immediately before it.
         if (!match[1] && i > 0 && lines[i - 1].trim()) continue;
         if ((i > 0 && lines[i - 1].trim()) || lines[i + 1]?.trim()) {
-            fault(i, "a caption needs a blank line before and after it");
+            fault(
+                i,
+                "a caption needs a blank line before and after it",
+                "content.caption-blank-lines",
+            );
             continue;
         }
         let caption = match[2],
@@ -226,20 +232,23 @@ export function scanFigures(source, { resolveRole = () => undefined } = {}) {
         if (attr) {
             attributes = parseExtensionAttributes(attr[1].slice(1, -1));
             caption = caption.slice(0, attr.index).trim();
-        } else if (/\s+\{/.test(caption)) fault(i, "a caption has malformed attributes");
-        for (const message of [...attributes.problems, ...refusedAttributes(attributes.values)])
-            fault(i, message);
+        } else if (/\s+\{/.test(caption))
+            fault(i, "a caption has malformed attributes", "content.caption-attributes-malformed");
+        for (const [index, message] of attributes.problems.entries())
+            fault(i, message, attributes.problemRules[index]);
+        for (const { message, rule } of refusedAttributeFindings(attributes.values))
+            fault(i, message, rule);
         const explicit = attributes.values.type;
         if (
             explicit &&
             !["figure", "table", "verse", "code", "prose", "example"].includes(explicit)
         )
-            fault(i, `unsupported caption type "${explicit}"`);
-        if (!caption) fault(i, "a caption needs text");
+            fault(i, `unsupported caption type "${explicit}"`, "content.caption-type-unsupported");
+        if (!caption) fault(i, "a caption needs text", "content.caption-text-required");
         let bodyStart = i + 1;
         while (bodyStart < lines.length && !lines[bodyStart].trim()) bodyStart++;
         if (bodyStart === lines.length || /^ {0,3}:@?[ \t]+/.test(lines[bodyStart])) {
-            fault(i, "a caption needs a following item");
+            fault(i, "a caption needs a following item", "content.caption-item-required");
             continue;
         }
         let bodyEnd;
@@ -275,11 +284,20 @@ export function scanFigures(source, { resolveRole = () => undefined } = {}) {
                     }
                 }
             }
-            if (depth) fault(bodyStart, "a captioned div needs a closing :::");
+            if (depth)
+                fault(
+                    bodyStart,
+                    "a captioned div needs a closing :::",
+                    "content.caption-div-unclosed",
+                );
             kind = "prose";
         } else {
             if (/^ *:::/.test(firstLine)) {
-                fault(bodyStart, "this fence cannot be captioned");
+                fault(
+                    bodyStart,
+                    "this fence cannot be captioned",
+                    "content.caption-fence-unsupported",
+                );
                 continue;
             }
             const tokens = parser.parse(lines.slice(bodyStart).join("\n"), {});
@@ -298,6 +316,7 @@ export function scanFigures(source, { resolveRole = () => undefined } = {}) {
                 fault(
                     bodyStart,
                     "a caption must be followed by an image, table, verse or code fence, paragraph, quote, or fenced div",
+                    "content.caption-item-unsupported",
                 );
                 continue;
             }
@@ -318,14 +337,19 @@ export function scanFigures(source, { resolveRole = () => undefined } = {}) {
                 first.type === "html_block" &&
                 !/^(?:<figure\b|<img\b|<div\b)/.test(contents.trim())
             ) {
-                fault(bodyStart, "this block cannot be captioned");
+                fault(
+                    bodyStart,
+                    "this block cannot be captioned",
+                    "content.caption-block-unsupported",
+                );
                 continue;
             }
             kind = figureKind(first, contents.trim(), resolveRole);
         }
         if (explicit) kind = explicit === "verse" ? "poem" : explicit;
         const id = attributes.id;
-        if (id && ids.has(slugify(id))) fault(i, `duplicate figure id "${id}"`);
+        if (id && ids.has(slugify(id)))
+            fault(i, `duplicate figure id "${id}"`, "content.caption-id-duplicate");
         if (id) ids.add(slugify(id));
         const numbered = Boolean(match[1]);
         const number = numbered ? (counts[kind] = (counts[kind] ?? 0) + 1) : 0;
@@ -365,7 +389,11 @@ export function scanFigures(source, { resolveRole = () => undefined } = {}) {
         const heading = HEADING_LINE.exec(lines[at]);
         const id = heading ? splitHeadingAttributes(heading[2]).id : "";
         if (id && ids.has(slugify(id)))
-            fault(at, `heading and figure declare the same anchor "${slugify(id)}"`);
+            fault(
+                at,
+                `heading and figure declare the same anchor "${slugify(id)}"`,
+                "content.caption-heading-anchor-duplicate",
+            );
     }
     return { figures, errors };
 }
