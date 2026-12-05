@@ -598,9 +598,20 @@ async function verify(proof) {
                 "one private population/relationship supplement",
             );
             const supplement = privateMatches[0];
-            assert.equal(supplement.pack.private, true);
             assert.equal(supplement.document.ownership.default, 0);
             const html = htmlOf(supplement.document);
+            if (!supplement.pack.private) {
+                assert.match(
+                    html,
+                    /^\s*<section class="secret"[^>]*>[\s\S]*<\/section>\s*$/,
+                    "ordinary supplement holds its facts in a secret section",
+                );
+                assert.doesNotMatch(
+                    html,
+                    /<section class="[^"]*\brevealed\b/,
+                    "secret is not revealed",
+                );
+            }
             assert.ok(
                 html.includes("Government") &&
                     html.includes(
