@@ -577,14 +577,24 @@ function checkCalendarDayNames(note, daysPerYear) {
         for (const [position, season] of seasons.entries()) {
             const start = whole(season?.start);
             if (start === undefined) continue;
-            if (start <= prior || (Number.isSafeInteger(daysPerYear) && start > daysPerYear))
+            if (start <= prior)
                 findings.push(
                     atData(
                         "calendar.season-order",
                         note,
                         ["seasons", position, "start"],
                         "error",
-                        "season starts must increase within the year",
+                        "season starts must increase",
+                    ),
+                );
+            if (Number.isSafeInteger(daysPerYear) && start > daysPerYear)
+                findings.push(
+                    atData(
+                        "calendar.season-range",
+                        note,
+                        ["seasons", position, "start"],
+                        "error",
+                        "season starts must fall within the year",
                     ),
                 );
             prior = start;
@@ -596,18 +606,24 @@ function checkCalendarDayNames(note, daysPerYear) {
         for (const [position, namedDay] of namedDays.entries()) {
             const day = whole(namedDay?.day);
             if (day === undefined) continue;
-            if (
-                day < 1 ||
-                (Number.isSafeInteger(daysPerYear) && day > daysPerYear) ||
-                seen.has(day)
-            )
+            if (day < 1 || (Number.isSafeInteger(daysPerYear) && day > daysPerYear))
                 findings.push(
                     atData(
                         "calendar.named-day-range",
                         note,
                         ["namedDays", position, "day"],
                         "error",
-                        "named days need distinct days within the year",
+                        "named days must fall within the year",
+                    ),
+                );
+            if (seen.has(day))
+                findings.push(
+                    atData(
+                        "calendar.named-day-duplicate",
+                        note,
+                        ["namedDays", position, "day"],
+                        "error",
+                        "named days need distinct days",
                     ),
                 );
             seen.add(day);

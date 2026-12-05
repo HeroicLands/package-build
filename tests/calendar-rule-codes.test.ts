@@ -54,6 +54,31 @@ describe("calendar diagnostic rules", () => {
         expect(rules).toContain("calendar.year-duplicate");
         expect(rules).toContain("calendar.moon-duplicate");
     });
+    it("reports ordering, range, and duplicate defects independently when they overlap", () => {
+        const world = { fm: { type: "place", subType: "world", data: { year: { days: 365 } } } };
+        const note = {
+            file: "calendar.md",
+            raw: "",
+            fm: {
+                type: "lore",
+                subType: "calendar",
+                data: {
+                    months: [{ name: "Year", days: 365 }],
+                    epoch: "1.1",
+                    eras: [],
+                    seasons: [{ start: 400 }, { start: 400 }],
+                    namedDays: [{ day: 400 }, { day: 400 }],
+                },
+            },
+        };
+        const rules = checkCalendarNote(note, { index: { notes: [world, note] } }).map(
+            (finding) => finding.rule,
+        );
+        expect(rules.filter((rule) => rule === "calendar.season-order")).toHaveLength(1);
+        expect(rules.filter((rule) => rule === "calendar.season-range")).toHaveLength(2);
+        expect(rules.filter((rule) => rule === "calendar.named-day-range")).toHaveLength(2);
+        expect(rules.filter((rule) => rule === "calendar.named-day-duplicate")).toHaveLength(1);
+    });
     it("declares unique rule codes", () => {
         expect(new Set(CALENDAR_RULES.map((rule) => rule.code)).size).toBe(CALENDAR_RULES.length);
     });
