@@ -157,6 +157,7 @@ import {
 import { checkGlossary } from "./glossary-entries.mjs";
 import { GUIDE_SOUND_FIELDS, LANGUAGE_DATA_FIELDS } from "./language-terms.mjs";
 import { ENCODING_NOTE_FIELDS } from "./encoding-terms.mjs";
+import { checkEncodingScript } from "./encoding-script-check.mjs";
 import { checkGuideSounds, checkLanguageData } from "./language-data.mjs";
 import { checkAffiliationReach } from "./culture-reach.mjs";
 import { checkLanguageNames, requiredGivenGenders } from "./language-names.mjs";
@@ -2637,7 +2638,9 @@ export const NOTE_VOCABULARY = Object.freeze({
             ...checkPostFields(note),
         ],
         data: Object.freeze([
-            ...ENCODING_NOTE_FIELDS,
+            ...ENCODING_NOTE_FIELDS.map((field) =>
+                field.name === "script" ? { ...field, check: checkEncodingScript } : field,
+            ),
             CONCEPTS_FIELD,
             POST_DATE_FIELD,
             POST_AUTHOR_FIELD,

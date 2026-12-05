@@ -48,6 +48,7 @@ const HITS: Record<string, unknown> = {
     "thalorna-note-lore-calendarone": { subType: "calendar" },
     "thalorna-note-skill-languageone": { subType: "language" },
     "thalorna-note-skill-languagetwo": { type: "skill", subType: "language" },
+    "thalorna-note-skill-semaronscrpt": { type: "skill", subType: "script" },
     "thalorna-note-being-ally": true,
     "thalorna-note-being-porter": { type: "being", subType: "npc" },
     "thalorna-note-weapongear-sword": { data: { kind: "weapon", name: "sword" } },
@@ -304,6 +305,15 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             subType: "reference",
             shortcode: "coreconcepts",
             data: { concepts: [{ id: "see-verb", gloss: "to see", group: "senses" }] },
+        }),
+    },
+    "doc:script": {
+        covers: ["script"],
+        fm: () => ({
+            type: "doc",
+            subType: "reference",
+            shortcode: "encodingone",
+            data: { script: "skill-semaronscrpt" },
         }),
     },
     "doc:sounds": {

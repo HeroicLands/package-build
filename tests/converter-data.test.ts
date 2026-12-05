@@ -10,6 +10,7 @@ import { resolvePackageBuildConfig } from "../config.mjs";
 import { buildConverterData, writeConverterData } from "../engine/converter-data.mjs";
 import { encode, decode, validateData } from "../convert.mjs";
 import { runContext, renderRuns } from "../engine/content-scripts.mjs";
+import { SHARED_SOUND_CODES } from "../engine/encoding-standard.mjs";
 import { encodeWithLanguage, decodeWithLanguage } from "../engine/encoding-language.mjs";
 import { serializeLexicon } from "../engine/encoding-lexicon.mjs";
 import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
@@ -31,7 +32,11 @@ describe("converter build artifact", () => {
         const generated = buildConverterData(config, records);
         expect(validateData(generated)).toBe(generated);
         expect(generated.format).toBe(2);
-        expect(generated.encodings[encodingName]).toEqual({ data: template, codes, sounds });
+        expect(generated.encodings[encodingName]).toEqual({
+            data: template,
+            codes: { ...codes, ...SHARED_SOUND_CODES },
+            sounds,
+        });
         expect(generated.languages.aelw).toMatchObject({ name: "Aelwythi" });
         expect(generated.languages.aelw).not.toHaveProperty("enc");
         expect(generated.languages.aelw.lexicon!.data).not.toHaveProperty("roman");
@@ -188,7 +193,11 @@ it(
         const artifact = JSON.parse(
             fs.readFileSync(path.join(root, "build/stage/data/from-manifest.json"), "utf8"),
         );
-        expect(artifact.encodings[encodingName]).toEqual({ data: template, codes, sounds });
+        expect(artifact.encodings[encodingName]).toEqual({
+            data: template,
+            codes: { ...codes, ...SHARED_SOUND_CODES },
+            sounds,
+        });
     },
     SUBPROCESS_TEST_TIMEOUT,
 );

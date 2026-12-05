@@ -3573,6 +3573,7 @@ one of them a status:
 | `engine/encoding-language`           | supported |
 | `engine/encoding-lexicon`            | supported |
 | `engine/encoding-notes`              | supported |
+| `engine/encoding-script-check`       | internal  |
 | `engine/encoding-sounds`             | internal  |
 | `engine/encoding-standard`           | internal  |
 | `engine/encoding-template`           | internal  |

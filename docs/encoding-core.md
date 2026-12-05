@@ -104,7 +104,8 @@ U+E0118 through U+E0148. The registry exports `SHARED_SOUNDS`, keyed by IPA,
 `COMPOUND_BOUNDARY`, `TONE_RISING` and `TONE_FALLING` to their allocated
 characters. Each sound’s
 `code` is its stable shared alias, such as `SOUND_AI`, `SOUND_A_GRAVE` or
-`SOUND_CATCH`; fonts publish these names for the shared invisible forms.
+`SOUND_CATCH`; sound encodings include these names in their selected font code
+table. A font that publishes one of these names uses the allocated character.
 
 ### The diaeresis by rule
 
@@ -180,7 +181,9 @@ marks stress. Other acute-vowel mapping sources are single code points.
 ## Conversion API
 
 The pure engine works in browsers and Node and opens no files. Callers supply
-font codes and the language's declared guide subset:
+a prepared definition containing the executable fields, font codes and the
+language's declared guide subset. `encodingsFromRecords` prepares these
+definitions in the content build; a browser can read the serialized definition:
 
 ```js
 import {
@@ -190,9 +193,10 @@ import {
   decodeText,
 } from "@heroiclands/package-build/engine/encoding";
 
-const encoding = compileEncoding(note.data, {
-  codes: fontCodes,
-  sounds: languageNote.data.sounds.letters,
+const { data, codes, sounds } = encodingDefinition;
+const encoding = compileEncoding(data, {
+  codes,
+  sounds,
   name: "demo-note-doc-examplesounds",
 });
 const native = encodeText(encoding, roman);
@@ -209,7 +213,8 @@ actual guide's `data.sounds.letters` at runtime before checking pair coverage.
 encodings. For logographs it checks source spelling and literal syntax while
 allowing registered native writings to provide mapping coverage.
 
-Only executable fields belong in the compiler's `data`: language, font,
+The prepared `data` excludes note metadata, including `data.script`. Only
+executable fields belong in the compiler's `data`: language, font,
 mappings, rules, and the logographic options accepts and vowels. `compileRows`
 is an internal execution entry for generic conformance fixtures, not an
 authored language or encoding format.

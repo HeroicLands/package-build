@@ -164,7 +164,15 @@ export const ENCODING_NOTE_FIELDS = Object.freeze([
         shape: "a configured language alias",
     },
     {
-        ...text("font", "The encoding's installed font, which supplies all glyph codes."),
+        name: "script",
+        kind: "address",
+        shape: "a script shortcode or skill Address",
+        ref: "skill",
+        accepts: ["skill"],
+        describe: "The sound or logographic script written by this encoding.",
+    },
+    {
+        ...text("font", "The encoding's installed font, which supplies its visible glyph codes."),
         shape: "an installed font slug",
     },
     {

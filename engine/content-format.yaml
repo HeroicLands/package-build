@@ -474,6 +474,7 @@ types:
     doc:
         data:
             - language
+            - script
             - font
             - accepts
             - vowels

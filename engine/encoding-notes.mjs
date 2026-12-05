@@ -21,6 +21,7 @@ import { isNoteRecord } from "./index-records.mjs";
 import { addressSuffixes } from "./address-render.mjs";
 import { languageRecordsByName } from "./encoding-lexicon.mjs";
 import { faceSlug } from "./script-fonts.mjs";
+import { SHARED_SOUND_CODES } from "./encoding-standard.mjs";
 
 function codePointPosition(raw, position) {
     if (position.line === undefined || position.column === undefined) return position;
@@ -155,6 +156,16 @@ export function encodingsFromRecords(records, config = {}, fonts) {
                     { key: "language" },
                 );
             const codes = fontCodes(fonts, data.font);
+            if (data.rules?.roundTrip !== "none" && data.language !== "zxx") {
+                for (const [code, value] of Object.entries(SHARED_SOUND_CODES)) {
+                    if (Object.hasOwn(codes, code) && codes[code] !== value)
+                        throw new EncodingError(
+                            `Shared code ${code} must resolve to its allocated invisible character`,
+                            { key: "font" },
+                        );
+                    codes[code] = value;
+                }
+            }
             const sounds = languages.get(data.language)?.data?.sounds?.letters;
             if (data.rules?.roundTrip !== "none" && data.language !== "zxx" && !sounds)
                 throw new EncodingError(

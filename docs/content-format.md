@@ -73,7 +73,8 @@ A code fence with language `scroll` sets text in a script whose script note stat
 
 A span, generic div, verse div or scroll fence uses `enc=default` unless it selects
 an encoding document. `enc=` is an Address whose default type is `doc`; the
-document names its language and font, and explicit `lang=` or `font=` values
+document names its language and font and may name its script skill in
+`data.script`; explicit `lang=` or `font=` values
 must agree. Each encoding tries authored native writings, complete parts and
 then its mappings. Unknown characters, undefined glyph codes and conflicting
 selections are located errors. `⟦…⟧` reads the selected font's glyph codes or

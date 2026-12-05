@@ -224,14 +224,17 @@ terminal from the following span, or escape the terminal.
 ## Encodings
 
 An encoding is a `doc` note. Its `data.language` is a configured language
-alias, `data.font` is one installed font slug, and `data.mappings` maps Roman
+alias, optional `data.script` names its script skill by shortcode or Address,
+`data.font` is one installed font slug, and `data.mappings` maps Roman
 strings to font glyph codes. Sound encodings choose one glyph for each allowed
 guide sound. Logographic encodings may use code sequences and optional
 `data.accepts` for accepted characters or ranges and `data.vowels` for
 contextual vowels. `data.rules` holds the closed executable rules.
 
 The font supplies each glyph's `code` beside its `codepoint` in `fonts.json`.
-Codes belong to the selected font; the note never repeats a code table.
+Sound encodings also have the shared invisible sound and control codes, so a
+sound without a visible glyph can use its shared `SOUND_` code. The note never
+repeats a code table.
 Unknown fields, glyph codes, languages and fonts are positioned findings.
 A sound encoding's output must distinguish its sounds, including across
 adjacent mappings and spaces. Logographic encodings use `roundTrip: none`
