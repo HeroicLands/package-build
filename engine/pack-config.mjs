@@ -528,9 +528,17 @@ export function locateConfigError(err, configPath) {
  */
 export function configFromData(data, configPath) {
     if (data === null || typeof data !== "object" || Array.isArray(data)) {
-        throw new Error(
-            `package-build: ${configPath} does not parse to a mapping. A ` +
-                `configuration is a block of top-level keys — see the README.`,
+        const rule = "config.document-mapping";
+        throw Object.assign(
+            new Error(
+                formatDiagnostic({
+                    file: configPath,
+                    severity: "error",
+                    rule,
+                    message: "A configuration is a mapping of top-level keys.",
+                }),
+            ),
+            { rule, file: configPath, located: true },
         );
     }
     const input = /** @type {Record<string, unknown>} */ ({ ...data });
@@ -744,6 +752,7 @@ export function loadPackConfig() {
     if (warnsOfIgnoredConfig(found)) {
         emitDiagnostic({
             severity: "warning",
+            rule: "config.shadowed-configuration",
             message:
                 `package-build: reading ${found.fromCwd}, the configuration ` +
                 `above this working directory. The installed ` +
@@ -788,9 +797,49 @@ export function warnsOfIgnoredConfig(found, moduleDir = import.meta.dirname) {
  * @throws {Error} As {@link loadPackConfig}, when the file cannot be loaded.
  */
 export function readPackConfig(configPath) {
-    return configPath.endsWith(".mjs") ?
-            loadCodeConfig(configPath)
-        :   configFromData(YAML.parse(fs.readFileSync(configPath, "utf8")), configPath);
+    if (configPath.endsWith(".mjs")) return loadCodeConfig(configPath);
+    let text;
+    try {
+        text = fs.readFileSync(configPath, "utf8");
+    } catch (cause) {
+        const rule = "config.file-unreadable";
+        throw Object.assign(
+            new Error(
+                formatDiagnostic({
+                    file: configPath,
+                    severity: "error",
+                    rule,
+                    message: "The configuration file cannot be read.",
+                }),
+                { cause },
+            ),
+            { rule, file: configPath, located: true },
+        );
+    }
+    let data;
+    try {
+        data = YAML.parse(text);
+    } catch (cause) {
+        if (!(cause instanceof Error)) throw cause;
+        const position = /** @type {{linePos?: Array<{line: number, col: number}>}} */ (cause)
+            .linePos?.[0];
+        const at = {
+            file: configPath,
+            ...(position ? { line: position.line, column: position.col } : {}),
+        };
+        const rule = "config.yaml-syntax";
+        throw Object.assign(
+            new Error(
+                formatDiagnostic({ ...at, severity: "error", rule, message: cause.message }),
+                {
+                    cause,
+                },
+            ),
+            at,
+            { rule, located: true },
+        );
+    }
+    return configFromData(data, configPath);
 }
 
 /**
