@@ -71,6 +71,7 @@ const holdsQuery = (text) => /```\s*sql\b|\{\{[^}]*\bsql\b/.test(text);
  * @param {boolean} [options.search] - Build the search index with each whole
  *   build, where the site has one.
  * @param {number} [options.year] - The year the footer states.
+ * @param {{suppress: (finding: {rule: string, address?: string}) => boolean, matches?: (finding: {rule: string, address?: string}) => boolean}} [options.exceptionTracker] - Shared run participant for note findings.
  * @param {(event: {kind: string, built?: object, files?: string[], findings?: object[], error?: unknown, message?: string, fatal?: boolean}) => void} [options.report] -
  *   Told of progress (`message`) and each build: `built` for a whole build, `page` for one note's page,
  *   `theme` for the theme, `failed` with what the build found, `error` with
@@ -90,6 +91,7 @@ export async function serveSite({
     port = 1313,
     search = true,
     year,
+    exceptionTracker,
     report = () => {},
 }) {
     // Refuse a site that cannot be described before starting its server.
@@ -182,9 +184,23 @@ export async function serveSite({
         }
     };
 
-    const buildAll = async () => {
+    const previewTracker =
+        exceptionTracker?.matches ?
+            {
+                suppress: (finding) => exceptionTracker.matches(finding),
+                matches: (finding) => exceptionTracker.matches(finding),
+            }
+        :   undefined;
+
+    const buildAll = async (tracker = previewTracker) => {
         const result = await publish(async (staged) => {
-            const built = await buildPackageSite({ config, out: staged, year, progress });
+            const built = await buildPackageSite({
+                config,
+                out: staged,
+                year,
+                exceptionTracker: tracker,
+                progress,
+            });
             const findings = [...(built.written?.findings ?? []), ...(built.fonts?.findings ?? [])];
             if (
                 !built.written ||
@@ -313,7 +329,7 @@ export async function serveSite({
     // Return the listening address before beginning the first long build.
     work = new Promise((resolve) => setImmediate(resolve)).then(async () => {
         try {
-            if (await buildAll()) reload();
+            if (await buildAll(exceptionTracker)) reload();
         } catch (error) {
             if (error !== workerFailure) report({ kind: "error", error });
         }

@@ -340,6 +340,7 @@ export function renderSitePage(
         artIndex,
         figuresByAddress = new Map(),
         events,
+        exceptionTracker,
         drawing = () => undefined,
         runs = runContext(config, undefined, {
             referenceName: (target) => resolveInfoboxRef(index, target)?.name,
@@ -485,6 +486,31 @@ export function renderSitePage(
     // though the directive were absent.
     for (const error of checkImages(page.body, page.file, { bodyLine: page.bodyLine ?? 1 }))
         embedErrors.push(error);
+    const ownFinding = (finding) => {
+        const source = finding.file ?? finding.source;
+        if (!owner || (source !== page.file && source !== src)) return finding;
+        if (finding.address !== undefined && finding.address !== owner) return finding;
+        const copy = Object.create(
+            Object.getPrototypeOf(finding),
+            Object.getOwnPropertyDescriptors(finding),
+        );
+        copy.address = owner;
+        return copy;
+    };
+    const retain = (findings) =>
+        exceptionTracker ?
+            findings.map(ownFinding).filter((finding) => {
+                const source = finding.file ?? finding.source;
+                if (
+                    typeof finding.rule !== "string" ||
+                    !owner ||
+                    finding.address !== owner ||
+                    (source !== page.file && source !== src)
+                )
+                    return true;
+                return !exceptionTracker.suppress({ rule: finding.rule, address: finding.address });
+            })
+        :   findings;
     return {
         page,
         // The expanded body and its numbered figures, for the renderer that
@@ -496,15 +522,15 @@ export function renderSitePage(
         // that card is what the authors link, and the sections already list
         // what they derive.
         resolved: expanded.resolved.slice(0, expanded.authoredLinks),
-        tableErrors,
-        expressionErrors,
-        secretErrors,
-        captionErrors,
-        headingErrors,
-        footnoteErrors,
-        wikiErrors,
-        imageErrors,
-        embedErrors,
+        tableErrors: retain(tableErrors),
+        expressionErrors: retain(expressionErrors),
+        secretErrors: retain(secretErrors),
+        captionErrors: retain(captionErrors),
+        headingErrors: retain(headingErrors),
+        footnoteErrors: retain(footnoteErrors),
+        wikiErrors: retain(wikiErrors),
+        imageErrors: retain(imageErrors),
+        embedErrors: retain(embedErrors),
     };
 }
 
@@ -594,6 +620,8 @@ export function pageDiagnostics(result, rawOf) {
             column: e.column,
             severity: "error",
             message: e.reason,
+            ...(e.rule ? { rule: e.rule } : {}),
+            ...(e.address ? { address: e.address } : {}),
         });
     for (const e of result.expressionErrors) out.push(e);
     for (const list of [

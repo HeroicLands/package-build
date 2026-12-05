@@ -558,6 +558,7 @@ export function tableUniverse(pages) {
  *   `maps` counts the pages carrying a map. `pages` holds
  *   `{page, markdown, figures, data}` for each page and `runs` the package's
  *   marked-text context.
+ *   `exceptionTracker` is a shared run participant for note findings.
  */
 export function renderPages(pages, options) {
     const {
@@ -572,6 +573,7 @@ export function renderPages(pages, options) {
         records = [],
         homepages = [],
         maps = new Map(),
+        exceptionTracker,
     } = options;
 
     // The address space the art slots and the body's embeds resolve against:
@@ -663,7 +665,7 @@ export function renderPages(pages, options) {
         referenceName: (target) => resolveInfoboxRef(index, target)?.name,
     });
 
-    const renderOne = (page) =>
+    const renderOne = (page, tracker) =>
         renderSitePage(page, {
             index,
             foreign,
@@ -676,6 +678,7 @@ export function renderPages(pages, options) {
             artIndex,
             figuresByAddress,
             events,
+            exceptionTracker: tracker,
             drawing: (name) => {
                 const drawn = maps.get(name);
                 return drawn ? fs.readFileSync(drawn.file, "utf8") : undefined;
@@ -684,7 +687,7 @@ export function renderPages(pages, options) {
         });
     const externalRunFindings = new Set();
     for (const page of pages) {
-        const result = renderOne(page);
+        const result = renderOne(page, exceptionTracker);
         tableErrors.push(...result.tableErrors);
         expressionErrors.push(...result.expressionErrors);
         secretErrors.push(
@@ -748,7 +751,11 @@ export function renderPages(pages, options) {
         // One page rendered again with everything the whole render resolved
         // against, its place in the link graph included.
         renderAgain: (page) => {
-            const result = renderOne(page);
+            const previewTracker =
+                exceptionTracker?.matches ?
+                    { suppress: (finding) => exceptionTracker.matches(finding) }
+                :   undefined;
+            const result = renderOne(page, previewTracker);
             const block = related.get(page.url);
             if (block) result.data.related = block;
             return result;
@@ -774,6 +781,7 @@ export function renderPages(pages, options) {
  *   {@link module:engine/sql-tables.prepareSqlTables}. A page authoring an
  *   `sql` directive with none prepared is a table error: nothing here runs a
  *   query.
+ * @param {{suppress: (finding: {rule: string, address?: string}) => boolean, matches?: (finding: {rule: string, address?: string}) => boolean}} [options.exceptionTracker] - Shared run participant for note findings.
  * @returns {{gates: object, stats: object|null, tableErrors: object[],
  *   wikiErrors: object[], imageErrors: object[], embedErrors: object[],
  *   mapFindings: object[],
@@ -785,7 +793,13 @@ export function renderPages(pages, options) {
  *   against the rest of the build, or returns `null` when its address, name
  *   or type changed and the whole site must be built again.
  */
-export function buildSite({ config, sqlTables, records, progress = () => {} } = {}) {
+export function buildSite({
+    config,
+    sqlTables,
+    records,
+    exceptionTracker,
+    progress = () => {},
+} = {}) {
     const resolved = config ?? loadPackConfig();
     const site = resolved.site;
     const scheme = resolved.publish.address;
@@ -982,6 +996,7 @@ export function buildSite({ config, sqlTables, records, progress = () => {} } = 
         universe: tableUniverse(pages),
         homepages: homepageEntries,
         maps: drawn.maps,
+        exceptionTracker,
         pass,
         // What counts as a being is the toolchain's to say, not a consumer's.
         decorate: sitePageDecorator(resolved, gates.index),

@@ -27,6 +27,7 @@ function guardOwners(externalRules) {
 /**
  * @typedef {object} ExceptionStage
  * @property {(addresses: string[]) => void} registerNotes - Register local note addresses.
+ * @property {(finding: {rule: string, address?: string}) => boolean} matches - Check a matching exception without recording use.
  * @property {(finding: {rule: string, address?: string}) => boolean} suppress - Record a matching exception.
  * @property {() => void} finish - Mark this participant complete.
  */
@@ -66,6 +67,11 @@ export function createCoordinatedGuard({ contentPackage, entries }) {
     const participant = run.stage(name);
     const stage = Object.freeze({
         registerNotes: participant.registerNotes,
+        matches(finding) {
+            if (EXTERNAL_GUARD_RULE_OWNERS[finding.rule] !== name)
+                throw new TypeError(`exception guard ${name} does not own rule ${finding.rule}`);
+            return participant.matches(finding);
+        },
         suppress(finding) {
             if (EXTERNAL_GUARD_RULE_OWNERS[finding.rule] !== name)
                 throw new TypeError(`exception guard ${name} does not own rule ${finding.rule}`);
@@ -279,6 +285,25 @@ export function createExceptionRun({ runId, contentPackage, entries, stages, ext
             if (participants.get(name) || finalized)
                 throw new Error(`exception stage ${name} is finished`);
         }
+        function validateFinding(finding) {
+            if (
+                !finding ||
+                typeof finding !== "object" ||
+                Array.isArray(finding) ||
+                typeof finding.rule !== "string" ||
+                !finding.rule.trim() ||
+                (finding.address !== undefined &&
+                    (typeof finding.address !== "string" || !finding.address.trim()))
+            )
+                throw new TypeError(
+                    "an exception finding requires a rule and an optional string address",
+                );
+            const owner = owners.get(finding.rule);
+            if (owner ? owner !== name : !INTERNAL_EXCEPTION_STAGES.has(name))
+                throw new TypeError(
+                    `exception participant ${name} does not own rule ${finding.rule}`,
+                );
+        }
         views.set(
             name,
             Object.freeze({
@@ -294,25 +319,13 @@ export function createExceptionRun({ runId, contentPackage, entries, stages, ext
                     tracker.registerNotes(addresses);
                     event.notes.push(...addresses);
                 },
+                matches(finding) {
+                    validateFinding(finding);
+                    return tracker.matches(finding);
+                },
                 suppress(finding) {
                     requireActive();
-                    if (
-                        !finding ||
-                        typeof finding !== "object" ||
-                        Array.isArray(finding) ||
-                        typeof finding.rule !== "string" ||
-                        !finding.rule.trim() ||
-                        (finding.address !== undefined &&
-                            (typeof finding.address !== "string" || !finding.address.trim()))
-                    )
-                        throw new TypeError(
-                            "an exception finding requires a rule and an optional string address",
-                        );
-                    const owner = owners.get(finding.rule);
-                    if (owner ? owner !== name : !INTERNAL_EXCEPTION_STAGES.has(name))
-                        throw new TypeError(
-                            `exception participant ${name} does not own rule ${finding.rule}`,
-                        );
+                    validateFinding(finding);
                     const suppressed = tracker.suppress(finding);
                     event.findings.push({
                         rule: finding.rule,
