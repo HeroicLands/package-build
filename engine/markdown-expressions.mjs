@@ -234,7 +234,7 @@ const HELPERS = Object.freeze([
                 if (error || !parsed.date)
                     throw expressionError(
                         RangeError,
-                        "expression.date-invalid",
+                        error?.rule ?? "expression.date-invalid",
                         error?.message ?? "date does not resolve",
                     );
                 const reference =

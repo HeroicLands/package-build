@@ -1121,7 +1121,7 @@ export function compileCalendar({ note, invariants, contentPackage, dateContext 
     const formatError = checkCalendarDateFormats(note).find(
         (finding) => finding.severity === "error",
     );
-    if (formatError) throw new RangeError(formatError.message);
+    if (formatError) throw Object.assign(new RangeError(formatError.message), formatError);
     const epoch = parseCanonicalDate(String(data.epoch ?? ""), year.days);
     if (!epoch || epoch.year === 0 || epoch.seconds !== undefined)
         throw new RangeError("data.epoch needs a canonical <year>.<day> specific day");

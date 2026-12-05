@@ -44,6 +44,50 @@ const calendar = {
 describe("calendar year eras and named formats", () => {
     const index = { notes: [world, calendar] };
 
+    it("preserves format rules through compilation and named-date expressions", () => {
+        const invalid = {
+            ...calendar,
+            fm: { ...calendar.fm, data: { ...calendar.fm.data, formats: { std: "YMD" } } },
+        };
+        try {
+            compileCalendar({ note: invalid, invariants: { year: { days: 365 } } });
+            throw new Error("calendar should be rejected");
+        } catch (error) {
+            expect(error).toMatchObject({ rule: "calendar.format-adjacent-numeric" });
+        }
+        const context = {
+            ...resolveReckoningMarkers({ notes: [world, invalid] }, 365),
+            daysPerYear: 365,
+        };
+        const parsed = parseNoteDate("datefrom commoncal 1 VR", context);
+        expect(parsed.findings).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ rule: "calendar.format-adjacent-numeric" }),
+            ]),
+        );
+        const expression = renderMarkdownExpressions('{{dateformat "datefrom commoncal 1 VR"}}', {
+            file: "event.md",
+            bodyLine: 8,
+            dates: context,
+        });
+        expect(expression.findings).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    rule: "calendar.format-adjacent-numeric",
+                    file: "event.md",
+                    line: 8,
+                }),
+            ]),
+        );
+        const invalidDate = renderMarkdownExpressions('{{dateformat "not a date"}}', {
+            file: "event.md",
+            dates: context,
+        });
+        expect(invalidDate.findings).toEqual(
+            expect.arrayContaining([expect.objectContaining({ rule: "expression.date-invalid" })]),
+        );
+    });
+
     it("starts calendar day one at an offset epoch and emits named days and seasons", () => {
         const offsetCalendar = {
             ...calendar,
