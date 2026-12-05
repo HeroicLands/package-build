@@ -427,6 +427,14 @@ describe("reportSiteFindings", () => {
             reportSiteFindings([
                 { file: "texinfo/g.texi", line: 6, severity: "error", message: "bad" },
                 { file: "texinfo/g.texi", line: 9, column: 4, severity: "warning", message: "odd" },
+                {
+                    file: "note.md",
+                    line: 3,
+                    severity: "error",
+                    message: "bad link",
+                    rule: "link.unresolved",
+                    address: "demo-note-doc-guide",
+                },
             ]);
         } finally {
             for (const spy of spies) spy.mockRestore();
@@ -434,6 +442,7 @@ describe("reportSiteFindings", () => {
         expect(lines).toEqual([
             "texinfo/g.texi:6:1: error: bad",
             "texinfo/g.texi:9:4: warning: odd",
+            "note.md:3:1: error: bad link [link.unresolved]",
         ]);
     });
 });

@@ -165,7 +165,11 @@ import {
 import { emitCalendarArtifacts } from "../engine/calendar-artifacts.mjs";
 import { stagePackageBuildAssets } from "../engine/build-assets.mjs";
 import { DEPLOYED_ASSET_TYPES } from "../engine/asset-types.mjs";
-import { createContentSession, CONTENT_TARGETS } from "../engine/content-session.mjs";
+import {
+    createContentSession,
+    CONTENT_TARGETS,
+    registerExceptionNotes,
+} from "../engine/content-session.mjs";
 import {
     createExceptionRun,
     createExceptionRunId,
@@ -253,6 +257,7 @@ const CONTENT_SESSION = Symbol("content session");
 const EXCEPTION_LINT_STAGE = Symbol("exception lint stage");
 const EXCEPTION_LINK_STAGE = Symbol("exception link stage");
 const EXCEPTION_ABORTS = Symbol("aborted exception stages");
+const EXCEPTION_SITE_STAGE = Symbol("exception site stage");
 
 function exceptionStages(config, stages) {
     const externalCodes = new Set(EXTERNAL_GUARD_RULES.map((rule) => rule.code));
@@ -641,7 +646,17 @@ function withBodyPreflight(
                     const problems = [];
                     const records =
                         session?.records ?? indexRecordsFor({ config, contentBase, problems });
-                    const failures = session?.problems ?? problems;
+                    const stage = argv[EXCEPTION_SITE_STAGE];
+                    if (stage) registerExceptionNotes(stage, records);
+                    const retain = (finding) =>
+                        !(
+                            stage &&
+                            !finding.recordMissing &&
+                            typeof finding.rule === "string" &&
+                            typeof finding.address === "string" &&
+                            stage.suppress({ rule: finding.rule, address: finding.address })
+                        );
+                    const failures = (session?.problems ?? problems).filter(retain);
                     if (failures.length) {
                         for (const problem of failures) emitDiagnostic(problem);
                         process.exitCode = 1;
@@ -652,7 +667,9 @@ function withBodyPreflight(
                         parsed: session?.parsed,
                         contentPackage: config.contentPackage,
                     });
-                    const errors = findings.filter((finding) => finding.severity === "error");
+                    const errors = findings.filter(
+                        (finding) => finding.severity === "error" && retain(finding),
+                    );
                     if (errors.length) {
                         for (const finding of errors) emitDiagnostic(finding);
                         process.exitCode = 1;
@@ -667,6 +684,30 @@ function withBodyPreflight(
                 return;
             } finally {
                 await owned?.dispose();
+            }
+        },
+    };
+}
+
+/** Share one exception participant across a site's preflight and renderer. */
+function withSiteExceptions(command) {
+    const handler = command.handler;
+    return {
+        ...command,
+        handler: async (argv) => {
+            const config = argv[CONTENT_CONFIG] ?? loadPackConfig();
+            if (!config.exceptions?.length || argv[EXCEPTION_SITE_STAGE]) return handler(argv);
+            const run = createExceptionRun({
+                runId: createExceptionRunId(),
+                contentPackage: config.contentPackage,
+                entries: config.exceptions,
+                stages: ["build"],
+            });
+            const stage = run.stage("build");
+            try {
+                return await handler({ ...argv, [EXCEPTION_SITE_STAGE]: stage });
+            } finally {
+                stage.finish();
             }
         },
     };
@@ -2842,14 +2883,14 @@ function siteCommand() {
                 .command(
                     withSiteBuildConfig(
                         withIndexPreflight(
-                            withBodyPreflight(siteBuildCommand()),
+                            withSiteExceptions(withBodyPreflight(siteBuildCommand())),
                             publishesContentPages,
                         ),
                     ),
                 )
                 .command(
                     withIndexPreflight(
-                        withBodyPreflight(siteServeCommand()),
+                        withSiteExceptions(withBodyPreflight(siteServeCommand())),
                         publishesContentPages,
                     ),
                 )
@@ -2925,6 +2966,8 @@ export function reportSiteFindings(findings) {
                 ...positionOfYamlPath(configText, ["site", ...finding.param]),
                 severity: finding.severity,
                 message: finding.message,
+                ...(finding.rule ? { rule: finding.rule } : {}),
+                ...(finding.address ? { address: finding.address } : {}),
             });
         } else {
             emitDiagnostic({
@@ -2933,6 +2976,8 @@ export function reportSiteFindings(findings) {
                 column: finding.line === undefined ? undefined : (finding.column ?? 1),
                 severity: finding.severity,
                 message: finding.message,
+                ...(finding.rule ? { rule: finding.rule } : {}),
+                ...(finding.address ? { address: finding.address } : {}),
             });
         }
     }
@@ -2988,6 +3033,7 @@ function siteBuildCommand() {
                     config,
                     out,
                     session: argv[CONTENT_SESSION],
+                    exceptionTracker: argv[EXCEPTION_SITE_STAGE],
                     progress: (message) => log.info(message),
                 });
                 // A note in error is written as its page shows it, and the
@@ -3082,6 +3128,7 @@ function siteServeCommand() {
                     out: siteDirectory(config, root),
                     host: argv.host,
                     port: argv.port,
+                    exceptionTracker: argv[EXCEPTION_SITE_STAGE],
                     report: (event) => {
                         if (event.kind === "progress") log.info(event.message);
                         else if (event.kind === "error") {

@@ -15,6 +15,51 @@ const cli = new URL("../bin/package-build.mjs", import.meta.url).pathname;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 it(
+    "applies configured exceptions in the site build command without hiding sibling errors",
+    () => {
+        const tree = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "site-cli-exception-")));
+        try {
+            fs.cpSync(new URL("./fixtures/site-search/", import.meta.url), tree, {
+                recursive: true,
+            });
+            const config = path.join(tree, "package-build.config.yaml");
+            fs.appendFileSync(
+                config,
+                "\nexceptions:\n  - rule: link.unresolved\n    address: place-portlow\n    reason: Known link\n",
+            );
+            cacheNavigation(fixtureConfig(tree));
+            const file = path.join(tree, "assets/content/Places/portlow.md");
+            fs.appendFileSync(file, "\n[[place-missing|Missing]].\n");
+            const run = () =>
+                spawnSync(process.execPath, [cli, "site", "build"], {
+                    cwd: tree,
+                    encoding: "utf8",
+                    timeout: SUBPROCESS_TEST_TIMEOUT,
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: config },
+                });
+            const waived = run();
+            expect(waived.status, waived.stderr).toBe(0);
+            expect(waived.stderr).not.toContain("[link.unresolved]");
+            const sibling = path.join(tree, "assets/content/Places", "sibling.md");
+            fs.copyFileSync(file, sibling);
+            fs.writeFileSync(
+                sibling,
+                fs
+                    .readFileSync(sibling, "utf8")
+                    .replace(/shortcode:\s*portlow/, "shortcode: sibling"),
+            );
+            const rejected = run();
+            expect(rejected.status).toBe(1);
+            expect(rejected.stderr).toContain("[link.unresolved]");
+            expect(rejected.stderr).toContain("sibling.md");
+        } finally {
+            fs.rmSync(tree, { recursive: true, force: true });
+        }
+    },
+    SUBPROCESS_TEST_TIMEOUT,
+);
+
+it(
     "reports the full build's phases and cheap counts on stdout",
     () => {
         const result = spawnSync(process.execPath, [cli, "site", "build"], {
