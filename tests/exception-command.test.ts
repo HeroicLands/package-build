@@ -5,12 +5,114 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import YAML from "yaml";
-import { fixture, write } from "./content-session-fixture.js";
+import { fixture, note, write } from "./content-session-fixture.js";
 import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
 
 const CLI = path.resolve(__dirname, "../bin/package-build.mjs");
 
 describe("exception auditing in a full content run", () => {
+    it.each(["index", "compile"])(
+        "uses the shared tracker in the %s publication path",
+        (target) => {
+            const input = fixture(8);
+            try {
+                write(
+                    path.join(input.config.paths.content, "Lineage.md"),
+                    note({
+                        type: "affiliation",
+                        subType: "lineage",
+                        shortcode: "kin",
+                        name: { full: "Kin" },
+                        data: { population: { actual: 10, typo: 2 } },
+                    }),
+                );
+                const run = () =>
+                    spawnSync(process.execPath, [CLI, "content", "run", target], {
+                        cwd: input.root,
+                        env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                        encoding: "utf8",
+                    });
+                const baseline = run();
+                const before = `${baseline.stdout ?? ""}${baseline.stderr ?? ""}`;
+                expect(before).toContain("[settlement.population-extra-key]");
+                const config = YAML.parse(fs.readFileSync(input.configFile, "utf8"));
+                config.exceptions = [
+                    {
+                        rule: "settlement.population-extra-key",
+                        address: "affiliation-kin",
+                        reason: "Example.",
+                    },
+                ];
+                write(input.configFile, YAML.stringify(config));
+                const result = run();
+                const after = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+                expect(after).not.toContain("[settlement.population-extra-key]");
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+    it.each([["lint"], ["content", "run", "lint"], ["lint", "--no-references"]])(
+        "defers unused checks for partial invocation %s",
+        (...args) => {
+            const input = fixture(8);
+            try {
+                const baseline = spawnSync(process.execPath, [CLI, ...args], {
+                    cwd: input.root,
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                    encoding: "utf8",
+                });
+                const config = YAML.parse(fs.readFileSync(input.configFile, "utf8"));
+                config.exceptions = [
+                    { rule: "settlement.notes", address: "lore-n0", reason: "Example." },
+                ];
+                write(input.configFile, YAML.stringify(config));
+                const result = spawnSync(process.execPath, [CLI, ...args], {
+                    cwd: input.root,
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                    encoding: "utf8",
+                });
+                const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+                expect(result.status, output).toBe(baseline.status);
+                expect(output).not.toContain("unused exception");
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+    it(
+        "audits unused exceptions even when an ordinary lint finding is reported",
+        () => {
+            const input = fixture(8);
+            try {
+                const config = YAML.parse(fs.readFileSync(input.configFile, "utf8"));
+                config.exceptions = [
+                    { rule: "settlement.notes", address: "place-absent", reason: "Example." },
+                ];
+                write(input.configFile, YAML.stringify(config));
+                const file = [...input.files.keys()][0];
+                write(file, input.files.get(file)!.replace("---\n", "---\nunknown: true\n"));
+                const result = spawnSync(
+                    process.execPath,
+                    [CLI, "content", "run", "index", "lint", "links", "compile"],
+                    {
+                        cwd: input.root,
+                        env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                        encoding: "utf8",
+                    },
+                );
+                const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+                expect(result.status, output).not.toBe(0);
+                expect(output).toContain("unknown");
+                expect(output).toContain("[config.exception-unmatched]");
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
     it(
         "does not audit exceptions during a partial content run",
         () => {

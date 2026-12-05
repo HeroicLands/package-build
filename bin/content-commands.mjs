@@ -248,6 +248,7 @@ prefix.apply(log, {
 const CONTENT_SESSION = Symbol("content session");
 const EXCEPTION_LINT_STAGE = Symbol("exception lint stage");
 const EXCEPTION_LINK_STAGE = Symbol("exception link stage");
+const EXCEPTION_ABORTS = Symbol("aborted exception stages");
 
 function exceptionStages(config, stages) {
     const externalCodes = new Set(EXTERNAL_GUARD_RULES.map((rule) => rule.code));
@@ -353,6 +354,7 @@ function reportFailure(err) {
 
 /** Report one shared preparation failure once in a combined invocation. */
 function reportContentFailure(err, argv) {
+    argv[EXCEPTION_ABORTS]?.add(true);
     const reported = argv[REPORTED_FAILURES];
     if (reported?.has(err)) return;
     reported?.add(err);
@@ -1194,6 +1196,17 @@ function lintCommand() {
                     process.exitCode = 1;
                 const root = argv.root ?? config.paths.content;
                 const exceptions = config.exceptions ?? [];
+                const localRun =
+                    exceptions.length && !argv[EXCEPTION_LINT_STAGE] ?
+                        createExceptionRun({
+                            runId: createExceptionRunId(),
+                            contentPackage: config.contentPackage,
+                            entries: exceptions,
+                            stages: ["index", "lint"],
+                        })
+                    :   undefined;
+                const lintExceptionStage = argv[EXCEPTION_LINT_STAGE] ?? localRun?.stage("lint");
+                const indexExceptionStage = localRun?.stage("index");
 
                 // The corpus, enumerated once for this command and handed to
                 // every pass below, rather than derived again by each.
@@ -1209,7 +1222,11 @@ function lintCommand() {
                 const indexStarted = performance.now();
                 session =
                     argv[CONTENT_SESSION] ??
-                    (await createContentSession({ config, contentBase: root }));
+                    (await createContentSession({
+                        config,
+                        contentBase: root,
+                        indexExceptionStage,
+                    }));
                 session.assertContext({ config, contentBase: root });
                 const { problems: corpusProblems, parsed, records } = session;
                 const indexMs = performance.now() - indexStarted;
@@ -1297,7 +1314,7 @@ function lintCommand() {
                 }
                 const frontmatter = lintFrontmatter(index, {
                     exceptions,
-                    exceptionTracker: argv[EXCEPTION_LINT_STAGE],
+                    exceptionTracker: lintExceptionStage,
                     settlementPopulation: config.packageBuild?.settlementPopulation,
                     configFile: packConfigPath(),
                     currentDate: config.currentDate,
@@ -1553,7 +1570,7 @@ function lintCommand() {
                     ...generatedArt,
                     ...artSizes,
                 ].filter((one) => {
-                    const stage = argv[EXCEPTION_LINT_STAGE];
+                    const stage = lintExceptionStage;
                     if (
                         stage &&
                         typeof one.rule === "string" &&
@@ -1990,6 +2007,7 @@ function contentBuildCommand() {
                 references: true,
                 [PREPARATION_REPORTED]: true,
                 [REPORTED_FAILURES]: new Set(),
+                [EXCEPTION_ABORTS]: new Set(),
             };
             const fail = (error) => {
                 reportContentFailure(error, shared);
@@ -2099,7 +2117,7 @@ function contentBuildCommand() {
                     await timings.measure("compile", () =>
                         packageCommand().handler({ ...shared, action: "compile" }),
                     );
-                if (exceptionRun && staged && !process.exitCode) {
+                if (exceptionRun && staged && !shared[EXCEPTION_ABORTS].size) {
                     lintExceptionStage.finish();
                     compileExceptionStage.finish();
                     indexExceptionStage.finish();
@@ -2171,28 +2189,29 @@ function contentRunCommand() {
             let session;
             const failures = new Set();
             const problems = new Set();
-            const shared = { ...argv, [PREPARATION_REPORTED]: true, [REPORTED_FAILURES]: failures };
+            const shared = {
+                ...argv,
+                [PREPARATION_REPORTED]: true,
+                [REPORTED_FAILURES]: failures,
+                [EXCEPTION_ABORTS]: new Set(),
+            };
             try {
                 const config = argv[CONTENT_CONFIG] ?? loadPackConfig();
                 const targets = CONTENT_TARGETS.filter((target) => argv.targets.includes(target));
                 const fullExceptionRun =
-                    (
-                        config.exceptions?.length &&
-                        targets.includes("lint") &&
-                        targets.includes("compile") &&
-                        argv.references !== false
-                    ) ?
+                    config.exceptions?.length ?
                         createExceptionRun({
                             runId: createExceptionRunId(),
                             contentPackage: config.contentPackage,
                             entries: config.exceptions,
-                            stages: exceptionStages(config, targets),
+                            stages: exceptionStages(config, [...new Set(["index", ...targets])]),
                         })
                     :   undefined;
-                const lintExceptionStage = fullExceptionRun?.stage("lint");
-                const compileExceptionStage = fullExceptionRun?.stage("compile");
-                const indexExceptionStage =
-                    targets.includes("index") ? fullExceptionRun?.stage("index") : undefined;
+                const lintExceptionStage =
+                    targets.includes("lint") ? fullExceptionRun?.stage("lint") : undefined;
+                const compileExceptionStage =
+                    targets.includes("compile") ? fullExceptionRun?.stage("compile") : undefined;
+                const indexExceptionStage = fullExceptionRun?.stage("index");
                 const linkExceptionStage =
                     targets.includes("links") ? fullExceptionRun?.stage("links") : undefined;
                 session = await createContentSession({
@@ -2233,7 +2252,8 @@ function contentRunCommand() {
                     fullExceptionRun &&
                     targets.length === CONTENT_TARGETS.length &&
                     !preparationFailed &&
-                    !process.exitCode
+                    argv.references !== false &&
+                    !shared[EXCEPTION_ABORTS].size
                 ) {
                     lintExceptionStage.finish();
                     compileExceptionStage.finish();
@@ -2293,6 +2313,7 @@ function linksCommand() {
                     }
                     log.error("Re-run `package-build deps fetch`.");
                     process.exitCode = 1;
+                    argv[EXCEPTION_ABORTS]?.add(true);
                     return;
                 }
 
@@ -2305,6 +2326,7 @@ function linksCommand() {
                         console.error(formatUnaddressableFinding(f, config));
                     }
                     process.exitCode = 1;
+                    argv[EXCEPTION_ABORTS]?.add(true);
                     return;
                 }
 

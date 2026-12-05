@@ -2151,6 +2151,7 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
         expandedBodies,
         foundryBodies,
         syntax: session?.syntax,
+        exceptionTracker: session?.indexExceptionStage,
     };
     preparedPublications.add(publication);
     return publication;
@@ -2170,6 +2171,7 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
  * @param {Function} [options.prepareAudience] - Cached SQL preparation by audience.
  * @param {boolean} [options.deferReferences=false] - Return note-local reference findings for the compiler to report; SQL and other failures remain fatal.
  * @param {boolean} [options.deferPageLists=false] - Return page-list findings for native per-note reporting; SQL and other table failures remain fatal.
+ * @param {import("./exception-run.mjs").ExceptionStage} [options.exceptionTracker] - Shared index exception participant.
  * @returns {Promise<{referenceFindings: object[], pageListFindings: object[], expandedBodies: Map<string, object>, foundryBodies: Map<string, {markdown: string, source: string, lineMap: object[], generatedFrom?: number, file: string, bodyLine?: number, publicAnchors: Map<string,number>, publicBody: object}>}>} Expanded bodies and native source provenance, without output writes.
  */
 export async function preparePublicationBodies({
@@ -2181,6 +2183,7 @@ export async function preparePublicationBodies({
     router,
     syntax,
     prepareAudience,
+    exceptionTracker,
     deferReferences = false,
     deferPageLists = false,
 }) {
@@ -2209,6 +2212,7 @@ export async function preparePublicationBodies({
         foreignIndex: foreign.index,
         foreignStubs: foreign.stubs,
         config: resolved,
+        exceptionTracker,
     });
     // Dynamic import keeps SQL preparation out of the synchronous reader's import cycle.
     const { prepareTreeSqlTables } = await import("./sql-tables.mjs");
@@ -2443,6 +2447,7 @@ export async function preparePublicationBodies({
 /**
  * A captured source context, consumed without mutation by the synchronous emitter.
  * @typedef {object} PreparedContentIndex
+ * @property {import("./exception-run.mjs").ExceptionStage} [exceptionTracker] - Shared index exception participant.
  * @property {object} config - The exact resolved configuration for preparation.
  * @property {string} contentBase - The absolute captured source root.
  * @property {object[]} records - Complete index records, including hidden providers.
@@ -2611,6 +2616,7 @@ export function emitContentIndex({ contentBase, outDir, config, publication } = 
         foreignIndex: loadForeignIndexes(resolved, [contentPackage]).index,
         foreignStubs: loadForeignIndexes(resolved, [contentPackage]).stubs,
         config: resolved,
+        exceptionTracker: publication?.exceptionTracker,
     });
     const notes = records.filter(isNoteRecord);
     const needsPreparation =

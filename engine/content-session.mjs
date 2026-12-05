@@ -13,7 +13,7 @@
 
 /** One invocation's authored sources and context-specific prepared views. */
 import { assertSettlementRecords } from "./settlement-tables.mjs";
-import { noteFile } from "./index-records.mjs";
+import { isNoteRecord, noteFile } from "./index-records.mjs";
 import { buildCompileAudiences } from "./compile-corpus.mjs";
 import path from "node:path";
 import fs from "node:fs";
@@ -56,6 +56,7 @@ import { encodeAddresses } from "./address-values.mjs";
  * @property {ReturnType<typeof loadForeignIndexes>} foreign
  * @property {ContentSyntax} syntax
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} exceptionStage
+ * @property {import("./exception-run.mjs").ExceptionStage|undefined} indexExceptionStage
  * @property {(options?: ContentSessionContext) => void} assertContext
  * @property {(audience?: "all"|"public") => ReturnType<typeof sql.prepareTreeSqlTables>} sqlTables
  * @property {() => ReturnType<typeof sql.prepareLinkSqlTables>} linkTables
@@ -74,6 +75,21 @@ import { encodeAddresses } from "./address-values.mjs";
  * @type {readonly ContentTarget[]}
  */
 export const CONTENT_TARGETS = Object.freeze(["index", "lint", "links", "compile"]);
+
+/** Register only authored note identities with an exception stage.
+ * @param {import("./exception-run.mjs").ExceptionStage} stage - Index participant.
+ * @param {Record<string, any>[]} records - Captured index records.
+ */
+export function registerExceptionNotes(stage, records) {
+    stage.registerNotes(
+        records.filter(isNoteRecord).flatMap((record) => {
+            const canonical = record.address?.canonical;
+            if (!canonical) return [];
+            const value = typeof canonical === "string" ? canonical : encodeAddresses(canonical);
+            return typeof value === "string" ? [value] : [];
+        }),
+    );
+}
 
 /**
  * Capture one source tree for index, lint, links and compilation.
@@ -238,15 +254,7 @@ async function createContentSessionInternal(
         }),
     );
     if (indexExceptionStage) {
-        indexExceptionStage.registerNotes(
-            records.flatMap((record) => {
-                const canonical = record.address?.canonical;
-                if (!canonical) return [];
-                const value =
-                    typeof canonical === "string" ? canonical : encodeAddresses(canonical);
-                return typeof value === "string" ? [value] : [];
-            }),
-        );
+        registerExceptionNotes(indexExceptionStage, records);
         for (const collection of [problems, warnings]) {
             const retained = collection.filter(
                 (finding) =>
@@ -290,6 +298,7 @@ async function createContentSessionInternal(
         foreign,
         syntax,
         exceptionStage,
+        indexExceptionStage,
         /** Refuse a stale capture after any build phase changes an input. */
         assertUnchanged() {
             active();
@@ -396,6 +405,7 @@ async function createContentSessionInternal(
                     router,
                     syntax,
                     prepareAudience: (audience) => session.sqlTables(audience),
+                    exceptionTracker: indexExceptionStage,
                     deferReferences: true,
                     deferPageLists: true,
                 }),
