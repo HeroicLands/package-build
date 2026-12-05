@@ -34,6 +34,7 @@ import { lintContentTree } from "../engine/content-lint.mjs";
 import { buildSite, gatesFailed } from "../engine/site-build.mjs";
 import { builtPages } from "./helpers/built-pages";
 import { formatDiagnostic } from "../engine/diagnostics.mjs";
+import { collectContentIndex } from "../engine/content-index.mjs";
 
 /** A throwaway tree, described as `{ relPath: contents }`. */
 function tree(files: Record<string, string>): string {
@@ -103,6 +104,8 @@ describe("checkHomepageCount — the rule itself", () => {
         expect(f.line).toBeUndefined();
         expect(f.column).toBeUndefined();
         expect(f.severity).toBe("error");
+        expect(f.rule).toBe("homepage.required");
+        expect(f.address).toBeUndefined();
         expect(f.message).toContain("`type: homepage`");
         expect(f.message).toContain('package "sohl"');
         expect(f.message).toContain("/sohl/");
@@ -182,6 +185,7 @@ describe("`package-build lint` enforces it", () => {
 
     it("fails a populated tree that declares none", () => {
         const r = lint({ "Gear.md": note() });
+        expect(r.findings.find((f) => f.rule === "homepage.required")).toBeDefined();
         expect(r.findings).toHaveLength(1);
         expect(r.findings[0].severity).toBe("error");
         expect(r.findings[0].message).toContain("`type: homepage`");
@@ -200,6 +204,38 @@ describe("`package-build lint` enforces it", () => {
             "homepage.md",
         ]);
     });
+
+    it("retains each duplicate homepage address through the content lint", () => {
+        const result = lint({
+            "homepage.md": homepage(),
+            "Landing.md": homepage("Second", "front"),
+        });
+        const findings = result.findings.filter((f) => f.rule === "homepage.duplicate");
+        expect(findings.map((f) => f.address).sort()).toEqual([
+            "sohl-note-homepage-front",
+            "sohl-note-homepage-root",
+        ]);
+    });
+
+    it.each([undefined, "other"])(
+        "uses indexed homepage addresses when the package option is %s",
+        (contentPackage) => {
+            const root = tree({
+                "homepage.md": homepage(),
+                "Landing.md": homepage("Second", "front"),
+            });
+            const records = collectContentIndex(root, {
+                contentPackage: "sohl",
+                skipDirectories: [],
+            });
+            const result = lintContentTree(root, { records, contentPackage });
+            const findings = result.findings.filter((f) => f.rule === "homepage.duplicate");
+            expect(findings.map((f) => f.address).sort()).toEqual([
+                "sohl-note-homepage-front",
+                "sohl-note-homepage-root",
+            ]);
+        },
+    );
 
     it("does not pile a missing homepage onto an absent tree", () => {
         // An empty walk already reports "check that the content tree is
