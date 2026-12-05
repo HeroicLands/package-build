@@ -80,7 +80,9 @@ const convert = (src: string, ctx = from) => convertWikilinks(src, { ...ctx, ind
 
 describe("wikilink diagnostic rules", () => {
     it("declares a distinct rule for each resolver finding", () => {
-        const codes = [...LINK_FINDING_REASONS].map((reason) => LINK_REASON_RULES[reason]);
+        const codes = [...LINK_FINDING_REASONS]
+            .filter((reason) => reason !== "invalid-attributes")
+            .map((reason) => LINK_REASON_RULES[reason]);
         expect(codes.every(Boolean)).toBe(true);
         expect(new Set(codes).size).toBe(codes.length);
         for (const code of codes)
@@ -92,6 +94,15 @@ describe("wikilink diagnostic rules", () => {
         expect(unresolved).toMatchObject([
             { reason: "unresolved", rule: "link.unresolved" },
             { reason: "unlabelled", rule: "link.unlabelled" },
+        ]);
+    });
+
+    it("retains each independently actionable attribute defect", () => {
+        const { unresolved } = convert("[[doc-shock|Shock]]{bad key=one key=two ref=doc-shock}");
+        expect(unresolved.map((finding) => finding.rule)).toEqual([
+            "content.attribute-assignment-invalid",
+            "content.attribute-key-duplicate",
+            "link.ref-attribute",
         ]);
     });
 });

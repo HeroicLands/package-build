@@ -84,7 +84,7 @@ describe("link diagnostic rules", () => {
         const result = audit({
             "Rules/Source.md": note(
                 { type: "doc", shortcode: "source" },
-                "[[skill-missing|Missing]] and [[#absent|Absent]].",
+                "[[doc-missing|Missing]] and [[#absent|Absent]].",
             ),
         });
         const owner = result.index.notes.find((n: any) => n.fm.shortcode === "source");
@@ -107,7 +107,7 @@ describe("link diagnostic rules", () => {
 
     it("does not invent an owner for an explicitly unaddressable note", () => {
         const root = tree({
-            "Rules/Source.md": note({ type: "doc", shortcode: "source" }, "[[skill-missing|X]]"),
+            "Rules/Source.md": note({ type: "doc", shortcode: "source" }, "[[doc-missing|X]]"),
         });
         const records = indexRecordsFor({ contentBase: root, skipDirectories: [] });
         const record = records.find((one: any) => one.type === "doc" && !one.documents)!;
@@ -118,6 +118,42 @@ describe("link diagnostic rules", () => {
         const [finding] = auditLinks(index).deadAddresses;
         expect(finding.rule).toBe("link.unresolved");
         expect(finding.address).toBeUndefined();
+    });
+
+    it("separates attribute syntax, duplicate keys and forbidden link ref", () => {
+        const result = audit({
+            "Rules/Source.md": note(
+                { type: "doc", shortcode: "source" },
+                "[[doc-source|Self]]{bad key=one key=two ref=doc-source}",
+            ),
+        });
+        const rules = result.deadAddresses.map((finding: any) => finding.rule);
+        expect(rules).toEqual([
+            "content.attribute-assignment-invalid",
+            "content.attribute-key-duplicate",
+            "link.ref-attribute",
+        ]);
+        const owner = result.index.notes.find((n: any) => n.fm.shortcode === "source");
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry([
+                ...CONTENT_LINK_RULES,
+                ...rules.slice(0, 2).map((code: string) => ({ code, description: code })),
+            ]),
+            entries: [
+                {
+                    rule: "content.attribute-key-duplicate",
+                    address: owner.address,
+                    reason: "A reason",
+                },
+            ],
+            contentPackage: result.index.contentPackage,
+        });
+        tracker.registerNotes([owner.address]);
+        expect(result.deadAddresses.map((finding: any) => tracker.suppress(finding))).toEqual([
+            false,
+            true,
+            false,
+        ]);
     });
 });
 

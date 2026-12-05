@@ -547,14 +547,18 @@ function resolveWikilink(literal, rawInner, view, { markdown, captionLabels }) {
         ...base,
         kind: "unresolved",
         text,
-        finding: { target, ...finding, rule: LINK_REASON_RULES[finding.reason] },
+        finding: { target, ...finding, rule: finding.rule ?? LINK_REASON_RULES[finding.reason] },
     });
 
-    if (parsed.attributes?.problems.length)
-        return unresolved(
-            { reason: "invalid-attributes", problems: parsed.attributes.problems },
-            label ?? target,
-        );
+    if (parsed.attributes?.problems.length) {
+        const findings = parsed.attributes.problems.map((problem, i) => ({
+            target,
+            reason: "invalid-attributes",
+            problems: [problem],
+            rule: parsed.attributes.problemRules[i],
+        }));
+        return { ...unresolved(findings[0], label ?? target), findings };
+    }
 
     // **Every link carries a label**. Without one there is nothing to resolve
     // against, and nothing to show either, a shortcode being an address rather
@@ -690,7 +694,8 @@ export function resolveWikilinks(
         if (link.finding) {
             const occurrence = (seen.get(literal) ?? 0) + 1;
             seen.set(literal, occurrence);
-            findings.push({ link: literal, offset, occurrence, ...link.finding });
+            for (const finding of link.findings ?? [link.finding])
+                findings.push({ link: literal, offset, occurrence, ...finding });
         } else if (!link.samePage && includeResolved(offset)) resolved.push(link.destination);
         return write(link);
     });
@@ -1174,9 +1179,9 @@ function isPlainMap(value) {
  */
 export function resolveWebWikilinks(body, ctx) {
     const seen = new Map();
-    const record = (literal, finding) => {
-        const occurrence = (seen.get(literal) ?? 0) + 1;
-        seen.set(literal, occurrence);
+    const record = (literal, finding, resolvedOccurrence) => {
+        const occurrence = resolvedOccurrence ?? (seen.get(literal) ?? 0) + 1;
+        seen.set(literal, Math.max(seen.get(literal) ?? 0, occurrence));
         ctx.errors.push({
             file: ctx.file ?? ctx.src,
             src: ctx.src,
@@ -1204,7 +1209,8 @@ export function resolveWebWikilinks(body, ctx) {
         captionLabels: ctx.captionLabels,
         includeResolved: ctx.includeResolvedFor?.(embedded.markdown),
     });
-    for (const { link, offset, occurrence, ...finding } of result.findings) record(link, finding);
+    for (const { link, offset, occurrence, ...finding } of result.findings)
+        record(link, finding, occurrence);
     ctx.resolved?.push(...result.resolved);
     return result.markdown;
 }

@@ -78,7 +78,7 @@ import {
 } from "./content-index.mjs";
 import { ASSET_TYPE_NAMES } from "./asset-types.mjs";
 import { resolveEmbeds } from "./content-embeds.mjs";
-import { foundryAddressProblem, servesFoundry } from "./pathnames.mjs";
+import { foundryAddressFinding, servesFoundry } from "./pathnames.mjs";
 import { hasDocEntry } from "./item-docs.mjs";
 import { ownDocumentSystem, shortcodeHitFromMaps, shortcodeMatchesFromMaps } from "./address.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
@@ -447,8 +447,7 @@ export function buildLinkIndex(
                 images
                     .map((image) => ({
                         text: image.link,
-                        message: foundryAddressProblem(image.pathname, resolved),
-                        rule: "link.embed-foundry-path",
+                        ...foundryAddressFinding(image.pathname, resolved),
                     }))
                     .filter((finding) => finding.message)
             :   [];
@@ -522,6 +521,7 @@ export function buildLinkIndex(
             // so the search simply fails and a finding names the file.
             out.push({
                 attributeProblems: parsed.attributes?.problems ?? [],
+                attributeProblemRules: parsed.attributes?.problemRules ?? [],
                 target,
                 rawTarget,
                 anchor,
@@ -1107,15 +1107,17 @@ export function auditLinks(index) {
             occurrence,
             labelled,
             attributeProblems,
+            attributeProblemRules,
         } of linksOf(note)) {
-            if (attributeProblems.length)
+            for (const [i, problem] of attributeProblems.entries())
                 deadAddresses.push({
                     note,
                     target: rawTarget,
                     text,
                     occurrence,
                     reason: "invalid-attributes",
-                    problems: attributeProblems,
+                    problems: [problem],
+                    rule: attributeProblemRules[i],
                 });
             // The label is required whatever the link part is, an anchor
             // included — so this is tested before the same-page form.

@@ -5,7 +5,6 @@
 
 /** The independently actionable conditions in a wikilink. */
 export const LINK_REASON_RULES = Object.freeze({
-    "invalid-attributes": "link.invalid-attributes",
     unlabelled: "link.unlabelled",
     "not-an-address": "link.invalid-address",
     "not-lowercase": "link.segment-case",
@@ -21,7 +20,7 @@ export const LINK_REASON_RULES = Object.freeze({
 });
 
 export const CONTENT_LINK_RULES = Object.freeze([
-    { code: "link.invalid-attributes", description: "A wikilink has valid attributes." },
+    { code: "link.ref-attribute", description: "A wikilink does not declare a ref attribute." },
     { code: "link.unlabelled", description: "A wikilink carries a label." },
     { code: "link.invalid-address", description: "A link target uses the address grammar." },
     { code: "link.segment-case", description: "Address segments use lowercase." },
@@ -47,5 +46,16 @@ export const CONTENT_LINK_RULES = Object.freeze([
         code: "link.homepage-package-url",
         description: "A homepage uses relocatable package addresses.",
     },
-    { code: "link.embed-foundry-path", description: "An embedded file is available in Foundry." },
+    {
+        code: "link.embed-packagebuild",
+        description: "A Foundry embed does not depend on package-build assets.",
+    },
+    {
+        code: "link.embed-documentation-package",
+        description: "A Foundry embed does not name documentation-only assets.",
+    },
+    {
+        code: "link.embed-missing-relationship",
+        description: "A Foundry embed names a declared package relationship.",
+    },
 ]);
