@@ -256,7 +256,8 @@ export function embedProblems(embed) {
  * @returns {{markdown: string, unresolved: Array<{link: string, target: string,
  *   offset: number, reason: string, type?: string}>,
  *   problems: Array<{link: string, offset: number, message: string}>,
- *   images: Array<{link: string, offset: number, pathname: string}>}} The body,
+ *   images: Array<{link: string, offset: number, pathname: string}>,
+ *   replacements: Array<{sourceStart: number, sourceEnd: number, outputStart: number, outputEnd: number}>}} The body,
  *   the embeds that named nothing, the directives that could not be honoured,
  *   and the pathname each embed that did resolve now names. Every `offset` is
  *   0-based in `body`, which is what lets a caller report a line and a column
@@ -276,6 +277,8 @@ export function resolveEmbeds(body, { index }) {
     const problems = [];
     /** @type {Array<{link: string, offset: number, pathname: string}>} */
     const images = [];
+    /** @type {Array<{sourceStart: number, sourceEnd: number, outputStart: number, outputEnd: number}>} */
+    const replacements = [];
     let out = "";
     let last = 0;
 
@@ -305,11 +308,18 @@ export function resolveEmbeds(body, { index }) {
         // The label is the alt text, and an empty one is deliberately
         // decorative — {@link authoredLabel} is where that reading lives, so an
         // embed and a link cannot draw the line in two places.
+        const outputStart = out.length;
         out += `![${authoredLabel(embed) ?? ""}](${resolved.pathname})${embed.directive}`;
+        replacements.push({
+            sourceStart: embed.index,
+            sourceEnd: embed.index + embed.length,
+            outputStart,
+            outputEnd: out.length,
+        });
         images.push({ link: embed.all, offset: embed.index, pathname: resolved.pathname });
         last = embed.index + embed.length;
     }
-    return { markdown: out + text.slice(last), unresolved, problems, images };
+    return { markdown: out + text.slice(last), unresolved, problems, images, replacements };
 }
 
 /**

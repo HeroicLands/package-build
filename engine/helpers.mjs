@@ -1017,6 +1017,17 @@ export function convertNoteWikilinks(
     // lands on — and the `lineMap` a generated table supplied — survive it, and
     // only the embed's own findings need the authored text to locate against.
     const embedded = resolveEmbeds(source, { index });
+    // The link and image scans read the rewritten text. Map each offset back
+    // through the embed replacements before locating it in the authored body.
+    const authoredOffset = (offset) => {
+        let shift = 0;
+        for (const replacement of embedded.replacements) {
+            if (offset < replacement.outputStart) break;
+            if (offset < replacement.outputEnd) return replacement.sourceStart;
+            shift = replacement.sourceEnd - replacement.outputEnd;
+        }
+        return offset + shift;
+    };
     const result = convertWikilinks(embedded.markdown, {
         type,
         id,
@@ -1103,9 +1114,12 @@ export function convertNoteWikilinks(
                 malformed ? { message: malformed } : foundryAddressFinding(image.src, resolved);
             if (!problem) continue;
             fail(
-                { offset: image.index, ...(problem.rule ? { rule: problem.rule } : {}) },
+                {
+                    offset: authoredOffset(image.index),
+                    ...(problem.rule ? { rule: problem.rule } : {}),
+                },
                 `${problem.message} — in "${name}".`,
-                embedded.markdown,
+                source,
             );
         }
     }
@@ -1117,7 +1131,11 @@ export function convertNoteWikilinks(
         //
         // The note's name is appended rather than woven in: the message is the
         // defect, the name is the context this build can add.
-        fail(u, `${linkFindingMessage(u)} — in "${name}".`, embedded.markdown);
+        fail(
+            { ...u, offset: authoredOffset(u.offset) },
+            `${linkFindingMessage(u)} — in "${name}".`,
+            source,
+        );
     }
     if (failures.length) {
         const err = new Error(failures[0].message);

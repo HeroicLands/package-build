@@ -141,6 +141,49 @@ describe("link surface findings", () => {
                     }),
                 ]),
             );
+            findings.length = 0;
+            expect(() =>
+                compiler.convertBody(
+                    { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
+                    "![Map](systems/sohl/assets/map.webp)",
+                ),
+            ).toThrow();
+            expect(findings).toHaveLength(1);
+            actualIndex.assets.set("sohl-none-image-sample", {
+                package: "sohl",
+                asset: { path: "images/a-very-long-picture-filename.webp" },
+            });
+            const firstEmbed = "![[image-sample|Sample]]";
+            const secondEmbed = "![[image-sample|Other]]";
+            const colocated = `${firstEmbed} [[Missing]] ${secondEmbed} [[Another]]`;
+            findings.length = 0;
+            expect(() =>
+                compiler.convertBody(
+                    { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
+                    colocated,
+                ),
+            ).toThrow();
+            const unresolved = findings.filter((f) => f.rule === "link.unlabelled");
+            expect(unresolved.map((f) => f.column)).toEqual([
+                colocated.indexOf("[[Missing]]") + 1,
+                colocated.indexOf("[[Another]]") + 1,
+            ]);
+            expect(findings.some((f) => f.message.includes("shares its paragraph"))).toBe(true);
+            expect(unresolved).toHaveLength(2);
+            const multiline = `Before\n${firstEmbed} [[Missing]]\n${secondEmbed} [[Another]]`;
+            findings.length = 0;
+            expect(() =>
+                compiler.convertBody(
+                    { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
+                    multiline,
+                ),
+            ).toThrow();
+            expect(
+                findings.filter((f) => f.rule === "link.unlabelled").map((f) => [f.line, f.column]),
+            ).toEqual([
+                [8, firstEmbed.length + 2],
+                [9, secondEmbed.length + 2],
+            ]);
             compiler.currentNote.bodyLine = 1;
             const original: any = records.find(
                 (r) => r.type === "skill" && r.shortcode === "clmb" && !r.documents,
