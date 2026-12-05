@@ -98,7 +98,8 @@ describe("configuration diagnostic CLI", () => {
         const config = path.join(root, "package-build.config.mjs");
         fs.writeFileSync(
             config,
-            `export default { rootDir: ${JSON.stringify(root)}, contentPackage: "demo", packageKind: "documentation", authors: [{ name: "Demo" }], homepage: "bad", site: { base: "" } };`,
+            `homepage: { break homepage; }
+export default { rootDir: ${JSON.stringify(root)}, contentPackage: "demo", packageKind: "documentation", authors: [{ name: "Demo" }], homepage: "bad", site: { base: "" } };`,
         );
         const child = spawnSync(process.execPath, [cli, "site", "build"], {
             cwd: root,
@@ -114,6 +115,19 @@ describe("configuration diagnostic CLI", () => {
         const { child } = run("? [a, b]\n: value\n");
         expect(child.stderr).toMatch(
             /package-build\.config\.yaml:1:3: warning:.*\[config\.yaml-collection-key\]/,
+        );
+        expect(child.stderr).not.toContain("Warning:");
+    });
+
+    it("treats quoted merge keys as ordinary YAML keys", () => {
+        const { child } = run('%YAML 1.1\n---\nx: { "<<": 3 }\n');
+        expect(child.stderr).not.toContain("config.yaml-merge-source");
+    });
+
+    it("reports object-valued YAML timestamp keys without a process warning", () => {
+        const { child } = run("%YAML 1.1\n---\n2001-01-01: value\n");
+        expect(child.stderr).toMatch(
+            /package-build\.config\.yaml:3:1: warning:.*\[config\.yaml-object-key\]/,
         );
         expect(child.stderr).not.toContain("Warning:");
     });

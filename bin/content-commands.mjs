@@ -2875,13 +2875,14 @@ function withSiteBuildConfig(command) {
                             );
                         let position = {};
                         try {
-                            position = positionOfYamlPath(
-                                fs.readFileSync(file, "utf8"),
-                                ["homepage"],
-                                {
-                                    key: true,
-                                },
-                            );
+                            if (!file.endsWith(".mjs"))
+                                position = positionOfYamlPath(
+                                    fs.readFileSync(file, "utf8"),
+                                    ["homepage"],
+                                    {
+                                        key: true,
+                                    },
+                                );
                         } catch {
                             // A missing package manifest has no recoverable key position.
                         }

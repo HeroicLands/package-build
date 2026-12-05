@@ -69,6 +69,10 @@ export const CONFIG_DIAGNOSTIC_RULES = Object.freeze([
         code: "config.yaml-conversion",
         description: "A YAML document can be converted to configuration data.",
     },
+    {
+        code: "config.yaml-object-key",
+        description: "A YAML scalar mapping key does not resolve to an object.",
+    },
     { code: "config.yaml-collection-key", description: "A YAML mapping key is scalar." },
     { code: "config.yaml-merge-source", description: "A YAML merge source is a mapping." },
     {

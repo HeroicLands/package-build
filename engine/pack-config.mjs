@@ -881,7 +881,7 @@ export function readPackConfig(configPath) {
             findings: unresolved,
         });
     }
-    // The YAML converter stringifies collection keys when producing objects.
+    // The YAML converter stringifies object keys when producing objects.
     // Report them from the syntax tree so each warning has an authored location.
     YAML.visit(document, {
         Pair(_key, pair) {
@@ -895,6 +895,15 @@ export function readPackConfig(configPath) {
                     message: "A collection used as a mapping key is converted to a string.",
                 });
             }
+            if (YAML.isScalar(key) && key.value !== null && typeof key.value === "object") {
+                emitDiagnostic({
+                    file: configPath,
+                    ...position(pair.key?.range?.[0]),
+                    severity: "warning",
+                    rule: "config.yaml-object-key",
+                    message: "An object-valued mapping key is converted to a string.",
+                });
+            }
             const merges = document.schema.tags.some(
                 (tag) => tag.tag === "tag:yaml.org,2002:merge" && tag.default,
             );
@@ -902,7 +911,7 @@ export function readPackConfig(configPath) {
                 !merges ||
                 !YAML.isScalar(pair.key) ||
                 !(
-                    pair.key.value === "<<" ||
+                    (pair.key.value === "<<" && (!pair.key.type || pair.key.type === "PLAIN")) ||
                     (typeof pair.key.value === "symbol" && pair.key.value.description === "<<")
                 )
             )
