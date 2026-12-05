@@ -388,6 +388,10 @@ The rule code identifies a diagnostic independently of its wording.
 | `coverage.shared-governance`               | A distinct polity has distinct governance.                                                  |
 | `coverage.unique-linked`                   | A unique item is linked to a person or place.                                               |
 | `coverage.unpointed-child`                 | A child note is linked from its parent.                                                     |
+| `data-key.allowed`                         | A nested data value belongs to its declared vocabulary.                                     |
+| `data-key.required`                        | A nested data map contains its required keys.                                               |
+| `data-key.shape`                           | A nested data value has its declared shape.                                                 |
+| `data-key.unknown`                         | A nested data map contains only declared keys.                                              |
 | `date.ambiguous-numeric-day`               | A numeric date cannot lose an authored trailing zero.                                       |
 | `date.approximate-day`                     | An approximate date uses month or year precision.                                           |
 | `date.canonical-day-range`                 | A canonical day is inside the world year.                                                   |
