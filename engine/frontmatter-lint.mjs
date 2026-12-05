@@ -59,7 +59,13 @@ import { scanHeadingAttributes } from "./heading-attributes.mjs";
 import { isAddressTuple } from "./address.mjs";
 import { fail } from "../config.mjs";
 import { normalizeSettlementPopulation } from "./settlement-population.mjs";
-import { settlementExemptionTracker } from "./settlement-tables.mjs";
+import fs from "node:fs";
+import {
+    settlementExemptionTracker,
+    settlementNoteAddress,
+    settlementFieldRule,
+    validateSettlementExceptions,
+} from "./settlement-tables.mjs";
 import { listed, nearest } from "./near-miss.mjs";
 import { checkDataKeys, fitsKind, isPlainMap, pathLabel } from "./data-keys.mjs";
 import { FALLBACK_LANGUAGE, normalizeName } from "./name-forms.mjs";
@@ -85,12 +91,14 @@ import {
     frontmatterValueAt,
     positionInFrontmatter,
     positionOfFrontmatterPath,
+    positionOfYamlPath,
     splitFrontmatter,
 } from "./diagnostics.mjs";
 import { pathnameProblem } from "./pathnames.mjs";
 import { checkHomepageAddressFields } from "./homepage.mjs";
 import {
     parseAddress,
+    readCanonicalKey,
     acceptsType,
     renderAddress,
     hasAnchor,
@@ -395,8 +403,30 @@ function dataBlock(fm) {
  *   was loaded to recognise it would be worse than not checking.
  * @returns {object[]} Findings.
  */
-function checkDataContainer(note, { type, fields, packs, addressContext, index }) {
+function checkDataContainer(
+    note,
+    { type, fields, packs, addressContext, index, settlementExemptions },
+) {
     const findings = [];
+    const addFieldFindings = (items) => {
+        const address = settlementNoteAddress(
+            note,
+            index?.contentPackage ?? addressContext?.package,
+        );
+        const classified = items.map(({ fieldPath, ...finding }) => {
+            const rule = settlementFieldRule(note, fieldPath);
+            return {
+                ...finding,
+                ...(rule ? { rule } : {}),
+                ...(rule && address ? { address } : {}),
+            };
+        });
+        for (const finding of classified) {
+            if (settlementExemptions && finding.rule?.startsWith("settlement."))
+                findings.push(...settlementExemptions.filter(note, [finding]));
+            else findings.push(finding);
+        }
+    };
     const { present, entries, malformed } = dataBlock(note.fm ?? {});
     if (!present) return findings;
 
@@ -436,12 +466,15 @@ function checkDataContainer(note, { type, fields, packs, addressContext, index }
     // Population declarations distinguish an absent field from an explicit null.
     const checkPopulationMap = (value, segments) => {
         const finding = (path, message) =>
-            findings.push({
-                file: note.file,
-                ...positionOfFrontmatterPath(raw, ["data", ...path]),
-                severity: "error",
-                message,
-            });
+            addFieldFindings([
+                {
+                    file: note.file,
+                    ...positionOfFrontmatterPath(raw, ["data", ...path]),
+                    severity: "error",
+                    fieldPath: ["data", ...path],
+                    message,
+                },
+            ]);
         const name = pathLabel(["data", ...segments]);
         if (value === null || (Array.isArray(value) && value.length === 0)) {
             finding(segments, `\`${name}\` must be a population map with an actual figure`);
@@ -480,14 +513,17 @@ function checkDataContainer(note, { type, fields, packs, addressContext, index }
             !(field.secretReference && isPlainMap(value)) &&
             !matchesKind(value, field.kind, { ...addressContext, type: field.ref })
         ) {
-            findings.push({
-                file: note.file,
-                ...positionOfFrontmatterPath(raw, ["data", ...segments]),
-                severity: "error",
-                message:
-                    `\`data.${field.name}\` should be ${field.shape ?? field.kind}, ` +
-                    `but reads ${JSON.stringify(value)}`,
-            });
+            addFieldFindings([
+                {
+                    file: note.file,
+                    ...positionOfFrontmatterPath(raw, ["data", ...segments]),
+                    severity: "error",
+                    fieldPath: ["data", ...segments],
+                    message:
+                        `\`data.${field.name}\` should be ${field.shape ?? field.kind}, ` +
+                        `but reads ${JSON.stringify(value)}`,
+                },
+            ]);
             continue;
         }
         findings.push(...checkDataReferences(note, field, value, segments, addressContext, index));
@@ -547,8 +583,8 @@ function checkDataContainer(note, { type, fields, packs, addressContext, index }
 
     // One level down and every level below: each field's value is closed to
     // the inner keys its declaration states, as the container is to its own.
-    findings.push(
-        ...checkDataKeys(
+    addFieldFindings(
+        checkDataKeys(
             {
                 ...note,
                 fm: {
@@ -568,6 +604,7 @@ function checkDataContainer(note, { type, fields, packs, addressContext, index }
                 },
             },
             fields.filter((field) => !note.inheritedCultureFields?.has(field.name)),
+            { includePath: true },
         ),
     );
 
@@ -1648,13 +1685,32 @@ export function lintNote(
     const authoredAtTopLevel = (key) =>
         positionInFrontmatter(note.raw ?? "", key, undefined, { topLevel: true }).line !==
         undefined;
-    for (const { locator, message } of checkHomepageAddressFields(fm, {
+    for (const { locator, message, rule, address } of checkHomepageAddressFields(fm, {
         isAuthored: authoredAtTopLevel,
     })) {
+        const candidate = readCanonicalKey(note.address ?? address);
+        const producedAddress = readCanonicalKey(address);
+        const ownAddress =
+            (
+                candidate &&
+                isAddressSegment(fm.type) &&
+                isAddressSegment(fm.shortcode) &&
+                candidate.type === fm.type &&
+                candidate.shortcode === fm.shortcode &&
+                candidate.system === ownDocumentSystem(fm.type) &&
+                (!address ||
+                    (producedAddress &&
+                        renderAddress(producedAddress) === renderAddress(candidate))) &&
+                (!index?.contentPackage || candidate.package === index.contentPackage)
+            ) ?
+                renderAddress(candidate)
+            :   undefined;
         findings.push({
             file: note.file,
             ...at(locator.key, locator.literal),
             severity: "error",
+            ...(rule ? { rule } : {}),
+            ...(ownAddress ? { address: ownAddress } : {}),
             message,
         });
     }
@@ -1734,6 +1790,7 @@ export function lintNote(
         findings.push(
             ...checkDataContainer(note, {
                 type,
+                settlementExemptions,
                 // Read through `dataFields`, so the keys **every** type accepts
                 // are part of what this type declares rather than a second list
                 // the container check would have to be told about.
@@ -1978,7 +2035,8 @@ export function lintNote(
  *   {@link lintNote}.
  * @param {(type: string) => {document: string|null, art: readonly string[]}|null} [opts.emittedArt]
  *   What art a type reaches its document through; see {@link lintNote}.
- * @param {readonly {address?: string, prefix?: string, reason: string, scope?: "all"|"urban-share"}[]} [opts.settlementExemptions] Reasoned local selectors.
+ * @param {readonly {rule:string,address:string,reason:string}[]} [opts.exceptions] Reasoned exceptions.
+ * @param {object} [opts.exceptionTracker] Shared run-scoped exception tracker.
  * @param {{mode?: "ceiling"|"complete", urbanShare?: number}} [opts.settlementPopulation] Aggregate population policy.
  * @param {string} [opts.configFile] Configuration path for stale selector findings.
  * @returns {{findings: object[], notes: number, settlementExemptNotes: number}} Findings and note counts.
@@ -1994,22 +2052,29 @@ export function lintFrontmatter(
         systems,
         currentDate,
         languages,
-        settlementExemptions = [],
+        exceptions = [],
+        exceptionTracker,
         settlementPopulation: authoredPopulation,
         configFile = "package-build.config.yaml",
     },
 ) {
     const findings = [];
     const settlementPopulation = normalizeSettlementPopulation(authoredPopulation, fail);
-    const tracker = settlementExemptionTracker(
-        settlementExemptions,
-        index.contentPackage,
-        settlementPopulation,
-    );
+    validateSettlementExceptions(exceptions, settlementPopulation);
+    const settlementEntries = exceptions.filter((entry) => entry.rule.startsWith("settlement."));
+    const tracker = settlementExemptionTracker(settlementEntries, index.contentPackage, {
+        tracker: exceptionTracker,
+    });
     const notes = [...index.notes].sort((a, b) =>
         a.file < b.file ? -1
         : a.file > b.file ? 1
         : 0,
+    );
+    tracker.registerNotes(
+        notes.flatMap((note) => {
+            const address = settlementNoteAddress(note, index.contentPackage);
+            return address ? [address] : [];
+        }),
     );
     for (const note of notes) {
         findings.push(
@@ -2032,6 +2097,30 @@ export function lintFrontmatter(
             }),
         );
     }
-    findings.push(...tracker.stale(configFile));
+    // A caller supplying a shared tracker owns the audit after all stages run.
+    if (!exceptionTracker && references) {
+        let source = "";
+        try {
+            source = fs.readFileSync(configFile, "utf8");
+        } catch {
+            // A missing configuration has no authored position.
+        }
+        for (const issue of tracker.tracker.audit()) {
+            const entry = settlementEntries[issue.index];
+            const index = exceptions.indexOf(entry);
+            findings.push({
+                file: configFile,
+                ...positionOfYamlPath(source, ["exceptions", index, "address"], {
+                    key: true,
+                    expectedValue: entry.address,
+                }),
+                severity: "error",
+                message:
+                    issue.kind === "unmatched-address" ?
+                        `exception ${JSON.stringify(entry.address)} matches no note`
+                    :   `unused exception for ${entry.rule} at ${JSON.stringify(entry.address)}`,
+            });
+        }
+    }
     return { findings, notes: notes.length, settlementExemptNotes: tracker.count };
 }

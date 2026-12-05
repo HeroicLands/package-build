@@ -363,11 +363,20 @@ const KEY_PROBES: { path: string; probe: () => string[] }[] = [
             ),
     },
     {
-        path: "packageBuild.settlementExemptions[]",
+        path: "exceptions[]",
         probe: () =>
             allowedKeys(() =>
-                resolvePackageBuildConfig(
-                    sharedMinimal({ settlementExemptions: [{ __unrecognised__: 1 }] }),
+                defineConfig(
+                    minimal({
+                        exceptions: [
+                            {
+                                rule: "settlement.notes",
+                                address: "place-town",
+                                reason: "reason",
+                                __unrecognised__: 1,
+                            },
+                        ],
+                    }),
                 ),
             ),
     },

@@ -65,6 +65,7 @@ authoring.
 
 | Key                                          | Type                                                                       | Required                                                                                           | Default                                                             |
 | -------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| [`exceptions`](#diagnostic-exceptions)       | array of rule, address and reason mappings                                 | no                                                                                                 | `[]`                                                                |
 | [`currentDate`](#currentdate)                | quoted neutral date string                                                 | no                                                                                                 | `"720.1"`                                                           |
 | [`defaultCalendar`](#defaultcalendar)        | calendar note shortcode                                                    | no                                                                                                 | —                                                                   |
 | [`contentPackage`](#contentpackage)          | string                                                                     | yes                                                                                                | —                                                                   |
@@ -2365,6 +2366,48 @@ Any other key under `sql` is refused:
 
 ---
 
+### Diagnostic exceptions
+
+The top-level `exceptions` list contains one mapping for each rule and note
+address pattern. Each mapping has exactly three nonempty fields: `rule`,
+`address`, and `reason`. The rule is a published diagnostic code. The address
+is a typed note address or an address pattern; `*` matches any sequence of
+characters. A pattern of `*` covers notes throughout the package.
+
+```yaml
+exceptions:
+  - rule: settlement.urban-share
+    address: affiliation-towncouncil
+    reason: The territory consists of its seat and the seat's districts.
+  - rule: settlement.notes
+    address: place-north*
+    reason: The notes are recorded in the regional gazetteer.
+```
+
+An exception for `settlement.urban-share` does not suppress a separate
+`settlement.territorial-ceiling` finding on the same polity. Each exception
+names the particular rule whose finding it covers.
+
+Each `exceptions[].rule` identifies a registered rule. Each `exceptions[].address`
+selects notes in the current package. Each `exceptions[].reason` records why the
+rule does not apply.
+
+> ``package-build config: `exceptions` must be a list.``
+
+> ``package-build config: `exceptions[<index>]` must be a mapping.``
+
+> ``package-build config: `exceptions[<index>].scope` is not a recognized option (expected one of: rule, address, reason).``
+
+> ``package-build config: `exceptions[<index>].rule` must be a non-empty string.``
+
+> ``package-build config: `exceptions[<index>].address` must be a note address pattern.``
+
+> ``package-build config: `exceptions[<index>].address` must be a non-empty string.``
+
+> ``package-build config: `exceptions[<index>].reason` must be a non-empty string.``
+
+> ``package-build config: `exceptions[<index>].rule` must be a dotted rule code.``
+
 ## The `packageBuild` section
 
 Validated by `resolvePackageBuildConfig` in `config.mjs`. Content settings
@@ -2407,13 +2450,12 @@ packageBuild:
 | [`packageBuild.e2e`](#packagebuilde2e)                                                     | object                                      | no       | see below                                                  |
 | [`packageBuild.proseLint`](#packagebuildproselint)                                         | object                                      | no       | `{age: 21, threshold: 5, minWords: 8, rules: readability}` |
 | [`packageBuild.settlementPopulation`](#settlement-population)                              | mapping                                     | no       | ceiling mode, urban share 0.1                              |
-| [`packageBuild.settlementExemptions`](#settlement-exemptions)                              | array                                       | no       | `[]`                                                       |
 | [`packageBuild.proseScore`](#packagebuildprosescore)                                       | object                                      | no       | `{minWords: 80, bands: {}}`                                |
 | [`packageBuild.texinfo`](#packagebuildtexinfo)                                             | array of objects                            | no       | `[]`                                                       |
 | `packageBuild.texinfoSource`                                                               | string                                      | no       | `docs`                                                     |
 | `packageBuild.documentationExemptions`                                                     | mapping                                     | no       | empty maps                                                 |
 
-> ``package-build config: `packageBuild.<key>` is not a recognised key (expected one of: stageDir, assets, assetTransform, shippingLicenses, baseStyles, manifest, manifestFlags, converterData, schema, clean, lang, deploy, release, bundle, container, e2e, proseLint, proseScore, settlementExemptions, settlementPopulation, texinfo, texinfoSource, documentationExemptions).``
+> ``package-build config: `packageBuild.<key>` is not a recognised key (expected one of: stageDir, assets, assetTransform, shippingLicenses, baseStyles, manifest, manifestFlags, converterData, schema, clean, lang, deploy, release, bundle, container, e2e, proseLint, proseScore, settlementPopulation, texinfo, texinfoSource, documentationExemptions).``
 
 ### `packageBuild.proseLint`
 
@@ -3197,92 +3239,6 @@ ships with that stage in the release archive. See the
 > ``package-build config: `packageBuild.converterData` must be a non-empty string.``
 
 > ``package-build config: `packageBuild.converterData` must name a JSON artifact within the build stage, such as data/converter.json.``
-
-### Settlement exemptions
-
-`packageBuild.settlementExemptions` is a list of mappings with a nonempty
-`reason` and exactly one selector: `address` for a typed note address, or
-`prefix` for the start of a local `type-shortcode` address. Prefixes may end
-at the hyphen, such as `place-`. Exact addresses may include the package and
-`note` system. Selectors use lowercase letters and digits, never paths.
-An optional `scope` is `all` or `urban-share`; omission means `all`.
-
-| Key (under `packageBuild.settlementExemptions[]`) | Type                        | Required                           |
-| ------------------------------------------------- | --------------------------- | ---------------------------------- |
-| `packageBuild.settlementExemptions[].address`     | string (typed note address) | exactly one of `address`, `prefix` |
-| `packageBuild.settlementExemptions[].prefix`      | string (address prefix)     | exactly one of `address`, `prefix` |
-| `packageBuild.settlementExemptions[].reason`      | non-empty string            | yes                                |
-| `packageBuild.settlementExemptions[].scope`       | `all` or `urban-share`      | no (`all`)                         |
-
-```yaml
-packageBuild:
-  settlementExemptions:
-    - address: affiliation-council
-      reason: The territorial total includes dispersed households.
-    - prefix: place-north
-      reason: The northern settlement tables are being completed.
-```
-
-An entry with `scope: all`, or no scope, suppresses settlement notes, type, market, territorial population requirement,
-and aggregate territorial population findings for matching notes in this package. Other checks still run, and settlement facts remain available to other
-notes' checks. Lint reports the number of affected notes and reports an entry
-that matches no settlement violation as an error. An identical written `address` selector or identical `prefix` selector is rejected.
-Distinct overlapping selectors each receive credit for matching eligible findings;
-a note is counted once. Use an exact polity address
-for an owner exception to the aggregate population rules.
-
-A municipality whose territory is one town can exempt only its urban share:
-
-```yaml
-packageBuild:
-  settlementExemptions:
-    - address: affiliation-towncouncil
-      scope: urban-share
-      reason: The territory consists of its seat and the seat's districts.
-```
-
-For example, a town council with a territorial population of 4,000 and a
-single town of 4,000 passes with this entry. If its settlements total 5,000,
-the territorial ceiling still fails. An unexcepted region with a territorial
-population of 10,000 and a town of 4,000 still fails the default urban-share
-limit, including when the town belongs to an exempt subordinate council.
-Town, city and metropolis populations all contribute to the superior's check;
-sub-settlements remain in the indexed settlement inventory.
-
-`scope: urban-share` suppresses only the ceiling-mode urban-share finding. It
-retains total ceilings, population precision, required facts, references and
-hierarchy checks. This scope is refused in complete mode. A scoped selector
-that matches a note but suppresses no finding is stale; overlapping selectors
-receive credit only for findings within their scope.
-
-The list and each entry are checked as configuration is read:
-
-> ``package-build config: `packageBuild.settlementExemptions` must be a list.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>]` must be a mapping.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].scope` must be all or urban-share.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].scope` urban-share is not allowed in complete mode.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].reason` must be a non-empty string.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>]` must declare exactly one of address or prefix.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].address` must be a non-empty string.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].address` must be a lowercase typed note address or prefix.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].prefix` must be a non-empty string.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].prefix` must be a lowercase typed note address or prefix.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].address` duplicates a settlement exemption selector.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].<key>` is not a recognised key (expected one of: address, prefix, reason, scope).``
-
-A `prefix` selector is refused with the same two texts under
-`packageBuild.settlementExemptions[<index>].prefix`.
 
 ### Settlement population
 

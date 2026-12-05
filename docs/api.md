@@ -573,13 +573,19 @@ A polity lists settlements without notes in indexed `data.settlements`. The buil
 | `SETTLEMENTS_FIELD`          | `const SETTLEMENTS_FIELD`                                                                                                 | `object`            | the vocabulary declaration for the polity settlement list                                                                        |
 | `SETTLEMENT_ROW_FIELDS`      | `const SETTLEMENT_ROW_FIELDS`                                                                                             | `readonly object[]` | the closed row declaration                                                                                                       |
 | `checkSettlementTables`      | `checkSettlementTables(note, { index, settlementExemptions, settlementPopulation: authoredPopulation, publishing } = {})` | `object[]`          | linting polity and settlement facts against the indexed corpus                                                                   |
-| `settlementExemptionTracker` | `settlementExemptionTracker(entries?, contentPackage?, population?)`                                                      | `object`            | tracking settlement findings covered by reasoned local selectors                                                                 |
+| `settlementExemptionTracker` | `settlementExemptionTracker(entries?, contentPackage?, options?)`                                                         | `object`            | tracking settlement findings covered by reasoned local selectors                                                                 |
 | `createSettlementMembership` | `createSettlementMembership(records, foreignIndex, contentPackage, charge?)`                                              | `function`          | reusing a captured corpus to query each polity’s direct subordinate polities and noted settlements, with optional work charging  |
 | `settlementMembership`       | `settlementMembership(record, records, foreignIndex?)`                                                                    | `object`            | resolving a polity's direct subordinate polities and noted settlements from indexed records                                      |
 
-`settlementExemptionTracker` returns a tracker whose `filter(note, findings, settlementPopulation)` removes eligible findings covered by a matching selector. Entries accept `scope: all` (also the default) or `scope: urban-share`. The latter covers only findings carrying the structured `settlementScope: "urban-share"` discriminator; it is refused with complete population mode, including through direct checking, linting and publishing APIs. The optional tracker population policy defaults to ceiling mode. Each affected local note contributes once to `count`; each selector receives credit only when it suppresses a finding. `stale(file)` returns located errors for unused selectors. `checkSettlementTables` accepts the tracker as `settlementExemptions` and passes its normalized population policy to the filter. `assertSettlementRecords` reads the shared configuration's exemption list and population policy. `checkSettlementTables` accepts `settlementPopulation` with `mode` and, for ceiling mode, `urbanShare`.
-
-`lintFrontmatter` accepts `settlementExemptions`, `settlementPopulation` and `configFile`; its result includes `settlementExemptNotes`, the number of local notes with suppressed settlement findings.
+`settlementExemptionTracker` adapts a run-scoped diagnostic exception tracker to
+settlement findings. Each exception names a rule, an address pattern and a
+reason. A finding is suppressed only when both rule and local note address
+match. `count` is the number of affected notes. The same underlying tracker may
+be shared with other checks so that usage can be audited after all checks run.
+`lintFrontmatter` accepts `exceptions` and `settlementPopulation`; its result
+includes `settlementExemptNotes`, the number of local notes with suppressed
+settlement findings. `assertSettlementRecords` reads exceptions from the
+content configuration.
 
 ### `engine.mapPlaces`
 
@@ -3089,14 +3095,13 @@ const config = loadPackageBuildConfig();
 console.log(config.stageDir);
 ```
 
-| Export                          | Signature                                           | Returns                        | Use it when                                                                                                                                                                       |
-| ------------------------------- | --------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DERIVED_MANIFEST_KEYS`         | `const DERIVED_MANIFEST_KEYS`                       | —                              | reading which manifest keys a repository may not declare because the build derives them (declaring one is an error naming the key)                                                |
-| `normalizeSettlementExemptions` | `normalizeSettlementExemptions(value, population?)` | `readonly object[]`            | validating reasoned settlement selectors and returning frozen entries in a frozen list                                                                                            |
-| `resolvePackageBuildConfig`     | `resolvePackageBuildConfig(shared)`                 | `Readonly<PackageBuildConfig>` | validating the `packageBuild:` section from an already-loaded shared configuration — the pure half, usable without touching disk                                                  |
-| `loadPackageBuildConfig`        | `loadPackageBuildConfig()`                          | `Readonly<PackageBuildConfig>` | reading and validating the repository's resolved package-build configuration from disk, read fresh on each call rather than cached at import                                      |
-| `checkHomepage`                 | `checkHomepage(homepage, contentPackage, base?)`    | `void`                         | validating a resolved `homepage` against `contentPackage` — called by `package-build site build` before the site settings are composed, not by `resolvePackageBuildConfig` itself |
-| `fail`                          | `fail(where, problem)`                              | `never`                        | rejecting a configured value from a sibling module, naming the dotted key path it was written under, so the loader can resolve it to a line and column                            |
+| Export                      | Signature                                        | Returns                        | Use it when                                                                                                                                                                       |
+| --------------------------- | ------------------------------------------------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DERIVED_MANIFEST_KEYS`     | `const DERIVED_MANIFEST_KEYS`                    | —                              | reading which manifest keys a repository may not declare because the build derives them (declaring one is an error naming the key)                                                |
+| `resolvePackageBuildConfig` | `resolvePackageBuildConfig(shared)`              | `Readonly<PackageBuildConfig>` | validating the `packageBuild:` section from an already-loaded shared configuration — the pure half, usable without touching disk                                                  |
+| `loadPackageBuildConfig`    | `loadPackageBuildConfig()`                       | `Readonly<PackageBuildConfig>` | reading and validating the repository's resolved package-build configuration from disk, read fresh on each call rather than cached at import                                      |
+| `checkHomepage`             | `checkHomepage(homepage, contentPackage, base?)` | `void`                         | validating a resolved `homepage` against `contentPackage` — called by `package-build site build` before the site settings are composed, not by `resolvePackageBuildConfig` itself |
+| `fail`                      | `fail(where, problem)`                           | `never`                        | rejecting a configured value from a sibling module, naming the dotted key path it was written under, so the loader can resolve it to a line and column                            |
 
 ## `./prettier`
 

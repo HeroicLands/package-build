@@ -740,6 +740,7 @@ export function publishesContentPages(config) {
  * @property {{memoryLimit?: string}} [sql]  The SQL engine's settings.
  *                                          `memoryLimit` is a DuckDB size such
  *                                          as `"6 GB"`. Default `"2 GB"`.
+ * @property {{rule:string,address:string,reason:string}[]} [exceptions] Diagnostic exceptions.
  * @property {PackageBuildSection} [packageBuild]  Reserved for
  *                                          `@heroiclands/package-build`, which
  *                                          validates it. Not read here.
@@ -845,6 +846,7 @@ export function publishesContentPages(config) {
  * @property {readonly string[]} packDirectories  Derived: every pack directory
  *                                     the build produces, in compile order —
  *                                     each pack followed by its companions.
+ * @property {readonly Readonly<{rule:string,address:string,reason:string}>[]} exceptions Diagnostic exceptions.
  * @property {Readonly<PackageBuildSection>} packageBuild  Passed through
  *                                     frozen, uninterpreted. `{}` when absent.
  * @property {Readonly<DocsSpec>} docs   Frozen; `{}` when absent.
@@ -886,6 +888,7 @@ const CONFIG_KEYS = [
     "systems",
     "requiresSystem",
     "packageBuild",
+    "exceptions",
     "publish",
     "sql",
 ];
@@ -3275,6 +3278,34 @@ function normalizePublish(value) {
 }
 
 /**
+ * Validate the authored exception list without interpreting rule registrations.
+ * @param {unknown} value Authored exceptions.
+ * @returns {readonly Readonly<{rule:string,address:string,reason:string}>[]} Validated exceptions.
+ */
+export function normalizeDiagnosticExceptions(value) {
+    if (value === undefined) return Object.freeze([]);
+    if (!Array.isArray(value)) fail("exceptions", "must be a list");
+    return Object.freeze(
+        value.map((entry, index) => {
+            const where = `exceptions[${index}]`;
+            if (!isPlainObject(entry)) fail(where, "must be a mapping");
+            rejectUnknownKeys(entry, ["rule", "address", "reason"], `${where}.`);
+            for (const key of ["rule", "address", "reason"])
+                requireNonEmptyString(entry[key], `${where}.${key}`);
+            if (!/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/.test(entry.rule))
+                fail(`${where}.rule`, "must be a dotted rule code");
+            if (!/^[a-z0-9*]+(?:-[a-z0-9*]+){0,3}$/.test(entry.address))
+                fail(`${where}.address`, "must be a note address pattern");
+            return Object.freeze({
+                rule: entry.rule,
+                address: entry.address,
+                reason: entry.reason,
+            });
+        }),
+    );
+}
+
+/**
  * Validate and normalize a content configuration.
  *
  * Every configuration reaches this function — a YAML one through the loader in
@@ -3507,6 +3538,7 @@ export function defineConfig(config) {
 
     return Object.freeze({
         rootDir,
+        exceptions: normalizeDiagnosticExceptions(input.exceptions),
         currentDate: (() => {
             try {
                 return normalizeCurrentDate(input.currentDate);

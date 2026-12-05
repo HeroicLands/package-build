@@ -269,18 +269,8 @@ describe("the `packageBuild` section is documented", () => {
         );
     });
 
-    it("`packageBuild.settlementExemptions[]` and its closed `scope` list", () => {
-        assertDocuments(
-            "packageBuild.settlementExemptions[]",
-            configurationKeys("packageBuild.settlementExemptions[]"),
-        );
-        const message = thrown(() =>
-            resolvePackageBuildConfig(
-                sharedMinimal({ settlementExemptions: [{ scope: "__unrecognised__" }] }),
-            ),
-        );
-        expect(message).toContain("must be all or urban-share");
-        assertValuesDocumented(["all", "urban-share"], (value) => `\`${value}\``);
+    it("documents the three diagnostic exception fields", () => {
+        assertDocuments("exceptions[]", configurationKeys("exceptions[]"));
     });
 
     it("`packageBuild.settlementPopulation` and its closed `mode` list", () => {
@@ -328,7 +318,6 @@ describe("the `packageBuild` section is documented", () => {
         expect(forbidden).toBeGreaterThan(section);
         for (const heading of [
             "### `packageBuild.converterData`",
-            "### Settlement exemptions",
             "### Settlement population",
             "### `packageBuild.proseLint`",
             "### `packageBuild.proseScore`",
@@ -710,24 +699,17 @@ describe("failure messages a developer can trigger are quoted verbatim", () => {
         ]);
     });
 
-    it("`packageBuild.settlementExemptions`", () => {
-        const exempt = (value: unknown, population?: unknown) => () =>
-            resolvePackageBuildConfig(
-                sharedMinimal({ settlementExemptions: value, settlementPopulation: population }),
-            );
-        const good = { address: "affiliation-council", reason: "r" };
-        assertQuotedWhole(exempt("x"));
-        assertQuotedWhole(exempt(["x"]));
-        assertQuotedWhole(exempt([{ ...good, scope: "some" }]));
-        assertQuotedWhole(exempt([{ ...good, scope: "urban-share" }], { mode: "complete" }));
-        assertQuotedWhole(exempt([{ address: "affiliation-council" }]));
-        assertQuotedWhole(exempt([{ ...good, prefix: "place-" }]));
-        assertQuotedWhole(exempt([{ reason: "r" }]));
-        assertQuotedWhole(exempt([{ ...good, address: "Not An Address" }]));
-        assertQuotedWhole(exempt([{ reason: "r", prefix: "Place" }]));
-        assertQuotedWhole(exempt([good, good]));
-        assertQuotedWhole(exempt([{ address: "", reason: "r" }]));
-        assertQuotedWhole(exempt([{ prefix: "", reason: "r" }]));
+    it("documents diagnostic exception validation", () => {
+        const exception = (value: unknown) => () => defineConfig(minimal({ exceptions: value }));
+        const good = { rule: "settlement.notes", address: "place-town", reason: "reason" };
+        for (const bad of [
+            "x",
+            ["x"],
+            [{ ...good, scope: "all" }],
+            [{ address: good.address, reason: good.reason }],
+            [{ ...good, address: "bad/address" }],
+        ])
+            assertQuotedWhole(exception(bad));
     });
 
     it("`packageBuild.settlementPopulation`", () => {

@@ -470,6 +470,36 @@ describe("one anchor reader, not two", () => {
  * N that agree only by inspection.
  */
 describe("the link index is read from the content index", () => {
+    it("preserves an explicit null canonical identity separately from an absent address", () => {
+        const root = tree({ "Skills/Climbing.md": note({ type: "skill", shortcode: "clmb" }) });
+        const records = indexRecordsFor({ contentBase: root, skipDirectories: [] });
+        const record = records.find(
+            (one: any) => one.type === "skill" && one.file?.path && !one.documents,
+        )!;
+        for (const address of [null, { ...record.address, canonical: null }]) {
+            const index = buildLinkIndex(root, {
+                records: [{ ...record, address }],
+                skipDirectories: [],
+            });
+            expect(index.notes[0].address).toBeNull();
+        }
+        const { address: _address, ...withoutAddress } = record;
+        const index = buildLinkIndex(root, { records: [withoutAddress], skipDirectories: [] });
+        expect(index.notes[0].address).toBeUndefined();
+    });
+    it("marks a record with a mismatched explicit canonical address as unaddressable", () => {
+        const root = tree({ "Skills/Climbing.md": note({ type: "skill", shortcode: "clmb" }) });
+        const records = indexRecordsFor({ contentBase: root, skipDirectories: [] });
+        const record = records.find(
+            (one: any) => one.type === "skill" && one.file?.path && !one.documents,
+        )!;
+        const wrong = {
+            ...record,
+            address: { ...record.address, canonical: `${record.package}-sohl-skill-other` },
+        };
+        const index = buildLinkIndex(root, { records: [wrong], skipDirectories: [] });
+        expect(index.notes[0].address).toBeNull();
+    });
     it("enumerates the corpus from the records it is handed, not from the tree", () => {
         const root = tree({
             "Skills/Climbing.md": note({ type: "skill", shortcode: "clmb" }),

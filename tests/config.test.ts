@@ -542,78 +542,25 @@ describe("checkHomepage — package.json's homepage, against contentPackage", ()
     });
 });
 
-describe("settlement exemptions", () => {
-    it("accepts closed scopes and refuses urban-share in complete mode", () => {
+describe("diagnostic exceptions", () => {
+    it("accepts the three-field top-level shape and rejects the retired package key", async () => {
+        const { defineConfig } = await import("../content-config.mjs");
+        const { minimal } = await import("./helpers/configuration-surface.ts");
         const entry = {
-            address: "affiliation-council",
-            scope: "urban-share",
-            reason: "Municipal territory",
+            rule: "settlement.urban-share",
+            address: "place-*rgn",
+            reason: "Single settlement",
         };
-        expect(
-            resolvePackageBuildConfig(shared({ settlementExemptions: [entry] }))
-                .settlementExemptions,
-        ).toEqual([entry]);
-        expect(() =>
-            resolvePackageBuildConfig(
-                shared({ settlementExemptions: [{ ...entry, scope: "total" }] }),
-            ),
-        ).toThrow(/settlementExemptions\[0\].scope/);
-        expect(() =>
-            resolvePackageBuildConfig(
-                shared({
-                    settlementPopulation: { mode: "complete" },
-                    settlementExemptions: [entry],
-                }),
-            ),
-        ).toThrow(/scope.*complete/);
-        expect(
-            resolvePackageBuildConfig(
-                shared({
-                    settlementPopulation: { mode: "complete" },
-                    settlementExemptions: [{ ...entry, scope: "all" }],
-                }),
-            ).settlementExemptions[0].scope,
-        ).toBe("all");
-    });
-
-    it("accepts hyphenated selectors and rejects duplicate selectors", () => {
-        for (const entry of [
-            { address: "place-north-har", reason: "pending" },
-            { prefix: "place-north-", reason: "pending" },
-            { address: "thalorna-note-place-north-harbor", reason: "pending" },
-        ])
-            expect(
-                resolvePackageBuildConfig(shared({ settlementExemptions: [entry] }))
-                    .settlementExemptions,
-            ).toEqual([entry]);
-        expect(() =>
-            resolvePackageBuildConfig(
-                shared({
-                    settlementExemptions: [
-                        { prefix: "place-north-", reason: "one" },
-                        { prefix: "place-north-", reason: "two" },
-                    ],
-                }),
-            ),
-        ).toThrow(/settlementExemptions/);
-    });
-    it("requires one typed selector and a reason", () => {
-        const entry = { address: "place-town", reason: "Tables pending" };
-        expect(
-            resolvePackageBuildConfig(shared({ settlementExemptions: [entry] }))
-                .settlementExemptions,
-        ).toEqual([entry]);
+        expect(defineConfig(minimal({ exceptions: [entry] })).exceptions).toEqual([entry]);
+        expect(() => resolvePackageBuildConfig(shared({ settlementExemptions: [entry] }))).toThrow(
+            /settlementExemptions/,
+        );
         for (const bad of [
-            {},
-            { address: "place-town" },
-            { prefix: "place-", reason: " " },
-            { address: "place-town", prefix: "place-", reason: "pending" },
-            { address: "path/to/file", reason: "pending" },
-            { prefix: "place-", reason: "pending", other: true },
+            { ...entry, scope: "all" },
+            { rule: entry.rule, address: entry.address },
+            { ...entry, address: "path/to/note" },
         ])
-            expect(() =>
-                resolvePackageBuildConfig(shared({ settlementExemptions: [bad] })),
-            ).toThrow(/packageBuild\.settlementExemptions/);
+            expect(() => defineConfig(minimal({ exceptions: [bad] }))).toThrow(/exceptions/);
     });
 });
 

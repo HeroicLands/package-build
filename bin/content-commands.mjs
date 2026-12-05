@@ -132,11 +132,7 @@ import {
 } from "../engine/encoding-lexicon.mjs";
 import { checkFormatting, checkPrettierConventions, lintMarkdown } from "../engine/prose-lint.mjs";
 import { lintProse, scoreProseTree } from "../engine/readability-lint.mjs";
-import {
-    checkHomepage,
-    loadPackageBuildConfig,
-    normalizeSettlementExemptions,
-} from "../config.mjs";
+import { checkHomepage, loadPackageBuildConfig } from "../config.mjs";
 import {
     emitContentIndex,
     prepareContentIndex,
@@ -1135,9 +1131,7 @@ function lintCommand() {
                 if (manual.findings.some((finding) => finding.severity === "error"))
                     process.exitCode = 1;
                 const root = argv.root ?? config.paths.content;
-                const settlementExemptions = normalizeSettlementExemptions(
-                    config.packageBuild?.settlementExemptions,
-                );
+                const exceptions = config.exceptions ?? [];
 
                 // The corpus, enumerated once for this command and handed to
                 // every pass below, rather than derived again by each.
@@ -1240,7 +1234,7 @@ function lintCommand() {
                     );
                 }
                 const frontmatter = lintFrontmatter(index, {
-                    settlementExemptions,
+                    exceptions,
                     settlementPopulation: config.packageBuild?.settlementPopulation,
                     configFile: packConfigPath(),
                     currentDate: config.currentDate,
@@ -1505,7 +1499,7 @@ function lintCommand() {
                 // line, so the rule is the shared one rather than a second
                 // copy here. Each finding names its own file.
                 const validationMs = performance.now() - validationStarted;
-                if (settlementExemptions.length)
+                if (exceptions.length)
                     log.info(
                         `Settlement exemptions cover ${frontmatter.settlementExemptNotes} note(s).`,
                     );

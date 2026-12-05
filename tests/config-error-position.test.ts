@@ -127,6 +127,16 @@ describe("currentDate locator", () => {
     });
 });
 
+describe("diagnostic exception locator", () => {
+    it("locates the bad address of a later exception at its authored field", () => {
+        const source = `${MINIMAL}\nexceptions:\n  - rule: coverage.homed-being\n    address: place-valid\n    reason: First\n  - rule: settlement.notes\n    address: place--bad\n    reason: Second\n`;
+        const { err } = failureFor(source);
+        expect(err.message).toContain("`exceptions[1].address` must be a note address pattern");
+        const at = locatorOf(err.message);
+        expect(textAt(source, at.line, at.column)).toContain("place--bad");
+    });
+});
+
 describe("yamlKeyPath", () => {
     it("splits a dotted path into map keys", () => {
         expect(yamlKeyPath("site.sections.affliction.title")).toEqual([
