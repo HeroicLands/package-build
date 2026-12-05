@@ -219,7 +219,7 @@ function convertedSpelling(s) {
  * same thing about the same value.
  *
  * @param {string|null|undefined} raw - The pathname, as authored.
- * @returns {{rule: string, message: string}|null} The problem, or null.
+ * @returns {string} The problem sentence, or an empty string.
  */
 export function pathnameProblem(raw) {
     if (raw == null) return "";
@@ -282,7 +282,7 @@ export function servesFoundry(config) {
  *
  * @param {string|null|undefined} raw - The pathname, as authored.
  * @param {object} config - The resolved build configuration.
- * @returns {string} The problem, as a finding's sentence, or `""`.
+ * @returns {{rule: string, message: string}|null} The problem, or null.
  */
 export function foundryAddressFinding(raw, config) {
     if (pathnameProblem(raw)) return null;
