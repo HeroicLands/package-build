@@ -171,11 +171,13 @@ const ARTIFACT_OF_KIND = Object.freeze({
  *
  * @param {string} where - Dotted path of the offending key.
  * @param {string} problem - What is wrong with it.
+ * @param {string} [rule] - Stable identity of the rejected condition.
  * @returns {never}
  */
-export function fail(where, problem) {
+export function fail(where, problem, rule) {
     throw Object.assign(new TypeError(`package-build config: \`${where}\` ${problem}.`), {
         field: where,
+        ...(rule ? { rule } : {}),
     });
 }
 
@@ -198,6 +200,7 @@ function rejectUnknownKeys(object, allowed, prefix) {
             fail(
                 `${prefix}${key}`,
                 `is not a recognised key (expected one of: ${allowed.join(", ")})`,
+                "config.unknown-key",
             );
         }
     }
@@ -210,7 +213,7 @@ function rejectUnknownKeys(object, allowed, prefix) {
  */
 function requireNonEmptyString(value, where) {
     if (typeof value !== "string" || value.trim() === "") {
-        fail(where, "must be a non-empty string");
+        fail(where, "must be a non-empty string", "config.nonempty-string");
     }
     return /** @type {string} */ (value);
 }
@@ -228,7 +231,7 @@ function requireNonEmptyString(value, where) {
  */
 function requireBoolean(value, fallback, where) {
     if (value === undefined) return fallback;
-    if (typeof value !== "boolean") fail(where, "must be true or false");
+    if (typeof value !== "boolean") fail(where, "must be true or false", "config.boolean");
     return value;
 }
 
@@ -267,12 +270,13 @@ function requireBoolean(value, fallback, where) {
  */
 function normalizeAsset(value, index) {
     const where = `packageBuild.assets[${index}]`;
-    if (!isMapping(value)) fail(where, "must be a mapping");
+    if (!isMapping(value)) fail(where, "must be a mapping", "config.mapping");
     const asset = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(asset, ASSET_KEYS, `${where}.`);
     let bindsTo;
     if (asset.bindsTo !== undefined) {
-        if (!isMapping(asset.bindsTo)) fail(`${where}.bindsTo`, "must be a mapping");
+        if (!isMapping(asset.bindsTo))
+            fail(`${where}.bindsTo`, "must be a mapping", "config.mapping");
         const binding = /** @type {Record<string, unknown>} */ (asset.bindsTo);
         rejectUnknownKeys(binding, ["package", "system", "type"], `${where}.bindsTo.`);
         bindsTo = Object.freeze({
@@ -309,12 +313,12 @@ function normalizeAsset(value, index) {
  */
 function normalizeSchema(value) {
     if (value === undefined) return Object.freeze([]);
-    if (!isMapping(value)) fail("packageBuild.schema", "must be a mapping");
+    if (!isMapping(value)) fail("packageBuild.schema", "must be a mapping", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
 
     const entries = Object.entries(input).map(([documentType, entry]) => {
         const where = `packageBuild.schema.${documentType}`;
-        if (!isMapping(entry)) fail(where, "must be a mapping");
+        if (!isMapping(entry)) fail(where, "must be a mapping", "config.mapping");
         const row = /** @type {Record<string, unknown>} */ (entry);
         rejectUnknownKeys(row, ["from", "registry"], `${where}.`);
         return Object.freeze({
@@ -345,7 +349,7 @@ function normalizeSchema(value) {
  */
 function normalizeManifest(value) {
     if (value === undefined) return Object.freeze({});
-    if (!isMapping(value)) fail("packageBuild.manifest", "must be a mapping");
+    if (!isMapping(value)) fail("packageBuild.manifest", "must be a mapping", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
 
     for (const [key, source] of Object.entries(DERIVED_MANIFEST_KEYS)) {
@@ -355,6 +359,7 @@ function normalizeManifest(value) {
                 `is derived from ${source} and must not be declared — it ` +
                     `would be overwritten, and the two would disagree with ` +
                     `nothing to say so`,
+                "config.derived-manifest-field",
             );
         }
     }
@@ -378,14 +383,19 @@ function normalizeTexinfoIndices(value, where) {
     const roles = {};
     for (const role of TEXINFO_INDEX_ROLES) roles[role] = Object.freeze([]);
     if (value === undefined) return Object.freeze(roles);
-    if (!isMapping(value)) fail(where, "must be a mapping");
+    if (!isMapping(value)) fail(where, "must be a mapping", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(input, TEXINFO_INDEX_ROLES, `${where}.`);
     for (const role of TEXINFO_INDEX_ROLES) {
         const declared = input[role];
         if (declared === undefined) continue;
         const names = Array.isArray(declared) ? declared : [declared];
-        if (!names.length) fail(`${where}.${role}`, "must name at least one page shortcode");
+        if (!names.length)
+            fail(
+                `${where}.${role}`,
+                "must name at least one page shortcode",
+                "config.texinfo-index-empty",
+            );
         const shortcodes = names.map((name, position) =>
             requireNonEmptyString(
                 name,
@@ -401,12 +411,12 @@ function normalizeTexinfoIndices(value, where) {
 function normalizeDocumentationExemptions(value) {
     const where = "packageBuild.documentationExemptions";
     if (value === undefined) value = {};
-    if (!isMapping(value)) fail(where, "must be a mapping");
+    if (!isMapping(value)) fail(where, "must be a mapping", "config.mapping");
     rejectUnknownKeys(value, ["scripts", "files"], `${where}.`);
     const result = {};
     for (const kind of ["scripts", "files"]) {
         const entries = value[kind] === undefined ? {} : value[kind];
-        if (!isMapping(entries)) fail(`${where}.${kind}`, "must be a mapping");
+        if (!isMapping(entries)) fail(`${where}.${kind}`, "must be a mapping", "config.mapping");
         result[kind] = Object.freeze(
             Object.fromEntries(
                 Object.entries(entries).map(([key, reason]) => {
@@ -435,6 +445,7 @@ function normalizeTexinfoSource(value) {
         fail(
             "packageBuild.texinfoSource",
             "must be a repository-relative folder without dot segments",
+            "config.texinfo-source",
         );
     return value;
 }
@@ -448,13 +459,13 @@ function normalizeTexinfoSource(value) {
  */
 function normalizeTexinfo(value) {
     if (value === undefined) return Object.freeze([]);
-    if (!Array.isArray(value)) fail("packageBuild.texinfo", "must be a list");
+    if (!Array.isArray(value)) fail("packageBuild.texinfo", "must be a list", "config.list");
     const pages = new Set();
     const outs = new Set();
     return Object.freeze(
         value.map((entry, index) => {
             const where = `packageBuild.texinfo[${index}]`;
-            if (!isMapping(entry)) fail(where, "must be a mapping");
+            if (!isMapping(entry)) fail(where, "must be a mapping", "config.mapping");
             const input = /** @type {Record<string, unknown>} */ (entry);
             rejectUnknownKeys(input, TEXINFO_KEYS, `${where}.`);
             const page = requireNonEmptyString(input.page, `${where}.page`);
@@ -467,9 +478,15 @@ function normalizeTexinfo(value) {
                 fail(
                     `${where}.page`,
                     "must be a Markdown page path relative to the documentation tree, such as `index.md`",
+                    "config.texinfo-page-path",
                 );
             }
-            if (pages.has(page)) fail(`${where}.page`, `names \`${page}\` more than once`);
+            if (pages.has(page))
+                fail(
+                    `${where}.page`,
+                    `names \`${page}\` more than once`,
+                    "config.texinfo-page-duplicate",
+                );
             pages.add(page);
             /** @type {string|null} */
             let out = null;
@@ -479,9 +496,15 @@ function normalizeTexinfo(value) {
                     fail(
                         `${where}.out`,
                         "must be a file name without an extension, of letters, digits, `.`, `_` and `-`",
+                        "config.texinfo-output-name",
                     );
                 }
-                if (outs.has(out)) fail(`${where}.out`, `names \`${out}\` more than once`);
+                if (outs.has(out))
+                    fail(
+                        `${where}.out`,
+                        `names \`${out}\` more than once`,
+                        "config.texinfo-output-duplicate",
+                    );
                 outs.add(out);
             }
             const title =
@@ -515,6 +538,7 @@ function normalizeConverterData(value) {
         fail(
             "packageBuild.converterData",
             "must name a JSON artifact within the build stage, such as data/converter.json",
+            "config.converter-data",
         );
     }
     return pieces.join("/");
@@ -561,6 +585,7 @@ function requireContainerName(value) {
             where,
             "must be a container name docker accepts — a letter or digit, " +
                 "then letters, digits, underscores, periods or hyphens",
+            "config.container-name",
         );
     }
     return name;
@@ -580,16 +605,16 @@ function requireContainerName(value) {
  */
 function normalizeContainerStage(value, name) {
     const where = `packageBuild.container.stages.${name}`;
-    if (!isMapping(value)) fail(where, "must be a mapping");
+    if (!isMapping(value)) fail(where, "must be a mapping", "config.mapping");
     const stage = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(stage, CONTAINER_STAGE_KEYS, `${where}.`);
     if (stage.port !== undefined && typeof stage.port !== "number") {
-        fail(`${where}.port`, "must be a number");
+        fail(`${where}.port`, "must be a number", "config.number");
     }
     if (stage.world !== undefined && typeof stage.world !== "string") {
         // An empty string is meaningful — it declares "never auto-launch" —
         // which is exactly why the type has to be checked rather than coerced.
-        fail(`${where}.world`, 'must be a string ("" forces no auto-launch)');
+        fail(`${where}.world`, 'must be a string ("" forces no auto-launch)', "config.string");
     }
     return Object.freeze({
         port: /** @type {number|null} */ (stage.port ?? null),
@@ -622,11 +647,11 @@ function normalizeE2EBuildTarget(value, name) {
             recreate: false,
         });
     }
-    if (!isMapping(value)) fail(where, "must be a script name or a mapping");
+    if (!isMapping(value)) fail(where, "must be a script name or a mapping", "config.build-target");
     const target = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(target, E2E_BUILD_TARGET_KEYS, `${where}.`);
     if (target.recreate !== undefined && typeof target.recreate !== "boolean") {
-        fail(`${where}.recreate`, "must be a boolean");
+        fail(`${where}.recreate`, "must be a boolean", "config.boolean");
     }
     return Object.freeze({
         script: requireNonEmptyString(target.script, `${where}.script`),
@@ -648,7 +673,7 @@ function normalizeE2EBuildTarget(value, name) {
  */
 function normalizeE2ESuite(value) {
     if (value === undefined) return null;
-    if (!isMapping(value)) fail("packageBuild.e2e.suite", "must be a mapping");
+    if (!isMapping(value)) fail("packageBuild.e2e.suite", "must be a mapping", "config.mapping");
     const suite = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(suite, E2E_SUITE_KEYS, "packageBuild.e2e.suite.");
 
@@ -659,7 +684,7 @@ function normalizeE2ESuite(value) {
      */
     const commandList = (value_, where) => {
         if (!Array.isArray(value_) || value_.length === 0) {
-            fail(where, "must be a non-empty list naming a program to run");
+            fail(where, "must be a non-empty list naming a program to run", "config.command-list");
         }
         return Object.freeze(
             value_.map((part, i) => requireNonEmptyString(part, `${where}[${i}]`)),
@@ -685,7 +710,7 @@ function normalizeE2ESuite(value) {
  */
 function normalizeStringMap(value, where, allowed) {
     if (value === undefined) return Object.freeze({});
-    if (!isMapping(value)) fail(where, "must be a mapping");
+    if (!isMapping(value)) fail(where, "must be a mapping", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
     if (allowed) rejectUnknownKeys(input, allowed, `${where}.`);
     return Object.freeze(
@@ -714,11 +739,11 @@ function normalizeStringMap(value, where, allowed) {
  */
 function normalizeExceptions(value, field, where) {
     if (value === undefined) return Object.freeze([]);
-    if (!Array.isArray(value)) fail(where, "must be a list");
+    if (!Array.isArray(value)) fail(where, "must be a list", "config.list");
     return Object.freeze(
         value.map((entry, index) => {
             const at = `${where}[${index}]`;
-            if (!isMapping(entry)) fail(at, "must be a mapping");
+            if (!isMapping(entry)) fail(at, "must be a mapping", "config.mapping");
             const item = /** @type {Record<string, unknown>} */ (entry);
             rejectUnknownKeys(item, [field, "reason"], `${at}.`);
             requireNonEmptyString(item.reason, `${at}.reason`);
@@ -874,6 +899,7 @@ export function checkHomepage(homepage, contentPackage, base = "") {
             "is not declared in `package.json`, and every package needs one " +
                 "to build its site's `baseURL` from. Add " +
                 `\`https://www.heroiclands.org${base || `/${contentPackage}/`}\``,
+            "config.homepage-required",
         );
     }
 
@@ -881,7 +907,7 @@ export function checkHomepage(homepage, contentPackage, base = "") {
     try {
         pathname = new URL(homepage).pathname;
     } catch {
-        fail("homepage", `is \`${homepage}\`, which is not an absolute URL`);
+        fail("homepage", `is \`${homepage}\`, which is not an absolute URL`, "config.homepage-url");
     }
     if (base) {
         if (pathname === base) return;
@@ -892,6 +918,7 @@ export function checkHomepage(homepage, contentPackage, base = "") {
                     "`homepage` must be the root of its origin"
             :   `is \`${homepage}\`, but \`site.base\` is \`${base}\`, so \`package.json\`'s ` +
                     `\`homepage\` must be served at \`${base}\``,
+            "config.homepage-base",
         );
     }
     const suffix = `/${contentPackage}/`;
@@ -901,6 +928,7 @@ export function checkHomepage(homepage, contentPackage, base = "") {
             `is \`${homepage}\`, but \`contentPackage\` is \`${contentPackage}\` — ` +
                 `a package's site is served at \`https://www.heroiclands.org${suffix}\`, ` +
                 `so \`package.json\`'s \`homepage\` must end \`${suffix}\``,
+            "config.homepage-package-path",
         );
     }
 }
@@ -923,7 +951,8 @@ export function resolvePackageBuildConfig(shared) {
     rejectUnknownKeys(section, SECTION_KEYS, "packageBuild.");
 
     const proseLint = section.proseLint ?? {};
-    if (!isMapping(proseLint)) fail("packageBuild.proseLint", "must be a mapping");
+    if (!isMapping(proseLint))
+        fail("packageBuild.proseLint", "must be a mapping", "config.mapping");
     rejectUnknownKeys(
         proseLint,
         ["age", "threshold", "minWords", "rules"],
@@ -933,7 +962,11 @@ export function resolvePackageBuildConfig(shared) {
     for (const [key, value] of Object.entries(proseLint)) {
         if (key === "rules") {
             if (!["readability", "simplify", "all"].includes(value)) {
-                fail("packageBuild.proseLint.rules", "must be readability, simplify, or all");
+                fail(
+                    "packageBuild.proseLint.rules",
+                    "must be readability, simplify, or all",
+                    "config.prose-rules",
+                );
             }
             proseOptions.rules = value;
             continue;
@@ -945,20 +978,27 @@ export function resolvePackageBuildConfig(shared) {
                 upper === Infinity ?
                     "must be a positive integer"
                 :   "must be an integer from 1 to 7",
+                upper === Infinity ? "config.positive-integer" : "config.prose-threshold",
             );
         }
         proseOptions[key] = value;
     }
 
     const proseScore = section.proseScore ?? {};
-    if (!isMapping(proseScore)) fail("packageBuild.proseScore", "must be a mapping");
+    if (!isMapping(proseScore))
+        fail("packageBuild.proseScore", "must be a mapping", "config.mapping");
     rejectUnknownKeys(proseScore, ["minWords", "bands"], "packageBuild.proseScore.");
     const scoreMinWords = proseScore.minWords ?? 80;
     if (!Number.isInteger(scoreMinWords) || scoreMinWords < 1) {
-        fail("packageBuild.proseScore.minWords", "must be a positive integer");
+        fail(
+            "packageBuild.proseScore.minWords",
+            "must be a positive integer",
+            "config.positive-integer",
+        );
     }
     const bands = proseScore.bands ?? {};
-    if (!isMapping(bands)) fail("packageBuild.proseScore.bands", "must be a mapping");
+    if (!isMapping(bands))
+        fail("packageBuild.proseScore.bands", "must be a mapping", "config.mapping");
     const scoreMetrics = [
         "flesch",
         "syllablesPerWord",
@@ -971,24 +1011,24 @@ export function resolvePackageBuildConfig(shared) {
     const scoreBands = {};
     for (const [metric, band] of Object.entries(bands)) {
         const where = `packageBuild.proseScore.bands.${metric}`;
-        if (!isMapping(band)) fail(where, "must be a mapping");
+        if (!isMapping(band)) fail(where, "must be a mapping", "config.mapping");
         rejectUnknownKeys(band, ["min", "max"], `${where}.`);
         if (band.min === undefined && band.max === undefined) {
-            fail(where, "must specify min, max, or both");
+            fail(where, "must specify min, max, or both", "config.score-band-empty");
         }
         for (const [limit, value] of Object.entries(band)) {
             if (typeof value !== "number" || !Number.isFinite(value)) {
-                fail(`${where}.${limit}`, "must be a finite number");
+                fail(`${where}.${limit}`, "must be a finite number", "config.finite-number");
             }
         }
         if (band.min !== undefined && band.max !== undefined && band.min > band.max) {
-            fail(where, "min must not exceed max");
+            fail(where, "min must not exceed max", "config.score-band-order");
         }
         scoreBands[metric] = Object.freeze({ ...band });
     }
 
     if (section.assets !== undefined && !Array.isArray(section.assets)) {
-        fail("packageBuild.assets", "must be a list");
+        fail("packageBuild.assets", "must be a list", "config.list");
     }
     const assets = (section.assets ?? []).map(normalizeAsset);
 
@@ -996,7 +1036,7 @@ export function resolvePackageBuildConfig(shared) {
     if (shippingProblem) fail("packageBuild.shippingLicenses", shippingProblem);
 
     const clean = section.clean ?? {};
-    if (!isMapping(clean)) fail("packageBuild.clean", "must be a mapping");
+    if (!isMapping(clean)) fail("packageBuild.clean", "must be a mapping", "config.mapping");
     rejectUnknownKeys(
         /** @type {Record<string, unknown>} */ (clean),
         CLEAN_KEYS,
@@ -1004,14 +1044,14 @@ export function resolvePackageBuildConfig(shared) {
     );
     const extra = /** @type {Record<string, unknown>} */ (clean).extra ?? [];
     if (!Array.isArray(extra)) {
-        fail("packageBuild.clean.extra", "must be a list");
+        fail("packageBuild.clean.extra", "must be a list", "config.list");
     }
     const cleanExtra = extra.map((dir, i) =>
         requireNonEmptyString(dir, `packageBuild.clean.extra[${i}]`),
     );
 
     const lang = section.lang ?? {};
-    if (!isMapping(lang)) fail("packageBuild.lang", "must be a mapping");
+    if (!isMapping(lang)) fail("packageBuild.lang", "must be a mapping", "config.mapping");
     rejectUnknownKeys(
         /** @type {Record<string, unknown>} */ (lang),
         LANG_KEYS,
@@ -1020,7 +1060,7 @@ export function resolvePackageBuildConfig(shared) {
     const langInput = /** @type {Record<string, unknown>} */ (lang);
 
     const deploy = section.deploy ?? {};
-    if (!isMapping(deploy)) fail("packageBuild.deploy", "must be a mapping");
+    if (!isMapping(deploy)) fail("packageBuild.deploy", "must be a mapping", "config.mapping");
     rejectUnknownKeys(
         /** @type {Record<string, unknown>} */ (deploy),
         DEPLOY_KEYS,
@@ -1029,7 +1069,7 @@ export function resolvePackageBuildConfig(shared) {
     const deployInput = /** @type {Record<string, unknown>} */ (deploy);
 
     const release = section.release ?? {};
-    if (!isMapping(release)) fail("packageBuild.release", "must be a mapping");
+    if (!isMapping(release)) fail("packageBuild.release", "must be a mapping", "config.mapping");
     rejectUnknownKeys(
         /** @type {Record<string, unknown>} */ (release),
         RELEASE_KEYS,
@@ -1038,7 +1078,7 @@ export function resolvePackageBuildConfig(shared) {
     const releaseInput = /** @type {Record<string, unknown>} */ (release);
 
     const bundle = section.bundle ?? {};
-    if (!isMapping(bundle)) fail("packageBuild.bundle", "must be a mapping");
+    if (!isMapping(bundle)) fail("packageBuild.bundle", "must be a mapping", "config.mapping");
     rejectUnknownKeys(
         /** @type {Record<string, unknown>} */ (bundle),
         BUNDLE_KEYS,
@@ -1048,7 +1088,7 @@ export function resolvePackageBuildConfig(shared) {
 
     const container = section.container ?? {};
     if (!isMapping(container)) {
-        fail("packageBuild.container", "must be a mapping");
+        fail("packageBuild.container", "must be a mapping", "config.mapping");
     }
     rejectUnknownKeys(
         /** @type {Record<string, unknown>} */ (container),
@@ -1060,7 +1100,7 @@ export function resolvePackageBuildConfig(shared) {
         containerInput.name === undefined ? null : requireContainerName(containerInput.name);
     const declaredStages = containerInput.stages ?? {};
     if (!isMapping(declaredStages)) {
-        fail("packageBuild.container.stages", "must be a mapping");
+        fail("packageBuild.container.stages", "must be a mapping", "config.mapping");
     }
     const containerStages = Object.freeze(
         Object.fromEntries(
@@ -1071,12 +1111,12 @@ export function resolvePackageBuildConfig(shared) {
     );
 
     const e2e = section.e2e ?? {};
-    if (!isMapping(e2e)) fail("packageBuild.e2e", "must be a mapping");
+    if (!isMapping(e2e)) fail("packageBuild.e2e", "must be a mapping", "config.mapping");
     rejectUnknownKeys(/** @type {Record<string, unknown>} */ (e2e), E2E_KEYS, "packageBuild.e2e.");
     const e2eInput = /** @type {Record<string, unknown>} */ (e2e);
     const declaredBuild = e2eInput.build ?? {};
     if (!isMapping(declaredBuild)) {
-        fail("packageBuild.e2e.build", "must be a mapping");
+        fail("packageBuild.e2e.build", "must be a mapping", "config.mapping");
     }
     // Declaration order is build order — a mapping preserves it, and the
     // bundler has to run before the passes that copy into the stage it empties.

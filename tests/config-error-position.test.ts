@@ -266,7 +266,7 @@ describe("a configuration error carries the position of its key", () => {
 
         expect(err.message).toBe(
             `${file}:13:19: error: package-build config: ` +
-                "`packageBuild.container.stages.qa.port` must be a number.",
+                "`packageBuild.container.stages.qa.port` must be a number. [config.number]",
         );
         const { line, column } = locatorOf(err.message);
         expect(textAt(text, line, column)).toMatch(/^port/);
