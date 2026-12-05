@@ -125,14 +125,14 @@ export function collectArtMasters(
     const findings = [];
     const paths = [];
     const reported = new Set();
-    const add = (file, message) => {
+    const add = (file, message, rule = undefined) => {
         let position = {};
         if (message.includes("hl:subject")) {
             try {
                 position = artSubjectPosition(fs.readFileSync(file));
             } catch {}
         }
-        findings.push({ file, ...position, severity: "error", message });
+        findings.push({ file, ...position, severity: "error", ...(rule ? { rule } : {}), message });
     };
     const visit = (dir, publication) => {
         paths.push(dir);
@@ -234,7 +234,7 @@ export function collectArtMasters(
                     add(file, "duplicate master address");
                 } else (publication === "component" ? components : masters).set(address, master);
             } catch (error) {
-                add(file, error.message);
+                add(file, error.message, error.rule);
             }
         }
     };
