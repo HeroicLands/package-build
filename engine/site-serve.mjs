@@ -184,13 +184,21 @@ export async function serveSite({
         }
     };
 
-    const buildAll = async () => {
+    const previewTracker =
+        exceptionTracker?.matches ?
+            {
+                suppress: (finding) => exceptionTracker.matches(finding),
+                matches: (finding) => exceptionTracker.matches(finding),
+            }
+        :   undefined;
+
+    const buildAll = async (tracker = previewTracker) => {
         const result = await publish(async (staged) => {
             const built = await buildPackageSite({
                 config,
                 out: staged,
                 year,
-                exceptionTracker,
+                exceptionTracker: tracker,
                 progress,
             });
             const findings = [...(built.written?.findings ?? []), ...(built.fonts?.findings ?? [])];
@@ -321,7 +329,7 @@ export async function serveSite({
     // Return the listening address before beginning the first long build.
     work = new Promise((resolve) => setImmediate(resolve)).then(async () => {
         try {
-            if (await buildAll()) reload();
+            if (await buildAll(exceptionTracker)) reload();
         } catch (error) {
             if (error !== workerFailure) report({ kind: "error", error });
         }

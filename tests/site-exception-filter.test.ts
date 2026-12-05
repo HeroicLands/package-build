@@ -179,10 +179,10 @@ describe("site exceptions", () => {
             exceptionTracker: stage,
             report: (event) => events.push(event.kind),
         });
-        const waitFor = async (kind: string) => {
-            for (let i = 0; i < 200 && !events.includes(kind); i++)
+        const waitFor = async (kind: string, count = 1) => {
+            for (let i = 0; i < 200 && events.filter((event) => event === kind).length < count; i++)
                 await new Promise((resolve) => setTimeout(resolve, 25));
-            expect(events).toContain(kind);
+            expect(events.filter((event) => event === kind).length).toBeGreaterThanOrEqual(count);
         };
         try {
             await served.settled();
@@ -196,6 +196,16 @@ describe("site exceptions", () => {
             await waitFor("page");
             expect(await (await fetch(new URL("place-portlow/", served.url))).text()).toContain(
                 "wide sea",
+            );
+            expect(run.snapshot("build").stages[0].findings).toHaveLength(1);
+            const buildCount = events.filter((event) => event === "built").length;
+            fs.writeFileSync(
+                note,
+                fs.readFileSync(note, "utf8").replace("full: Portlow", "full: Portlow Village"),
+            );
+            await waitFor("built", buildCount + 1);
+            expect(await (await fetch(new URL("place-portlow/", served.url))).text()).toContain(
+                "Portlow Village",
             );
             expect(run.snapshot("build").stages[0].findings).toHaveLength(1);
             fs.appendFileSync(note, "\n[Words]{.verse\n");
