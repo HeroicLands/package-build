@@ -152,8 +152,10 @@ export function scanVerse(source, { checkWorks = true } = {}) {
     const definedFootnotes = footnoteLabels(text);
     for (const region of verseRegions(text)) {
         const at = { line: region.start + 1, column: region.contentStarts[0] - region.from + 1 };
-        for (const message of [...region.problems, ...refusedAttributes(region.attributes)])
-            errors.push({ ...at, message });
+        for (const [index, message] of region.problems.entries())
+            errors.push({ ...at, rule: region.problemRules[index], message });
+        for (const finding of refusedAttributeFindings(region.attributes))
+            errors.push({ ...at, ...finding });
         if (!region.closed)
             errors.push({
                 ...at,
@@ -766,6 +768,7 @@ export function workShapeFindings(blocks) {
         if (versions.length === 1) {
             errors.push({
                 ...location(versions[0]),
+                rule: "content.verse-work-version-required",
                 message: `work=${key} has only one version`,
             });
             continue;
@@ -773,6 +776,7 @@ export function workShapeFindings(blocks) {
         const first = versions[0];
         const shape = (block) => block.model.cantos.map((canto) => canto.stanzas.length);
         const expected = shape(first);
+        const cantoBaselines = expected.map((count) => ({ block: first, count }));
         const seen = new Set();
         for (const version of versions.slice(1)) {
             const actual = shape(version);
@@ -781,18 +785,32 @@ export function workShapeFindings(blocks) {
                 for (const block of [first, version]) {
                     const identity = `${block.start}:${message}`;
                     if (!seen.has(identity)) {
-                        errors.push({ ...location(block), message });
+                        errors.push({
+                            ...location(block),
+                            rule: "content.verse-work-canto-count",
+                            message,
+                        });
                         seen.add(identity);
                     }
                 }
             }
-            for (let canto = 0; canto < Math.max(expected.length, actual.length); canto++) {
-                if (expected[canto] === actual[canto]) continue;
-                const message = `work=${key}, canto ${canto + 1}: ${expected[canto] ?? 0} stanzas in the first version and ${actual[canto] ?? 0} in this version`;
-                for (const block of [first, version]) {
+            for (let canto = 0; canto < actual.length; canto++) {
+                const baseline = cantoBaselines[canto];
+                if (!baseline) {
+                    cantoBaselines[canto] = { block: version, count: actual[canto] };
+                    continue;
+                }
+                if (baseline.count === actual[canto]) continue;
+                const reference = baseline.block === first ? "first" : "earlier";
+                const message = `work=${key}, canto ${canto + 1}: ${baseline.count} stanzas in the ${reference} version and ${actual[canto]} in this version`;
+                for (const block of [baseline.block, version]) {
                     const identity = `${block.start}:${message}`;
                     if (!seen.has(identity)) {
-                        errors.push({ ...location(block), message });
+                        errors.push({
+                            ...location(block),
+                            rule: "content.verse-work-stanza-count",
+                            message,
+                        });
                         seen.add(identity);
                     }
                 }

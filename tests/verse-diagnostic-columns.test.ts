@@ -13,6 +13,7 @@ describe("verse opener diagnostic columns", () => {
         expect(scanVerse(source).errors).toContainEqual({
             line,
             column,
+            rule: "content.verse-div-syntax",
             message: expect.stringContaining("verse uses a .verse div"),
         });
     });
@@ -26,6 +27,7 @@ describe("verse opener diagnostic columns", () => {
         expect(scanVerse(source).errors).toContainEqual({
             line: prefix.split("\n").length,
             column,
+            rule: "content.verse-work-version-required",
             message: "work=w has only one version",
         });
     });

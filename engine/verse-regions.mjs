@@ -35,6 +35,7 @@ import { parseExtensionAttributes } from "./extension-attributes.mjs";
  * @property {"verse"} name - Region kind.
  * @property {boolean} closed - Whether a closing delimiter is present.
  * @property {string[]} problems - Attribute syntax findings.
+ * @property {string[]} problemRules - Rule codes corresponding to attribute syntax findings.
  */
 
 /** Recognize an opener without interpreting its body as Markdown blocks. */
@@ -46,7 +47,10 @@ function opener(line) {
     const braced = /^\{[^\n]*\}$/.test(raw);
     const parsed = parseExtensionAttributes(braced ? raw.slice(1, -1) : raw.replace(/^\{/, ""));
     if (!named && !parsed.classes.includes("verse")) return undefined;
-    if (raw && !braced) parsed.problems.push("verse div attributes need {…} braces");
+    if (raw && !braced) {
+        parsed.problems.push("verse div attributes need {…} braces");
+        parsed.problemRules.push("content.verse-div-attributes-braces");
+    }
     if (!parsed.classes.includes("verse")) parsed.classes.unshift("verse");
     return parsed;
 }
@@ -128,6 +132,7 @@ export function verseDivPlugin(md) {
                 closed,
                 problems: parsed.problems,
             };
+            Object.defineProperty(region, "problemRules", { value: parsed.problemRules });
             const token = state.push("verse_div", "div", 0);
             token.block = true;
             token.map = [first, closed ? close + 1 : past];
