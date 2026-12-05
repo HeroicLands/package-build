@@ -82,6 +82,25 @@ describe("the size a hero image is cut to", () => {
         expect(findings[0].message).toMatch(/banner/);
     });
 
+    it("keeps the owning note address for each note sharing an undersized picture", () => {
+        const base = treeWith("dawn", 1024, 1024);
+        const records = corpus(base, {
+            ...noteNaming("banner", "image-dawn"),
+            address: { canonical: "sohl-note-place-first" },
+        });
+        records.push({
+            ...noteNaming("banner", "image-dawn"),
+            address: { canonical: "sohl-note-place-second" },
+        });
+        const findings = checkArtSlotSizes(records, { config: { contentPackage: "sohl" } });
+        expect(findings.map((finding) => finding.address)).toEqual([
+            "sohl-note-place-first",
+            "sohl-note-place-second",
+        ]);
+        expect(findings[0].file).toBe(findings[1].file);
+        expect(findings.every((finding) => finding.rule === "art.slot-size")).toBe(true);
+    });
+
     it("accepts a hero image at that size", () => {
         const base = treeWith("dawn", BANNER.width, BANNER.height);
         expect(

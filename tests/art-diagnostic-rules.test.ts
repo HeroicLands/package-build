@@ -54,4 +54,33 @@ describe("artwork diagnostic rules", () => {
             rule: "art.composition-self-reference",
         });
     });
+    it("distinguishes duplicate and nested component failures", () => {
+        const master = "demo-none-image-master";
+        const component = "demo-none-image-component";
+        const source = {
+            file: "master.png",
+            record: { composition: { layers: [{ address: component }] } },
+        };
+        const leaf = { file: "component.png", record: {} };
+        const duplicate = new Map([
+            [master, [source]],
+            [component, [leaf, leaf]],
+        ]);
+        expect(checkCompositionSources(duplicate as any)).toContainEqual(
+            expect.objectContaining({
+                file: "master.png",
+                rule: "art.composition-component-duplicate",
+            }),
+        );
+        const nested = new Map([
+            [master, [source]],
+            [component, [{ file: "nested.png", record: { composition: { layers: [] } } }]],
+        ]);
+        expect(checkCompositionSources(nested as any)).toContainEqual(
+            expect.objectContaining({
+                file: "master.png",
+                rule: "art.composition-component-nested",
+            }),
+        );
+    });
 });

@@ -335,6 +335,7 @@ export function checkArtSlotSizes(records = [], { config, assetsBase = "" } = {}
             if (Number(width) === slot.size.width && Number(height) === slot.size.height) continue;
             findings.push({
                 file: artSource(asset, assetsBase),
+                ...(record.address?.canonical ? { address: record.address.canonical } : {}),
                 severity: "error",
                 rule: "art.slot-size",
                 message:
