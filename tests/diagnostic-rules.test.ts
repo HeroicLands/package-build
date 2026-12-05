@@ -157,4 +157,53 @@ describe("exception tracker", () => {
             { index: 1, kind: "unmatched-address" },
         ]);
     });
+
+    it("parses wildcard addresses by segment count when the package and type coincide", () => {
+        const tracker = createExceptionTracker({
+            rules,
+            contentPackage: "place",
+            entries: [
+                { rule: "coverage.blacksmith", address: "place-*rgn", reason: "Typed pattern." },
+                {
+                    rule: "coverage.innkeeper",
+                    address: "*-note-place-moonrgn",
+                    reason: "Any package.",
+                },
+                {
+                    rule: "settlement.urban-share",
+                    address: "note-place-moonrgn",
+                    reason: "System suffix.",
+                },
+            ],
+        });
+        tracker.registerNotes(["place-note-place-moonrgn", "other-note-place-moonrgn"]);
+        expect(
+            tracker.suppress({ rule: "coverage.blacksmith", address: "place-note-place-moonrgn" }),
+        ).toBe(true);
+        expect(
+            tracker.suppress({ rule: "coverage.innkeeper", address: "place-note-place-moonrgn" }),
+        ).toBe(true);
+        expect(
+            tracker.suppress({
+                rule: "settlement.urban-share",
+                address: "place-note-place-moonrgn",
+            }),
+        ).toBe(true);
+        expect(
+            tracker.suppress({ rule: "coverage.innkeeper", address: "other-note-place-moonrgn" }),
+        ).toBe(false);
+        expect(tracker.audit()).toEqual([]);
+    });
+
+    it("rejects too many or empty address segments instead of guessing at hyphens", () => {
+        for (const address of ["demo-note-place-my-village", "place--village"]) {
+            expect(() =>
+                createExceptionTracker({
+                    rules,
+                    contentPackage: "demo",
+                    entries: [{ rule: "coverage.blacksmith", address, reason: "Invalid." }],
+                }),
+            ).toThrow();
+        }
+    });
 });

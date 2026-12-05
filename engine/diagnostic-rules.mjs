@@ -70,12 +70,16 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
     if (typeof contentPackage !== "string" || !contentPackage.trim())
         throw new TypeError("a content package is required");
     if (!Array.isArray(entries)) throw new TypeError("exceptions must be a list");
-    const prefix = `${contentPackage}-`;
     function localAddress(address) {
-        if (typeof address !== "string" || !address.startsWith(prefix)) return null;
-        const tail = address.slice(prefix.length);
-        const separator = tail.indexOf("-");
-        return separator > 0 && separator < tail.length - 1 ? tail.slice(separator + 1) : null;
+        if (typeof address !== "string") return null;
+        const segments = address.split("-");
+        return (
+                segments.length === 4 &&
+                    segments[0] === contentPackage &&
+                    segments.every((segment) => /^[a-z0-9]+$/.test(segment))
+            ) ?
+                segments
+            :   null;
     }
     const prepared = entries.map((entry, index) => {
         if (
@@ -90,9 +94,9 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
             throw new TypeError(`exception ${index + 1} requires only rule, address and reason`);
         if (!rules.has(entry.rule))
             throw new TypeError(`exception ${index + 1} names unknown rule ${entry.rule}`);
-        const canonical = entry.address.startsWith(prefix);
         const pattern = entry.address;
-        if (typeof pattern !== "string" || !/^[a-zA-Z0-9*_-]+$/.test(pattern))
+        const segments = pattern.split("-");
+        if (segments.length > 4 || segments.some((segment) => !/^[a-z0-9*]+$/.test(segment)))
             throw new TypeError(`exception ${index + 1} has an invalid address pattern`);
         const matcher = new RegExp(
             `^${pattern
@@ -100,7 +104,7 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
                 .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
                 .join(".*")}$`,
         );
-        return { rule: entry.rule, matcher, canonical, count: 0, matched: false };
+        return { rule: entry.rule, matcher, segments: segments.length, count: 0, matched: false };
     });
     return {
         registerNotes(addresses) {
@@ -108,7 +112,8 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
                 const local = localAddress(address);
                 if (!local) continue;
                 for (const entry of prepared)
-                    if (entry.matcher.test(entry.canonical ? address : local)) entry.matched = true;
+                    if (entry.matcher.test(local.slice(-entry.segments).join("-")))
+                        entry.matched = true;
             }
         },
         suppress({ rule, address }) {
@@ -118,7 +123,7 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
             const entry = prepared.find(
                 (candidate) =>
                     candidate.rule === rule &&
-                    candidate.matcher.test(candidate.canonical ? address : local),
+                    candidate.matcher.test(local.slice(-candidate.segments).join("-")),
             );
             if (!entry) return false;
             entry.count++;
