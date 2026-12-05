@@ -1,5 +1,19 @@
 # @heroiclands/package-build
 
+## 25.13.3
+
+**Content and notes**
+
+- Places can list sites, including sites without their own notes, in a generated table.
+
+**Rendering and sites**
+
+- A book can include a separate companion containing its Game Master notes.
+
+**Miscellaneous**
+
+- Packages can include non-AI pictures licensed under CC-BY-SA-3.0.
+
 ## 25.13.2
 
 **Content and notes**
