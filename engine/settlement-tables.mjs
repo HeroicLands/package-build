@@ -534,6 +534,7 @@ export function checkSettlementTables(
     if (!index) return [];
     const fm = fmOf(note);
     const findings = [];
+    const noteAddress = settlementNoteAddress(note, index.contentPackage);
     const report = (rule, label, path, message, severity = "error") => {
         let at = Array.isArray(path) ? {} : path;
         if (Array.isArray(path))
@@ -548,6 +549,7 @@ export function checkSettlementTables(
             ...at,
             severity,
             rule,
+            ...(noteAddress ? { address: noteAddress } : {}),
             message: `${label}: ${message}`,
         });
     };
@@ -955,45 +957,6 @@ export function assertSettlementRecords(
             raw: rawOf?.(file) ?? (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : ""),
         };
     });
-    const populationSpec = populationField("population");
-    const populationFields = [
-        populationSpec,
-        populationField("territorial_population"),
-        { name: "settlements", kind: "list", entries: { kind: "map", fields: [populationSpec] } },
-    ];
-    const shapeFindings = notes.flatMap((note) => {
-        const source = note.fm.data;
-        if (!isPlainMap(source)) return [];
-        const data = {};
-        const findings = [];
-        const checkOuter = (value, at) => {
-            if (isPlainMap(value)) return true;
-            findings.push({
-                file: note.file,
-                ...positionOfFrontmatterPath(note.raw, ["data", ...at]),
-                severity: "error",
-                message: `\`${pathLabel(["data", ...at])}\` must be a population map with an actual figure`,
-            });
-            return false;
-        };
-        for (const key of ["population", "territorial_population"]) {
-            if (Object.hasOwn(source, key) && checkOuter(source[key], [key]))
-                data[key] = source[key];
-        }
-        if (Array.isArray(source.settlements))
-            data.settlements = source.settlements.map((row, index) => {
-                if (!isPlainMap(row) || !Object.hasOwn(row, "population")) return {};
-                return checkOuter(row.population, ["settlements", index, "population"]) ?
-                        { population: row.population }
-                    :   {};
-            });
-        return [...findings, ...checkDataKeys({ ...note, fm: { data } }, populationFields)];
-    });
-    if (shapeFindings.length)
-        throw Object.assign(new Error(shapeFindings.map(formatDiagnostic).join("\n")), {
-            located: true,
-            findings: shapeFindings,
-        });
     const index = {
         notes: [...notes, ...new Set([...foreignIndex.values()].map((record) => fmOf(record)))],
         contentPackage: records.find((r) => r.package)?.package,
@@ -1014,6 +977,64 @@ export function assertSettlementRecords(
             return address ? [address] : [];
         }),
     );
+    const populationSpec = populationField("population");
+    const populationFields = [
+        populationSpec,
+        populationField("territorial_population"),
+        { name: "settlements", kind: "list", entries: { kind: "map", fields: [populationSpec] } },
+    ];
+    const shapeFindings = notes.flatMap((note) => {
+        const source = note.fm.data;
+        if (!isPlainMap(source)) return [];
+        const data = {};
+        const findings = [];
+        const noteAddress = settlementNoteAddress(note, index.contentPackage);
+        const checkOuter = (value, at) => {
+            if (isPlainMap(value)) return true;
+            findings.push({
+                file: note.file,
+                ...positionOfFrontmatterPath(note.raw, ["data", ...at]),
+                severity: "error",
+                rule:
+                    at[0] === "territorial_population" ?
+                        "settlement.territorial-shape"
+                    :   "settlement.population-shape",
+                ...(noteAddress ? { address: noteAddress } : {}),
+                message: `\`${pathLabel(["data", ...at])}\` must be a population map with an actual figure`,
+            });
+            return false;
+        };
+        for (const key of ["population", "territorial_population"]) {
+            if (Object.hasOwn(source, key) && checkOuter(source[key], [key]))
+                data[key] = source[key];
+        }
+        if (Array.isArray(source.settlements))
+            data.settlements = source.settlements.map((row, index) => {
+                if (!isPlainMap(row) || !Object.hasOwn(row, "population")) return {};
+                return checkOuter(row.population, ["settlements", index, "population"]) ?
+                        { population: row.population }
+                    :   {};
+            });
+        const populationFindings = checkDataKeys({ ...note, fm: { data } }, populationFields, {
+            includePath: true,
+        }).map((finding) => {
+            const path = finding.fieldPath ?? [];
+            const territorial = path.includes("territorial_population");
+            const field = path.at(-1);
+            const fieldRule =
+                field === "apparent" ? "apparent"
+                : field === "actual" ? "actual"
+                : "extra-key";
+            const rule = `settlement.${territorial ? "territorial" : "population"}-${fieldRule}`;
+            return { ...finding, rule, ...(noteAddress ? { address: noteAddress } : {}) };
+        });
+        return tracker.filter(note, [...findings, ...populationFindings]);
+    });
+    if (shapeFindings.length)
+        throw Object.assign(new Error(shapeFindings.map(formatDiagnostic).join("\n")), {
+            located: true,
+            findings: shapeFindings,
+        });
     const sourceField = {
         name: "settlements",
         kind: "list",
@@ -1021,6 +1042,7 @@ export function assertSettlementRecords(
     };
     const findings = notes.flatMap((note) => {
         const settlements = note.fm.data?.settlements;
+        const noteAddress = settlementNoteAddress(note, index.contentPackage);
         const sourceNote = {
             ...note,
             fm: {
@@ -1043,7 +1065,27 @@ export function assertSettlementRecords(
                 settlementPopulation,
                 publishing: true,
             }),
-            ...checkDataKeys(sourceNote, [sourceField]),
+            ...tracker.filter(
+                note,
+                checkDataKeys(sourceNote, [sourceField], { includePath: true }).map((finding) => {
+                    const field = String(finding.fieldPath?.at(-1) ?? "");
+                    const known = /** @type {Record<string, string>} */ ({
+                        kind: "settlement.generator-source-kind",
+                        mapId: "settlement.generator-source-map-id",
+                        id: "settlement.generator-source-id",
+                        slot: "settlement.generator-source-slot",
+                        generatorSource: "settlement.generator-source-map",
+                    });
+                    return {
+                        ...finding,
+                        rule:
+                            Object.hasOwn(known, field) ?
+                                known[field]
+                            :   "settlement.generator-source-extra-key",
+                        ...(noteAddress ? { address: noteAddress } : {}),
+                    };
+                }),
+            ),
         ];
     });
     for (const finding of findings) if (finding.severity === "warning") emitDiagnostic(finding);

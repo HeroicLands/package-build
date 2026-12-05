@@ -97,6 +97,7 @@ import { pathnameProblem } from "./pathnames.mjs";
 import { checkHomepageAddressFields } from "./homepage.mjs";
 import {
     parseAddress,
+    readCanonicalKey,
     acceptsType,
     renderAddress,
     hasAnchor,
@@ -1654,13 +1655,25 @@ export function lintNote(
     const authoredAtTopLevel = (key) =>
         positionInFrontmatter(note.raw ?? "", key, undefined, { topLevel: true }).line !==
         undefined;
-    for (const { locator, message } of checkHomepageAddressFields(fm, {
+    for (const { locator, message, rule, address } of checkHomepageAddressFields(fm, {
         isAuthored: authoredAtTopLevel,
     })) {
+        const candidate = readCanonicalKey(address ?? note.address);
+        const ownAddress =
+            (
+                candidate &&
+                candidate.type === fm.type &&
+                candidate.shortcode === fm.shortcode &&
+                (!index?.contentPackage || candidate.package === index.contentPackage)
+            ) ?
+                renderAddress(candidate)
+            :   undefined;
         findings.push({
             file: note.file,
             ...at(locator.key, locator.literal),
             severity: "error",
+            ...(rule ? { rule } : {}),
+            ...(ownAddress ? { address: ownAddress } : {}),
             message,
         });
     }
@@ -2047,7 +2060,7 @@ export function lintFrontmatter(
         );
     }
     // A caller supplying a shared tracker owns the audit after all stages run.
-    if (!exceptionTracker) {
+    if (!exceptionTracker && references) {
         let source = "";
         try {
             source = fs.readFileSync(configFile, "utf8");

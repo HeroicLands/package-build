@@ -256,17 +256,19 @@ function stated(value, spec) {
  * @param {object} note - The note: `file`, `raw` and parsed `fm`.
  * @param {readonly object[]} fields - The type's `data:` declaration, shared
  *   fields included.
+ * @param {{includePath?: boolean}} [options] - Include the structured field path on each finding.
  * @returns {object[]} Findings, `file:line:column` located on the key at fault.
  */
-export function checkDataKeys(note, fields) {
+export function checkDataKeys(note, fields, { includePath = false } = {}) {
     const data = note.fm?.data;
     if (!isPlainMap(data)) return [];
     const findings = [];
     const raw = note.raw ?? "";
-    const finding = (path, message, key = false) => ({
+    const finding = (path, message, key = false, fieldPath = path) => ({
         file: note.file,
         ...positionOfFrontmatterPath(raw, path, { key }),
         severity: "error",
+        ...(includePath ? { fieldPath: [...fieldPath] } : {}),
         message,
     });
 
@@ -367,6 +369,7 @@ export function checkDataKeys(note, fields) {
                         path,
                         `\`${pathLabel(path)}\` must state \`${spec.name}\` — ${spec.shape}`,
                         typeof path.at(-1) !== "number",
+                        [...path, spec.name],
                     ),
                 );
                 continue;

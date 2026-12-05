@@ -2380,7 +2380,7 @@ exceptions:
     address: affiliation-towncouncil
     reason: The territory consists of its seat and the seat's districts.
   - rule: settlement.notes
-    address: place-north-*
+    address: place-north*
     reason: The notes are recorded in the regional gazetteer.
 ```
 

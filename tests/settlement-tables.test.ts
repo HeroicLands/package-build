@@ -1365,6 +1365,84 @@ describe("settlement graph reuse", () => {
 });
 
 describe("settlement exceptions", () => {
+    it("does not report settlement exceptions unused when reference checks are disabled", () =>
+        checked(
+            (notes) => {
+                delete notes[3].data.notes;
+            },
+            ({ index }) => {
+                const result = lintFrontmatter(index, {
+                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                    vocabulary: NOTE_VOCABULARY,
+                    references: false,
+                    exceptions: [entry("settlement.notes", "place-capital")],
+                });
+                expect(
+                    result.findings.some((finding: any) =>
+                        /unused exception/.test(finding.message),
+                    ),
+                ).toBe(false);
+            },
+        ));
+    it("filters population and generator-source shape findings separately in publication", () => {
+        const record = {
+            package: "local",
+            type: "affiliation",
+            subType: "polity",
+            shortcode: "council",
+            name: { full: "Council" },
+            data: {
+                territorial_population: "wrong",
+                settlements: [{ generatorSource: { kind: "wrong" } }],
+            },
+        };
+        const options = {
+            fileOf: () => "council.md",
+            rawOf: () => "",
+            config: { exceptions: [entry("settlement.territorial-shape", "affiliation-council")] },
+        };
+        let caught: any;
+        try {
+            assertSettlementRecords([record], options);
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught?.findings).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ rule: "settlement.generator-source-kind" }),
+            ]),
+        );
+        expect(
+            caught.findings.some((finding: any) => finding.rule === "settlement.territorial-shape"),
+        ).toBe(false);
+    });
+    it("identifies missing generator-source fields by the field rather than its parent location", () => {
+        const record = {
+            package: "local",
+            type: "affiliation",
+            subType: "polity",
+            shortcode: "council",
+            name: { full: "Council" },
+            data: { settlements: [{ generatorSource: { kind: "cell" } }] },
+        };
+        let caught: any;
+        try {
+            assertSettlementRecords([record], {
+                fileOf: () => "council.md",
+                rawOf: () => "",
+                config: {
+                    exceptions: [
+                        entry("settlement.generator-source-map-id", "affiliation-council"),
+                    ],
+                },
+            });
+        } catch (error) {
+            caught = error;
+        }
+        const rules = caught.findings.map((finding: any) => finding.rule);
+        expect(rules).toContain("settlement.generator-source-id");
+        expect(rules).not.toContain("settlement.generator-source-map-id");
+    });
     it("defers auditing a shared tracker until another check consumes its entry", () =>
         checked(
             () => {},
@@ -1411,6 +1489,9 @@ describe("settlement exceptions", () => {
             { ...good, reason: " " },
             { ...good, scope: "all" },
             { ...good, address: "path/to/file" },
+            { ...good, address: "place--town" },
+            { ...good, address: "Place_town" },
+            { ...good, address: "one-two-three-four-five" },
         ])
             expect(() => normalizeDiagnosticExceptions([bad])).toThrow();
     });
@@ -1540,6 +1621,36 @@ describe("settlement exceptions", () => {
         expect(right.filter(note, [finding])).toEqual([]);
         expect(wrong.filter(note, [finding])).toEqual([finding]);
     });
+    it("uses an indexed affiliation's native system for canonical exceptions", () =>
+        checked(
+            (notes) => {
+                notes[2].data.territorial_population = { actual: 500 };
+            },
+            ({ index }) => {
+                const note = index.notes.find(
+                    (candidate: any) => candidate.fm.shortcode === "council",
+                )!;
+                const rule = "settlement.urban-share";
+                const right = settlementExemptionTracker(
+                    [entry(rule, `${index.contentPackage}-sohl-affiliation-council`)],
+                    index.contentPackage,
+                );
+                const wrong = settlementExemptionTracker(
+                    [entry(rule, `${index.contentPackage}-note-affiliation-council`)],
+                    index.contentPackage,
+                );
+                expect(
+                    checkSettlementTables(note, { index, settlementExemptions: right }).some(
+                        (finding: any) => finding.rule === rule,
+                    ),
+                ).toBe(false);
+                expect(
+                    checkSettlementTables(note, { index, settlementExemptions: wrong }).some(
+                        (finding: any) => finding.rule === rule,
+                    ),
+                ).toBe(true);
+            },
+        ));
     it("reports a matched but unused exception separately from a missing address", () =>
         checked(
             (notes) => {

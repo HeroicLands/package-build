@@ -3294,7 +3294,7 @@ export function normalizeDiagnosticExceptions(value) {
                 requireNonEmptyString(entry[key], `${where}.${key}`);
             if (!/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/.test(entry.rule))
                 fail(`${where}.rule`, "must be a dotted rule code");
-            if (!/^[a-zA-Z0-9*_-]+$/.test(entry.address))
+            if (!/^[a-z0-9*]+(?:-[a-z0-9*]+){0,3}$/.test(entry.address))
                 fail(`${where}.address`, "must be a note address pattern");
             return Object.freeze({
                 rule: entry.rule,

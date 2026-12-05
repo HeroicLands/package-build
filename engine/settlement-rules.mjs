@@ -7,69 +7,102 @@
 export const SETTLEMENT_RULES = Object.freeze([
     { code: "settlement.body-table", description: "Settlement facts are declared in frontmatter." },
     {
+        code: "settlement.population-shape",
+        description: "A settlement population is a map with an actual figure.",
+    },
+    {
+        code: "settlement.population-extra-key",
+        description: "A settlement population has only declared keys.",
+    },
+    {
+        code: "settlement.territorial-extra-key",
+        description: "Territorial population has only declared keys.",
+    },
+    {
+        code: "settlement.territorial-shape",
+        description: "Territorial population is a map with an actual figure.",
+    },
+    {
+        code: "settlement.generator-source-kind",
+        description: "A generator source has an accepted kind.",
+    },
+    {
+        code: "settlement.generator-source-map-id",
+        description: "A generator source has a valid map ID.",
+    },
+    {
+        code: "settlement.generator-source-extra-key",
+        description: "A generator source has only declared keys.",
+    },
+    {
         code: "settlement.reference-government",
-        description: "Settlement reference government follows its declared rule.",
+        description:
+            "A populated settlement names an existing polity or lineage as its government.",
     },
     {
         code: "settlement.reference-parents",
-        description: "Settlement reference parents follows its declared rule.",
+        description: "Each polity parent resolves to an existing polity.",
     },
     {
         code: "settlement.reference-location",
-        description: "Settlement reference location follows its declared rule.",
+        description: "A listed settlement location resolves to an existing place.",
     },
     {
         code: "settlement.reference-polity",
-        description: "Settlement reference polity follows its declared rule.",
+        description: "A listed settlement polity resolves to a polity or is written as a name.",
     },
     {
         code: "settlement.reference-holder",
-        description: "Settlement reference holder follows its declared rule.",
+        description:
+            "A listed settlement holder resolves to a being or affiliation, or is written as a name.",
     },
     {
         code: "settlement.households",
-        description: "Settlement households follows the declared format.",
+        description: "Households is a nonnegative whole number or null.",
     },
     {
         code: "settlement.economic-focus",
-        description: "Settlement economic focus follows the declared format.",
+        description: "Economic focus is nonempty text.",
     },
     {
         code: "settlement.generator-source-map",
-        description: "Settlement generator source map follows its declared rule.",
+        description: "Generator source is a map identity.",
     },
     {
         code: "settlement.generator-source-id",
-        description: "Settlement generator source id follows its declared rule.",
+        description: "A generator source object ID is a nonnegative integer.",
     },
     {
         code: "settlement.generator-source-slot",
-        description: "Settlement generator source slot follows its declared rule.",
+        description: "A generator source slot is a nonnegative integer.",
     },
     {
         code: "settlement.generator-burg-slot",
-        description: "Settlement generator burg slot follows its declared rule.",
+        description: "A burg generator source has no slot.",
     },
     {
         code: "settlement.settlement-name",
-        description: "Settlement settlement name follows the declared format.",
+        description: "Listed settlements use names without explicit note addresses.",
     },
     {
         code: "settlement.declaration-shape",
-        description: "Settlement declaration shape follows the declared format.",
+        description: "Only a polity declares a settlement list.",
     },
     {
         code: "settlement.row-shape",
-        description: "Settlement row shape follows the declared format.",
+        description: "Each settlement list entry is a mapping.",
     },
     {
         code: "settlement.row-keys",
-        description: "Settlement row keys follows the declared format.",
+        description: "A settlement entry contains only declared fields.",
     },
-    { code: "settlement.heading", description: "Settlement heading follows the declared format." },
+    {
+        code: "settlement.heading",
+        description: "A note has at most one Settlements heading with its standard anchor.",
+    },
     { code: "settlement.type", description: "The settlement type has an accepted value." },
     { code: "settlement.market", description: "The settlement market has an accepted value." },
-    { code: "settlement.notes", description: "The settlement notes has an accepted value." },
+    { code: "settlement.notes", description: "Settlement notes are nonempty text." },
     {
         code: "settlement.fortification",
         description: "The settlement fortification has an accepted value.",
@@ -78,28 +111,23 @@ export const SETTLEMENT_RULES = Object.freeze([
         code: "settlement.stronghold",
         description: "The settlement stronghold has an accepted value.",
     },
-    { code: "settlement.holder", description: "The settlement holder has an accepted value." },
     {
         code: "settlement.settlement",
-        description: "The settlement settlement has an accepted value.",
+        description: "A listed settlement has a nonempty name.",
     },
-    { code: "settlement.polity", description: "The settlement polity has an accepted value." },
-    { code: "settlement.location", description: "The settlement location has an accepted value." },
     {
         code: "settlement.population-required",
-        description: "Settlement population required follows its declared rule.",
+        description: "A listed settlement declares population, including null when unknown.",
     },
     {
         code: "settlement.population-apparent",
-        description: "Settlement population apparent follows its declared rule.",
+        description:
+            "Apparent settlement population is null, zero or a positive rounded whole number.",
     },
     {
         code: "settlement.population-actual",
-        description: "Settlement population actual follows its declared rule.",
-    },
-    {
-        code: "settlement.shape",
-        description: "Settlement declarations and headings follow the required shape.",
+        description:
+            "Actual settlement population is null, zero or a positive rounded whole number.",
     },
     {
         code: "settlement.duplicate-entry",
@@ -114,11 +142,13 @@ export const SETTLEMENT_RULES = Object.freeze([
     },
     {
         code: "settlement.territorial-apparent",
-        description: "Settlement territorial apparent follows its declared rule.",
+        description:
+            "Apparent territorial population is null, zero or a positive rounded whole number.",
     },
     {
         code: "settlement.territorial-actual",
-        description: "Settlement territorial actual follows its declared rule.",
+        description:
+            "Actual territorial population is null, zero or a positive rounded whole number.",
     },
     {
         code: "settlement.complete-population",
