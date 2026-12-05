@@ -252,7 +252,7 @@ export function checkHomepageAddressFields(fm, { isAuthored } = {}) {
  * The rule applies to every content tree, whether it contains only the
  * homepage or other notes as well.
  *
- * @param {ReadonlyArray<{file: string, fm?: {type?: string, shortcode?: string}}>} found - The homepage notes, in walk
+ * @param {ReadonlyArray<{file: string, kind?: string, address?: string, fm?: {type?: string, shortcode?: string}}>} found - The homepage notes, in walk
  *   order. Paths may be absolute or relative to the working directory.
  * @param {object} options - Options.
  * @param {string} options.contentBase - Root of the content tree, for the
@@ -287,8 +287,15 @@ export function checkHomepageCount(found, { contentBase, contentPackage }) {
     return pages.map((page) => {
         const others = pages.filter((p) => p !== page).map((p) => formatLocator({ file: p.file }));
         const shortcode = page.fm?.shortcode;
+        const match =
+            typeof page.address === "string" ?
+                /^(?:[a-z0-9]+)-note-homepage-([a-z0-9]+)$/.exec(page.address)
+            :   null;
         const noteAddress =
-            (
+            match && page.fm?.type === HOMEPAGE_TYPE && match[1] === shortcode ? page.address
+            : (
+                page.address === undefined &&
+                page.kind === "homepage" &&
                 isAddressSegment(contentPackage) &&
                 page.fm?.type === HOMEPAGE_TYPE &&
                 isAddressSegment(shortcode)

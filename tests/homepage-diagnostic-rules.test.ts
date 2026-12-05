@@ -24,9 +24,17 @@ describe("homepage diagnostic rules", () => {
     it("identifies each duplicate by its own authored address", () => {
         const findings = checkHomepageCount(
             [
-                { file: "first.md", fm: { type: "homepage", shortcode: "front" } },
-                { file: "second.md", fm: { type: "homepage", shortcode: "welcome" } },
-                { file: "bad.md", fm: { type: "homepage", shortcode: "Bad" } },
+                {
+                    kind: "homepage",
+                    file: "first.md",
+                    fm: { type: "homepage", shortcode: "front" },
+                },
+                {
+                    kind: "homepage",
+                    file: "second.md",
+                    fm: { type: "homepage", shortcode: "welcome" },
+                },
+                { kind: "homepage", file: "bad.md", fm: { type: "homepage", shortcode: "Bad" } },
             ],
             { contentBase: "content", contentPackage: "demo" },
         );
@@ -36,6 +44,25 @@ describe("homepage diagnostic rules", () => {
             "demo-note-homepage-welcome",
             undefined,
         ]);
+    });
+
+    it("does not trust a mismatched indexed address or fabricate a replacement", () => {
+        const [finding] = checkHomepageCount(
+            [
+                {
+                    file: "a",
+                    address: "demo-note-homepage-other",
+                    fm: { type: "homepage", shortcode: "front" },
+                },
+                {
+                    file: "b",
+                    address: "demo-note-homepage-second",
+                    fm: { type: "homepage", shortcode: "second" },
+                },
+            ],
+            { contentBase: "content", contentPackage: "demo" },
+        );
+        expect(finding.address).toBeUndefined();
     });
 
     it("does not infer a package or shortcode from a path", () => {
