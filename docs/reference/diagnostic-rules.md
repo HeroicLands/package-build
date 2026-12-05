@@ -295,7 +295,6 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.index-incomplete`                 | Every authored note can be included in the content index.                                   |
 | `content.note-shortcode`                   | A note shortcode uses lowercase letters and digits.                                         |
 | `content.package-type`                     | A documentation package uses note types it can publish.                                     |
-| `content.page-list-empty`                  | A page list returns pages or allows an empty result.                                        |
 | `content.page-list-unprepared`             | A page list has a prepared result.                                                          |
 | `content.scroll-attribute-unknown`         | A scroll attribute is recognized.                                                           |
 | `content.scroll-attributes-braces`         | Scroll attributes use braces.                                                               |
@@ -309,8 +308,10 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.secret-reference-target`          | A secret reference names an address.                                                        |
 | `content.span-attributes-unclosed`         | Span attributes have closing braces.                                                        |
 | `content.span-verse-brackets`              | An inline verse has balanced brackets and attributes.                                       |
+| `content.table-incomplete`                 | A content table has a safe prepared output.                                                 |
 | `content.table-language-unsupported`       | A table uses a supported query language.                                                    |
 | `content.table-sql-empty`                  | A SQL table returns rows or allows an empty result.                                         |
+| `content.table-sql-fence-unclosed`         | A SQL table has a closing fence.                                                            |
 | `content.table-sql-stubs-excluded`         | A SQL table identifies excluded stubs.                                                      |
 | `content.table-sql-unprepared`             | A SQL table has a prepared result.                                                          |
 | `content.verse-attribute-refused`          | Verse attribute refused.                                                                    |
