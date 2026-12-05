@@ -12,6 +12,9 @@ import { CONTENT_SPAN_RULES } from "./rules-content-spans.mjs";
 import { HOMEPAGE_NAME_RULES } from "./rules-homepage-name.mjs";
 import { EXPRESSION_RULES } from "./rules-expressions.mjs";
 import { SETTLEMENT_RULES } from "./settlement-rules.mjs";
+import { SPAN_HELPER_RULES } from "./rules-span-helpers.mjs";
+import { CALENDAR_RULES } from "./rules-calendar.mjs";
+import { EXTERNAL_GUARD_RULES } from "./rules-external-guards.mjs";
 
 export const EXCEPTION_RULES = Object.freeze([
     {
@@ -31,6 +34,10 @@ export const EXCEPTION_RULES = Object.freeze([
         code: "config.exception-incomplete",
         description: "All exception-checking stages complete before the audit.",
     },
+    {
+        code: "config.rule-reference",
+        description: "The published diagnostic reference matches the registry.",
+    },
 ]);
 
 /**
@@ -49,6 +56,9 @@ export function createPackageDiagnosticRuleRegistry(externalRules = []) {
         ...HOMEPAGE_NAME_RULES,
         ...EXPRESSION_RULES,
         ...SETTLEMENT_RULES,
+        ...SPAN_HELPER_RULES,
+        ...CALENDAR_RULES,
+        ...EXTERNAL_GUARD_RULES,
         ...EXCEPTION_RULES,
         ...externalRules,
     ]);

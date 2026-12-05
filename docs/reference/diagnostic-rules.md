@@ -11,69 +11,261 @@ texinfo:
 
 The rule code identifies a diagnostic independently of its wording.
 
-| Rule                                     | Meaning                                                          |
-| ---------------------------------------- | ---------------------------------------------------------------- |
-| `art.address-malformed`                  | An image address has the complete canonical shape.               |
-| `art.address-missing`                    | An image declares its address.                                   |
-| `art.alternative-not-human`              | The named alternative is explicitly non-AI.                      |
-| `art.alternative-required`               | An AI-generated master names a non-AI alternative.               |
-| `art.alternative-self-reference`         | A master cannot name itself as its non-AI alternative.           |
-| `art.composition-component-duplicate`    | A composition component has a unique address.                    |
-| `art.composition-component-missing`      | A composition names an existing component.                       |
-| `art.composition-component-nested`       | A composition component is a source without its own recipe.      |
-| `art.composition-self-reference`         | A composition cannot use itself as a component.                  |
-| `art.dependency-master-mismatch`         | A dependency master's metadata matches its pinned artwork index. |
-| `art.dependency-master-unindexed`        | A dependency master appears in its pinned artwork index.         |
-| `art.derivative-alternative-forbidden`   | A derivative does not repeat its master alternative.             |
-| `art.derivative-composition-private`     | A derivative does not disclose the private composition.          |
-| `art.derivative-field-absent-on-master`  | Repeated derivative metadata is carried by its master.           |
-| `art.derivative-field-mismatch`          | Repeated derivative metadata agrees with its master.             |
-| `art.derivative-from-mismatch`           | A derivative names its master address.                           |
-| `art.derivative-marker-invalid`          | A derivative marker has the required true value.                 |
-| `art.derivative-marker-missing`          | A WebP or JPEG is marked as a derivative.                        |
-| `art.derivative-master-missing`          | A derivative has a master among the checked files.               |
-| `art.derivative-note-missing`            | Derivative note fields identify an indexed note.                 |
-| `art.derivative-note-name-mismatch`      | A derivative name agrees with its indexed note.                  |
-| `art.derivative-note-private`            | Derivative note fields identify a public note.                   |
-| `art.derivative-note-selection-mismatch` | A derivative primary note agrees with the note naming the image. |
-| `art.identifier-address-mismatch`        | An image identifier agrees with its address.                     |
-| `art.jpeg-derived-from`                  | A JPEG names its master address.                                 |
-| `art.jpeg-foreign-metadata`              | A JPEG carries no foreign metadata.                              |
-| `art.jpeg-metadata-forbidden`            | A JPEG carries only the allowed metadata fields.                 |
-| `art.master-address-duplicate`           | Each original master has a unique address.                       |
-| `art.png-derived-marker`                 | A PNG master is not marked as a derivative.                      |
-| `art.primary-note-malformed`             | The primary note address has the complete canonical shape.       |
-| `art.primary-note-missing`               | The primary note exists in the content index.                    |
-| `art.primary-note-name-mismatch`         | The artwork name agrees with the named primary note.             |
-| `art.primary-note-selection-mismatch`    | The primary note agrees with the note naming the picture.        |
-| `art.referenced-master-missing`          | A referenced indexed picture has its original available.         |
-| `art.slot-size`                          | A picture fits the dimensions required by its slot.              |
-| `art.standard-text-mismatch`             | XMP and standard text agree.                                     |
-| `art.standard-text-missing`              | A PNG carries standard text for its XMP metadata.                |
-| `art.subject-invalid`                    | An original declares a subject from the supported list.          |
-| `art.subject-other-description`          | An original with subject other describes its subject.            |
-| `art.subject-xmp-duplicate`              | The XMP packet declares a single subject.                        |
-| `art.subject-xmp-malformed`              | The subject declaration is valid XMP.                            |
-| `art.xmp-field-missing`                  | XMP contains the field declared in standard text.                |
-| `art.xmp-packet-missing`                 | An image contains its required XMP metadata.                     |
-| `content.address-anchor`                 | An address field accepts only its declared anchor shape.         |
-| `content.address-entry-list`             | An address-containing entries field is a list.                   |
-| `content.address-invalid`                | An address uses an accepted format.                              |
-| `content.address-list`                   | A list field contains addresses.                                 |
-| `content.address-map`                    | An address-keyed field is a map.                                 |
-| `content.address-note-system`            | A language reference names a note address.                       |
-| `content.address-pack-map`               | A pack field is an address or a map.                             |
-| `content.address-shortcode-case`         | An address shortcode uses lowercase letters.                     |
-| `content.address-type`                   | An address names an accepted type.                               |
-| `content.culture-conflict`               | The culture sources for a note agree.                            |
-| `content.dependency-index-record`        | A dependency index record uses the supported address format.     |
-| `content.dependency-index-unusable`      | A dependency content index is usable.                            |
-| `content.derived-field`                  | A note cannot declare a derived index field.                     |
-| `content.duplicate-address`              | A note address identifies one note in its package.               |
-| `content.empty-tree`                     | A content tree contains at least one content note.               |
-| `content.frontmatter-parse`              | A note's frontmatter can be parsed.                              |
-| `content.note-shortcode`                 | A note shortcode uses lowercase letters and digits.              |
-| `content.package-type`                   | A documentation package uses note types it can publish.          |
-| `content.secret-reference-flag`          | A secret reference sets secret to true.                          |
-| `content.secret-reference-key`           | A secret reference contains only declared keys.                  |
-| `content.secret-reference-target`        | A secret reference names an address.                             |
+| Rule                                       | Meaning                                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `art.address-malformed`                    | An image address has the complete canonical shape.                                          |
+| `art.address-missing`                      | An image declares its address.                                                              |
+| `art.alternative-not-human`                | The named alternative is explicitly non-AI.                                                 |
+| `art.alternative-required`                 | An AI-generated master names a non-AI alternative.                                          |
+| `art.alternative-self-reference`           | A master cannot name itself as its non-AI alternative.                                      |
+| `art.composition-component-duplicate`      | A composition component has a unique address.                                               |
+| `art.composition-component-missing`        | A composition names an existing component.                                                  |
+| `art.composition-component-nested`         | A composition component is a source without its own recipe.                                 |
+| `art.composition-self-reference`           | A composition cannot use itself as a component.                                             |
+| `art.dependency-master-mismatch`           | A dependency master's metadata matches its pinned artwork index.                            |
+| `art.dependency-master-unindexed`          | A dependency master appears in its pinned artwork index.                                    |
+| `art.derivative-alternative-forbidden`     | A derivative does not repeat its master alternative.                                        |
+| `art.derivative-composition-private`       | A derivative does not disclose the private composition.                                     |
+| `art.derivative-field-absent-on-master`    | Repeated derivative metadata is carried by its master.                                      |
+| `art.derivative-field-mismatch`            | Repeated derivative metadata agrees with its master.                                        |
+| `art.derivative-from-mismatch`             | A derivative names its master address.                                                      |
+| `art.derivative-marker-invalid`            | A derivative marker has the required true value.                                            |
+| `art.derivative-marker-missing`            | A WebP or JPEG is marked as a derivative.                                                   |
+| `art.derivative-master-missing`            | A derivative has a master among the checked files.                                          |
+| `art.derivative-note-missing`              | Derivative note fields identify an indexed note.                                            |
+| `art.derivative-note-name-mismatch`        | A derivative name agrees with its indexed note.                                             |
+| `art.derivative-note-private`              | Derivative note fields identify a public note.                                              |
+| `art.derivative-note-selection-mismatch`   | A derivative primary note agrees with the note naming the image.                            |
+| `art.identifier-address-mismatch`          | An image identifier agrees with its address.                                                |
+| `art.jpeg-derived-from`                    | A JPEG names its master address.                                                            |
+| `art.jpeg-foreign-metadata`                | A JPEG carries no foreign metadata.                                                         |
+| `art.jpeg-metadata-forbidden`              | A JPEG carries only the allowed metadata fields.                                            |
+| `art.master-address-duplicate`             | Each original master has a unique address.                                                  |
+| `art.png-derived-marker`                   | A PNG master is not marked as a derivative.                                                 |
+| `art.primary-note-malformed`               | The primary note address has the complete canonical shape.                                  |
+| `art.primary-note-missing`                 | The primary note exists in the content index.                                               |
+| `art.primary-note-name-mismatch`           | The artwork name agrees with the named primary note.                                        |
+| `art.primary-note-selection-mismatch`      | The primary note agrees with the note naming the picture.                                   |
+| `art.referenced-master-missing`            | A referenced indexed picture has its original available.                                    |
+| `art.slot-size`                            | A picture fits the dimensions required by its slot.                                         |
+| `art.standard-text-mismatch`               | XMP and standard text agree.                                                                |
+| `art.standard-text-missing`                | A PNG carries standard text for its XMP metadata.                                           |
+| `art.subject-invalid`                      | An original declares a subject from the supported list.                                     |
+| `art.subject-other-description`            | An original with subject other describes its subject.                                       |
+| `art.subject-xmp-duplicate`                | The XMP packet declares a single subject.                                                   |
+| `art.subject-xmp-malformed`                | The subject declaration is valid XMP.                                                       |
+| `art.xmp-field-missing`                    | XMP contains the field declared in standard text.                                           |
+| `art.xmp-packet-missing`                   | An image contains its required XMP metadata.                                                |
+| `calendar.calendar-field-placement`        | Calendar calendar field placement.                                                          |
+| `calendar.default-invalid`                 | Calendar default invalid.                                                                   |
+| `calendar.epoch-canonical`                 | Calendar epoch canonical.                                                                   |
+| `calendar.epoch-required`                  | Calendar epoch required.                                                                    |
+| `calendar.epoch-specific-day`              | Calendar epoch specific day.                                                                |
+| `calendar.era-duplicate`                   | Calendar era duplicate.                                                                     |
+| `calendar.era-label-slot`                  | Calendar era label slot.                                                                    |
+| `calendar.eras-required`                   | Calendar eras required.                                                                     |
+| `calendar.format-display`                  | Calendar format display.                                                                    |
+| `calendar.format-name`                     | Calendar format name.                                                                       |
+| `calendar.formats-required`                | Calendar formats required.                                                                  |
+| `calendar.month-sum`                       | Calendar month sum.                                                                         |
+| `calendar.months-required`                 | Calendar months required.                                                                   |
+| `calendar.moon-duplicate`                  | A package states one moon.                                                                  |
+| `calendar.moon-specific-day`               | Calendar moon specific day.                                                                 |
+| `calendar.moon-year-required`              | Calendar moon year required.                                                                |
+| `calendar.named-day-duplicate`             | Named days have distinct positions.                                                         |
+| `calendar.named-day-range`                 | Calendar named day range.                                                                   |
+| `calendar.parent-conflict`                 | Calendar parent conflict.                                                                   |
+| `calendar.season-order`                    | Calendar season order.                                                                      |
+| `calendar.season-range`                    | Season starts fall within the year.                                                         |
+| `calendar.world-fact-placement`            | Calendar world fact placement.                                                              |
+| `calendar.year-duplicate`                  | A package states one year.                                                                  |
+| `config.exception-address`                 | An exception declares a valid address pattern.                                              |
+| `config.exception-incomplete`              | All exception-checking stages complete before the audit.                                    |
+| `config.exception-reason`                  | An exception gives its reason.                                                              |
+| `config.exception-rule`                    | An exception declares a valid rule code.                                                    |
+| `config.exception-shape`                   | An exception declares exactly the required fields.                                          |
+| `config.exception-unknown-rule`            | An exception names a registered rule.                                                       |
+| `config.exception-unmatched`               | An exception address matches a note.                                                        |
+| `config.exception-unused`                  | An exception suppresses a finding.                                                          |
+| `config.rule-reference`                    | The published diagnostic reference matches the registry.                                    |
+| `content.address-anchor`                   | An address field accepts only its declared anchor shape.                                    |
+| `content.address-entry-list`               | An address-containing entries field is a list.                                              |
+| `content.address-invalid`                  | An address uses an accepted format.                                                         |
+| `content.address-list`                     | A list field contains addresses.                                                            |
+| `content.address-map`                      | An address-keyed field is a map.                                                            |
+| `content.address-note-system`              | A language reference names a note address.                                                  |
+| `content.address-pack-map`                 | A pack field is an address or a map.                                                        |
+| `content.address-shortcode-case`           | An address shortcode uses lowercase letters.                                                |
+| `content.address-type`                     | An address names an accepted type.                                                          |
+| `content.attribute-assignment-invalid`     | Attribute assignment invalid.                                                               |
+| `content.attribute-class-duplicate`        | Attribute class duplicate.                                                                  |
+| `content.attribute-class-invalid`          | Attribute class invalid.                                                                    |
+| `content.attribute-event-handler`          | Attribute event handler.                                                                    |
+| `content.attribute-id-duplicate`           | Attribute id duplicate.                                                                     |
+| `content.attribute-id-invalid`             | Attribute id invalid.                                                                       |
+| `content.attribute-key-duplicate`          | Attribute key duplicate.                                                                    |
+| `content.attribute-map`                    | Attribute map.                                                                              |
+| `content.attribute-owned`                  | Attribute owned.                                                                            |
+| `content.attribute-quote-trailing`         | Attribute quote trailing.                                                                   |
+| `content.attribute-quote-unclosed`         | Attribute quote unclosed.                                                                   |
+| `content.attribute-value-quote`            | Attribute value quote.                                                                      |
+| `content.attribute-value-required`         | Attribute value required.                                                                   |
+| `content.cartouche-align`                  | Cartouche align.                                                                            |
+| `content.cartouche-alt-label`              | Cartouche alt label.                                                                        |
+| `content.cartouche-attribute-refused`      | Cartouche attribute refused.                                                                |
+| `content.cartouche-class-refused`          | Cartouche class refused.                                                                    |
+| `content.cartouche-height`                 | Cartouche height.                                                                           |
+| `content.cartouche-id-refused`             | Cartouche id refused.                                                                       |
+| `content.cartouche-slug-invalid`           | Cartouche slug invalid.                                                                     |
+| `content.cartouche-slug-required`          | Cartouche slug required.                                                                    |
+| `content.culture-conflict`                 | The culture sources for a note agree.                                                       |
+| `content.dependency-index-record`          | A dependency index record uses the supported address format.                                |
+| `content.dependency-index-unusable`        | A dependency content index is usable.                                                       |
+| `content.derived-field`                    | A note cannot declare a derived index field.                                                |
+| `content.duplicate-address`                | A note address identifies one note in its package.                                          |
+| `content.empty-tree`                       | A content tree contains at least one content note.                                          |
+| `content.frontmatter-parse`                | A note's frontmatter can be parsed.                                                         |
+| `content.glyph-alt-label`                  | Glyph alt label.                                                                            |
+| `content.glyph-attribute-refused`          | Glyph attribute refused.                                                                    |
+| `content.glyph-class-refused`              | Glyph class refused.                                                                        |
+| `content.glyph-frame`                      | Glyph frame.                                                                                |
+| `content.glyph-id-refused`                 | Glyph id refused.                                                                           |
+| `content.glyph-size`                       | Glyph size.                                                                                 |
+| `content.glyph-slug-invalid`               | Glyph slug invalid.                                                                         |
+| `content.glyph-slug-required`              | Glyph slug required.                                                                        |
+| `content.note-shortcode`                   | A note shortcode uses lowercase letters and digits.                                         |
+| `content.package-type`                     | A documentation package uses note types it can publish.                                     |
+| `content.secret-reference-flag`            | A secret reference sets secret to true.                                                     |
+| `content.secret-reference-key`             | A secret reference contains only declared keys.                                             |
+| `content.secret-reference-target`          | A secret reference names an address.                                                        |
+| `content.span-attributes-unclosed`         | Span attributes have closing braces.                                                        |
+| `content.span-verse-brackets`              | An inline verse has balanced brackets and attributes.                                       |
+| `content.verse-attribute-refused`          | Verse attribute refused.                                                                    |
+| `content.verse-canto-anchor-duplicate`     | Verse canto anchor duplicate.                                                               |
+| `content.verse-canto-attribute`            | Verse canto attribute.                                                                      |
+| `content.verse-canto-blank-line`           | Verse canto blank line.                                                                     |
+| `content.verse-canto-braces`               | Verse canto braces.                                                                         |
+| `content.verse-canto-class`                | Verse canto class.                                                                          |
+| `content.verse-canto-stanza`               | Verse canto stanza.                                                                         |
+| `content.verse-canto-syntax`               | Verse canto syntax.                                                                         |
+| `content.verse-div-empty`                  | Verse div empty.                                                                            |
+| `content.verse-div-syntax`                 | Verse div syntax.                                                                           |
+| `content.verse-div-unclosed`               | Verse div unclosed.                                                                         |
+| `content.verse-inline-attribute`           | Verse inline attribute.                                                                     |
+| `content.verse-inline-blank-line`          | Verse inline blank line.                                                                    |
+| `content.verse-inline-canto`               | Verse inline canto.                                                                         |
+| `content.verse-tab`                        | Verse tab.                                                                                  |
+| `content.verse-vertical-class`             | Verse vertical class.                                                                       |
+| `content.verse-work-empty`                 | Verse work empty.                                                                           |
+| `coverage.affiliation-location-land`       | An affiliation location reaches a registered land.                                          |
+| `coverage.affiliation-location-required`   | An affiliation declares its location.                                                       |
+| `coverage.affiliation-location-unresolved` | An affiliation location resolves.                                                           |
+| `coverage.archetype-artisan`               | A land has artisan coverage.                                                                |
+| `coverage.archetype-cleric`                | A land has cleric coverage.                                                                 |
+| `coverage.archetype-commoner`              | A land has commoner coverage.                                                               |
+| `coverage.archetype-courtier`              | A land has courtier coverage.                                                               |
+| `coverage.archetype-entertainer`           | A land has entertainer coverage.                                                            |
+| `coverage.archetype-guildsperson`          | A land has guildsperson coverage.                                                           |
+| `coverage.archetype-healer`                | A land has healer coverage.                                                                 |
+| `coverage.archetype-infiltrator`           | A land has infiltrator coverage.                                                            |
+| `coverage.archetype-mage`                  | A land has mage coverage.                                                                   |
+| `coverage.archetype-mariner`               | A land has mariner coverage.                                                                |
+| `coverage.archetype-scholar`               | A land has scholar coverage.                                                                |
+| `coverage.archetype-skirmisher`            | A land has skirmisher coverage.                                                             |
+| `coverage.archetype-trader`                | A land has trader coverage.                                                                 |
+| `coverage.archetype-warrior`               | A land has warrior coverage.                                                                |
+| `coverage.archetype-woodsman`              | A land has woodsman coverage.                                                               |
+| `coverage.cast-resolves`                   | A scenario's cast and locations resolve.                                                    |
+| `coverage.district-parent`                 | A district has a valid parent.                                                              |
+| `coverage.homed-being`                     | A settlement has a homed being.                                                             |
+| `coverage.reciprocal-links`                | Related places link reciprocally.                                                           |
+| `coverage.shared-governance`               | A distinct polity has distinct governance.                                                  |
+| `coverage.unique-linked`                   | A unique item is linked to a person or place.                                               |
+| `coverage.unpointed-child`                 | A child note is linked from its parent.                                                     |
+| `expression.comparison-operands`           | A comparison uses finite numeric operands.                                                  |
+| `expression.date-arguments`                | Date formatting receives valid arguments.                                                   |
+| `expression.date-calendar`                 | The selected calendar prints the date.                                                      |
+| `expression.date-invalid`                  | A formatted date resolves.                                                                  |
+| `expression.digits-number`                 | Digits receives a finite number.                                                            |
+| `expression.event-absent`                  | An event reference names a note with an event.                                              |
+| `expression.event-address`                 | An event reference names an address.                                                        |
+| `expression.event-ambiguous`               | An event reference selects one event.                                                       |
+| `expression.event-anchor-kind`             | An event reference names an event anchor.                                                   |
+| `expression.event-anchor-missing`          | An event reference names an existing anchor.                                                |
+| `expression.event-field`                   | An event reference uses an accepted field.                                                  |
+| `expression.event-field-missing`           | The referenced event states the requested field.                                            |
+| `expression.event-own-note`                | An event reference resolves its own note.                                                   |
+| `expression.event-resolution`              | An event reference has an event resolver.                                                   |
+| `expression.event-target-note`             | An event reference names a resolved note.                                                   |
+| `expression.ref-address`                   | A figure reference names an address.                                                        |
+| `expression.ref-caption`                   | A caption form names a captioned figure.                                                    |
+| `expression.ref-field-quoted`              | An event reference field is quoted.                                                         |
+| `expression.ref-form`                      | A figure reference uses an accepted form.                                                   |
+| `expression.ref-form-and-field`            | A reference selects a figure form or an event field.                                        |
+| `expression.ref-form-quoted`               | A figure reference form is quoted.                                                          |
+| `expression.ref-own-figure`                | A reference names a figure on its note.                                                     |
+| `expression.ref-target-figure`             | A reference names a figure on its target note.                                              |
+| `expression.ref-target-note`               | A figure reference names a resolved note.                                                   |
+| `expression.ref-unnumbered`                | An unnumbered figure uses a caption form.                                                   |
+| `expression.sql-query`                     | An SQL helper names a nonempty query.                                                       |
+| `expression.sql-query-failed`              | An SQL expression query executes successfully.                                              |
+| `expression.sql-result-empty`              | An SQL expression returns a nonempty scalar.                                                |
+| `expression.sql-result-shape`              | An SQL expression returns one row and one column.                                           |
+| `expression.sql-result-type`               | An SQL expression returns a supported scalar type.                                          |
+| `expression.sql-unprepared`                | An SQL helper has a prepared result.                                                        |
+| `expression.syntax`                        | An expression uses valid syntax.                                                            |
+| `expression.words-integer`                 | Words receives a whole number.                                                              |
+| `expression.words-range`                   | Words receives a supported number.                                                          |
+| `homepage.duplicate`                       | A content tree has only one homepage.                                                       |
+| `homepage.id-forbidden`                    | A homepage has no compendium document ID.                                                   |
+| `homepage.landing-forbidden`               | A homepage has no landing card block.                                                       |
+| `homepage.required`                        | A content tree contains a homepage.                                                         |
+| `homepage.shortcode-required`              | A homepage declares a shortcode.                                                            |
+| `outline.forbidden-slot`                   | A note omits slots forbidden for its kind.                                                  |
+| `outline.misplaced-level`                  | An outline anchor uses its required level.                                                  |
+| `outline.missing-required`                 | A note has its required outline anchor.                                                     |
+| `outline.out-of-order`                     | Outline slots occur in their required order.                                                |
+| `outline.scenario-backlink`                | A scenario location links back to the scenario.                                             |
+| `outline.see-also-not-last`                | See Also is the final section.                                                              |
+| `settlement.body-table`                    | Settlement facts are declared in frontmatter.                                               |
+| `settlement.complete-population`           | Settlements account for the territorial population in complete mode.                        |
+| `settlement.declaration-shape`             | Only a polity declares a settlement list.                                                   |
+| `settlement.duplicate-entry`               | A settlement has one source within its territory.                                           |
+| `settlement.economic-focus`                | Economic focus is nonempty text.                                                            |
+| `settlement.fortification`                 | The settlement fortification has an accepted value.                                         |
+| `settlement.generator-burg-slot`           | A burg generator source has no slot.                                                        |
+| `settlement.generator-source-extra-key`    | A generator source has only declared keys.                                                  |
+| `settlement.generator-source-id`           | A generator source object ID is a nonnegative integer.                                      |
+| `settlement.generator-source-kind`         | A generator source has an accepted kind.                                                    |
+| `settlement.generator-source-map`          | Generator source is a map identity.                                                         |
+| `settlement.generator-source-map-id`       | A generator source has a valid map ID.                                                      |
+| `settlement.generator-source-slot`         | A generator source slot is a nonnegative integer.                                           |
+| `settlement.heading`                       | A note has at most one Settlements heading with its standard anchor.                        |
+| `settlement.households`                    | Households is a nonnegative whole number or null.                                           |
+| `settlement.market`                        | The settlement market has an accepted value.                                                |
+| `settlement.notes`                         | Settlement notes are nonempty text.                                                         |
+| `settlement.polity-cycle`                  | A polity's chain of superiors is acyclic.                                                   |
+| `settlement.polity-superior`               | A polity declares at most one superior.                                                     |
+| `settlement.population-actual`             | Actual settlement population is null, zero or a positive rounded whole number.              |
+| `settlement.population-apparent`           | Apparent settlement population is null, zero or a positive rounded whole number.            |
+| `settlement.population-extra-key`          | A settlement population has only declared keys.                                             |
+| `settlement.population-required`           | A listed settlement declares population, including null when unknown.                       |
+| `settlement.population-shape`              | A settlement population is a map with an actual figure.                                     |
+| `settlement.reference-government`          | A populated settlement names an existing polity or lineage as its government.               |
+| `settlement.reference-holder`              | A listed settlement holder resolves to a being or affiliation, or is written as a name.     |
+| `settlement.reference-location`            | A listed settlement location resolves to an existing place.                                 |
+| `settlement.reference-parents`             | Each polity parent resolves to an existing polity.                                          |
+| `settlement.reference-polity`              | A listed settlement polity resolves to a polity or is written as a name.                    |
+| `settlement.row-keys`                      | A settlement entry contains only declared fields.                                           |
+| `settlement.row-shape`                     | Each settlement list entry is a mapping.                                                    |
+| `settlement.settlement`                    | A listed settlement has a nonempty name.                                                    |
+| `settlement.settlement-name`               | Listed settlements use names without explicit note addresses.                               |
+| `settlement.stronghold`                    | The settlement stronghold has an accepted value.                                            |
+| `settlement.territorial-actual`            | Actual territorial population is null, zero or a positive rounded whole number.             |
+| `settlement.territorial-apparent`          | Apparent territorial population is null, zero or a positive rounded whole number.           |
+| `settlement.territorial-ceiling`           | Settlement population does not exceed territorial population.                               |
+| `settlement.territorial-extra-key`         | Territorial population has only declared keys.                                              |
+| `settlement.territorial-required`          | A polity with settlements, a seat, or subordinate polities declares territorial population. |
+| `settlement.territorial-shape`             | Territorial population is a map with an actual figure.                                      |
+| `settlement.type`                          | The settlement type has an accepted value.                                                  |
+| `settlement.urban-share`                   | Urban settlement population stays within the configured share.                              |

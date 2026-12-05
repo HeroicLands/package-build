@@ -168,6 +168,7 @@ import { DEPLOYED_ASSET_TYPES } from "../engine/asset-types.mjs";
 import { createContentSession, CONTENT_TARGETS } from "../engine/content-session.mjs";
 import { createExceptionRun, createExceptionRunId } from "../engine/exception-run.mjs";
 import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
+import { EXTERNAL_GUARD_RULES } from "../engine/rules-external-guards.mjs";
 import { createFirstUseChecker } from "../engine/first-use.mjs";
 import { createNameRefChecker } from "../engine/name-refs.mjs";
 import { createNameCatalog, createNamesReport, namesReportFinding } from "../engine/names.mjs";
@@ -246,6 +247,21 @@ prefix.apply(log, {
 
 const CONTENT_SESSION = Symbol("content session");
 const EXCEPTION_LINT_STAGE = Symbol("exception lint stage");
+const EXCEPTION_LINK_STAGE = Symbol("exception link stage");
+
+function exceptionStages(config, stages) {
+    const externalCodes = new Set(EXTERNAL_GUARD_RULES.map((rule) => rule.code));
+    const expected = [...stages];
+    if (config.exceptions?.some((entry) => externalCodes.has(entry.rule)))
+        expected.push("external");
+    if (
+        config.exceptions?.some(
+            (entry) => !entry.rule.startsWith("settlement.") && !externalCodes.has(entry.rule),
+        )
+    )
+        expected.push("remaining-producers");
+    return expected;
+}
 
 function reportExceptionAudit(run, config) {
     const file = configSourcePath(config) ?? packConfigPath();
@@ -1987,12 +2003,15 @@ function contentBuildCommand() {
                             runId: createExceptionRunId(),
                             contentPackage: config.contentPackage,
                             entries: config.exceptions,
-                            stages: ["index", "lint", "links", "compile", "external"],
+                            stages: exceptionStages(config, ["index", "lint", "links", "compile"]),
                         })
                     :   undefined;
                 const lintExceptionStage = exceptionRun?.stage("lint");
                 const compileExceptionStage = exceptionRun?.stage("compile");
+                const indexExceptionStage = exceptionRun?.stage("index");
+                const linkExceptionStage = exceptionRun?.stage("links");
                 if (lintExceptionStage) shared[EXCEPTION_LINT_STAGE] = lintExceptionStage;
+                if (linkExceptionStage) shared[EXCEPTION_LINK_STAGE] = linkExceptionStage;
                 const marker = path.join(config.paths.contentIndex, ".publication-ready");
                 const packaging = loadPackageBuildConfig();
                 const checked = contentBuildOutputs(config, packaging, {
@@ -2006,6 +2025,7 @@ function contentBuildCommand() {
                     trackChanges: true,
                     sqlTimings,
                     exceptionStage: compileExceptionStage,
+                    indexExceptionStage,
                 });
                 if (config.art?.archives?.length && session.problems.length)
                     throw Object.assign(new Error("Content preparation failed"), {
@@ -2082,6 +2102,8 @@ function contentBuildCommand() {
                 if (exceptionRun && staged && !process.exitCode) {
                     lintExceptionStage.finish();
                     compileExceptionStage.finish();
+                    indexExceptionStage.finish();
+                    linkExceptionStage.finish();
                     reportExceptionAudit(exceptionRun, config);
                 }
             } catch (error) {
@@ -2164,17 +2186,23 @@ function contentRunCommand() {
                             runId: createExceptionRunId(),
                             contentPackage: config.contentPackage,
                             entries: config.exceptions,
-                            stages: ["index", "lint", "links", "compile", "external"],
+                            stages: exceptionStages(config, targets),
                         })
                     :   undefined;
                 const lintExceptionStage = fullExceptionRun?.stage("lint");
                 const compileExceptionStage = fullExceptionRun?.stage("compile");
+                const indexExceptionStage =
+                    targets.includes("index") ? fullExceptionRun?.stage("index") : undefined;
+                const linkExceptionStage =
+                    targets.includes("links") ? fullExceptionRun?.stage("links") : undefined;
                 session = await createContentSession({
                     config,
                     exceptionStage: compileExceptionStage,
+                    indexExceptionStage,
                 });
                 shared[CONTENT_SESSION] = session;
                 if (lintExceptionStage) shared[EXCEPTION_LINT_STAGE] = lintExceptionStage;
+                if (linkExceptionStage) shared[EXCEPTION_LINK_STAGE] = linkExceptionStage;
                 let preparationFailed = false;
                 try {
                     if (targets.includes("compile")) assertCompendiumOperation(config, "compile");
@@ -2201,9 +2229,16 @@ function contentRunCommand() {
                     else if (target === "links") await linksCommand().handler(shared);
                     else await packageCommand().handler({ ...shared, action: "compile" });
                 }
-                if (fullExceptionRun && !preparationFailed && !process.exitCode) {
+                if (
+                    fullExceptionRun &&
+                    targets.length === CONTENT_TARGETS.length &&
+                    !preparationFailed &&
+                    !process.exitCode
+                ) {
                     lintExceptionStage.finish();
                     compileExceptionStage.finish();
+                    indexExceptionStage.finish();
+                    linkExceptionStage.finish();
                     reportExceptionAudit(fullExceptionRun, config);
                 }
             } catch (error) {
@@ -2282,13 +2317,24 @@ function linksCommand() {
                     homepageLinks,
                     usedManifest,
                 } = auditLinks(index);
-                const systemReferences = index.notes.flatMap((note) =>
-                    systemAddressFindings(note, {
-                        index,
-                        schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
-                        systems: systemBlocksFor(config, { schemaSystem: "sohl" }),
-                    }),
-                );
+                const systemReferences = index.notes
+                    .flatMap((note) =>
+                        systemAddressFindings(note, {
+                            index,
+                            schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                            systems: systemBlocksFor(config, { schemaSystem: "sohl" }),
+                        }),
+                    )
+                    .filter((finding) => {
+                        const stage = argv[EXCEPTION_LINK_STAGE];
+                        return !(
+                            stage &&
+                            typeof finding.rule === "string" &&
+                            typeof finding.address === "string" &&
+                            config.exceptions?.some((entry) => entry.rule === finding.rule) &&
+                            stage.suppress({ rule: finding.rule, address: finding.address })
+                        );
+                    });
 
                 // Worded by the shared table, like every finding below it: a
                 // sentence written here is free to describe the same defect

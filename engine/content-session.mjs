@@ -33,6 +33,7 @@ import { loadPackConfig, configSourcePath, locateConfigError } from "./pack-conf
 import { privateArtRoots } from "./art-inputs.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { lintNoteStates } from "./stub-lint.mjs";
+import { encodeAddresses } from "./address-values.mjs";
 
 /**
  * @typedef {"index"|"lint"|"links"|"compile"} ContentTarget
@@ -87,6 +88,7 @@ export const CONTENT_TARGETS = Object.freeze(["index", "lint", "links", "compile
  * @param {boolean} [options.trackChanges] - Snapshot physical input metadata for build phase guards.
  * @param {ReturnType<typeof createContentTimings>} [options.timings] - Invocation stage accounting.
  * @param {import("./exception-run.mjs").ExceptionStage} [options.exceptionStage] - Shared compilation exception participant.
+ * @param {import("./exception-run.mjs").ExceptionStage} [options.indexExceptionStage] - Shared index exception participant.
  * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [options.sqlTimings] - Per-query SQL accounting; absent, queries are not timed.
  * @param {string[]} [archiveRoots] Verified session-owned archive roots.
  * @returns {Promise<ContentSession>} Captured sources and lazy prepared views; dispose after use.
@@ -102,6 +104,7 @@ async function createContentSessionInternal(
         trackChanges = false,
         sqlTimings,
         exceptionStage,
+        indexExceptionStage,
     } = {},
     archiveRoots,
 ) {
@@ -131,6 +134,7 @@ async function createContentSessionInternal(
                     trackChanges,
                     sqlTimings,
                     exceptionStage,
+                    indexExceptionStage,
                 },
                 opened.map((entry) => entry.root),
             );
@@ -233,6 +237,32 @@ async function createContentSessionInternal(
             masterRecords: artModule ? artModule.masterAssetRecords(art.masters) : [],
         }),
     );
+    if (indexExceptionStage) {
+        indexExceptionStage.registerNotes(
+            records.flatMap((record) => {
+                const canonical = record.address?.canonical;
+                if (!canonical) return [];
+                const value =
+                    typeof canonical === "string" ? canonical : encodeAddresses(canonical);
+                return typeof value === "string" ? [value] : [];
+            }),
+        );
+        for (const collection of [problems, warnings]) {
+            const retained = collection.filter(
+                (finding) =>
+                    !(
+                        typeof finding.rule === "string" &&
+                        typeof finding.address === "string" &&
+                        config.exceptions?.some((entry) => entry.rule === finding.rule) &&
+                        indexExceptionStage.suppress({
+                            rule: finding.rule,
+                            address: finding.address,
+                        })
+                    ),
+            );
+            collection.splice(0, collection.length, ...retained);
+        }
+    }
     const memo = (key, make) => {
         active();
         if (!prepared.has(key))

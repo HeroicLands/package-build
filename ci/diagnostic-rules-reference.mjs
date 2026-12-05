@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
 import { formatGenerated } from "../engine/format-generated.mjs";
+import { formatDiagnostic } from "../engine/diagnostics.mjs";
 
 export function renderDiagnosticRules(registry) {
     const rows = registry
@@ -50,7 +51,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (process.argv.includes("--check")) {
         if (!fs.existsSync(destination) || fs.readFileSync(destination, "utf8") !== expected) {
             process.stderr.write(
-                "docs/reference/diagnostic-rules.md: error: diagnostic rule reference differs from the registry\n",
+                `${formatDiagnostic({ file: "docs/reference/diagnostic-rules.md", severity: "error", rule: "config.rule-reference", message: "diagnostic rule reference differs from the registry" })}\n`,
             );
             process.exitCode = 1;
         }
