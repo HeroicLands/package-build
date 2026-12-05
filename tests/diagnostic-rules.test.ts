@@ -118,4 +118,43 @@ describe("exception tracker", () => {
         ).toBe(true);
         expect(tracker.audit()).toEqual([]);
     });
+
+    it("matches fully qualified patterns against the complete canonical address", () => {
+        const tracker = createExceptionTracker({
+            rules,
+            contentPackage: "demo",
+            entries: [
+                {
+                    rule: "coverage.blacksmith",
+                    address: "demo-note-affiliation-realm",
+                    reason: "One system.",
+                },
+                {
+                    rule: "coverage.innkeeper",
+                    address: "demo-bogus-place-one",
+                    reason: "Wrong system.",
+                },
+                {
+                    rule: "coverage.blacksmith",
+                    address: "demo-sohl-affiliation-*",
+                    reason: "Native system.",
+                },
+            ],
+        });
+        tracker.registerNotes(["demo-sohl-affiliation-realm", "demo-note-place-one"]);
+        expect(
+            tracker.suppress({
+                rule: "coverage.blacksmith",
+                address: "demo-sohl-affiliation-realm",
+            }),
+        ).toBe(true);
+        expect(
+            tracker.suppress({ rule: "coverage.innkeeper", address: "demo-note-place-one" }),
+        ).toBe(false);
+        expect(tracker.counts()).toEqual([0, 0, 1]);
+        expect(tracker.audit()).toEqual([
+            { index: 0, kind: "unmatched-address" },
+            { index: 1, kind: "unmatched-address" },
+        ]);
+    });
 });
