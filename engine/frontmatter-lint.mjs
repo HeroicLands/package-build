@@ -2201,7 +2201,9 @@ export function lintFrontmatter(
     const safeParticipant = participant && {
         registerNotes: (addresses) => participant.registerNotes(addresses),
         suppress: (finding) =>
-            participant.supportsRule(finding.rule) && participant.suppress(finding),
+            finding.rule !== "frontmatter.social-tie-secret-membership" &&
+            participant.supportsRule(finding.rule) &&
+            participant.suppress(finding),
     };
     const settlementTracker =
         safeParticipant &&

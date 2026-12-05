@@ -186,3 +186,23 @@ it("identifies distinct relationship failure conditions", () => {
         );
     }
 });
+
+it("withholds secret ties in rendered public infoboxes", async () => {
+    const { infoboxesToHtml } = await import("../engine/infobox-render.mjs");
+    const fm = {
+        type: "being",
+        name: { full: "Subject" },
+        data: {
+            affiliations: { guild: { secret: true } },
+            socialTies: { "affiliation-guild": "friend", "being-ally": "patron" },
+        },
+    };
+    const resolve = (ref: unknown) => ({ name: String(ref), url: `/notes/${ref}` });
+    const publicHtml = infoboxesToHtml([noteInfobox(fm, { contentPackage: "thalorna", resolve })]);
+    expect(publicHtml).not.toContain("guild");
+    expect(publicHtml).toContain("being-ally");
+    const privateHtml = infoboxesToHtml([
+        noteInfobox(fm, { contentPackage: "thalorna", resolve, audience: "all" }),
+    ]);
+    expect(privateHtml).toContain("guild");
+});

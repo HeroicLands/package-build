@@ -151,3 +151,52 @@ it("suppresses only the selected measurement on the verified note", () => {
         "frontmatter.being-weight-invalid",
     );
 });
+
+it("does not waive a tie that reveals a secret membership", () => {
+    const address = "sample-sohl-being-hero";
+    const note = {
+        file: "Being.md",
+        address,
+        raw: "---\ntype: being\nshortcode: hero\ndata:\n  affiliations:\n    guild: {secret: true}\n  socialTies:\n    affiliation-guild: friend\n---\n",
+        fm: {
+            type: "being",
+            shortcode: "hero",
+            data: {
+                affiliations: { guild: { secret: true } },
+                socialTies: { "affiliation-guild": "friend" },
+            },
+        },
+    };
+    const tracker = createExceptionTracker({
+        rules: createDiagnosticRuleRegistry(FRONTMATTER_PEOPLE_DIAGNOSTIC_RULES),
+        contentPackage: "sample",
+        entries: [
+            {
+                rule: "frontmatter.social-tie-secret-membership",
+                address: "being-hero",
+                reason: "Documented",
+            },
+        ],
+    });
+    const index = {
+        notes: [note],
+        contentPackage: "sample",
+        types: new Set(["being", "affiliation"]),
+        packages: new Set(["sample"]),
+        addressHit: () => true,
+    };
+    const result = lintFrontmatter(index, {
+        schemas: NOTE_SCHEMAS,
+        vocabulary: NOTE_VOCABULARY,
+        exceptionTracker: tracker,
+        references: true,
+    });
+    expect(result.findings).toContainEqual(
+        expect.objectContaining({
+            rule: "frontmatter.social-tie-secret-membership",
+            address,
+            severity: "error",
+        }),
+    );
+    expect(tracker.audit()).toContainEqual({ index: 0, kind: "unused-exception" });
+});
