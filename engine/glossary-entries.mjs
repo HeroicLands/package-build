@@ -59,9 +59,8 @@ import { isAddressSegment } from "./address-charset.mjs";
 const isMap = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 /** Return the indexed owner's address only when its authored identity agrees. */
-function ownerAddress(note, index) {
+function ownerAddress(note, pkg) {
     const fm = note?.fm ?? note;
-    const pkg = index?.contentPackage;
     if (
         !isAddressSegment(pkg) ||
         !isAddressSegment(fm?.type) ||
@@ -87,17 +86,27 @@ function ownerAddress(note, index) {
 /**
  * Check a culture's or an affiliation's `data.glossary`.
  *
+ * @typedef {object} GlossaryFinding
+ * @property {string|undefined} file - Source file, when available.
+ * @property {number} [line] - Source line, when available.
+ * @property {number} [column] - Source column, when available.
+ * @property {"error"|"warning"} severity - Finding severity.
+ * @property {string} rule - Diagnostic rule code.
+ * @property {string} [address] - Verified address of the owning note.
+ * @property {string} message - Description of the finding.
+ *
  * @param {object} note - A `lore` or `affiliation` note.
- * @param {{index?: object}} [context] - The index, for what the note's terms
- *   and languages are. Without one, only what the note says of itself is
- *   checked.
- * @returns {object[]} The findings.
+ * @param {{index?: object, addressContext?: {package?: string}}} [context]
+ *   The index supplies terms and languages. The address context supplies the
+ *   owning package when reference checks are disabled.
+ * @returns {GlossaryFinding[]} The findings.
  */
-export function checkGlossary(note, { index } = {}) {
+export function checkGlossary(note, { index, addressContext } = {}) {
     const data = note?.fm?.data;
     if (!isMap(data) || data.glossary === undefined || data.glossary === null) return [];
     const raw = note.raw ?? "";
-    const address = ownerAddress(note, index);
+    const address = ownerAddress(note, index?.contentPackage ?? addressContext?.package);
+    /** @returns {GlossaryFinding} */
     const at = (path, severity, rule, message, key = false) => ({
         file: note.file,
         ...positionOfFrontmatterPath(raw, ["data", "glossary", ...path], { key }),

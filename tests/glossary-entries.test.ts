@@ -160,7 +160,7 @@ function culture(lines: string[], subType = "culture") {
 }
 
 /** Lint a tree holding the support notes and `text` at `rel`, returning its findings. */
-function lint(text: string, rel = "Lore/Sinale.md", support = SUPPORT) {
+function lint(text: string, rel = "Lore/Sinale.md", support = SUPPORT, references = true) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "glossary-entries-"));
     roots.push(root);
     for (const [name, body] of Object.entries({
@@ -183,7 +183,11 @@ function lint(text: string, rel = "Lore/Sinale.md", support = SUPPORT) {
     const own = path.join(root, rel);
     return [
         ...problems,
-        ...lintFrontmatter(index, { schemas: NOTE_SCHEMAS, vocabulary: NOTE_VOCABULARY }).findings,
+        ...lintFrontmatter(index, {
+            schemas: NOTE_SCHEMAS,
+            vocabulary: NOTE_VOCABULARY,
+            references,
+        }).findings,
     ].filter((finding) => finding.file === own);
 }
 
@@ -233,6 +237,42 @@ describe("data.glossary", () => {
                 .map((finding: any) => finding.rule),
         ).toEqual(["glossary.pronunciation"]);
         expect(tracker.counts()).toEqual([1]);
+    });
+
+    it("keeps verified owners for selective exceptions without reference checks", () => {
+        const text = culture([
+            "    - {name: Stone}",
+            "    - {name: Stone}",
+            "    - {name: Hill, pronunciation: HILL-TOP}",
+        ]);
+        const other = text.replace("sinaleclt", "otherclt");
+        const findings = [
+            ...lint(text, "Lore/Sinale.md", SUPPORT, false),
+            ...lint(other, "Lore/Other.md", SUPPORT, false),
+        ].filter((finding: any) => finding.rule?.startsWith("glossary."));
+        expect(findings.map((finding: any) => [finding.rule, finding.address])).toEqual([
+            ["glossary.duplicate-name", "sohl-note-lore-sinaleclt"],
+            ["glossary.pronunciation", "sohl-note-lore-sinaleclt"],
+            ["glossary.duplicate-name", "sohl-note-lore-otherclt"],
+            ["glossary.pronunciation", "sohl-note-lore-otherclt"],
+        ]);
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(GLOSSARY_RULES),
+            contentPackage: "sohl",
+            entries: [
+                { rule: "glossary.duplicate-name", address: "lore-sinaleclt", reason: "Example" },
+            ],
+        });
+        tracker.registerNotes(["sohl-note-lore-sinaleclt", "sohl-note-lore-otherclt"]);
+        expect(
+            findings
+                .filter((finding: any) => !tracker.suppress(finding))
+                .map((finding: any) => [finding.rule, finding.address]),
+        ).toEqual([
+            ["glossary.pronunciation", "sohl-note-lore-sinaleclt"],
+            ["glossary.duplicate-name", "sohl-note-lore-otherclt"],
+            ["glossary.pronunciation", "sohl-note-lore-otherclt"],
+        ]);
     });
 
     it("does not attribute malformed or mismatched identities to another note", () => {
