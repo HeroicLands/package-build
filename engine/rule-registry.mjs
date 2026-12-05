@@ -24,6 +24,9 @@ import { CONTENT_SCROLL_RULES } from "./rules-content-scroll.mjs";
 import { DATE_RUNTIME_RULES } from "./rules-date-runtime.mjs";
 import { VERSE_REMAINING_RULES } from "./rules-verse-remaining.mjs";
 import { CONFIG_DIAGNOSTIC_RULES } from "./rules-config.mjs";
+import { TABLE_FIGURE_RULES } from "./rules-table-figure.mjs";
+import { PAGE_LIST_RULES } from "./rules-page-lists.mjs";
+import { GLOSSARY_RULES } from "./rules-glossary.mjs";
 
 export const EXCEPTION_RULES = Object.freeze([
     {
@@ -76,6 +79,9 @@ export function createPackageDiagnosticRuleRegistry(externalRules = []) {
         ...DATE_RUNTIME_RULES,
         ...VERSE_REMAINING_RULES,
         ...CONFIG_DIAGNOSTIC_RULES,
+        ...TABLE_FIGURE_RULES,
+        ...PAGE_LIST_RULES,
+        ...GLOSSARY_RULES,
         ...EXTERNAL_GUARD_RULES,
         ...EXCEPTION_RULES,
         ...externalRules,

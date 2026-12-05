@@ -254,6 +254,17 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.block-page-heading`               | A block does not contain a page-starting heading.                                           |
 | `content.block-unclosed`                   | A block has a closing fence.                                                                |
 | `content.block-unknown`                    | A named block is recognized.                                                                |
+| `content.caption-attributes-malformed`     | Caption attributes use closing braces.                                                      |
+| `content.caption-blank-lines`              | A caption has surrounding blank lines.                                                      |
+| `content.caption-block-unsupported`        | A captioned HTML block is supported.                                                        |
+| `content.caption-div-unclosed`             | A captioned div has a closing fence.                                                        |
+| `content.caption-fence-unsupported`        | A captioned fence is supported.                                                             |
+| `content.caption-heading-anchor-duplicate` | A figure and heading do not share an anchor.                                                |
+| `content.caption-id-duplicate`             | Figure identifiers are unique.                                                              |
+| `content.caption-item-required`            | A caption has a following item.                                                             |
+| `content.caption-item-unsupported`         | The item after a caption is supported.                                                      |
+| `content.caption-text-required`            | A caption has text.                                                                         |
+| `content.caption-type-unsupported`         | A caption type is supported.                                                                |
 | `content.cartouche-align`                  | Cartouche align.                                                                            |
 | `content.cartouche-alt-label`              | Cartouche alt label.                                                                        |
 | `content.cartouche-attribute-refused`      | Cartouche attribute refused.                                                                |
@@ -268,6 +279,9 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.derived-field`                    | A note cannot declare a derived index field.                                                |
 | `content.duplicate-address`                | A note address identifies one note in its package.                                          |
 | `content.empty-tree`                       | A content tree contains at least one content note.                                          |
+| `content.fence-attributes-braces`          | Fence attributes use braces.                                                                |
+| `content.fence-class-forbidden`            | Code fences do not declare classes.                                                         |
+| `content.fence-id-forbidden`               | Code fences do not declare an id.                                                           |
 | `content.foundry-incomplete`               | A secret block can be safely rendered in Foundry.                                           |
 | `content.frontmatter-parse`                | A note's frontmatter can be parsed.                                                         |
 | `content.glyph-alt-label`                  | Glyph alt label.                                                                            |
@@ -281,6 +295,8 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.index-incomplete`                 | Every authored note can be included in the content index.                                   |
 | `content.note-shortcode`                   | A note shortcode uses lowercase letters and digits.                                         |
 | `content.package-type`                     | A documentation package uses note types it can publish.                                     |
+| `content.page-list-empty`                  | A page list returns pages or allows an empty result.                                        |
+| `content.page-list-unprepared`             | A page list has a prepared result.                                                          |
 | `content.scroll-attribute-unknown`         | A scroll attribute is recognized.                                                           |
 | `content.scroll-attributes-braces`         | Scroll attributes use braces.                                                               |
 | `content.scroll-cols`                      | A scroll column count is a positive whole number.                                           |
@@ -293,6 +309,10 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.secret-reference-target`          | A secret reference names an address.                                                        |
 | `content.span-attributes-unclosed`         | Span attributes have closing braces.                                                        |
 | `content.span-verse-brackets`              | An inline verse has balanced brackets and attributes.                                       |
+| `content.table-language-unsupported`       | A table uses a supported query language.                                                    |
+| `content.table-sql-empty`                  | A SQL table returns rows or allows an empty result.                                         |
+| `content.table-sql-stubs-excluded`         | A SQL table identifies excluded stubs.                                                      |
+| `content.table-sql-unprepared`             | A SQL table has a prepared result.                                                          |
 | `content.verse-attribute-refused`          | Verse attribute refused.                                                                    |
 | `content.verse-canto-anchor-duplicate`     | Verse canto anchor duplicate.                                                               |
 | `content.verse-canto-attribute`            | Verse canto attribute.                                                                      |
@@ -403,6 +423,15 @@ The rule code identifies a diagnostic independently of its wording.
 | `expression.syntax`                        | An expression uses valid syntax.                                                            |
 | `expression.words-integer`                 | Words receives a whole number.                                                              |
 | `expression.words-range`                   | Words receives a supported number.                                                          |
+| `glossary.definition-redundant`            | A glossary definition adds to the sense it replaces.                                        |
+| `glossary.duplicate-name`                  | A glossary states each term once.                                                           |
+| `glossary.language-address`                | A glossary language uses an address.                                                        |
+| `glossary.language-missing`                | A glossary term resolves to a language.                                                     |
+| `glossary.language-type`                   | A glossary language names a language skill.                                                 |
+| `glossary.language-unresolved`             | A glossary language resolves to a note.                                                     |
+| `glossary.owner-type`                      | A glossary belongs to a culture or affiliation.                                             |
+| `glossary.pronunciation`                   | A pronunciation is a readable respelling.                                                   |
+| `glossary.term-missing`                    | An undefined glossary term names an existing term.                                          |
 | `homepage.duplicate`                       | A content tree has only one homepage.                                                       |
 | `homepage.id-forbidden`                    | A homepage has no compendium document ID.                                                   |
 | `homepage.landing-forbidden`               | A homepage has no landing card block.                                                       |
@@ -437,6 +466,15 @@ The rule code identifies a diagnostic independently of its wording.
 | `outline.out-of-order`                     | Outline slots occur in their required order.                                                |
 | `outline.scenario-backlink`                | A scenario location links back to the scenario.                                             |
 | `outline.see-also-not-last`                | See Also is the final section.                                                              |
+| `page-list.allow-empty-boolean`            | Page-list allow-empty uses a Boolean.                                                       |
+| `page-list.attribute-unknown`              | Page-list attributes are recognized.                                                        |
+| `page-list.body-forbidden`                 | A page-list fence has no body.                                                              |
+| `page-list.descriptions-boolean`           | Page-list descriptions use a Boolean.                                                       |
+| `page-list.empty`                          | A page list selects at least one page unless allowed empty.                                 |
+| `page-list.fence-unclosed`                 | A page list has a closing fence.                                                            |
+| `page-list.sort-invalid`                   | A page-list sort order is recognized.                                                       |
+| `page-list.tag-required`                   | A page list declares a tag.                                                                 |
+| `page-list.type-invalid`                   | A page-list type names a note type.                                                         |
 | `settlement.body-table`                    | Settlement facts are declared in frontmatter.                                               |
 | `settlement.complete-population`           | Settlements account for the territorial population in complete mode.                        |
 | `settlement.declaration-shape`             | Only a polity declares a settlement list.                                                   |
