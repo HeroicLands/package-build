@@ -2409,6 +2409,15 @@ commands do not perform the complete audit. Rules whose producer is not a
 participating stage cause the coordinated run to fail rather than skipping the
 check.
 
+The `content` option selects `{kind: "run"}` for the complete multi-target
+command, or `{kind: "build", calendariaVersion: "1.4.2"}` for the content
+build, including calendar and asset staging. The default is the multi-target
+command. The build option also accepts `sqlTimings` (a boolean) and
+`sqlTimingsFile` (a path under `build/`) for the same SQL timing report as the
+corresponding command-line options. A content stage that aborts without finishing does not contribute an
+audit result; ordinary reported findings do not prevent a completed stage from
+contributing its result.
+
 > ``package-build config: `exceptions` must be a list.``
 
 > ``package-build config: `exceptions[<index>]` must be a mapping.``

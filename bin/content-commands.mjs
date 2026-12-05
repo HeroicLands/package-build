@@ -2033,13 +2033,22 @@ function contentBuildCommand() {
             };
             try {
                 const config = loadPackConfig();
+                const coordinated = process.env.PACKAGE_BUILD_EXCEPTION_STAGE === "content";
+                if (coordinated && typeof process.send !== "function")
+                    throw new Error("coordinated content requires an IPC channel");
                 const exceptionRun =
-                    config.exceptions?.length ?
+                    config.exceptions?.length || coordinated ?
                         createExceptionRun({
-                            runId: createExceptionRunId(),
+                            runId:
+                                coordinated ?
+                                    process.env.PACKAGE_BUILD_EXCEPTION_RUN_ID
+                                :   createExceptionRunId(),
                             contentPackage: config.contentPackage,
-                            entries: config.exceptions,
-                            stages: exceptionStages(config, ["index", "lint", "links", "compile"]),
+                            entries: config.exceptions ?? [],
+                            stages:
+                                coordinated ?
+                                    ["index", "lint", "links", "compile"]
+                                :   exceptionStages(config, ["index", "lint", "links", "compile"]),
                         })
                     :   undefined;
                 const lintExceptionStage = exceptionRun?.stage("lint");
@@ -2140,7 +2149,10 @@ function contentBuildCommand() {
                     compileExceptionStage.finish();
                     indexExceptionStage.finish();
                     linkExceptionStage.finish();
-                    reportExceptionAudit(exceptionRun, config);
+                    if (coordinated) {
+                        for (const name of ["index", "lint", "links", "compile"])
+                            await sendExceptionSnapshot(exceptionRun.snapshot(name));
+                    } else reportExceptionAudit(exceptionRun, config);
                 }
             } catch (error) {
                 if (Array.isArray(error.findings) && error.findings.length) {

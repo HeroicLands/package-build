@@ -15,20 +15,50 @@ The rule code identifies a diagnostic independently of its wording.
 | ------------------------------------------ | ------------------------------------------------------------------------------------------- |
 | `art.address-malformed`                    | An image address has the complete canonical shape.                                          |
 | `art.address-missing`                      | An image declares its address.                                                              |
+| `art.ai-invalid`                           | ai must be a boolean                                                                        |
+| `art.ai-source-type-conflict`              | ai conflicts with digitalSourceType                                                         |
+| `art.ai-xmp-ambiguous`                     | ai: multiple XMP packets cannot carry an unambiguous declaration                            |
+| `art.ai-xmp-boolean`                       | ai: expected a boolean XMP value                                                            |
+| `art.ai-xmp-duplicate`                     | ai: duplicate XMP properties                                                                |
+| `art.alternative-address-invalid`          | The non-AI alternative uses a complete image or icon address.                               |
 | `art.alternative-not-human`                | The named alternative is explicitly non-AI.                                                 |
 | `art.alternative-required`                 | An AI-generated master names a non-AI alternative.                                          |
 | `art.alternative-self-reference`           | A master cannot name itself as its non-AI alternative.                                      |
+| `art.alternative-xmp-duplicate`            | nonAiAlternative: duplicate XMP properties                                                  |
+| `art.alternative-xmp-malformed`            | nonAiAlternative: malformed XMP                                                             |
+| `art.composition-address-invalid`          | A composition layer names a complete image or icon address.                                 |
 | `art.composition-component-duplicate`      | A composition component has a unique address.                                               |
 | `art.composition-component-missing`        | A composition names an existing component.                                                  |
 | `art.composition-component-nested`         | A composition component is a source without its own recipe.                                 |
+| `art.composition-integer-invalid`          | Composition dimensions and positions are safe integers within their bounds.                 |
+| `art.composition-kernel-unknown`           | A composition layer names a supported resampling kernel.                                    |
+| `art.composition-key-required`             | Each required composition key is present.                                                   |
+| `art.composition-key-unknown`              | Each composition key is recognized.                                                         |
+| `art.composition-layer-count`              | A composition contains the allowed number of layers.                                        |
+| `art.composition-layer-duplicate`          | A composition names each layer address once.                                                |
+| `art.composition-layer-outside`            | Each composition layer fits inside the canvas.                                              |
+| `art.composition-object-invalid`           | Each composition and layer is an object.                                                    |
+| `art.composition-pixel-limit`              | Composition canvas and layers stay within the pixel limit.                                  |
+| `art.composition-recipe-json`              | An embedded composition contains valid JSON.                                                |
+| `art.composition-recipe-unsupported`       | The composition recipe names a supported algorithm.                                         |
 | `art.composition-self-reference`           | A composition cannot use itself as a component.                                             |
+| `art.composition-xmp-attribute`            | composition: use one JSON text element, not an attribute                                    |
+| `art.composition-xmp-duplicate`            | composition: duplicate XMP properties                                                       |
+| `art.composition-xmp-malformed`            | composition: malformed XMP                                                                  |
+| `art.composition-xmp-namespace`            | composition: property has the wrong namespace                                               |
+| `art.composition-xmp-parent`               | composition: property must belong to an RDF Description                                     |
+| `art.composition-xmp-shape`                | composition: property accepts JSON text only                                                |
+| `art.creator-invalid`                      | creator must be a non-empty list of non-empty strings                                       |
+| `art.creator-public-ambiguous`             | creator: public credits require one unambiguous list of text entries                        |
 | `art.dependency-master-mismatch`           | A dependency master's metadata matches its pinned artwork index.                            |
 | `art.dependency-master-unindexed`          | A dependency master appears in its pinned artwork index.                                    |
 | `art.derivative-alternative-forbidden`     | A derivative does not repeat its master alternative.                                        |
 | `art.derivative-composition-private`       | A derivative does not disclose the private composition.                                     |
 | `art.derivative-field-absent-on-master`    | Repeated derivative metadata is carried by its master.                                      |
+| `art.derivative-field-forbidden`           | field cannot be repeated                                                                    |
 | `art.derivative-field-mismatch`            | Repeated derivative metadata agrees with its master.                                        |
 | `art.derivative-from-mismatch`             | A derivative names its master address.                                                      |
+| `art.derivative-generation-forbidden`      | field is generation detail and is never repeated on a derivative                            |
 | `art.derivative-marker-invalid`            | A derivative marker has the required true value.                                            |
 | `art.derivative-marker-missing`            | A WebP or JPEG is marked as a derivative.                                                   |
 | `art.derivative-master-missing`            | A derivative has a master among the checked files.                                          |
@@ -36,24 +66,56 @@ The rule code identifies a diagnostic independently of its wording.
 | `art.derivative-note-name-mismatch`        | A derivative name agrees with its indexed note.                                             |
 | `art.derivative-note-private`              | Derivative note fields identify a public note.                                              |
 | `art.derivative-note-selection-mismatch`   | A derivative primary note agrees with the note naming the image.                            |
+| `art.former-names-invalid`                 | formerNames must be a non-empty list of distinct non-empty strings                          |
+| `art.generation-xmp-duplicate-attributes`  | generation metadata: duplicate XMP attributes                                               |
+| `art.generation-xmp-malformed`             | generation metadata: malformed XMP                                                          |
+| `art.generator-invalid`                    | generator must be a JSON object written as a string                                         |
 | `art.identifier-address-mismatch`          | An image identifier agrees with its address.                                                |
 | `art.jpeg-derived-from`                    | A JPEG names its master address.                                                            |
 | `art.jpeg-foreign-metadata`                | A JPEG carries no foreign metadata.                                                         |
+| `art.jpeg-marker-invalid`                  | invalid JPEG marker                                                                         |
 | `art.jpeg-metadata-forbidden`              | A JPEG carries only the allowed metadata fields.                                            |
+| `art.jpeg-segment-length`                  | invalid JPEG segment length                                                                 |
+| `art.jpeg-segment-truncated`               | truncated JPEG segment                                                                      |
+| `art.jpeg-signature-missing`               | not a JPEG                                                                                  |
+| `art.jpeg-xmp-duplicate`                   | multiple JPEG XMP packets                                                                   |
 | `art.master-address-duplicate`             | Each original master has a unique address.                                                  |
+| `art.master-role-unselected`               | Master dimensions select a supported role.                                                  |
+| `art.png-chunk-crc`                        | Each PNG chunk passes its CRC check.                                                        |
+| `art.png-chunk-truncated`                  | PNG chunk is truncated                                                                      |
 | `art.png-derived-marker`                   | A PNG master is not marked as a derivative.                                                 |
+| `art.png-iend-missing`                     | PNG has no IEND chunk                                                                       |
+| `art.png-signature-missing`                | not a PNG: the signature is missing                                                         |
+| `art.png-text-keyword-invalid`             | A PNG text keyword has valid syntax.                                                        |
 | `art.primary-note-malformed`               | The primary note address has the complete canonical shape.                                  |
 | `art.primary-note-missing`                 | The primary note exists in the content index.                                               |
 | `art.primary-note-name-mismatch`           | The artwork name agrees with the named primary note.                                        |
 | `art.primary-note-selection-mismatch`      | The primary note agrees with the note naming the picture.                                   |
 | `art.referenced-master-missing`            | A referenced indexed picture has its original available.                                    |
 | `art.slot-size`                            | A picture fits the dimensions required by its slot.                                         |
+| `art.source-type-invalid`                  | The digital source type is a supported token or full URI.                                   |
+| `art.source-type-xmp-duplicate`            | digitalSourceType: duplicate XMP properties                                                 |
+| `art.source-type-xmp-uri`                  | digitalSourceType: expected a URI                                                           |
 | `art.standard-text-mismatch`               | XMP and standard text agree.                                                                |
 | `art.standard-text-missing`                | A PNG carries standard text for its XMP metadata.                                           |
 | `art.subject-invalid`                      | An original declares a subject from the supported list.                                     |
 | `art.subject-other-description`            | An original with subject other describes its subject.                                       |
 | `art.subject-xmp-duplicate`                | The XMP packet declares a single subject.                                                   |
 | `art.subject-xmp-malformed`                | The subject declaration is valid XMP.                                                       |
+| `art.svg-input-type`                       | an SVG is given as text or bytes                                                            |
+| `art.svg-metadata-duplicate`               | An SVG contains at most one hl-provenance metadata element.                                 |
+| `art.svg-metadata-element-invalid`         | The hl-provenance ID is on an SVG metadata element.                                         |
+| `art.svg-root-invalid`                     | The SVG root element is svg.                                                                |
+| `art.svg-root-missing`                     | the SVG has no root element                                                                 |
+| `art.svg-root-prefixed`                    | An SVG has an unprefixed root element.                                                      |
+| `art.svg-utf8-invalid`                     | the SVG is not valid UTF-8                                                                  |
+| `art.webp-chunk-header-truncated`          | a WebP chunk header is truncated                                                            |
+| `art.webp-chunk-truncated`                 | Each WebP chunk fits inside the file.                                                       |
+| `art.webp-generation-xmp-ambiguous`        | generation metadata: ambiguous WebP XMP packets                                             |
+| `art.webp-primary-chunk-invalid`           | a WebP with no VP8X header must start with a VP8 or VP8L image chunk                        |
+| `art.webp-riff-size`                       | the WebP RIFF size is wrong                                                                 |
+| `art.webp-signature-missing`               | not a WebP: the RIFF/WEBP signature is missing                                              |
+| `art.xml-character-invalid`                | Text uses characters XML can represent.                                                     |
 | `art.xmp-field-missing`                    | XMP contains the field declared in standard text.                                           |
 | `art.xmp-packet-missing`                   | An image contains its required XMP metadata.                                                |
 | `calendar.calendar-field-placement`        | Calendar calendar field placement.                                                          |
@@ -244,6 +306,26 @@ The rule code identifies a diagnostic independently of its wording.
 | `homepage.landing-forbidden`               | A homepage has no landing card block.                                                       |
 | `homepage.required`                        | A content tree contains a homepage.                                                         |
 | `homepage.shortcode-required`              | A homepage declares a shortcode.                                                            |
+| `link.ambiguous`                           | A link identifies one published target.                                                     |
+| `link.embed-documentation-package`         | A Foundry embed does not name documentation-only assets.                                    |
+| `link.embed-missing-relationship`          | A Foundry embed names a declared package relationship.                                      |
+| `link.embed-not-asset`                     | An embed names a file asset.                                                                |
+| `link.embed-packagebuild`                  | A Foundry embed does not depend on package-build assets.                                    |
+| `link.event-anchor`                        | A prose link does not name an event.                                                        |
+| `link.frontmatter-wikilink`                | Frontmatter contains data rather than wikilinks.                                            |
+| `link.homepage-landing-url`                | A homepage uses the host-free landing address.                                              |
+| `link.homepage-package-url`                | A homepage uses relocatable package addresses.                                              |
+| `link.homepage-wikilink`                   | A homepage uses Markdown links.                                                             |
+| `link.invalid-address`                     | A link target uses the address grammar.                                                     |
+| `link.no-content-index`                    | A linked package publishes a content index.                                                 |
+| `link.ref-attribute`                       | A wikilink does not declare a ref attribute.                                                |
+| `link.segment-case`                        | Address segments use lowercase.                                                             |
+| `link.shortcode-case`                      | A link shortcode uses lowercase.                                                            |
+| `link.stub`                                | A link target has a published body.                                                         |
+| `link.unknown-anchor`                      | A link names a published section.                                                           |
+| `link.unknown-type`                        | A link names a known content type.                                                          |
+| `link.unlabelled`                          | A wikilink carries a label.                                                                 |
+| `link.unresolved`                          | A link target resolves to a published note.                                                 |
 | `outline.forbidden-slot`                   | A note omits slots forbidden for its kind.                                                  |
 | `outline.misplaced-level`                  | An outline anchor uses its required level.                                                  |
 | `outline.missing-required`                 | A note has its required outline anchor.                                                     |

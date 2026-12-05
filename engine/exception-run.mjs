@@ -103,6 +103,7 @@ export async function sendExceptionSnapshot(snapshot) {
  * @param {{rule: string, address: string, reason: string}[]} options.entries - Loaded exceptions.
  * @param {string} options.cwd - Consumer working directory.
  * @param {{name: string, module: string, args?: string[]}[]} options.guards - Trusted guard programs.
+ * @param {{kind: "run"} | {kind: "build", calendariaVersion: string, sqlTimings?: boolean, sqlTimingsFile?: string}} [options.content] - Content operation to coordinate.
  * @param {NodeJS.ProcessEnv} [options.env] - Environment passed to child processes.
  * @returns {Promise<{exitCode: number, counts: number[], findings: {index: number, kind: "unmatched-address"|"unused-exception"}[]}>} Process and audit result.
  */
@@ -111,9 +112,22 @@ export async function runCoordinatedExceptions({
     entries,
     cwd,
     guards,
+    content = { kind: "run" },
     env = process.env,
 }) {
     if (!Array.isArray(guards)) throw new TypeError("exception guards must be a list");
+    if (
+        !content ||
+        (content.kind !== "run" && content.kind !== "build") ||
+        (content.kind === "build" && !/^\d+\.\d+\.\d+$/.test(content.calendariaVersion))
+    )
+        throw new TypeError("coordinated content requires run or build with a Calendaria version");
+    if (
+        content.kind === "build" &&
+        ((content.sqlTimings !== undefined && typeof content.sqlTimings !== "boolean") ||
+            (content.sqlTimingsFile !== undefined && typeof content.sqlTimingsFile !== "string"))
+    )
+        throw new TypeError("coordinated SQL timing options require a boolean and a file path");
     const contentStages = ["index", "lint", "links", "compile"];
     const guardNames = guards.map(({ name }) => name);
     const stages = [...contentStages, ...guardNames];
@@ -140,7 +154,21 @@ export async function runCoordinatedExceptions({
         {
             name: "content",
             module: cli,
-            args: ["content", "run", ...contentStages],
+            args:
+                content.kind === "build" ?
+                    [
+                        "content",
+                        "build",
+                        "--calendaria-version",
+                        content.calendariaVersion,
+                        ...(content.sqlTimings === true ? ["--sql-timings"]
+                        : content.sqlTimings === false ? ["--no-sql-timings"]
+                        : []),
+                        ...(content.sqlTimingsFile === undefined ?
+                            []
+                        :   ["--sql-timings-file", content.sqlTimingsFile]),
+                    ]
+                :   ["content", "run", ...contentStages],
             expected: contentStages,
         },
         ...guards.map(({ name, module, args = [] }) => ({ name, module, args, expected: [name] })),

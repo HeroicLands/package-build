@@ -6,14 +6,191 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import YAML from "yaml";
 import { runCoordinatedExceptions } from "../engine/exception-run.mjs";
-import { fixture, write } from "./content-session-fixture.js";
+import { fixture, note, write } from "./content-session-fixture.js";
 import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
 
 const moduleUrl = pathToFileURL(path.resolve(__dirname, "../engine/exception-run.mjs")).href;
 const entry = { rule: "coverage.homed-being", address: "lore-n1", reason: "Test." };
 const outlineEntry = { rule: "outline.missing-required", address: "lore-n1", reason: "Test." };
 
+function buildFixture(entries: (typeof entry)[]) {
+    const input = fixture(8);
+    const config = YAML.parse(fs.readFileSync(input.configFile, "utf8"));
+    config.packageBuild = { assets: [{ from: "build/calendars", to: "calendars" }] };
+    config.exceptions = entries;
+    write(input.configFile, YAML.stringify(config));
+    for (const [name, fm] of Object.entries({
+        World: {
+            type: "place",
+            subType: "world",
+            shortcode: "world",
+            name: { full: "World" },
+            data: {
+                year: { days: 365, hoursPerDay: 24, minutesPerHour: 60, secondsPerMinute: 60 },
+            },
+        },
+        Calendar: {
+            type: "lore",
+            subType: "calendar",
+            shortcode: "calendar",
+            name: { full: "Calendar" },
+            data: {
+                epoch: "720.1",
+                months: [{ name: "Year", days: 365 }],
+                eras: [
+                    { shortcode: "before", name: "Before", start: null },
+                    { shortcode: "present", name: "Present", start: 1 },
+                ],
+            },
+        },
+    }))
+        write(path.join(input.config.paths.content, `${name}.md`), note(fm));
+    return input;
+}
+
+function writeGuard(root: string, entries: (typeof entry)[], suppress: boolean) {
+    const guard = path.join(root, "guard.mjs");
+    write(
+        guard,
+        `import {createCoordinatedGuard} from ${JSON.stringify(moduleUrl)};\nconst participant=createCoordinatedGuard({contentPackage:"sessionproof",entries:${JSON.stringify(entries)}});\nparticipant.stage.registerNotes(["sessionproof-note-lore-n1"]);\nif(${JSON.stringify(suppress)}) participant.stage.suppress({rule:"coverage.homed-being",address:"sessionproof-note-lore-n1"});\nawait participant.finish();\n`,
+    );
+    return guard;
+}
+
+const build = { kind: "build" as const, calendariaVersion: "1.4.2" };
+
 describe("coordinated exception runs", () => {
+    it.each([true, false])(
+        "audits a real content build and a separate guard (guard suppresses: %s)",
+        async (suppress) => {
+            const input = buildFixture([entry]);
+            try {
+                const guard = writeGuard(input.root, [entry], suppress);
+                const result = await runCoordinatedExceptions({
+                    contentPackage: "sessionproof",
+                    entries: [entry],
+                    cwd: input.root,
+                    content: {
+                        ...build,
+                        sqlTimings: true,
+                        sqlTimingsFile: "build/sql-timings.txt",
+                    },
+                    guards: [{ name: "coverage", module: guard }],
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                });
+                expect(result.counts).toEqual([suppress ? 1 : 0]);
+                expect(result.findings).toEqual(
+                    suppress ? [] : [{ index: 0, kind: "unused-exception" }],
+                );
+                expect(result.exitCode).toBe(suppress ? 0 : 1);
+                expect(
+                    fs.readFileSync(path.join(input.root, "build/sql-timings.txt"), "utf8"),
+                ).toMatch(/^SQL timings\naudience all: /);
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "passes SQL timing destinations through content build's output validation",
+        async () => {
+            const input = buildFixture([]);
+            try {
+                const source = path.join(input.config.paths.content, "Note0.md");
+                const before = fs.readFileSync(source, "utf8");
+                await expect(
+                    runCoordinatedExceptions({
+                        contentPackage: "sessionproof",
+                        entries: [],
+                        cwd: input.root,
+                        guards: [],
+                        content: { ...build, sqlTimingsFile: source },
+                        env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                    }),
+                ).rejects.toThrow(/did not report every stage/);
+                expect(fs.readFileSync(source, "utf8")).toBe(before);
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "runs the real content build without exceptions or guards",
+        async () => {
+            const input = buildFixture([]);
+            try {
+                const result = await runCoordinatedExceptions({
+                    contentPackage: "sessionproof",
+                    entries: [],
+                    cwd: input.root,
+                    content: build,
+                    guards: [],
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                });
+                expect(result).toEqual({ exitCode: 0, counts: [], findings: [] });
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "audits unused exceptions even when a completed build reports an ordinary lint error",
+        async () => {
+            const input = buildFixture([entry]);
+            try {
+                const file = path.join(input.config.paths.content, "Note1.md");
+                write(file, fs.readFileSync(file, "utf8").replace("---\n", "---\nunknown: true\n"));
+                const guard = writeGuard(input.root, [entry], false);
+                const result = await runCoordinatedExceptions({
+                    contentPackage: "sessionproof",
+                    entries: [entry],
+                    cwd: input.root,
+                    content: build,
+                    guards: [{ name: "coverage", module: guard }],
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                });
+                expect(result.exitCode).toBe(1);
+                expect(result.findings).toEqual([{ index: 0, kind: "unused-exception" }]);
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "refuses a final audit when content build aborts before its stages finish",
+        async () => {
+            const input = buildFixture([entry]);
+            try {
+                write(
+                    path.join(input.config.paths.content, "Malformed.md"),
+                    "---\ntype: doc\nbroken: [ }\n---\n",
+                );
+                const guard = writeGuard(input.root, [entry], true);
+                await expect(
+                    runCoordinatedExceptions({
+                        contentPackage: "sessionproof",
+                        entries: [entry],
+                        cwd: input.root,
+                        content: build,
+                        guards: [{ name: "coverage", module: guard }],
+                        env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                    }),
+                ).rejects.toThrow(/did not report every stage/);
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
     it(
         "combines a real content run and an independent guard before auditing",
         async () => {

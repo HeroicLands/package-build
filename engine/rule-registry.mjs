@@ -6,6 +6,9 @@
 import { createDiagnosticRuleRegistry } from "./diagnostic-rules.mjs";
 import { ART_DIAGNOSTIC_RULES } from "./rules-art.mjs";
 import { ART_PROVENANCE_DIAGNOSTIC_RULES } from "./rules-art-provenance.mjs";
+import { ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES } from "./rules-art-provenance-more.mjs";
+import { ART_COMPOSITION_VALIDATION_RULES } from "./rules-art-composition-validation.mjs";
+import { CONTENT_LINK_RULES } from "./rules-content-links.mjs";
 import { CONTENT_INDEX_RULES } from "./rules-content-index.mjs";
 import { CONTENT_LINT_RULES } from "./rules-content-lint.mjs";
 import { CONTENT_SPAN_RULES } from "./rules-content-spans.mjs";
@@ -53,6 +56,9 @@ export function createPackageDiagnosticRuleRegistry(externalRules = []) {
     return createDiagnosticRuleRegistry([
         ...ART_DIAGNOSTIC_RULES,
         ...ART_PROVENANCE_DIAGNOSTIC_RULES,
+        ...ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES,
+        ...ART_COMPOSITION_VALIDATION_RULES,
+        ...CONTENT_LINK_RULES,
         ...CONTENT_INDEX_RULES,
         ...CONTENT_LINT_RULES,
         ...CONTENT_SPAN_RULES,
