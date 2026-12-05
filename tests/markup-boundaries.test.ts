@@ -29,7 +29,12 @@ const write = (name: string, text: string) => {
 describe("fenced div boundaries", () => {
     it("refuses a closing fence held by a blockquote's lazy continuation", () => {
         expect(scanBlocks(LAZY).errors).toEqual([
-            { line: 1, column: 1, message: "secret block needs a closing ::: line" },
+            {
+                line: 1,
+                column: 1,
+                message: "secret block needs a closing ::: line",
+                rule: "content.block-unclosed",
+            },
         ]);
         expect(scanBlocks(LAZY.replace("\n:::\n", "\n> :::\n")).errors).toHaveLength(1);
         expect(scanBlocks(VALID).errors).toEqual([]);

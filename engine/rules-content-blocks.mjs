@@ -1,0 +1,21 @@
+/*
+ * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty")
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/** Diagnostic rules emitted by block scanning. */
+export const CONTENT_BLOCK_RULES = Object.freeze([
+    { code: "content.block-empty", description: "A block has content." },
+    { code: "content.block-unknown", description: "A named block is recognized." },
+    { code: "content.block-nested-unsupported", description: "A block permits its nested block." },
+    {
+        code: "content.block-nested-secret",
+        description: "A secret does not contain another secret.",
+    },
+    { code: "content.block-attributes-braces", description: "Block attributes use braces." },
+    { code: "content.block-unclosed", description: "A block has a closing fence." },
+    {
+        code: "content.block-page-heading",
+        description: "A block does not contain a page-starting heading.",
+    },
+]);
