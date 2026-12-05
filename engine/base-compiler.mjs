@@ -640,7 +640,7 @@ export class BasePackCompiler {
      * sentinel carries `alreadyReported` so the compile loop's generic catch
      * does not add a fourth, vaguer line on top of the three already said.
      *
-     * @param {readonly {message: string, line?: number, column?: number}[]} findings
+     * @param {readonly {message: string, file?: string, line?: number, column?: number, rule?: string, address?: string}[]} findings
      * @throws {Error} When `findings` is non-empty, after reporting all of them.
      */
     reportConvertBodyFindings(findings) {
@@ -661,6 +661,8 @@ export class BasePackCompiler {
                 file: finding.file,
                 line: finding.line,
                 column: finding.column,
+                rule: finding.rule,
+                address: finding.address,
             });
         }
         if (findings.length) {
@@ -811,7 +813,7 @@ export class BasePackCompiler {
             });
         }
         for (const finding of expanded.findings.expressions) {
-            findings.push({ message: finding.message, line: finding.line, column: finding.column });
+            findings.push({ ...finding });
         }
         this.reportConvertBodyFindings(findings);
         if (expanded.linkError) throw expanded.linkError;
@@ -985,7 +987,7 @@ export class BasePackCompiler {
      * naming the file alone beats naming a line that is not the problem.
      *
      * @param {string} message - What is wrong, in one sentence.
-     * @param {{file?: string, line?: number, column?: number}} [position] - Where, if known.
+     * @param {{file?: string, line?: number, column?: number, rule?: string, address?: string}} [position] - Where, if known.
      * @returns {void}
      */
     noteWarn(message, position) {
@@ -1012,6 +1014,8 @@ export class BasePackCompiler {
             column: position?.column,
             severity: "error",
             message,
+            ...(position?.rule ? { rule: position.rule } : {}),
+            ...(position?.address ? { address: position.address } : {}),
         });
     }
 

@@ -191,7 +191,7 @@ const HELPERS = Object.freeze([
                 if (result.error)
                     throw expressionError(
                         RangeError,
-                        "expression.sql-failed",
+                        result.rule,
                         `SQL expression failed: ${result.error}`,
                     );
                 return result.value;
@@ -703,6 +703,14 @@ function refFaults(body, figures, eventContext) {
     return faults;
 }
 
+function expressionContainsSql(source) {
+    const contains = (node) =>
+        node &&
+        typeof node === "object" &&
+        (node.path?.original === "sql" || Object.values(node).some(contains));
+    return Boolean(contains(Handlebars.parse(source).body));
+}
+
 /** Where an offset into `body` sits, in the file's own line and column. */
 function positionAt(body, offset, bodyLine) {
     const before = String(body).slice(0, offset);
@@ -753,24 +761,30 @@ export function renderMarkdownExpressions(
     const engine = Handlebars.create();
     for (const helper of HELPERS)
         engine.registerHelper(helper.name, helper.make({ sqlResults, dates, figures, events, fm }));
-    const staticFaults = new Map(
-        refFaults(body, figures, { events, fm, dates }).map((f) => [f.offset, f]),
-    );
+    const staticFaults = new Map();
+    for (const fault of refFaults(body, figures, { events, fm, dates })) {
+        const atOffset = staticFaults.get(fault.offset) ?? [];
+        atOffset.push(fault);
+        staticFaults.set(fault.offset, atOffset);
+    }
     const markdown = replaceOutsideCode(body, EXPRESSION, (source, _inside, offset) => {
-        const fault = staticFaults.get(offset);
-        if (fault) {
+        const faults = staticFaults.get(offset);
+        if (faults?.length) {
             const { line, column } = positionAt(body, offset, bodyLine);
-            const finding = {
-                ...(file ? { file } : {}),
-                line,
-                column,
-                severity: "error",
-                ...(fault.rule ? { rule: fault.rule } : {}),
-                ...(typeof address === "string" ? { address } : {}),
-                message: `Markdown expression ${source} failed: ${fault.message}`,
-            };
-            if (fault.referenceOnly) Object.defineProperty(finding, "code", { value: "reference" });
-            findings.push(finding);
+            for (const fault of faults) {
+                const finding = {
+                    ...(file ? { file } : {}),
+                    line,
+                    column,
+                    severity: "error",
+                    ...(fault.rule ? { rule: fault.rule } : {}),
+                    ...(typeof address === "string" ? { address } : {}),
+                    message: `Markdown expression ${source} failed: ${fault.message}`,
+                };
+                if (fault.referenceOnly)
+                    Object.defineProperty(finding, "code", { value: "reference" });
+                findings.push(finding);
+            }
             return source;
         }
         try {
@@ -794,7 +808,7 @@ export function renderMarkdownExpressions(
             return rendered;
         } catch (error) {
             const { line, column } = positionAt(body, offset, bodyLine);
-            findings.push({
+            const finding = {
                 ...(file ? { file } : {}),
                 line,
                 column,
@@ -802,7 +816,15 @@ export function renderMarkdownExpressions(
                 ...(typeof error.rule === "string" ? { rule: error.rule } : {}),
                 ...(typeof address === "string" ? { address } : {}),
                 message: `Markdown expression ${source} failed: ${error.message}`,
-            });
+            };
+            if (
+                typeof error.rule === "string" &&
+                (error.rule.startsWith("expression.ref-") ||
+                    error.rule.startsWith("expression.event-")) &&
+                !expressionContainsSql(source)
+            )
+                Object.defineProperty(finding, "code", { value: "reference" });
+            findings.push(finding);
             return source;
         }
     });

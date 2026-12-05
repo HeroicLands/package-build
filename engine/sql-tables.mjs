@@ -1827,21 +1827,34 @@ export async function prepareInlineSqlExpressions(db, sources) {
             if (!cache.has(query)) {
                 try {
                     const result = await db.query(query);
-                    if (result.columnNames.length !== 1 || result.rows.length !== 1)
-                        throw new RangeError("scalar SQL needs exactly one column and one row");
-                    const value = result.rows[0][result.columnNames[0]];
-                    if (value === null || value === undefined || value === "") {
-                        // Private metadata can distinguish unavailable values from query faults.
-                        cache.set(query, { error: "scalar SQL result is empty", empty: true });
+                    if (result.columnNames.length !== 1 || result.rows.length !== 1) {
+                        cache.set(query, {
+                            error: "scalar SQL needs exactly one column and one row",
+                            rule: "expression.sql-result-shape",
+                        });
                     } else {
-                        if (!["string", "number", "boolean", "bigint"].includes(typeof value))
-                            throw new TypeError(
-                                "scalar SQL result must be a number, string, Boolean, or null",
-                            );
-                        cache.set(query, { value });
+                        const value = result.rows[0][result.columnNames[0]];
+                        if (value === null || value === undefined || value === "") {
+                            // Private metadata can distinguish unavailable values from query faults.
+                            cache.set(query, {
+                                error: "scalar SQL result is empty",
+                                rule: "expression.sql-result-empty",
+                                empty: true,
+                            });
+                        } else {
+                            if (!["string", "number", "boolean", "bigint"].includes(typeof value))
+                                cache.set(query, {
+                                    error: "scalar SQL result must be a number, string, Boolean, or null",
+                                    rule: "expression.sql-result-type",
+                                });
+                            else cache.set(query, { value });
+                        }
                     }
                 } catch (error) {
-                    cache.set(query, { error: String(error?.message ?? error).split("\n")[0] });
+                    cache.set(query, {
+                        error: String(error?.message ?? error).split("\n")[0],
+                        rule: "expression.sql-query-failed",
+                    });
                 }
             }
             values.set(query, cache.get(query));

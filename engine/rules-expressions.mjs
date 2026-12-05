@@ -12,7 +12,22 @@ export const EXPRESSION_RULES = Object.freeze([
     },
     { code: "expression.sql-query", description: "An SQL helper names a nonempty query." },
     { code: "expression.sql-unprepared", description: "An SQL helper has a prepared result." },
-    { code: "expression.sql-failed", description: "An SQL helper has a successful result." },
+    {
+        code: "expression.sql-query-failed",
+        description: "An SQL expression query executes successfully.",
+    },
+    {
+        code: "expression.sql-result-shape",
+        description: "An SQL expression returns one row and one column.",
+    },
+    {
+        code: "expression.sql-result-empty",
+        description: "An SQL expression returns a nonempty scalar.",
+    },
+    {
+        code: "expression.sql-result-type",
+        description: "An SQL expression returns a supported scalar type.",
+    },
     { code: "expression.date-arguments", description: "Date formatting receives valid arguments." },
     { code: "expression.date-invalid", description: "A formatted date resolves." },
     { code: "expression.date-calendar", description: "The selected calendar prints the date." },
