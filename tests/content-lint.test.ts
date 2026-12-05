@@ -12,7 +12,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { isValidShortcode, lintContentTree } from "../engine/content-lint.mjs";
-import { indexRecordsFor } from "../engine/content-index.mjs";
+import { collectContentIndex, indexRecordsFor } from "../engine/content-index.mjs";
 
 /** A throwaway content tree, described as `{ relPath: contents }`. */
 function tree(files: Record<string, string>): string {
@@ -95,6 +95,53 @@ describe("isValidShortcode", () => {
 });
 
 describe("lintContentTree", () => {
+    it("identifies each duplicate by its actual canonical note address", () => {
+        const root = tree({ "A.md": note(), "B.md": note({ name: "Other" }) });
+        const records = collectContentIndex(root, { contentPackage: "world", skipDirectories: [] });
+        const result = lintContentTree(root, { records, contentPackage: "world" });
+        const duplicates = result.findings.filter(
+            (finding: any) => finding.rule === "content.duplicate-address",
+        );
+        expect(duplicates).toHaveLength(2);
+        expect(duplicates.map((finding: any) => finding.address)).toEqual([
+            "world-sohl-affliction-aconite",
+            "world-sohl-affliction-aconite",
+        ]);
+    });
+
+    it("codes a malformed shortcode without assigning an invented address", () => {
+        const root = tree({ "A.md": note({ shortcode: "Aconite" }) });
+        const problems: any[] = [];
+        const result = lintContentTree(root, { skipDirectories: [], problems });
+        const finding: any = result.findings.find((entry) =>
+            entry.message.includes("alphanumeric"),
+        );
+        expect(finding.rule).toBe("content.note-shortcode");
+        expect(finding.address).toBeUndefined();
+    });
+
+    it("codes unsupported content types and addresses a valid note", () => {
+        const root = tree({ "A.md": note() });
+        const records = collectContentIndex(root, { contentPackage: "world", skipDirectories: [] });
+        const result = lintContentTree(root, {
+            records,
+            contentPackage: "world",
+            config: { packageKind: "documentation" },
+        });
+        const finding: any = result.findings.find((entry) =>
+            entry.message.includes("compiles to a Foundry document"),
+        );
+        expect(finding).toMatchObject({
+            rule: "content.package-type",
+            address: "world-sohl-affliction-aconite",
+        });
+    });
+
+    it("marks a missing content tree without inventing a note address", () => {
+        const result = lintContentTree(tree({}), { skipDirectories: [] });
+        expect(result.findings[0]).toMatchObject({ rule: "content.empty-tree" });
+        expect((result.findings[0] as any).address).toBeUndefined();
+    });
     it("reports nothing for a clean tree, and says what it inspected", () => {
         const r = lintContentTree(
             tree({
