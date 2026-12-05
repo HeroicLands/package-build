@@ -166,7 +166,11 @@ import { emitCalendarArtifacts } from "../engine/calendar-artifacts.mjs";
 import { stagePackageBuildAssets } from "../engine/build-assets.mjs";
 import { DEPLOYED_ASSET_TYPES } from "../engine/asset-types.mjs";
 import { createContentSession, CONTENT_TARGETS } from "../engine/content-session.mjs";
-import { createExceptionRun, createExceptionRunId } from "../engine/exception-run.mjs";
+import {
+    createExceptionRun,
+    createExceptionRunId,
+    sendExceptionSnapshot,
+} from "../engine/exception-run.mjs";
 import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
 import { EXTERNAL_GUARD_RULES } from "../engine/rules-external-guards.mjs";
 import { createFirstUseChecker } from "../engine/first-use.mjs";
@@ -2212,13 +2216,29 @@ function contentRunCommand() {
             try {
                 const config = argv[CONTENT_CONFIG] ?? loadPackConfig();
                 const targets = CONTENT_TARGETS.filter((target) => argv.targets.includes(target));
+                const coordinated = process.env.PACKAGE_BUILD_EXCEPTION_STAGE === "content";
+                if (
+                    coordinated &&
+                    (typeof process.send !== "function" ||
+                        targets.length !== CONTENT_TARGETS.length ||
+                        argv.references === false)
+                )
+                    throw new Error(
+                        "coordinated content requires an IPC channel and every content stage",
+                    );
                 const fullExceptionRun =
-                    config.exceptions?.length ?
+                    config.exceptions?.length || coordinated ?
                         createExceptionRun({
-                            runId: createExceptionRunId(),
+                            runId:
+                                coordinated ?
+                                    process.env.PACKAGE_BUILD_EXCEPTION_RUN_ID
+                                :   createExceptionRunId(),
                             contentPackage: config.contentPackage,
-                            entries: config.exceptions,
-                            stages: exceptionStages(config, [...new Set(["index", ...targets])]),
+                            entries: config.exceptions ?? [],
+                            stages:
+                                coordinated ?
+                                    [...new Set(["index", ...targets])]
+                                :   exceptionStages(config, [...new Set(["index", ...targets])]),
                         })
                     :   undefined;
                 const lintExceptionStage =
@@ -2273,7 +2293,10 @@ function contentRunCommand() {
                     compileExceptionStage.finish();
                     indexExceptionStage.finish();
                     linkExceptionStage.finish();
-                    reportExceptionAudit(fullExceptionRun, config);
+                    if (coordinated) {
+                        for (const name of ["index", "lint", "links", "compile"])
+                            await sendExceptionSnapshot(fullExceptionRun.snapshot(name));
+                    } else reportExceptionAudit(fullExceptionRun, config);
                 }
             } catch (error) {
                 reportContentFailure(error, shared);

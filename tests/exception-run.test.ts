@@ -32,6 +32,97 @@ describe("package diagnostic registry", () => {
 });
 
 describe("exception run", () => {
+    it("enforces guard ownership at capture and requires every external rule owner before audit", () => {
+        const entries = [
+            { rule: "settlement.urban-share", address: "place-town", reason: "Town." },
+            { rule: "coverage.homed-being", address: "place-town", reason: "No resident." },
+        ];
+        const run = createExceptionRun({
+            runId: createExceptionRunId(),
+            contentPackage: "demo",
+            entries,
+            stages: ["index", "lint", "compile", "outline"],
+        });
+        const outline = run.stage("outline");
+        expect(() =>
+            outline.suppress({ rule: "settlement.urban-share", address: "demo-note-place-town" }),
+        ).toThrow(/does not own/);
+        expect(() =>
+            outline.suppress({ rule: "coverage.homed-being", address: "demo-note-place-town" }),
+        ).toThrow(/does not own/);
+        const index = run.stage("index");
+        index.registerNotes(["demo-note-place-town"]);
+        expect(
+            index.suppress({ rule: "settlement.urban-share", address: "demo-note-place-town" }),
+        ).toBe(true);
+        index.finish();
+        const lint = run.stage("lint");
+        expect(
+            lint.suppress({ rule: "settlement.urban-share", address: "demo-note-place-town" }),
+        ).toBe(true);
+        lint.finish();
+        const compile = run.stage("compile");
+        expect(
+            compile.suppress({ rule: "settlement.urban-share", address: "demo-note-place-town" }),
+        ).toBe(true);
+        compile.finish();
+        outline.finish();
+        expect(() => run.finalize()).toThrow(/requires guard coverage/);
+    });
+
+    it("rejects snapshots whose roster omits the owner of a configured guard rule", () => {
+        const runId = createExceptionRunId();
+        const entries = [
+            { rule: "coverage.homed-being", address: "place-town", reason: "No resident." },
+        ];
+        const run = createExceptionRun({
+            runId,
+            contentPackage: "demo",
+            entries,
+            stages: ["outline"],
+        });
+        run.stage("outline").registerNotes(["demo-note-place-town"]);
+        run.stage("outline").finish();
+        expect(() =>
+            mergeExceptionRunSnapshots({
+                runId,
+                contentPackage: "demo",
+                entries,
+                stages: ["outline"],
+                snapshots: [{ stage: "outline", snapshot: run.snapshot("outline") }],
+            }),
+        ).toThrow(/requires guard coverage/);
+    });
+
+    it("rejects a forged guard snapshot that claims an internal finding", () => {
+        const runId = createExceptionRunId();
+        const entries = [
+            { rule: "settlement.urban-share", address: "place-town", reason: "Town." },
+        ];
+        const run = createExceptionRun({
+            runId,
+            contentPackage: "demo",
+            entries,
+            stages: ["outline"],
+        });
+        run.stage("outline").registerNotes(["demo-note-place-town"]);
+        run.stage("outline").finish();
+        const snapshot = run.snapshot("outline");
+        snapshot.stages[0].findings.push({
+            rule: "settlement.urban-share",
+            address: "demo-note-place-town",
+        });
+        expect(() =>
+            mergeExceptionRunSnapshots({
+                runId,
+                contentPackage: "demo",
+                entries,
+                stages: ["outline"],
+                snapshots: [{ stage: "outline", snapshot }],
+            }),
+        ).toThrow(/does not own/);
+    });
+
     it("does not count assets or synthetic documents as authored notes", () => {
         const run = createExceptionRun({
             runId: createExceptionRunId(),
@@ -60,7 +151,9 @@ describe("exception run", () => {
         const run = createExceptionRun({
             runId: createExceptionRunId(),
             contentPackage: "demo",
-            externalRules: [{ code: "coverage.blacksmith", description: "Smith coverage." }],
+            externalRules: [
+                { code: "coverage.blacksmith", description: "Smith coverage.", owner: "coverage" },
+            ],
             entries: [
                 { rule: "art.slot-size", address: "place-*", reason: "Small image." },
                 { rule: "coverage.blacksmith", address: "place-town", reason: "No smith." },
@@ -146,7 +239,9 @@ describe("exception run", () => {
             { rule: "coverage.blacksmith", address: "place-town", reason: "No smith." },
             { rule: "content.note-shortcode", address: "place-absent", reason: "Missing." },
         ];
-        const externalRules = [{ code: "coverage.blacksmith", description: "Smith coverage." }];
+        const externalRules = [
+            { code: "coverage.blacksmith", description: "Smith coverage.", owner: "coverage" },
+        ];
         const options = {
             runId: createExceptionRunId(),
             contentPackage: "demo",

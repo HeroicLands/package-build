@@ -60,3 +60,14 @@ export const EXTERNAL_GUARD_RULES = Object.freeze([
         description: "An affiliation location reaches a registered land.",
     },
 ]);
+
+/** The trusted guard participant responsible for each published guard rule. */
+export const EXTERNAL_GUARD_RULE_OWNERS = Object.freeze(
+    Object.fromEntries(
+        EXTERNAL_GUARD_RULES.map(({ code }) => {
+            if (code.startsWith("outline.")) return [code, "outline"];
+            if (code.startsWith("coverage.")) return [code, "coverage"];
+            throw new TypeError(`external rule ${code} has no guard owner`);
+        }),
+    ),
+);
