@@ -1102,3 +1102,30 @@ it("retains documentation command rules in Texinfo findings", () => {
         expect.objectContaining({ rule: "frontmatter.command-script-missing", kind: "commands" }),
     );
 });
+
+it("formats command and malformed YAML findings with their rule and location", () => {
+    const files = small({
+        "docs/commands.md": note(
+            "Commands",
+            "  parent: pkg-none-doc-index",
+            "# Commands",
+            "commands: [{name: missing, script: absent}]\n",
+        ),
+        "docs/broken.md": "---\nname: [\n---\n# Broken\n",
+    });
+    const result = run(files);
+    const command = result.findings.find(
+        (finding: any) => finding.rule === "frontmatter.command-script-missing",
+    );
+    const yaml = result.findings.find(
+        (finding: any) => finding.rule === "frontmatter.documentation-yaml-syntax",
+    );
+    expect(command).toMatchObject({ file: "docs/docs/commands.md", line: 5 });
+    expect(yaml).toMatchObject({ file: "docs/docs/broken.md", line: 2 });
+    for (const finding of [command, yaml]) {
+        expect(formatFinding(finding)).toContain(
+            `${finding.file}:${finding.line}:${finding.column}: error:`,
+        );
+        expect(formatFinding(finding)).toContain(`[${finding.rule}]`);
+    }
+});
