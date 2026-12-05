@@ -38,6 +38,15 @@ describe("verse div diagnostic rules", () => {
         ).toHaveLength(2);
         expect(
             mismatch.filter(({ rule }) => rule === "content.verse-work-stanza-count"),
+        ).toHaveLength(0);
+        const sharedMismatch = scanVerse(
+            `${block("One\n\nTwo\n\n--- {.canto}\n\nThree")}\n\n${block("Four")}`,
+        ).errors;
+        expect(
+            sharedMismatch.filter(({ rule }) => rule === "content.verse-work-canto-count"),
+        ).toHaveLength(2);
+        expect(
+            sharedMismatch.filter(({ rule }) => rule === "content.verse-work-stanza-count"),
         ).toHaveLength(2);
         const expected = [
             "content.verse-div-attributes-braces",
@@ -63,10 +72,14 @@ describe("verse div diagnostic rules", () => {
         const unsuppressed = mismatch.filter(
             (finding) => !tracker.suppress({ rule: finding.rule, address: "demo-note-lore-poem" }),
         );
-        expect(unsuppressed.map(({ rule }) => rule)).toEqual([
+        expect(unsuppressed).toEqual([]);
+        const sharedUnsuppressed = sharedMismatch.filter(
+            (finding) => !tracker.suppress({ rule: finding.rule, address: "demo-note-lore-poem" }),
+        );
+        expect(sharedUnsuppressed.map(({ rule }) => rule)).toEqual([
             "content.verse-work-stanza-count",
             "content.verse-work-stanza-count",
         ]);
-        expect(tracker.counts()).toEqual([2]);
+        expect(tracker.counts()).toEqual([4]);
     });
 });

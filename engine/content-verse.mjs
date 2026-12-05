@@ -793,7 +793,7 @@ export function workShapeFindings(blocks) {
                     }
                 }
             }
-            for (let canto = 0; canto < Math.max(expected.length, actual.length); canto++) {
+            for (let canto = 0; canto < Math.min(expected.length, actual.length); canto++) {
                 if (expected[canto] === actual[canto]) continue;
                 const message = `work=${key}, canto ${canto + 1}: ${expected[canto] ?? 0} stanzas in the first version and ${actual[canto] ?? 0} in this version`;
                 for (const block of [first, version]) {
