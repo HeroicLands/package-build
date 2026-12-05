@@ -432,6 +432,45 @@ describe("preparing directives ahead of expansion", () => {
         ).toHaveLength(1);
     });
 
+    it("does not assign a broad waiver to parse, bind, resource or clone failures", async () => {
+        const cases = ["SELECT FROM", "SELECT missing_column FROM notes"];
+        for (const query of cases) {
+            const prepared = await prepareSqlTables(db, [
+                { source: "N.md", markdown: `\`\`\`sql\n${query}\n\`\`\`` },
+            ]);
+            expect(prepared.get("N.md")?.[0]?.reason).toBeTruthy();
+            expect(prepared.get("N.md")?.[0]?.rule).toBeUndefined();
+        }
+        for (const faulty of [
+            {
+                query: async () => {
+                    throw new Error("resource exhausted");
+                },
+            },
+            { query: async () => ({ columnNames: ["x"], rows: [{ x: () => 1 }] }) },
+        ]) {
+            const prepared = await prepareSqlTables(faulty, [
+                { source: "N.md", markdown: "```sql\nSELECT 1\n```" },
+            ]);
+            expect(prepared.get("N.md")?.[0]?.reason).toBeTruthy();
+            expect(prepared.get("N.md")?.[0]?.rule).toBeUndefined();
+        }
+    });
+
+    it("preserves a rule already attached by a query producer", async () => {
+        const error = Object.assign(new Error("producer failure"), { rule: "producer.specific" });
+        const failing = {
+            query: async () => {
+                throw error;
+            },
+        };
+        await expect(runSqlQuery(failing, "SELECT 1")).rejects.toBe(error);
+        const prepared = await prepareSqlTables(failing, [
+            { source: "N.md", markdown: "```sql\nSELECT 1\n```" },
+        ]);
+        expect(prepared.get("N.md")?.[0]?.rule).toBe("producer.specific");
+    });
+
     it("keys each result by its note, then by the directive's ordinal", async () => {
         const prepared = await prepareSqlTables(db, [{ source: "N.md", markdown: body }]);
 

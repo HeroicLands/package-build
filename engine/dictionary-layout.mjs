@@ -302,8 +302,11 @@ function requireColumns(result, layout) {
     const columns = new Set(result.columns);
     for (const column of LAYOUT_REQUIRED_COLUMNS[layout])
         if (!columns.has(column))
-            throw new Error(
-                `layout=${layout} needs the column "${column}", and the query does not select it`,
+            throw Object.assign(
+                new Error(
+                    `layout=${layout} needs the column "${column}", and the query does not select it`,
+                ),
+                { rule: "table.sql-layout-column-required" },
             );
 }
 

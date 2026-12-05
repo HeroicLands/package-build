@@ -14,6 +14,10 @@ export const SQL_TABLE_RULES = Object.freeze([
     },
     { code: "table.sql-layout-invalid", description: "SQL layout is recognized." },
     {
+        code: "table.sql-layout-column-required",
+        description: "An SQL layout selects its required columns.",
+    },
+    {
         code: "table.sql-key-table-layout",
         description: "SQL key applies to a dictionary or glossary.",
     },
@@ -21,7 +25,6 @@ export const SQL_TABLE_RULES = Object.freeze([
         code: "table.sql-file-reference",
         description: "SQL queries select notes without file references.",
     },
-    { code: "table.sql-query-failed", description: "An SQL query executes successfully." },
     { code: "table.sql-reference-invalid", description: "An SQL reference is an Address." },
     {
         code: "table.sql-reference-context",

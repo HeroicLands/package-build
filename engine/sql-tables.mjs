@@ -155,7 +155,9 @@ const escapeCell = (text) =>
  *
  * @param {string} markdown - The note body, frontmatter already stripped.
  * @returns {Array<{line: number, close: number, indent: string, query: string,
- *   allowEmpty: boolean, sectionLevel: number, showKey: boolean|"only", layout: string, block: string}>} One entry per
+ *   allowEmpty: boolean, sectionLevel: number, showKey: boolean|"only", layout: string,
+ *   problems: string[], findings: Array<{rule: string, message: string}>,
+ *   args: Record<string, string>, block: string}>} One entry per
  *   fence, in document order.
  */
 export function findSqlBlocks(markdown) {
@@ -1430,15 +1432,7 @@ function readJsonAuto(file) {
  *   — every selected alias except the underscore-prefixed ones — and the rows.
  */
 export async function runSqlQuery(db, sql) {
-    let result;
-    try {
-        result = await db.query(sql);
-    } catch (error) {
-        if (error && typeof error === "object" && !error.rule)
-            error.rule = "table.sql-query-failed";
-        throw error;
-    }
-    const { rows, columnNames } = result;
+    const { rows, columnNames } = await db.query(sql);
     if (db.addressContext?.package) {
         for (const row of rows) {
             const value = row[RENDER_ALIASES.ref];
@@ -1646,8 +1640,10 @@ export function renderSqlTable(
  * that followed, so the same directive sits on different lines in each. Its
  * position in the sequence of fences is the same in both.
  *
- * @returns {Promise<Map<string, object[]>>} Note to results, in document order,
- *   each carrying either a rendered `markdown` and its `rows`, or a `reason`.
+ * @returns {Promise<Map<string, Array<{markdown?: string, rows?: number, emptyRule?: string,
+ *   stubsExcluded?: number, allowEmpty: boolean, reason?: string, rule?: string,
+ *   line?: number, column?: number, findings?: Array<{rule: string, message: string}>}>>>}
+ *   Note to results, in document order.
  */
 export async function prepareSqlTables(
     db,
