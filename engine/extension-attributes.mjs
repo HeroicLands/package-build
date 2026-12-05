@@ -29,7 +29,7 @@ const NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
  *   passes a looser pattern; the default is the pattern every other name takes.
  * @param {boolean} [options.positions=false] - Retain the first supplied
  *   attribute's key/value ranges as UTF-16 offsets within this input.
- * @returns {{id: string, classes: string[], values: Record<string, string>, problems: string[],
+ * @returns {{id: string, classes: string[], values: Record<string, string>, problems: string[], problemRules: string[],
  *   positions?: Record<string, {key: {start: number, end: number}, value: {start: number, end: number}}>}}
  */
 export function parseExtensionAttributes(source, { idPattern = NAME, positions = false } = {}) {
@@ -39,7 +39,14 @@ export function parseExtensionAttributes(source, { idPattern = NAME, positions =
         classes: [],
         values: {},
         problems: [],
+        problemRules: [],
         ...(positions ? { positions: {} } : {}),
+    };
+    const problemRules = result.problemRules;
+    Object.defineProperty(result, "problemRules", { value: problemRules, enumerable: false });
+    const problem = (rule, message) => {
+        result.problems.push(message);
+        problemRules.push(rule);
     };
     let at = 0;
     while (at < text.length) {
@@ -51,21 +58,31 @@ export function parseExtensionAttributes(source, { idPattern = NAME, positions =
             while (at < text.length && !/\s/.test(text[at])) at++;
             const name = text.slice(start + 1, at);
             if (!(kind === "#" ? idPattern : NAME).test(name)) {
-                result.problems.push(
+                problem(
+                    kind === "#" ?
+                        "content.attribute-id-invalid"
+                    :   "content.attribute-class-invalid",
                     `invalid ${kind === "#" ? "id" : "class"} attribute ${text.slice(start, at)}`,
                 );
             } else if (kind === "#") {
-                if (result.id) result.problems.push("an attribute list has more than one id");
+                if (result.id)
+                    problem(
+                        "content.attribute-id-duplicate",
+                        "an attribute list has more than one id",
+                    );
                 else result.id = name;
             } else if (result.classes.includes(name)) {
-                result.problems.push(`class .${name} is written twice`);
+                problem("content.attribute-class-duplicate", `class .${name} is written twice`);
             } else result.classes.push(name);
             continue;
         }
         const key = /^[A-Za-z][A-Za-z0-9_-]*/.exec(text.slice(at))?.[0];
         if (!key || text[at + key.length] !== "=") {
             while (at < text.length && !/\s/.test(text[at])) at++;
-            result.problems.push(`${text.slice(start, at)} is not a key=value attribute`);
+            problem(
+                "content.attribute-assignment-invalid",
+                `${text.slice(start, at)} is not a key=value attribute`,
+            );
             continue;
         }
         const keyEnd = at + key.length;
@@ -88,18 +105,24 @@ export function parseExtensionAttributes(source, { idPattern = NAME, positions =
                 value += text[at++];
             }
             valueEnd ??= at;
-            if (!closed) result.problems.push(`${key} has an unclosed quoted value`);
+            if (!closed)
+                problem("content.attribute-quote-unclosed", `${key} has an unclosed quoted value`);
             if (at < text.length && !/\s/.test(text[at])) {
                 while (at < text.length && !/\s/.test(text[at])) at++;
-                result.problems.push(`${key} has text after its quoted value`);
+                problem(
+                    "content.attribute-quote-trailing",
+                    `${key} has text after its quoted value`,
+                );
             }
         } else {
             while (at < text.length && !/\s/.test(text[at])) value += text[at++];
             valueEnd = at;
-            if (/[{},"\[\]]/.test(value)) result.problems.push(`${key} needs a quoted value`);
+            if (/[{},"\[\]]/.test(value))
+                problem("content.attribute-value-quote", `${key} needs a quoted value`);
         }
-        if (!value) result.problems.push(`${key} needs a value`);
-        if (Object.hasOwn(result.values, key)) result.problems.push(`${key} is written twice`);
+        if (!value) problem("content.attribute-value-required", `${key} needs a value`);
+        if (Object.hasOwn(result.values, key))
+            problem("content.attribute-key-duplicate", `${key} is written twice`);
         else {
             result.values[key] = value;
             if (positions)
@@ -137,20 +160,29 @@ const OWNED = Object.freeze(["id", "class"]);
  * other construct is checked for.
  *
  * @param {Record<string, string>} values - The `key=value` attributes parsed.
- * @returns {string[]} One message per refused key, in the order written.
+ * @returns {{rule: string, message: string}[]} One finding per refused key, in the order written.
  */
-export function refusedAttributes(values) {
+export function refusedAttributeFindings(values) {
     const problems = [];
     for (const key of Object.keys(values ?? {})) {
         if (OWNED.includes(key.toLowerCase())) {
-            problems.push(
-                `set ${key} with ${key.toLowerCase() === "id" ? "#id" : ".class"} rather than ${key}=`,
-            );
+            problems.push({
+                rule: "content.attribute-owned",
+                message: `set ${key} with ${key.toLowerCase() === "id" ? "#id" : ".class"} rather than ${key}=`,
+            });
         } else if (key === "map") {
-            problems.push("map is not an attribute");
+            problems.push({ rule: "content.attribute-map", message: "map is not an attribute" });
         } else if (/^on/i.test(key)) {
-            problems.push(`${key} is an event handler and is not written`);
+            problems.push({
+                rule: "content.attribute-event-handler",
+                message: `${key} is an event handler and is not written`,
+            });
         }
     }
     return problems;
+}
+
+/** Return refused attribute messages. */
+export function refusedAttributes(values) {
+    return refusedAttributeFindings(values).map(({ message }) => message);
 }
