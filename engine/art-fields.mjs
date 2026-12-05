@@ -336,6 +336,7 @@ export function checkArtSlotSizes(records = [], { config, assetsBase = "" } = {}
             findings.push({
                 file: artSource(asset, assetsBase),
                 severity: "error",
+                rule: "art.slot-size",
                 message:
                     `${width}×${height} is not the ${slot.size.width}×${slot.size.height} ` +
                     `a \`${slot.key}\` is cut to`,

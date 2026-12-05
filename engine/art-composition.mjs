@@ -104,7 +104,7 @@ export function validateComposition(value) {
  */
 export function checkCompositionSources(sources) {
     const findings = [];
-    const add = (file, message) => findings.push({ file, severity: "error", message });
+    const add = (file, rule, message) => findings.push({ file, severity: "error", rule, message });
     for (const [address, entries] of sources)
         for (const { file, record } of entries) {
             if (record.composition === undefined) continue;
@@ -112,21 +112,35 @@ export function checkCompositionSources(sources) {
             try {
                 recipe = validateComposition(record.composition);
             } catch (error) {
-                add(file, error.message);
+                findings.push({ file, severity: "error", message: error.message });
                 continue;
             }
             for (const layer of recipe.layers) {
                 if (layer.address === address) {
-                    add(file, `composition: component cannot reference itself: ${address}`);
+                    add(
+                        file,
+                        "art.composition-self-reference",
+                        `composition: component cannot reference itself: ${address}`,
+                    );
                     continue;
                 }
                 const matches = sources.get(layer.address);
-                if (!matches?.length) add(file, `composition: missing component ${layer.address}`);
+                if (!matches?.length)
+                    add(
+                        file,
+                        "art.composition-component-missing",
+                        `composition: missing component ${layer.address}`,
+                    );
                 else if (matches.length !== 1)
-                    add(file, `composition: duplicate component ${layer.address}`);
+                    add(
+                        file,
+                        "art.composition-component-duplicate",
+                        `composition: duplicate component ${layer.address}`,
+                    );
                 else if (matches[0].record.composition !== undefined)
                     add(
                         file,
+                        "art.composition-component-nested",
                         `composition: component ${layer.address} must be a source image without a recipe`,
                     );
             }

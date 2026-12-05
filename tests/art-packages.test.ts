@@ -308,6 +308,7 @@ it("refuses a picture-package master whose metadata differs from its indexed row
         {
             file,
             severity: "error",
+            rule: "art.dependency-master-mismatch",
             message:
                 "master artsample-none-image-portrait differs from the index of `artsample` " +
                 'pinned under `art.packages`: creator is ["Other"] in the master and ' +
@@ -320,6 +321,7 @@ it("refuses a picture-package master whose metadata differs from its indexed row
         {
             file,
             severity: "error",
+            rule: "art.dependency-master-unindexed",
             message:
                 "master address artsample-none-image-absent is not an image or icon in the " +
                 "index of `artsample` pinned under `art.packages`",
@@ -685,6 +687,7 @@ it("compares the dimensions of a raster master with its indexed row", async () =
         {
             file,
             severity: "error",
+            rule: "art.dependency-master-mismatch",
             message:
                 "master artsample-none-image-map differs from the index of `artsample` pinned " +
                 "under `art.packages`: width is 4 in the master and 3 in the index",
@@ -775,6 +778,7 @@ it("reports a picture-package picture cited without a master, as an error when o
             line: 3,
             column: 11,
             severity: "error",
+            rule: "art.referenced-master-missing",
             message: message("artsample-none-image-harbor"),
         },
         {
@@ -782,6 +786,7 @@ it("reports a picture-package picture cited without a master, as an error when o
             line: 7,
             column: 4,
             severity: "error",
+            rule: "art.referenced-master-missing",
             message: message("artsample-none-image-harbor"),
         },
     ]);

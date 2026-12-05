@@ -75,6 +75,7 @@ describe("the size a hero image is cut to", () => {
 
         expect(findings).toHaveLength(1);
         expect(findings[0].severity).toBe("error");
+        expect(findings[0].rule).toBe("art.slot-size");
         expect(findings[0].file).toMatch(/dawn\.png$/);
         expect(findings[0].message).toMatch(/1024×1024/);
         expect(findings[0].message).toMatch(/1792×768/);
