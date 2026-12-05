@@ -167,6 +167,7 @@ function lint(
     references = true,
     exceptionOptions: any = {},
     alterIndex: (index: any) => void = () => {},
+    allFindings = false,
 ) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "glossary-entries-"));
     roots.push(root);
@@ -197,7 +198,7 @@ function lint(
             references,
             ...exceptionOptions,
         }).findings,
-    ].filter((finding) => finding.file === own);
+    ].filter((finding) => allFindings || finding.file === own);
 }
 
 /** The text at a finding's position. */
@@ -333,6 +334,51 @@ describe("data.glossary", () => {
         });
         expect(filtered({ exceptionTracker: tracker })).toHaveLength(0);
         expect(tracker.counts()).toEqual([1]);
+    });
+
+    it("retains findings outside a supplied tracker's registry", () => {
+        const text = culture(["    - {name: Stone}", "    - {name: Stone}"]);
+        const entries = [
+            { rule: "glossary.duplicate-name", address: "lore-sinaleclt", reason: "Example" },
+        ];
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(GLOSSARY_RULES),
+            contentPackage: "sohl",
+            entries,
+        });
+        const findings = lint(
+            text,
+            "Lore/Sinale.md",
+            {
+                ...SUPPORT,
+                "Home.md":
+                    "---\ntype: homepage\nshortcode: root\nname: {full: Home}\nid: forbidden\n---\nHome.\n",
+            },
+            false,
+            { exceptionTracker: tracker },
+            () => {},
+            true,
+        );
+        expect(findings.some((f: any) => f.rule === "homepage.id-forbidden")).toBe(true);
+        expect(findings.some((f: any) => f.rule === "glossary.duplicate-name")).toBe(false);
+        expect(tracker.counts()).toEqual([1]);
+    });
+
+    it("accepts an index without package identity when no exception is configured", () => {
+        expect(
+            lintFrontmatter({ notes: [] }, { schemas: NOTE_SCHEMAS, vocabulary: NOTE_VOCABULARY })
+                .findings,
+        ).toEqual([]);
+    });
+
+    it("defers other stages' exception audits", () => {
+        const text = culture([]);
+        const findings = lint(text, "Lore/Sinale.md", SUPPORT, true, {
+            exceptions: [{ rule: "link.unresolved", address: "lore-sinaleclt", reason: "Example" }],
+        });
+        expect(findings.some((f: any) => /unused exception|matches no note/.test(f.message))).toBe(
+            false,
+        );
     });
 
     it("registers only verified note identities for the shared audit", () => {

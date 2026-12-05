@@ -118,6 +118,7 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
         );
     }
     return {
+        supportsRule: (rule) => rules.has(rule),
         registerNotes(addresses) {
             for (const address of addresses) {
                 const local = localAddress(address);

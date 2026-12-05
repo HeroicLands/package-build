@@ -307,6 +307,13 @@ export function createExceptionRun({ runId, contentPackage, entries, stages, ext
         views.set(
             name,
             Object.freeze({
+                supportsRule(rule) {
+                    const owner = owners.get(rule);
+                    return (
+                        rules.has(rule) &&
+                        (owner ? owner === name : INTERNAL_EXCEPTION_STAGES.has(name))
+                    );
+                },
                 registerNotes(addresses) {
                     requireActive();
                     if (

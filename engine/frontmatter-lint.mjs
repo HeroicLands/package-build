@@ -61,7 +61,6 @@ import { scanHeadingAttributes } from "./heading-attributes.mjs";
 import { isAddressTuple } from "./address.mjs";
 import { fail } from "../config.mjs";
 import { normalizeSettlementPopulation } from "./settlement-population.mjs";
-import fs from "node:fs";
 import {
     settlementExemptionTracker,
     settlementNoteAddress,
@@ -93,7 +92,6 @@ import {
     frontmatterValueAt,
     positionInFrontmatter,
     positionOfFrontmatterPath,
-    positionOfYamlPath,
     splitFrontmatter,
 } from "./diagnostics.mjs";
 import { pathnameProblem } from "./pathnames.mjs";
@@ -2043,7 +2041,6 @@ export function lintNote(
  * @param {readonly {rule:string,address:string,reason:string}[]} [opts.exceptions] Reasoned exceptions.
  * @param {object} [opts.exceptionTracker] Shared run-scoped exception tracker.
  * @param {{mode?: "ceiling"|"complete", urbanShare?: number}} [opts.settlementPopulation] Aggregate population policy.
- * @param {string} [opts.configFile] Configuration path for stale selector findings.
  * @returns {{findings: object[], notes: number, settlementExemptNotes: number}} Findings and note counts.
  */
 export function lintFrontmatter(
@@ -2060,24 +2057,33 @@ export function lintFrontmatter(
         exceptions = [],
         exceptionTracker,
         settlementPopulation: authoredPopulation,
-        configFile = "package-build.config.yaml",
     },
 ) {
     const findings = [];
     const settlementPopulation = normalizeSettlementPopulation(authoredPopulation, fail);
     validateSettlementExceptions(exceptions, settlementPopulation);
-    const rules = createPackageDiagnosticRuleRegistry();
     const participant =
         exceptionTracker ??
-        createExceptionTracker({
-            rules,
-            entries: exceptions,
-            contentPackage: index.contentPackage,
+        (exceptions.length && index.contentPackage ?
+            createExceptionTracker({
+                rules: createPackageDiagnosticRuleRegistry(),
+                entries: exceptions,
+                contentPackage: index.contentPackage,
+            })
+        :   undefined);
+    const safeParticipant = participant && {
+        registerNotes: (addresses) => participant.registerNotes(addresses),
+        suppress: (finding) =>
+            typeof participant.supportsRule === "function" &&
+            participant.supportsRule(finding.rule) &&
+            participant.suppress(finding),
+    };
+    const settlementTracker =
+        safeParticipant &&
+        settlementExemptionTracker([], index.contentPackage, {
+            tracker: safeParticipant,
         });
-    const settlementTracker = settlementExemptionTracker([], index.contentPackage, {
-        tracker: participant,
-    });
-    const tracker = {
+    const tracker = settlementTracker && {
         ...settlementTracker,
         filter(note, findings) {
             if (note.address == null || !settlementNoteAddress(note, index.contentPackage))
@@ -2093,7 +2099,7 @@ export function lintFrontmatter(
         : a.file > b.file ? 1
         : 0,
     );
-    tracker.registerNotes(
+    tracker?.registerNotes(
         notes.flatMap((note) => {
             const address =
                 note.address == null ? null : settlementNoteAddress(note, index.contentPackage);
@@ -2127,37 +2133,11 @@ export function lintFrontmatter(
                 finding.address === address &&
                 typeof finding.rule === "string" &&
                 !finding.rule.startsWith("settlement.") &&
-                rules.has(finding.rule) &&
-                participant.suppress({ rule: finding.rule, address })
+                safeParticipant?.suppress({ rule: finding.rule, address })
             )
                 continue;
             findings.push(finding);
         }
     }
-    // A caller supplying a shared tracker owns the audit after all stages run.
-    if (!exceptionTracker && references) {
-        let source = "";
-        try {
-            source = fs.readFileSync(configFile, "utf8");
-        } catch {
-            // A missing configuration has no authored position.
-        }
-        for (const issue of tracker.tracker.audit()) {
-            const entry = exceptions[issue.index];
-            const index = issue.index;
-            findings.push({
-                file: configFile,
-                ...positionOfYamlPath(source, ["exceptions", index, "address"], {
-                    key: true,
-                    expectedValue: entry.address,
-                }),
-                severity: "error",
-                message:
-                    issue.kind === "unmatched-address" ?
-                        `exception ${JSON.stringify(entry.address)} matches no note`
-                    :   `unused exception for ${entry.rule} at ${JSON.stringify(entry.address)}`,
-            });
-        }
-    }
-    return { findings, notes: notes.length, settlementExemptNotes: tracker.count };
+    return { findings, notes: notes.length, settlementExemptNotes: tracker?.count ?? 0 };
 }

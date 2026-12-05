@@ -46,6 +46,33 @@ describe("exception auditing in a full content run", () => {
         },
         SUBPROCESS_TEST_TIMEOUT,
     );
+    it.each([
+        ["lint", "--no-references"],
+        ["content", "run", "lint"],
+    ])(
+        "defers link exception audits in partial invocation %s",
+        (...args) => {
+            const input = fixture(8);
+            try {
+                const config = YAML.parse(fs.readFileSync(input.configFile, "utf8"));
+                config.exceptions = [
+                    { rule: "link.unresolved", address: "lore-n0", reason: "Example." },
+                ];
+                write(input.configFile, YAML.stringify(config));
+                const result = spawnSync(process.execPath, [CLI, ...args], {
+                    cwd: input.root,
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                    encoding: "utf8",
+                });
+                const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+                expect(output).not.toContain("unused exception");
+                expect(output).not.toContain("[config.exception-unused]");
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
     it(
         "does not publish an index missing a note rejected during derivation",
         () => {

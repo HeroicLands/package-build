@@ -1807,33 +1807,6 @@ describe("settlement exceptions", () => {
                 },
             ),
     );
-    it("locates unused and unmatched exceptions in their authored YAML", () =>
-        checked(
-            () => {},
-            ({ index, root }) => {
-                const configFile = path.join(root, "package-build.config.yaml");
-                fs.writeFileSync(
-                    configFile,
-                    "exceptions:\n  - rule: settlement.notes\n    address: place-town\n    reason: pending\n  - rule: settlement.notes\n    address: place-missing\n    reason: pending\n",
-                );
-                const result = lintFrontmatter(index, {
-                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
-                    vocabulary: NOTE_VOCABULARY,
-                    configFile,
-                    exceptions: [
-                        entry("settlement.notes", "place-town"),
-                        entry("settlement.notes", "place-missing"),
-                    ],
-                });
-                const findings = result.findings.filter((f: any) =>
-                    /unused|match.*no.*note/i.test(f.message),
-                );
-                expect(findings.map((f: any) => [f.file, f.line, f.column])).toEqual([
-                    [configFile, 3, 5],
-                    [configFile, 6, 5],
-                ]);
-            },
-        ));
     it("preserves complete mode's refusal of an urban-share exception", () => {
         const exceptions = [entry("settlement.urban-share", "affiliation-council")];
         expect(() =>
@@ -1900,7 +1873,7 @@ describe("settlement exceptions", () => {
                 ).toBe(true);
             },
         ));
-    it("reports a matched but unused exception separately from a missing address", () =>
+    it("defers unused and unmatched exception audits to the full run", () =>
         checked(
             (notes) => {
                 delete notes[3].data.notes;
@@ -1916,9 +1889,9 @@ describe("settlement exceptions", () => {
                     ],
                 });
                 expect(result.settlementExemptNotes).toBe(1);
-                expect(result.findings.some((f: any) => /unused/i.test(f.message))).toBe(true);
+                expect(result.findings.some((f: any) => /unused/i.test(f.message))).toBe(false);
                 expect(result.findings.some((f: any) => /match.*no.*note/i.test(f.message))).toBe(
-                    true,
+                    false,
                 );
             },
         ));
@@ -2204,7 +2177,7 @@ describe("metropolis population policy", () => {
             expect(() => publish(policy)).not.toThrow();
         }
     });
-    it("credits ceiling exemptions and identifies unused selectors", () =>
+    it("credits ceiling exemptions and defers selector audits", () =>
         checked(
             (notes) => {
                 notes[1].data.territorial_population = { actual: 900 };
@@ -2235,7 +2208,7 @@ describe("metropolis population policy", () => {
                 expect(result.settlementExemptNotes).toBe(1);
                 expect(
                     result.findings.filter((f: any) => /match.*no.*note/i.test(f.message)),
-                ).toHaveLength(1);
+                ).toHaveLength(0);
                 expect(
                     result.findings.some((f: any) =>
                         f.message.includes("exceed the territorial ceiling"),
