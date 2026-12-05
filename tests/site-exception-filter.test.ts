@@ -142,6 +142,25 @@ describe("site exceptions", () => {
             unprepared.site!.pages.find((entry) => entry.page.fm.shortcode === "first")!.markdown,
         ).not.toContain("SELECT private");
         expect(sqlTracker.counts()).toEqual([1, 0, 0]);
+        const invalidSql = new Map([
+            [note, [{ reason: "SQL query uses a forbidden file reference" }]],
+        ]);
+        const invalidQuery = buildSite({
+            config,
+            sqlTables: invalidSql,
+            exceptionTracker: sqlTracker,
+        });
+        expect(siteBuildFailed(invalidQuery)).toBe(true);
+        expect(
+            invalidQuery.tableErrors.some(
+                (finding) =>
+                    finding.reason === "SQL query uses a forbidden file reference" && !finding.rule,
+            ),
+        ).toBe(true);
+        expect(
+            invalidQuery.site!.pages.find((entry) => entry.page.fm.shortcode === "first")!.markdown,
+        ).not.toContain("SELECT private");
+        expect(sqlTracker.counts()).toEqual([1, 0, 0]);
         const sqlTables = new Map([
             [note, [{ markdown: "| Name |\n| --- |", rows: 0, allowEmpty: false }]],
         ]);

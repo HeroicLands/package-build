@@ -163,7 +163,8 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                 : prepared.rule ? { rule: prepared.rule }
                 : !prepared.reason && prepared.rows === 0 && !prepared.allowEmpty ?
                     { rule: "content.table-sql-empty" }
-                :   { rule: "content.table-sql-unprepared" }),
+                : prepared.reason ? {}
+                : { rule: "content.table-sql-unprepared" }),
                 line: close >= lines.length ? i : (prepared?.line ?? i),
                 column:
                     close >= lines.length ?

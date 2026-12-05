@@ -190,6 +190,18 @@ describe("page list diagnostic rules", () => {
                 "[content.table-incomplete]",
             );
             expect(sqlTracker.counts()).toEqual([1, 0, 0]);
+            tables.set(file, [{ reason: "SQL query uses a forbidden file reference" }]);
+            errors.mockClear();
+            expect(() =>
+                pass.convertBody({ type: "skill", name: { full: "Climbing" } }, sql),
+            ).toThrow();
+            const reasonOutput = errors.mock.calls.map((entry) => String(entry[0])).join("\n");
+            expect(reasonOutput).toContain("SQL query uses a forbidden file reference");
+            expect(reasonOutput).not.toContain("[content.table-sql-unprepared]");
+            expect(sqlTracker.counts()).toEqual([1, 0, 0]);
+            expect(expandContentTables(sql, { sqlTables: [{ rows: 1 }] }).errors[0].rule).toBe(
+                "content.table-sql-unprepared",
+            );
             tables.set(file, [{ markdown: "| Name |\n| --- |", rows: 0, allowEmpty: false }]);
             errors.mockClear();
             const result = pass.convertBody({ type: "skill", name: { full: "Climbing" } }, sql);
