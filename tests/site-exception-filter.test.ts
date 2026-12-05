@@ -116,6 +116,43 @@ describe("site exceptions", () => {
         expect(emptyPage.markdown).toContain("After");
         expect(emptyPage.markdown).not.toContain("pagelist");
         expect(emptyTracker.counts()).toEqual([1]);
+        const code = "```text\nordinary example\n```";
+        write(code);
+        const codeResult = buildSite({ config });
+        expect(
+            codeResult.site!.pages.find((entry) => entry.page.fm.shortcode === "first")!.markdown,
+        ).toContain("ordinary example");
+        const sql = "```sql\nSELECT private FROM notes\n```";
+        write(sql);
+        const sqlTracker = createExceptionTracker({
+            rules,
+            contentPackage: "demo",
+            entries: [
+                "content.table-sql-unprepared",
+                "content.table-incomplete",
+                "content.table-sql-empty",
+            ].map((rule) => ({ rule, address: "doc-*", reason: "Known" })),
+        });
+        const unprepared = buildSite({ config, exceptionTracker: sqlTracker });
+        expect(siteBuildFailed(unprepared)).toBe(true);
+        expect(
+            unprepared.tableErrors.some((finding) => finding.rule === "content.table-incomplete"),
+        ).toBe(true);
+        expect(
+            unprepared.site!.pages.find((entry) => entry.page.fm.shortcode === "first")!.markdown,
+        ).not.toContain("SELECT private");
+        expect(sqlTracker.counts()).toEqual([1, 0, 0]);
+        const sqlTables = new Map([
+            [note, [{ markdown: "| Name |\n| --- |", rows: 0, allowEmpty: false }]],
+        ]);
+        const emptySql = buildSite({ config, sqlTables, exceptionTracker: sqlTracker });
+        expect(emptySql.tableErrors).toEqual([]);
+        const rendered = emptySql.site!.pages.find(
+            (entry) => entry.page.fm.shortcode === "first",
+        )!.markdown;
+        expect(rendered).toContain("Name");
+        expect(rendered).not.toContain("SELECT private");
+        expect(sqlTracker.counts()).toEqual([1, 0, 1]);
     });
     it("filters only the selected rule and note while retaining all rendered pages", () => {
         const { config } = fixture();

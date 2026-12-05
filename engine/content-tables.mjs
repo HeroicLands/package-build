@@ -137,16 +137,14 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
             i = close;
             continue;
         }
-        if (language !== "sql" || close >= lines.length) {
-            if (!prepared || prepared.reason) {
-                unsafe.push({ source, line: i, column: indent.length + 1 });
-                i = close;
-                continue;
-            }
+        if (language !== "sql") {
+            block.forEach((value, offset) => emit(value, i + offset));
+            i = close;
+            continue;
         }
         const prepared = sqlTables?.[sqlOrdinal++];
         const failure =
-            !prepared ? "SQL content table was not prepared"
+            !prepared || close >= lines.length ? "SQL content table was not prepared"
             : prepared.reason ? prepared.reason
             : prepared.rows === 0 && !prepared.allowEmpty ?
                 prepared.stubsExcluded > 0 ?
@@ -158,7 +156,7 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                 source,
                 directive: block.join("\n"),
                 reason: failure,
-                ...(!prepared ? { rule: "content.table-sql-unprepared" }
+                ...(!prepared || close >= lines.length ? { rule: "content.table-sql-unprepared" }
                 : prepared.rule ? { rule: prepared.rule }
                 : !prepared.reason && prepared.rows === 0 && !prepared.allowEmpty ?
                     { rule: "content.table-sql-empty" }
@@ -166,9 +164,11 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                 line: prepared?.line ?? i,
                 column: prepared?.column ?? indent.length + 1,
             });
-            block.forEach((value, offset) => emit(value, i + offset));
-            i = close;
-            continue;
+            if (!prepared || prepared.reason || close >= lines.length) {
+                unsafe.push({ source, line: i, column: indent.length + 1 });
+                i = close;
+                continue;
+            }
         }
         if (prepared.stubsExcluded > 0) {
             warnings.push({

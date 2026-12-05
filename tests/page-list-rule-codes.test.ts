@@ -54,6 +54,15 @@ describe("page list diagnostic rules", () => {
         );
     });
 
+    it("does not publish an unclosed SQL fence even with a prepared result", () => {
+        const result = expandContentTables("```sql\nSELECT private", {
+            sqlTables: [{ markdown: "safe", rows: 1 }],
+        });
+        expect(result.errors[0].rule).toBe("content.table-sql-unprepared");
+        expect(result.unsafe).toHaveLength(1);
+        expect(result.markdown).not.toContain("SELECT private");
+    });
+
     it("identifies a single preparation failure and an empty result independently", () => {
         const invalid = preparePageLists(
             [],
@@ -157,6 +166,37 @@ describe("page list diagnostic rules", () => {
             ).not.toContain("pagelist");
             expect(errors).not.toHaveBeenCalled();
             expect(emptyTracker.counts()).toEqual([1]);
+            const code = "```text\nordinary example\n```";
+            expect(pass.convertBody({ type: "skill", name: { full: "Climbing" } }, code)).toContain(
+                "ordinary example",
+            );
+            const sql = "```sql\nSELECT private FROM notes\n```";
+            const sqlTracker = createExceptionTracker({
+                rules: createDiagnosticRuleRegistry([...PAGE_LIST_RULES, ...TABLE_FIGURE_RULES]),
+                entries: [
+                    "content.table-sql-unprepared",
+                    "content.table-incomplete",
+                    "content.table-sql-empty",
+                ].map((rule) => ({ rule, address: "skill-clmb", reason: "Known" })),
+                contentPackage: "sohl",
+            });
+            sqlTracker.registerNotes(["sohl-sohl-skill-clmb"]);
+            pass.exceptionTracker = sqlTracker;
+            errors.mockClear();
+            expect(() =>
+                pass.convertBody({ type: "skill", name: { full: "Climbing" } }, sql),
+            ).toThrow();
+            expect(errors.mock.calls.map((entry) => String(entry[0])).join("\n")).toContain(
+                "[content.table-incomplete]",
+            );
+            expect(sqlTracker.counts()).toEqual([1, 0, 0]);
+            tables.set(file, [{ markdown: "| Name |\n| --- |", rows: 0, allowEmpty: false }]);
+            errors.mockClear();
+            const result = pass.convertBody({ type: "skill", name: { full: "Climbing" } }, sql);
+            expect(result).toContain("Name");
+            expect(result).not.toContain("SELECT private");
+            expect(errors).not.toHaveBeenCalled();
+            expect(sqlTracker.counts()).toEqual([1, 0, 1]);
         } finally {
             errors.mockRestore();
             fs.rmSync(root, { recursive: true, force: true });
