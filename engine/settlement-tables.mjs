@@ -38,7 +38,6 @@ import {
     splitAnchor,
     ownDocumentSystem,
     canonicalKey,
-    readCanonicalKey,
 } from "./address.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import { isNoteRecord } from "./index-records.mjs";
@@ -472,9 +471,20 @@ export function settlementNoteAddress(note, contentPackage) {
     const system = ownDocumentSystem(fm.type);
     if (!isAddressSegment(system)) return null;
     const expected = canonicalKey(contentPackage, system, fm.type, fm.shortcode);
-    if (note.address !== undefined && note.address !== null) {
-        const supplied = readCanonicalKey(note.address);
-        return supplied && renderAddress(supplied) === expected ? expected : null;
+    if (note.address !== undefined) {
+        if (typeof note.address === "string") return note.address === expected ? expected : null;
+        if (isAddressTuple(note.address)) {
+            const supplied = note.address;
+            return (
+                    supplied.package === contentPackage &&
+                        supplied.system === system &&
+                        supplied.type === fm.type &&
+                        supplied.shortcode === fm.shortcode
+                ) ?
+                    expected
+                :   null;
+        }
+        return null;
     }
     return expected;
 }
@@ -487,17 +497,15 @@ export function settlementNoteAddress(note, contentPackage) {
  */
 export function settlementFieldRule(note, path) {
     if (!Array.isArray(path) || path[0] !== "data") return null;
-    const fm = fmOf(note);
     let kind;
     let tail;
-    if ((settlement(fm) || polity(fm)) && path[1] === "population") {
+    if (path[1] === "population") {
         kind = "population";
         tail = path.slice(2);
-    } else if (polity(fm) && path[1] === "territorial_population") {
+    } else if (path[1] === "territorial_population") {
         kind = "territorial";
         tail = path.slice(2);
     } else if (
-        polity(fm) &&
         path[1] === "settlements" &&
         typeof path[2] === "number" &&
         path[3] === "population"
@@ -505,7 +513,6 @@ export function settlementFieldRule(note, path) {
         kind = "population";
         tail = path.slice(4);
     } else if (
-        polity(fm) &&
         path[1] === "settlements" &&
         typeof path[2] === "number" &&
         path[3] === "generatorSource"

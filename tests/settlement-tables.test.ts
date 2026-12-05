@@ -1373,6 +1373,9 @@ describe("settlement exceptions", () => {
             { fm: { type: "place", shortcode: "village" }, address: "local-note-place-town" },
             { fm: { type: "place", shortcode: "town" }, address: "other-note-place-town" },
             { fm: { type: "place", shortcode: "town" }, address: "local-sohl-place-town" },
+            { fm: { type: "place", shortcode: "town" }, address: "local-bogus-place-town" },
+            { fm: { type: "place", shortcode: "town" }, address: "local-note-place-TOWN" },
+            { fm: { type: "place", shortcode: "town" }, address: null },
         ]) {
             const tracker = settlementExemptionTracker(entries, "local");
             expect(tracker.filter(note, [finding])).toEqual([finding]);
@@ -1441,6 +1444,63 @@ describe("settlement exceptions", () => {
                 expect(afterPublishing).not.toContain("settlement.generator-source-map");
             },
         ));
+    it.each([
+        [{ actual: 5, typo: 7 }, "settlement.population-extra-key"],
+        [5, "settlement.population-shape"],
+    ])("uses the same population rule in lint and publication for a lineage", (population, rule) =>
+        checked(
+            (notes) => {
+                notes.push({
+                    type: "affiliation",
+                    subType: "lineage",
+                    shortcode: "family",
+                    name: { full: "Family" },
+                    data: { population },
+                });
+            },
+            ({ index, root, records }) => {
+                const note = index.notes.find(
+                    (candidate: any) => candidate.fm.shortcode === "family",
+                )!;
+                const lint = lintNote(note, {
+                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                    vocabulary: NOTE_VOCABULARY,
+                    index,
+                } as any);
+                expect(lint.map((finding: any) => finding.rule)).toContain(rule);
+                let error: any;
+                try {
+                    assertSettlementRecords(records(), {
+                        fileOf: (record: any) => path.join(root, `${record.shortcode}.md`),
+                    });
+                } catch (caught) {
+                    error = caught;
+                }
+                expect(error.findings.map((finding: any) => finding.rule)).toContain(rule);
+                const exceptions = [entry(rule, "affiliation-family")];
+                const tracker = settlementExemptionTracker(exceptions, index.contentPackage);
+                const afterLint = lintNote(note, {
+                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                    vocabulary: NOTE_VOCABULARY,
+                    index,
+                    settlementExemptions: tracker,
+                } as any);
+                expect(afterLint.map((finding: any) => finding.rule)).not.toContain(rule);
+                error = undefined;
+                try {
+                    assertSettlementRecords(records(), {
+                        fileOf: (record: any) => path.join(root, `${record.shortcode}.md`),
+                        config: { exceptions },
+                    });
+                } catch (caught) {
+                    error = caught;
+                }
+                expect(error?.findings?.map((finding: any) => finding.rule) ?? []).not.toContain(
+                    rule,
+                );
+            },
+        ),
+    );
     it("does not report settlement exceptions unused when reference checks are disabled", () =>
         checked(
             (notes) => {
