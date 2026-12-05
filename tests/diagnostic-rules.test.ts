@@ -37,6 +37,35 @@ describe("diagnostic rule registry", () => {
 
 describe("exception tracker", () => {
     const rules = createDiagnosticRuleRegistry(definitions);
+    it("checks the same matches without consuming or changing the audit", () => {
+        const tracker = createExceptionTracker({
+            rules,
+            contentPackage: "demo",
+            entries: [{ rule: "settlement.urban-share", address: "place-*", reason: "One rule." }],
+        });
+        tracker.registerNotes(["demo-note-place-town"]);
+        expect(
+            tracker.matches({ rule: "settlement.urban-share", address: "demo-note-place-town" }),
+        ).toBe(true);
+        expect(
+            tracker.matches({ rule: "settlement.urban-share", address: "other-note-place-town" }),
+        ).toBe(false);
+        expect(
+            tracker.matches({ rule: "coverage.blacksmith", address: "demo-note-place-town" }),
+        ).toBe(false);
+        expect(() =>
+            tracker.matches({ rule: "missing.rule", address: "demo-note-place-town" }),
+        ).toThrow(/unknown/);
+        expect(tracker.counts()).toEqual([0]);
+        expect(tracker.audit()).toEqual([{ index: 0, kind: "unused-exception" }]);
+        expect(
+            tracker.suppress({ rule: "settlement.urban-share", address: "demo-note-place-town" }),
+        ).toBe(true);
+        expect(
+            tracker.matches({ rule: "settlement.urban-share", address: "demo-note-place-town" }),
+        ).toBe(true);
+        expect(tracker.counts()).toEqual([1]);
+    });
     it("refuses missing fields, unknown codes and unrecognized fields", () => {
         for (const entries of [
             [{ rule: "settlement.urban-share", address: "*" }],

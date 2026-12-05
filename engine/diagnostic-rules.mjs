@@ -15,6 +15,7 @@ const RULE_CODE = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/;
 /**
  * @typedef {object} ExceptionTracker
  * @property {(addresses: string[]) => void} registerNotes - Register local note addresses.
+ * @property {(finding: {rule: string, address?: string}) => boolean} matches - Check a matching exception without recording use.
  * @property {(finding: {rule: string, address?: string}) => boolean} suppress - Record a suppressed finding.
  * @property {() => number[]} counts - Suppression count per authored entry.
  * @property {() => {index: number, kind: "unmatched-address"|"unused-exception"}[]} audit - Entries requiring attention.
@@ -106,6 +107,16 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
         );
         return { rule: entry.rule, matcher, segments: segments.length, count: 0, matched: false };
     });
+    function matchingEntry({ rule, address }) {
+        if (!rules.has(rule)) throw new TypeError(`unknown diagnostic rule ${rule}`);
+        const local = localAddress(address);
+        if (!local) return undefined;
+        return prepared.find(
+            (candidate) =>
+                candidate.rule === rule &&
+                candidate.matcher.test(local.slice(-candidate.segments).join("-")),
+        );
+    }
     return {
         registerNotes(addresses) {
             for (const address of addresses) {
@@ -116,15 +127,11 @@ export function createExceptionTracker({ rules, entries, contentPackage }) {
                         entry.matched = true;
             }
         },
-        suppress({ rule, address }) {
-            if (!rules.has(rule)) throw new TypeError(`unknown diagnostic rule ${rule}`);
-            const local = localAddress(address);
-            if (!local) return false;
-            const entry = prepared.find(
-                (candidate) =>
-                    candidate.rule === rule &&
-                    candidate.matcher.test(local.slice(-candidate.segments).join("-")),
-            );
+        matches(finding) {
+            return Boolean(matchingEntry(finding));
+        },
+        suppress(finding) {
+            const entry = matchingEntry(finding);
             if (!entry) return false;
             entry.count++;
             return true;

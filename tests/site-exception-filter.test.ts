@@ -12,6 +12,9 @@ import { buildSite, siteBuildFailed } from "../engine/site-build.mjs";
 import { renderSitePage } from "../engine/site-page.mjs";
 import { createExceptionTracker } from "../engine/diagnostic-rules.mjs";
 import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
+import { createExceptionRun, createExceptionRunId } from "../engine/exception-run.mjs";
+import { serveSite } from "../engine/site-serve.mjs";
+import { cacheNavigation, fixtureConfig } from "./helpers/parity";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -136,4 +139,73 @@ describe("site exceptions", () => {
         }
         expect(tracker.counts()).toEqual([0]);
     });
+
+    it("refreshes a waived page without recording new use and rejects a new error", async () => {
+        const root = fs.realpathSync(
+            fs.mkdtempSync(path.join(os.tmpdir(), "site-exception-live-")),
+        );
+        roots.push(root);
+        const fixturePath = path.join(
+            path.dirname(new URL(import.meta.url).pathname),
+            "fixtures/site-search",
+        );
+        fs.cpSync(fixturePath, root, { recursive: true });
+        fs.mkdirSync(path.join(root, "build/cache/metadata"), { recursive: true });
+        const config = fixtureConfig(root);
+        cacheNavigation(config);
+        const note = path.join(root, "assets/content/Places/portlow.md");
+        fs.appendFileSync(note, "\n[[place-absent|Missing]]\n");
+        const run = createExceptionRun({
+            runId: createExceptionRunId(),
+            contentPackage: config.contentPackage,
+            entries: [
+                {
+                    rule: "link.unresolved",
+                    address: "place-portlow",
+                    reason: "A deliberate broken link",
+                },
+            ],
+            stages: ["build"],
+        });
+        const stage = run.stage("build");
+        stage.registerNotes([`${config.contentPackage}-note-place-portlow`]);
+        const events: string[] = [];
+        const served = await serveSite({
+            config,
+            out: path.join(root, "build/site/searchdemo"),
+            port: 0,
+            search: false,
+            year: 2026,
+            exceptionTracker: stage,
+            report: (event) => events.push(event.kind),
+        });
+        const waitFor = async (kind: string) => {
+            for (let i = 0; i < 200 && !events.includes(kind); i++)
+                await new Promise((resolve) => setTimeout(resolve, 25));
+            expect(events).toContain(kind);
+        };
+        try {
+            await served.settled();
+            expect(events).toContain("built");
+            stage.finish();
+            expect(run.finalize().counts).toEqual([1]);
+            fs.writeFileSync(
+                note,
+                fs.readFileSync(note, "utf8").replace("small world", "wide sea"),
+            );
+            await waitFor("page");
+            expect(await (await fetch(new URL("place-portlow/", served.url))).text()).toContain(
+                "wide sea",
+            );
+            expect(run.snapshot("build").stages[0].findings).toHaveLength(1);
+            fs.appendFileSync(note, "\n[Words]{.verse\n");
+            await waitFor("failed");
+            expect(await (await fetch(new URL("place-portlow/", served.url))).text()).toContain(
+                "wide sea",
+            );
+            expect(run.snapshot("build").stages[0].findings).toHaveLength(1);
+        } finally {
+            await served.close();
+        }
+    }, 240_000);
 });

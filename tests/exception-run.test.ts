@@ -50,12 +50,19 @@ describe("exception run", () => {
         expect(() =>
             outline.suppress({ rule: "coverage.homed-being", address: "demo-note-place-town" }),
         ).toThrow(/does not own/);
+        expect(() =>
+            outline.matches({ rule: "settlement.urban-share", address: "demo-note-place-town" }),
+        ).toThrow(/does not own/);
         const index = run.stage("index");
         index.registerNotes(["demo-note-place-town"]);
         expect(
             index.suppress({ rule: "settlement.urban-share", address: "demo-note-place-town" }),
         ).toBe(true);
         index.finish();
+        expect(
+            index.matches({ rule: "settlement.urban-share", address: "demo-note-place-town" }),
+        ).toBe(true);
+        expect(run.snapshot("index").stages[0].findings).toHaveLength(1);
         const lint = run.stage("lint");
         expect(
             lint.suppress({ rule: "settlement.urban-share", address: "demo-note-place-town" }),

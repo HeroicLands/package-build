@@ -751,7 +751,11 @@ export function renderPages(pages, options) {
         // One page rendered again with everything the whole render resolved
         // against, its place in the link graph included.
         renderAgain: (page) => {
-            const result = renderOne(page);
+            const previewTracker =
+                exceptionTracker?.matches ?
+                    { suppress: (finding) => exceptionTracker.matches(finding) }
+                :   undefined;
+            const result = renderOne(page, previewTracker);
             const block = related.get(page.url);
             if (block) result.data.related = block;
             return result;
@@ -777,7 +781,7 @@ export function renderPages(pages, options) {
  *   {@link module:engine/sql-tables.prepareSqlTables}. A page authoring an
  *   `sql` directive with none prepared is a table error: nothing here runs a
  *   query.
- * @param {{suppress: (finding: {rule: string, address?: string}) => boolean}} [options.exceptionTracker] - Shared run participant for note findings.
+ * @param {{suppress: (finding: {rule: string, address?: string}) => boolean, matches?: (finding: {rule: string, address?: string}) => boolean}} [options.exceptionTracker] - Shared run participant for note findings.
  * @returns {{gates: object, stats: object|null, tableErrors: object[],
  *   wikiErrors: object[], imageErrors: object[], embedErrors: object[],
  *   mapFindings: object[],

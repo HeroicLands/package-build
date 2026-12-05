@@ -802,6 +802,7 @@ function siteInputFiles(files, { out, site, pages }) {
  *   is the package's own directory under the deployed root.
  * @param {number} [options.year] - The year the footer states.
  * @param {import("./content-session.mjs").ContentSession} [options.session] - Shared prepared content session.
+ * @param {{suppress: (finding: {rule: string, address?: string}) => boolean, matches?: (finding: {rule: string, address?: string}) => boolean}} [options.exceptionTracker] - Shared run participant for note findings.
  * @param {(message: string) => void} [options.progress] - Build phase summaries.
  * @returns {Promise<{built: object, written: object|null, fonts: object|null,
  *   texinfo?: {manuals: {name: string, dir: string}[], findings: object[]},
@@ -823,6 +824,7 @@ export async function buildPackageSite({
     out,
     year,
     session: suppliedSession,
+    exceptionTracker,
     progress = () => {},
 }) {
     assertPrivateArtRoots(privateArtRoots(config), [out]);
@@ -844,7 +846,13 @@ export async function buildPackageSite({
             records: session?.records,
             parsed: session?.parsed,
         });
-        const built = buildSite({ config, sqlTables, records: session?.records, progress });
+        const built = buildSite({
+            config,
+            sqlTables,
+            records: session?.records,
+            exceptionTracker,
+            progress,
+        });
         if (gatesFailed(built.gates)) return { built, written: null, fonts: null };
         const { site, pages, pageOf } = packageSite({ config, built, settings, navigation, year });
         const artifacts = siteInputFiles(files, { out, site, pages });
