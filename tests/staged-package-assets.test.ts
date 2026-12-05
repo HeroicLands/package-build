@@ -58,7 +58,7 @@ const ROOT_OF_TYPE: Record<string, string> = { icon: "icons", image: "images" };
 
 /** Provenance as YAML text. */
 const record = (license: string, ai: boolean) =>
-    YAML.stringify({ attribution: "Someone", license, ai });
+    YAML.stringify({ attribution: "Someone", license, ai, subject: "graphic" });
 
 /**
  * Every source file, with per-folder records and per-file sidecars mixed in one

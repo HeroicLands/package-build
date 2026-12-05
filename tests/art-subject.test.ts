@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { collectArtMasters, masterAssetRecords } from "../engine/art-masters.mjs";
+import { collectAssetRecords } from "../engine/asset-index.mjs";
 import { serializeContentIndex } from "../engine/content-index.mjs";
 import {
     ART_SUBJECTS,
@@ -26,6 +27,8 @@ describe("art subject", () => {
         const bytes = writeSvgProvenance(svg, { address }).bytes;
         expect(checkProvenance([{ file: "example.svg", bytes }])).toContainEqual({
             file: "example.svg",
+            line: expect.any(Number),
+            column: expect.any(Number),
             severity: "error",
             message: expect.stringContaining("hl:subject"),
         });
@@ -47,6 +50,8 @@ describe("art subject", () => {
         );
         expect(checkProvenance([{ file: "example.svg", bytes }])).toContainEqual({
             file: "example.svg",
+            line: expect.any(Number),
+            column: expect.any(Number),
             severity: "error",
             message: expect.stringContaining("hl:subject"),
         });
@@ -68,4 +73,69 @@ it("collects subject and optional kind into the published index", () => {
         subject: "flora",
         kind: "botanical",
     });
+});
+
+it("requires a subject on image sidecars and carries its value into the index", () => {
+    const images = path.join(root, "images");
+    fs.mkdirSync(images, { recursive: true });
+    fs.writeFileSync(path.join(images, "plant.svg"), svg);
+    const provenance = path.join(images, "plant.svg.yaml");
+    fs.writeFileSync(provenance, "attribution: Artist\nlicense: CC0-1.0\nai: false\n");
+    const problems = [];
+    collectAssetRecords(root, { contentPackage: "sample", problems });
+    expect(problems.some((finding) => finding.message.includes("subject"))).toBe(true);
+    fs.writeFileSync(
+        provenance,
+        "attribution: Artist\nlicense: CC0-1.0\nai: false\nsubject: flora\n",
+    );
+    const result = collectAssetRecords(root, { contentPackage: "sample" });
+    expect(result[0].asset.subject).toBe("flora");
+});
+
+it("requires a description for the other subject in sidecar provenance", () => {
+    const icons = path.join(root, "icons");
+    fs.mkdirSync(icons, { recursive: true });
+    fs.writeFileSync(path.join(icons, "mark.svg"), svg);
+    const provenance = path.join(icons, "provenance.yaml");
+    fs.writeFileSync(
+        provenance,
+        "attribution: Artist\nlicense: CC0-1.0\nai: false\nsubject: other\n",
+    );
+    expect(() => collectAssetRecords(root, { contentPackage: "sample" })).toThrow(/description/);
+    fs.appendFileSync(provenance, "description: An abstract vision\n");
+    expect(collectAssetRecords(root, { contentPackage: "sample" })[0].asset.subject).toBe("other");
+});
+
+it("rejects a list or unknown subject in YAML provenance", () => {
+    const icons = path.join(root, "icons");
+    fs.mkdirSync(icons, { recursive: true });
+    fs.writeFileSync(path.join(icons, "mark.svg"), svg);
+    const provenance = path.join(icons, "provenance.yaml");
+    for (const value of ["[flora, graphic]", "unlisted"]) {
+        fs.writeFileSync(
+            provenance,
+            `attribution: Artist\nlicense: CC0-1.0\nai: false\nsubject: ${value}\n`,
+        );
+        const problems: Array<{ file: string; line?: number; message: string }> = [];
+        collectAssetRecords(root, { contentPackage: "sample", problems });
+        expect(
+            problems.some(
+                (finding) =>
+                    finding.file === provenance &&
+                    finding.line === 4 &&
+                    finding.message.includes("subject"),
+            ),
+        ).toBe(true);
+    }
+});
+
+it("does not require subjects for audio", () => {
+    const audio = path.join(root, "audio");
+    fs.mkdirSync(audio, { recursive: true });
+    fs.writeFileSync(path.join(audio, "bell.ogg"), "fixture");
+    fs.writeFileSync(
+        path.join(audio, "provenance.yaml"),
+        "attribution: Artist\nlicense: CC0-1.0\nai: false\n",
+    );
+    expect(collectAssetRecords(root, { contentPackage: "sample" })[0].asset.subject).toBeNull();
 });

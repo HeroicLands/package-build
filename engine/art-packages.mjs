@@ -217,6 +217,7 @@ export function bindDependencyMasters(collected, config) {
         master.indexed = {
             subject: asset.subject,
             kind: asset.kind ?? null,
+            description: asset.description ?? "",
             role: asset.role ?? "",
             attribution: asset.attribution ?? [],
             license: asset.license ?? "",

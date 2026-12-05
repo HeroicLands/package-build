@@ -22,6 +22,7 @@ import { isAddressSegment } from "./address-charset.mjs";
 import {
     provenanceAi,
     validateArtSubject,
+    artSubjectPosition,
     assertPublicCreators,
     MISSING_ALTERNATIVE,
     readProvenance,
@@ -124,7 +125,15 @@ export function collectArtMasters(
     const findings = [];
     const paths = [];
     const reported = new Set();
-    const add = (file, message) => findings.push({ file, severity: "error", message });
+    const add = (file, message) => {
+        let position = {};
+        if (message.includes("hl:subject")) {
+            try {
+                position = artSubjectPosition(fs.readFileSync(file));
+            } catch {}
+        }
+        findings.push({ file, ...position, severity: "error", message });
+    };
     const visit = (dir, publication) => {
         paths.push(dir);
         let entries;
@@ -287,6 +296,8 @@ export function masterAssetRecords(masters) {
                         notes: "",
                         role: "",
                         kind: indexed ? indexed.kind : (master.record.kind ?? null),
+                        description:
+                            indexed ? indexed.description : (master.record.description ?? ""),
                         subject: indexed ? indexed.subject : master.record.subject,
                         width: indexed ? indexed.width : (dimensions?.width ?? ""),
                         height: indexed ? indexed.height : (dimensions?.height ?? ""),

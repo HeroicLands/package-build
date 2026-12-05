@@ -90,6 +90,7 @@ const svg =
 const master = (address, extra) =>
     writeSvgProvenance(svg, {
         address,
+        subject: "person-figure",
         creator: ["Fixture artist", "Fixture credit"],
         rights: "Fixture terms",
         license: "CC0-1.0",

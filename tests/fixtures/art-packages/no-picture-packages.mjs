@@ -79,7 +79,7 @@ function tree(dir) {
  * @returns {Promise<object>} The outputs, with paths relative to `root`.
  */
 export async function noPicturePackageOutputs(root) {
-    const credit = { ai: false, creator: ["Artist"], license: "CC-BY-SA-4.0" };
+    const credit = { ai: false, subject: "graphic", creator: ["Artist"], license: "CC-BY-SA-4.0" };
     write(
         path.join(root, "private", "deep", "harbor.png"),
         writeProvenance(png(3, 2), { address: "sample-none-image-harbor", ...credit }).bytes,
@@ -97,7 +97,7 @@ export async function noPicturePackageOutputs(root) {
     );
     write(
         path.join(root, "assets", "icons", "tools", "provenance.yaml"),
-        "attribution: Artist\nlicense: CC-BY-SA-4.0\nai: false\n",
+        "attribution: Artist\nlicense: CC-BY-SA-4.0\nai: false\nsubject: graphic\n",
     );
     const body =
         "The harbor.\n\n![[image-harbor|The harbor]]\n\n" +

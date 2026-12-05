@@ -90,7 +90,7 @@ function makeRepo(mode: "homepage" | "content", withPdf = true, withTree = true)
         fs.mkdirSync(path.join(dir, "assets", root), { recursive: true });
         fs.writeFileSync(
             path.join(dir, "assets", root, "provenance.yaml"),
-            "attribution: Tom Rodriguez\nlicense: CC-BY-SA-4.0\nai: false\n",
+            "attribution: Tom Rodriguez\nlicense: CC-BY-SA-4.0\nai: false\nsubject: graphic\n",
         );
     }
 
@@ -971,6 +971,7 @@ describe("a picture's declared role sizes it in the book", () => {
                         "attribution: Tom Rodriguez",
                         "license: CC-BY-SA-4.0",
                         "ai: false",
+                        "subject: graphic",
                         "role: portrait",
                     ].join("\n"),
                 );

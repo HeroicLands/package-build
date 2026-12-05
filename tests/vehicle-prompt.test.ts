@@ -160,14 +160,14 @@ it("resolves equal item prompts from actual local and cached dependency indexes"
         fs.writeFileSync(path.join(assets, "images", "cart.png"), "image");
         fs.writeFileSync(
             path.join(assets, "images", "provenance.yaml"),
-            "attribution: Someone\nlicense: CC-BY-4.0\nai: false\n",
+            "attribution: Someone\nlicense: CC-BY-4.0\nai: false\nsubject: graphic\n",
         );
         const remoteAssets = path.join(root, "remote-assets");
         fs.mkdirSync(path.join(remoteAssets, "images"), { recursive: true });
         fs.writeFileSync(path.join(remoteAssets, "images", "cart.png"), "image");
         fs.writeFileSync(
             path.join(remoteAssets, "images", "provenance.yaml"),
-            "attribution: Someone\nlicense: CC-BY-4.0\nai: false\n",
+            "attribution: Someone\nlicense: CC-BY-4.0\nai: false\nsubject: graphic\n",
         );
         const item = {
             type: "miscgear",

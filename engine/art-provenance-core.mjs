@@ -176,7 +176,7 @@
  */
 
 import zlib from "node:zlib";
-import { formatDiagnostic } from "./diagnostics.mjs";
+import { formatDiagnostic, positionOfLiteral } from "./diagnostics.mjs";
 import { validateComposition, checkCompositionSources } from "./art-composition.mjs";
 
 import { DOMParser, XMLSerializer } from "@xmldom/xmldom";
@@ -1787,6 +1787,16 @@ export const ART_SUBJECTS = Object.freeze([
     "other",
 ]);
 
+/** Locate a subject declaration or its metadata container in a textual SVG. */
+export function artSubjectPosition(input) {
+    if (sniffFormat(input) !== "svg") return {};
+    const text = typeof input === "string" ? input : Buffer.from(input).toString("utf8");
+    const declaration = /(?:<|\s)[\w.-]+:subject(?=[\s=>/])/u.exec(text);
+    const needle =
+        declaration?.[0].trimStart() ?? (text.includes("<metadata") ? "<metadata" : "<svg");
+    return positionOfLiteral(text, needle);
+}
+
 /** Validate the subject of an original image. */
 export function validateArtSubject(record) {
     if (!ART_SUBJECTS.includes(record.subject))
@@ -2879,10 +2889,20 @@ export function formatFinding(finding) {
  */
 export function checkProvenance(entries, options = {}) {
     const findings = [];
-    const add = (file, message) => findings.push({ file, severity: "error", message });
+    let subjectInput;
+    const add = (file, message) =>
+        findings.push({
+            file,
+            ...(message.includes("hl:subject") && subjectInput !== undefined ?
+                artSubjectPosition(subjectInput)
+            :   {}),
+            severity: "error",
+            message,
+        });
     const masterFiles = new Map();
     const derivatives = [];
     for (const { file, bytes } of entries) {
+        subjectInput = bytes;
         const format = sniffFormat(bytes);
         const isPng = format === "png";
         let read;

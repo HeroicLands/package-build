@@ -619,6 +619,7 @@ it("refuses a pinned index row whose path leaves the package's pictures", async 
 it("compares the dimensions of a raster master with its indexed row", async () => {
     const credit = {
         address: "artsample-none-image-map",
+        subject: "scenery",
         ai: false,
         creator: ["Artist"],
         license: "CC-BY-SA-4.0",

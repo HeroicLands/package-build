@@ -152,7 +152,7 @@ describe("a map's thumbnail", () => {
             fs.writeFileSync(path.join(assetsBase, "images", "valethumb.webp"), "webp");
             fs.writeFileSync(
                 path.join(assetsBase, "images", "provenance.yaml"),
-                "attribution: A\nlicense: CC0-1.0\nai: false\n",
+                "attribution: A\nlicense: CC0-1.0\nai: false\nsubject: graphic\n",
             );
             fs.mkdirSync(sceneDir);
             fs.mkdirSync(adventureDir);

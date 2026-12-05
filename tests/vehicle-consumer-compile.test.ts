@@ -116,7 +116,7 @@ function consumer() {
     write(
         root,
         "assets/images/provenance.yaml",
-        "attribution: Test\nlicense: CC-BY-4.0\nai: false\n",
+        "attribution: Test\nlicense: CC-BY-4.0\nai: false\nsubject: graphic\n",
     );
     const dependency = path.join(root, "dependency-content");
     write(

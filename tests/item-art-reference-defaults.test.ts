@@ -45,7 +45,7 @@ function assets(base: string) {
     write(path.join(base, "images", "cart.svg"), '<svg xmlns="http://www.w3.org/2000/svg"/>');
     write(
         path.join(base, "images", "provenance.yaml"),
-        "attribution: Test\nlicense: CC-BY-4.0\nai: false\n",
+        "attribution: Test\nlicense: CC-BY-4.0\nai: false\nsubject: graphic\n",
     );
 }
 beforeAll(() => {

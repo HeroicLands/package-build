@@ -368,7 +368,7 @@ describe("WebP container", () => {
  */
 describe("from an indexed tree", () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "primary-note-"));
-    const meta = "attribution: Someone\nlicense: CC-BY-4.0\nai: false\n";
+    const meta = "attribution: Someone\nlicense: CC-BY-4.0\nai: false\nsubject: graphic\n";
     const front = (type: string, shortcode: string, name: string, data = "") =>
         `---\nname:\n  full: ${name}\nshortcode: ${shortcode}\ntype: ${type}\n${data}---\n\n`;
     let records: any[];

@@ -76,6 +76,7 @@ import { readCanonicalKey, renderAddress } from "./address.mjs";
 import YAML from "yaml";
 
 import { canonicalKey } from "./content-address.mjs";
+import { ART_SUBJECTS } from "./art-provenance-core.mjs";
 import { formatDiagnostic, positionOfYamlPath } from "./diagnostics.mjs";
 import { ASSET_SYSTEM, ASSET_TYPES, imageDimensions, isAssetShortcode } from "./asset-types.mjs";
 
@@ -186,13 +187,19 @@ export const ASSET_RECORD_FIELDS = Object.freeze([
     }),
     Object.freeze({
         name: "subject",
-        from: "master",
-        describe: "The author-declared subject of the artwork master, or null.",
+        from: "provenance",
+        values: ART_SUBJECTS,
+        describe: "The author-declared subject of an image or icon.",
     }),
     Object.freeze({
         name: "kind",
-        from: "master",
-        describe: "The optional kind of the artwork master, or null.",
+        from: "provenance",
+        describe: "The optional kind of an image or icon.",
+    }),
+    Object.freeze({
+        name: "description",
+        from: "provenance",
+        describe: "A short description of the image, required when the subject is other.",
     }),
     Object.freeze({
         name: "nonAiAlternative",
@@ -361,12 +368,12 @@ function readProvenanceFile(file, findings) {
             continue;
         }
         const field = PROVENANCE_FIELD_BY_KEY.get(key);
-        if (key === "attribution" && typeof value !== "string") {
+        if (["attribution", "kind", "description"].includes(key) && typeof value !== "string") {
             findings.push({
                 file,
                 ...positionOfYamlPath(text, [key], { key: true }),
                 severity: "error",
-                message: "`attribution` must be a single text string",
+                message: `\`${key}\` must be a single text string`,
             });
             continue;
         }
@@ -492,6 +499,13 @@ function assetBlock(walkValues, provenance, type) {
     const block = {};
     for (const field of ASSET_RECORD_FIELDS) {
         if (field.from === "master") {
+            block[field.name] = null;
+            continue;
+        }
+        if (
+            ["subject", "kind", "description"].includes(field.name) &&
+            !["image", "icon"].includes(type)
+        ) {
             block[field.name] = null;
             continue;
         }
@@ -646,6 +660,13 @@ export function collectAssetRecords(
                         "its attribution, its licence and whether it is machine-generated, " +
                         "and the stage ships a file only on those answers",
                 );
+            }
+
+            if (["image", "icon"].includes(type) && provenance !== null) {
+                if (!provenance.subject)
+                    report(absPath, `an image or icon needs a subject: ${ART_SUBJECTS.join(", ")}`);
+                else if (provenance.subject === "other" && !provenance.description?.trim())
+                    report(absPath, "subject other requires a short description in provenance");
             }
 
             for (const field of ASSET_RECORD_FIELDS) {

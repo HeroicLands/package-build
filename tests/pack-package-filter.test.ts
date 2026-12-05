@@ -212,7 +212,7 @@ beforeAll(async () => {
     fs.writeFileSync(path.join(assets, "images", "parchment.webp"), "webp");
     fs.writeFileSync(
         path.join(assets, "images", "provenance.yaml"),
-        "attribution: A\nlicense: CC0-1.0\nai: false\n",
+        "attribution: A\nlicense: CC0-1.0\nai: false\nsubject: graphic\n",
     );
 
     // Items first: the actors pass reads the compiled items as its sibling.

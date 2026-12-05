@@ -72,7 +72,12 @@ function assetTree(files: Record<string, string>): string {
 }
 
 /** A complete provenance record, as YAML text. */
-const COMPLETE = ["attribution: Tom Rodriguez", "license: CC-BY-SA-4.0", "ai: false"].join("\n");
+const COMPLETE = [
+    "attribution: Tom Rodriguez",
+    "license: CC-BY-SA-4.0",
+    "ai: false",
+    "subject: graphic",
+].join("\n");
 
 /**
  * A throwaway asset tree in which every root carries a complete record, for a
@@ -166,6 +171,7 @@ describe("an address is derived from the file, and from nothing above it", () =>
                 "attribution: Tom Rodriguez",
                 "license: CC-BY-SA-4.0",
                 "ai: false",
+                "subject: graphic",
             ].join("\n"),
         });
         const records = collectAssetRecords(base, { contentPackage: "sohl" });
@@ -229,6 +235,7 @@ describe("provenance resolves per address", () => {
                 "license: LicenseRef-NounProject-Pro",
                 "notes: Obtained under a subscription.",
                 "ai: false",
+                "subject: graphic",
             ].join("\n"),
             "icons/noun/deep/anvil.svg": "<svg/>",
         });
@@ -241,7 +248,12 @@ describe("provenance resolves per address", () => {
         // A record above the root would speak for trees it says nothing about,
         // so `assets/provenance.yaml` reaches no address.
         const base = assetTree({
-            [PROVENANCE_FILE]: ["attribution: Nobody", "license: CC0", "ai: false"].join("\n"),
+            [PROVENANCE_FILE]: [
+                "attribution: Nobody",
+                "license: CC0",
+                "ai: false",
+                "subject: graphic",
+            ].join("\n"),
             "icons/anvil.svg": "<svg/>",
         });
         const problems: any[] = [];
@@ -261,12 +273,14 @@ describe("provenance resolves per address", () => {
                 "license: CC-BY-SA-4.0",
                 "notes: everything in this tree",
                 "ai: false",
+                "subject: graphic",
             ].join("\n"),
             [`icons/game-icons/${PROVENANCE_FILE}`]: [
                 "attribution: Lorc",
                 "license: CC-BY-3.0",
                 "source: https://game-icons.net",
                 "ai: false",
+                "subject: graphic",
             ].join("\n"),
             "icons/game-icons/anvil.svg": "<svg/>",
         });
@@ -283,11 +297,15 @@ describe("provenance resolves per address", () => {
                 "license: CC-BY-SA-4.0",
                 "notes: everything in this tree",
                 "ai: true",
+                "subject: graphic",
             ].join("\n"),
             "icons/anvil.svg": "<svg/>",
-            "icons/anvil.svg.yaml": ["attribution: Lorc", "license: CC-BY-3.0", "ai: false"].join(
-                "\n",
-            ),
+            "icons/anvil.svg.yaml": [
+                "attribution: Lorc",
+                "license: CC-BY-3.0",
+                "ai: false",
+                "subject: graphic",
+            ].join("\n"),
         });
         const [record] = collectAssetRecords(base, { contentPackage: "sohl" });
         expect(record.asset.attribution).toEqual(["Lorc"]);
@@ -301,7 +319,12 @@ describe("provenance resolves per address", () => {
     it("states every field, blank where nothing records one", () => {
         const base = assetTree({
             "images/thorn.webp": "webp",
-            "images/thorn.webp.yaml": ["attribution: ", "license: CC0-1.0", "ai: false"].join("\n"),
+            "images/thorn.webp.yaml": [
+                "attribution: ",
+                "license: CC0-1.0",
+                "ai: false",
+                "subject: graphic",
+            ].join("\n"),
         });
         const problems: any[] = [];
         const [record] = collectAssetRecords(base, { contentPackage: "harnensemble", problems });
@@ -327,12 +350,14 @@ describe("provenance resolves per address", () => {
                 "attribution: Someone",
                 "license: CC0",
                 "ai: false",
+                "subject: graphic",
             ].join("\n"),
             "icons/noun/anvil.svg": "<svg/>",
             [`images/drawn/${PROVENANCE_FILE}`]: [
                 "attribution: Someone Else",
                 "license: CC0",
                 "ai: true",
+                "subject: graphic",
             ].join("\n"),
             "images/drawn/thorn.webp": "webp",
         });
@@ -394,6 +419,7 @@ describe("provenance resolves per address", () => {
                     `attribution: ${value}`,
                     "license: CC0",
                     "ai: false",
+                    "subject: graphic",
                 ].join("\n"),
                 "icons/anvil.svg": "<svg/>",
             });
@@ -418,6 +444,7 @@ describe("provenance resolves per address", () => {
                 "attribution: Tom Rodriguez",
                 "source: https://example.test/",
                 "ai: false",
+                "subject: graphic",
                 "license: CC-BY-SA-4.0",
                 "notes: a note",
             ].join("\n"),
@@ -492,6 +519,7 @@ describe("`role` names what a picture is for, and is closed to the `image` type"
                     "attribution: Tom Rodriguez",
                     "license: CC-BY-SA-4.0",
                     "ai: false",
+                    "subject: graphic",
                     `role: ${role}`,
                 ].join("\n"),
                 "images/thorn.webp": "webp",
@@ -570,6 +598,7 @@ describe("a renderer sizes a picture by the pathname it resolved to", () => {
                 "attribution: Tom Rodriguez",
                 "license: CC-BY-SA-4.0",
                 "ai: false",
+                "subject: graphic",
                 "role: portrait",
             ].join("\n"),
         });

@@ -359,7 +359,7 @@ its declared inputs again.
 
 ### Declaring the subject of an original
 
-Every original declares `hl:subject` in its embedded provenance. The author chooses one value for what the picture is intended to show; the build does not infer it from the pixels. A horse and rider can be `person-figure` when the rider is the subject, `creature-figure` when the horse is the subject, or `being-group` when neither is the primary focus.
+Every original declares `hl:subject` in its embedded provenance. An image or icon with a YAML provenance record declares the same value as `subject`, and uses `description` when its subject is `other`. The author chooses one value for what the picture is intended to show; the build does not infer it from the pixels. A horse and rider can be `person-figure` when the rider is the subject, `creature-figure` when the horse is the subject, or `being-group` when neither is the primary focus.
 
 | Subject           | Intended picture                                                               |
 | ----------------- | ------------------------------------------------------------------------------ |

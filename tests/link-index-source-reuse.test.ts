@@ -162,7 +162,7 @@ function fixture(size = 8, pkg = "local") {
     write(path.join(config.paths.assets, "images/anvil.svg"), "<svg/>\n");
     write(
         path.join(config.paths.assets, "images/provenance.yaml"),
-        "attribution: Test fixture\nlicense: CC0-1.0\nai: false\n",
+        "attribution: Test fixture\nlicense: CC0-1.0\nai: false\nsubject: graphic\n",
     );
     return { root, contentBase, config, guide, size };
 }

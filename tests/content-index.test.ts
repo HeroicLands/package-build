@@ -793,7 +793,7 @@ data:
         fs.writeFileSync(path.join(assets, "icons", "anvil.svg"), "<svg/>");
         fs.writeFileSync(
             path.join(assets, "icons", "provenance.yaml"),
-            "attribution: Tom Rodriguez\nlicense: CC-BY-SA-4.0\nai: false\n",
+            "attribution: Tom Rodriguez\nlicense: CC-BY-SA-4.0\nai: false\nsubject: graphic\n",
         );
 
         const result = emitContentIndex({

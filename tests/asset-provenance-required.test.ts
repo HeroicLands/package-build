@@ -50,12 +50,12 @@ function shown(file: string): string {
     return rel.startsWith("..") ? file : rel;
 }
 
-const COMPLETE = "attribution: A\nlicense: CC-BY-3.0\nai: false\n";
+const COMPLETE = "attribution: A\nlicense: CC-BY-3.0\nai: false\nsubject: graphic\n";
 
 describe("`ai` is a required provenance key", () => {
     it("reports a folder record that omits `ai`, at the record", () => {
         const base = assetTree({
-            "icons/game/provenance.yaml": "attribution: A\nlicense: CC-BY-3.0\n",
+            "icons/game/provenance.yaml": "attribution: A\nlicense: CC-BY-3.0\nsubject: graphic\n",
             "icons/game/anvil.svg": "<svg/>",
         });
         const findings = findingsFor(base);
@@ -72,7 +72,7 @@ describe("`ai` is a required provenance key", () => {
             "icons/provenance.yaml": COMPLETE,
             "icons/anvil.svg": "<svg/>",
             "icons/bolt.svg": "<svg/>",
-            "icons/bolt.svg.yaml": "attribution: B\nlicense: CC0-1.0\n",
+            "icons/bolt.svg.yaml": "attribution: B\nlicense: CC0-1.0\nsubject: graphic\n",
         });
         const findings = findingsFor(base);
         expect(findings.map((f) => f.file)).toEqual([path.join(base, "icons/bolt.svg.yaml")]);
@@ -86,7 +86,7 @@ describe("`ai` is a required provenance key", () => {
 
     it("never reads an unstated `ai` as `false` — the emitter refuses the tree", () => {
         const base = assetTree({
-            "images/provenance.yaml": "attribution: A\nlicense: CC-BY-3.0\n",
+            "images/provenance.yaml": "attribution: A\nlicense: CC-BY-3.0\nsubject: graphic\n",
             "images/map.png": "x",
         });
         expect(() => collectAssetRecords(base, { contentPackage: "tpkg" })).toThrow(/`ai`/);
