@@ -49,7 +49,12 @@
  * states only what makes this pass its own.
  */
 
-import { populationJournalPlan, populationJournalMarkdown } from "./population-journals.mjs";
+import {
+    populationJournalPlan,
+    populationJournalMarkdown,
+    resolvePopulationReference,
+    selectsJournal,
+} from "./population-journals.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { loadPackConfig } from "./pack-config.mjs";
 import { metadataRelationships, noContentIndexPackages } from "./metadata-index.mjs";
@@ -76,7 +81,6 @@ import { infoboxesToHtml, linkToUuid } from "./infobox-render.mjs";
 import { noteInfoboxes } from "./infobox-registry.mjs";
 import { reckoningContext } from "./reckoning-markers.mjs";
 import { hasDocEntry, itemDocEntryId } from "./item-docs.mjs";
-import { JOURNAL_TYPES } from "./ids.mjs";
 import { journalHasContent } from "./note-state.mjs";
 import { hasLexicalEntries } from "./lexical-sections.mjs";
 import { draftNoticeFor } from "./draft-notice.mjs";
@@ -1066,7 +1070,7 @@ export class Journals extends BasePackCompiler {
      * @returns {boolean} True for a journal-only note or a doc-carrying one.
      */
     selects(fm) {
-        return JOURNAL_TYPES.has(String(fm.type)) || hasDocEntry(fm.type, this.corpus?.config);
+        return selectsJournal(fm, this.corpus?.config);
     }
 
     /**
@@ -1208,6 +1212,8 @@ export class Journals extends BasePackCompiler {
             contentBase: this.contentBase,
             privateTables: this.corpus.audiences?.all.sqlTables,
             foreign: this.corpus.foreign,
+            resolve: (address) =>
+                resolvePopulationReference(this.corpus.audiences.all.linkIndex, address),
         });
     }
 
@@ -1216,14 +1222,16 @@ export class Journals extends BasePackCompiler {
         const plan = this.populationPlan;
         if (plan.pack !== this.packName) return;
         for (const subject of plan.subjects) {
+            const markdown = populationJournalMarkdown(subject, (address) =>
+                this.corpus?.audiences?.all?.linkIndex ?
+                    resolvePopulationReference(this.corpus.audiences.all.linkIndex, address)
+                :   undefined,
+            );
             this.writeEntry(
                 buildJournalEntry({
                     id: subject.id,
                     name: `${subject.name} — ${subject.facts.length ? "Population" : "Private facts"}`,
-                    markdown: populationJournalMarkdown(
-                        subject,
-                        (address) => this.linkIndex && resolveReference(this.linkIndex, address),
-                    ),
+                    markdown: plan.secretSections ? `:::secret\n${markdown}\n:::` : markdown,
                     stats: this.stats,
                 }),
             );

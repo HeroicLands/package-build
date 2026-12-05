@@ -466,11 +466,13 @@ function main(mode, proof) {
     const packs = (config.packs ?? []).filter(
         (pack) => pack.type === "JournalEntry" && !pack.prebuilt,
     );
-    const privatePacks = packs.filter((pack) => pack.private === true && !pack.system);
-    const preferred = privatePacks.filter((pack) => pack.default === true);
-    assert.ok(preferred.length <= 1, "private JournalEntry defaults must be unambiguous");
-    const destination = preferred[0] ?? (privatePacks.length === 1 ? privatePacks[0] : undefined);
-    assert.ok(destination, "one eligible private JournalEntry destination is required");
+    const eligible = packs.filter((pack) => !pack.system);
+    const privatePacks = eligible.filter((pack) => pack.private === true);
+    const candidates = privatePacks.length ? privatePacks : eligible;
+    const preferred = candidates.filter((pack) => pack.default === true);
+    assert.ok(preferred.length <= 1, "JournalEntry defaults must be unambiguous");
+    const destination = preferred[0] ?? (candidates.length === 1 ? candidates[0] : undefined);
+    assert.ok(destination, "one eligible JournalEntry destination is required");
     const readDocument = (pack, id, address) => {
         const dir = path.join("build/packs-json", pack.name);
         assert.ok(fs.existsSync(dir), `${address}: missing ${pack.name} pack`);
@@ -508,6 +510,19 @@ function main(mode, proof) {
             requested,
         );
         assert.equal(privateDoc.document.ownership?.default, 0, `${requested}: private ownership`);
+        if (!destination.private) {
+            const html = documentText(privateDoc.document);
+            assert.match(
+                html,
+                /^\s*<section class="secret"[^>]*>[\s\S]*<\/section>\s*$/,
+                `${requested}: facts must be in a secret section`,
+            );
+            assert.doesNotMatch(
+                html,
+                /<section class="[^"]*\brevealed\b/,
+                `${requested}: secret must not be revealed`,
+            );
+        }
         publicDocs.push({
             address: requested,
             text: documentText(publicDoc.document),

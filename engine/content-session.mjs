@@ -348,6 +348,7 @@ async function createContentSessionInternal(
                         foreignIndex: foreign.index,
                         foreignStubs: foreign.stubs,
                         syntax,
+                        exceptionTracker: indexExceptionStage ?? exceptionStage,
                         sqlTimings,
                         database: async () => {
                             active();

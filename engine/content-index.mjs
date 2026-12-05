@@ -2252,6 +2252,7 @@ export async function preparePublicationBodies({
                     foreignIndex: foreign.index,
                     foreignStubs: foreign.stubs,
                     syntax,
+                    exceptionTracker,
                 });
         const usesProjection = (record) =>
             (audience === "all" && populationAudience === "public") ||

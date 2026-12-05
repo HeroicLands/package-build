@@ -553,6 +553,8 @@ export function validateSettlementExceptions(entries, population) {
         fail(`exceptions[${index}].rule`, "urban-share is not allowed in complete mode");
 }
 
+const settlementExceptionOccurrences = new WeakMap();
+
 /**
  * Adapt a run-scoped exception tracker to settlement validation.
  * @param {readonly {rule:string,address:string,reason:string}[]} entries Configured exceptions.
@@ -572,9 +574,30 @@ export function settlementExemptionTracker(entries = [], contentPackage = "local
         filter(note, findings) {
             const address = settlementNoteAddress(note, contentPackage);
             if (!address) return findings;
-            const retained = findings.filter(
-                (finding) => !finding.rule || !tracker.suppress({ rule: finding.rule, address }),
-            );
+            const occurrences = new Map();
+            const retained = findings.filter((finding) => {
+                if (!finding.rule) return true;
+                if (!finding.file || !Number.isInteger(finding.line))
+                    return !tracker.suppress({ rule: finding.rule, address });
+                const key = JSON.stringify([
+                    finding.file,
+                    finding.line,
+                    finding.column,
+                    finding.rule,
+                    address,
+                    finding.message,
+                ]);
+                const ordinal = occurrences.get(key) ?? 0;
+                occurrences.set(key, ordinal + 1);
+                let cached = settlementExceptionOccurrences.get(tracker);
+                if (!cached) settlementExceptionOccurrences.set(tracker, (cached = new Map()));
+                const verdicts = cached.get(key) ?? [];
+                if (!(ordinal in verdicts)) {
+                    verdicts[ordinal] = tracker.suppress({ rule: finding.rule, address });
+                    cached.set(key, verdicts);
+                }
+                return !verdicts[ordinal];
+            });
             if (retained.length < findings.length) affected.add(address);
             return retained;
         },
@@ -1023,6 +1046,7 @@ export function assertSettlementRecords(
         rawOf,
         foreignIndex: new Map([...foreignStubs, ...foreignIndex]),
         config,
+        exceptionTracker,
     });
     const notes = records.filter(isNoteRecord).map((fm) => {
         const file = fileOf(fm);

@@ -230,12 +230,12 @@ published index materializes `apparent`; when the figures differ, it sets
 figure from that index. Public expressions and SQL use
 `data.population.apparent`; calculations that require the real count use
 `data.population.actual` in a private context. A Foundry compile with differing
-figures needs a compiled, system-neutral private JournalEntry pack for a small
-GM population entry. A private default is selected when available; otherwise
-exactly one eligible private pack is required. An absent or ambiguous destination
-stops the compile before writing: configure one eligible pack or select a private
-default. Site-only and index-only operations need no private pack. The private
-entry contains the actual and apparent figures; an existing private or GM-tagged entry that
+figures provides a small GM population entry in a compiled, system-neutral
+JournalEntry pack. When there is no private pack, the entry uses a secret section
+in an ordinary pack. The section hides the facts in a player's normal view but
+does not restrict access to the raw entry; a private pack restricts access to GMs.
+An absent or ambiguous destination stops the compile before
+writing. The entry contains the actual and apparent figures; an existing private or GM-tagged entry that
 already provides them needs no duplicate.
 
 Keep private counts out of public prose and other independently published facts.
@@ -305,7 +305,7 @@ A place can conceal its government with `government: {ref: affiliation-council, 
 
 Public metadata, SQL, infoboxes and generated relationship lists omit the secret field. A district inherits its parent's secrecy marker with its government. This does not mean anarchy, change any population, or remove the actual reference from local validation and calculation. Private infoboxes show the actual linked government or seat, and a private SoHL affiliation Item stores the seat's place shortcode.
 
-A public note's private journal supplement includes its hidden relationships even when its populations are equal and its body contains no secret prose. Configure one system-neutral private `JournalEntry` destination, or make one private destination the default. An existing private journal containing the actual fields supplies those facts directly. Population supplement identities stay stable.
+A public note's journal supplement includes its hidden relationships even when its populations are equal and its body contains no secret prose. A private destination is preferred; an ordinary destination holds the facts in a secret section. An existing private journal containing the actual fields supplies those facts directly. Population supplement identities stay stable.
 
 Notes tagged `gm`, including their companion documentation identities, appear in the published metadata index. Dependencies can resolve their addresses. Secret relationships remain omitted from public fields.
 

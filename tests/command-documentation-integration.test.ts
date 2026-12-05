@@ -45,7 +45,11 @@ describe("command documentation integration", () => {
             "z.md",
         ]);
         expect(
-            findings.filter(({ file }) => file.endsWith(".md")).every(({ line }) => line === 2),
+            findings
+                .filter(({ file }) => file.endsWith(".md"))
+                .every(
+                    ({ line, rule }) => line === 2 && rule === "frontmatter.command-script-missing",
+                ),
         ).toBe(true);
     });
 

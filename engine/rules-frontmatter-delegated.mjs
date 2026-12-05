@@ -5,6 +5,22 @@
 
 /** Rules for documentation metadata and system item entries. */
 export const FRONTMATTER_DELEGATED_DIAGNOSTIC_RULES = Object.freeze([
+    {
+        code: "frontmatter.documentation-yaml-syntax",
+        description: "Documentation frontmatter uses valid YAML syntax.",
+    },
+    {
+        code: "frontmatter.command-script-missing",
+        description: "A documented script exists in package.json.",
+    },
+    {
+        code: "frontmatter.command-file-missing",
+        description: "A documented program names an existing regular file.",
+    },
+    {
+        code: "frontmatter.command-anchor-missing",
+        description: "A documented anchor names a heading on its page.",
+    },
     { code: "frontmatter.texinfo-mapping", description: "Texinfo metadata is a mapping." },
     {
         code: "frontmatter.texinfo-unknown-key",

@@ -11,17 +11,52 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { formatDiagnostic } from "./diagnostics.mjs";
-import { makeId } from "./ids.mjs";
-import { renderAddress } from "./address.mjs";
+import { formatDiagnostic, positionOfFrontmatterPath } from "./diagnostics.mjs";
+import { JOURNAL_TYPES, makeId } from "./ids.mjs";
+import { ownDocumentSystem, parseAddress, renderAddress } from "./address.mjs";
 import { encodeAddresses } from "./address-values.mjs";
 import { authoredFrontmatter, isNoteRecord, noteFile } from "./index-records.mjs";
 import { isGmNote } from "./note-vocabulary.mjs";
 import { journalHasContent } from "./note-state.mjs";
+import { hasDocEntry } from "./item-docs.mjs";
 import { configSourcePath } from "./pack-config.mjs";
 import { populationActual, populationApparent, populationDiffers } from "./population-values.mjs";
 import { isSecretReference, referenceValue } from "./secret-references.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
+import { resolveReference } from "./wikilinks.mjs";
+
+/** Whether this note's prose is compiled into a JournalEntry. */
+export function selectsJournal(fm, config) {
+    return JOURNAL_TYPES.has(String(fm.type)) || hasDocEntry(fm.type, config);
+}
+
+/**
+ * Resolve a reference, using its journal when its native document is absent.
+ * @param {object} index - Complete link index.
+ * @param {string} address - Canonical target address.
+ * @returns {object|undefined} Resolved reference.
+ */
+export function resolvePopulationReference(index, address) {
+    let target = resolveReference(index, address);
+    if (!target) {
+        const tuple = parseAddress(address, {
+            config: index.config,
+            package: index.contentPackage,
+            system: "note",
+            types: index.types,
+            packages: index.packages,
+            noIndexPackages: index.noIndexPackages,
+        });
+        if (!tuple.reason && tuple.system === "note") {
+            const system = ownDocumentSystem(tuple.type);
+            if (system && system !== "note")
+                target = resolveReference(index, renderAddress({ ...tuple, system }));
+        }
+    }
+    if (!target || target.uuid || target.address?.system === "note") return target;
+    const journal = resolveReference(index, renderAddress({ ...target.address, system: "note" }));
+    return journal?.uuid ? journal : target;
+}
 
 /**
  * Population facts whose public estimate differs from their actual value.
@@ -77,11 +112,12 @@ export function privateRelationshipFacts(fm) {
  * @param {string} [options.contentBase] - The source root.
  * @param {Map<string, object[]>} [options.privateTables] - Private prepared sections establishing inline delivery.
  * @param {object} [options.foreign] - Dependency records for site populations.
+ * @param {(address: string) => object|undefined} [options.resolve] - Resolve relationship targets.
  * @returns {{pack:string|undefined, subjects:object[]}}
  */
 export function populationJournalPlan(
     records,
-    { router, config, parsed, contentBase, privateTables, foreign },
+    { router, config, parsed, contentBase, privateTables, foreign, resolve },
 ) {
     const subjects = [];
     const compiledPack = (name) =>
@@ -92,6 +128,25 @@ export function populationJournalPlan(
         const facts = privatePopulationFacts(fm);
         const relationships = privateRelationshipFacts(fm);
         if (!facts.length && !relationships.length) continue;
+        for (const relation of relationships) {
+            if (resolve && !resolve(relation.address)) {
+                const file = contentBase && record.file ? noteFile(contentBase, record) : undefined;
+                const finding = {
+                    file: file ?? "package-build.config.yaml",
+                    ...positionOfFrontmatterPath(
+                        parsed?.get(file)?.raw ?? "",
+                        ["data", relation.label.toLowerCase()],
+                        { key: true },
+                    ),
+                    severity: "error",
+                    message: `${relation.label} references a missing target: ${relation.address}.`,
+                };
+                throw Object.assign(new Error(formatDiagnostic(finding)), {
+                    located: true,
+                    findings: [finding],
+                });
+            }
+        }
         const ownPack = router.resolveOrNull(fm, "JournalEntry");
         const body =
             contentBase && record.file ?
@@ -107,6 +162,7 @@ export function populationJournalPlan(
             declared?.some((section) => section.slug === slug),
         );
         if (
+            selectsJournal(fm, config) &&
             compiledPack(ownPack) &&
             (router.privateOf(ownPack) || isGmNote(fm)) &&
             journalHasContent(body ?? "") &&
@@ -131,9 +187,11 @@ export function populationJournalPlan(
         });
     }
     if (!subjects.length) return { pack: undefined, subjects };
-    const candidates = router
+    const eligible = router
         .packsOfType("JournalEntry")
-        .filter((name) => compiledPack(name) && router.privateOf(name) && !router.systemOf(name));
+        .filter((name) => compiledPack(name) && !router.systemOf(name));
+    const privateCandidates = eligible.filter((name) => router.privateOf(name));
+    const candidates = privateCandidates.length ? privateCandidates : eligible;
     const preferred = router.defaultOf("JournalEntry");
     const pack =
         candidates.includes(preferred) ? preferred
@@ -141,14 +199,18 @@ export function populationJournalPlan(
         : undefined;
     if (!pack) {
         const file = configSourcePath(config) ?? "package-build.config.yaml";
-        const message = `${subjects.some((subject) => subject.relationships.length) ? "Secret governments or seats" : "Differing actual and apparent populations"} require one private JournalEntry destination; configure a unique system-neutral private pack or a private default.`;
+        const message = `Secret governments, seats, and population facts require one JournalEntry destination; configure a unique system-neutral ${privateCandidates.length ? "private " : ""}pack or an eligible default.`;
         const finding = { file, severity: "error", message };
         throw Object.assign(new Error(formatDiagnostic(finding)), {
             located: true,
             findings: [finding],
         });
     }
-    return { pack, subjects: subjects.sort((a, b) => a.address.localeCompare(b.address, "en")) };
+    return {
+        pack,
+        secretSections: !router.privateOf(pack),
+        subjects: subjects.sort((a, b) => a.address.localeCompare(b.address, "en")),
+    };
 }
 
 /**

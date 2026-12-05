@@ -729,8 +729,8 @@ describe("failure messages a developer can trigger are quoted verbatim", () => {
         assertQuotedWhole(data("../converter.json"));
     });
 
-    it("the private JournalEntry pack that differing population figures need", () => {
-        const packs = [{ name: "journals", type: "JournalEntry", default: true }];
+    it("the JournalEntry destination that differing population figures need", () => {
+        const packs: object[] = [];
         const record = {
             package: "demo",
             type: "affiliation",
@@ -744,13 +744,13 @@ describe("failure messages a developer can trigger are quoted verbatim", () => {
         let findings: { message: string }[] = [];
         try {
             populationJournalPlan([record], {
-                config: { contentPackage: "demo", packs },
+                config: { contentPackage: "demo", packs, docEntryTypes: new Set(["affiliation"]) },
                 router: createPackRouter(packs),
             });
         } catch (error) {
             findings = (error as { findings: { message: string }[] }).findings;
         }
-        expect(findings, "the plan should refuse a package with no private pack").toHaveLength(1);
+        expect(findings, "the plan should refuse a package with no destination").toHaveLength(1);
         assertQuoted(findings[0].message);
     });
 
