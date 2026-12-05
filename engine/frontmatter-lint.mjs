@@ -741,11 +741,13 @@ function checkDataReferences(note, field, value, segments, context, index) {
         )
             continue;
         let reason;
+        let rule;
         if (check.kind === "address" && field.anchors && (field.single || anchored(check.value)))
             reason = eventReferenceProblem(check.value, field, defaults, index);
-        else if (check.kind === "address" && hasAnchor(check.value) && !field.anchors)
+        else if (check.kind === "address" && hasAnchor(check.value) && !field.anchors) {
             reason = NO_ANCHOR;
-        else if (!matchesKind(check.value, check.kind, defaults))
+            rule = "content.address-anchor";
+        } else if (!matchesKind(check.value, check.kind, defaults))
             reason = `should be ${check.kind === "address" ? "an Address" : "a Shortcode"}`;
         else if (check.kind === "address") {
             const tuple = parseAddress(check.value, defaults, { declared: true });
@@ -771,8 +773,14 @@ function checkDataReferences(note, field, value, segments, context, index) {
         )
             continue;
         const path = ["data", ...segments, ...check.path];
+        const ownAddress =
+            rule && note.address != null ?
+                settlementNoteAddress(note, index?.contentPackage ?? context?.package)
+            :   null;
         findings.push({
             file: note.file,
+            ...(rule ? { rule } : {}),
+            ...(ownAddress ? { address: ownAddress } : {}),
             ...positionOfFrontmatterPath(note.raw ?? "", path, { key: check.key || check.atKey }),
             severity: "error",
             // The value as the file states it: the note's own Addresses are

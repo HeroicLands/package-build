@@ -11,6 +11,7 @@ import {
     createExceptionTracker,
 } from "../engine/diagnostic-rules.mjs";
 import { FRONTMATTER_RULES } from "../engine/rules-frontmatter.mjs";
+import { CONTENT_INDEX_RULES } from "../engine/rules-content-index.mjs";
 
 import {
     UNIVERSAL_KEYS,
@@ -828,5 +829,74 @@ describe("frontmatter diagnostic exceptions", () => {
             ["/tree/two.md", "frontmatter.name-sort", "demo-note-lore-two"],
         ]);
         expect(tracker.counts()).toEqual([1]);
+    });
+});
+
+describe("anchored data references", () => {
+    it("codes list entries and map keys and values with the verified source note", () => {
+        const makeNote = (shortcode: string, address: string) => ({
+            file: `/tree/${shortcode}.md`,
+            address,
+            type: "lore",
+            raw: `---\ntype: lore\nshortcode: ${shortcode}\ndata:\n  links: [place-town#section]\n  keyed:\n    place-town#section: value\n  values:\n    first: place-town#section\n---\n`,
+            fm: {
+                type: "lore",
+                shortcode,
+                data: {
+                    links: ["place-town#section"],
+                    keyed: { "place-town#section": "value" },
+                    values: { first: "place-town#section" },
+                },
+            },
+        });
+        const notes = [
+            makeNote("one", "demo-note-lore-one"),
+            makeNote("two", "demo-note-lore-two"),
+            makeNote("three", "demo-note-lore-wrong"),
+        ];
+        const vocabulary = {
+            lore: {
+                data: [
+                    { name: "links", kind: "list", entryKind: "address" },
+                    { name: "keyed", kind: "map", keyKind: "address" },
+                    { name: "values", kind: "map", entryKind: "address" },
+                ],
+            },
+        };
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry([...FRONTMATTER_RULES, ...CONTENT_INDEX_RULES]),
+            contentPackage: "demo",
+            entries: [
+                {
+                    rule: "content.address-anchor",
+                    address: "demo-note-lore-one",
+                    reason: "Example.",
+                },
+            ],
+        });
+        const result = lintFrontmatter(
+            { notes, contentPackage: "demo", types: ["lore", "place"] } as any,
+            {
+                schemas: { lore: [] } as any,
+                vocabulary,
+                references: false,
+                exceptionTracker: tracker,
+            },
+        );
+        const anchors = result.findings.filter(
+            (finding) => finding.rule === "content.address-anchor",
+        );
+        expect(anchors).toHaveLength(6);
+        expect(
+            anchors
+                .filter((finding) => finding.file === "/tree/two.md")
+                .map((finding) => finding.address),
+        ).toEqual(["demo-note-lore-two", "demo-note-lore-two", "demo-note-lore-two"]);
+        expect(
+            anchors
+                .filter((finding) => finding.file === "/tree/three.md")
+                .map((finding) => finding.address),
+        ).toEqual([undefined, undefined, undefined]);
+        expect(tracker.counts()).toEqual([3]);
     });
 });
