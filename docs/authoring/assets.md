@@ -356,3 +356,23 @@ untouched. Ownership uses the host and PID; reuse of that PID by a live process
 defers reclamation until the PID is absent. To reclaim the entire cache manually,
 stop builds using it and remove the cache directory; the next build downloads
 its declared inputs again.
+
+### Declaring the subject of an original
+
+Every original declares `hl:subject` in its embedded provenance. The author chooses one value for what the picture is intended to show; the build does not infer it from the pixels. A horse and rider can be `person-figure` when the rider is the subject, `creature-figure` when the horse is the subject, or `being-group` when neither is the primary focus.
+
+| Subject           | Intended picture                                                               |
+| ----------------- | ------------------------------------------------------------------------------ |
+| `person-figure`   | One person, including a character or NPC.                                      |
+| `creature-figure` | One creature.                                                                  |
+| `being-group`     | Multiple beings without a single primary focus.                                |
+| `scenery`         | Nature, with people or creatures only incidental.                              |
+| `architecture`    | Buildings or a settlement seen from outside.                                   |
+| `interior`        | The inside of an enclosed space, including a cave.                             |
+| `flora`           | Living plants or a portion of one.                                             |
+| `still-life`      | Inanimate things as the predominant subject.                                   |
+| `phenomenon`      | Fire, lightning, light, smoke, weather or energy without an object holding it. |
+| `graphic`         | A flat mark or design such as lettering or a pattern.                          |
+| `other`           | Another subject, described in `hl:description`.                                |
+
+`hl:kind` is optional plain text. `hl:role` describes the picture's use and determines its drawing size.

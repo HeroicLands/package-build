@@ -24,7 +24,7 @@
  * A {@link ProvenanceRecord} is written twice from the same values:
  *
  * - an **XMP packet** in an `iTXt` chunk whose keyword is `XML:com.adobe.xmp`.
- *   It holds `hl:address`, `hl:kind`, `hl:prompt` and `hl:generator` in the
+ *   It holds `hl:address`, `hl:subject`, `hl:kind`, `hl:prompt` and `hl:generator` in the
  *   {@link HL_NAMESPACE} namespace, plus `dc:title`, `dc:creator`,
  *   `dc:rights`, `dc:description`, `dc:identifier` and
  *   `Iptc4xmpExt:DigitalSourceType`, and, when set, `hl:name` and
@@ -193,6 +193,7 @@ import {
 } from "./art-provenance-core.mjs";
 export {
     HL_NAMESPACE,
+    ART_SUBJECTS,
     XMP_KEYWORD,
     SVG_METADATA_ID,
     DIGITAL_SOURCE_TRAINED_ALGORITHMIC,

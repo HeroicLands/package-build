@@ -337,7 +337,11 @@ describe("WebP container", () => {
         const out = writeDerivativeProvenance(lossy, { address: IMG("portrait") });
         const master = writeProvenance(
             png,
-            { address: IMG("portrait"), nonAiAlternative: "sample-none-icon-placeholder" },
+            {
+                address: IMG("portrait"),
+                subject: "graphic",
+                nonAiAlternative: "sample-none-icon-placeholder",
+            },
             { index },
         );
         expect(

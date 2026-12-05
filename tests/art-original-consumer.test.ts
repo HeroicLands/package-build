@@ -38,6 +38,7 @@ function setup() {
         '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><rect width="1" height="1"/></svg>',
         {
             address,
+            subject: "graphic",
             creator: ["Author", "Supporter"],
             rights: "Terms",
             license: "CC-BY-SA-4.0",
@@ -191,12 +192,14 @@ it("derives the screen formats and stages only the declared non-AI alternative",
     const ai = writeProvenance(opaque, {
         ...common,
         address: "sample-none-image-generated",
+        subject: "graphic",
         ai: true,
         nonAiAlternative: f.address,
     }).bytes;
     const alpha = writeProvenance(transparent, {
         ...common,
         address: "sample-none-image-alpha",
+        subject: "graphic",
         ai: false,
     }).bytes;
     const zip = Buffer.from(
@@ -260,6 +263,7 @@ it("refuses an AI original without its declared replacement before rendering", a
     const f = setup();
     const ai = writeSvgProvenance('<svg xmlns="http://www.w3.org/2000/svg"/>', {
         address: "sample-none-icon-generated",
+        subject: "graphic",
         creator: ["Artist"],
         rights: "Terms",
         license: "CC-BY-SA-4.0",

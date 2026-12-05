@@ -91,6 +91,7 @@ describe("forbidGeneratedArt", () => {
                     source,
                     writeSvgProvenance('<svg xmlns="http://www.w3.org/2000/svg"/>', {
                         address: "sohl-none-image-example",
+                        subject: "graphic",
                         digitalSourceType: "trainedAlgorithmicMedia",
                     }).bytes,
                 );

@@ -24,7 +24,7 @@
  * A {@link ProvenanceRecord} is written twice from the same values:
  *
  * - an **XMP packet** in an `iTXt` chunk whose keyword is `XML:com.adobe.xmp`.
- *   It holds `hl:address`, `hl:kind`, `hl:prompt` and `hl:generator` in the
+ *   It holds `hl:address`, `hl:subject`, `hl:kind`, `hl:prompt` and `hl:generator` in the
  *   {@link HL_NAMESPACE} namespace, plus `dc:title`, `dc:creator`,
  *   `dc:rights`, `dc:description`, `dc:identifier` and
  *   `Iptc4xmpExt:DigitalSourceType`, and, when set, `hl:name` and
@@ -233,6 +233,7 @@ const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const FIELDS = Object.freeze([
     "address",
     "kind",
+    "subject",
     "name",
     "primaryNote",
     "nonAiAlternative",
@@ -275,7 +276,8 @@ const COMPLETE_ADDRESS = {
  * @property {string} [identifier] - The Address again, as `dc:identifier`.
  *   Every write sets it to `address`; a record read from a file that holds only
  *   one of the two carries that value in both.
- * @property {string} [kind] - What the picture is, such as `portrait`.
+ * @property {string} [kind] - An optional description of the picture.
+ * @property {string} [subject] - The author-declared subject of the picture.
  * @property {string} [name] - The `name.full` of the being or affiliation the
  *   image shows. Written as `hl:name` in the XMP packet only. It is independent
  *   of `primaryNote`: either may be present without the other.
@@ -483,6 +485,7 @@ const XMP_PROPERTIES = Object.freeze([
     ["address", "hl:address", "plain"],
     ["identifier", "dc:identifier", "plain"],
     ["kind", "hl:kind", "plain"],
+    ["subject", "hl:subject", "plain"],
     ["name", "hl:name", "plain"],
     ["primaryNote", "hl:primarynote", "plain"],
     ["nonAiAlternative", "hl:nonAiAlternative", "plain"],
@@ -1769,6 +1772,53 @@ function validateAiClassification(record) {
         throw new Error("ai conflicts with digitalSourceType");
 }
 
+/** The author-declared subjects a master may carry. */
+export const ART_SUBJECTS = Object.freeze([
+    "person-figure",
+    "creature-figure",
+    "being-group",
+    "scenery",
+    "architecture",
+    "interior",
+    "flora",
+    "still-life",
+    "phenomenon",
+    "graphic",
+    "other",
+]);
+
+/** Validate the subject of an original image. */
+export function validateArtSubject(record) {
+    if (!ART_SUBJECTS.includes(record.subject))
+        throw new Error(`hl:subject must be one of: ${ART_SUBJECTS.join(", ")}`);
+    if (
+        record.derived === undefined &&
+        record.subject === "other" &&
+        (typeof record.description !== "string" || !record.description.trim())
+    )
+        throw new Error("hl:subject other requires a description in hl:description");
+}
+
+/** Read exactly one scalar subject declaration when present. */
+function readSubject(packet) {
+    if (!packet.includes("subject")) return undefined;
+    const properties = [{ namespace: HL_NAMESPACE, local: "subject", key: "subject" }];
+    const { document, invalid, duplicateAttribute, counts } = managedPropertyDocument(
+        packet,
+        properties,
+    );
+    if (invalid || duplicateAttribute) throw new Error("hl:subject: malformed XMP");
+    const count = counts.get("subject");
+    if (!count) return undefined;
+    if (count !== 1) throw new Error(`hl:subject: declare one of ${ART_SUBJECTS.join(", ")}`);
+    return managedPropertyValues(document, {
+        namespace: HL_NAMESPACE,
+        local: "subject",
+        parentMessage: "hl:subject must belong to an RDF Description",
+        shapeMessage: `hl:subject must be one text value: ${ART_SUBJECTS.join(", ")}`,
+    })[0];
+}
+
 /**
  * Read the record stored in an XMP packet. Ordinary properties use namespace
  * bindings while retaining raw text and RDF list values. Composition parsing
@@ -1783,6 +1833,8 @@ function validateAiClassification(record) {
  */
 export function readXmpRecord(packet) {
     const record = readManagedProperties(packet);
+    const subject = readSubject(packet);
+    if (subject !== undefined) record.subject = subject;
     const ai = readGeneration(packet);
     if (ai !== undefined) {
         if (ai.ai !== undefined) {
@@ -1915,6 +1967,7 @@ function validateRecord(record) {
     }
     validateAiClassification(record);
     validateNonAiAlternative(record);
+    if (record.subject !== undefined) validateArtSubject(record);
     for (const field of FIELDS) {
         if (field === "composition" || field === "ai" || field === "creator") continue;
         const value = record[field];
@@ -2844,6 +2897,13 @@ export function checkProvenance(entries, options = {}) {
             continue;
         }
         const { xmp, standard, packet } = read;
+        if (xmp.derived === undefined && (isPng || format === "svg")) {
+            try {
+                validateArtSubject(xmp);
+            } catch (error) {
+                add(file, error.message);
+            }
+        }
         if (xmp.derived !== undefined && xmp.composition !== undefined)
             add(file, "composition is private and never repeated on a derivative");
         if (packet === null) {

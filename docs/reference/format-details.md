@@ -2662,6 +2662,10 @@ on either surface sizes a `portrait` from.
 A named `size=` written beside the embed overrides a role's slot outright, the
 same as it always has — a role decides the size nothing else states.
 
+##### The subject of an original
+
+Every original declares one `hl:subject` value: `person-figure`, `creature-figure`, `being-group`, `scenery`, `architecture`, `interior`, `flora`, `still-life`, `phenomenon`, `graphic`, or `other`. The author chooses the intended subject; the build does not classify pixels. A horse and rider can be a person figure, a creature figure, or a being group according to the primary focus. `other` also requires a description in `hl:description`. `hl:kind` is optional plain text; `hl:role` determines the drawing size. The artwork index and content index carry subject and kind. See [declaring the subject of an original](../authoring/assets.md#declaring-the-subject-of-an-original).
+
 ##### The note an embedded image shows
 
 A PNG, WebP or SVG carries its provenance in an XMP packet (the PNG

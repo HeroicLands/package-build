@@ -190,6 +190,7 @@ export function bindDependencyMasters(collected, config) {
         }
         const asset = row.asset;
         const compared = [
+            ["subject", master.record.subject, asset.subject],
             ["creator", master.record.creator ?? [], asset.attribution ?? []],
             ["license", master.record.license ?? "", asset.license ?? ""],
             ["AI status", provenanceAi(master.record), asset.ai ?? null],
@@ -214,6 +215,9 @@ export function bindDependencyMasters(collected, config) {
         }
         const alternative = asset.nonAiAlternative;
         master.indexed = {
+            subject: asset.subject,
+            kind: asset.kind ?? null,
+            role: asset.role ?? "",
             attribution: asset.attribution ?? [],
             license: asset.license ?? "",
             ai: asset.ai ?? null,

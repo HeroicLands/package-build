@@ -185,6 +185,16 @@ export const ASSET_RECORD_FIELDS = Object.freeze([
             "is a finding, never read as `false`.",
     }),
     Object.freeze({
+        name: "subject",
+        from: "master",
+        describe: "The author-declared subject of the artwork master, or null.",
+    }),
+    Object.freeze({
+        name: "kind",
+        from: "master",
+        describe: "The optional kind of the artwork master, or null.",
+    }),
+    Object.freeze({
         name: "nonAiAlternative",
         from: "master",
         type: "address",

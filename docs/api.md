@@ -1336,7 +1336,7 @@ and the same embedded Address as its master. One Address identifies one master
 and any number of derivatives; neither a filename nor a sidecar supplies identity.
 
 `ProvenanceRecord` has optional string fields `address`, `identifier`, `kind`,
-`name`, `primaryNote`, `nonAiAlternative`, `role`, `derived`, `derivedFrom`, `prompt`, `generator`,
+`name`, `primaryNote`, `subject`, `kind`, `nonAiAlternative`, `role`, `derived`, `derivedFrom`, `prompt`, `generator`,
 `title`, `creator`, `rights`, `license`, `digitalSourceType`, `created`, `software`,
 `description`, `source` and `processing`. It also has optional `formerNames: string[]`,
 `composition: ArtComposition` and `ai: boolean`.

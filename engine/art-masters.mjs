@@ -21,6 +21,7 @@ import { renderAddress } from "./address.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import {
     provenanceAi,
+    validateArtSubject,
     assertPublicCreators,
     MISSING_ALTERNATIVE,
     readProvenance,
@@ -160,6 +161,7 @@ export function collectArtMasters(
                 const { record, xmp, standard, packet } =
                     format === "png" ? readProvenance(bytes) : readSvgProvenance(bytes);
                 assertPublicCreators(packet);
+                validateArtSubject(record);
                 if (xmp.derived !== undefined)
                     throw new Error("a master must not carry hl:derived");
                 if (xmp.address && xmp.identifier && xmp.address !== xmp.identifier)
@@ -284,6 +286,8 @@ export function masterAssetRecords(masters) {
                         license: indexed ? indexed.license : (master.record.license ?? ""),
                         notes: "",
                         role: "",
+                        kind: indexed ? indexed.kind : (master.record.kind ?? null),
+                        subject: indexed ? indexed.subject : master.record.subject,
                         width: indexed ? indexed.width : (dimensions?.width ?? ""),
                         height: indexed ? indexed.height : (dimensions?.height ?? ""),
                     },

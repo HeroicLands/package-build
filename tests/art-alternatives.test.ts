@@ -36,6 +36,7 @@ function master(address: string, fields: Record<string, unknown> = {}) {
             '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2"/></svg>',
             {
                 address,
+                subject: "graphic",
                 creator: ["Artist"],
                 rights: "Terms",
                 license: "CC0-1.0",
@@ -416,7 +417,7 @@ it("loads a declared replacement through the cached dependency index and stages 
         path.join(privateRoot, "drawing.svg"),
         writeSvgProvenance(
             '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2"/></svg>',
-            { address: foreign, ai: false, license: "CC0-1.0" },
+            { address: foreign, subject: "graphic", ai: false, license: "CC0-1.0" },
         ).bytes,
     );
     const foreignConfig = configFromData(

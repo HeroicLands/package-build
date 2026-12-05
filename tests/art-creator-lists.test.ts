@@ -33,6 +33,7 @@ it("keeps all ordered credits through masters, index, public pictures and JPEG",
         .png()
         .toBuffer();
     const fields = {
+        subject: "graphic",
         address: "sample-none-image-one",
         creator: credits,
         rights: "Rights",

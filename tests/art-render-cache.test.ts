@@ -158,6 +158,7 @@ it.each(["png", "svg"])(
         const privateRoot = path.join(root, "private");
         fs.mkdirSync(privateRoot);
         const record = {
+            subject: "graphic",
             address: "sample-none-image-portrait",
             primaryNote: "sample-note-being-subject",
             name: "Private identity",
@@ -235,6 +236,7 @@ it("book cache separates profiles, placements and public metadata", async () => 
     const root = directory();
     const source = path.join(root, "private.png");
     const record = {
+        subject: "graphic",
         address: "sample-none-image-portrait",
         primaryNote: "sample-note-being-subject",
         name: "Subject",

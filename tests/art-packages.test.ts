@@ -58,6 +58,7 @@ const SVG = '<svg xmlns="http://www.w3.org/2000/svg"/>';
 function master(address: string, fields: Record<string, unknown> = {}) {
     return writeSvgProvenance(SVG, {
         address,
+        subject: "graphic",
         ai: false,
         creator: ["Artist"],
         license: "CC-BY-SA-4.0",

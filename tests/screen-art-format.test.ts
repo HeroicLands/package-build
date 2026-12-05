@@ -92,6 +92,7 @@ it("indexes and renders one public screen file using actual transparency", async
             const address = `sample-none-${type}-${shortcode}`;
             const master = writeProvenance(PNG.sync.write(png), {
                 address,
+                subject: "graphic",
                 creator: ["Artist"],
                 rights: "Terms",
                 ai: false,

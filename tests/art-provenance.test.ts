@@ -144,6 +144,7 @@ const GENERATOR = JSON.stringify({
     seed: "unrecorded",
 });
 const FIELDS = {
+    subject: "creature-figure",
     address: "thalorna-note-being-abyssdrk",
     kind: "creature-landscape",
     nonAiAlternative: "sample-none-icon-placeholder",
@@ -361,7 +362,9 @@ describe("writeProvenance", () => {
     it("refuses a missing or malformed address and a bad generator", () => {
         const { address: _address, ...rest } = FIELDS;
         expect(() => writeProvenance(png, rest)).toThrow(/needs an address/);
-        expect(() => writeProvenance(png, { ...FIELDS, address: "abyssdrk" })).toThrow(/complete/);
+        expect(() =>
+            writeProvenance(png, { ...FIELDS, address: "abyssdrk", subject: "graphic" }),
+        ).toThrow(/complete/);
         expect(() => writeProvenance(png, { ...FIELDS, generator: "nope" })).toThrow(/JSON object/);
         expect(() => writeProvenance(png, { ...FIELDS, prompt: "bad\u0001char" })).toThrow(/XML/);
         expect(() => writeProvenance(Buffer.from("nope"), FIELDS)).toThrow(/not a PNG/);
@@ -457,7 +460,8 @@ describe("master names", () => {
 });
 
 describe("checkProvenance", () => {
-    const written = (address: string) => writeProvenance(png, { ...FIELDS, address }).bytes;
+    const written = (address: string) =>
+        writeProvenance(png, { ...FIELDS, address, subject: "graphic" }).bytes;
 
     it("omits unknown positions and retains authored positions in formatted findings", () => {
         const finding = { file: "art.png", severity: "error" as const, message: "problem" };
@@ -752,7 +756,7 @@ describe("addresses of other packages", () => {
             "harnensemble-none-image-fff1031",
             "harnensemble-none-icon-fff704atok",
         ]) {
-            const out = writeProvenance(png, { ...FIELDS, address });
+            const out = writeProvenance(png, { ...FIELDS, address, subject: "graphic" });
             expect(readProvenance(out.bytes).xmp.address).toBe(address);
             expect(checkProvenance([{ file: "a.png", bytes: out.bytes }])).toEqual([]);
         }
@@ -764,7 +768,9 @@ describe("addresses of other packages", () => {
             "harn-ensemble-none-image-a",
             "harnensemble-none-image",
         ]) {
-            expect(() => writeProvenance(png, { ...FIELDS, address })).toThrow(/Address/);
+            expect(() => writeProvenance(png, { ...FIELDS, address, subject: "graphic" })).toThrow(
+                /Address/,
+            );
         }
     });
 });
@@ -808,9 +814,9 @@ describe("checkProvenance by master and derivative", () => {
         webp = await sharp(png).webp().toBuffer();
     });
     const png2 = (address: string, extra = {}) =>
-        writeProvenance(png, { ...FIELDS, address, ...extra }).bytes;
+        writeProvenance(png, { ...FIELDS, address, subject: "graphic", ...extra }).bytes;
     const svg2 = (address: string, extra = {}) =>
-        writeSvgProvenance("<svg/>", { ...FIELDS, address, ...extra }).bytes;
+        writeSvgProvenance("<svg/>", { ...FIELDS, address, subject: "graphic", ...extra }).bytes;
     const webp2 = (address: string, extra: object = {}) =>
         writeWebpProvenance(webp, { ...FIELDS, address, ...extra }).bytes;
     const webpD = (address: string) =>
@@ -1055,6 +1061,7 @@ describe("checkProvenance by master and derivative", () => {
         const malformed = writeSvgProvenance("<svg/>", {
             ...FIELDS,
             address: "thalorna-note-being-aaa",
+            subject: "graphic",
         }).text.replace("thalorna-note-being-aaa", "Being aaa");
         expect(
             checkProvenance([{ file: "m.svg", bytes: Buffer.from(malformed) }])
@@ -1094,6 +1101,7 @@ describe.skipIf(!fs.existsSync(ICONS))("real SVG masters", () => {
             const out = writeSvgProvenance(original, {
                 ...FIELDS,
                 address: `thalorna-note-being-icon${index}`,
+                subject: "graphic",
                 role: "icon-source",
             });
             expect(out.text.replace(MANAGED, ""), file).toBe(original.toString("utf8"));
@@ -2507,7 +2515,11 @@ describe("non-AI alternatives", () => {
         ["generated source", { digitalSourceType: "trainedAlgorithmicMedia" }],
         ["composite source", { digitalSourceType: "compositeWithTrainedAlgorithmicMedia" }],
     ])("requires an alternative for a master with %s AI status", (_label, status) => {
-        const bare = writeSvgProvenance("<svg/>", { address: fields.address, ...status }).bytes;
+        const bare = writeSvgProvenance("<svg/>", {
+            address: fields.address,
+            subject: "graphic",
+            ...status,
+        }).bytes;
         expect(checkProvenance([{ file: "master.svg", bytes: bare }])).toEqual([
             {
                 file: "master.svg",
@@ -2525,7 +2537,11 @@ describe("non-AI alternatives", () => {
         { ai: false },
         { digitalSourceType: "digitalCreation" },
     ])("keeps unknown or non-AI classification without requiring an alternative: %j", (status) => {
-        const out = writeSvgProvenance("<svg/>", { address: fields.address, ...status });
+        const out = writeSvgProvenance("<svg/>", {
+            address: fields.address,
+            subject: "graphic",
+            ...status,
+        });
         expect(checkProvenance([{ file: "master.svg", bytes: out.bytes }])).toEqual([]);
         expect(readSvgProvenance(out.bytes).record.ai).toBe((status as { ai?: boolean }).ai);
     });
@@ -2583,7 +2599,11 @@ describe("non-AI alternatives", () => {
 describe("non-AI alternative XMP namespaces", () => {
     const alternative = "sample-none-icon-placeholder";
     const bare = () =>
-        writeSvgProvenance("<svg/>", { address: "sample-none-image-example", ai: true });
+        writeSvgProvenance("<svg/>", {
+            address: "sample-none-image-example",
+            subject: "graphic",
+            ai: true,
+        });
     const declarations = [
         {
             name: "aliased element",
