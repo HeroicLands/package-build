@@ -752,12 +752,16 @@ export class BasePackCompiler {
         // already names rather than rendering the directive as though it were
         // absent. `checkImages` already resolves `bodyLine` and `bodyColumn`
         // internally, so its findings need no further adjustment.
+        const imageFindings = [];
         for (const imageError of checkImages(body, "", { bodyLine, bodyColumn })) {
-            findings.push({
+            const finding = {
                 message: imageError.message,
                 line: imageError.line,
                 column: imageError.column,
-            });
+                ...(imageError.rule ? { rule: imageError.rule } : {}),
+            };
+            imageFindings.push(finding);
+            findings.push(finding);
         }
         if (!this.constructor.convertsWikilinks) {
             this.reportConvertBodyFindings(findings);
@@ -819,6 +823,41 @@ export class BasePackCompiler {
         }
         for (const finding of expanded.findings.expressions) {
             findings.push({ ...finding });
+        }
+        if (Array.isArray(expanded.linkError?.findings)) {
+            const owner = linkIndex?.sourceAddresses?.get(absPath);
+            const reconciledImages = new Set();
+            for (const finding of expanded.linkError.findings) {
+                const earlier =
+                    (
+                        ["link.pathname-empty", "link.pathname-foundry-root"].includes(
+                            finding.rule,
+                        ) &&
+                        Number.isInteger(finding.line) &&
+                        Number.isInteger(finding.column)
+                    ) ?
+                        imageFindings.find(
+                            (image) =>
+                                !reconciledImages.has(image) &&
+                                image.rule === finding.rule &&
+                                image.line === finding.line &&
+                                image.column === finding.column,
+                        )
+                    :   undefined;
+                if (earlier) {
+                    reconciledImages.add(earlier);
+                    if (finding.rule) earlier.rule = finding.rule;
+                    if (typeof owner === "string" && (!finding.file || finding.file === absPath))
+                        earlier.address = owner;
+                    continue;
+                }
+                findings.push({
+                    ...finding,
+                    ...(typeof owner === "string" && (!finding.file || finding.file === absPath) ?
+                        { address: owner }
+                    :   {}),
+                });
+            }
         }
         this.reportConvertBodyFindings(findings);
         if (expanded.linkError) throw expanded.linkError;

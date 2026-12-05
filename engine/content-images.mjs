@@ -86,7 +86,7 @@ import { matchAllOutsideCode } from "./code-fences.mjs";
 import { parseExtensionAttributes } from "./extension-attributes.mjs";
 import { positionInBody, splitFrontmatter } from "./diagnostics.mjs";
 import { FOOTNOTE_REFERENCE } from "./content-footnotes.mjs";
-import { foundryAddressProblem, pathnameProblem, servesFoundry } from "./pathnames.mjs";
+import { foundryAddressProblem, pathnameFinding, servesFoundry } from "./pathnames.mjs";
 import { ASSET_ROLES } from "./asset-index.mjs";
 import { generatedDirectoryProblem } from "./generated-sections.mjs";
 
@@ -516,7 +516,7 @@ export function imageSourcesIn(body) {
  *   sections, which name the build's own drawings under `generated/`; an
  *   author's text may not.
  * @returns {Array<{file: string, line: number, column: number|undefined,
- *   severity: "error", message: string}>} One finding per defect, in source
+ *   severity: "error", message: string, rule?: string}>} One finding per defect, in source
  *   order.
  */
 export function checkImages(
@@ -527,15 +527,23 @@ export function checkImages(
     const text = String(body ?? "");
     if (!text) return [];
 
-    /** @type {Array<{file: string, line: number, column: number|undefined, severity: "error", message: string}>} */
+    /** @type {Array<{file: string, line: number, column: number|undefined, severity: "error", message: string, rule?: string}>} */
     const findings = [];
     /**
      * @param {number} offset - Where in the body the finding is.
      * @param {string} message - What is wrong.
+     * @param {string} [rule] - The diagnostic rule, when declared.
      */
-    const report = (offset, message) => {
+    const report = (offset, message, rule) => {
         const { line, column } = positionInBody(text, offset, { bodyLine, bodyColumn, lineMap });
-        findings.push({ file, line, column, severity: /** @type {"error"} */ ("error"), message });
+        findings.push({
+            file,
+            line,
+            column,
+            severity: /** @type {"error"} */ ("error"),
+            message,
+            ...(rule ? { rule } : {}),
+        });
     };
 
     // The Foundry address is the one form a pathname can lack while every other
@@ -545,12 +553,14 @@ export function checkImages(
     // is not asked.
     const foundry = config && servesFoundry(config);
     for (const image of imagesIn(text)) {
+        const sourceProblem = imageSourceProblem(image.src);
+        const pathname = sourceProblem && image.src.trim() ? null : pathnameFinding(image.src);
         const problem =
-            imageSourceProblem(image.src) ||
-            pathnameProblem(image.src) ||
+            sourceProblem ||
+            pathname?.message ||
             (generated ? "" : generatedDirectoryProblem(image.src)) ||
             (foundry ? foundryAddressProblem(image.src, config) : "");
-        if (problem) report(image.index, problem);
+        if (problem) report(image.index, problem, pathname?.rule);
         if (image.title) {
             report(
                 image.index,

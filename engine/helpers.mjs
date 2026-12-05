@@ -28,6 +28,7 @@
 import { createRenderer } from "./content-render.mjs";
 import { buildReferenceTargets } from "./reference-targets.mjs";
 import { standingsDigest } from "./standings.mjs";
+import { settlementNoteAddress } from "./settlement-tables.mjs";
 
 import { decodeNoteAddresses } from "./note-addresses.mjs";
 import { positionOfYamlPath } from "./diagnostics.mjs";
@@ -44,7 +45,9 @@ import { collectAssetRecords } from "./asset-index.mjs";
 import { assetImageInfoByPathname } from "./art-fields.mjs";
 import {
     assetPathnameKey,
+    foundryAddressFinding,
     foundryAddressProblem,
+    pathnameFinding,
     pathnameProblem,
     resolvePathname,
 } from "./pathnames.mjs";
@@ -64,6 +67,7 @@ import { buildWikilinkIndex, convertWikilinks } from "./wikilinks.mjs";
 // One vocabulary of link findings, and one message per class, so no two
 // builds word the same defect differently.
 import { linkFindingMessage } from "./wikilink-syntax.mjs";
+import { LINK_REASON_RULES } from "./rules-content-links.mjs";
 // The declared tag vocabulary, which is where `draft` is stated. Read
 // from there rather than respelt, so the tag and its one reader cannot drift.
 import { isGmNote, isDraftNote } from "./note-vocabulary.mjs";
@@ -809,7 +813,7 @@ import { collectAnchors } from "./anchors.mjs";
  *   including the anchors and Foundry page maps of their expanded bodies.
  * @param {ReturnType<import("./metadata-index.mjs").loadForeignIndexes>} [opts.foreign] -
  *   Captured dependency address and reference views for this context.
- * @returns {{byShortcode: Map, types: Set}} From `buildWikilinkIndex`.
+ * @returns {ReturnType<typeof buildWikilinkIndex> & {sourceAddresses: Map<string, string>}} The link index and verified note owners by source file.
  */
 export function buildContentLinkIndex(
     contentBase,
@@ -817,6 +821,7 @@ export function buildContentLinkIndex(
     { config, records, sqlTables, foreign: capturedForeign } = {},
 ) {
     const docs = [];
+    const sourceAddresses = new Map();
     /** The files this package ships, by canonical address. */
     const assets = new Map();
     const resolved = config ?? loadPackConfig();
@@ -840,6 +845,14 @@ export function buildContentLinkIndex(
         // authored fields, and neither may be handed the keys the index derived.
         const fm = authoredFrontmatter(record);
         const absPath = noteFile(contentBase, record);
+        const canonical = record.address?.canonical;
+        if (canonical != null) {
+            const owner = settlementNoteAddress(
+                { fm, address: canonical },
+                resolved.contentPackage,
+            );
+            if (owner) sourceAddresses.set(absPath, owner);
+        }
         const prepared = sqlTables?.get(absPath);
         if (prepared?.privatePageSourcePending)
             throw Object.assign(
@@ -940,13 +953,20 @@ export function buildContentLinkIndex(
             `${foreign.size} foreign address(es)`,
     );
     const referenceTargets = buildReferenceTargets(records, new Map(), resolved);
-    return buildWikilinkIndex(docs, resolved.foundryPackage, foreign, resolved.contentPackage, {
-        referenceTargets,
-        foreignReferences,
-        config: resolved,
-        assets,
-        noIndexPackages: noContentIndexPackages(resolved),
-    });
+    const index = buildWikilinkIndex(
+        docs,
+        resolved.foundryPackage,
+        foreign,
+        resolved.contentPackage,
+        {
+            referenceTargets,
+            foreignReferences,
+            config: resolved,
+            assets,
+            noIndexPackages: noContentIndexPackages(resolved),
+        },
+    );
+    return Object.assign(index, { sourceAddresses });
 }
 
 /**
@@ -998,6 +1018,17 @@ export function convertNoteWikilinks(
     // lands on — and the `lineMap` a generated table supplied — survive it, and
     // only the embed's own findings need the authored text to locate against.
     const embedded = resolveEmbeds(source, { index });
+    // The link and image scans read the rewritten text. Map each offset back
+    // through the embed replacements before locating it in the authored body.
+    const authoredOffset = (offset) => {
+        let shift = 0;
+        for (const replacement of embedded.replacements) {
+            if (offset < replacement.outputStart) break;
+            if (offset < replacement.outputEnd) return replacement.sourceStart;
+            shift = replacement.sourceEnd - replacement.outputEnd;
+        }
+        return offset + shift;
+    };
     const result = convertWikilinks(embedded.markdown, {
         type,
         id,
@@ -1033,22 +1064,28 @@ export function convertNoteWikilinks(
      * @param {object} u - The offending link.
      * @param {string} message - What is wrong.
      * @param {string} text - The body its `offset` indexes into.
-     * @returns {never}
+     * @returns {void}
      */
+    const failures = [];
     const fail = (u, message, text) => {
         const at = locate(u, text);
         // A link this build wrote is not at any authored position, so say
         // where it came from rather than implying an edit site.
-        const err = new Error(
-            at.generated ? `${message} Emitted by the content table on this line.` : message,
-        );
-        err.file = file;
-        err.position = at;
-        throw err;
+        failures.push({
+            file,
+            ...at,
+            message:
+                at.generated ? `${message} Emitted by the content table on this line.` : message,
+            ...(u.rule ? { rule: u.rule } : {}),
+        });
     };
 
     for (const u of embedded.unresolved) {
-        fail(u, `${linkFindingMessage(u)} — in "${name}".`, source);
+        fail(
+            { ...u, rule: u.rule ?? LINK_REASON_RULES[u.reason] },
+            `${linkFindingMessage(u)} — in "${name}".`,
+            source,
+        );
     }
     // A directive that cannot be honoured is refused for the reason an image's
     // is: rendering as the ordinary width looks exactly like a directive that
@@ -1074,9 +1111,16 @@ export function convertNoteWikilinks(
         const resolved = config ?? loadPackConfig();
         for (const image of images) {
             const problem =
-                pathnameProblem(image.src) || foundryAddressProblem(image.src, resolved);
+                pathnameFinding(image.src) ?? foundryAddressFinding(image.src, resolved);
             if (!problem) continue;
-            fail({ offset: image.index }, `${problem} — in "${name}".`, embedded.markdown);
+            fail(
+                {
+                    offset: authoredOffset(image.index),
+                    ...(problem.rule ? { rule: problem.rule } : {}),
+                },
+                `${problem.message} — in "${name}".`,
+                source,
+            );
         }
     }
 
@@ -1087,7 +1131,18 @@ export function convertNoteWikilinks(
         //
         // The note's name is appended rather than woven in: the message is the
         // defect, the name is the context this build can add.
-        fail(u, `${linkFindingMessage(u)} — in "${name}".`, embedded.markdown);
+        fail(
+            { ...u, offset: authoredOffset(u.offset) },
+            `${linkFindingMessage(u)} — in "${name}".`,
+            source,
+        );
+    }
+    if (failures.length) {
+        const err = new Error(failures[0].message);
+        err.file = file;
+        err.position = failures[0];
+        err.findings = failures;
+        throw err;
     }
     return result;
 }

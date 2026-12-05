@@ -43,6 +43,7 @@ import { isAddressTuple } from "./address.mjs";
 import { assetPathnameKey, pathnameProblem, resolvePathname } from "./pathnames.mjs";
 import { resolveInfoboxRef } from "./site-index.mjs";
 import { frontmatterWikilinks } from "./wikilinks.mjs";
+import { settlementNoteAddress } from "./settlement-tables.mjs";
 import { linkFindingMessage } from "./wikilink-syntax.mjs";
 import { noteInfoboxes } from "./infobox-registry.mjs";
 import { routerFor } from "./pack-router.mjs";
@@ -427,7 +428,14 @@ export function renderSitePage(
     const { lineMap } = expanded;
     const tableErrors = expanded.findings.tables;
     const expressionErrors = expanded.findings.expressions;
-    const wikiErrors = expanded.findings.links;
+    const owner =
+        typeof page.ownerAddress === "string" ?
+            settlementNoteAddress({ fm: page.fm, address: page.ownerAddress }, page.pkg)
+        :   null;
+    const wikiErrors = expanded.findings.links.map((finding) => ({
+        ...finding,
+        ...(owner && finding.file === page.file ? { address: owner } : {}),
+    }));
     // The author's text and the sections the build generated after it are
     // told apart by a comment, so the site writer can leave the generated
     // links out of what makes a page reachable.
@@ -606,6 +614,8 @@ export function pageDiagnostics(result, rawOf) {
             ...positionOfLiteral(rawOf(e.file), e.link, e.occurrence),
             severity: "error",
             message: e.message ?? linkFindingMessage(e),
+            ...(e.rule ? { rule: e.rule } : {}),
+            ...(e.address ? { address: e.address } : {}),
         });
     // An image whose pathname the site cannot resolve, located the way a
     // wikilink finding is: by searching the note for the literal the resolver

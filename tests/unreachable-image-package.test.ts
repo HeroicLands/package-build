@@ -244,4 +244,21 @@ describe("one construct, one behaviour", () => {
         expect(err.file).toBe("Beings/Thorn.md");
         expect(err.position).toMatchObject({ line: 9, column: 1 });
     });
+
+    it("preserves the documentation-package rule on its image refusal", () => {
+        let err: any;
+        try {
+            compile("![A map](images/map.webp)\n", docsOnly);
+        } catch (e) {
+            err = e;
+        }
+        expect(err.findings).toEqual([
+            expect.objectContaining({
+                file: "Beings/Thorn.md",
+                line: 7,
+                column: 1,
+                rule: "link.embed-documentation-package",
+            }),
+        ]);
+    });
 });
