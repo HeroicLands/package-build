@@ -53,7 +53,7 @@ import crypto from "node:crypto";
 import { slugify } from "./content-slug.mjs";
 import MarkdownIt from "markdown-it";
 import { blockTokens } from "./markdown-blocks.mjs";
-import { parseExtensionAttributes, refusedAttributes } from "./extension-attributes.mjs";
+import { parseExtensionAttributes, refusedAttributeFindings } from "./extension-attributes.mjs";
 import { scanVerse, renderVerse } from "./content-verse.mjs";
 import { renderScroll, scanScrolls } from "./content-scroll.mjs";
 import { WITHHELD_CLASS, parseHeadingLine, withheldSections } from "./heading-attributes.mjs";
@@ -98,7 +98,7 @@ function escapeAttribute(value) {
  * else is a finding, and the surrounding blocks are unaffected.
  *
  * @param {string} source - Markdown that may contain named blocks.
- * @returns {{blocks: Array<{name: string, title: string, id: string, classes: string[], attributes: Record<string, string>, start: number, end: number, body: string}>, errors: Array<{line: number, column: number, message: string}>}}
+ * @returns {{blocks: Array<{name: string, title: string, id: string, classes: string[], attributes: Record<string, string>, start: number, end: number, body: string}>, errors: Array<{line: number, column: number, message: string, rule?: string}>}}
  */
 export function scanBlocks(source) {
     const lines = String(source ?? "").split(/\r?\n/),
@@ -136,6 +136,7 @@ export function scanBlocks(source) {
                 errors.push({
                     line: block.start + 1,
                     column: lines[block.start].indexOf(":::") + 1,
+                    rule: "content.block-empty",
                     message: `${block.name} block is empty`,
                 });
             if (!stack.length) blocks.push(block);
@@ -146,28 +147,47 @@ export function scanBlocks(source) {
             raw = named?.[2] ?? div?.[1] ?? "";
         const at = { line: i + 1, column: line.indexOf(":::") + 1 };
         if (name !== "div" && !Object.hasOwn(BLOCK_NAMES, name)) {
-            errors.push({ ...at, message: `there is no ${name} block; the blocks are ${names()}` });
+            errors.push({
+                ...at,
+                rule: "content.block-unknown",
+                message: `there is no ${name} block; the blocks are ${names()}`,
+            });
             stack.push({ start: i, rejected: true });
             continue;
         }
         if (stack.length && name !== "div" && !["secret", "div"].includes(stack.at(-1).name)) {
-            errors.push({ ...at, message: `nested ${name} blocks are not supported` });
+            errors.push({
+                ...at,
+                rule: "content.block-nested-unsupported",
+                message: `nested ${name} blocks are not supported`,
+            });
             stack.push({ start: i, rejected: true });
             continue;
         }
         if (stack.length && name === "secret" && stack.at(-1).name === "secret") {
-            errors.push({ ...at, message: "nested secret blocks are not supported" });
+            errors.push({
+                ...at,
+                rule: "content.block-nested-secret",
+                message: "nested secret blocks are not supported",
+            });
             stack.push({ start: i, rejected: true });
             continue;
         }
-        let parsed = { id: "", classes: [], values: {}, problems: [] };
+        let parsed = { id: "", classes: [], values: {}, problems: [], problemRules: [] };
         if (raw.trim()) {
-            if (!/^\{[^}\n]*\}$/.test(raw.trim()))
+            if (!/^\{[^}\n]*\}$/.test(raw.trim())) {
                 parsed.problems.push("block attributes need {…} braces");
-            else parsed = parseExtensionAttributes(raw.trim().slice(1, -1));
+                parsed.problemRules.push("content.block-attributes-braces");
+            } else parsed = parseExtensionAttributes(raw.trim().slice(1, -1));
         }
-        const problems = [...parsed.problems, ...refusedAttributes(parsed.values)];
-        for (const message of problems) errors.push({ ...at, message });
+        const problems = [
+            ...parsed.problems.map((message, index) => ({
+                message,
+                rule: parsed.problemRules[index],
+            })),
+            ...refusedAttributeFindings(parsed.values),
+        ];
+        for (const problem of problems) errors.push({ ...at, ...problem });
         const attributes = { ...parsed.values };
         let title = BLOCK_NAMES[name] ?? "";
         if (name !== "div" && Object.hasOwn(attributes, "title")) {
@@ -190,6 +210,7 @@ export function scanBlocks(source) {
             errors.push({
                 line: block.start + 1,
                 column: lines[block.start].indexOf(":::") + 1,
+                rule: "content.block-unclosed",
                 message: `${block.name} block needs a closing ::: line`,
             });
     for (const block of blocks) {
@@ -199,6 +220,7 @@ export function scanBlocks(source) {
                 errors.push({
                     line: i + 1,
                     column: 1,
+                    rule: "content.block-page-heading",
                     message: `a heading that starts a page cannot be written inside a ${block.name} block — keep an H1 or an anchored heading at the top level, or drop the anchor and the level to stay inside it`,
                 });
         }
