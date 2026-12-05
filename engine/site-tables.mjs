@@ -689,7 +689,11 @@ export function assertSiteRecords(
                         });
                         cached.set(key, verdicts);
                     }
-                    if (verdicts[ordinal] && finding.rule !== "data-key.unknown")
+                    if (
+                        verdicts[ordinal] &&
+                        Array.isArray(data.sites) &&
+                        data.sites.some((row) => !text(row?.site))
+                    )
                         unsafe.push({
                             file: finding.file,
                             line: finding.line,

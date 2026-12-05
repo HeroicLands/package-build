@@ -30,7 +30,10 @@ import {
 } from "../engine/diagnostic-rules.mjs";
 import { DATA_KEY_RULES } from "../engine/rules-data-keys.mjs";
 import { SETTLEMENT_RULES } from "../engine/settlement-rules.mjs";
-import { assertSettlementRecords } from "../engine/settlement-tables.mjs";
+import {
+    assertSettlementRecords,
+    settlementExemptionTracker,
+} from "../engine/settlement-tables.mjs";
 import { createExceptionRun, createExceptionRunId } from "../engine/exception-run.mjs";
 
 const owner = () => ({
@@ -1130,5 +1133,40 @@ describe("site and settlement validation accounting", () => {
         indexStage.finish();
         compileStage.finish();
         expect(run.finalize()).toEqual({ counts: [2], findings: [] });
+    });
+});
+
+describe("line-only settlement accounting", () => {
+    it("counts each occurrence once across repeated audience passes", () => {
+        const shared = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry([...SETTLEMENT_RULES]),
+            contentPackage: "sample",
+            entries: [
+                {
+                    rule: "settlement.body-table",
+                    address: "sample-note-place-town",
+                    reason: "Example.",
+                },
+            ],
+        });
+        const note = {
+            file: "town.md",
+            fm: { type: "place", shortcode: "town" },
+            address: "sample-note-place-town",
+        };
+        const findings = [1, 2].map(() => ({
+            file: "town.md",
+            line: 10,
+            severity: "error",
+            rule: "settlement.body-table",
+            message: "Duplicate table.",
+        }));
+        expect(
+            settlementExemptionTracker([], "sample", { tracker: shared }).filter(note, findings),
+        ).toEqual([]);
+        expect(
+            settlementExemptionTracker([], "sample", { tracker: shared }).filter(note, findings),
+        ).toEqual([]);
+        expect(shared.counts()).toEqual([2]);
     });
 });

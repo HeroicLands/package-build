@@ -577,11 +577,7 @@ export function settlementExemptionTracker(entries = [], contentPackage = "local
             const occurrences = new Map();
             const retained = findings.filter((finding) => {
                 if (!finding.rule) return true;
-                if (
-                    !finding.file ||
-                    !Number.isInteger(finding.line) ||
-                    !Number.isInteger(finding.column)
-                )
+                if (!finding.file || !Number.isInteger(finding.line))
                     return !tracker.suppress({ rule: finding.rule, address });
                 const key = JSON.stringify([
                     finding.file,

@@ -365,6 +365,7 @@ describe("site exceptions", () => {
             expect(events).toContain("built");
             stage.finish();
             expect(run.finalize().counts).toEqual([1]);
+            const initialFindings = run.snapshot("build").stages[0].findings.length;
             fs.writeFileSync(
                 note,
                 fs.readFileSync(note, "utf8").replace("small world", "wide sea"),
@@ -373,7 +374,7 @@ describe("site exceptions", () => {
             expect(await (await fetch(new URL("place-portlow/", served.url))).text()).toContain(
                 "wide sea",
             );
-            expect(run.snapshot("build").stages[0].findings).toHaveLength(1);
+            expect(run.snapshot("build").stages[0].findings).toHaveLength(initialFindings);
             const buildCount = events.filter((event) => event === "built").length;
             fs.writeFileSync(
                 note,
@@ -383,13 +384,13 @@ describe("site exceptions", () => {
             expect(await (await fetch(new URL("place-portlow/", served.url))).text()).toContain(
                 "Portlow Village",
             );
-            expect(run.snapshot("build").stages[0].findings).toHaveLength(1);
+            expect(run.snapshot("build").stages[0].findings).toHaveLength(initialFindings);
             fs.appendFileSync(note, "\n[Words]{.verse\n");
             await waitFor("failed");
             expect(await (await fetch(new URL("place-portlow/", served.url))).text()).toContain(
                 "wide sea",
             );
-            expect(run.snapshot("build").stages[0].findings).toHaveLength(1);
+            expect(run.snapshot("build").stages[0].findings).toHaveLength(initialFindings);
         } finally {
             await served.close();
         }
@@ -437,6 +438,23 @@ describe("site table exception builds", () => {
         expect(fs.readFileSync(path.join(out, "place-world/index.html"), "utf8")).toContain(
             "Old tower",
         );
+        write("site: Old tower");
+        fs.writeFileSync(
+            source,
+            fs.readFileSync(source, "utf8").replace("condition: ruined", "condition: mysterious"),
+        );
+        const conditionTracker = tracker("data-key.allowed");
+        const conditionBuild = await buildPackageSite({
+            config,
+            out,
+            year: 2026,
+            exceptionTracker: conditionTracker,
+        });
+        expect(conditionBuild.written).toBeTruthy();
+        expect(fs.readFileSync(path.join(out, "place-world/index.html"), "utf8")).toContain(
+            "mysterious",
+        );
+        expect(conditionTracker.counts()).toEqual([1]);
         write("notes: A nameless ruin");
         const unsafeTracker = tracker("data-key.required");
         await expect(
