@@ -335,7 +335,11 @@ it("round-trips the exact license ID in PNG and SVG master provenance", async ()
     const png = await sharp({ create: { width: 1, height: 1, channels: 3, background: "white" } })
         .png()
         .toBuffer();
-    const fields = { address: "sample-none-image-example", license: "CC-BY-SA-4.0" };
+    const fields = {
+        address: "sample-none-image-example",
+        subject: "graphic",
+        license: "CC-BY-SA-4.0",
+    };
     expect(readProvenance(writeProvenance(png, fields).bytes).record.license).toBe(fields.license);
     expect(
         readSvgProvenance(

@@ -1942,6 +1942,7 @@ describe("generated derivative authorities", () => {
     const primaryNote = "sample-note-being-subject";
     const record = {
         address,
+        subject: "graphic",
         creator: ["Artist"],
         rights: "Terms",
         primaryNote,
@@ -2458,7 +2459,7 @@ describe("independent AI status", () => {
 
 describe("non-AI alternatives", () => {
     const alternative = "library-none-icon-placeholder";
-    const fields = { address: "sample-none-image-example", ai: true };
+    const fields = { address: "sample-none-image-example", subject: "graphic", ai: true };
     const formats = [
         { name: "PNG", input: () => png, write: writeProvenance, read: readProvenance },
         { name: "SVG", input: () => "<svg/>", write: writeSvgProvenance, read: readSvgProvenance },
@@ -2722,6 +2723,7 @@ describe("managed provenance namespace bindings", () => {
     const iptc = "http://iptc.org/std/Iptc4xmpExt/2008-02-29/";
     const fields = {
         address: "sample-none-image-example",
+        subject: "graphic",
         identifier: "sample-none-image-example",
         kind: "portrait",
         name: "Subject",

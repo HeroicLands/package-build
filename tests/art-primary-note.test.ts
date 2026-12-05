@@ -302,7 +302,11 @@ describe("WebP container", () => {
         ["animated", () => animated, ["ANIM", "ANMF"]],
     ])("keeps every image chunk of a %s file byte for byte", (_label, input, kinds) => {
         const before = readWebpChunks(input());
-        const out = writeWebpProvenance(input(), { address: IMG("portrait") }, { index });
+        const out = writeWebpProvenance(
+            input(),
+            { address: IMG("portrait"), subject: "graphic" },
+            { index },
+        );
         const after = readWebpChunks(out.bytes);
         const image = (list: typeof before.chunks) =>
             list
@@ -317,7 +321,11 @@ describe("WebP container", () => {
     });
     it("is decoded by an image library after the write, at the same size", async () => {
         for (const input of [lossy, lossless, animated]) {
-            const out = writeWebpProvenance(input, { address: IMG("portrait") }, { index });
+            const out = writeWebpProvenance(
+                input,
+                { address: IMG("portrait"), subject: "graphic" },
+                { index },
+            );
             const meta = await sharp(out.bytes).metadata();
             const was = await sharp(input).metadata();
             expect([meta.width, meta.height, meta.pages]).toEqual([
@@ -328,7 +336,7 @@ describe("WebP container", () => {
         }
     });
     it("sets the canvas size of a plain file in the VP8X header", () => {
-        const out = writeWebpProvenance(lossless, { address: IMG("portrait") });
+        const out = writeWebpProvenance(lossless, { address: IMG("portrait"), subject: "graphic" });
         const header = readWebpChunks(out.bytes).chunks[0].data;
         expect([header.readUIntLE(4, 3) + 1, header.readUIntLE(7, 3) + 1]).toEqual([8, 8]);
     });
