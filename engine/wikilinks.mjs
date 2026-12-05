@@ -337,6 +337,20 @@ function shortcodeCase(index, problem) {
  * an `@UUID` content link, a web page as a relative URL and the book as a
  * cross-reference, from the same resolution.
  *
+ * @typedef {object} LinkFinding
+ * @property {string} target - The authored target.
+ * @property {string} reason - The link finding category.
+ * @property {string} rule - The stable diagnostic rule.
+ * @property {string[]} [packages] - Packages claiming an ambiguous target.
+ * @property {string} [anchor] - The named section.
+ * @property {string} [type] - The addressed asset type.
+ * @property {string} [stub] - The target stub path.
+ * @property {string} [shortcode] - The authored shortcode.
+ * @property {string} [declared] - The declared shortcode.
+ * @property {string[]} [problems] - Attribute errors for this finding.
+ */
+
+/**
  * @typedef {object} ResolvedLink
  * @property {"link"|"text"|"unresolved"} kind - `link`: the target has a
  *   destination the reader can open. `text`: the address is real and names a
@@ -359,9 +373,10 @@ function shortcodeCase(index, problem) {
  * @property {object} [destination] - What it resolved to: an index entry,
  *   which decides whether the reference is concealed.
  * @property {object} parsed - The link's parts, from {@link readWikilink}.
- * @property {object} [finding] - For `unresolved`, what is wrong: a `reason`
+ * @property {LinkFinding} [finding] - For `unresolved`, what is wrong: a `reason`
  *   from {@link LINK_FINDING_REASONS}, the `target` the message names, and the
  *   fields that reason carries.
+ * @property {LinkFinding[]} [findings] - Independently actionable findings for one link.
  */
 
 /**
@@ -670,9 +685,8 @@ function resolveWikilink(literal, rawInner, view, { markdown, captionLabels }) {
  *   from {@link LINK_WRITERS}.
  * @param {Map<string, string>} [opts.captionLabels] - Numbered caption labels.
  * @param {(offset: number) => boolean} [opts.includeResolved] - Whether a resolved occurrence joins the graph.
- * @returns {{markdown: string, links: ResolvedLink[], findings: Array<{link:
- *   string, offset: number, occurrence: number, target: string, reason:
- *   string}>, resolved: object[]}} The written body; every link in body order;
+ * @returns {{markdown: string, links: ResolvedLink[], findings: Array<LinkFinding & {link:
+ *   string, offset: number, occurrence: number}>, resolved: object[]}} The written body; every link in body order;
  *   the findings; and every destination a link outside its own page resolved
  *   to, in body order, repeats included — the page's edges.
  */
@@ -832,9 +846,8 @@ export function packLinkView(index, { type, id, pack, docPack }) {
  * @param {{byShortcode: Map, types: Set}} ctx.index - From
  *   {@link buildWikilinkIndex}.
  * @param {Map<string, string>} [ctx.captionLabels] - Numbered caption references.
- * @returns {{markdown: string, links: ResolvedLink[], unresolved: Array<{link:
- *   string, target: string, offset: number, reason: string, packages?:
- *   string[], anchor?: string}>}} Each `reason` is one of
+ * @returns {{markdown: string, links: ResolvedLink[], unresolved: Array<LinkFinding & {link:
+ *   string, offset: number}>}} Each `reason` is one of
  *   {@link LINK_FINDING_REASONS} — `ambiguous` carries the claiming `packages`
  *   and `unknown-anchor` the section it named. `offset` is the link's 0-based
  *   position in `markdown`, which is what lets a caller report the line and

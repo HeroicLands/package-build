@@ -899,7 +899,7 @@ function readAddress(url, packages) {
  *
  * @param {ReturnType<typeof buildLinkIndex>} index - The built index.
  * @returns {Array<{note: object, field: string, url: string, text: string,
- *   occurrence: number, message: string}>} One finding per defect, `text` and
+ *   occurrence: number, message: string, rule: string, address?: string}>} One finding per defect, `text` and
  *   `occurrence` locating it in the note's raw source.
  */
 export function auditHomepageLinks(index) {
@@ -1012,9 +1012,12 @@ export function auditHomepageLinks(index) {
  * dead address would send an author hunting for a note that was never named.
  *
  * @param {ReturnType<typeof buildLinkIndex>} index - The built index.
- * @returns {{deadAnchors: object[], deadAddresses: object[],
- *   unlabelledLinks: object[], frontmatterLinks: object[],
- *   homepageLinks: object[], usedManifest: Set<string>}} The findings, and
+ * @returns {{deadAnchors: Array<{note: object, rule: string, address?: string} & Record<string, any>>,
+ *   deadAddresses: Array<{note: object, rule: string, address?: string} & Record<string, any>>,
+ *   deadEmbeds: Array<{note: object, rule?: string, address?: string} & Record<string, any>>,
+ *   unlabelledLinks: Array<{note: object, rule: string, address?: string} & Record<string, any>>,
+ *   frontmatterLinks: Array<{note: object, rule: string, address?: string} & Record<string, any>>,
+ *   homepageLinks: ReturnType<typeof auditHomepageLinks>, usedManifest: Set<string>}} The findings, and
  *   which addresses a foreign manifest answered. Each `deadAddresses` entry
  *   carries a `reason` from {@link LINK_FINDING_REASONS} — `"not-an-address"`,
  *   `"unknown-type"`, `"no-content-index"`, `"stub"` (with the stub's path) or
