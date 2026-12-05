@@ -340,3 +340,57 @@ it.each([false, true])(
         expect(JSON.stringify(source)).toBe(before);
     },
 );
+
+it.each([false, true])(
+    "keeps a foreign tie with the same shortcode as a secret local membership (typed: %s)",
+    async (typed) => {
+        const { decodeNoteAddresses } = await import("../engine/note-addresses.mjs");
+        const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
+        const { noteInfoboxes } = await import("../engine/infobox-registry.mjs");
+        const fm = {
+            type: "being",
+            name: { full: "Hero" },
+            data: {
+                affiliations: { guild: { secret: true } },
+                socialTies: {
+                    "affiliation-guild": "friend",
+                    "other-note-affiliation-guild": "patron",
+                },
+            },
+        };
+        const input =
+            typed ?
+                decodeNoteAddresses(fm, {
+                    package: "demo",
+                    types: new Set(["being", "affiliation"]),
+                    packages: new Set(["demo", "other"]),
+                })
+            :   fm;
+        const resolve = (target: unknown) => ({
+            name: typeof target === "string" ? target : `${target.package}-${target.shortcode}`,
+            url: "/target",
+        });
+        for (const boxes of [
+            [noteInfobox(input, { contentPackage: "demo", resolve })],
+            noteInfoboxes(input, { contentPackage: "demo", resolve }),
+        ]) {
+            const text = JSON.stringify(boxes);
+            expect(text).toContain(typed ? "other-guild" : "other-note-affiliation-guild");
+            expect(text).not.toContain('"label":"Friend"');
+        }
+        const allExplicit = {
+            ...fm,
+            data: {
+                affiliations: { "demo-note-affiliation-guild": { secret: true } },
+                socialTies: {
+                    "demo-note-affiliation-guild": "friend",
+                    "other-note-affiliation-guild": "patron",
+                },
+            },
+        };
+        const withoutContext = projectPopulationFrontmatter(allExplicit);
+        expect(withoutContext.data.socialTies).toEqual({
+            "other-note-affiliation-guild": "patron",
+        });
+    },
+);

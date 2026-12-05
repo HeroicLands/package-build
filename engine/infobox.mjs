@@ -1074,10 +1074,15 @@ export function noteInfobox(fm, options = {}) {
         package: options.contentPackage,
         types: new Set(["being", "affiliation"]),
     });
-    return noteBox(projectPopulationFrontmatter(fm, options.audience ?? "public"), {
-        ...options,
-        hiddenTargets,
-    }).box;
+    return noteBox(
+        projectPopulationFrontmatter(fm, options.audience ?? "public", {
+            contentPackage: options.contentPackage,
+        }),
+        {
+            ...options,
+            hiddenTargets,
+        },
+    ).box;
 }
 
 /**
@@ -1425,7 +1430,9 @@ export function buildInfoboxes(fm, options) {
         package: options.contentPackage,
         types: new Set(["being", "affiliation"]),
     });
-    fm = projectPopulationFrontmatter(fm, options.audience ?? "public");
+    fm = projectPopulationFrontmatter(fm, options.audience ?? "public", {
+        contentPackage: options.contentPackage,
+    });
     const {
         maps,
         providers = [],

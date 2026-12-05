@@ -12,7 +12,7 @@
  */
 
 import { fitsKind } from "./data-keys.mjs";
-import { publicStandings, secretBodies } from "./standings.mjs";
+import { publicStandings, secretBodies, readStandings, isSecretStanding } from "./standings.mjs";
 import { AddressEntries } from "./address-values.mjs";
 import { isAddressTuple, parseAddress, renderAddress, readCanonicalKey } from "./address.mjs";
 import { isSecretReference } from "./secret-references.mjs";
@@ -79,14 +79,27 @@ function publicSocialTies(ties, affiliations, contentPackage) {
     const hiddenShortcodes = new Set(
         [...hidden].map((address) => readCanonicalKey(address)?.shortcode),
     );
+    const ambiguousShortcodes = new Set();
+    if (!contentPackage) {
+        for (const { body, standing } of readStandings(affiliations).entries) {
+            if (!isSecretStanding(standing) || isAddressTuple(body) || readCanonicalKey(body))
+                continue;
+            const tuple = parseAddress(
+                body,
+                { ...context, type: "affiliation" },
+                { declared: true },
+            );
+            if (isAddressTuple(tuple)) ambiguousShortcodes.add(tuple.shortcode);
+        }
+    }
     const visible = (target) => {
         const tuple =
             isAddressTuple(target) ? target : parseAddress(target, context, { declared: true });
         if (!isAddressTuple(tuple) || tuple.type !== "affiliation") return true;
-        return (
-            !hidden.has(renderAddress(tuple)) &&
-            (Boolean(contentPackage) || !hiddenShortcodes.has(tuple.shortcode))
-        );
+        if (hidden.has(renderAddress(tuple))) return false;
+        if (contentPackage) return true;
+        const fullyQualified = isAddressTuple(target) || Boolean(readCanonicalKey(target));
+        return !(fullyQualified ? ambiguousShortcodes : hiddenShortcodes).has(tuple.shortcode);
     };
     if (ties instanceof AddressEntries)
         return new AddressEntries(ties.entries.filter(({ target }) => visible(target)));
