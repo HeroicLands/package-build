@@ -1953,6 +1953,7 @@ export async function generatedSectionsFor(
         parsed,
         audience = "public",
         includeGm = false,
+        exceptionTracker,
     } = {},
 ) {
     const notes = records.filter((record) => isNoteRecord(record));
@@ -1971,6 +1972,7 @@ export async function generatedSectionsFor(
             rawOf: (file) => parsed?.get(file)?.raw,
             audience,
             includeGm,
+            exceptionTracker,
         });
     const answers = new Map();
     const views = db ? await eventViewSections(db, notes, fileOf, only, answers) : new Map();
@@ -2278,6 +2280,7 @@ export async function prepareTreeSqlTables(
         syntax,
         only,
         sqlTimings,
+        exceptionTracker,
     } = {},
 ) {
     // Imported here rather than at module scope: the index reaches the pack
@@ -2350,6 +2353,7 @@ export async function prepareTreeSqlTables(
         audience: populationAudience,
         includeGm: audience === "all" && populationAudience === "public",
         only,
+        exceptionTracker,
     });
     if (
         !sources.length &&

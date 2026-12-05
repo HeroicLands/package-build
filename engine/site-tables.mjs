@@ -25,6 +25,8 @@ import { SITE_TYPES, SITE_CONDITIONS } from "./site-terms.mjs";
 import { declaredHeadings } from "./declared-sections.mjs";
 import { FENCE_LINE } from "./code-fences.mjs";
 import { isGmNote } from "./note-vocabulary.mjs";
+import { settlementNoteAddress } from "./settlement-tables.mjs";
+import { encodeAddresses } from "./address-values.mjs";
 
 const fields = ["location", "type", "condition", "occupants", "population", "notes"];
 const fmOf = (item) => {
@@ -64,6 +66,7 @@ const valueKey = (value) => (isAddressTuple(value) ? renderAddress(value) : JSON
 const equalFigure = (left, right) =>
     left === right || (left !== null && right !== null && Number(left) === Number(right));
 const recordIndexes = new WeakMap();
+const siteExceptionOccurrences = new WeakMap();
 function recordsOf(index) {
     if (!index) return [];
     if (recordIndexes.has(index)) return recordIndexes.get(index);
@@ -603,23 +606,37 @@ export function siteMarkdown(
 /**
  * Enforce the site table contract before generating indexed content.
  * @param {object[]} records - Captured records.
- * @param {{fileOf?: Function, rawOf?: Function, foreignIndex?: Map<string, object>, config?: object}} [options] - Source and dependency context.
+ * @param {{fileOf?: Function, rawOf?: Function, foreignIndex?: Map<string, object>, config?: object, exceptionTracker?: import("./diagnostic-rules.mjs").ExceptionTracker}} [options] - Source, dependency and exception context.
  * @returns {void}
  */
 export function assertSiteRecords(
     records,
-    { fileOf, rawOf, foreignIndex = new Map(), config } = {},
+    { fileOf, rawOf, foreignIndex = new Map(), config, exceptionTracker } = {},
 ) {
     const notes = records.filter(isNoteRecord).map((record) => {
         const file = fileOf?.(record) ?? record.file ?? "";
         return {
             fm: record,
             file,
+            ...(record.address !== undefined ?
+                {
+                    address:
+                        record.address?.canonical == null ?
+                            null
+                        :   encodeAddresses(record.address.canonical),
+                }
+            :   {}),
             raw:
                 rawOf?.(file) ?? (file && fs.existsSync(file) ? fs.readFileSync(file, "utf8") : ""),
         };
     });
-    const contentPackage = records.find((r) => r.package)?.package;
+    const contentPackage = config?.contentPackage ?? records.find((r) => r.package)?.package;
+    const owners = new Map();
+    for (const note of notes) {
+        const owner = note.address == null ? null : settlementNoteAddress(note, contentPackage);
+        if (owner) owners.set(owner, (owners.get(owner) ?? 0) + 1);
+    }
+    exceptionTracker?.registerNotes([...owners.keys()]);
     const indexed = [...notes, ...new Set(foreignIndex.values())];
     const lookup = new Map(foreignIndex);
     for (const entry of notes) {
@@ -632,13 +649,48 @@ export function assertSiteRecords(
         resolve: (value) => lookup.get(address(value, contentPackage, undefined)),
     };
     const findings = notes.flatMap((note) => {
+        const owner = note.address == null ? null : settlementNoteAddress(note, contentPackage);
+        const address = owner && owners.get(owner) === 1 ? owner : null;
+        const occurrences = new Map();
         const data = note.fm.data ?? {};
         const shape =
             data.sites === undefined ?
                 []
             :   checkDataKeys({ ...note, fm: { data: { sites: data.sites } } }, [SITES_FIELD]);
         return [
-            ...shape,
+            ...shape
+                .filter((finding) => {
+                    if (
+                        !address ||
+                        !exceptionTracker ||
+                        !finding.rule ||
+                        !exceptionTracker.supportsRule(finding.rule)
+                    )
+                        return true;
+                    const key = JSON.stringify([
+                        note.file,
+                        finding.line,
+                        finding.column,
+                        finding.rule,
+                        address,
+                        finding.message,
+                    ]);
+                    const ordinal = occurrences.get(key) ?? 0;
+                    occurrences.set(key, ordinal + 1);
+                    let cached = siteExceptionOccurrences.get(exceptionTracker);
+                    if (!cached)
+                        siteExceptionOccurrences.set(exceptionTracker, (cached = new Map()));
+                    const verdicts = cached.get(key) ?? [];
+                    if (!(ordinal in verdicts)) {
+                        verdicts[ordinal] = exceptionTracker.suppress({
+                            rule: finding.rule,
+                            address,
+                        });
+                        cached.set(key, verdicts);
+                    }
+                    return !verdicts[ordinal];
+                })
+                .map((finding) => ({ ...finding, ...(address ? { address } : {}) })),
             ...checkSiteTables(note, {
                 index,
                 settlementPopulation: config?.packageBuild?.settlementPopulation,

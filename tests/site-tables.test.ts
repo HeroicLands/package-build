@@ -24,6 +24,11 @@ import {
 import { projectPopulationFrontmatter } from "../engine/population-values.mjs";
 import { checkDataKeys } from "../engine/data-keys.mjs";
 import { SITES_FIELD } from "../engine/site-terms.mjs";
+import {
+    createDiagnosticRuleRegistry,
+    createExceptionTracker,
+} from "../engine/diagnostic-rules.mjs";
+import { DATA_KEY_RULES } from "../engine/rules-data-keys.mjs";
 
 const owner = () => ({
     package: "sample",
@@ -998,5 +1003,55 @@ describe("site tables", () => {
         const findings = checkSiteTables(envelope(place), { index: index(place) });
         expect(findings.some((f: any) => f.message.includes("requires notes"))).toBe(true);
         expect(findings.some((f: any) => f.message.includes("significant digits"))).toBe(true);
+    });
+});
+
+describe("site data exceptions", () => {
+    const invalid = () => {
+        const record = owner();
+        (record as any).address = { canonical: "sample-note-place-valley" };
+        (record.data.sites[0] as any).extra = "value";
+        return record;
+    };
+    const tracker = () =>
+        createExceptionTracker({
+            rules: createDiagnosticRuleRegistry([...DATA_KEY_RULES]),
+            contentPackage: "sample",
+            entries: [
+                {
+                    rule: "data-key.unknown",
+                    address: "sample-note-place-valley",
+                    reason: "Example.",
+                },
+            ],
+        });
+    it("honors only a verified source and keeps unrelated invalid findings", () => {
+        const record = invalid();
+        const t = tracker();
+        expect(() =>
+            assertSiteRecords([record], { fileOf: () => "valley.md", exceptionTracker: t }),
+        ).not.toThrow();
+        expect(t.counts()).toEqual([1]);
+        (record as any).address.canonical = "sample-note-place-other";
+        expect(() =>
+            assertSiteRecords([record], { fileOf: () => "valley.md", exceptionTracker: t }),
+        ).toThrow(/extra/);
+        (record as any).address.canonical = "sample-note-place-valley";
+        (record.data.sites[0] as any).site = "";
+        expect(() =>
+            assertSiteRecords([record], { fileOf: () => "valley.md", exceptionTracker: t }),
+        ).toThrow(/site/);
+    });
+    it("shares usage through settlement and derived site validation without recounting", () => {
+        const record = invalid();
+        const t = tracker();
+        const options = {
+            fileOf: () => "valley.md",
+            config: { contentPackage: "sample" },
+            exceptionTracker: t,
+        };
+        expect(() => derivedSections([record], options)).not.toThrow();
+        expect(() => derivedSections([record], options)).not.toThrow();
+        expect(t.counts()).toEqual([1]);
     });
 });

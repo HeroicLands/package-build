@@ -1023,6 +1023,7 @@ export function assertSettlementRecords(
         rawOf,
         foreignIndex: new Map([...foreignStubs, ...foreignIndex]),
         config,
+        exceptionTracker,
     });
     const notes = records.filter(isNoteRecord).map((fm) => {
         const file = fileOf(fm);
