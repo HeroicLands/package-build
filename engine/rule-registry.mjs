@@ -27,6 +27,11 @@ import { CONFIG_DIAGNOSTIC_RULES } from "./rules-config.mjs";
 import { TABLE_FIGURE_RULES } from "./rules-table-figure.mjs";
 import { PAGE_LIST_RULES } from "./rules-page-lists.mjs";
 import { GLOSSARY_RULES } from "./rules-glossary.mjs";
+import { SQL_TABLE_RULES } from "./rules-sql-tables.mjs";
+import { ART_WRITER_DIAGNOSTIC_RULES } from "./rules-art-writer.mjs";
+import { FRONTMATTER_RULES } from "./rules-frontmatter.mjs";
+import { FRONTMATTER_MORE_RULES } from "./rules-frontmatter-more.mjs";
+import { FRONTMATTER_DELEGATED_DIAGNOSTIC_RULES } from "./rules-frontmatter-delegated.mjs";
 
 export const EXCEPTION_RULES = Object.freeze([
     {
@@ -82,6 +87,11 @@ export function createPackageDiagnosticRuleRegistry(externalRules = []) {
         ...TABLE_FIGURE_RULES,
         ...PAGE_LIST_RULES,
         ...GLOSSARY_RULES,
+        ...SQL_TABLE_RULES,
+        ...ART_WRITER_DIAGNOSTIC_RULES,
+        ...FRONTMATTER_RULES,
+        ...FRONTMATTER_MORE_RULES,
+        ...FRONTMATTER_DELEGATED_DIAGNOSTIC_RULES,
         ...EXTERNAL_GUARD_RULES,
         ...EXCEPTION_RULES,
         ...externalRules,
