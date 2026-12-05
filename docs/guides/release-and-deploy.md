@@ -322,4 +322,4 @@ The shared Foundry release workflow accepts Info asset basenames made of ASCII l
 
 ## Diagnostic rule reference
 
-`npm run docs:diagnostic-rules` writes the [diagnostic rule reference](../reference/diagnostic-rules.md) from the rule registry. `npm run lint:diagnostic-rules-reference` checks the page against that registry. `npm run inspect:diagnostic-coverage` lists missing or unknown rule codes and source sites that require review. The source screen identifies candidates; JavaScript data flow and runtime reporting require separate verification.
+`npm run docs:diagnostic-rules` writes the [diagnostic rule reference](../reference/diagnostic-rules.md) from the rule registry. `npm run lint:diagnostic-rules-reference` checks the page against that registry. `npm run inspect:diagnostic-coverage` lists missing or unknown rule codes and source sites that require review. The source screen identifies candidates and exits unsuccessfully because JavaScript data flow and runtime reporting require separate verification.

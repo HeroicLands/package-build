@@ -3,10 +3,15 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it, vi } from "vitest";
 import { inspectDiagnosticSource, checkReportedFindings } from "../ci/diagnostic-coverage.mjs";
 import { renderDiagnosticRules } from "../ci/diagnostic-rules-reference.mjs";
+import { reportFindings } from "../bin/report.mjs";
 import { createDiagnosticRuleRegistry } from "../engine/diagnostic-rules.mjs";
+import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
+import { formatGenerated } from "../engine/format-generated.mjs";
 
 const rules = createDiagnosticRuleRegistry([{ code: "sample.bad", description: "A bad sample." }]);
 
@@ -49,6 +54,18 @@ describe("diagnostic coverage", () => {
         );
     });
 
+    it("flags spreads whose rule may be supplied or overwritten", () => {
+        const source = `
+            emitDiagnostic({...finding, file: "note.md"});
+            emitDiagnostic({severity: "error", rule: "sample.bad", ...finding});
+            emitDiagnostic({...finding, severity: "error", message: "bad"});
+            emitDiagnostic({message: "bad"});
+        `;
+        expect(
+            inspectDiagnosticSource(source, "example.mjs", rules).map((site) => site.kind),
+        ).toEqual(["unclassified", "unclassified", "unclassified", "unclassified"]);
+    });
+
     it("checks the emitted rule against the structured finding", () => {
         const valid = { rule: "sample.bad", severity: "error", message: "bad" };
         expect(checkReportedFindings([valid], ["note.md: error: bad [sample.bad]"], rules)).toEqual(
@@ -77,5 +94,43 @@ describe("diagnostic coverage", () => {
             ]),
         ).toThrow(/duplicate/);
         expect(renderDiagnosticRules(rules)).toContain("| `sample.bad` | A bad sample. |");
+    });
+
+    it("keeps rule codes through the real reporter and emitter", () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+        try {
+            const findings = [
+                { rule: "sample.bad", file: "note.md", line: 5, severity: "error", message: "Bad" },
+                {
+                    rule: "sample.bad",
+                    file: "note.md",
+                    line: 6,
+                    severity: "warning",
+                    message: "Caution",
+                },
+            ];
+            expect(reportFindings(findings, {})).toBe(1);
+            const lines = [error.mock.calls[0][0], warning.mock.calls[0][0]];
+            expect(checkReportedFindings(findings, lines, rules)).toEqual([]);
+            expect(lines).toEqual([
+                "note.md:5: error: Bad [sample.bad]",
+                "note.md:6: warning: Caution [sample.bad]",
+            ]);
+        } finally {
+            error.mockRestore();
+            warning.mockRestore();
+        }
+    });
+
+    it("keeps the committed reference in sync with the registry", async () => {
+        const destination = fileURLToPath(
+            new URL("../docs/reference/diagnostic-rules.md", import.meta.url),
+        );
+        const expected = await formatGenerated(
+            renderDiagnosticRules(createPackageDiagnosticRuleRegistry()),
+            destination,
+        );
+        expect(fs.readFileSync(destination, "utf8")).toBe(expected);
     });
 });

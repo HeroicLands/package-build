@@ -69,9 +69,11 @@ export function inspectDiagnosticSource(source, file, rules) {
         if (!node || typeof node !== "object") return;
         if (node.type === "ObjectExpression") {
             const fields = new Map(node.properties.map((p) => [propertyName(p), p]));
+            const spread = node.properties.some((p) => p.type === "SpreadElement");
             if (fields.has("severity")) {
                 const rule = fields.get("rule");
-                if (!rule) add(node, "missing-rule", "finding with severity has no rule");
+                if (spread) add(node, "unclassified", "spread may add or override a finding rule");
+                else if (!rule) add(node, "missing-rule", "finding with severity has no rule");
                 else if (rule.value.type === "Literal" && typeof rule.value.value === "string") {
                     if (!rules.has(rule.value.value))
                         add(node, "unknown-rule", `unknown rule ${rule.value.value}`);
@@ -84,6 +86,23 @@ export function inspectDiagnosticSource(source, file, rules) {
             const name = memberName(node.callee);
             if (sinks.has(name) && node.arguments[0]?.type !== "ObjectExpression")
                 add(node, "unclassified", `${name} receives a nonliteral finding`);
+            if (
+                sinks.has(name) &&
+                node.arguments[0]?.type === "ObjectExpression" &&
+                node.arguments[0].properties.some((p) => p.type === "SpreadElement") &&
+                !node.arguments[0].properties.some((p) => propertyName(p) === "severity")
+            )
+                add(node, "unclassified", `${name} receives a spread finding`);
+            if (sinks.has(name) && node.arguments[0]?.type === "ObjectExpression") {
+                const properties = node.arguments[0].properties;
+                const keys = new Set(properties.map(propertyName));
+                if (
+                    !keys.has("severity") &&
+                    !properties.some((p) => p.type === "SpreadElement") &&
+                    !(keys.has("message") && (keys.has("file") || keys.has("address")))
+                )
+                    add(node, "unclassified", `${name} receives an incomplete finding`);
+            }
             if (output.has(name))
                 add(node, "unclassified", `${name} may report a finding or ordinary output`);
             if (name && /^(?:report|diagnostic|finding)/i.test(name) && !sinks.has(name))
@@ -142,5 +161,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.stderr.write(
         `Diagnostic source screen: ${findings} coded-rule problems; ${incomplete} sites require review. Runtime data flow is not proven.\n`,
     );
-    if (findings || incomplete) process.exitCode = 1;
+    // A syntax screen cannot certify data flowing through aliases or callers.
+    process.exitCode = 1;
 }
