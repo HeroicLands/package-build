@@ -52,9 +52,37 @@ import {
 } from "./culture-reach.mjs";
 import { pronunciationProblem } from "./word-terms.mjs";
 import { noteLang } from "./glossary-language.mjs";
+import { canonicalKey, isAddressTuple, ownDocumentSystem } from "./address.mjs";
+import { isAddressSegment } from "./address-charset.mjs";
 
 /** Whether a value is a plain map. */
 const isMap = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/** Return the indexed owner's address only when its authored identity agrees. */
+function ownerAddress(note, index) {
+    const fm = note?.fm ?? note;
+    const pkg = index?.contentPackage;
+    if (
+        !isAddressSegment(pkg) ||
+        !isAddressSegment(fm?.type) ||
+        !isAddressSegment(fm?.shortcode) ||
+        (fm.package && fm.package !== pkg)
+    )
+        return undefined;
+    const system = ownDocumentSystem(fm.type);
+    const expected = canonicalKey(pkg, system, fm.type, fm.shortcode);
+    const supplied = note?.address;
+    if (typeof supplied === "string") return supplied === expected ? expected : undefined;
+    if (
+        isAddressTuple(supplied) &&
+        supplied.package === pkg &&
+        supplied.system === system &&
+        supplied.type === fm.type &&
+        supplied.shortcode === fm.shortcode
+    )
+        return expected;
+    return undefined;
+}
 
 /**
  * Check a culture's or an affiliation's `data.glossary`.
@@ -69,10 +97,13 @@ export function checkGlossary(note, { index } = {}) {
     const data = note?.fm?.data;
     if (!isMap(data) || data.glossary === undefined || data.glossary === null) return [];
     const raw = note.raw ?? "";
-    const at = (path, severity, message, key = false) => ({
+    const address = ownerAddress(note, index);
+    const at = (path, severity, rule, message, key = false) => ({
         file: note.file,
         ...positionOfFrontmatterPath(raw, ["data", "glossary", ...path], { key }),
         severity,
+        rule,
+        ...(address ? { address } : {}),
         message,
     });
     const type = String(note?.type ?? note?.fm?.type ?? "").toLowerCase();
@@ -81,6 +112,7 @@ export function checkGlossary(note, { index } = {}) {
             at(
                 [],
                 "error",
+                "glossary.owner-type",
                 "`data.glossary` states a culture's own glossary terms, and this note's " +
                     "`subType` is not `culture`",
                 true,
@@ -99,6 +131,7 @@ export function checkGlossary(note, { index } = {}) {
                 at(
                     [i, "name"],
                     "error",
+                    "glossary.duplicate-name",
                     `\`${entry.name}\` stands twice in this glossary; one entry says ` +
                         "everything the note says of a term",
                 ),
@@ -113,6 +146,7 @@ export function checkGlossary(note, { index } = {}) {
                     at(
                         [i, "pronunciation"],
                         "error",
+                        "glossary.pronunciation",
                         `\`data.glossary[${i}].pronunciation\` is not a respelling: ${problem}`,
                     ),
                 );
@@ -120,12 +154,13 @@ export function checkGlossary(note, { index } = {}) {
         if (!hasTerms) return;
         const stated = entry.language !== undefined && entry.language !== null;
         const named = stated ? languageProblem(index, entry.language) : undefined;
-        if (named) findings.push(at([i, "language"], "error", named));
+        if (named) findings.push(at([i, "language"], "error", named.rule, named.message));
         else if (!entryLanguage(index, note, entry))
             findings.push(
                 at(
                     [i],
                     "error",
+                    "glossary.language-missing",
                     `\`${entry.name}\` resolves to no language: the entry states no ` +
                         "`language`, and the note's language" +
                         (noteLang(note) ? ` ${noteLang(note)}` : "") +
@@ -140,6 +175,7 @@ export function checkGlossary(note, { index } = {}) {
                 at(
                     [i, "name"],
                     "error",
+                    "glossary.term-missing",
                     `\`${entry.name}\` names nothing: it is no word of its resolved language ` +
                         "and no rank or office that reaches this note, and the entry gives no " +
                         "`definition` to make it a term",
@@ -150,6 +186,7 @@ export function checkGlossary(note, { index } = {}) {
                 at(
                     [i, "definition"],
                     "warning",
+                    "glossary.definition-redundant",
                     `the definition of \`${entry.name}\` repeats the one sense it replaces; ` +
                         "leave `definition` out",
                 ),
@@ -164,19 +201,28 @@ export function checkGlossary(note, { index } = {}) {
  *
  * @param {object} index - The link index.
  * @param {unknown} value - The entry's `language`.
- * @returns {string|undefined}
+ * @returns {{rule: string, message: string}|undefined}
  */
 function languageProblem(index, value) {
     const key = addressKeyOf(value, index, "skill");
-    if (!key) return `\`language\` is not an Address: ${JSON.stringify(value)}`;
+    if (!key)
+        return {
+            rule: "glossary.language-address",
+            message: `\`language\` is not an Address: ${JSON.stringify(value)}`,
+        };
     const target = index.addressHit?.(key);
     if (!target)
-        return (
-            `\`language\` names ${key}, which does not resolve in this package or its declared ` +
-            "dependencies"
-        );
+        return {
+            rule: "glossary.language-unresolved",
+            message:
+                `\`language\` names ${key}, which does not resolve in this package or its declared ` +
+                "dependencies",
+        };
     const fm = target.fm ?? target;
     if (String(fm.type ?? "").toLowerCase() === "skill" && fm.subType === "language")
         return undefined;
-    return `\`language\` names ${key}, which is not a skill whose subType is language`;
+    return {
+        rule: "glossary.language-type",
+        message: `\`language\` names ${key}, which is not a skill whose subType is language`,
+    };
 }
