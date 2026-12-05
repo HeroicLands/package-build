@@ -119,12 +119,24 @@ The rule code identifies a diagnostic independently of its wording.
 | `art.xmp-field-missing`                    | XMP contains the field declared in standard text.                                           |
 | `art.xmp-packet-missing`                   | An image contains its required XMP metadata.                                                |
 | `calendar.calendar-field-placement`        | Calendar calendar field placement.                                                          |
+| `calendar.date-outside`                    | A canonical date falls within the requested calendar.                                       |
+| `calendar.date-outside-era`                | A date falls within the requested calendar era.                                             |
+| `calendar.date-unprintable`                | A canonical date can be expressed in the requested calendar.                                |
 | `calendar.default-invalid`                 | Calendar default invalid.                                                                   |
 | `calendar.epoch-canonical`                 | Calendar epoch canonical.                                                                   |
+| `calendar.epoch-invalid`                   | A calendar epoch is a canonical year and day.                                               |
 | `calendar.epoch-required`                  | Calendar epoch required.                                                                    |
 | `calendar.epoch-specific-day`              | Calendar epoch specific day.                                                                |
+| `calendar.era-ambiguous`                   | A referenced calendar era resolves uniquely.                                                |
+| `calendar.era-before-required`             | A calendar has exactly one era before its epoch.                                            |
 | `calendar.era-duplicate`                   | Calendar era duplicate.                                                                     |
+| `calendar.era-end-explicit`                | An era ends at the start of the next era.                                                   |
+| `calendar.era-first-required`              | A calendar has exactly one era starting at year one.                                        |
 | `calendar.era-label-slot`                  | Calendar era label slot.                                                                    |
+| `calendar.era-start-duplicate`             | Calendar eras have distinct starting years.                                                 |
+| `calendar.era-start-invalid`               | An era starts at a positive whole year or before the epoch.                                 |
+| `calendar.era-start-range`                 | An era starts within the supported day range.                                               |
+| `calendar.eras-overlap`                    | A date resolves to at most one era in a calendar.                                           |
 | `calendar.eras-required`                   | Calendar eras required.                                                                     |
 | `calendar.format-adjacent-numeric`         | Adjacent numeric fields are unambiguous.                                                    |
 | `calendar.format-day-required`             | A standard format identifies a day.                                                         |
@@ -137,6 +149,15 @@ The rule code identifies a diagnostic independently of its wording.
 | `calendar.format-unsupported-token`        | Standard format tokens are readable.                                                        |
 | `calendar.format-year-required`            | A standard format identifies the year.                                                      |
 | `calendar.formats-required`                | Calendar formats required.                                                                  |
+| `calendar.human-era-ambiguous`             | A named date identifies one matching era.                                                   |
+| `calendar.human-era-required`              | A named date supplies an era when necessary.                                                |
+| `calendar.human-era-unknown`               | A named date identifies a declared era.                                                     |
+| `calendar.human-month-ambiguous`           | A named date identifies one matching month.                                                 |
+| `calendar.human-month-missing`             | A named day identifies a month in the calendar.                                             |
+| `calendar.human-year-conflict`             | Calendar year and era year identify the same year.                                          |
+| `calendar.human-year-range`                | A named date has a positive year inside its era.                                            |
+| `calendar.marker-duplicate`                | Reckoning markers are unique.                                                               |
+| `calendar.marker-invalid`                  | Reckoning markers use uppercase letters and digits.                                         |
 | `calendar.month-sum`                       | Calendar month sum.                                                                         |
 | `calendar.months-required`                 | Calendar months required.                                                                   |
 | `calendar.moon-duplicate`                  | A package states one moon.                                                                  |
@@ -145,6 +166,8 @@ The rule code identifies a diagnostic independently of its wording.
 | `calendar.named-day-duplicate`             | Named days have distinct positions.                                                         |
 | `calendar.named-day-range`                 | Calendar named day range.                                                                   |
 | `calendar.parent-conflict`                 | Calendar parent conflict.                                                                   |
+| `calendar.reference-ambiguous`             | A calendar reference identifies one calendar.                                               |
+| `calendar.reference-missing`               | A calendar reference identifies a declared calendar.                                        |
 | `calendar.season-order`                    | Calendar season order.                                                                      |
 | `calendar.season-range`                    | Season starts fall within the year.                                                         |
 | `calendar.world-fact-placement`            | Calendar world fact placement.                                                              |
@@ -267,6 +290,36 @@ The rule code identifies a diagnostic independently of its wording.
 | `coverage.shared-governance`               | A distinct polity has distinct governance.                                                  |
 | `coverage.unique-linked`                   | A unique item is linked to a person or place.                                               |
 | `coverage.unpointed-child`                 | A child note is linked from its parent.                                                     |
+| `date.ambiguous-numeric-day`               | A numeric date cannot lose an authored trailing zero.                                       |
+| `date.approximate-day`                     | An approximate date uses month or year precision.                                           |
+| `date.canonical-day-range`                 | A canonical day is inside the world year.                                                   |
+| `date.canonical-offset-invalid`            | A canonical offset uses whole days and a valid year length.                                 |
+| `date.canonical-offset-range`              | A canonical day offset fits the supported integer range.                                    |
+| `date.canonical-parts-invalid`             | A canonical date has a whole year and an in-range day.                                      |
+| `date.canonical-range`                     | A resolved date fits the supported day range.                                               |
+| `date.canonical-required`                  | A calendar conversion receives a canonical day.                                             |
+| `date.canonical-syntax`                    | A canonical date uses a valid year and day.                                                 |
+| `date.canonical-time-range`                | A canonical time identifies a second inside one day.                                        |
+| `date.canonical-year-range`                | A canonical year fits the supported integer range.                                          |
+| `date.day-range`                           | A date day is within its month.                                                             |
+| `date.day-without-month`                   | A date with a day also identifies a month.                                                  |
+| `date.era-ambiguous`                       | A date era identifies one calendar era.                                                     |
+| `date.era-conversion-invalid`              | Era conversion uses whole canonical and epoch years.                                        |
+| `date.era-ended`                           | A named date falls before its era ends.                                                     |
+| `date.era-months-required`                 | A named date uses a calendar with declared months.                                          |
+| `date.era-qualifier-invalid`               | An era qualifier follows the calendar and era address format.                               |
+| `date.era-qualifier-required`              | A named reckoning identifies its calendar and era.                                          |
+| `date.era-unknown`                         | A date names a declared calendar era.                                                       |
+| `date.era-year-positive`                   | A named era date has a positive year.                                                       |
+| `date.frontmatter-syntax`                  | A frontmatter date uses an admitted form.                                                   |
+| `date.month-range`                         | A date month is within its calendar.                                                        |
+| `date.named-required`                      | A named conversion includes a calendar date.                                                |
+| `date.number-range`                        | Date components fit the supported integer range.                                            |
+| `date.syntax`                              | A date uses an admitted form.                                                               |
+| `date.time-range`                          | A date time uses valid 24-hour values.                                                      |
+| `date.unknown-disallowed`                  | Unknown dates occur only in fields that admit them.                                         |
+| `date.world-year-required`                 | A named date has a declared world year length.                                              |
+| `date.year-zero`                           | A dated event does not use year zero unless its field admits it.                            |
 | `expression.comparison-operands`           | A comparison uses finite numeric operands.                                                  |
 | `expression.date-arguments`                | Date formatting receives valid arguments.                                                   |
 | `expression.date-calendar`                 | The selected calendar prints the date.                                                      |
@@ -318,6 +371,8 @@ The rule code identifies a diagnostic independently of its wording.
 | `link.homepage-wikilink`                   | A homepage uses Markdown links.                                                             |
 | `link.invalid-address`                     | A link target uses the address grammar.                                                     |
 | `link.no-content-index`                    | A linked package publishes a content index.                                                 |
+| `link.pathname-empty`                      | A pathname names a file.                                                                    |
+| `link.pathname-foundry-root`               | A pathname uses a package address rather than a Foundry installation path.                  |
 | `link.ref-attribute`                       | A wikilink does not declare a ref attribute.                                                |
 | `link.segment-case`                        | Address segments use lowercase.                                                             |
 | `link.shortcode-case`                      | A link shortcode uses lowercase.                                                            |
