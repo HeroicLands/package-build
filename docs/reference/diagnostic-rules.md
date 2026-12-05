@@ -462,6 +462,8 @@ The rule code identifies a diagnostic independently of its wording.
 | `frontmatter.archetypes-required`          | A character or NPC declares an archetype.                                                   |
 | `frontmatter.art-empty`                    | An artwork field names an image or is omitted.                                              |
 | `frontmatter.art-inert`                    | An artwork field reaches the note's emitted document.                                       |
+| `frontmatter.being-height-invalid`         | A being height uses supported metric or imperial units.                                     |
+| `frontmatter.being-weight-invalid`         | A being weight uses supported metric or imperial units.                                     |
 | `frontmatter.command-anchor`               | A command anchor names a heading.                                                           |
 | `frontmatter.command-anchor-missing`       | A documented anchor names a heading on its page.                                            |
 | `frontmatter.command-file`                 | A command file is a repository-relative path without dot segments.                          |
@@ -497,6 +499,14 @@ The rule code identifies a diagnostic independently of its wording.
 | `frontmatter.pack-key`                     | A keyed map names a declared pack or its default.                                           |
 | `frontmatter.package-forbidden`            | A note does not declare its package.                                                        |
 | `frontmatter.reference-shortcode`          | A reference shortcode uses the accepted format.                                             |
+| `frontmatter.social-tie-address-invalid`   | A social tie target has a complete address.                                                 |
+| `frontmatter.social-tie-duplicate-target`  | A being names each social tie target once.                                                  |
+| `frontmatter.social-tie-secret-membership` | A public social tie does not reveal secret membership.                                      |
+| `frontmatter.social-tie-self`              | A social tie names another being or affiliation.                                            |
+| `frontmatter.social-tie-target-type`       | A social tie names a being or affiliation.                                                  |
+| `frontmatter.social-tie-target-unresolved` | A social tie target resolves.                                                               |
+| `frontmatter.social-tie-term-invalid`      | A social tie uses a declared relationship term.                                             |
+| `frontmatter.social-ties-map`              | A being’s social ties are a map.                                                            |
 | `frontmatter.subtype-charset`              | A subtype uses the address character set.                                                   |
 | `frontmatter.subtype-forbidden`            | A note declares a subtype only when its type accepts one.                                   |
 | `frontmatter.subtype-unknown`              | A subtype belongs to the type's declared vocabulary.                                        |
