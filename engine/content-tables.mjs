@@ -34,10 +34,11 @@ import { insertLexicalSections } from "./lexical-sections.mjs";
  * set on its results, and expanded with it. Automatic lexical lists, carried
  * on `lexical`, then fill their authored sections or append a new section.
  *
- * @returns {{markdown: string, errors: object[], warnings: object[], lineMap: object[],
+ * @returns {{markdown: string, errors: object[], unsafe: object[], warnings: object[], lineMap: object[],
  *   generatedFrom?: number}} `generatedFrom` is the 0-based line of the
  *   expanded body the generated sections start on, where there are any — what
- *   a surface reads to tell them from the author's text.
+ *   a surface reads to tell them from the author's text. `unsafe` identifies
+ *   directives without prepared output.
  */
 export function expandContentTables(markdown, { source = "", sqlTables, pageLists } = {}) {
     // A note's generated sections follow its own text, joined exactly as the
@@ -50,6 +51,7 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
     const out = [];
     const lineMap = [];
     const errors = [];
+    const unsafe = [];
     const warnings = [];
     let sqlOrdinal = 0;
     let pageListOrdinal = 0;
@@ -79,6 +81,9 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                 line: i,
                 column: indent.length + 1,
             });
+            unsafe.push({ source, line: i, column: indent.length + 1 });
+            i = close;
+            continue;
         }
         if (language === PAGE_LIST_LANGUAGE) {
             // The ordinal is consumed whether or not the fence was closed, so
@@ -116,9 +121,11 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                     Object.defineProperty(finding, "code", { value: "page-list" });
                     errors.push(finding);
                 }
-                block.forEach((value, offset) => emit(value, i + offset));
-                i = close;
-                continue;
+                if (!prepared || prepared.reason) {
+                    unsafe.push({ source, line: i, column: indent.length + 1 });
+                    i = close;
+                    continue;
+                }
             }
             // A list the directive permitted to be empty leaves nothing
             // behind, rather than a blank line where a list would have been.
@@ -131,9 +138,11 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
             continue;
         }
         if (language !== "sql" || close >= lines.length) {
-            block.forEach((value, offset) => emit(value, i + offset));
-            i = close;
-            continue;
+            if (!prepared || prepared.reason) {
+                unsafe.push({ source, line: i, column: indent.length + 1 });
+                i = close;
+                continue;
+            }
         }
         const prepared = sqlTables?.[sqlOrdinal++];
         const failure =
@@ -189,6 +198,7 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
             syntax: sqlTables?.syntax,
         }),
         errors,
+        unsafe,
         warnings,
     };
 }

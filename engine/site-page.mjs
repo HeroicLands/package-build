@@ -522,7 +522,14 @@ export function renderSitePage(
         // that card is what the authors link, and the sections already list
         // what they derive.
         resolved: expanded.resolved.slice(0, expanded.authoredLinks),
-        tableErrors: retain(tableErrors),
+        tableErrors: [
+            ...retain(tableErrors),
+            ...expanded.findings.unsafeTables.map((table) => ({
+                ...table,
+                rule: "content.table-incomplete",
+                reason: "content table has no safe prepared output",
+            })),
+        ],
         expressionErrors: retain(expressionErrors),
         secretErrors: retain(secretErrors),
         captionErrors: retain(captionErrors),

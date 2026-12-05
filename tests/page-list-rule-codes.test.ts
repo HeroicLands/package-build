@@ -139,6 +139,24 @@ describe("page list diagnostic rules", () => {
                 "[content.table-incomplete]",
             );
             expect(all.counts()).toEqual([1, 1, 1]);
+            const emptyBody = "```pagelist {tag=nonexistent}\n```";
+            const emptyPrepared = preparePageLists([], [{ source: file, markdown: emptyBody }]).get(
+                file,
+            )!;
+            tables.pageLists.set(file, emptyPrepared);
+            const emptyTracker = createExceptionTracker({
+                rules: createDiagnosticRuleRegistry([...PAGE_LIST_RULES, ...TABLE_FIGURE_RULES]),
+                entries: [{ rule: "page-list.empty", address: "skill-clmb", reason: "Known" }],
+                contentPackage: "sohl",
+            });
+            emptyTracker.registerNotes(["sohl-sohl-skill-clmb"]);
+            pass.exceptionTracker = emptyTracker;
+            errors.mockClear();
+            expect(
+                pass.convertBody({ type: "skill", name: { full: "Climbing" } }, emptyBody),
+            ).not.toContain("pagelist");
+            expect(errors).not.toHaveBeenCalled();
+            expect(emptyTracker.counts()).toEqual([1]);
         } finally {
             errors.mockRestore();
             fs.rmSync(root, { recursive: true, force: true });

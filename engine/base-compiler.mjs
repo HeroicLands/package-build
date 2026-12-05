@@ -877,17 +877,16 @@ export class BasePackCompiler {
                     }),
             }));
             this.reportConvertBodyFindings(tableFindings);
-            // A waived preparation finding cannot make an unprepared table safe to publish.
-            this.reportConvertBodyFindings([
-                {
-                    message: "content table has no safe prepared output",
-                    rule: "content.table-incomplete",
-                    suppressible: false,
-                    line: tableFindings[0].line,
-                    column: tableFindings[0].column,
-                },
-            ]);
         }
+        this.reportConvertBodyFindings(
+            expanded.findings.unsafeTables.map((table) => ({
+                message: "content table has no safe prepared output",
+                rule: "content.table-incomplete",
+                suppressible: false,
+                line: noteLine === undefined ? undefined : noteLine + table.line,
+                column: table.column + (table.line === 0 ? (noteColumn ?? 1) - 1 : 0),
+            })),
+        );
         const { lineMap } = expanded;
         for (const captionError of expanded.findings.captions) {
             const authored = lineMap[captionError.line - 1]?.line ?? captionError.line - 1;
