@@ -8,7 +8,7 @@ import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createExceptionTracker } from "./diagnostic-rules.mjs";
 import { createPackageDiagnosticRuleRegistry } from "./rule-registry.mjs";
-import { EXTERNAL_GUARD_RULES } from "./rules-external-guards.mjs";
+import { EXTERNAL_GUARD_RULE_OWNERS } from "./rules-external-guards.mjs";
 
 /**
  * @typedef {object} ExceptionStage
@@ -49,7 +49,16 @@ export function createCoordinatedGuard({ contentPackage, entries }) {
     if (!runId || !name || typeof process.send !== "function")
         throw new Error("the exception guard requires a coordinator IPC channel");
     const run = createExceptionRun({ runId, contentPackage, entries, stages: [name] });
-    const stage = run.stage(name);
+    const participant = run.stage(name);
+    const stage = Object.freeze({
+        registerNotes: participant.registerNotes,
+        suppress(finding) {
+            if (EXTERNAL_GUARD_RULE_OWNERS[finding.rule] !== name)
+                throw new TypeError(`exception guard ${name} does not own rule ${finding.rule}`);
+            return participant.suppress(finding);
+        },
+        finish: participant.finish,
+    });
     return {
         stage,
         async finish() {
@@ -97,10 +106,20 @@ export async function runCoordinatedExceptions({
     const runId = createExceptionRunId();
     // Validate names, rules and entries before launching any process.
     createExceptionRun({ runId, contentPackage, entries, stages });
-    const externalCodes = new Set(EXTERNAL_GUARD_RULES.map(({ code }) => code));
-    if (entries.some(({ rule }) => externalCodes.has(rule)) && guards.length === 0)
-        throw new Error("external exception rules require a participating guard");
-    if (entries.some(({ rule }) => !rule.startsWith("settlement.") && !externalCodes.has(rule)))
+    const registeredOwners = new Set(Object.values(EXTERNAL_GUARD_RULE_OWNERS));
+    for (const name of guardNames)
+        if (!registeredOwners.has(name))
+            throw new TypeError(`unknown exception guard participant ${name}`);
+    for (const { rule } of entries) {
+        const owner = EXTERNAL_GUARD_RULE_OWNERS[rule];
+        if (owner && !guardNames.includes(owner))
+            throw new Error(`exception rule ${rule} requires guard ${owner}`);
+    }
+    if (
+        entries.some(
+            ({ rule }) => !rule.startsWith("settlement.") && !EXTERNAL_GUARD_RULE_OWNERS[rule],
+        )
+    )
         throw new Error("exception accounting is incomplete for this rule");
     const cli = fileURLToPath(new URL("../bin/package-build.mjs", import.meta.url));
     const programs = [
@@ -144,8 +163,23 @@ export async function runCoordinatedExceptions({
         exitCode ||= result.code;
         if (result.received.length !== program.expected.length)
             throw new Error(`exception participant ${program.name} did not report every stage`);
-        for (let index = 0; index < program.expected.length; index++)
-            snapshots.push({ stage: program.expected[index], snapshot: result.received[index] });
+        for (let index = 0; index < program.expected.length; index++) {
+            const stage = program.expected[index];
+            const snapshot = result.received[index];
+            for (const event of snapshot?.stages ?? []) {
+                for (const finding of event?.findings ?? []) {
+                    const owner = EXTERNAL_GUARD_RULE_OWNERS[finding?.rule];
+                    if (
+                        (owner && owner !== stage) ||
+                        (guardNames.includes(stage) && owner !== stage)
+                    )
+                        throw new TypeError(
+                            `exception guard ${stage} does not own rule ${finding?.rule}`,
+                        );
+                }
+            }
+            snapshots.push({ stage, snapshot });
+        }
     }
     const audit = mergeExceptionRunSnapshots({ runId, contentPackage, entries, stages, snapshots });
     return { exitCode: exitCode || (audit.findings.length ? 1 : 0), ...audit };
@@ -341,7 +375,14 @@ export function mergeExceptionRunSnapshots({
                 throw new TypeError(`duplicate exception stage ${event.name}`);
             const participant = run.stage(event.name);
             participant.registerNotes(event.notes);
-            for (const finding of event.findings) participant.suppress(finding);
+            for (const finding of event.findings) {
+                const owner = EXTERNAL_GUARD_RULE_OWNERS[finding?.rule];
+                if (owner && owner !== event.name)
+                    throw new TypeError(
+                        `exception guard ${event.name} does not own rule ${finding.rule}`,
+                    );
+                participant.suppress(finding);
+            }
             participant.finish();
             seen.add(event.name);
         }
