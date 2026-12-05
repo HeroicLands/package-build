@@ -12,6 +12,9 @@ import { buildSite, siteBuildFailed } from "../engine/site-build.mjs";
 import { renderSitePage } from "../engine/site-page.mjs";
 import { createExceptionTracker } from "../engine/diagnostic-rules.mjs";
 import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
+import { PAGE_LIST_RULES } from "../engine/rules-page-lists.mjs";
+import { TABLE_FIGURE_RULES } from "../engine/rules-table-figure.mjs";
+import { preparePageLists } from "../engine/page-lists.mjs";
 import { createExceptionRun, createExceptionRunId } from "../engine/exception-run.mjs";
 import { serveSite } from "../engine/site-serve.mjs";
 import { cacheNavigation, fixtureConfig } from "./helpers/parity";
@@ -52,6 +55,148 @@ function fixture() {
 }
 
 describe("site exceptions", () => {
+    it("blocks unsafe page lists even when their findings are waived and permits a waived empty list", () => {
+        const { root, config } = fixture();
+        const registry = createPackageDiagnosticRuleRegistry();
+        const rules = registry.extend(
+            [...PAGE_LIST_RULES, ...TABLE_FIGURE_RULES].filter((rule) => !registry.has(rule.code)),
+        );
+        const note = path.join(root, "assets/content/first.md");
+        const write = (body: string) =>
+            fs.writeFileSync(
+                note,
+                `---\ntype: doc\nsubType: rules\nshortcode: first\nname: { full: first }\n---\n${body}\n`,
+            );
+        const invalidBody = "```pagelist {sort=wrong extra=value}\n:::secret\nPrivate\n:::\n```";
+        write(invalidBody);
+        const prepared = (body: string) => {
+            const tables: any = new Map();
+            tables.pageLists = preparePageLists([], [{ source: note, markdown: body }]);
+            return tables;
+        };
+        const tracker = createExceptionTracker({
+            rules,
+            contentPackage: "demo",
+            entries: [
+                "page-list.attribute-unknown",
+                "page-list.tag-required",
+                "page-list.sort-invalid",
+                "page-list.body-forbidden",
+                "content.table-incomplete",
+            ].map((rule) => ({ rule, address: "doc-*", reason: "Known" })),
+        });
+        const invalid = buildSite({
+            config,
+            sqlTables: prepared(invalidBody),
+            exceptionTracker: tracker,
+        });
+        expect(siteBuildFailed(invalid)).toBe(true);
+        expect(
+            invalid.tableErrors.some((finding) => finding.rule === "content.table-incomplete"),
+        ).toBe(true);
+        const page = invalid.site!.pages.find((entry) => entry.page.fm.shortcode === "first")!;
+        expect(page.markdown).not.toContain("Private");
+        expect(page.markdown).not.toContain("pagelist");
+        expect(tracker.counts()).toEqual([1, 1, 1, 1, 0]);
+        const emptyBody = "Before\n\n```pagelist {tag=nonexistent}\n```\n\nAfter";
+        write(emptyBody);
+        const emptyTracker = createExceptionTracker({
+            rules,
+            contentPackage: "demo",
+            entries: [{ rule: "page-list.empty", address: "doc-*", reason: "Known" }],
+        });
+        const empty = buildSite({
+            config,
+            sqlTables: prepared(emptyBody),
+            exceptionTracker: emptyTracker,
+        });
+        expect(empty.tableErrors).toEqual([]);
+        const emptyPage = empty.site!.pages.find((entry) => entry.page.fm.shortcode === "first")!;
+        expect(emptyPage.markdown).toContain("Before");
+        expect(emptyPage.markdown).toContain("After");
+        expect(emptyPage.markdown).not.toContain("pagelist");
+        expect(emptyTracker.counts()).toEqual([1]);
+        const code = "```text\nordinary example\n```";
+        write(code);
+        const codeResult = buildSite({ config });
+        expect(
+            codeResult.site!.pages.find((entry) => entry.page.fm.shortcode === "first")!.markdown,
+        ).toContain("ordinary example");
+        const sql = "```sql\nSELECT private FROM notes\n```";
+        write(sql);
+        const sqlTracker = createExceptionTracker({
+            rules,
+            contentPackage: "demo",
+            entries: [
+                "content.table-sql-unprepared",
+                "content.table-incomplete",
+                "content.table-sql-empty",
+            ].map((rule) => ({ rule, address: "doc-*", reason: "Known" })),
+        });
+        const unprepared = buildSite({ config, exceptionTracker: sqlTracker });
+        expect(siteBuildFailed(unprepared)).toBe(true);
+        expect(
+            unprepared.tableErrors.some((finding) => finding.rule === "content.table-incomplete"),
+        ).toBe(true);
+        expect(
+            unprepared.site!.pages.find((entry) => entry.page.fm.shortcode === "first")!.markdown,
+        ).not.toContain("SELECT private");
+        expect(sqlTracker.counts()).toEqual([1, 0, 0]);
+        const invalidSql = new Map([
+            [note, [{ reason: "SQL query uses a forbidden file reference" }]],
+        ]);
+        const invalidQuery = buildSite({
+            config,
+            sqlTables: invalidSql,
+            exceptionTracker: sqlTracker,
+        });
+        expect(siteBuildFailed(invalidQuery)).toBe(true);
+        expect(
+            invalidQuery.tableErrors.some(
+                (finding) =>
+                    finding.reason === "SQL query uses a forbidden file reference" && !finding.rule,
+            ),
+        ).toBe(true);
+        expect(
+            invalidQuery.site!.pages.find((entry) => entry.page.fm.shortcode === "first")!.markdown,
+        ).not.toContain("SELECT private");
+        expect(sqlTracker.counts()).toEqual([1, 0, 0]);
+        const sqlTables = new Map([
+            [note, [{ markdown: "| Name |\n| --- |", rows: 0, allowEmpty: false }]],
+        ]);
+        const emptySql = buildSite({ config, sqlTables, exceptionTracker: sqlTracker });
+        expect(emptySql.tableErrors).toEqual([]);
+        const rendered = emptySql.site!.pages.find(
+            (entry) => entry.page.fm.shortcode === "first",
+        )!.markdown;
+        expect(rendered).toContain("Name");
+        expect(rendered).not.toContain("SELECT private");
+        expect(sqlTracker.counts()).toEqual([1, 0, 1]);
+        const missingMarkdown = new Map([[note, [{ rows: 0, allowEmpty: false }]]]);
+        const missing = buildSite({
+            config,
+            sqlTables: missingMarkdown,
+            exceptionTracker: sqlTracker,
+        });
+        expect(siteBuildFailed(missing)).toBe(true);
+        expect(
+            missing.tableErrors.some((finding) => finding.rule === "content.table-incomplete"),
+        ).toBe(true);
+        expect(
+            missing.site!.pages.find((entry) => entry.page.fm.shortcode === "first")!.markdown,
+        ).not.toContain("SELECT private");
+        write("```sql\nSELECT private");
+        const unclosed = buildSite({ config, exceptionTracker: sqlTracker });
+        expect(siteBuildFailed(unclosed)).toBe(true);
+        expect(
+            unclosed.tableErrors.some(
+                (finding) => finding.rule === "content.table-sql-fence-unclosed",
+            ),
+        ).toBe(true);
+        expect(
+            unclosed.site!.pages.find((entry) => entry.page.fm.shortcode === "first")!.markdown,
+        ).not.toContain("SELECT private");
+    });
     it("filters only the selected rule and note while retaining all rendered pages", () => {
         const { config } = fixture();
         const tracker = createExceptionTracker({

@@ -169,7 +169,7 @@ export function expandTables(markdown, { source, prepared = {}, resolveRole }) {
  *   table-expanded body the generated sections start on.
  * @property {{figures: object[], errors: object[]}} figures - The figure scan
  *   of the table-expanded body.
- * @property {{tables: object[], captions: object[], expressions: object[], links: object[]}} findings -
+ * @property {{tables: object[], unsafeTables: object[], captions: object[], expressions: object[], links: object[]}} findings -
  *   Each step's findings, as the step reports them: a table's and a caption's
  *   by expanded body line, an expression's in file coordinates, a link's by
  *   occurrence of its literal.
@@ -301,6 +301,7 @@ export function expandContent(
 
     const findings = {
         tables: tables.errors,
+        unsafeTables: tables.unsafe ?? [],
         captions: figures.errors,
         expressions: expressions.findings,
         links: [],

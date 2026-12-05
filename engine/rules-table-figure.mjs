@@ -34,10 +34,11 @@ export const TABLE_FIGURE_RULES = Object.freeze([
     },
     { code: "content.page-list-unprepared", description: "A page list has a prepared result." },
     {
-        code: "content.page-list-empty",
-        description: "A page list returns pages or allows an empty result.",
+        code: "content.table-incomplete",
+        description: "A content table has a safe prepared output.",
     },
     { code: "content.table-sql-unprepared", description: "A SQL table has a prepared result." },
+    { code: "content.table-sql-fence-unclosed", description: "A SQL table has a closing fence." },
     {
         code: "content.table-sql-empty",
         description: "A SQL table returns rows or allows an empty result.",
