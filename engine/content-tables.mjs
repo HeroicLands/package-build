@@ -122,7 +122,7 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                     errors.push(finding);
                 }
                 if (!prepared || prepared.reason) {
-                    unsafe.push({ source, line: i, column: indent.length + 1 });
+                    unsafe.push({ source, line: i, column: indent.length + 1, kind: "page-list" });
                     i = close;
                     continue;
                 }

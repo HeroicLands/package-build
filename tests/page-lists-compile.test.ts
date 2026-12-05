@@ -27,7 +27,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { createContentSession } from "../engine/content-session.mjs";
-import { prepareContentIndex } from "../engine/content-index.mjs";
+import { prepareContentIndex, preparePublicationBodies } from "../engine/content-index.mjs";
+import { createExceptionRun, createExceptionRunId } from "../engine/exception-run.mjs";
 import { generatePacksJson } from "../engine/generate.mjs";
 import { fixture, note, write } from "./content-session-fixture.js";
 
@@ -216,6 +217,91 @@ describe("a tag that selects nothing fails the compile", () => {
         expect(missing.output).toMatch(/Key_Concepts\.md:\d+/);
     });
 });
+
+it.each(["session", "standalone"])(
+    "applies a page-list empty exception in %s publication",
+    async (mode) => {
+        const tree = fixture(0, "pageproof");
+        write(
+            path.join(tree.config.paths.content, "Empty.md"),
+            note(
+                { type: "doc", shortcode: "empty", name: { full: "Empty" } },
+                "Before.\n\n```pagelist {tag=absent}\n```\n\nAfter.",
+            ),
+        );
+        const run = createExceptionRun({
+            runId: createExceptionRunId(),
+            contentPackage: "pageproof",
+            stages: ["index"],
+            entries: [{ rule: "page-list.empty", address: "doc-empty", reason: "Known" }],
+        });
+        const stage = run.stage("index");
+        const session = await createContentSession({
+            config: tree.config,
+            indexExceptionStage: stage,
+        });
+        try {
+            if (mode === "session") await expect(session.publication()).resolves.toBeDefined();
+            else
+                await expect(
+                    preparePublicationBodies({
+                        contentBase: tree.config.paths.content,
+                        config: tree.config,
+                        records: session.records,
+                        parsed: session.parsed,
+                        foreign: session.foreign,
+                        exceptionTracker: stage,
+                    }),
+                ).resolves.toBeDefined();
+            stage.finish();
+            expect(run.finalize().counts).toEqual([1]);
+        } finally {
+            await session.dispose();
+            fs.rmSync(tree.root, { recursive: true, force: true });
+        }
+    },
+);
+
+it.each(["session", "standalone"])(
+    "defers an unsafe page list and compiles its valid sibling in %s mode",
+    async (mode) => {
+        const tree = fixture(0, "pageproof");
+        write(
+            path.join(tree.config.paths.content, "Broken.md"),
+            note(
+                { type: "doc", shortcode: "broken", name: { full: "Broken" } },
+                "```pagelist {tag=absent}\nPrivate body\n```",
+            ),
+        );
+        write(
+            path.join(tree.config.paths.content, "Valid.md"),
+            note(
+                { type: "doc", shortcode: "valid", name: { full: "Valid" } },
+                "Valid sibling prose.",
+            ),
+        );
+        const session = await createContentSession({ config: tree.config });
+        const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            const count = await generatePacksJson({
+                config: tree.config,
+                ...(mode === "session" ? { session } : {}),
+            });
+            expect(count).toBeGreaterThan(0);
+            const output = packDocs(tree.root, "journals");
+            expect(output.Broken).toBeUndefined();
+            expect(JSON.stringify(output.Valid)).toContain("Valid sibling prose.");
+            await expect(session.publication()).rejects.toThrow(/content\.table-incomplete/);
+            await expect(prepareContentIndex({ config: tree.config })).rejects.toThrow(
+                /content\.table-incomplete/,
+            );
+        } finally {
+            spy.mockRestore();
+            await session.dispose();
+            fs.rmSync(tree.root, { recursive: true, force: true });
+        }
+    },
+);
 
 it.each(["session", "standalone"])(
     "counts a bad page list once and preserves valid siblings in %s mode",

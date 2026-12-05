@@ -2296,10 +2296,6 @@ export async function preparePublicationBodies({
                             ...(problem.rule ? { rule: problem.rule } : {}),
                             ...(owner ? { address: owner } : {}),
                         };
-                        if (deferPageLists && problem.code === "page-list") {
-                            pageListFindings.push(finding);
-                            return [];
-                        }
                         if (exceptionTracker && owner && problem.rule) {
                             const key = JSON.stringify([
                                 file,
@@ -2319,18 +2315,29 @@ export async function preparePublicationBodies({
                                 );
                             if (tableVerdicts.get(key)) return [];
                         }
+                        if (deferPageLists && problem.code === "page-list") {
+                            pageListFindings.push(finding);
+                            return [];
+                        }
                         return [finding];
                     })
                     .concat(
-                        (usedProjection ? expanded.unsafe : []).map((problem) => ({
-                            file,
-                            line: (authored.bodyLine ?? 1) + problem.line,
-                            column: problem.column,
-                            severity: "error",
-                            rule: "content.table-incomplete",
-                            message: "content table has no safe prepared output",
-                            ...(owner ? { address: owner } : {}),
-                        })),
+                        (usedProjection ? expanded.unsafe : []).flatMap((problem) => {
+                            const finding = {
+                                file,
+                                line: (authored.bodyLine ?? 1) + problem.line,
+                                column: problem.column,
+                                severity: "error",
+                                rule: "content.table-incomplete",
+                                message: "content table has no safe prepared output",
+                                ...(owner ? { address: owner } : {}),
+                            };
+                            if (deferPageLists && problem.kind === "page-list") {
+                                pageListFindings.push(finding);
+                                return [];
+                            }
+                            return [finding];
+                        }),
                     ),
             );
             bodies.set(file, expanded);
