@@ -652,6 +652,7 @@ export function assertSiteRecords(
         const owner = note.address == null ? null : settlementNoteAddress(note, contentPackage);
         const address = owner && owners.get(owner) === 1 ? owner : null;
         const occurrences = new Map();
+        const unsafe = [];
         const data = note.fm.data ?? {};
         const shape =
             data.sites === undefined ?
@@ -688,9 +689,19 @@ export function assertSiteRecords(
                         });
                         cached.set(key, verdicts);
                     }
+                    if (verdicts[ordinal] && finding.rule !== "data-key.unknown")
+                        unsafe.push({
+                            file: finding.file,
+                            line: finding.line,
+                            column: finding.column,
+                            severity: "error",
+                            rule: "content.table-incomplete",
+                            message: "site table: invalid site data prevents a complete table",
+                        });
                     return !verdicts[ordinal];
                 })
                 .map((finding) => ({ ...finding, ...(address ? { address } : {}) })),
+            ...unsafe,
             ...checkSiteTables(note, {
                 index,
                 settlementPopulation: config?.packageBuild?.settlementPopulation,

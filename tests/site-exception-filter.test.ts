@@ -9,6 +9,8 @@ import os from "node:os";
 import path from "node:path";
 import { defineConfig } from "../index.mjs";
 import { buildSite, siteBuildFailed } from "../engine/site-build.mjs";
+import { buildPackageSite } from "../engine/site-render.mjs";
+import { DATA_KEY_RULES } from "../engine/rules-data-keys.mjs";
 import { renderSitePage } from "../engine/site-page.mjs";
 import { createExceptionTracker } from "../engine/diagnostic-rules.mjs";
 import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
@@ -392,4 +394,54 @@ describe("site exceptions", () => {
             await served.close();
         }
     }, 240_000);
+});
+
+describe("site table exception builds", () => {
+    it("publishes a safe waived extra key but refuses a waived missing site name", async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "site-data-build-"));
+        roots.push(root);
+        fs.cpSync(path.join(process.cwd(), "tests/fixtures/site-search"), root, {
+            recursive: true,
+        });
+        const source = path.join(root, "assets/content/Places/world.md");
+        const original = fs.readFileSync(source, "utf8");
+        const write = (row: string) =>
+            fs.writeFileSync(
+                source,
+                original.replace(
+                    "  parents: []",
+                    `  parents: []\n  sites:\n    - ${row}\n      location: place-world\n      type: ruin\n      condition: ruined`,
+                ),
+            );
+        const config = fixtureConfig(root);
+        cacheNavigation(config);
+        const registry = createPackageDiagnosticRuleRegistry();
+        const rules = registry.extend(DATA_KEY_RULES.filter((rule) => !registry.has(rule.code)));
+        const tracker = (rule: string) =>
+            createExceptionTracker({
+                rules,
+                contentPackage: "searchdemo",
+                entries: [{ rule, address: "searchdemo-note-place-world", reason: "Example." }],
+            });
+        write("site: Old tower\n      extra: value");
+        const safeTracker = tracker("data-key.unknown");
+        const out = path.join(root, "build/site/searchdemo");
+        const built = await buildPackageSite({
+            config,
+            out,
+            year: 2026,
+            exceptionTracker: safeTracker,
+        });
+        expect(built.written).toBeTruthy();
+        expect(safeTracker.counts()).toEqual([1]);
+        expect(fs.readFileSync(path.join(out, "place-world/index.html"), "utf8")).toContain(
+            "Old tower",
+        );
+        write("notes: A nameless ruin");
+        const unsafeTracker = tracker("data-key.required");
+        await expect(
+            buildPackageSite({ config, out, year: 2026, exceptionTracker: unsafeTracker }),
+        ).rejects.toThrow(/invalid site data prevents a complete table/);
+        expect(unsafeTracker.counts()).toEqual([1]);
+    });
 });
