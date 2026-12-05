@@ -100,6 +100,7 @@ const master = (address, extra) =>
 const membersFor = (pkg, extra = {}) => ({
     "README.md": Buffer.from("Synthetic release fixture.\n"),
     "CHANGELOG.md": Buffer.from("Synthetic release fixture.\n"),
+    "CATALOG.md": Buffer.from("Synthetic picture catalog.\n"),
     "artwork/portrait.svg": master(`${pkg}-none-image-portrait`, { ai: false, ...extra }),
     "artwork/artificial.svg": master(`${pkg}-none-image-artificial`, {
         ai: true,

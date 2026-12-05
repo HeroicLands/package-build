@@ -146,7 +146,7 @@ not a fully disconnected build.
 Normal extraction validates the archive, and an independent streaming ZIP read
 compares every extracted original's size and hash with its released member.
 Each part contains root `README.md` and `CHANGELOG.md`, with originals under
-`artwork/`. The proof reads the originals as the consumer's own pictures when the
+`artwork/`. A part may also contain a root `CATALOG.md`. The proof reads the originals as the consumer's own pictures when the
 package is the consumer's, and as the pictures of a declared picture package
 otherwise. For the consumer's own package it looks for each picture's row in the
 consumer's index and stages it at `images/<shortcode>`. For another picture

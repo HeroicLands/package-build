@@ -57,6 +57,7 @@ it("extracts exact original bytes and disposes the private root", async () => {
     const bytes = zip({
         "README.md": new TextEncoder().encode("Release information"),
         "CHANGELOG.md": new TextEncoder().encode("Release changes"),
+        "CATALOG.md": new TextEncoder().encode("Picture catalog"),
         "images/sample.png": png,
         "icons/sample.svg": svg,
     });
@@ -80,6 +81,8 @@ it.each([
     "bad.txt",
     ".env",
     "nested/README.md",
+    "nested/CATALOG.md",
+    "catalog.md",
     "readme.md",
 ])("rejects unsafe archive entry %s", async (name) => {
     const { cacheDir } = await setup();
@@ -109,43 +112,46 @@ it("rejects case collisions, bad CRC and truncated archives", async () => {
     expect((await fs.readdir(cacheDir)).filter((x) => x.startsWith(".art-archive-"))).toEqual([]);
 });
 
-it("checks documentation CRC, duplicate names and limits without exposing it as artwork", async () => {
-    const { cacheDir } = await setup();
-    const info = new TextEncoder().encode("release information");
-    const corrupted = zip({ "README.md": info, "image.png": png });
-    const start = 30 + corrupted.readUInt16LE(26) + corrupted.readUInt16LE(28);
-    corrupted[start] ^= 1;
-    await expect(
-        openArtArchive(url, hash(corrupted), { cacheDir, fetch: fetcher(corrupted) }),
-    ).rejects.toThrow(/checksum/);
-    const duplicate = zip({ "README.md": info, "readme.md": info, "image.png": png });
-    await expect(
-        openArtArchive(url, hash(duplicate), { cacheDir, fetch: fetcher(duplicate) }),
-    ).rejects.toThrow(/duplicate/);
-    const oversized = zip({ "README.md": info, "image.png": png });
-    const largeDoc = zip({ "README.md": new Uint8Array(png.length + 1), "image.png": png });
-    await expect(
-        openArtArchive(url, hash(largeDoc), {
-            cacheDir,
-            fetch: fetcher(largeDoc),
-            maxEntryBytes: png.length,
-        }),
-    ).rejects.toThrow(/size/);
-    await expect(
-        openArtArchive(url, hash(oversized), {
-            cacheDir,
-            fetch: fetcher(oversized),
-            maxEntries: 1,
-        }),
-    ).rejects.toThrow(/directory/);
-    await expect(
-        openArtArchive(url, hash(oversized), {
-            cacheDir,
-            fetch: fetcher(oversized),
-            maxTotalBytes: png.length,
-        }),
-    ).rejects.toThrow(/size/);
-});
+it.each(["README.md", "CATALOG.md"])(
+    "checks %s CRC and limits without exposing it as artwork",
+    async (doc) => {
+        const { cacheDir } = await setup();
+        const info = new TextEncoder().encode("release information");
+        const corrupted = zip({ [doc]: info, "image.png": png });
+        const start = 30 + corrupted.readUInt16LE(26) + corrupted.readUInt16LE(28);
+        corrupted[start] ^= 1;
+        await expect(
+            openArtArchive(url, hash(corrupted), { cacheDir, fetch: fetcher(corrupted) }),
+        ).rejects.toThrow(/checksum/);
+        const duplicate = zip({ "README.md": info, "readme.md": info, "image.png": png });
+        await expect(
+            openArtArchive(url, hash(duplicate), { cacheDir, fetch: fetcher(duplicate) }),
+        ).rejects.toThrow(/duplicate/);
+        const oversized = zip({ "README.md": info, "image.png": png });
+        const largeDoc = zip({ [doc]: new Uint8Array(png.length + 1), "image.png": png });
+        await expect(
+            openArtArchive(url, hash(largeDoc), {
+                cacheDir,
+                fetch: fetcher(largeDoc),
+                maxEntryBytes: png.length,
+            }),
+        ).rejects.toThrow(/size/);
+        await expect(
+            openArtArchive(url, hash(oversized), {
+                cacheDir,
+                fetch: fetcher(oversized),
+                maxEntries: 1,
+            }),
+        ).rejects.toThrow(/directory/);
+        await expect(
+            openArtArchive(url, hash(oversized), {
+                cacheDir,
+                fetch: fetcher(oversized),
+                maxTotalBytes: png.length,
+            }),
+        ).rejects.toThrow(/size/);
+    },
+);
 
 it("enforces entry limits and cancellation without leaving session files", async () => {
     const { cacheDir } = await setup();

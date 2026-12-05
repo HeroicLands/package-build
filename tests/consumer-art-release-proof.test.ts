@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import {
     assertArchiveIndexes,
+    artworkMembers,
     assertDerivativeRights,
     clearOutputs,
     releaseArchives,
@@ -357,6 +358,20 @@ const part = (name: string, extra: ReturnType<typeof member>[] = [], text = inde
     name,
     inventory: inventory(...extra),
     ...(extra.length ? { metadataIndex: Buffer.from(text) } : {}),
+});
+
+it("rejects a catalog-only archive part even when another part carries artwork", () => {
+    const documents = [member("README.md"), member("CHANGELOG.md"), member("CATALOG.md")];
+    const parts = [
+        { name: "part1.zip", inventory: [...documents, member("artwork/one.png")] },
+        { name: "part2.zip", inventory: [...documents, member(released.name)] },
+    ];
+    expect(artworkMembers(parts[0].name, parts[0].inventory).map((entry) => entry.name)).toEqual([
+        "artwork/one.png",
+    ]);
+    expect(() => parts.forEach((part) => artworkMembers(part.name, part.inventory))).toThrow(
+        /part2\.zip: archive part has no artwork originals/,
+    );
 });
 
 it("accepts archive parts that all carry the released index and archives with none", () => {

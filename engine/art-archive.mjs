@@ -158,7 +158,8 @@ async function entries(file, size, limits, signal) {
             name = entryName(nameBytes),
             isDir = name.endsWith("/"),
             index = indexName.test(name),
-            documentation = name === "README.md" || name === "CHANGELOG.md" || index;
+            documentation =
+                name === "README.md" || name === "CHANGELOG.md" || name === "CATALOG.md" || index;
         if (index) {
             if (indexes++) throw new Error("artwork archive carries more than one metadata index");
             if (plain > maxIndexBytes)

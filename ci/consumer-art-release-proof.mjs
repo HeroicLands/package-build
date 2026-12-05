@@ -90,6 +90,25 @@ export function assertArchiveIndexes(parts, index) {
 const packageNamePattern = /^[a-z0-9]+$/;
 
 /**
+ * Validate one archive's inventory and return its original artwork members.
+ * @param {string} name Archive part name.
+ * @param {{name: string, bytes: number, sha256: string}[]} inventory Archive entries.
+ * @returns {{name: string, bytes: number, sha256: string}[]} Artwork entries.
+ */
+export function artworkMembers(name, inventory) {
+    assert.ok(inventory.length <= 10000, `${name}: too many archive members`);
+    assert.equal(inventory.filter((entry) => entry.name === "README.md").length, 1);
+    assert.equal(inventory.filter((entry) => entry.name === "CHANGELOG.md").length, 1);
+    const originals = inventory.filter(
+        (entry) =>
+            !["README.md", "CHANGELOG.md", "CATALOG.md"].includes(entry.name) &&
+            !indexName.test(entry.name),
+    );
+    assert.ok(originals.length > 0, `${name}: archive part has no artwork originals`);
+    return originals;
+}
+
+/**
  * The picture package a release carries, read from an archive name of the form
  * `<package>-originals-<version>[-part<n>].zip`. The package is lowercase
  * letters and digits.
@@ -836,14 +855,7 @@ export async function proveRelease({ fixture } = {}) {
                         },
                     ),
                 );
-                assert.ok(inventory.length > 2 && inventory.length <= 10000);
-                assert.equal(inventory.filter((entry) => entry.name === "README.md").length, 1);
-                assert.equal(inventory.filter((entry) => entry.name === "CHANGELOG.md").length, 1);
-                for (const entry of inventory.filter(
-                    (entry) =>
-                        !["README.md", "CHANGELOG.md"].includes(entry.name) &&
-                        !indexName.test(entry.name),
-                )) {
+                for (const entry of artworkMembers(archive.name, inventory)) {
                     assert.match(entry.name, /^artwork\/[A-Za-z0-9_-]+\.(png|svg)$/);
                     const file = path.join(session.root, entry.name);
                     assert.equal(fs.statSync(file).size, entry.bytes);
