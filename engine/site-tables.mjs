@@ -691,8 +691,9 @@ export function assertSiteRecords(
                     }
                     if (
                         verdicts[ordinal] &&
-                        Array.isArray(data.sites) &&
-                        data.sites.some((row) => !text(row?.site))
+                        (finding.rule === "data-key.shape" ||
+                            (Array.isArray(data.sites) &&
+                                data.sites.some((row) => !text(row?.site))))
                     )
                         unsafe.push({
                             file: finding.file,
