@@ -6,10 +6,12 @@ import path from "node:path";
 import { findPageListBlocks, preparePageLists } from "../engine/page-lists.mjs";
 import { PAGE_LIST_RULES } from "../engine/rules-page-lists.mjs";
 import { TABLE_FIGURE_RULES } from "../engine/rules-table-figure.mjs";
+import { SQL_TABLE_RULES } from "../engine/rules-sql-tables.mjs";
 import { expandContentTables } from "../engine/content-tables.mjs";
 import { BasePackCompiler } from "../engine/base-compiler.mjs";
 import { buildContentLinkIndex } from "../engine/helpers.mjs";
 import { indexRecordsFor } from "../engine/content-index.mjs";
+import { findSqlBlocks } from "../engine/sql-tables.mjs";
 import {
     createDiagnosticRuleRegistry,
     createExceptionTracker,
@@ -130,7 +132,11 @@ describe("page list diagnostic rules", () => {
             expect(output).toContain(":9:1:");
             expect(tracker.counts()).toEqual([1]);
             const all = createExceptionTracker({
-                rules: createDiagnosticRuleRegistry([...PAGE_LIST_RULES, ...TABLE_FIGURE_RULES]),
+                rules: createDiagnosticRuleRegistry([
+                    ...PAGE_LIST_RULES,
+                    ...TABLE_FIGURE_RULES,
+                    ...SQL_TABLE_RULES,
+                ]),
                 entries: prepared[0].findings!.map(({ rule }: any) => ({
                     rule,
                     address: "skill-clmb",
@@ -172,15 +178,48 @@ describe("page list diagnostic rules", () => {
             );
             const sql = "```sql\nSELECT private FROM notes\n```";
             const sqlTracker = createExceptionTracker({
-                rules: createDiagnosticRuleRegistry([...PAGE_LIST_RULES, ...TABLE_FIGURE_RULES]),
+                rules: createDiagnosticRuleRegistry([
+                    ...PAGE_LIST_RULES,
+                    ...TABLE_FIGURE_RULES,
+                    ...SQL_TABLE_RULES,
+                ]),
                 entries: [
                     "content.table-sql-unprepared",
                     "content.table-incomplete",
-                    "content.table-sql-empty",
+                    "table.sql-empty",
                 ].map((rule) => ({ rule, address: "skill-clmb", reason: "Known" })),
                 contentPackage: "sohl",
             });
             sqlTracker.registerNotes(["sohl-sohl-skill-clmb"]);
+            const invalidHeader = "```sql {allow-empty=yes section-level=9}\nSELECT 1\n```";
+            const [header] = findSqlBlocks(invalidHeader);
+            tables.set(file, [{ reason: header.problems.join("; "), findings: header.findings }]);
+            const selective = createExceptionTracker({
+                rules: createDiagnosticRuleRegistry([
+                    ...PAGE_LIST_RULES,
+                    ...TABLE_FIGURE_RULES,
+                    ...SQL_TABLE_RULES,
+                ]),
+                entries: [
+                    {
+                        rule: "table.sql-allow-empty-boolean",
+                        address: "skill-clmb",
+                        reason: "Known",
+                    },
+                ],
+                contentPackage: "sohl",
+            });
+            selective.registerNotes(["sohl-sohl-skill-clmb"]);
+            pass.exceptionTracker = selective;
+            errors.mockClear();
+            expect(() =>
+                pass.convertBody({ type: "skill", name: { full: "Climbing" } }, invalidHeader),
+            ).toThrow();
+            const headerOutput = errors.mock.calls.map((entry) => String(entry[0])).join("\n");
+            expect(headerOutput).toContain("[table.sql-section-level-invalid]");
+            expect(headerOutput).not.toContain("[table.sql-allow-empty-boolean]");
+            expect(selective.counts()).toEqual([1]);
+            tables.delete(file);
             pass.exceptionTracker = sqlTracker;
             errors.mockClear();
             expect(() =>

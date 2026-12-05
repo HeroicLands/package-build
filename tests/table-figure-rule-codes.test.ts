@@ -56,7 +56,7 @@ describe("table and caption diagnostics", () => {
         expect(
             expandContentTables(sql, { sqlTables: [{ rows: 0, allowEmpty: false }] }).errors[0]
                 .rule,
-        ).toBe("content.table-sql-empty");
+        ).toBe("table.sql-empty");
         expect(
             expandContentTables(sql, {
                 sqlTables: [{ reason: "bad query", rule: "expression.sql-query-failed", rows: 0 }],
