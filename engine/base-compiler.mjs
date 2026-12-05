@@ -821,7 +821,7 @@ export class BasePackCompiler {
             findings.push({ ...finding });
         }
         if (Array.isArray(expanded.linkError?.findings)) {
-            const owner = linkIndex?.notes?.find((note) => note.file === absPath)?.address;
+            const owner = linkIndex?.sourceAddresses?.get(absPath);
             for (const finding of expanded.linkError.findings) {
                 findings.push({
                     ...finding,

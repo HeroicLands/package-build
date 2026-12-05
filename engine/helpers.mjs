@@ -28,6 +28,7 @@
 import { createRenderer } from "./content-render.mjs";
 import { buildReferenceTargets } from "./reference-targets.mjs";
 import { standingsDigest } from "./standings.mjs";
+import { settlementNoteAddress } from "./settlement-tables.mjs";
 
 import { decodeNoteAddresses } from "./note-addresses.mjs";
 import { positionOfYamlPath } from "./diagnostics.mjs";
@@ -809,7 +810,7 @@ import { collectAnchors } from "./anchors.mjs";
  *   including the anchors and Foundry page maps of their expanded bodies.
  * @param {ReturnType<import("./metadata-index.mjs").loadForeignIndexes>} [opts.foreign] -
  *   Captured dependency address and reference views for this context.
- * @returns {{byShortcode: Map, types: Set}} From `buildWikilinkIndex`.
+ * @returns {ReturnType<typeof buildWikilinkIndex> & {sourceAddresses: Map<string, string>}} The link index and verified note owners by source file.
  */
 export function buildContentLinkIndex(
     contentBase,
@@ -817,6 +818,7 @@ export function buildContentLinkIndex(
     { config, records, sqlTables, foreign: capturedForeign } = {},
 ) {
     const docs = [];
+    const sourceAddresses = new Map();
     /** The files this package ships, by canonical address. */
     const assets = new Map();
     const resolved = config ?? loadPackConfig();
@@ -840,6 +842,14 @@ export function buildContentLinkIndex(
         // authored fields, and neither may be handed the keys the index derived.
         const fm = authoredFrontmatter(record);
         const absPath = noteFile(contentBase, record);
+        const canonical = record.address?.canonical;
+        if (canonical != null) {
+            const owner = settlementNoteAddress(
+                { fm, address: canonical },
+                resolved.contentPackage,
+            );
+            if (owner) sourceAddresses.set(absPath, owner);
+        }
         const prepared = sqlTables?.get(absPath);
         if (prepared?.privatePageSourcePending)
             throw Object.assign(
@@ -940,13 +950,20 @@ export function buildContentLinkIndex(
             `${foreign.size} foreign address(es)`,
     );
     const referenceTargets = buildReferenceTargets(records, new Map(), resolved);
-    return buildWikilinkIndex(docs, resolved.foundryPackage, foreign, resolved.contentPackage, {
-        referenceTargets,
-        foreignReferences,
-        config: resolved,
-        assets,
-        noIndexPackages: noContentIndexPackages(resolved),
-    });
+    const index = buildWikilinkIndex(
+        docs,
+        resolved.foundryPackage,
+        foreign,
+        resolved.contentPackage,
+        {
+            referenceTargets,
+            foreignReferences,
+            config: resolved,
+            assets,
+            noIndexPackages: noContentIndexPackages(resolved),
+        },
+    );
+    return Object.assign(index, { sourceAddresses });
 }
 
 /**

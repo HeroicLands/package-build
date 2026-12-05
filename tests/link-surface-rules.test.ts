@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import { describe, expect, it } from "vitest";
-import { buildWikilinkIndex } from "../engine/wikilinks.mjs";
 import { BasePackCompiler } from "../engine/base-compiler.mjs";
 import { renderSitePage, pageDiagnostics } from "../engine/site-page.mjs";
 import {
@@ -10,15 +9,12 @@ import {
 import { CONTENT_LINK_RULES } from "../engine/rules-content-links.mjs";
 import { collectContentPages } from "../engine/site-build.mjs";
 import { indexRecordsFor } from "../engine/content-index.mjs";
+import { buildContentLinkIndex } from "../engine/helpers.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
 const body = "[[skill-missing|Missing]] and [[NoLabel]]";
-const index = buildWikilinkIndex(
-    [{ type: "skill", id: "aaaaaaaaaaaaaaa1", shortcode: "clmb", name: "Climbing" }],
-    "sohl",
-);
 
 function check(findings: any[], owner: string) {
     expect(findings.map((f) => f.rule)).toEqual(["link.unresolved", "link.unlabelled"]);
@@ -66,38 +62,81 @@ describe("link surface findings", () => {
         }
     });
     it("reports each Foundry failure with its verified indexed owner", () => {
-        const compiler: any = Object.create(BasePackCompiler.prototype);
-        compiler.constructor = { convertsWikilinks: true };
-        compiler.currentNote = { absPath: "a.md", bodyLine: 1, bodyColumn: 1 };
-        compiler.populationAudience = "public";
-        compiler.linkIndex = {
-            ...index,
-            notes: [{ file: "a.md", address: "sohl-sohl-skill-clmb" }],
-        };
-        compiler.corpus = {};
-        compiler.eventNotes = () => [];
-        const findings: any[] = [];
-        compiler.errorCount = 0;
-        compiler.noteError = (message: string, position: any) => {
-            findings.push({ message, ...position });
-        };
-        expect(() =>
-            compiler.convertBody(
-                { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
-                body,
-            ),
-        ).toThrow();
-        check(findings, "sohl-sohl-skill-clmb");
-        compiler.currentNote.absPath = "b.md";
-        compiler.linkIndex.notes = [{ file: "b.md", address: "sohl-sohl-skill-jmp" }];
-        findings.length = 0;
-        expect(() =>
-            compiler.convertBody(
-                { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Jumping" } },
-                body,
-            ),
-        ).toThrow();
-        check(findings, "sohl-sohl-skill-jmp");
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "foundry-link-owner-"));
+        const fileA = path.join(root, "a.md");
+        const fileB = path.join(root, "b.md");
+        fs.writeFileSync(
+            fileA,
+            `---\ntype: skill\nshortcode: clmb\nname:\n  full: Climbing\n---\n\n${body}\n`,
+        );
+        fs.writeFileSync(
+            fileB,
+            `---\ntype: skill\nshortcode: jmp\nname:\n  full: Jumping\n---\n\n${body}\n`,
+        );
+        try {
+            const records: any[] = indexRecordsFor({ contentBase: root, skipDirectories: [] });
+            const makeIndex = (entries: any[]) =>
+                buildContentLinkIndex(root, { resolveOrNull: () => null }, { records: entries });
+            const actualIndex: any = makeIndex(records);
+            expect(actualIndex.sourceAddresses.get(fileA)).toBe("sohl-sohl-skill-clmb");
+            expect(actualIndex.sourceAddresses.get(fileB)).toBe("sohl-sohl-skill-jmp");
+            const compiler: any = Object.create(BasePackCompiler.prototype);
+            compiler.constructor = { convertsWikilinks: true };
+            compiler.currentNote = { absPath: fileA, bodyLine: 1, bodyColumn: 1 };
+            compiler.populationAudience = "public";
+            compiler.linkIndex = actualIndex;
+            compiler.corpus = {};
+            compiler.eventNotes = () => [];
+            const findings: any[] = [];
+            compiler.errorCount = 0;
+            compiler.noteError = (message: string, position: any) => {
+                findings.push({ message, ...position });
+            };
+            expect(() =>
+                compiler.convertBody(
+                    { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
+                    body,
+                ),
+            ).toThrow();
+            check(findings, "sohl-sohl-skill-clmb");
+            compiler.currentNote.absPath = fileB;
+            findings.length = 0;
+            expect(() =>
+                compiler.convertBody(
+                    { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Jumping" } },
+                    body,
+                ),
+            ).toThrow();
+            check(findings, "sohl-sohl-skill-jmp");
+            const original: any = records.find(
+                (r) => r.type === "skill" && r.shortcode === "clmb" && !r.documents,
+            );
+            for (const address of [
+                null,
+                ...[
+                    "sohl-sohl-skill-other",
+                    "foreign-sohl-skill-clmb",
+                    "sohl-note-skill-clmb",
+                    "sohl-sohl-doc-clmb",
+                ].map((canonical) => ({ ...original.address, canonical })),
+            ]) {
+                const changed = records.map((r) => (r === original ? { ...r, address } : r));
+                compiler.linkIndex = makeIndex(changed);
+                expect(compiler.linkIndex.sourceAddresses.has(fileA)).toBe(false);
+                compiler.currentNote.absPath = fileA;
+                findings.length = 0;
+                expect(() =>
+                    compiler.convertBody(
+                        { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
+                        body,
+                    ),
+                ).toThrow();
+                expect(findings).toHaveLength(2);
+                expect(findings.every((f) => !f.address)).toBe(true);
+            }
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
     });
 
     it("reports distinct web failures with their verified page owner", () => {
