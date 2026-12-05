@@ -2545,7 +2545,7 @@ is never split into names. Creator lists preserve order and repeated entries.
 | `attribution`      | provenance  | An ordered list of opaque creator-credit strings, preserving repeated entries.                                                                                                                                                       |
 | `source`           | provenance  | Where it came from — a URL, or a sentence.                                                                                                                                                                                           |
 | `ai`               | provenance  | Whether the file is machine-generated — strictly the YAML boolean `true` or `false`; any other value is a finding, never a stringified record. Required: a record that leaves it out is a finding, never read as `false`.            |
-| `subject`          | provenance  | The author-declared subject of an image or icon.                                                                                                                                                                                     |
+| `subject`          | provenance  | The required author-declared subject of an image or icon, chosen from the closed list below.                                                                                                                                         |
 | `kind`             | provenance  | An optional plain-text kind for an image or icon.                                                                                                                                                                                    |
 | `nonAiAlternative` | master only | The canonical Address of a non-AI image or icon alternative, or `null` when absent. Provenance sidecars cannot declare it.                                                                                                           |
 | `license`          | provenance  | The licence it is used under — an SPDX identifier, or terms.                                                                                                                                                                         |
@@ -2553,6 +2553,8 @@ is never split into names. Creator lists preserve order and repeated entries.
 | `role`             | provenance  | What the picture is for — `portrait`, `emblem`, `banner`, `plate` or `map`. Absent for an ordinary picture; a value outside that set is a finding. The `image` type only — a value on an `icon` address is a finding and is dropped. |
 | `width`            | the walk    | The file's pixel width, read from its own header. Blank for an SVG, which has no pixel dimensions.                                                                                                                                   |
 | `height`           | the walk    | The file's pixel height, read from its own header. Blank for an SVG, which has no pixel dimensions.                                                                                                                                  |
+
+The provenance-only `description` key supplies a short description when `subject` is `other`; it is not published in the asset record.
 
 Every field is present on every record. `nonAiAlternative` is `null` when absent;
 other fields are blank where nothing states one. A fixed shape lets consumers
@@ -2877,8 +2879,8 @@ Several derivatives may share an address. An SVG passes as either.
 
 ##### Where provenance comes from
 
-A `provenance.yaml` states the provenance fields in the table above, and nothing
-else: an unknown key is a finding rather than a silent drop, because `licence`
+A `provenance.yaml` states the provenance fields in the table above and the
+provenance-only `description` key: an unknown key is a finding rather than a silent drop, because `licence`
 beside `license` is otherwise an attribution record that looks complete and
 carries nothing. Write `attribution` as one text string; lists and other value
 types are errors. The complete text becomes one entry in the indexed credit list.

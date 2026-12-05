@@ -172,3 +172,27 @@ it("reports a shared missing subject once at the provenance record", () => {
     expect(subject).toHaveLength(1);
     expect(subject[0].file).toBe(provenance);
 });
+
+it("locates a mismatched derivative subject in that derivative", () => {
+    const master = writeSvgProvenance(svg, { address, subject: "flora" }).text;
+    const derivative = writeSvgProvenance(svg, {
+        address,
+        derived: "true",
+        subject: "graphic",
+    }).text.replace("<hl:subject>", "\n\n<hl:subject>");
+    const other = writeSvgProvenance(svg, {
+        address: "sample-none-image-other",
+        subject: "flora",
+    }).text;
+    const findings = checkProvenance([
+        { file: "master.svg", bytes: master },
+        { file: "derivative.svg", bytes: derivative },
+        { file: "other.svg", bytes: other },
+    ]);
+    const finding = findings.find(
+        (item) => item.file === "derivative.svg" && item.message.includes("hl:subject"),
+    );
+    expect(finding).toMatchObject({
+        line: derivative.slice(0, derivative.indexOf("<hl:subject>")).split("\n").length,
+    });
+});

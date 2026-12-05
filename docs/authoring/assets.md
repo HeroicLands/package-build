@@ -31,12 +31,13 @@ The embed's label is alternative text. `![[icon-harbor|]]` is decorative. `size=
 
 Every asset is covered by a provenance record. Put `provenance.yaml` in an asset directory to describe files there and below, or put a YAML sidecar named for the whole filename — `anvil.svg.yaml` — beside one asset to give that file its own record. A sidecar replaces the directory record for that asset; otherwise the nearest `provenance.yaml` in the file's directory or one above it, up to the type root, answers. Each file resolves on its own, so a directory may hold files its `provenance.yaml` covers beside files a sidecar answers for. A file no record covers is an error at the file. Keep attribution with the authored asset so movement through the tree does not lose its source or license. See the [asset record reference](../reference/format-details.md#the-asset-record) for the accepted keys, inheritance, and examples.
 
-Write sidecar `attribution` as a single text string, even when it credits several contributors. The indexed attribution is a list containing that complete text as one entry. Every record states `attribution`, `license` and `ai` — whether a machine made the file, as the YAML boolean `true` or `false`. A record that leaves `ai` out is an error at the record; it is never read as `false`.
+Write sidecar `attribution` as a single text string, even when it credits several contributors. The indexed attribution is a list containing that complete text as one entry. Every record states `attribution`, `license` and `ai` — whether a machine made the file, as the YAML boolean `true` or `false`. Images and icons also state `subject`. A record that leaves `ai` out is an error at the record; it is never read as `false`.
 
 ```yaml
 attribution: Tom Rodriguez
 license: CC-BY-SA-4.0
 ai: false
+subject: graphic
 ```
 
 A directory of portraits also states what the pictures in it are for:
@@ -45,6 +46,7 @@ A directory of portraits also states what the pictures in it are for:
 attribution: Tom Rodriguez
 license: CC-BY-SA-4.0
 ai: false
+subject: person-figure
 role: portrait
 ```
 
@@ -357,7 +359,7 @@ defers reclamation until the PID is absent. To reclaim the entire cache manually
 stop builds using it and remove the cache directory; the next build downloads
 its declared inputs again.
 
-### Declaring the subject of an original
+## Declaring the subject of an original
 
 Every original declares `hl:subject` in its embedded provenance. An image or icon with a YAML provenance record declares the same value as `subject`, and uses `description` when its subject is `other`. The author chooses one value for what the picture is intended to show; the build does not infer it from the pixels. A horse and rider can be `person-figure` when the rider is the subject, `creature-figure` when the horse is the subject, or `being-group` when neither is the primary focus.
 

@@ -2876,12 +2876,12 @@ export function formatFinding(finding) {
  */
 export function checkProvenance(entries, options = {}) {
     const findings = [];
-    let subjectInput;
+    const inputs = new Map(entries.map(({ file, bytes }) => [file, bytes]));
     const add = (file, message) =>
         findings.push({
             file,
-            ...(message.includes("hl:subject") && subjectInput !== undefined ?
-                artSubjectPosition(subjectInput)
+            ...(message.includes("hl:subject") && inputs.has(file) ?
+                artSubjectPosition(inputs.get(file))
             :   {}),
             severity: "error",
             message,
@@ -2889,7 +2889,6 @@ export function checkProvenance(entries, options = {}) {
     const masterFiles = new Map();
     const derivatives = [];
     for (const { file, bytes } of entries) {
-        subjectInput = bytes;
         const format = sniffFormat(bytes);
         const isPng = format === "png";
         let read;

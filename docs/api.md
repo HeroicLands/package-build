@@ -442,15 +442,15 @@ The infobox declarations this toolchain ships, one per system, and the single ca
 
 Drawing a declared infobox: HTML for separate Foundry pages appended after authored pages, Typst panels after each note’s authored body in the book. The website's boxes travel in front matter and the site theme draws them, so there is no renderer for it here.
 
-| Export                 | Signature                                                | Returns   | Use it when                                                                                                |
-| ---------------------- | -------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------- |
-| `infoboxTypstPreamble` | `infoboxTypstPreamble()`                                 | `string`  | emitting the panel definitions the book's bodies call, once per document                                   |
-| `infoboxesToHtml`      | `infoboxesToHtml(boxes, { link } = {})`                  | `string`  | drawing the boxes as `<details>` disclosures, open by default                                              |
-| `infoboxesToTypst`     | `infoboxesToTypst(boxes, { link } = {})`                 | `string`  | drawing the boxes as panels that break between their sections                                              |
-| `linkToHtml`           | `linkToHtml(value)`                                      | `string`  | drawing a link value as an anchor on its URL                                                               |
-| `linkToTypst`          | `linkToTypst(value, links, labelFor, site?, elsewhere?)` | `string`  | drawing a link value as a cross-reference into the book, or as a book and page when another book prints it |
-| `linkToUuid`           | `linkToUuid(value)`                                      | `string`  | drawing a link value as a Foundry document reference                                                       |
-| `sectionHasContent`    | `sectionHasContent(section)`                             | `boolean` | deciding whether a section holds anything worth drawing                                                    |
+| Export                 | Signature                                                               | Returns   | Use it when                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------- |
+| `infoboxTypstPreamble` | `infoboxTypstPreamble()`                                                | `string`  | emitting the panel definitions the book's bodies call, once per document                                   |
+| `infoboxesToHtml`      | `infoboxesToHtml(boxes, { link } = {})`                                 | `string`  | drawing the boxes as `<details>` disclosures, open by default                                              |
+| `infoboxesToTypst`     | `infoboxesToTypst(boxes, { link } = {})`                                | `string`  | drawing the boxes as panels that break between their sections                                              |
+| `linkToHtml`           | `linkToHtml(value)`                                                     | `string`  | drawing a link value as an anchor on its URL                                                               |
+| `linkToTypst`          | `linkToTypst(value, links, labelFor, site?, elsewhere?, textOnlyUrls?)` | `string`  | drawing a link value as a cross-reference into the book, or as a book and page when another book prints it |
+| `linkToUuid`           | `linkToUuid(value)`                                                     | `string`  | drawing a link value as a Foundry document reference                                                       |
+| `sectionHasContent`    | `sectionHasContent(section)`                                            | `boolean` | deciding whether a section holds anything worth drawing                                                    |
 
 ### `engine.noteState`
 
@@ -1330,13 +1330,13 @@ The asset record: one line of the content index per addressable file. The record
 
 The supported provenance entry is
 `@heroiclands/package-build/engine/art-provenance`. These functions
-read and return image bytes; they do not open or write files. A master is a PNG
+read and return image bytes; they do not open or write files. The exported `ART_SUBJECTS` array lists the permitted subject values. A master is a PNG
 or SVG without `derived`. A WebP, SVG or JPEG derivative carries `derived: "true"`
 and the same embedded Address as its master. One Address identifies one master
 and any number of derivatives; neither a filename nor a sidecar supplies identity.
 
 `ProvenanceRecord` has optional string fields `address`, `identifier`, `kind`,
-`name`, `primaryNote`, `subject`, `kind`, `nonAiAlternative`, `role`, `derived`, `derivedFrom`, `prompt`, `generator`,
+`name`, `primaryNote`, `subject`, `nonAiAlternative`, `role`, `derived`, `derivedFrom`, `prompt`, `generator`,
 `title`, `creator`, `rights`, `license`, `digitalSourceType`, `created`, `software`,
 `description`, `source` and `processing`. It also has optional `formerNames: string[]`,
 `composition: ArtComposition` and `ai: boolean`.
@@ -1535,6 +1535,7 @@ The lower-level PNG/XMP helpers and constants are also exported:
 
 | Export                               | Signature / value              | Returns / use                                                                                                                                                           |
 | ------------------------------------ | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ART_SUBJECTS`                       | `const`                        | The closed list of author-declared picture subjects.                                                                                                                    |
 | `HL_NAMESPACE`                       | `const`                        | `https://heroiclands.org/ns/1.0/`                                                                                                                                       |
 | `XMP_KEYWORD`                        | `const`                        | `XML:com.adobe.xmp`                                                                                                                                                     |
 | `SVG_METADATA_ID`                    | `const`                        | `hl-provenance`                                                                                                                                                         |
@@ -3473,6 +3474,7 @@ one of them a status:
 | `engine/art-render-cache`            | internal  |
 | `engine/art-slots`                   | internal  |
 | `engine/art-source`                  | internal  |
+| `engine/art-subjects`                | supported |
 | `engine/asset-bindings`              | internal  |
 | `engine/asset-index`                 | supported |
 | `engine/asset-references`            | supported |

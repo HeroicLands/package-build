@@ -140,6 +140,7 @@ describe("resolvePrimaryNote", () => {
 describe.each(FORMATS)("$label provenance", ({ label, input, write, read }) => {
     // A WebP is always a derivative.
     const MARK = {
+        subject: "graphic",
         nonAiAlternative: "sample-none-icon-placeholder",
         ...(label.startsWith("WebP") ? { derived: true } : {}),
     };
@@ -509,6 +510,7 @@ describe("from an indexed tree", () => {
                 bytes,
                 {
                     address,
+                    subject: "graphic",
                     nonAiAlternative: "sample-none-icon-placeholder",
                     ...(write === writeWebpProvenance ? { derived: true } : {}),
                 },
@@ -532,6 +534,7 @@ describe("from an indexed tree", () => {
                 bytes,
                 {
                     address,
+                    subject: "graphic",
                     nonAiAlternative: "sample-none-icon-placeholder",
                     ...(write === writeWebpProvenance ? { derived: true } : {}),
                 },
