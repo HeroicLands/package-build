@@ -60,6 +60,7 @@
 
 import fs from "node:fs";
 
+import { isAddressSegment } from "./address-charset.mjs";
 import { matchAllOutsideCode } from "./code-fences.mjs";
 import { formatLocator, positionInFrontmatter } from "./diagnostics.mjs";
 
@@ -182,7 +183,7 @@ export const HOMEPAGE_REFUSED_FIELDS = Object.freeze(
  * @param {object} [options] - Options.
  * @param {(key: string) => boolean} [options.isAuthored] - Whether the note
  *   declares this key at its own top level. Defaults to "every key in `fm`".
- * @returns {Array<{field: string, locator: {key: string, literal?: string},
+ * @returns {Array<{field: string, rule: string, locator: {key: string, literal?: string},
  *   message: string}>} One entry per finding, empty for any note that is not a
  *   homepage and declares nothing wrong.
  */
@@ -194,6 +195,7 @@ export function checkHomepageAddressFields(fm, { isAuthored } = {}) {
     if (!shortcode) {
         out.push({
             field: "shortcode",
+            rule: "homepage.shortcode-required",
             locator: { key: "type", literal: HOMEPAGE_TYPE },
             message:
                 "a `type: homepage` note declares a `shortcode`, like every " +
@@ -209,7 +211,8 @@ export function checkHomepageAddressFields(fm, { isAuthored } = {}) {
         const message = HOMEPAGE_REFUSED_FIELDS.get(key);
         if (!message) continue;
         if (isAuthored && !isAuthored(key)) continue;
-        out.push({ field: key, locator: { key }, message });
+        const rule = key === "id" ? "homepage.id-forbidden" : "homepage.landing-forbidden";
+        out.push({ field: key, rule, locator: { key }, message });
     }
     return out;
 }
@@ -249,7 +252,7 @@ export function checkHomepageAddressFields(fm, { isAuthored } = {}) {
  * The rule applies to every content tree, whether it contains only the
  * homepage or other notes as well.
  *
- * @param {ReadonlyArray<{file: string}>} found - The homepage notes, in walk
+ * @param {ReadonlyArray<{file: string, fm?: {type?: string, shortcode?: string}}>} found - The homepage notes, in walk
  *   order. Paths may be absolute or relative to the working directory.
  * @param {object} options - Options.
  * @param {string} options.contentBase - Root of the content tree, for the
@@ -257,7 +260,7 @@ export function checkHomepageAddressFields(fm, { isAuthored } = {}) {
  * @param {string} [options.contentPackage] - The package this tree builds.
  *   Dropped from the message when unknown rather than guessed.
  * @returns {Array<{file: string, line?: number, column?: number,
- *   severity: "error", message: string}>} The findings, one per offending note.
+ *   severity: "error", rule: string, address?: string, message: string}>} The findings, one per offending note.
  */
 export function checkHomepageCount(found, { contentBase, contentPackage }) {
     const pages = found ?? [];
@@ -269,6 +272,7 @@ export function checkHomepageCount(found, { contentBase, contentPackage }) {
             {
                 file: contentBase,
                 severity: "error",
+                rule: "homepage.required",
                 message:
                     `holds no \`type: homepage\` note, so ` +
                     `${contentPackage ? `package${named}` : "this package"} ` +
@@ -282,10 +286,21 @@ export function checkHomepageCount(found, { contentBase, contentPackage }) {
 
     return pages.map((page) => {
         const others = pages.filter((p) => p !== page).map((p) => formatLocator({ file: p.file }));
+        const shortcode = page.fm?.shortcode;
+        const noteAddress =
+            (
+                isAddressSegment(contentPackage) &&
+                page.fm?.type === HOMEPAGE_TYPE &&
+                isAddressSegment(shortcode)
+            ) ?
+                `${contentPackage}-note-${HOMEPAGE_TYPE}-${shortcode}`
+            :   undefined;
         return {
             file: page.file,
             ...positionOfType(page.file),
             severity: "error",
+            rule: "homepage.duplicate",
+            ...(noteAddress ? { address: noteAddress } : {}),
             message:
                 `duplicate \`type: homepage\` note, also declared by ` +
                 `${others.join(", ")}; a package has one front page` +

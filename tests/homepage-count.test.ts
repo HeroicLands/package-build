@@ -103,6 +103,8 @@ describe("checkHomepageCount — the rule itself", () => {
         expect(f.line).toBeUndefined();
         expect(f.column).toBeUndefined();
         expect(f.severity).toBe("error");
+        expect(f.rule).toBe("homepage.required");
+        expect(f.address).toBeUndefined();
         expect(f.message).toContain("`type: homepage`");
         expect(f.message).toContain('package "sohl"');
         expect(f.message).toContain("/sohl/");
@@ -182,6 +184,7 @@ describe("`package-build lint` enforces it", () => {
 
     it("fails a populated tree that declares none", () => {
         const r = lint({ "Gear.md": note() });
+        expect(r.findings.find((f) => f.rule === "homepage.required")).toBeDefined();
         expect(r.findings).toHaveLength(1);
         expect(r.findings[0].severity).toBe("error");
         expect(r.findings[0].message).toContain("`type: homepage`");
@@ -198,6 +201,18 @@ describe("`package-build lint` enforces it", () => {
         expect(home.map((f) => path.basename(f.file)).sort()).toEqual([
             "Landing.md",
             "homepage.md",
+        ]);
+    });
+
+    it("retains each duplicate homepage address through the content lint", () => {
+        const result = lint({
+            "homepage.md": homepage(),
+            "Landing.md": homepage("Second", "front"),
+        });
+        const findings = result.findings.filter((f) => f.rule === "homepage.duplicate");
+        expect(findings.map((f) => f.address).sort()).toEqual([
+            "sohl-note-homepage-front",
+            "sohl-note-homepage-root",
         ]);
     });
 
