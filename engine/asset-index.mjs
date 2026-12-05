@@ -76,7 +76,7 @@ import { readCanonicalKey, renderAddress } from "./address.mjs";
 import YAML from "yaml";
 
 import { canonicalKey } from "./content-address.mjs";
-import { ART_SUBJECTS } from "./art-provenance-core.mjs";
+import { ART_SUBJECTS } from "./art-subjects.mjs";
 import { formatDiagnostic, positionOfYamlPath } from "./diagnostics.mjs";
 import { ASSET_SYSTEM, ASSET_TYPES, imageDimensions, isAssetShortcode } from "./asset-types.mjs";
 

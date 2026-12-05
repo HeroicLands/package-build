@@ -176,6 +176,8 @@
  */
 
 import zlib from "node:zlib";
+import { ART_SUBJECTS } from "./art-subjects.mjs";
+export { ART_SUBJECTS } from "./art-subjects.mjs";
 import { formatDiagnostic, positionOfLiteral } from "./diagnostics.mjs";
 import { validateComposition, checkCompositionSources } from "./art-composition.mjs";
 
@@ -1771,21 +1773,6 @@ function validateAiClassification(record) {
     if (record.ai !== undefined && classified !== null && record.ai !== classified)
         throw new Error("ai conflicts with digitalSourceType");
 }
-
-/** The author-declared subjects a master may carry. */
-export const ART_SUBJECTS = Object.freeze([
-    "person-figure",
-    "creature-figure",
-    "being-group",
-    "scenery",
-    "architecture",
-    "interior",
-    "flora",
-    "still-life",
-    "phenomenon",
-    "graphic",
-    "other",
-]);
 
 /** Locate a subject declaration or its metadata container in a textual SVG. */
 export function artSubjectPosition(input) {

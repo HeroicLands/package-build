@@ -2,6 +2,6 @@
 "@heroiclands/package-build": minor
 ---
 
-**Artwork**
+**Upgrading**
 
 - Every original picture declares what it shows.

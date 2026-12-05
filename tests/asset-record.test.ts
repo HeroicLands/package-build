@@ -374,9 +374,12 @@ describe("provenance resolves per address", () => {
         // reads resolves it to the native boolean `true` before this code ever
         // sees a value, so there is nothing for the strict check to refuse.
         const base = assetTree({
-            [`icons/${PROVENANCE_FILE}`]: ["attribution: Someone", "license: CC0", "ai: TRUE"].join(
-                "\n",
-            ),
+            [`icons/${PROVENANCE_FILE}`]: [
+                "attribution: Someone",
+                "license: CC0",
+                "ai: TRUE",
+                "subject: graphic",
+            ].join("\n"),
             "icons/anvil.svg": "<svg/>",
         });
         const [record] = collectAssetRecords(base, { contentPackage: "sohl" });
