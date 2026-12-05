@@ -160,7 +160,15 @@ function culture(lines: string[], subType = "culture") {
 }
 
 /** Lint a tree holding the support notes and `text` at `rel`, returning its findings. */
-function lint(text: string, rel = "Lore/Sinale.md", support = SUPPORT, references = true) {
+function lint(
+    text: string,
+    rel = "Lore/Sinale.md",
+    support = SUPPORT,
+    references = true,
+    exceptionOptions: any = {},
+    alterIndex: (index: any) => void = () => {},
+    allFindings = false,
+) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "glossary-entries-"));
     roots.push(root);
     for (const [name, body] of Object.entries({
@@ -180,6 +188,7 @@ function lint(text: string, rel = "Lore/Sinale.md", support = SUPPORT, reference
         problems,
     });
     const index = buildLinkIndex(root, { records, skipDirectories: [] });
+    alterIndex(index);
     const own = path.join(root, rel);
     return [
         ...problems,
@@ -187,8 +196,9 @@ function lint(text: string, rel = "Lore/Sinale.md", support = SUPPORT, reference
             schemas: NOTE_SCHEMAS,
             vocabulary: NOTE_VOCABULARY,
             references,
+            ...exceptionOptions,
         }).findings,
-    ].filter((finding) => finding.file === own);
+    ].filter((finding) => allFindings || finding.file === own);
 }
 
 /** The text at a finding's position. */
@@ -273,6 +283,166 @@ describe("data.glossary", () => {
             ["glossary.duplicate-name", "sohl-note-lore-otherclt"],
             ["glossary.pronunciation", "sohl-note-lore-otherclt"],
         ]);
+    });
+
+    it("filters verified findings through the shared participant once", () => {
+        const text = culture([
+            "    - {name: Stone}",
+            "    - {name: Stone}",
+            "    - {name: Hill, pronunciation: HILL-TOP}",
+        ]);
+        const exceptions = [
+            { rule: "glossary.duplicate-name", address: "lore-*", reason: "Example" },
+        ];
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(GLOSSARY_RULES),
+            contentPackage: "sohl",
+            entries: exceptions,
+        });
+        const options = { exceptions, exceptionTracker: tracker };
+        const findings = [
+            ...lint(text, "Lore/Sinale.md", SUPPORT, false, options),
+            ...lint(
+                text.replace("sinaleclt", "otherclt"),
+                "Lore/Other.md",
+                SUPPORT,
+                false,
+                options,
+            ),
+        ].filter((finding: any) => finding.rule?.startsWith("glossary."));
+        expect(findings.map((finding: any) => finding.rule)).toEqual([
+            "glossary.pronunciation",
+            "glossary.pronunciation",
+        ]);
+        expect(tracker.counts()).toEqual([2]);
+    });
+
+    it("honors either exceptions alone or a shared tracker alone", () => {
+        const text = culture(["    - {name: Stone}", "    - {name: Stone}"]);
+        const exceptions = [
+            { rule: "glossary.duplicate-name", address: "lore-sinaleclt", reason: "Example" },
+        ];
+        const filtered = (options: any) =>
+            lint(text, "Lore/Sinale.md", SUPPORT, false, options).filter(
+                (finding: any) => finding.rule === "glossary.duplicate-name",
+            );
+        expect(filtered({ exceptions })).toHaveLength(0);
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(GLOSSARY_RULES),
+            contentPackage: "sohl",
+            entries: exceptions,
+        });
+        expect(filtered({ exceptionTracker: tracker })).toHaveLength(0);
+        expect(tracker.counts()).toEqual([1]);
+    });
+
+    it("accepts a complete exception adapter and rejects an incomplete one", () => {
+        const text = culture(["    - {name: Stone}", "    - {name: Stone}"]);
+        const entries = [
+            { rule: "glossary.duplicate-name", address: "lore-sinaleclt", reason: "Example" },
+        ];
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(GLOSSARY_RULES),
+            contentPackage: "sohl",
+            entries,
+        });
+        const adapter = {
+            supportsRule: (rule: string) => tracker.supportsRule(rule),
+            registerNotes: (addresses: string[]) => tracker.registerNotes(addresses),
+            matches: (finding: any) => tracker.matches(finding),
+            suppress: (finding: any) => tracker.suppress(finding),
+            counts: () => tracker.counts(),
+            audit: () => tracker.audit(),
+        };
+        const findings = lint(text, "Lore/Sinale.md", SUPPORT, false, {
+            exceptionTracker: adapter,
+        });
+        expect(findings.some((f: any) => f.rule === "glossary.duplicate-name")).toBe(false);
+        expect(tracker.counts()).toEqual([1]);
+        const { supportsRule: _, ...incomplete } = adapter;
+        expect(() =>
+            lint(text, "Lore/Sinale.md", SUPPORT, false, { exceptionTracker: incomplete }),
+        ).toThrow(/supportsRule/);
+    });
+
+    it("retains findings outside a supplied tracker's registry", () => {
+        const text = culture(["    - {name: Stone}", "    - {name: Stone}"]);
+        const entries = [
+            { rule: "glossary.duplicate-name", address: "lore-sinaleclt", reason: "Example" },
+        ];
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(GLOSSARY_RULES),
+            contentPackage: "sohl",
+            entries,
+        });
+        const findings = lint(
+            text,
+            "Lore/Sinale.md",
+            {
+                ...SUPPORT,
+                "Home.md":
+                    "---\ntype: homepage\nshortcode: root\nname: {full: Home}\nid: forbidden\n---\nHome.\n",
+            },
+            false,
+            { exceptionTracker: tracker },
+            () => {},
+            true,
+        );
+        expect(findings.some((f: any) => f.rule === "homepage.id-forbidden")).toBe(true);
+        expect(findings.some((f: any) => f.rule === "glossary.duplicate-name")).toBe(false);
+        expect(tracker.counts()).toEqual([1]);
+    });
+
+    it("accepts an index without package identity when no exception is configured", () => {
+        expect(
+            lintFrontmatter({ notes: [] }, { schemas: NOTE_SCHEMAS, vocabulary: NOTE_VOCABULARY })
+                .findings,
+        ).toEqual([]);
+    });
+
+    it("defers other stages' exception audits", () => {
+        const text = culture([]);
+        const findings = lint(text, "Lore/Sinale.md", SUPPORT, true, {
+            exceptions: [{ rule: "link.unresolved", address: "lore-sinaleclt", reason: "Example" }],
+        });
+        expect(findings.some((f: any) => /unused exception|matches no note/.test(f.message))).toBe(
+            false,
+        );
+    });
+
+    it("registers only verified note identities for the shared audit", () => {
+        const text = culture(["    - {name: Stone}", "    - {name: Stone}"]);
+        const exceptions = [
+            { rule: "glossary.duplicate-name", address: "lore-sinaleclt", reason: "Example" },
+        ];
+        for (const address of [
+            undefined,
+            null,
+            "sohl-note-lore-other",
+            "remote-note-lore-sinaleclt",
+        ]) {
+            const tracker = createExceptionTracker({
+                rules: createDiagnosticRuleRegistry(GLOSSARY_RULES),
+                contentPackage: "sohl",
+                entries: exceptions,
+            });
+            const findings = lint(
+                text,
+                "Lore/Sinale.md",
+                SUPPORT,
+                false,
+                { exceptionTracker: tracker },
+                (index) => {
+                    const own = index.notes.find((note: any) => note.fm.shortcode === "sinaleclt");
+                    own.address = address;
+                },
+            );
+            expect(
+                findings.some((finding: any) => finding.rule === "glossary.duplicate-name"),
+            ).toBe(true);
+            expect(tracker.counts()).toEqual([0]);
+            expect(tracker.audit()).toEqual([{ index: 0, kind: "unmatched-address" }]);
+        }
     });
 
     it("does not attribute malformed or mismatched identities to another note", () => {

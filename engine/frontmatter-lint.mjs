@@ -52,6 +52,8 @@
  * @module
  */
 
+import { createExceptionTracker } from "./diagnostic-rules.mjs";
+import { createPackageDiagnosticRuleRegistry } from "./rule-registry.mjs";
 import { documentationMetadataProblems } from "./documentation-commands.mjs";
 import { scanBlocks } from "./content-blocks.mjs";
 import { scanSpans } from "./content-spans.mjs";
@@ -59,7 +61,6 @@ import { scanHeadingAttributes } from "./heading-attributes.mjs";
 import { isAddressTuple } from "./address.mjs";
 import { fail } from "../config.mjs";
 import { normalizeSettlementPopulation } from "./settlement-population.mjs";
-import fs from "node:fs";
 import {
     settlementExemptionTracker,
     settlementNoteAddress,
@@ -91,7 +92,6 @@ import {
     frontmatterValueAt,
     positionInFrontmatter,
     positionOfFrontmatterPath,
-    positionOfYamlPath,
     splitFrontmatter,
 } from "./diagnostics.mjs";
 import { pathnameProblem } from "./pathnames.mjs";
@@ -2039,9 +2039,8 @@ export function lintNote(
  * @param {(type: string) => {document: string|null, art: readonly string[]}|null} [opts.emittedArt]
  *   What art a type reaches its document through; see {@link lintNote}.
  * @param {readonly {rule:string,address:string,reason:string}[]} [opts.exceptions] Reasoned exceptions.
- * @param {object} [opts.exceptionTracker] Shared run-scoped exception tracker.
+ * @param {import("./diagnostic-rules.mjs").ExceptionTracker | import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] Shared run-scoped exception participant.
  * @param {{mode?: "ceiling"|"complete", urbanShare?: number}} [opts.settlementPopulation] Aggregate population policy.
- * @param {string} [opts.configFile] Configuration path for stale selector findings.
  * @returns {{findings: object[], notes: number, settlementExemptNotes: number}} Findings and note counts.
  */
 export function lintFrontmatter(
@@ -2058,72 +2057,94 @@ export function lintFrontmatter(
         exceptions = [],
         exceptionTracker,
         settlementPopulation: authoredPopulation,
-        configFile = "package-build.config.yaml",
     },
 ) {
     const findings = [];
     const settlementPopulation = normalizeSettlementPopulation(authoredPopulation, fail);
     validateSettlementExceptions(exceptions, settlementPopulation);
-    const settlementEntries = exceptions.filter((entry) => entry.rule.startsWith("settlement."));
-    const tracker = settlementExemptionTracker(settlementEntries, index.contentPackage, {
-        tracker: exceptionTracker,
-    });
+    const participant =
+        exceptionTracker ??
+        (exceptions.length && index.contentPackage ?
+            createExceptionTracker({
+                rules: createPackageDiagnosticRuleRegistry(),
+                entries: exceptions,
+                contentPackage: index.contentPackage,
+            })
+        :   undefined);
+    if (
+        participant &&
+        ["supportsRule", "registerNotes", "suppress"].some(
+            (method) => typeof participant[method] !== "function",
+        )
+    )
+        throw new TypeError(
+            "an exception participant requires supportsRule, registerNotes, and suppress methods",
+        );
+    const safeParticipant = participant && {
+        registerNotes: (addresses) => participant.registerNotes(addresses),
+        suppress: (finding) =>
+            participant.supportsRule(finding.rule) && participant.suppress(finding),
+    };
+    const settlementTracker =
+        safeParticipant &&
+        settlementExemptionTracker([], index.contentPackage, {
+            tracker: safeParticipant,
+        });
+    const tracker = settlementTracker && {
+        ...settlementTracker,
+        filter(note, findings) {
+            if (note.address == null || !settlementNoteAddress(note, index.contentPackage))
+                return findings;
+            return settlementTracker.filter(note, findings);
+        },
+        get count() {
+            return settlementTracker.count;
+        },
+    };
     const notes = [...index.notes].sort((a, b) =>
         a.file < b.file ? -1
         : a.file > b.file ? 1
         : 0,
     );
-    tracker.registerNotes(
+    tracker?.registerNotes(
         notes.flatMap((note) => {
-            const address = settlementNoteAddress(note, index.contentPackage);
+            const address =
+                note.address == null ? null : settlementNoteAddress(note, index.contentPackage);
             return address ? [address] : [];
         }),
     );
     for (const note of notes) {
-        findings.push(
-            ...lintNote(note, {
-                schemas,
-                vocabulary,
-                currentDate,
-                settlementExemptions: tracker,
-                settlementPopulation,
-                packs,
-                emittedArt,
-                languages,
-                index: references ? index : undefined,
-                addressContext: {
-                    package: index.contentPackage,
-                    system: "note",
-                    types: index.types,
-                },
-                ...(systems ? { systems } : {}),
-            }),
-        );
-    }
-    // A caller supplying a shared tracker owns the audit after all stages run.
-    if (!exceptionTracker && references) {
-        let source = "";
-        try {
-            source = fs.readFileSync(configFile, "utf8");
-        } catch {
-            // A missing configuration has no authored position.
-        }
-        for (const issue of tracker.tracker.audit()) {
-            const entry = settlementEntries[issue.index];
-            const index = exceptions.indexOf(entry);
-            findings.push({
-                file: configFile,
-                ...positionOfYamlPath(source, ["exceptions", index, "address"], {
-                    key: true,
-                    expectedValue: entry.address,
-                }),
-                severity: "error",
-                message:
-                    issue.kind === "unmatched-address" ?
-                        `exception ${JSON.stringify(entry.address)} matches no note`
-                    :   `unused exception for ${entry.rule} at ${JSON.stringify(entry.address)}`,
-            });
+        const noteFindings = lintNote(note, {
+            schemas,
+            vocabulary,
+            currentDate,
+            settlementExemptions: tracker,
+            settlementPopulation,
+            packs,
+            emittedArt,
+            languages,
+            index: references ? index : undefined,
+            addressContext: {
+                package: index.contentPackage,
+                system: "note",
+                types: index.types,
+            },
+            ...(systems ? { systems } : {}),
+        });
+        const address =
+            note.address == null ? null : settlementNoteAddress(note, index.contentPackage);
+        for (const finding of noteFindings) {
+            if (
+                address &&
+                finding.file === note.file &&
+                finding.address === address &&
+                typeof finding.rule === "string" &&
+                !finding.rule.startsWith("settlement.") &&
+                safeParticipant?.suppress({ rule: finding.rule, address })
+            )
+                continue;
+            findings.push(finding);
         }
     }
-    return { findings, notes: notes.length, settlementExemptNotes: tracker.count };
+    return { findings, notes: notes.length, settlementExemptNotes: tracker?.count ?? 0 };
 }

@@ -26,6 +26,7 @@ function guardOwners(externalRules) {
 
 /**
  * @typedef {object} ExceptionStage
+ * @property {(rule: string) => boolean} supportsRule - Whether this participant can evaluate the rule.
  * @property {(addresses: string[]) => void} registerNotes - Register local note addresses.
  * @property {(finding: {rule: string, address?: string}) => boolean} matches - Check a matching exception without recording use.
  * @property {(finding: {rule: string, address?: string}) => boolean} suppress - Record a matching exception.
@@ -307,6 +308,13 @@ export function createExceptionRun({ runId, contentPackage, entries, stages, ext
         views.set(
             name,
             Object.freeze({
+                supportsRule(rule) {
+                    const owner = owners.get(rule);
+                    return (
+                        rules.has(rule) &&
+                        (owner ? owner === name : INTERNAL_EXCEPTION_STAGES.has(name))
+                    );
+                },
                 registerNotes(addresses) {
                     requireActive();
                     if (
