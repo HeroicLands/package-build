@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import { describe, it, expect, vi } from "vitest";
+import { normalizeDiagnosticExceptions } from "../content-config.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -1359,6 +1360,32 @@ describe("settlement graph reuse", () => {
 });
 
 describe("settlement exemptions", () => {
+    it("accepts only the three required exception fields", () => {
+        expect(normalizeDiagnosticExceptions([{ rule: "settlement.urban-share", address: "place-*", reason: "A single settlement" }])).toEqual([
+            { rule: "settlement.urban-share", address: "place-*", reason: "A single settlement" },
+        ]);
+        for (const invalid of [
+            [{ rule: "settlement.urban-share", address: "place-*" }],
+            [{ rule: "settlement.urban-share", address: "place-*", reason: " " }],
+            [{ rule: "settlement.urban-share", address: "place-*", reason: "Valid", scope: "all" }],
+        ]) expect(() => normalizeDiagnosticExceptions(invalid)).toThrow();
+    });
+    it("suppresses only the named settlement rule on a matching address", () =>
+        checked(
+            (notes) => {
+                notes[2].data.territorial_population = { actual: 100 };
+            },
+            ({ index }) => {
+                const tracker = settlementExemptionTracker(
+                    [{ rule: "settlement.urban-share", address: "affiliation-coun*", reason: "Municipal territory" }],
+                    index.contentPackage,
+                );
+                const council = index.notes.find((n: any) => n.fm.shortcode === "council")!;
+                const findings = checkSettlementTables(council, { index, settlementExemptions: tracker });
+                expect(findings.map((finding: any) => finding.rule)).toContain("settlement.territorial-ceiling");
+                expect(findings.map((finding: any) => finding.rule)).not.toContain("settlement.urban-share");
+            },
+        ));
     it.each(["town", "city", "metropolis"])(
         "keeps %s populations and seat districts subject to the superior's limit",
         (urbanType) =>
