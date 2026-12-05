@@ -108,6 +108,40 @@ describe("link surface findings", () => {
                 ),
             ).toThrow();
             check(findings, "sohl-sohl-skill-jmp");
+            const embeds =
+                "![[image-missing|Missing]]\n![Banner](packagebuild/assets/images/banners/afflictionbnr.webp)\n![Foreign](unknownpkg/assets/thing.webp)";
+            compiler.currentNote.absPath = fileA;
+            compiler.currentNote.bodyLine = 7;
+            findings.length = 0;
+            expect(() =>
+                compiler.convertBody(
+                    { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
+                    embeds,
+                ),
+            ).toThrow();
+            expect(findings).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({
+                        rule: "link.unresolved",
+                        address: "sohl-sohl-skill-clmb",
+                        line: 7,
+                        column: 1,
+                    }),
+                    expect.objectContaining({
+                        rule: "link.embed-packagebuild",
+                        address: "sohl-sohl-skill-clmb",
+                        line: 8,
+                        column: 1,
+                    }),
+                    expect.objectContaining({
+                        rule: "link.embed-missing-relationship",
+                        address: "sohl-sohl-skill-clmb",
+                        line: 9,
+                        column: 1,
+                    }),
+                ]),
+            );
+            compiler.currentNote.bodyLine = 1;
             const original: any = records.find(
                 (r) => r.type === "skill" && r.shortcode === "clmb" && !r.documents,
             );

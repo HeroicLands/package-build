@@ -45,6 +45,7 @@ import { collectAssetRecords } from "./asset-index.mjs";
 import { assetImageInfoByPathname } from "./art-fields.mjs";
 import {
     assetPathnameKey,
+    foundryAddressFinding,
     foundryAddressProblem,
     pathnameProblem,
     resolvePathname,
@@ -65,6 +66,7 @@ import { buildWikilinkIndex, convertWikilinks } from "./wikilinks.mjs";
 // One vocabulary of link findings, and one message per class, so no two
 // builds word the same defect differently.
 import { linkFindingMessage } from "./wikilink-syntax.mjs";
+import { LINK_REASON_RULES } from "./rules-content-links.mjs";
 // The declared tag vocabulary, which is where `draft` is stated. Read
 // from there rather than respelt, so the tag and its one reader cannot drift.
 import { isGmNote, isDraftNote } from "./note-vocabulary.mjs";
@@ -1067,7 +1069,11 @@ export function convertNoteWikilinks(
     };
 
     for (const u of embedded.unresolved) {
-        fail(u, `${linkFindingMessage(u)} — in "${name}".`, source);
+        fail(
+            { ...u, rule: u.rule ?? LINK_REASON_RULES[u.reason] },
+            `${linkFindingMessage(u)} — in "${name}".`,
+            source,
+        );
     }
     // A directive that cannot be honoured is refused for the reason an image's
     // is: rendering as the ordinary width looks exactly like a directive that
@@ -1092,10 +1098,15 @@ export function convertNoteWikilinks(
     if (images.length) {
         const resolved = config ?? loadPackConfig();
         for (const image of images) {
+            const malformed = pathnameProblem(image.src);
             const problem =
-                pathnameProblem(image.src) || foundryAddressProblem(image.src, resolved);
+                malformed ? { message: malformed } : foundryAddressFinding(image.src, resolved);
             if (!problem) continue;
-            fail({ offset: image.index }, `${problem} — in "${name}".`, embedded.markdown);
+            fail(
+                { offset: image.index, ...(problem.rule ? { rule: problem.rule } : {}) },
+                `${problem.message} — in "${name}".`,
+                embedded.markdown,
+            );
         }
     }
 
