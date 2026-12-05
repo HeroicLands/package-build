@@ -227,3 +227,14 @@ parseMarkdownFile("note.md", { raw: 42 });
 // @ts-expect-error Additional name kinds must be an iterable of type strings.
 indexRecordsFor({ nameTypes: 42 });
 await session.dispose();
+
+// A refusal may identify the diagnostic rule that rejected a master.
+import { planRenames } from "@heroiclands/package-build/engine/art-provenance";
+const renamePlan = planRenames([
+    { path: "art.png", address: "demo-none-image-art", width: 1, height: 1 },
+]);
+const refusalRule: string | undefined = renamePlan.refused[0]?.rule;
+// @ts-expect-error A collision refusal may not have a rule code.
+const requiredRefusalRule: string = renamePlan.refused[0].rule;
+void refusalRule;
+void requiredRefusalRule;

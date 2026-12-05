@@ -33,26 +33,33 @@ const kernels = new Set(["nearest", "cubic", "mitchell", "lanczos2", "lanczos3"]
  * @returns {ArtComposition} A copy with stable property order.
  */
 export function validateComposition(value) {
-    const fail = (message) => {
-        throw new Error(`composition: ${message}`);
+    const fail = (rule, message) => {
+        throw Object.assign(new Error(`composition: ${message}`), { rule });
     };
     const object = (input, keys, label) => {
         if (!input || typeof input !== "object" || Array.isArray(input))
-            fail(`${label} must be an object`);
+            fail("art.composition-object-invalid", `${label} must be an object`);
         for (const key of Object.keys(input))
-            if (!keys.includes(key)) fail(`${label}.${key} is unknown`);
-        for (const key of keys) if (!Object.hasOwn(input, key)) fail(`${label}.${key} is required`);
+            if (!keys.includes(key))
+                fail("art.composition-key-unknown", `${label}.${key} is unknown`);
+        for (const key of keys)
+            if (!Object.hasOwn(input, key))
+                fail("art.composition-key-required", `${label}.${key} is required`);
         return input;
     };
     const integer = (input, label, minimum) => {
         if (!Number.isSafeInteger(input) || input < minimum)
-            fail(`${label} must be a safe integer >= ${minimum}`);
+            fail(
+                "art.composition-integer-invalid",
+                `${label} must be a safe integer >= ${minimum}`,
+            );
         return input;
     };
     const dimensions = (input, label) => {
         const width = integer(input.width, `${label}.width`, 1);
         const height = integer(input.height, `${label}.height`, 1);
-        if (width > maxPixels / height) fail(`${label} exceeds ${maxPixels} pixels`);
+        if (width > maxPixels / height)
+            fail("art.composition-pixel-limit", `${label} exceeds ${maxPixels} pixels`);
         return { width, height };
     };
     const rendering = value !== null && typeof value === "object" && Object.hasOwn(value, "recipe");
@@ -61,11 +68,12 @@ export function validateComposition(value) {
         rendering ? ["recipe", "width", "height", "layers"] : ["layers"],
         "composition",
     );
-    if (rendering && recipe.recipe !== "over-v1") fail("recipe must be over-v1");
+    if (rendering && recipe.recipe !== "over-v1")
+        fail("art.composition-recipe-unsupported", "recipe must be over-v1");
     const { width, height } =
         rendering ? dimensions(recipe, "canvas") : { width: undefined, height: undefined };
     if (!Array.isArray(recipe.layers) || recipe.layers.length < 1 || recipe.layers.length > 32)
-        fail("layers must contain 1 to 32 entries");
+        fail("art.composition-layer-count", "layers must contain 1 to 32 entries");
     const seen = new Set();
     const layers = recipe.layers.map((input, index) => {
         const label = `layers[${index}]`;
@@ -82,16 +90,21 @@ export function validateComposition(value) {
             address.system !== "none" ||
             !["image", "icon"].includes(address.type)
         )
-            fail(`${label}.address must be a complete image or icon Address`);
-        if (seen.has(layer.address)) fail(`duplicate component ${layer.address}`);
+            fail(
+                "art.composition-address-invalid",
+                `${label}.address must be a complete image or icon Address`,
+            );
+        if (seen.has(layer.address))
+            fail("art.composition-layer-duplicate", `duplicate component ${layer.address}`);
         seen.add(layer.address);
         if (!rendering) return { address: layer.address };
         const size = dimensions(layer, label);
         const left = integer(layer.left, `${label}.left`, 0),
             top = integer(layer.top, `${label}.top`, 0);
         if (left > width - size.width || top > height - size.height)
-            fail(`${label} lies outside the canvas`);
-        if (!kernels.has(layer.kernel)) fail(`${label}.kernel is unknown`);
+            fail("art.composition-layer-outside", `${label} lies outside the canvas`);
+        if (!kernels.has(layer.kernel))
+            fail("art.composition-kernel-unknown", `${label}.kernel is unknown`);
         return { address: layer.address, ...size, left, top, kernel: layer.kernel };
     });
     return rendering ? { recipe: "over-v1", width, height, layers } : { layers };
@@ -112,7 +125,12 @@ export function checkCompositionSources(sources) {
             try {
                 recipe = validateComposition(record.composition);
             } catch (error) {
-                findings.push({ file, severity: "error", message: error.message });
+                findings.push({
+                    file,
+                    severity: "error",
+                    ...(error.rule ? { rule: error.rule } : {}),
+                    message: error.message,
+                });
                 continue;
             }
             for (const layer of recipe.layers) {
