@@ -35,7 +35,7 @@ const TOKEN =
     /\[([^\]]+)]|{([^}]+)}|YYYY|YY|Y|MMMM|MMM|MM|Mo|M|EEEEE|EEEE|EEE|EE|E|dddd|ddd|dd|Do|DDD|DD|D|d|e|GGGG|GGG|GG|G|QQQQ|QQQ|QQ|Q|zzzz|z|ww|w|W|HH|H|hh|h|mm|m|ss|s|A|a/g;
 
 /** Brackets and braces must close; `[[]` is a literal left bracket. */
-export function calendarFormatSyntaxError(pattern) {
+export function calendarFormatSyntaxFinding(pattern) {
     for (let position = 0; position < pattern.length;) {
         if (pattern.startsWith("[[]", position)) {
             position += 3;
@@ -45,15 +45,32 @@ export function calendarFormatSyntaxError(pattern) {
         if (opener === "[" || opener === "{") {
             const closer = opener === "[" ? "]" : "}";
             const end = pattern.indexOf(closer, position + 1);
-            if (end < 0) return `calendar format has an unclosed ${opener}`;
-            if (end === position + 1) return "calendar format has an empty bracket or brace";
+            if (end < 0)
+                return {
+                    rule: "calendar.format-unclosed",
+                    message: `calendar format has an unclosed ${opener}`,
+                };
+            if (end === position + 1)
+                return {
+                    rule: "calendar.format-empty-group",
+                    message: "calendar format has an empty bracket or brace",
+                };
             position = end + 1;
             continue;
         }
-        if (opener === "]" || opener === "}") return `calendar format has an unmatched ${opener}`;
+        if (opener === "]" || opener === "}")
+            return {
+                rule: "calendar.format-unmatched",
+                message: `calendar format has an unmatched ${opener}`,
+            };
         position++;
     }
     return null;
+}
+
+/** Return the syntax error message, if any. */
+export function calendarFormatSyntaxError(pattern) {
+    return calendarFormatSyntaxFinding(pattern)?.message ?? null;
 }
 
 /** Split a Calendaria pattern into tokens and literal text. */
@@ -110,11 +127,15 @@ const READABLE_TOKENS = new Set([
 const CLOCK_TOKENS = new Set(["H", "HH", "h", "hh", "m", "mm", "s", "ss"]);
 
 /** A standard format must identify one calendar day and be readable without context. */
-export function readableCalendarFormatError(pattern) {
+export function readableCalendarFormatFinding(pattern) {
     const segments = calendarFormatSegments(pattern);
     const tokens = segments.filter((segment) => segment.token).map((segment) => segment.value);
     const unsupported = tokens.find((token) => !READABLE_TOKENS.has(token));
-    if (unsupported) return `standard calendar format cannot read token ${unsupported}`;
+    if (unsupported)
+        return {
+            rule: "calendar.format-unsupported-token",
+            message: `standard calendar format cannot read token ${unsupported}`,
+        };
     const variableDigits = new Set(["Y", "M", "D", "H", "h", "m", "s", "yearInEra"]);
     if (
         segments.some(
@@ -125,20 +146,37 @@ export function readableCalendarFormatError(pattern) {
                 variableDigits.has(segments[index + 1].value),
         )
     )
-        return "standard calendar format has ambiguous adjacent numeric tokens";
+        return {
+            rule: "calendar.format-adjacent-numeric",
+            message: "standard calendar format has ambiguous adjacent numeric tokens",
+        };
     if (!tokens.some((token) => ["Y", "YYYY", "yearInEra", "yearInEraOrdinal"].includes(token)))
-        return "standard calendar format needs Y, YYYY, or [yearInEra]";
+        return {
+            rule: "calendar.format-year-required",
+            message: "standard calendar format needs Y, YYYY, or [yearInEra]",
+        };
     if (tokens.includes("yearInEra") || tokens.includes("yearInEraOrdinal")) {
         if (!tokens.some((token) => ["G", "GG", "GGG", "GGGG", "era", "eraAbbr"].includes(token)))
-            return "standard calendar format needs an era label with [yearInEra]";
+            return {
+                rule: "calendar.format-era-required",
+                message: "standard calendar format needs an era label with [yearInEra]",
+            };
     }
     if (
         !tokens.includes("DDD") &&
         (!tokens.some((token) => ["D", "DD", "Do"].includes(token)) ||
             !tokens.some((token) => ["M", "MM", "Mo", "MMM", "MMMM"].includes(token)))
     )
-        return "standard calendar format needs DDD or both month and day";
+        return {
+            rule: "calendar.format-day-required",
+            message: "standard calendar format needs DDD or both month and day",
+        };
     return null;
+}
+
+/** Return the readability error message, if any. */
+export function readableCalendarFormatError(pattern) {
+    return readableCalendarFormatFinding(pattern)?.message ?? null;
 }
 
 /**
@@ -403,8 +441,8 @@ export function formatCalendarPattern(pattern, parts, precision = "day", include
 
 /** Read the invertible date fields of one Calendaria pattern. */
 export function parseCalendarPattern(pattern, text, calendar) {
-    const error = readableCalendarFormatError(pattern);
-    if (error) throw new RangeError(error);
+    const error = readableCalendarFormatFinding(pattern);
+    if (error) throw Object.assign(new RangeError(error.message), { rule: error.rule });
     let captures = [];
     const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const capture = (token) => {
