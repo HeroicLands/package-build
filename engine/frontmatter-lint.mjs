@@ -408,17 +408,22 @@ function checkDataContainer(
     { type, fields, packs, addressContext, index, settlementExemptions },
 ) {
     const findings = [];
+    const ownAddress =
+        note.address == null ?
+            null
+        :   settlementNoteAddress(note, index?.contentPackage ?? addressContext?.package);
+    const ruleFields = (rule) => ({ rule, ...(ownAddress ? { address: ownAddress } : {}) });
     const addFieldFindings = (items) => {
         const address = settlementNoteAddress(
             note,
             index?.contentPackage ?? addressContext?.package,
         );
         const classified = items.map(({ fieldPath, ...finding }) => {
-            const rule = settlementFieldRule(note, fieldPath);
+            const rule = settlementFieldRule(note, fieldPath) ?? finding.rule;
             return {
                 ...finding,
                 ...(rule ? { rule } : {}),
-                ...(rule && address ? { address } : {}),
+                ...(rule && note.address != null && address ? { address } : {}),
             };
         });
         for (const finding of classified) {
@@ -436,6 +441,7 @@ function checkDataContainer(
             file: note.file,
             ...positionOfFrontmatterPath(raw, ["data"], { key: true }),
             severity: "error",
+            ...ruleFields("frontmatter.data-map"),
             message:
                 "`data:` must be a map of the note's own type-specific " +
                 `properties, but reads ${JSON.stringify(note.fm.data)}`,
@@ -453,6 +459,7 @@ function checkDataContainer(
             file: note.file,
             ...positionOfFrontmatterPath(raw, ["data", key], { key: true }),
             severity: "error",
+            ...ruleFields("frontmatter.data-key"),
             message:
                 type === "affiliation" && key === "commonSkills" ?
                     "`data.commonSkills` is not an affiliation field; write skill Addresses at `sohl.system.commonSkills`"
@@ -504,6 +511,7 @@ function checkDataContainer(
                 file: note.file,
                 ...positionOfFrontmatterPath(raw, ["data", ...segments]),
                 severity: "error",
+                ...ruleFields("content.address-anchor"),
                 message: `\`data.${field.name}\` ${NO_ANCHOR}, but reads ${JSON.stringify(value)}`,
             });
             continue;
@@ -519,6 +527,7 @@ function checkDataContainer(
                     ...positionOfFrontmatterPath(raw, ["data", ...segments]),
                     severity: "error",
                     fieldPath: ["data", ...segments],
+                    ...ruleFields("frontmatter.data-field-shape"),
                     message:
                         `\`data.${field.name}\` should be ${field.shape ?? field.kind}, ` +
                         `but reads ${JSON.stringify(value)}`,
@@ -732,11 +741,13 @@ function checkDataReferences(note, field, value, segments, context, index) {
         )
             continue;
         let reason;
+        let rule;
         if (check.kind === "address" && field.anchors && (field.single || anchored(check.value)))
             reason = eventReferenceProblem(check.value, field, defaults, index);
-        else if (check.kind === "address" && hasAnchor(check.value) && !field.anchors)
+        else if (check.kind === "address" && hasAnchor(check.value) && !field.anchors) {
             reason = NO_ANCHOR;
-        else if (!matchesKind(check.value, check.kind, defaults))
+            rule = "content.address-anchor";
+        } else if (!matchesKind(check.value, check.kind, defaults))
             reason = `should be ${check.kind === "address" ? "an Address" : "a Shortcode"}`;
         else if (check.kind === "address") {
             const tuple = parseAddress(check.value, defaults, { declared: true });
@@ -762,8 +773,14 @@ function checkDataReferences(note, field, value, segments, context, index) {
         )
             continue;
         const path = ["data", ...segments, ...check.path];
+        const ownAddress =
+            rule && note.address != null ?
+                settlementNoteAddress(note, index?.contentPackage ?? context?.package)
+            :   null;
         findings.push({
             file: note.file,
+            ...(rule ? { rule } : {}),
+            ...(ownAddress ? { address: ownAddress } : {}),
             ...positionOfFrontmatterPath(note.raw ?? "", path, { key: check.key || check.atKey }),
             severity: "error",
             // The value as the file states it: the note's own Addresses are
@@ -1345,6 +1362,11 @@ export function lintNote(
     const settlementPopulation = normalizeSettlementPopulation(authoredPopulation, fail);
     const findings = [];
     const fm = note.fm ?? {};
+    const ownAddress =
+        note.address == null ?
+            null
+        :   settlementNoteAddress(note, index?.contentPackage ?? addressContext?.package);
+    const ruleFields = (rule) => ({ rule, ...(ownAddress ? { address: ownAddress } : {}) });
     if (isGmNote(fm) && typeof note.body === "string") {
         const body = note.body;
         const rawSource = String(note.raw ?? "");
@@ -1393,6 +1415,7 @@ export function lintNote(
                 line: position.line,
                 column: position.column,
                 severity: "error",
+                ...ruleFields("frontmatter.gm-secret-markup"),
                 message: `${position.construct} in a note tagged \`gm\`; the whole note is a spoiler, so remove the markup and keep its text`,
             });
     }
@@ -1424,6 +1447,7 @@ export function lintNote(
                     archetypes == null ? ["subType"] : ["data", "archetypes"],
                 ),
                 severity: "error",
+                ...ruleFields("frontmatter.archetypes-required"),
                 message: "A character or npc requires at least one `data.archetypes` value",
             });
         }
@@ -1434,6 +1458,7 @@ export function lintNote(
                         file: note.file,
                         ...positionOfFrontmatterPath(raw(), ["data", "archetypes", i]),
                         severity: "error",
+                        ...ruleFields("frontmatter.archetype-unknown"),
                         message: `Unknown archetype \`${String(value)}\`; use a case-sensitive archetype from the reference`,
                     });
                 }
@@ -1444,6 +1469,7 @@ export function lintNote(
                     file: note.file,
                     ...positionOfFrontmatterPath(raw(), ["data", "archetypes", commoner]),
                     severity: "error",
+                    ...ruleFields("frontmatter.archetype-commoner"),
                     message: "`data.archetypes` may contain `commoner` only by itself",
                 });
             }
@@ -1457,6 +1483,7 @@ export function lintNote(
                 file: note.file,
                 ...positionOfFrontmatterPath(raw(), ["name"], { key: true }),
                 severity: "error",
+                ...ruleFields("frontmatter.name-map"),
                 message: "`name` must be a map with a nonempty `full` string",
             });
         } else {
@@ -1471,6 +1498,7 @@ export function lintNote(
                     file: note.file,
                     ...nameAt([key]),
                     severity: "error",
+                    ...ruleFields("frontmatter.name-key"),
                     message:
                         `\`name.${key}\` is not valid for this note: a name lists its forms ` +
                         `under a language code \`languages:\` declares, or \`${FALLBACK_LANGUAGE}\``,
@@ -1481,6 +1509,7 @@ export function lintNote(
                     file: note.file,
                     ...(Object.hasOwn(name, "full") ? nameAt(["full"]) : nameAt([])),
                     severity: "error",
+                    ...ruleFields("frontmatter.name-full"),
                     message: "`name.full` must be a nonempty string",
                 });
             }
@@ -1495,6 +1524,7 @@ export function lintNote(
                         file: note.file,
                         ...nameAt([code]),
                         severity: "error",
+                        ...ruleFields("frontmatter.name-language-forms"),
                         message: `\`name.${code}\` must be a list of nonempty strings`,
                     });
                     continue;
@@ -1507,6 +1537,7 @@ export function lintNote(
                         file: note.file,
                         ...positionOfFrontmatterPath(raw(), ["name", code, i]),
                         severity: "error",
+                        ...ruleFields("frontmatter.name-duplicate-full"),
                         message:
                             `\`name.${code}\` repeats \`name.full\` (${form}); \`full\` is ` +
                             "already an English form, so leave it out",
@@ -1521,6 +1552,7 @@ export function lintNote(
                     file: note.file,
                     ...nameAt(["sort"]),
                     severity: "error",
+                    ...ruleFields("frontmatter.name-sort"),
                     message: "`name.sort` must be a nonempty string",
                 });
             }
@@ -1531,6 +1563,7 @@ export function lintNote(
                     file: note.file,
                     ...nameAt([key]),
                     severity: "error",
+                    ...ruleFields("frontmatter.name-character-part"),
                     message: `\`name.${key}\` must be a nonempty string`,
                 });
             }
@@ -1741,6 +1774,7 @@ export function lintNote(
             file: note.file,
             ...position,
             severity: "error",
+            ...ruleFields("frontmatter.top-level-key"),
             message:
                 `unknown top-level frontmatter key ${JSON.stringify(key)}; ` +
                 `the region is closed, so the key reaches no document and no ` +
@@ -1763,6 +1797,7 @@ export function lintNote(
             file: note.file,
             ...at("type", type),
             severity: "error",
+            ...ruleFields("frontmatter.type-charset"),
             message: typeCharsetMessage(type),
         });
         return findings;
@@ -1774,6 +1809,7 @@ export function lintNote(
             file: note.file,
             ...at("type", type),
             severity: "error",
+            ...ruleFields("frontmatter.type-schema"),
             message:
                 `no schema is declared for content type "${type}", so nothing ` +
                 `can say what this note may write; declare it, or correct the type`,
@@ -1878,6 +1914,7 @@ export function lintNote(
                 file: note.file,
                 ...positionOfFrontmatterPath(raw(), [blockName, key], { key: true }),
                 severity: "error",
+                ...ruleFields("frontmatter.data-misplaced"),
                 message:
                     `\`${blockName}.${key}\` is a \`data:\` property of a ${type}; ` +
                     `write it at \`data.${key}\` — the block does not read it`,
@@ -1890,6 +1927,7 @@ export function lintNote(
                 file: note.file,
                 ...at(key),
                 severity: "error",
+                ...ruleFields("frontmatter.system-key"),
                 message:
                     `"${key}" is not a property of a ${type}` +
                     (blockName === "sohl" ? "" : ` under \`${blockName}\``) +
@@ -1945,6 +1983,7 @@ export function lintNote(
                 file: note.file,
                 ...at("type", type),
                 severity: "error",
+                ...ruleFields("frontmatter.field-required"),
                 message: `a ${type} must declare ${label} — ${field.describe}`,
             });
             continue;
@@ -1956,6 +1995,7 @@ export function lintNote(
                 file: note.file,
                 ...at(head),
                 severity: "error",
+                ...ruleFields("frontmatter.field-shape"),
                 message:
                     `${label} should be ${field.shape ?? field.kind}, ` +
                     `but reads ${JSON.stringify(value)}`,
@@ -1980,6 +2020,7 @@ export function lintNote(
                     file: note.file,
                     ...at(head, value),
                     severity: "error",
+                    ...ruleFields("frontmatter.field-shortcode"),
                     message:
                         `${label} must be a shortcode — the ${codeType}'s ` +
                         `\`shortcode\`, not an address — because this position ` +
@@ -1992,6 +2033,7 @@ export function lintNote(
                     file: note.file,
                     ...at(head, value),
                     severity: "error",
+                    ...ruleFields("frontmatter.field-shortcode-unresolved"),
                     message:
                         `${label} names ${codeType} ` +
                         `"${value}", and no note or fetched index declares it`,
@@ -2008,6 +2050,7 @@ export function lintNote(
                     file: note.file,
                     ...positionOfFrontmatterPath(raw(), keyPath),
                     severity: "error",
+                    ...ruleFields("frontmatter.crafting-skill-ambiguous"),
                     message: `Crafting skill ${JSON.stringify(value)} is ambiguous`,
                 });
             }
