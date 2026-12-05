@@ -128,7 +128,7 @@ const noteTypes = () => Object.keys(NOTE_VOCABULARY);
  * @param {string} markdown - The note body, frontmatter already stripped.
  * @returns {Array<{line: number, close: number, indent: string, tag: string,
  *   type: string, sort: string, descriptions: boolean, allowEmpty: boolean,
- *   problems: string[], block: string}>} One entry per fence, in document order.
+ *   problems: string[], findings: Array<{rule: string, message: string}>, block: string}>} One entry per fence, in document order.
  */
 export function findPageListBlocks(markdown) {
     const lines = String(markdown ?? "").split("\n");
@@ -140,7 +140,7 @@ export function findPageListBlocks(markdown) {
         const closer = new RegExp(`^[ \\t]*${marker[0]}{${marker.length},}[ \\t]*$`);
         let close = i + 1;
         while (close < lines.length && !closer.test(lines[close])) close += 1;
-        const { language, args, problems } = parseHeaderArgs(info);
+        const { language, args, problems, problemRules } = parseHeaderArgs(info);
         if (language !== PAGE_LIST_LANGUAGE) {
             // Not ours, but still a fence: skip its body so a directive shown
             // as an example inside a longer fence is never read as one.
@@ -148,18 +148,23 @@ export function findPageListBlocks(markdown) {
             continue;
         }
         const errors = [...problems];
+        const findings = problems.map((message, index) => ({ rule: problemRules[index], message }));
+        const problem = (rule, message) => {
+            errors.push(message);
+            findings.push({ rule, message });
+        };
         for (const key of Object.keys(args)) {
             if (!Object.hasOwn(PAGE_LIST_ATTRIBUTES, key))
-                errors.push(`${key} is not a page-list attribute`);
+                problem("page-list.attribute-unknown", `${key} is not a page-list attribute`);
         }
         const tag = String(args.tag ?? "").trim();
-        if (!tag) errors.push("a pagelist fence needs a tag attribute");
+        if (!tag) problem("page-list.tag-required", "a pagelist fence needs a tag attribute");
         const type = String(args.type ?? "").trim();
         if (type && !noteTypes().includes(type))
-            errors.push(`type ${JSON.stringify(type)} is not a note type`);
+            problem("page-list.type-invalid", `type ${JSON.stringify(type)} is not a note type`);
         const sort = String(args.sort ?? PAGE_LIST_SORTS[0]).trim();
         if (!PAGE_LIST_SORTS.includes(sort))
-            errors.push(`sort needs ${PAGE_LIST_SORTS.join(" or ")}`);
+            problem("page-list.sort-invalid", `sort needs ${PAGE_LIST_SORTS.join(" or ")}`);
         const flags = { descriptions: false, allowEmpty: false };
         for (const [key, field] of [
             ["descriptions", "descriptions"],
@@ -169,17 +174,21 @@ export function findPageListBlocks(markdown) {
             try {
                 flags[field] = booleanAttribute(args[key], key);
             } catch (error) {
-                errors.push(error.message);
+                problem(`page-list.${key}-boolean`, error.message);
             }
         }
-        if (close >= lines.length) errors.push("a pagelist fence needs a closing fence");
+        if (close >= lines.length)
+            problem("page-list.fence-unclosed", "a pagelist fence needs a closing fence");
         else if (
             lines
                 .slice(i + 1, close)
                 .join("\n")
                 .trim()
         )
-            errors.push("a pagelist fence takes no body; its tag is the tag attribute");
+            problem(
+                "page-list.body-forbidden",
+                "a pagelist fence takes no body; its tag is the tag attribute",
+            );
         blocks.push({
             line: i,
             close,
@@ -189,6 +198,7 @@ export function findPageListBlocks(markdown) {
             sort,
             ...flags,
             problems: errors,
+            findings,
             block: lines.slice(i, Math.min(close + 1, lines.length)).join("\n"),
         });
         i = close;
@@ -329,7 +339,8 @@ function emptyMessage({ tag, type }) {
  *   audience the surface publishes to.
  * @param {Array<{source: string, markdown: string}>} sources - The bodies to scan.
  * @returns {Map<string, Array<{markdown?: string, pages?: number, empty?: string,
- *   reason?: string, allowEmpty: boolean}>>} Note to results, in document order.
+ *   reason?: string, rule?: string, emptyRule?: string,
+ *   findings?: Array<{rule: string, message: string}>, allowEmpty: boolean}>>} Note to results, in document order.
  */
 export function preparePageLists(records, sources) {
     const prepared = new Map();
@@ -342,6 +353,8 @@ export function preparePageLists(records, sources) {
             if (block.problems.length) {
                 forNote.push({
                     reason: block.problems.join("; "),
+                    findings: block.findings,
+                    ...(block.findings.length === 1 ? { rule: block.findings[0].rule } : {}),
                     allowEmpty: block.allowEmpty,
                 });
                 continue;
@@ -351,6 +364,7 @@ export function preparePageLists(records, sources) {
                 markdown: rendered,
                 pages,
                 empty: emptyMessage(block),
+                emptyRule: "page-list.empty",
                 allowEmpty: block.allowEmpty,
             });
         }

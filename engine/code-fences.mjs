@@ -55,7 +55,7 @@ export const FENCE_LINE = /^([ \t]*)(`{3,}|~{3,})[ \t]*([^\r\n]*)$/;
 /**
  * Read a language name and optional braced attributes from a code fence.
  * @param {string} info - Text after the fence marker.
- * @returns {{language: string, args: Record<string, string>, problems: string[]}}
+ * @returns {{language: string, args: Record<string, string>, problems: string[], problemRules?: string[]}}
  *   Parsed values and syntax findings.
  */
 export function parseHeaderArgs(info) {
@@ -65,10 +65,19 @@ export function parseHeaderArgs(info) {
     const language = match?.[1]?.toLowerCase() ?? "";
     const rest = match?.[2]?.trim() ?? "";
     if (!rest) return { language, args: {}, problems: [] };
-    if (!/^\{[\s\S]*\}$/.test(rest))
-        return { language, args: {}, problems: ["fence attributes need {key=value} syntax"] };
+    if (!/^\{[\s\S]*\}$/.test(rest)) {
+        const result = {
+            language,
+            args: {},
+            problems: ["fence attributes need {key=value} syntax"],
+        };
+        Object.defineProperty(result, "problemRules", {
+            value: ["content.fence-attributes-braces"],
+        });
+        return result;
+    }
     const parsed = parseExtensionAttributes(rest.slice(1, -1));
-    return {
+    const result = {
         language,
         args: parsed.values,
         problems: [
@@ -77,6 +86,14 @@ export function parseHeaderArgs(info) {
             ...(parsed.classes.length ? ["a code fence does not accept classes"] : []),
         ],
     };
+    Object.defineProperty(result, "problemRules", {
+        value: [
+            ...parsed.problemRules,
+            ...(parsed.id ? ["content.fence-id-forbidden"] : []),
+            ...(parsed.classes.length ? ["content.fence-class-forbidden"] : []),
+        ],
+    });
+    return result;
 }
 
 /** A list item's opening line, capturing the indent and the marker itself. */
