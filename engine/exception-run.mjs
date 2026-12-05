@@ -10,6 +10,20 @@ import { createExceptionTracker } from "./diagnostic-rules.mjs";
 import { createPackageDiagnosticRuleRegistry } from "./rule-registry.mjs";
 import { EXTERNAL_GUARD_RULE_OWNERS } from "./rules-external-guards.mjs";
 
+const INTERNAL_EXCEPTION_STAGES = new Set(["index", "lint", "links", "compile", "build"]);
+const GUARD_EXCEPTION_STAGES = new Set(Object.values(EXTERNAL_GUARD_RULE_OWNERS));
+
+/** @param {(import("./diagnostic-rules.mjs").DiagnosticRule & {owner: string})[]} externalRules - Additional registered guard rules. */
+function guardOwners(externalRules) {
+    const owners = new Map(Object.entries(EXTERNAL_GUARD_RULE_OWNERS));
+    for (const rule of externalRules) {
+        if (!GUARD_EXCEPTION_STAGES.has(rule.owner))
+            throw new TypeError(`external rule ${rule.code} requires a registered guard owner`);
+        owners.set(rule.code, rule.owner);
+    }
+    return owners;
+}
+
 /**
  * @typedef {object} ExceptionStage
  * @property {(addresses: string[]) => void} registerNotes - Register local note addresses.
@@ -194,7 +208,7 @@ export async function runCoordinatedExceptions({
  * @param {string} options.contentPackage - Local content package.
  * @param {{rule: string, address: string, reason: string}[]} options.entries - Authored exceptions.
  * @param {string[]} options.stages - Unique names of participating stages.
- * @param {import("./diagnostic-rules.mjs").DiagnosticRule[]} [options.externalRules] - Rules supplied by guards.
+ * @param {(import("./diagnostic-rules.mjs").DiagnosticRule & {owner: string})[]} [options.externalRules] - Rules supplied by guards.
  * @returns {ExceptionRun} Run-scoped stage access and final audit.
  */
 export function createExceptionRun({ runId, contentPackage, entries, stages, externalRules = [] }) {
@@ -213,6 +227,7 @@ export function createExceptionRun({ runId, contentPackage, entries, stages, ext
         participants.set(name, false);
     }
     const rules = createPackageDiagnosticRuleRegistry(externalRules);
+    const owners = guardOwners(externalRules);
     const tracker = createExceptionTracker({
         rules,
         entries,
@@ -222,6 +237,7 @@ export function createExceptionRun({ runId, contentPackage, entries, stages, ext
         contentPackage,
         entries: entries.map(({ rule, address, reason }) => ({ rule, address, reason })),
         rules: rules.list().sort((left, right) => left.code.localeCompare(right.code)),
+        owners: [...owners.entries()].sort(([left], [right]) => left.localeCompare(right)),
     });
     let finalized = false;
     const views = new Map();
@@ -264,6 +280,11 @@ export function createExceptionRun({ runId, contentPackage, entries, stages, ext
                         throw new TypeError(
                             "an exception finding requires a rule and an optional string address",
                         );
+                    const owner = owners.get(finding.rule);
+                    if (owner ? owner !== name : !INTERNAL_EXCEPTION_STAGES.has(name))
+                        throw new TypeError(
+                            `exception participant ${name} does not own rule ${finding.rule}`,
+                        );
                     const suppressed = tracker.suppress(finding);
                     event.findings.push({
                         rule: finding.rule,
@@ -286,6 +307,11 @@ export function createExceptionRun({ runId, contentPackage, entries, stages, ext
         },
         finalize() {
             if (finalized) throw new Error("exception run is finished");
+            for (const { rule } of entries) {
+                const owner = owners.get(rule);
+                if (owner && !participants.has(owner))
+                    throw new Error(`exception rule ${rule} requires guard ${owner}`);
+            }
             const pending = [...participants]
                 .filter(([, finished]) => !finished)
                 .map(([name]) => name);
@@ -323,7 +349,7 @@ export function createExceptionRun({ runId, contentPackage, entries, stages, ext
  * @param {string} options.contentPackage - Local content package.
  * @param {{rule: string, address: string, reason: string}[]} options.entries - Authored exceptions.
  * @param {string[]} options.stages - All required stage names.
- * @param {import("./diagnostic-rules.mjs").DiagnosticRule[]} [options.externalRules] - Rules supplied by guards.
+ * @param {(import("./diagnostic-rules.mjs").DiagnosticRule & {owner: string})[]} [options.externalRules] - Rules supplied by guards.
  * @param {{stage: string, snapshot: ExceptionRunSnapshot}[]} options.snapshots - Snapshots identified by their trusted result channels.
  * @returns {{counts: number[], findings: {index: number, kind: "unmatched-address"|"unused-exception"}[]}} Final audit.
  */
@@ -343,6 +369,9 @@ export function mergeExceptionRunSnapshots({
         rules: createPackageDiagnosticRuleRegistry(externalRules)
             .list()
             .sort((left, right) => left.code.localeCompare(right.code)),
+        owners: [...guardOwners(externalRules).entries()].sort(([left], [right]) =>
+            left.localeCompare(right),
+        ),
     });
     const seen = new Set();
     for (const result of snapshots) {

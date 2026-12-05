@@ -109,7 +109,7 @@ describe("coordinated exception runs", () => {
                 const guard = path.join(input.root, "guard.mjs");
                 write(
                     guard,
-                    `import {createExceptionRun} from ${JSON.stringify(moduleUrl)};\nconst run=createExceptionRun({runId:process.env.PACKAGE_BUILD_EXCEPTION_RUN_ID,contentPackage:"sessionproof",entries:${JSON.stringify(entries)},stages:["outline"]});\nconst stage=run.stage("outline"); stage.registerNotes(["sessionproof-note-lore-n1"]); stage.suppress({rule:"coverage.homed-being",address:"sessionproof-note-lore-n1"}); stage.finish();\nawait new Promise((resolve,reject)=>process.send({kind:"package-build-exception-snapshot",snapshot:run.snapshot("outline")},error=>error?reject(error):resolve()));\n`,
+                    `import {createExceptionRun} from ${JSON.stringify(moduleUrl)};\nconst run=createExceptionRun({runId:process.env.PACKAGE_BUILD_EXCEPTION_RUN_ID,contentPackage:"sessionproof",entries:${JSON.stringify(entries)},stages:["outline"]});\nconst stage=run.stage("outline"); stage.registerNotes(["sessionproof-note-lore-n1"]); stage.finish();\nconst snapshot=run.snapshot("outline"); snapshot.stages[0].findings.push({rule:"coverage.homed-being",address:"sessionproof-note-lore-n1"});\nawait new Promise((resolve,reject)=>process.send({kind:"package-build-exception-snapshot",snapshot},error=>error?reject(error):resolve()));\n`,
                 );
                 await expect(
                     runCoordinatedExceptions({
