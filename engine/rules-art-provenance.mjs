@@ -1,0 +1,119 @@
+/*
+ * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/** Rules for artwork provenance and derivative metadata. */
+export const ART_PROVENANCE_DIAGNOSTIC_RULES = Object.freeze([
+    {
+        code: "art.address-malformed",
+        description: "An image address has the complete canonical shape.",
+    },
+    { code: "art.address-missing", description: "An image declares its address." },
+    {
+        code: "art.alternative-not-human",
+        description: "The named alternative is explicitly non-AI.",
+    },
+    {
+        code: "art.alternative-required",
+        description: "An AI-generated master names a non-AI alternative.",
+    },
+    {
+        code: "art.alternative-self-reference",
+        description: "A master cannot name itself as its non-AI alternative.",
+    },
+    {
+        code: "art.derivative-alternative-forbidden",
+        description: "A derivative does not repeat its master alternative.",
+    },
+    {
+        code: "art.derivative-composition-private",
+        description: "A derivative does not disclose the private composition.",
+    },
+    {
+        code: "art.derivative-field-absent-on-master",
+        description: "Repeated derivative metadata is carried by its master.",
+    },
+    {
+        code: "art.derivative-field-mismatch",
+        description: "Repeated derivative metadata agrees with its master.",
+    },
+    { code: "art.derivative-from-mismatch", description: "A derivative names its master address." },
+    {
+        code: "art.derivative-marker-invalid",
+        description: "A derivative marker has the required true value.",
+    },
+    {
+        code: "art.derivative-marker-missing",
+        description: "A WebP or JPEG is marked as a derivative.",
+    },
+    {
+        code: "art.derivative-master-missing",
+        description: "A derivative has a master among the checked files.",
+    },
+    {
+        code: "art.derivative-note-missing",
+        description: "Derivative note fields identify an indexed note.",
+    },
+    {
+        code: "art.derivative-note-name-mismatch",
+        description: "A derivative name agrees with its indexed note.",
+    },
+    {
+        code: "art.derivative-note-private",
+        description: "Derivative note fields identify a public note.",
+    },
+    {
+        code: "art.derivative-note-selection-mismatch",
+        description: "A derivative primary note agrees with the note naming the image.",
+    },
+    {
+        code: "art.identifier-address-mismatch",
+        description: "An image identifier agrees with its address.",
+    },
+    { code: "art.jpeg-derived-from", description: "A JPEG names its master address." },
+    { code: "art.jpeg-foreign-metadata", description: "A JPEG carries no foreign metadata." },
+    {
+        code: "art.jpeg-metadata-forbidden",
+        description: "A JPEG carries only the allowed metadata fields.",
+    },
+    {
+        code: "art.master-address-duplicate",
+        description: "Each original master has a unique address.",
+    },
+    { code: "art.png-derived-marker", description: "A PNG master is not marked as a derivative." },
+    {
+        code: "art.primary-note-malformed",
+        description: "The primary note address has the complete canonical shape.",
+    },
+    {
+        code: "art.primary-note-missing",
+        description: "The primary note exists in the content index.",
+    },
+    {
+        code: "art.primary-note-name-mismatch",
+        description: "The artwork name agrees with the named primary note.",
+    },
+    {
+        code: "art.primary-note-selection-mismatch",
+        description: "The primary note agrees with the note naming the picture.",
+    },
+    { code: "art.standard-text-mismatch", description: "XMP and standard text agree." },
+    {
+        code: "art.standard-text-missing",
+        description: "A PNG carries standard text for its XMP metadata.",
+    },
+    {
+        code: "art.subject-invalid",
+        description: "An original declares a subject from the supported list.",
+    },
+    {
+        code: "art.subject-other-description",
+        description: "An original with subject other describes its subject.",
+    },
+    {
+        code: "art.xmp-field-missing",
+        description: "XMP contains the field declared in standard text.",
+    },
+    { code: "art.xmp-packet-missing", description: "An image contains its required XMP metadata." },
+]);

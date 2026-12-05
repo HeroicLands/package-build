@@ -33,6 +33,7 @@ describe("art subject", () => {
             line: expect.any(Number),
             column: expect.any(Number),
             severity: "error",
+            rule: "art.subject-invalid",
             message: expect.stringContaining("hl:subject"),
         });
     });
@@ -43,6 +44,16 @@ describe("art subject", () => {
         );
         expect(() => writeSvgProvenance(svg, { address, subject: "other" })).toThrow(
             "hl:description",
+        );
+    });
+
+    it("reports a duplicate subject with its rule code", () => {
+        const bytes = writeSvgProvenance(svg, { address, subject: "flora" }).text.replace(
+            "<hl:subject>flora</hl:subject>",
+            "<hl:subject>flora</hl:subject><hl:subject>graphic</hl:subject>",
+        );
+        expect(checkProvenance([{ file: "example.svg", bytes }])).toContainEqual(
+            expect.objectContaining({ file: "example.svg", rule: "art.subject-xmp-duplicate" }),
         );
     });
 

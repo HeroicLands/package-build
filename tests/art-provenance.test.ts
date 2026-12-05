@@ -495,6 +495,8 @@ describe("checkProvenance", () => {
     it("refuses a file with no address", () => {
         const findings = checkProvenance([{ file: "bare.png", bytes: png }]);
         expect(findings.map((f) => f.message).join("\n")).toMatch(/no address/);
+        expect(findings).toContainEqual(expect.objectContaining({ rule: "art.address-missing" }));
+        expect(findings).toContainEqual(expect.objectContaining({ rule: "art.subject-invalid" }));
         expect(formatFinding(findings[0])).toMatch(/^bare\.png: error: /);
     });
 
@@ -514,6 +516,7 @@ describe("checkProvenance", () => {
         );
         const findings = checkProvenance([{ file: "bad.png", bytes: bad }]);
         expect(findings.map((f) => f.message).join("\n")).toMatch(/malformed address/);
+        expect(findings).toContainEqual(expect.objectContaining({ rule: "art.address-malformed" }));
     });
 
     it("refuses an address two files share", () => {
@@ -523,6 +526,10 @@ describe("checkProvenance", () => {
         ]);
         expect(findings).toHaveLength(2);
         expect(findings[0].message).toMatch(/has 2 masters/);
+        expect(findings.map((f) => f.rule)).toEqual([
+            "art.master-address-duplicate",
+            "art.master-address-duplicate",
+        ]);
     });
 
     it("refuses a file whose text chunks were lost", () => {
@@ -533,6 +540,9 @@ describe("checkProvenance", () => {
         const bytes = Buffer.concat([readChunksSignature(), ...kept.map((chunk) => chunk.raw)]);
         const findings = checkProvenance([{ file: "lost.png", bytes }]);
         expect(findings.map((f) => f.message).join("\n")).toMatch(/Title text chunk is missing/);
+        expect(findings).toContainEqual(
+            expect.objectContaining({ rule: "art.standard-text-missing" }),
+        );
     });
 
     it("refuses a file whose XMP packet was lost", () => {
@@ -542,6 +552,9 @@ describe("checkProvenance", () => {
         const bytes = Buffer.concat([readChunksSignature(), ...kept.map((chunk) => chunk.raw)]);
         const findings = checkProvenance([{ file: "lost.png", bytes }]);
         expect(findings.map((f) => f.message).join("\n")).toMatch(/XMP packet is missing/);
+        expect(findings).toContainEqual(
+            expect.objectContaining({ rule: "art.xmp-packet-missing" }),
+        );
     });
 
     it("refuses a file whose two encodings disagree", () => {
@@ -553,6 +566,9 @@ describe("checkProvenance", () => {
         const bytes = Buffer.concat([readChunksSignature(), ...changed]);
         const findings = checkProvenance([{ file: "off.png", bytes }]);
         expect(findings.map((f) => f.message).join("\n")).toMatch(/disagree/);
+        expect(findings).toContainEqual(
+            expect.objectContaining({ rule: "art.standard-text-mismatch" }),
+        );
     });
 });
 
@@ -879,6 +895,7 @@ describe("checkProvenance by master and derivative", () => {
         expect(found).toHaveLength(1);
         expect(found[0].file).toBe("a.webp");
         expect(found[0].message).toMatch(/no master/);
+        expect(found[0].rule).toBe("art.derivative-master-missing");
     });
 
     describe("a derivative that repeats master properties", () => {
