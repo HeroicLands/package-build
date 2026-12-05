@@ -31,6 +31,12 @@ import { lintContentImages } from "@heroiclands/package-build/engine/content-ima
 import { lintContentTaskLists } from "@heroiclands/package-build/engine/content-tasklists";
 import { lintPathCharset } from "@heroiclands/package-build/engine/path-charset";
 import { lintNoteStates } from "@heroiclands/package-build/engine/stub-lint";
+import { renderFigureBlocks, scanFigures } from "@heroiclands/package-build/engine/content-figures";
+
+const captionRule: string = scanFigures(":").errors[0].rule;
+const renderedCaptionRule: string = renderFigureBlocks(":").errors[0].rule;
+void captionRule;
+void renderedCaptionRule;
 import {
     prepareTreeSqlTables,
     prepareLinkSqlTables,
