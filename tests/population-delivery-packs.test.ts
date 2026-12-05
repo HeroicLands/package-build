@@ -15,6 +15,7 @@ import { itemDescription } from "../engine/item-compiler.mjs";
 import { Items } from "../sohl/items.mjs";
 import { Scenes } from "../engine/scenes.mjs";
 import { makeId } from "../engine/ids.mjs";
+import { encodeAddresses } from "../engine/address-values.mjs";
 import { anchorPageId } from "../engine/wikilinks.mjs";
 import { generatePacksJson } from "../engine/generate.mjs";
 import { emitContentIndex, prepareContentIndex } from "../engine/content-index.mjs";
@@ -148,6 +149,163 @@ it.each([
             expect(item, "The guild affiliation must compile into the Item pack").toBeDefined();
             expect(item.system.seat).toBe(expected);
             expect(source.data).toEqual(before);
+        } finally {
+            await session.dispose();
+            tree.close();
+        }
+    },
+);
+
+it.each([false, true])(
+    "delivers secrets in ordinary journals with item builder=%s",
+    async (items) => {
+        const tree = input(
+            items ?
+                [
+                    ...packs.slice(0, 1),
+                    { name: "items", type: "Item", system: "sohl", default: true },
+                ]
+            :   packs.slice(0, 1),
+            items ?
+                {
+                    itemBuilders: ["sohl"],
+                    systems: { sohl: { compatibility: { verified: "0.9.0" } } },
+                }
+            :   {},
+        );
+        tree.add("vale", {
+            government: { ref: "affiliation-realm", secret: true },
+            population: { actual: 2300, apparent: 800 },
+        });
+        tree.add(
+            "realm",
+            {
+                seat: { ref: "place-vale", secret: true },
+                territorial_population: { actual: 2300, apparent: 2300 },
+            },
+            "The realm.",
+            { type: "affiliation", subType: "polity" },
+        );
+        const session = await createContentSession({ config: tree.config });
+        try {
+            const corpus = await session.compileCorpus();
+            const docs = await compile(tree, corpus, "journals");
+            for (const [name, targetName, hidden, relation] of [
+                ["vale", "realm", "2,300", "Government"],
+                ["realm", "vale", "vale", "Seat"],
+            ]) {
+                const sourceDoc = docs.find((doc) => doc.name === name);
+                const targetDoc = docs.find((doc) => doc.name === targetName);
+                if (name === "vale" || items) expect(sourceDoc).toBeDefined();
+                if (targetName === "vale" || items) expect(targetDoc).toBeDefined();
+                const publicHtml =
+                    sourceDoc?.pages.map((page) => page.text.content).join("\n") ?? "";
+                expect(publicHtml).not.toContain(relation);
+                if (targetDoc)
+                    expect(publicHtml).not.toContain(
+                        `@UUID[Compendium.populationproof.journals.JournalEntry.${targetDoc._id}]`,
+                    );
+                if (name === "vale") {
+                    expect(publicHtml).toContain("800");
+                    expect(publicHtml).not.toContain("2,300");
+                    expect(publicHtml).not.toContain("2300");
+                }
+                const subject = corpus.records.find(
+                    (record) => record.shortcode === name && !record.documents,
+                );
+                const entry = docs.find(
+                    (doc) =>
+                        doc._id ===
+                        makeId("population-supplement", encodeAddresses(subject.address.canonical)),
+                );
+                expect(entry).toBeDefined();
+                const html = entry.pages.map((page) => page.text.content).join("\n");
+                expect(html).toMatch(/<section class="secret"/);
+                expect(html).not.toMatch(/<section class="[^"]*\brevealed\b/);
+                expect(html).toContain(hidden);
+                expect(html).toContain(relation);
+                if (targetDoc)
+                    expect(html).toMatch(
+                        new RegExp(
+                            `<tr>[\\s\\S]*?<td>${relation}</td>[\\s\\S]*?@UUID\\[Compendium\\.populationproof\\.journals\\.JournalEntry\\.${targetDoc._id}\\]`,
+                        ),
+                    );
+                else expect(html).toContain(targetName);
+                const playerHtml = html.replace(
+                    /<section class="secret"[^>]*>[\s\S]*?<\/section>/g,
+                    "",
+                );
+                expect(playerHtml).not.toContain(hidden);
+                expect(playerHtml).not.toContain(relation);
+            }
+            const publication = emitContentIndex({
+                config: tree.config,
+                publication: await session.publication(),
+            });
+            const records = fs
+                .readFileSync(publication.file, "utf8")
+                .trim()
+                .split("\n")
+                .map((line) => JSON.parse(line));
+            const vale = records.find(
+                (record) =>
+                    record.type === "place" && record.shortcode === "vale" && !record.documents,
+            );
+            const realm = records.find(
+                (record) =>
+                    record.type === "affiliation" &&
+                    record.shortcode === "realm" &&
+                    !record.documents,
+            );
+            expect(vale.data).not.toHaveProperty("government");
+            expect(realm.data).not.toHaveProperty("seat");
+            expect(vale.data.population).toEqual({ actual: null, apparent: 800 });
+            if (!items)
+                await expect(generatePacksJson({ config: tree.config })).resolves.toBeDefined();
+        } finally {
+            await session.dispose();
+            tree.close();
+        }
+    },
+);
+
+it("rejects a missing secret relationship target before writing packs", async () => {
+    const tree = input(packs.slice(0, 1));
+    tree.add("vale", { government: { ref: "affiliation-missing", secret: true } });
+    const marker = path.join(tree.config.paths.packJson, "journals", "keep.txt");
+    write(marker, "Existing output.");
+    try {
+        await expect(generatePacksJson({ config: tree.config })).rejects.toThrow(
+            /vale\.md:\d+:\d+: error: Government references a missing target/,
+        );
+        expect(fs.readFileSync(marker, "utf8")).toBe("Existing output.");
+    } finally {
+        tree.close();
+    }
+});
+
+it.each(["gm", "private-default"])(
+    "retains a secret seat for an affiliation with prose in a journal-only package (%s)",
+    async (mode) => {
+        const destinations = mode === "gm" ? packs.slice(0, 1) : [{ ...packs[1], default: true }];
+        const tree = input(destinations);
+        tree.add("vale", {});
+        tree.add(
+            "realm",
+            { seat: { ref: "place-vale", secret: true }, territorial_population: { actual: 2300 } },
+            "A realm account.",
+            { type: "affiliation", subType: "polity", ...(mode === "gm" ? { tags: ["gm"] } : {}) },
+        );
+        const session = await createContentSession({ config: tree.config });
+        try {
+            const corpus = await session.compileCorpus();
+            const docs = await compile(tree, corpus, destinations[0].name);
+            const supplement = docs.find((doc) => doc.name === "realm — Private facts");
+            expect(supplement).toBeDefined();
+            const html = supplement.pages.map((page) => page.text.content).join("\n");
+            expect(html).toContain("Seat");
+            expect(html).toContain("vale");
+            if (mode === "gm") expect(html).toMatch(/<section class="secret"/);
         } finally {
             await session.dispose();
             tree.close();
@@ -1896,7 +2054,7 @@ it.each(["missing", "ambiguous"])(
     async (kind) => {
         const list =
             kind === "missing" ?
-                packs.slice(0, 1)
+                []
             :   [...packs, { name: "otherprivate", type: "JournalEntry", private: true }];
         const tree = input(list);
         tree.add("different", { population: { actual: 2300, apparent: 800 } });
@@ -1904,7 +2062,7 @@ it.each(["missing", "ambiguous"])(
         write(marker, "Existing output.");
         try {
             await expect(generatePacksJson({ config: tree.config })).rejects.toThrow(
-                /private JournalEntry destination/,
+                /require one JournalEntry destination/,
             );
             expect(fs.readFileSync(marker, "utf8")).toBe("Existing output.");
             expect(fs.readdirSync(tree.config.paths.packJson)).toEqual(["journals"]);

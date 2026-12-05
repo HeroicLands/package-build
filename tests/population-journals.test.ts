@@ -16,7 +16,7 @@ const packs = [
     { name: "journals", type: "JournalEntry", default: true },
     { name: "private", type: "JournalEntry", private: true },
 ];
-const config = { contentPackage: "demo", packs };
+const config = { contentPackage: "demo", packs, docEntryTypes: new Set(["affiliation"]) };
 const record = {
     package: "demo",
     type: "affiliation",
@@ -98,13 +98,14 @@ it("does not make a broken subject link for a stub, and writes its supplement th
     expect(publicWritten).toEqual([]);
 });
 
-it("requires an unambiguous system-neutral private destination only for differing facts", () => {
-    expect(() => plan([record], packs.slice(0, 1))).toThrow(
-        /package-build.config.yaml: error:.*private JournalEntry/,
-    );
+it("requires an unambiguous system-neutral destination only for differing facts", () => {
+    expect(plan([record], packs.slice(0, 1))).toMatchObject({
+        pack: "journals",
+        secretSections: true,
+    });
     expect(() =>
         plan([record], [{ name: "private", type: "JournalEntry", private: true, prebuilt: true }]),
-    ).toThrow(/private JournalEntry/);
+    ).toThrow(/JournalEntry destination/);
     const ambiguous = [...packs, { name: "other", type: "JournalEntry", private: true }];
     expect(() => plan([record], ambiguous)).toThrow(/unique/);
     expect(() =>
@@ -134,6 +135,7 @@ it("requires an unambiguous system-neutral private destination only for differin
 it("uses an existing private page's population panel but retains empty-body delivery", () => {
     const privateRecord = {
         ...record,
+        type: "place",
         tags: ["gm"],
         data: { pack: "private", population: { actual: 230, apparent: 0 } },
     };

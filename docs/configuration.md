@@ -1134,11 +1134,13 @@ figures gets a small GM entry holding both figures, unless its own JournalEntry
 pack is compiled (not `prebuilt`), the pack is private or the note is tagged
 `gm`, and the page already has content, with its generated Settlements section
 when settlement rows differ.
-Notes that get the entry share one destination: a private JournalEntry pack
-that is compiled and declares no `system`. The destination is the JournalEntry
-default when the default is such a pack; otherwise it is the single such pack
-the package declares. A package with no such pack, or with several and no
-qualifying default, stops before writing:
+Notes that get the entry share one compiled, system-neutral JournalEntry
+destination. A private pack is preferred. When no private pack exists, an
+ordinary pack holds the facts inside a Foundry secret section. The secret
+section hides the facts in a player's normal view but does not restrict access
+to the raw entry; a private pack restricts access to GMs. The destination
+is the JournalEntry default when eligible, or the sole eligible pack. An absent
+or ambiguous destination stops the compile before writing:
 
 ```yaml
 packs:
@@ -1146,10 +1148,14 @@ packs:
   - { name: gm-journals, type: JournalEntry, label: GM Journals, private: true }
 ```
 
-> `Differing actual and apparent populations require one private JournalEntry destination; configure a unique system-neutral private pack or a private default.`
+> `Secret governments, seats, and population facts require one JournalEntry destination; configure a unique system-neutral pack or an eligible default.`
+
+When private packs exist but do not provide a unique destination, the diagnostic
+names a `private pack`. A secret government or seat whose target cannot be
+resolved also stops the compile before writing.
 
 The refusal is a located diagnostic that names the configuration file. Site-only
-and index-only runs write no Foundry pack and need no private pack. The note
+and index-only runs write no Foundry pack. The note
 side of the rule is in
 [Frontmatter](authoring/frontmatter.md).
 
