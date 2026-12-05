@@ -413,6 +413,25 @@ describe("rendering a result", () => {
 describe("preparing directives ahead of expansion", () => {
     const body = "```sql\nSELECT name.full AS \"Name\" FROM notes WHERE type = 'skill'\n```\n";
 
+    it("retains individually addressable header findings and the legacy reason", async () => {
+        const markdown = "```sql {allow-empty=yes section-level=9}\nSELECT 1\n```";
+        const result = (await prepareSqlTables(db, [{ source: "N.md", markdown }])).get(
+            "N.md",
+        )?.[0];
+        expect(result.findings.map((finding: { rule: string }) => finding.rule)).toEqual([
+            "table.sql-allow-empty-boolean",
+            "table.sql-section-level-invalid",
+        ]);
+        expect(result.reason).toBe(
+            result.findings.map((finding: { message: string }) => finding.message).join("; "),
+        );
+        expect(
+            result.findings.filter(
+                (finding: { rule: string }) => finding.rule !== "table.sql-allow-empty-boolean",
+            ),
+        ).toHaveLength(1);
+    });
+
     it("keys each result by its note, then by the directive's ordinal", async () => {
         const prepared = await prepareSqlTables(db, [{ source: "N.md", markdown: body }]);
 
