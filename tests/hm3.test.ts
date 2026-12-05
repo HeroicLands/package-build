@@ -644,8 +644,8 @@ describe("one note carrying both blocks compiles a document in each system", () 
 
     it("uses HM3's character and creature defaults in compiled actor documents", () => {
         const actors = packDocs(root, "actors-hm3");
-        expect(actors["Sir Aldric"].img).toBe("systems/hm3/assets/images/knightsilhouette.svg");
-        expect(actors["White Hart"].img).toBe("systems/hm3/assets/images/monstersilhouette.svg");
+        expect(actors["Sir Aldric"].img).toBe("systems/hm3/images/knightsilhouette.svg");
+        expect(actors["White Hart"].img).toBe("systems/hm3/images/monstersilhouette.svg");
     });
 
     it("writes each actor's shared facts at its own system's paths", () => {
@@ -849,9 +849,9 @@ describe("an embedded reference naming a mysticalability subtype carries default
     });
 
     it.each([
-        ["spell", "systems/hm3/assets/icons/pentacle.svg"],
-        ["invocation", "systems/hm3/assets/icons/circle.svg"],
-        ["psionic", "systems/hm3/assets/icons/psionics.svg"],
+        ["spell", "systems/hm3/icons/pentacle.svg"],
+        ["invocation", "systems/hm3/icons/circle.svg"],
+        ["psionic", "systems/hm3/icons/psionics.svg"],
     ])("gives a standalone %s entry its subtype's own default art", (subType, expected) => {
         const pack = hm3Actors();
         const doc = pack.resolveEmbedded(
