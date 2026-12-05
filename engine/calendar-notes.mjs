@@ -502,9 +502,10 @@ function whole(value) {
 }
 
 /** A finding positioned at a `data:` key of a note. */
-function atData(note, keyPath, severity, message) {
+function atData(rule, note, keyPath, severity, message) {
     return {
         file: note.file,
+        rule,
         ...positionOfFrontmatterPath(note.raw ?? "", ["data", ...keyPath], { key: true }),
         severity,
         message,
@@ -519,13 +520,20 @@ export function checkCalendarDateFormats(note) {
     if (!formats || typeof formats !== "object" || Array.isArray(formats)) return [];
     if (!Object.keys(formats).length)
         return [
-            atData(note, ["formats"], "error", "data.formats needs at least one named pattern"),
+            atData(
+                "calendar.formats-required",
+                note,
+                ["formats"],
+                "error",
+                "data.formats needs at least one named pattern",
+            ),
         ];
     const findings = [];
     for (const [slot, value] of Object.entries(formats)) {
         if (!/^[A-Za-z][A-Za-z0-9]*$/.test(slot)) {
             findings.push(
                 atData(
+                    "calendar.format-name",
                     note,
                     ["formats", slot],
                     "error",
@@ -537,17 +545,21 @@ export function checkCalendarDateFormats(note) {
         // A pattern that is not a string is the inner-key check's finding.
         if (typeof value !== "string") continue;
         const syntaxError = calendarFormatSyntaxError(value);
-        if (syntaxError) findings.push(atData(note, ["formats", slot], "error", syntaxError));
+        if (syntaxError)
+            findings.push(atData(undefined, note, ["formats", slot], "error", syntaxError));
         else if (slot === "display") {
             const printError = printableCalendarFormatError(value);
-            if (printError) findings.push(atData(note, ["formats", slot], "error", printError));
+            if (printError)
+                findings.push(
+                    atData("calendar.format-display", note, ["formats", slot], "error", printError),
+                );
         }
     }
     const readable = Object.keys(formats).filter((slot) => slot !== "display");
     const standard = Object.hasOwn(formats, "std") ? "std" : readable[0];
     if (standard !== undefined && typeof formats[standard] === "string") {
         const error = readableCalendarFormatError(formats[standard]);
-        if (error) findings.push(atData(note, ["formats", standard], "error", error));
+        if (error) findings.push(atData(undefined, note, ["formats", standard], "error", error));
     }
     return findings;
 }
@@ -568,6 +580,7 @@ function checkCalendarDayNames(note, daysPerYear) {
             if (start <= prior || (Number.isSafeInteger(daysPerYear) && start > daysPerYear))
                 findings.push(
                     atData(
+                        "calendar.season-order",
                         note,
                         ["seasons", position, "start"],
                         "error",
@@ -590,6 +603,7 @@ function checkCalendarDayNames(note, daysPerYear) {
             )
                 findings.push(
                     atData(
+                        "calendar.named-day-range",
                         note,
                         ["namedDays", position, "day"],
                         "error",
@@ -633,6 +647,7 @@ export function checkWorldFacts(note, { index } = {}) {
         for (const key of written) {
             findings.push(
                 atData(
+                    "calendar.world-fact-placement",
                     note,
                     [key],
                     "error",
@@ -658,6 +673,7 @@ export function checkWorldFacts(note, { index } = {}) {
         if (parsed.date && parsed.date.precision !== "day")
             findings.push(
                 atData(
+                    "calendar.moon-specific-day",
                     note,
                     ["moon", "newOn"],
                     "error",
@@ -679,6 +695,7 @@ export function checkWorldFacts(note, { index } = {}) {
             .map((other) => other.rel ?? other.file);
         findings.push(
             atData(
+                key === "year" ? "calendar.year-duplicate" : "calendar.moon-duplicate",
                 note,
                 [key],
                 "error",
@@ -692,6 +709,7 @@ export function checkWorldFacts(note, { index } = {}) {
     if (written.includes("moon") && notesCarrying(index, "year").length === 0) {
         findings.push(
             atData(
+                "calendar.moon-year-required",
                 note,
                 ["moon"],
                 "error",
@@ -735,6 +753,7 @@ export function checkCalendarNote(note, { index } = {}) {
         for (const key of written) {
             findings.push(
                 atData(
+                    "calendar.calendar-field-placement",
                     note,
                     [key],
                     "error",
@@ -753,6 +772,11 @@ export function checkCalendarNote(note, { index } = {}) {
             file: note.file,
             ...positionInFrontmatter(note.raw ?? "", "subType", undefined, { topLevel: true }),
             severity: "error",
+            rule: {
+                months: "calendar.months-required",
+                epoch: "calendar.epoch-required",
+                eras: "calendar.eras-required",
+            }[required],
             message:
                 `a calendar divides the year and says where the count begins, so ` +
                 `this note must state \`data.${required}\``,
@@ -764,6 +788,7 @@ export function checkCalendarNote(note, { index } = {}) {
         if (!/^-?\d+\.\d+$/.test(epochText) || /^-?0+\./.test(epochText))
             findings.push(
                 atData(
+                    "calendar.epoch-canonical",
                     note,
                     ["epoch"],
                     "error",
@@ -782,6 +807,7 @@ export function checkCalendarNote(note, { index } = {}) {
         if (parsed.date && parsed.date.precision !== "day")
             findings.push(
                 atData(
+                    "calendar.epoch-specific-day",
                     note,
                     ["epoch"],
                     "error",
@@ -827,6 +853,7 @@ function checkMonthSum(note, index) {
     if (sum === days) return [];
     return [
         atData(
+            "calendar.month-sum",
             note,
             ["months"],
             "error",
@@ -860,6 +887,7 @@ function checkEraShortcodes(note) {
         if (seen.has(shortcode)) {
             findings.push(
                 atData(
+                    "calendar.era-duplicate",
                     note,
                     ["eras", position],
                     "error",
@@ -880,6 +908,7 @@ function checkEraShortcodes(note) {
             if (typeof value === "string" && value.split("{date}").length !== 2)
                 findings.push(
                     atData(
+                        "calendar.era-label-slot",
                         note,
                         ["eras", position, "label", key],
                         "error",
