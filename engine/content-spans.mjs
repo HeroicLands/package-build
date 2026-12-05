@@ -100,6 +100,7 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
         let finish = end + 1;
         let parsed = { id: "", classes: [], values: {}, problems: [] };
         let unclosedAttributes = false;
+        let unclosedVerse = false;
         if (state.src[finish] === "{") {
             let quote = false,
                 escape = false,
@@ -119,6 +120,9 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
             }
             if (close === state.posMax) {
                 unclosedAttributes = true;
+                unclosedVerse = parseExtensionAttributes(
+                    state.src.slice(finish + 1, close),
+                ).classes.includes("verse");
                 parsed.problems.push("span attributes need closing {…} braces");
             } else {
                 parsed = parseExtensionAttributes(state.src.slice(finish + 1, close), {
@@ -181,6 +185,7 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
             text: state.src.slice(start + 1, end),
             problems,
             problemRules: unclosedAttributes ? ["content.span-attributes-unclosed"] : [],
+            unclosedVerse,
             attributePositions: Object.fromEntries(
                 Object.entries(parsed.positions ?? {}).map(([key, positions]) => [
                     key,
@@ -304,7 +309,15 @@ export function scanSpans(source) {
                 const message = typeof problem === "string" ? problem : problem.message;
                 const rule =
                     typeof problem === "string" ? child.meta.problemRules?.[index] : problem.rule;
-                errors.push({ line, column, message, ...(rule ? { rule } : {}) });
+                errors.push({
+                    line,
+                    column,
+                    message,
+                    ...(rule ? { rule } : {}),
+                    ...(rule === "content.span-attributes-unclosed" && child.meta.unclosedVerse ?
+                        { verse: true }
+                    :   {}),
+                });
             }
         }
     };

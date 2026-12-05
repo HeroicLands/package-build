@@ -5,6 +5,12 @@ import { CONTENT_SPAN_RULES } from "../engine/rules-content-spans.mjs";
 import { BasePackCompiler } from "../engine/base-compiler.mjs";
 import { markdownToTypst } from "../engine/pdf-render.mjs";
 import { renderSitePage, pageDiagnostics } from "../engine/site-page.mjs";
+import { markupFindings } from "../engine/markup-validation.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fixture, note, write } from "./content-session-fixture.js";
+import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
 
 describe("span diagnostic rules", () => {
     it("codes an unterminated attribute list at the span", () => {
@@ -46,6 +52,53 @@ describe("span diagnostic rules", () => {
             }),
         ]);
     });
+
+    it("keeps an unclosed verse attribute finding in markup lint", () => {
+        const findings = markupFindings("[Words]{.verse", "note.md");
+        expect(findings).toEqual([
+            expect.objectContaining({
+                file: "note.md",
+                line: 1,
+                column: 1,
+                rule: "content.span-attributes-unclosed",
+            }),
+        ]);
+        expect(markupFindings("[Words]{.name", "note.md")).toEqual([]);
+        expect(markupFindings('[Words]{title=".verse', "note.md")).toEqual([]);
+    });
+
+    it(
+        "reports the surviving code through content lint",
+        () => {
+            const input = fixture(0);
+            try {
+                write(
+                    path.join(input.config.paths.content, "Verse.md"),
+                    note(
+                        { type: "lore", shortcode: "verse", name: { full: "Verse" } },
+                        "[Words]{.verse",
+                    ),
+                );
+                const result = spawnSync(
+                    process.execPath,
+                    [path.resolve(__dirname, "../bin/package-build.mjs"), "lint"],
+                    {
+                        cwd: input.root,
+                        env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                        encoding: "utf8",
+                    },
+                );
+                const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+                expect(result.status).not.toBe(0);
+                expect(output).toContain("[content.span-attributes-unclosed]");
+                expect(output.match(/\[content\.span-attributes-unclosed\]/g)).toHaveLength(1);
+                expect(output).not.toContain("[content.span-verse-brackets]");
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
 
     it("declares each locally emitted code exactly once", () => {
         const rules = CONTENT_SPAN_RULES.map((rule) => rule.code);
