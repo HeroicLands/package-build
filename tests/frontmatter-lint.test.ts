@@ -6,6 +6,11 @@
  */
 
 import { describe, it, expect } from "vitest";
+import {
+    createDiagnosticRuleRegistry,
+    createExceptionTracker,
+} from "../engine/diagnostic-rules.mjs";
+import { FRONTMATTER_RULES } from "../engine/rules-frontmatter.mjs";
 
 import {
     UNIVERSAL_KEYS,
@@ -779,5 +784,49 @@ describe("affiliation domains", () => {
             vocabulary: NOTE_VOCABULARY,
         });
         expect(messages(findings)).toContain('"domains" is not');
+    });
+});
+
+describe("frontmatter diagnostic exceptions", () => {
+    it("suppresses only the selected rule and verified note", () => {
+        const makeNote = (shortcode: string, address: string) => ({
+            file: `/tree/${shortcode}.md`,
+            address,
+            type: "lore",
+            raw: `---\ntype: lore\nshortcode: ${shortcode}\nname:\n  full: ''\n  sort: ''\n---\n`,
+            fm: { type: "lore", shortcode, name: { full: "", sort: "" } },
+        });
+        const notes = [
+            makeNote("one", "demo-note-lore-one"),
+            makeNote("two", "demo-note-lore-two"),
+            makeNote("three", "demo-note-lore-wrong"),
+        ];
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry([...FRONTMATTER_RULES]),
+            contentPackage: "demo",
+            entries: [
+                {
+                    rule: "frontmatter.name-full",
+                    address: "demo-note-lore-one",
+                    reason: "Example.",
+                },
+            ],
+        });
+        const result = lintFrontmatter({ notes, contentPackage: "demo", types: ["lore"] } as any, {
+            schemas: { lore: [] } as any,
+            references: false,
+            exceptionTracker: tracker,
+        });
+        const relevant = result.findings.filter((finding) =>
+            finding.rule?.startsWith("frontmatter.name-"),
+        );
+        expect(relevant.map(({ file, rule, address }) => [file, rule, address])).toEqual([
+            ["/tree/one.md", "frontmatter.name-sort", "demo-note-lore-one"],
+            ["/tree/three.md", "frontmatter.name-full", undefined],
+            ["/tree/three.md", "frontmatter.name-sort", undefined],
+            ["/tree/two.md", "frontmatter.name-full", "demo-note-lore-two"],
+            ["/tree/two.md", "frontmatter.name-sort", "demo-note-lore-two"],
+        ]);
+        expect(tracker.counts()).toEqual([1]);
     });
 });
