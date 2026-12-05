@@ -900,8 +900,16 @@ function retainForeign(packet, unchangedCredits = new Set(), creditLists = new M
 function assertUnambiguousCredits(counts, unchangedCredits) {
     for (const field of unchangedCredits)
         if ((counts.get(field) ?? 0) > 1)
-            throw new Error(
-                `${field}: duplicate XMP properties; explicitly replace or remove ${field} to edit this packet`,
+            throw Object.assign(
+                new Error(
+                    `${field}: duplicate XMP properties; explicitly replace or remove ${field} to edit this packet`,
+                ),
+                {
+                    rule:
+                        field === "creator" ?
+                            "art.creator-credit-duplicate"
+                        :   "art.rights-credit-duplicate",
+                },
             );
 }
 
@@ -1662,6 +1670,9 @@ function managedPropertyDocument(packet, properties) {
  * @param {string} [options.elementParentMessage] - Invalid element-parent diagnostic.
  * @param {boolean} [options.resource] - Whether an RDF resource attribute supplies the value.
  * @param {string} [options.conflictMessage] - Conflicting resource and text diagnostic.
+ * @param {string} options.parentRule - Invalid property parent rule.
+ * @param {string} options.shapeRule - Invalid property value shape rule.
+ * @param {string} [options.conflictRule] - Conflicting resource and text rule.
  * @returns {string[]} Values in document order.
  */
 function managedPropertyValues(
@@ -1674,6 +1685,9 @@ function managedPropertyValues(
         elementParentMessage = shapeMessage,
         resource = false,
         conflictMessage,
+        parentRule,
+        shapeRule,
+        conflictRule,
     },
 ) {
     const values = [];
@@ -1686,13 +1700,16 @@ function managedPropertyValues(
         for (let j = 0; j < node.attributes.length; j++) {
             const attr = node.attributes.item(j);
             if (!matches(attr)) continue;
-            if (!description(node)) throw new Error(parentMessage);
+            if (!description(node))
+                throw Object.assign(new Error(parentMessage), { rule: parentRule });
             values.push(attr.value);
         }
         if (!matches(node)) continue;
-        if (!description(node.parentNode)) throw new Error(elementParentMessage);
+        if (!description(node.parentNode))
+            throw Object.assign(new Error(elementParentMessage), { rule: parentRule });
         for (let child = node.firstChild; child; child = child.nextSibling)
-            if (child.nodeType !== 3 && child.nodeType !== 4) throw new Error(shapeMessage);
+            if (child.nodeType !== 3 && child.nodeType !== 4)
+                throw Object.assign(new Error(shapeMessage), { rule: shapeRule });
         let reference;
         for (let j = 0; j < node.attributes.length; j++) {
             const attr = node.attributes.item(j);
@@ -1704,10 +1721,10 @@ function managedPropertyValues(
                 reference === undefined
             )
                 reference = attr.value;
-            else throw new Error(shapeMessage);
+            else throw Object.assign(new Error(shapeMessage), { rule: shapeRule });
         }
         if (reference !== undefined && node.textContent.trim() !== "")
-            throw new Error(conflictMessage);
+            throw Object.assign(new Error(conflictMessage), { rule: conflictRule });
         values.push(reference ?? node.textContent);
     }
     return values;
@@ -1738,12 +1755,17 @@ function readGeneration(packet, includeSource = false) {
     const values = managedPropertyValues(document, {
         namespace: HL_NAMESPACE,
         local: "ai",
+        parentRule: "art.ai-xmp-parent",
+        shapeRule: "art.ai-xmp-shape",
         parentMessage,
         shapeMessage: "ai: expected a boolean XMP property",
     });
     const sources = managedPropertyValues(document, {
         namespace: IPTC_NAMESPACE,
         local: "DigitalSourceType",
+        parentRule: "art.source-type-xmp-parent",
+        shapeRule: "art.source-type-xmp-shape",
+        conflictRule: "art.source-type-xmp-conflict",
         parentMessage,
         shapeMessage: "digitalSourceType: invalid XMP property",
         resource: true,
@@ -1793,6 +1815,8 @@ function readNonAiAlternative(packet) {
     return managedPropertyValues(document, {
         namespace: HL_NAMESPACE,
         local: "nonAiAlternative",
+        parentRule: "art.alternative-xmp-parent",
+        shapeRule: "art.alternative-xmp-shape",
         parentMessage,
         elementParentMessage: parentMessage,
         shapeMessage: "nonAiAlternative: expected an Address text property",
@@ -1901,6 +1925,8 @@ function readSubject(packet) {
     return managedPropertyValues(document, {
         namespace: HL_NAMESPACE,
         local: "subject",
+        parentRule: "art.subject-xmp-parent",
+        shapeRule: "art.subject-xmp-shape",
         parentMessage: "hl:subject must belong to an RDF Description",
         shapeMessage: `hl:subject must be one text value: ${ART_SUBJECTS.join(", ")}`,
     })[0];
@@ -2003,6 +2029,29 @@ function withIdentifier(record) {
     return out;
 }
 
+const FIELD_VALUE_RULES = Object.freeze({
+    address: "art.address-value-invalid",
+    kind: "art.kind-value-invalid",
+    subject: "art.subject-value-invalid",
+    name: "art.name-value-invalid",
+    primaryNote: "art.primary-note-value-invalid",
+    nonAiAlternative: "art.non-ai-alternative-value-invalid",
+    role: "art.role-value-invalid",
+    derived: "art.derived-value-invalid",
+    derivedFrom: "art.derived-from-value-invalid",
+    prompt: "art.prompt-value-invalid",
+    generator: "art.generator-value-invalid",
+    title: "art.title-value-invalid",
+    rights: "art.rights-value-invalid",
+    license: "art.license-value-invalid",
+    digitalSourceType: "art.digital-source-type-value-invalid",
+    created: "art.created-value-invalid",
+    software: "art.software-value-invalid",
+    description: "art.description-value-invalid",
+    source: "art.source-value-invalid",
+    processing: "art.processing-value-invalid",
+});
+
 /** Validate the fields of a merged record. */
 function validateRecord(record) {
     if (!record.address)
@@ -2084,7 +2133,9 @@ function validateRecord(record) {
         if (field === "composition" || field === "ai" || field === "creator") continue;
         const value = record[field];
         if (value !== undefined && (typeof value !== "string" || value === "")) {
-            throw new Error(`${field} must be a non-empty string`);
+            throw Object.assign(new Error(`${field} must be a non-empty string`), {
+                rule: FIELD_VALUE_RULES[field],
+            });
         }
     }
     if (
@@ -2162,8 +2213,16 @@ function buildPacket(existing, record, fields = {}) {
             assertUnambiguousCredits(counts, unchangedCredits);
             for (const field of unsafeCredits)
                 if (unchangedCredits.has(field))
-                    throw new Error(
-                        `${field}: cannot preserve the complete credit property: ${kept.reason}`,
+                    throw Object.assign(
+                        new Error(
+                            `${field}: cannot preserve the complete credit property: ${kept.reason}`,
+                        ),
+                        {
+                            rule:
+                                field === "creator" ?
+                                    "art.creator-credit-unpreservable"
+                                :   "art.rights-credit-unpreservable",
+                        },
                     );
             creditLists.clear();
             foreignXmp = "discarded";
