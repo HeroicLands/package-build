@@ -1528,7 +1528,12 @@ function workVerse(token, poem, ctx) {
                 ].join(", "),
             );
             const columns = labelled ? "2.5em, 1fr, 1fr" : "1fr, 1fr";
-            return `#set text(dir: ltr)\n#grid(columns: (${columns}), column-gutter: 1.5em, row-gutter: 0.35em,\n  ${cells.join(",\n  ")}\n)`;
+            const spacedFace = [...(ctx.faces?.values() ?? [])].find(
+                (entry) => nativeClasses?.includes(entry.class) && entry.lineHeight !== undefined,
+            );
+            const grid = spacedFace ? "#context grid" : "#grid";
+            const gutter = spacedFace ? "par.leading" : "0.35em";
+            return `#set text(dir: ltr)\n${grid}(columns: (${columns}), column-gutter: 1.5em, row-gutter: ${gutter},\n  ${cells.join(",\n  ")}\n)`;
         })
         .join("\n\n");
     const notes = (token.meta.verseNotes ?? []).map((line) => renderInline(line, ctx)).join("");
@@ -2121,13 +2126,15 @@ const WIDE_TABLE_COLUMNS = 3;
  * @returns {string} Typst markup.
  */
 function scriptFontsTypst(runs, families) {
-    const entry = (name, family, features = []) =>
+    /** @param {string} name @param {string} family @param {string[]} features @param {number} [lineHeight] */
+    const entry = (name, family, features = [], lineHeight = undefined) =>
         `"${escapeTypstString(name)}": (family: "${escapeTypstString(family)}", ` +
         `features: (${features.map((feature) => `"${escapeTypstString(feature)}"`).join(", ")}` +
-        `${features.length === 1 ? "," : ""}))`;
+        `${features.length === 1 ? "," : ""})${lineHeight === undefined ? "" : `, lineHeight: ${lineHeight}`})`;
     const faces = [];
     for (const face of runs.faces?.values() ?? [])
-        if (face.class && face.family) faces.push(entry(face.class, face.family, face.features));
+        if (face.class && face.family)
+            faces.push(entry(face.class, face.family, face.features, face.lineHeight));
     for (const [generic, name] of Object.entries(GENERIC_FONTS)) {
         const family = families[/** @type {"serif"|"sans"|"mono"} */ (generic)];
         if (family) faces.push(entry(name, family));
@@ -2193,7 +2200,13 @@ export function bookTypstPreamble(runs = {}, families = {}) {
             "  for name in classes {\n" +
             "    if name in book-script-fonts {\n" +
             "      let face = book-script-fonts.at(name)\n" +
-            "      styled = text(font: face.family, features: face.features, styled)\n" +
+            '      if "lineHeight" in face {\n' +
+            "        let current = styled\n" +
+            "        styled = context {\n" +
+            "          let height = calc.max(0em, face.lineHeight * 1em - par.leading)\n" +
+            "          text(font: face.family, features: face.features, top-edge: 0.8 * height, bottom-edge: -0.2 * height, current)\n" +
+            "        }\n" +
+            "      } else { styled = text(font: face.family, features: face.features, styled) }\n" +
             "    }\n" +
             "  }\n" +
             "  if lang != none { text(lang: lang, styled) } else { styled }\n" +

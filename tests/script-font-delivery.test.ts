@@ -161,6 +161,33 @@ describe("what is delivered", () => {
     });
 });
 
+describe("script font line height", () => {
+    it("validates the manifest multiplier and preserves it on the resolved face", () => {
+        const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "font-height-")));
+        try {
+            fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "demo" }));
+            install(root);
+            const file = path.join(root, "node_modules", "@heroiclands", "fonts", "fonts.json");
+            const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+            const first = manifest.families[0];
+            first.lineHeight = 1.725;
+            fs.writeFileSync(file, JSON.stringify(manifest));
+            const faces = resolveScriptFonts(root)!.faces;
+            expect(faces.get(first.class.replace(/^hl-/, ""))?.lineHeight).toBe(1.725);
+            expect([...faces.values()].some((face) => face.lineHeight === undefined)).toBe(true);
+            for (const invalid of [0, -1, "1.725", null]) {
+                first.lineHeight = invalid;
+                fs.writeFileSync(file, JSON.stringify(manifest));
+                expect(() => resolveScriptFonts(root)).toThrow(
+                    /fonts.json: error:.*lineHeight must be a positive finite number/,
+                );
+            }
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+});
+
 describe("the copy", () => {
     it("writes the delivered files and no others", () => {
         const dest = path.join(withFonts, "out", "web");

@@ -56,6 +56,7 @@ export const FONTS_MANIFEST = "fonts.json";
  * @property {Record<string, string>} files - Its font files, by format.
  * @property {string} direction - `ltr` or `rtl`.
  * @property {string[]} features - OpenType features it turns on.
+ * @property {number} [lineHeight] - Unitless baseline spacing relative to the font size.
  * @property {FaceCodepoint[]} [codepoints] - Every code point it draws.
  */
 
@@ -68,6 +69,7 @@ export const FONTS_MANIFEST = "fonts.json";
  * @property {string} class - The class that sets text in it.
  * @property {string} direction - `ltr` or `rtl`.
  * @property {string[]} features - OpenType features it turns on.
+ * @property {number} [lineHeight] - Unitless baseline spacing relative to the font size.
  * @property {ReadonlySet<number>} draws - Every code point it draws.
  * @property {string|undefined} file - The absolute path of its TrueType file,
  *   which the book draws a `scroll` fence's outlines from; `undefined` when the
@@ -152,6 +154,15 @@ export function resolveScriptFonts(rootDir) {
 
     const faces = new Map();
     for (const entry of manifest?.families ?? []) {
+        if (
+            entry.lineHeight !== undefined &&
+            (typeof entry.lineHeight !== "number" ||
+                !Number.isFinite(entry.lineHeight) ||
+                entry.lineHeight <= 0)
+        )
+            throw new Error(
+                `${manifestFile}: error: ${FONTS_PACKAGE} ${version}: ${entry.class ?? entry.family ?? "font"} lineHeight must be a positive finite number`,
+            );
         const slug = faceSlug(entry);
         if (!slug || faces.has(slug)) continue;
         const draws = new Set();
@@ -167,6 +178,7 @@ export function resolveScriptFonts(rootDir) {
                 class: entry.class,
                 direction: entry.direction === "rtl" ? "rtl" : "ltr",
                 features: Object.freeze([...(entry.features ?? [])]),
+                ...(entry.lineHeight === undefined ? {} : { lineHeight: entry.lineHeight }),
                 draws,
                 file:
                     typeof entry.files?.ttf === "string" ?

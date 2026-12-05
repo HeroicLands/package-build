@@ -70,3 +70,5 @@ SQL preparation caches authored answers and stub-inclusive comparisons in
 separate fields per query. Generated event fences read `entries` and `events`
 and skip the comparison; their authored/generated boundary is recorded when
 the sections are appended, independently of query text.
+
+Script font faces carry their optional positive, finite `lineHeight` multiplier from `fonts.json`. Book text uses it as baseline spacing in units of the active font size; Typst's paragraph leading is already part of that distance, so the text frame supplies the remainder. A face without the field uses the book's ordinary text metrics.

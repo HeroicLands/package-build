@@ -1024,6 +1024,8 @@ see [a mapped run's words](#an-encoded-runs-words).
   sans-serif; in Foundry they are the reader's generic families; in a book
   they are the book's own serif, sans and mono, as `pdf.fonts` names them.
 
+A face can declare its own line height. Books use that spacing for text in the face, including script blocks and inline passages; faces without a declaration use the book's normal spacing.
+
 **A face draws only the code points its `fonts.json` lists**, and whitespace.
 After the map, every other character in text set in a face is an error at the
 character it came from, so a box never reaches a reader. The generic families

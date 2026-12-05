@@ -354,6 +354,34 @@ describe("Foundry", () => {
 describe("Typst", () => {
     const typst = (source: string) => markdownToTypst(source, { runs: ctx });
 
+    it("uses the face's baseline spacing for inline and block script text", () => {
+        const face = [...ctx.faces!.values()][0];
+        const runs = { ...ctx, faces: new Map([[face.slug, { ...face, lineHeight: 1.725 }]]) };
+        const preamble = bookTypstPreamble(runs);
+        expect(preamble).toContain(`lineHeight: 1.725`);
+        expect(preamble).toContain("face.lineHeight * 1em - par.leading");
+        expect(preamble).toContain("top-edge: 0.8 * height, bottom-edge: -0.2 * height");
+        expect(preamble).toContain(
+            "else { styled = text(font: face.family, features: face.features, styled) }",
+        );
+        expect(typst(LTR)).toContain("#book-span(");
+        expect(typst(BLOCK)).toContain("#book-script-text(");
+    });
+
+    it("matches paired stanza row spacing to the font's contextual leading", () => {
+        const face = ctx.faces!.get("semaron-kuriale")!;
+        const runs = {
+            ...ctx,
+            faces: new Map([...ctx.faces!, [face.slug, { ...face, lineHeight: 1.725 }]]),
+        };
+        const stanza = markdownToTypst(POEM, { runs });
+        expect(stanza).toContain("#context grid(");
+        expect(stanza).toContain("row-gutter: par.leading");
+        expect(stanza).toContain("#book-script-text(");
+        expect(stanza).toContain("thrima");
+        expect(typst(POEM)).toContain("row-gutter: 0.35em");
+    });
+
     it("maps each face's class, and each generic family's, to its family in the preamble", () => {
         const preamble = bookTypstPreamble(ctx, {
             serif: "Libertinus Serif",
