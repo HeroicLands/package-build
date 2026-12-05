@@ -256,6 +256,7 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.verse-canto-class`                | Verse canto class.                                                                          |
 | `content.verse-canto-stanza`               | Verse canto stanza.                                                                         |
 | `content.verse-canto-syntax`               | Verse canto syntax.                                                                         |
+| `content.verse-div-attributes-braces`      | Verse div attributes require braces.                                                        |
 | `content.verse-div-empty`                  | Verse div empty.                                                                            |
 | `content.verse-div-syntax`                 | Verse div syntax.                                                                           |
 | `content.verse-div-unclosed`               | Verse div unclosed.                                                                         |
@@ -264,7 +265,10 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.verse-inline-canto`               | Verse inline canto.                                                                         |
 | `content.verse-tab`                        | Verse tab.                                                                                  |
 | `content.verse-vertical-class`             | Verse vertical class.                                                                       |
+| `content.verse-work-canto-count`           | Verse work versions require matching canto counts.                                          |
 | `content.verse-work-empty`                 | Verse work empty.                                                                           |
+| `content.verse-work-stanza-count`          | Corresponding cantos require matching stanza counts.                                        |
+| `content.verse-work-version-required`      | A verse work requires multiple versions.                                                    |
 | `coverage.affiliation-location-land`       | An affiliation location reaches a registered land.                                          |
 | `coverage.affiliation-location-required`   | An affiliation declares its location.                                                       |
 | `coverage.affiliation-location-unresolved` | An affiliation location resolves.                                                           |
