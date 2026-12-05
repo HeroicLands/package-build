@@ -1,0 +1,62 @@
+/*
+ * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/** Rules supplied by the content outline and coverage guards. */
+export const EXTERNAL_GUARD_RULES = Object.freeze([
+    { code: "outline.missing-required", description: "A note has its required outline anchor." },
+    { code: "outline.forbidden-slot", description: "A note omits slots forbidden for its kind." },
+    { code: "outline.see-also-not-last", description: "See Also is the final section." },
+    { code: "outline.misplaced-level", description: "An outline anchor uses its required level." },
+    { code: "outline.out-of-order", description: "Outline slots occur in their required order." },
+    {
+        code: "outline.scenario-backlink",
+        description: "A scenario location links back to the scenario.",
+    },
+    { code: "coverage.homed-being", description: "A settlement has a homed being." },
+    ...[
+        "warrior",
+        "skirmisher",
+        "infiltrator",
+        "mage",
+        "cleric",
+        "healer",
+        "scholar",
+        "courtier",
+        "woodsman",
+        "mariner",
+        "artisan",
+        "trader",
+        "commoner",
+        "entertainer",
+        "guildsperson",
+    ].map((archetype) => ({
+        code: `coverage.archetype-${archetype}`,
+        description: `A land has ${archetype} coverage.`,
+    })),
+    { code: "coverage.unpointed-child", description: "A child note is linked from its parent." },
+    {
+        code: "coverage.shared-governance",
+        description: "A distinct polity has distinct governance.",
+    },
+    { code: "coverage.reciprocal-links", description: "Related places link reciprocally." },
+    { code: "coverage.cast-resolves", description: "A scenario's cast and locations resolve." },
+    {
+        code: "coverage.unique-linked",
+        description: "A unique item is linked to a person or place.",
+    },
+    { code: "coverage.district-parent", description: "A district has a valid parent." },
+    {
+        code: "coverage.affiliation-location-required",
+        description: "An affiliation declares its location.",
+    },
+    {
+        code: "coverage.affiliation-location-unresolved",
+        description: "An affiliation location resolves.",
+    },
+    {
+        code: "coverage.affiliation-location-land",
+        description: "An affiliation location reaches a registered land.",
+    },
+]);

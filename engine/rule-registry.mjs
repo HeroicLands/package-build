@@ -8,6 +8,40 @@ import { ART_DIAGNOSTIC_RULES } from "./rules-art.mjs";
 import { ART_PROVENANCE_DIAGNOSTIC_RULES } from "./rules-art-provenance.mjs";
 import { CONTENT_INDEX_RULES } from "./rules-content-index.mjs";
 import { CONTENT_LINT_RULES } from "./rules-content-lint.mjs";
+import { CONTENT_SPAN_RULES } from "./rules-content-spans.mjs";
+import { HOMEPAGE_NAME_RULES } from "./rules-homepage-name.mjs";
+import { EXPRESSION_RULES } from "./rules-expressions.mjs";
+import { SETTLEMENT_RULES } from "./settlement-rules.mjs";
+import { SPAN_HELPER_RULES } from "./rules-span-helpers.mjs";
+import { CALENDAR_RULES } from "./rules-calendar.mjs";
+import { EXTERNAL_GUARD_RULES } from "./rules-external-guards.mjs";
+import { CALENDAR_FORMAT_RULES } from "./rules-calendar-format.mjs";
+import { CONTENT_BLOCK_RULES } from "./rules-content-blocks.mjs";
+import { CONTENT_SCROLL_RULES } from "./rules-content-scroll.mjs";
+
+export const EXCEPTION_RULES = Object.freeze([
+    {
+        code: "config.exception-shape",
+        description: "An exception declares exactly the required fields.",
+    },
+    { code: "config.exception-rule", description: "An exception declares a valid rule code." },
+    { code: "config.exception-unknown-rule", description: "An exception names a registered rule." },
+    {
+        code: "config.exception-address",
+        description: "An exception declares a valid address pattern.",
+    },
+    { code: "config.exception-reason", description: "An exception gives its reason." },
+    { code: "config.exception-unmatched", description: "An exception address matches a note." },
+    { code: "config.exception-unused", description: "An exception suppresses a finding." },
+    {
+        code: "config.exception-incomplete",
+        description: "All exception-checking stages complete before the audit.",
+    },
+    {
+        code: "config.rule-reference",
+        description: "The published diagnostic reference matches the registry.",
+    },
+]);
 
 /**
  * Create the registry used by package-build and participating external guards.
@@ -21,6 +55,17 @@ export function createPackageDiagnosticRuleRegistry(externalRules = []) {
         ...ART_PROVENANCE_DIAGNOSTIC_RULES,
         ...CONTENT_INDEX_RULES,
         ...CONTENT_LINT_RULES,
+        ...CONTENT_SPAN_RULES,
+        ...HOMEPAGE_NAME_RULES,
+        ...EXPRESSION_RULES,
+        ...SETTLEMENT_RULES,
+        ...SPAN_HELPER_RULES,
+        ...CALENDAR_RULES,
+        ...CALENDAR_FORMAT_RULES,
+        ...CONTENT_BLOCK_RULES,
+        ...CONTENT_SCROLL_RULES,
+        ...EXTERNAL_GUARD_RULES,
+        ...EXCEPTION_RULES,
         ...externalRules,
     ]);
 }

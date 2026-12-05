@@ -13,7 +13,7 @@
 
 /** One invocation's authored sources and context-specific prepared views. */
 import { assertSettlementRecords } from "./settlement-tables.mjs";
-import { noteFile } from "./index-records.mjs";
+import { isNoteRecord, noteFile } from "./index-records.mjs";
 import { buildCompileAudiences } from "./compile-corpus.mjs";
 import path from "node:path";
 import fs from "node:fs";
@@ -33,6 +33,7 @@ import { loadPackConfig, configSourcePath, locateConfigError } from "./pack-conf
 import { privateArtRoots } from "./art-inputs.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { lintNoteStates } from "./stub-lint.mjs";
+import { encodeAddresses } from "./address-values.mjs";
 
 /**
  * @typedef {"index"|"lint"|"links"|"compile"} ContentTarget
@@ -54,6 +55,8 @@ import { lintNoteStates } from "./stub-lint.mjs";
  * @property {ReturnType<import("./art-masters.mjs").collectArtMasters>["masters"]} masters
  * @property {ReturnType<typeof loadForeignIndexes>} foreign
  * @property {ContentSyntax} syntax
+ * @property {import("./exception-run.mjs").ExceptionStage|undefined} exceptionStage
+ * @property {import("./exception-run.mjs").ExceptionStage|undefined} indexExceptionStage
  * @property {(options?: ContentSessionContext) => void} assertContext
  * @property {(audience?: "all"|"public") => ReturnType<typeof sql.prepareTreeSqlTables>} sqlTables
  * @property {() => ReturnType<typeof sql.prepareLinkSqlTables>} linkTables
@@ -73,6 +76,21 @@ import { lintNoteStates } from "./stub-lint.mjs";
  */
 export const CONTENT_TARGETS = Object.freeze(["index", "lint", "links", "compile"]);
 
+/** Register only authored note identities with an exception stage.
+ * @param {import("./exception-run.mjs").ExceptionStage} stage - Index participant.
+ * @param {Record<string, any>[]} records - Captured index records.
+ */
+export function registerExceptionNotes(stage, records) {
+    stage.registerNotes(
+        records.filter(isNoteRecord).flatMap((record) => {
+            const canonical = record.address?.canonical;
+            if (!canonical) return [];
+            const value = typeof canonical === "string" ? canonical : encodeAddresses(canonical);
+            return typeof value === "string" ? [value] : [];
+        }),
+    );
+}
+
 /**
  * Capture one source tree for index, lint, links and compilation.
  * No source or parser state is persisted or reused by another invocation.
@@ -85,6 +103,8 @@ export const CONTENT_TARGETS = Object.freeze(["index", "lint", "links", "compile
  * @param {ReturnType<typeof routerFor>} [options.router] - One router shared by this session's compile.
  * @param {boolean} [options.trackChanges] - Snapshot physical input metadata for build phase guards.
  * @param {ReturnType<typeof createContentTimings>} [options.timings] - Invocation stage accounting.
+ * @param {import("./exception-run.mjs").ExceptionStage} [options.exceptionStage] - Shared compilation exception participant.
+ * @param {import("./exception-run.mjs").ExceptionStage} [options.indexExceptionStage] - Shared index exception participant.
  * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [options.sqlTimings] - Per-query SQL accounting; absent, queries are not timed.
  * @param {string[]} [archiveRoots] Verified session-owned archive roots.
  * @returns {Promise<ContentSession>} Captured sources and lazy prepared views; dispose after use.
@@ -99,6 +119,8 @@ async function createContentSessionInternal(
         timings = createContentTimings(),
         trackChanges = false,
         sqlTimings,
+        exceptionStage,
+        indexExceptionStage,
     } = {},
     archiveRoots,
 ) {
@@ -127,6 +149,8 @@ async function createContentSessionInternal(
                     timings,
                     trackChanges,
                     sqlTimings,
+                    exceptionStage,
+                    indexExceptionStage,
                 },
                 opened.map((entry) => entry.root),
             );
@@ -229,6 +253,33 @@ async function createContentSessionInternal(
             masterRecords: artModule ? artModule.masterAssetRecords(art.masters) : [],
         }),
     );
+    if (indexExceptionStage) {
+        registerExceptionNotes(indexExceptionStage, records);
+        const missingRecords = new Set();
+        for (const collection of [problems, warnings]) {
+            const retained = collection.filter((finding) => {
+                const suppressed =
+                    typeof finding.rule === "string" &&
+                    typeof finding.address === "string" &&
+                    config.exceptions?.some((entry) => entry.rule === finding.rule) &&
+                    indexExceptionStage.suppress({
+                        rule: finding.rule,
+                        address: finding.address,
+                    });
+                if (suppressed && finding.recordMissing && finding.severity === "error")
+                    missingRecords.add(finding.file);
+                return !suppressed;
+            });
+            collection.splice(0, collection.length, ...retained);
+        }
+        for (const file of missingRecords)
+            problems.push({
+                file,
+                severity: "error",
+                rule: "content.index-incomplete",
+                message: "the note cannot be included in the content index",
+            });
+    }
     const memo = (key, make) => {
         active();
         if (!prepared.has(key))
@@ -255,6 +306,8 @@ async function createContentSessionInternal(
         masters: art.masters,
         foreign,
         syntax,
+        exceptionStage,
+        indexExceptionStage,
         /** Refuse a stale capture after any build phase changes an input. */
         assertUnchanged() {
             active();
@@ -361,6 +414,7 @@ async function createContentSessionInternal(
                     router,
                     syntax,
                     prepareAudience: (audience) => session.sqlTables(audience),
+                    exceptionTracker: indexExceptionStage,
                     deferReferences: true,
                     deferPageLists: true,
                 }),
@@ -380,6 +434,7 @@ async function createContentSessionInternal(
                     foreignIndex: foreign.index,
                     foreignStubs: foreign.stubs,
                     config,
+                    exceptionTracker: exceptionStage,
                 });
                 const tables = {};
                 for (const audience of ["public", "all"])

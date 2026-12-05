@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
+import { registerExceptionNotes } from "../engine/content-session.mjs";
 import {
     createExceptionRun,
     createExceptionRunId,
@@ -17,6 +18,10 @@ describe("package diagnostic registry", () => {
         expect(registry.has("art.subject-xmp-duplicate")).toBe(true);
         expect(registry.has("content.note-shortcode")).toBe(true);
         expect(registry.has("content.empty-tree")).toBe(true);
+        expect(registry.has("settlement.urban-share")).toBe(true);
+        expect(registry.has("content.span-attributes-unclosed")).toBe(true);
+        expect(registry.has("expression.sql-query-failed")).toBe(true);
+        expect(registry.has("homepage.required")).toBe(true);
         expect(registry.has("coverage.blacksmith")).toBe(true);
         expect(() =>
             createPackageDiagnosticRuleRegistry([
@@ -27,6 +32,30 @@ describe("package diagnostic registry", () => {
 });
 
 describe("exception run", () => {
+    it("does not count assets or synthetic documents as authored notes", () => {
+        const run = createExceptionRun({
+            runId: createExceptionRunId(),
+            contentPackage: "demo",
+            stages: ["index"],
+            entries: [
+                { rule: "art.slot-size", address: "picture-photo", reason: "Asset." },
+                { rule: "art.slot-size", address: "doc-generated", reason: "Generated." },
+                { rule: "art.slot-size", address: "place-town", reason: "Authored." },
+            ],
+        });
+        const stage = run.stage("index");
+        registerExceptionNotes(stage, [
+            { asset: {}, address: { canonical: "demo-note-picture-photo" } },
+            { documents: {}, address: { canonical: "demo-note-doc-generated" } },
+            { address: { canonical: "demo-note-place-town" } },
+        ]);
+        stage.finish();
+        expect(run.finalize().findings).toEqual([
+            { index: 0, kind: "unmatched-address" },
+            { index: 1, kind: "unmatched-address" },
+            { index: 2, kind: "unused-exception" },
+        ]);
+    });
     it("waits for all stages and counts uses across lint, build and an external guard", () => {
         const run = createExceptionRun({
             runId: createExceptionRunId(),

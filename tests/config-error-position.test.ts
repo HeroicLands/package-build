@@ -129,11 +129,20 @@ describe("currentDate locator", () => {
 
 describe("diagnostic exception locator", () => {
     it("locates the bad address of a later exception at its authored field", () => {
-        const source = `${MINIMAL}\nexceptions:\n  - rule: coverage.homed-being\n    address: place-valid\n    reason: First\n  - rule: settlement.notes\n    address: place--bad\n    reason: Second\n`;
+        const source = `${MINIMAL}\nexceptions:\n  - rule: settlement.notes\n    address: place-valid\n    reason: First\n  - rule: settlement.notes\n    address: place--bad\n    reason: Second\n`;
         const { err } = failureFor(source);
         expect(err.message).toContain("`exceptions[1].address` must be a note address pattern");
         const at = locatorOf(err.message);
         expect(textAt(source, at.line, at.column)).toContain("place--bad");
+        expect(err.message).toContain("[config.exception-address]");
+    });
+
+    it("locates an unknown exception rule at its authored field", () => {
+        const source = `${MINIMAL}\nexceptions:\n  - rule: settlement.misspelled\n    address: place-valid\n    reason: Example\n`;
+        const { err } = failureFor(source);
+        expect(err.message).toContain("[config.exception-unknown-rule]");
+        const at = locatorOf(err.message);
+        expect(textAt(source, at.line, at.column)).toContain("settlement.misspelled");
     });
 });
 
