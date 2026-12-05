@@ -1787,13 +1787,18 @@ export function artSubjectPosition(input) {
 /** Validate the subject of an original image. */
 export function validateArtSubject(record) {
     if (!ART_SUBJECTS.includes(record.subject))
-        throw new Error(`hl:subject must be one of: ${ART_SUBJECTS.join(", ")}`);
+        throw Object.assign(new Error(`hl:subject must be one of: ${ART_SUBJECTS.join(", ")}`), {
+            rule: "art.subject-invalid",
+        });
     if (
         record.derived === undefined &&
         record.subject === "other" &&
         (typeof record.description !== "string" || !record.description.trim())
     )
-        throw new Error("hl:subject other requires a description in hl:description");
+        throw Object.assign(
+            new Error("hl:subject other requires a description in hl:description"),
+            { rule: "art.subject-other-description" },
+        );
 }
 
 /** Read exactly one scalar subject declaration when present. */
@@ -1804,10 +1809,16 @@ function readSubject(packet) {
         packet,
         properties,
     );
-    if (invalid || duplicateAttribute) throw new Error("hl:subject: malformed XMP");
+    if (invalid || duplicateAttribute)
+        throw Object.assign(new Error("hl:subject: malformed XMP"), {
+            rule: "art.subject-xmp-malformed",
+        });
     const count = counts.get("subject");
     if (!count) return undefined;
-    if (count !== 1) throw new Error(`hl:subject: declare one of ${ART_SUBJECTS.join(", ")}`);
+    if (count !== 1)
+        throw Object.assign(new Error(`hl:subject: declare one of ${ART_SUBJECTS.join(", ")}`), {
+            rule: "art.subject-xmp-duplicate",
+        });
     return managedPropertyValues(document, {
         namespace: HL_NAMESPACE,
         local: "subject",
@@ -2878,13 +2889,14 @@ export function formatFinding(finding) {
 export function checkProvenance(entries, options = {}) {
     const findings = [];
     const inputs = new Map(entries.map(({ file, bytes }) => [file, bytes]));
-    const add = (file, message) =>
+    const add = (file, message, rule = undefined) =>
         findings.push({
             file,
             ...(message.includes("hl:subject") && inputs.has(file) ?
                 artSubjectPosition(inputs.get(file))
             :   {}),
             severity: "error",
+            ...(rule ? { rule } : {}),
             message,
         });
     const masterFiles = new Map();
@@ -2900,7 +2912,7 @@ export function checkProvenance(entries, options = {}) {
                 : format === "jpeg" ? readJpegProvenance(bytes)
                 : readSvgProvenance(bytes);
         } catch (error) {
-            add(file, error.message);
+            add(file, error.message, error.rule);
             continue;
         }
         const { xmp, standard, packet } = read;
@@ -2908,23 +2920,29 @@ export function checkProvenance(entries, options = {}) {
             try {
                 validateArtSubject(xmp);
             } catch (error) {
-                add(file, error.message);
+                add(file, error.message, error.rule);
             }
         }
         if (xmp.derived !== undefined && xmp.composition !== undefined)
-            add(file, "composition is private and never repeated on a derivative");
+            add(
+                file,
+                "composition is private and never repeated on a derivative",
+                "art.derivative-composition-private",
+            );
         if (packet === null) {
             add(
                 file,
                 format !== "svg" ?
                     "the XMP packet is missing"
                 :   `the <metadata id="${SVG_METADATA_ID}"> element is missing`,
+                "art.xmp-packet-missing",
             );
         }
         if (xmp.derived !== undefined && xmp.nonAiAlternative !== undefined)
             add(
                 file,
                 "hl:nonAiAlternative belongs only to the master; remove it from the derivative",
+                "art.derivative-alternative-forbidden",
             );
         if (
             (isPng || format === "svg") &&
@@ -2932,15 +2950,20 @@ export function checkProvenance(entries, options = {}) {
             provenanceAi(xmp) === true &&
             xmp.nonAiAlternative === undefined
         )
-            add(file, MISSING_ALTERNATIVE);
+            add(file, MISSING_ALTERNATIVE, "art.alternative-required");
         const address = xmp.address ?? xmp.identifier ?? standard.address;
         if (xmp.derived !== undefined && xmp.derived !== "true") {
-            add(file, `hl:derived ${JSON.stringify(xmp.derived)} must be "true"`);
+            add(
+                file,
+                `hl:derived ${JSON.stringify(xmp.derived)} must be "true"`,
+                "art.derivative-marker-invalid",
+            );
         }
         if ((format === "webp" || format === "jpeg") && xmp.derived === undefined) {
             add(
                 file,
                 `a ${format === "jpeg" ? "JPEG" : "WebP"} is a derivative and must carry hl:derived`,
+                "art.derivative-marker-missing",
             );
         }
         if (format === "jpeg") {
@@ -2957,9 +2980,18 @@ export function checkProvenance(entries, options = {}) {
                 "primaryNote",
             ]);
             for (const field of Object.keys(xmp))
-                if (!allowed.has(field)) add(file, `JPEG metadata must not carry ${field}`);
+                if (!allowed.has(field))
+                    add(
+                        file,
+                        `JPEG metadata must not carry ${field}`,
+                        "art.jpeg-metadata-forbidden",
+                    );
             if (!address || xmp.derivedFrom !== address)
-                add(file, "JPEG hl:derivedfrom must name its master address");
+                add(
+                    file,
+                    "JPEG hl:derivedfrom must name its master address",
+                    "art.jpeg-derived-from",
+                );
             const publicProperties = XMP_PROPERTIES.filter(([field]) => allowed.has(field)).map(
                 ([, property]) => property,
             );
@@ -2967,10 +2999,10 @@ export function checkProvenance(entries, options = {}) {
                 read.foreignMetadata ||
                 (packet !== null && hasForeignXmp(packet, publicProperties))
             )
-                add(file, "JPEG carries foreign metadata");
+                add(file, "JPEG carries foreign metadata", "art.jpeg-foreign-metadata");
         }
         if (isPng && xmp.derived !== undefined) {
-            add(file, "a PNG is a master and must not carry hl:derived");
+            add(file, "a PNG is a master and must not carry hl:derived", "art.png-derived-marker");
         }
         if (
             xmp.address !== undefined &&
@@ -2980,14 +3012,20 @@ export function checkProvenance(entries, options = {}) {
             add(
                 file,
                 `dc:identifier ${JSON.stringify(xmp.identifier)} differs from hl:address ${JSON.stringify(xmp.address)}`,
+                "art.identifier-address-mismatch",
             );
         }
         if (!address) {
-            add(file, "no address: hl:address and dc:identifier are missing");
+            add(
+                file,
+                "no address: hl:address and dc:identifier are missing",
+                "art.address-missing",
+            );
         } else if (!COMPLETE_ADDRESS.test(address)) {
             add(
                 file,
                 `malformed address ${JSON.stringify(address)}: expected <package>-<system>-<type>-<shortcode>`,
+                "art.address-malformed",
             );
         } else {
             if (xmp.derived === undefined) {
@@ -3005,6 +3043,7 @@ export function checkProvenance(entries, options = {}) {
                 add(
                     file,
                     `malformed hl:primarynote ${JSON.stringify(xmp.primaryNote)}: expected <package>-<system>-<type>-<shortcode>`,
+                    "art.primary-note-malformed",
                 );
             } else if (options.index && xmp.derived === undefined) {
                 const named = options.index.notes.get(xmp.primaryNote);
@@ -3013,18 +3052,24 @@ export function checkProvenance(entries, options = {}) {
                         resolvePrimaryNote(options.index, address).note
                     :   undefined;
                 if (!named) {
-                    add(file, `hl:primarynote ${xmp.primaryNote} names no note in the index`);
+                    add(
+                        file,
+                        `hl:primarynote ${xmp.primaryNote} names no note in the index`,
+                        "art.primary-note-missing",
+                    );
                 } else {
                     if (xmp.name !== undefined && named.name !== "" && xmp.name !== named.name) {
                         add(
                             file,
                             `hl:name ${JSON.stringify(xmp.name)} differs from the name ${JSON.stringify(named.name)} of ${xmp.primaryNote}`,
+                            "art.primary-note-name-mismatch",
                         );
                     }
                     if (derived && derived.address !== xmp.primaryNote) {
                         add(
                             file,
                             `hl:primarynote ${xmp.primaryNote} differs from ${derived.address}, the ${derived.type} that names the image`,
+                            "art.primary-note-selection-mismatch",
                         );
                     }
                 }
@@ -3033,13 +3078,18 @@ export function checkProvenance(entries, options = {}) {
         for (const [field, keyword] of Object.entries(STANDARD_KEYWORDS)) {
             if (field === "created" || field === "software") continue;
             if (xmp[field] !== undefined && standard[field] === undefined) {
-                if (isPng) add(file, `the ${keyword} text chunk is missing`);
+                if (isPng)
+                    add(file, `the ${keyword} text chunk is missing`, "art.standard-text-missing");
             } else if (
                 xmp[field] === undefined &&
                 standard[field] !== undefined &&
                 packet !== null
             ) {
-                add(file, `the XMP packet lacks the ${field} the ${keyword} text chunk holds`);
+                add(
+                    file,
+                    `the XMP packet lacks the ${field} the ${keyword} text chunk holds`,
+                    "art.xmp-field-missing",
+                );
             } else if (
                 xmp[field] !== undefined &&
                 standard[field] !== undefined &&
@@ -3047,7 +3097,11 @@ export function checkProvenance(entries, options = {}) {
                     xmp.creator.join(", ") !== standard.creator[0]
                 :   xmp[field] !== standard[field])
             ) {
-                add(file, `the XMP ${field} and the ${keyword} text chunk disagree`);
+                add(
+                    file,
+                    `the XMP ${field} and the ${keyword} text chunk disagree`,
+                    "art.standard-text-mismatch",
+                );
             }
         }
     }
@@ -3059,6 +3113,7 @@ export function checkProvenance(entries, options = {}) {
                 add(
                     file,
                     "hl:nonAiAlternative names the master itself; declare a different non-AI image or icon",
+                    "art.alternative-self-reference",
                 );
             else {
                 const targets = masterFiles.get(record.nonAiAlternative);
@@ -3066,6 +3121,7 @@ export function checkProvenance(entries, options = {}) {
                     add(
                         file,
                         `hl:nonAiAlternative ${record.nonAiAlternative} must name an explicitly non-AI master; choose a human-made image or icon`,
+                        "art.alternative-not-human",
                     );
             }
         }
@@ -3074,19 +3130,31 @@ export function checkProvenance(entries, options = {}) {
         if (masters.length < 2) continue;
         const names = masters.map((m) => m.file);
         for (const file of names) {
-            add(file, `address ${address} has ${masters.length} masters: ${names.join(", ")}`);
+            add(
+                file,
+                `address ${address} has ${masters.length} masters: ${names.join(", ")}`,
+                "art.master-address-duplicate",
+            );
         }
     }
     for (const { file, address, xmp, format } of derivatives) {
         const masters = masterFiles.get(address);
         if (!masters) {
-            add(file, `a derivative of address ${address} has no master among the checked files`);
+            add(
+                file,
+                `a derivative of address ${address} has no master among the checked files`,
+                "art.derivative-master-missing",
+            );
             continue;
         }
         if (masters.length > 1) continue;
         const master = masters[0];
         if (xmp.derivedFrom !== undefined && xmp.derivedFrom !== address && format !== "jpeg") {
-            add(file, "hl:derivedFrom must name its master address");
+            add(
+                file,
+                "hl:derivedFrom must name its master address",
+                "art.derivative-from-mismatch",
+            );
         }
         const indexedNoteFields =
             options.index && NOTE_FIELDS.some((field) => xmp[field] !== undefined);
@@ -3098,20 +3166,27 @@ export function checkProvenance(entries, options = {}) {
                 add(
                     file,
                     `derivative note fields name no note in the index: ${noteAddress ?? "no primary note"}`,
+                    "art.derivative-note-missing",
                 );
             } else if (!options.index.publicNotes?.has(noteAddress)) {
-                add(file, `derivative note fields require a public indexed note: ${noteAddress}`);
+                add(
+                    file,
+                    `derivative note fields require a public indexed note: ${noteAddress}`,
+                    "art.derivative-note-private",
+                );
             } else {
                 if (xmp.name !== undefined && xmp.name !== named.name) {
                     add(
                         file,
                         `hl:name ${JSON.stringify(xmp.name)} differs from the indexed name ${JSON.stringify(named.name)} of ${noteAddress}`,
+                        "art.derivative-note-name-mismatch",
                     );
                 }
                 if (resolved && resolved.address !== noteAddress) {
                     add(
                         file,
                         `hl:primarynote ${noteAddress} differs from ${resolved.address}, the ${resolved.type} that names the image`,
+                        "art.derivative-note-selection-mismatch",
                     );
                 }
             }
@@ -3130,11 +3205,13 @@ export function checkProvenance(entries, options = {}) {
                 add(
                     file,
                     `${name} ${brief(xmp[field])} is not carried by its master ${master.file}${authority}`,
+                    "art.derivative-field-absent-on-master",
                 );
             } else if (JSON.stringify(mine) !== JSON.stringify(xmp[field])) {
                 add(
                     file,
                     `${name} ${brief(xmp[field])} is stale: its master ${master.file} has ${brief(mine)}${authority}`,
+                    "art.derivative-field-mismatch",
                 );
             }
         }
