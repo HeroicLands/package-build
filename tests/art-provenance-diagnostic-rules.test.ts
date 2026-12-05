@@ -8,17 +8,21 @@ import fs from "node:fs";
 import { createDiagnosticRuleRegistry } from "../engine/diagnostic-rules.mjs";
 import { ART_DIAGNOSTIC_RULES } from "../engine/rules-art.mjs";
 import { ART_PROVENANCE_DIAGNOSTIC_RULES } from "../engine/rules-art-provenance.mjs";
-import { validateArtSubject } from "../engine/art-provenance-core.mjs";
+import { ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES } from "../engine/rules-art-provenance-more.mjs";
+import { readChunks, readXmpRecord, validateArtSubject } from "../engine/art-provenance-core.mjs";
 
 it("declares unique artwork and provenance rules", () => {
     const registry = createDiagnosticRuleRegistry([
         ...ART_DIAGNOSTIC_RULES,
         ...ART_PROVENANCE_DIAGNOSTIC_RULES,
+        ...ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES,
     ]);
     expect(registry.has("art.subject-invalid")).toBe(true);
     expect(registry.has("art.subject-other-description")).toBe(true);
     expect(registry.list()).toHaveLength(
-        ART_DIAGNOSTIC_RULES.length + ART_PROVENANCE_DIAGNOSTIC_RULES.length,
+        ART_DIAGNOSTIC_RULES.length +
+            ART_PROVENANCE_DIAGNOSTIC_RULES.length +
+            ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES.length,
     );
 });
 
@@ -43,7 +47,25 @@ it("registers each rule emitted by provenance source", () => {
         "utf8",
     );
     const emitted = new Set([...source.matchAll(/"(art\.[a-z-]+)"/g)].map((match) => match[1]));
-    const registry = createDiagnosticRuleRegistry(ART_PROVENANCE_DIAGNOSTIC_RULES);
+    const registry = createDiagnosticRuleRegistry([
+        ...ART_PROVENANCE_DIAGNOSTIC_RULES,
+        ...ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES,
+    ]);
     expect(emitted.size).toBeGreaterThan(0);
     expect([...emitted].filter((code) => !registry.has(code))).toEqual([]);
+});
+
+it("keeps precise rules on binary and metadata parser failures", () => {
+    try {
+        readChunks(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+        throw new Error("expected an incomplete PNG error");
+    } catch (error) {
+        expect(error).toMatchObject({ rule: "art.png-iend-missing" });
+    }
+    try {
+        readXmpRecord("a <b composition>");
+        throw new Error("expected a malformed composition error");
+    } catch (error) {
+        expect(error).toMatchObject({ rule: "art.composition-xmp-malformed" });
+    }
 });

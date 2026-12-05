@@ -478,9 +478,16 @@ describe("checkProvenance", () => {
             { file: "broken.png", bytes: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) },
         ]);
         expect(findings).toEqual([
-            { file: "broken.png", severity: "error", message: "PNG has no IEND chunk" },
+            {
+                file: "broken.png",
+                severity: "error",
+                rule: "art.png-iend-missing",
+                message: "PNG has no IEND chunk",
+            },
         ]);
-        expect(formatFinding(findings[0])).toBe("broken.png: error: PNG has no IEND chunk");
+        expect(formatFinding(findings[0])).toBe(
+            "broken.png: error: PNG has no IEND chunk [art.png-iend-missing]",
+        );
     });
 
     it("accepts a sound set", () => {

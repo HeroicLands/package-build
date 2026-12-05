@@ -347,19 +347,29 @@ const COMPLETE_ADDRESS = {
  */
 export function readChunks(bytes) {
     if (!Buffer.isBuffer(bytes) || bytes.length < 8 || !bytes.subarray(0, 8).equals(SIGNATURE)) {
-        throw new Error("not a PNG: the signature is missing");
+        throw Object.assign(new Error("not a PNG: the signature is missing"), {
+            rule: "art.png-signature-missing",
+        });
     }
     const chunks = [];
     let offset = 8;
     while (offset < bytes.length) {
-        if (offset + 12 > bytes.length) throw new Error("PNG chunk is truncated");
+        if (offset + 12 > bytes.length)
+            throw Object.assign(new Error("PNG chunk is truncated"), {
+                rule: "art.png-chunk-truncated",
+            });
         const length = bytes.readUInt32BE(offset);
         const end = offset + 12 + length;
-        if (end > bytes.length) throw new Error("PNG chunk is truncated");
+        if (end > bytes.length)
+            throw Object.assign(new Error("PNG chunk is truncated"), {
+                rule: "art.png-chunk-truncated",
+            });
         const type = bytes.toString("latin1", offset + 4, offset + 8);
         const crc = bytes.readUInt32BE(end - 4);
         if (zlib.crc32(bytes.subarray(offset + 4, end - 4)) !== crc) {
-            throw new Error(`PNG ${type} chunk fails its CRC`);
+            throw Object.assign(new Error(`PNG ${type} chunk fails its CRC`), {
+                rule: "art.png-chunk-crc",
+            });
         }
         chunks.push({
             type,
@@ -369,7 +379,8 @@ export function readChunks(bytes) {
         offset = end;
         if (type === "IEND") break;
     }
-    if (chunks.at(-1)?.type !== "IEND") throw new Error("PNG has no IEND chunk");
+    if (chunks.at(-1)?.type !== "IEND")
+        throw Object.assign(new Error("PNG has no IEND chunk"), { rule: "art.png-iend-missing" });
     return chunks;
 }
 
@@ -392,7 +403,9 @@ function makeChunk(type, data) {
  */
 export function makeTextChunk(keyword, text) {
     if (!/^[\x20-\x7e\xa1-\xff]{1,79}$/.test(keyword)) {
-        throw new Error(`invalid PNG text keyword ${JSON.stringify(keyword)}`);
+        throw Object.assign(new Error(`invalid PNG text keyword ${JSON.stringify(keyword)}`), {
+            rule: "art.png-text-keyword-invalid",
+        });
     }
     return makeChunk(
         "iTXt",
@@ -443,7 +456,9 @@ function escapeXml(text) {
         /[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]/.test(text) ||
         /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(text)
     ) {
-        throw new Error("text holds a character XML cannot carry");
+        throw Object.assign(new Error("text holds a character XML cannot carry"), {
+            rule: "art.xml-character-invalid",
+        });
     }
     return text
         .replace(/&/g, "&amp;")
@@ -1221,7 +1236,10 @@ function readManagedProperties(packet, unsafeCredits, creditCounts, invalidCreat
 export function assertPublicCreators(packet) {
     if (packet === null) return;
     const fail = () => {
-        throw new Error("creator: public credits require one unambiguous list of text entries");
+        throw Object.assign(
+            new Error("creator: public credits require one unambiguous list of text entries"),
+            { rule: "art.creator-public-ambiguous" },
+        );
     };
     let invalid = false,
         document;
@@ -1338,15 +1356,22 @@ function readComposition(packet) {
             },
         }).parseFromString(packet, "application/xml");
     } catch {
-        throw new Error("composition: malformed XMP");
+        throw Object.assign(new Error("composition: malformed XMP"), {
+            rule: "art.composition-xmp-malformed",
+        });
     }
-    if (invalid) throw new Error("composition: malformed XMP");
+    if (invalid)
+        throw Object.assign(new Error("composition: malformed XMP"), {
+            rule: "art.composition-xmp-malformed",
+        });
     const nodes = document.getElementsByTagNameNS(HL_NAMESPACE, "composition");
     const elements = document.getElementsByTagName("*");
     for (let index = 0; index < elements.length; index++) {
         const element = elements.item(index);
         if (element.localName === "composition" && element.namespaceURI !== HL_NAMESPACE)
-            throw new Error("composition: property has the wrong namespace");
+            throw Object.assign(new Error("composition: property has the wrong namespace"), {
+                rule: "art.composition-xmp-namespace",
+            });
         for (let attribute = 0; attribute < element.attributes.length; attribute++) {
             const item = element.attributes.item(attribute);
             if (
@@ -1354,29 +1379,45 @@ function readComposition(packet) {
                 item.namespaceURI !== HL_NAMESPACE &&
                 item.namespaceURI !== "http://www.w3.org/2000/xmlns/"
             )
-                throw new Error("composition: property has the wrong namespace");
+                throw Object.assign(new Error("composition: property has the wrong namespace"), {
+                    rule: "art.composition-xmp-namespace",
+                });
         }
         if (element.hasAttributeNS(HL_NAMESPACE, "composition"))
-            throw new Error("composition: use one JSON text element, not an attribute");
+            throw Object.assign(
+                new Error("composition: use one JSON text element, not an attribute"),
+                { rule: "art.composition-xmp-attribute" },
+            );
     }
     if (nodes.length === 0) return undefined;
-    if (nodes.length !== 1) throw new Error("composition: duplicate XMP properties");
+    if (nodes.length !== 1)
+        throw Object.assign(new Error("composition: duplicate XMP properties"), {
+            rule: "art.composition-xmp-duplicate",
+        });
     const node = nodes.item(0);
     if (
         node.parentNode.namespaceURI !== RDF_NAMESPACE ||
         node.parentNode.localName !== "Description"
     )
-        throw new Error("composition: property must belong to an RDF Description");
+        throw Object.assign(new Error("composition: property must belong to an RDF Description"), {
+            rule: "art.composition-xmp-parent",
+        });
     for (let index = 0; index < node.attributes.length; index++)
         if (node.attributes.item(index).namespaceURI !== "http://www.w3.org/2000/xmlns/")
-            throw new Error("composition: property accepts JSON text only");
+            throw Object.assign(new Error("composition: property accepts JSON text only"), {
+                rule: "art.composition-xmp-shape",
+            });
     for (let child = node.firstChild; child; child = child.nextSibling)
         if (child.nodeType !== 3 && child.nodeType !== 4)
-            throw new Error("composition: property accepts JSON text only");
+            throw Object.assign(new Error("composition: property accepts JSON text only"), {
+                rule: "art.composition-xmp-shape",
+            });
     try {
         return validateComposition(JSON.parse(node.textContent));
     } catch (error) {
-        throw new Error(`composition: invalid embedded recipe: ${error.message}`);
+        throw Object.assign(new Error(`composition: invalid embedded recipe: ${error.message}`), {
+            rule: "art.composition-recipe-json",
+        });
     }
 }
 
@@ -1671,11 +1712,20 @@ function readGeneration(packet, includeSource = false) {
         { namespace: HL_NAMESPACE, local: "ai", key: "ai" },
         { namespace: IPTC_NAMESPACE, local: "DigitalSourceType", key: "digitalSourceType" },
     ]);
-    if (invalid) throw new Error("generation metadata: malformed XMP");
+    if (invalid)
+        throw Object.assign(new Error("generation metadata: malformed XMP"), {
+            rule: "art.generation-xmp-malformed",
+        });
     if (!includeSource && counts.get("ai") === 0) return undefined;
-    if (duplicateAttribute) throw new Error("generation metadata: duplicate XMP attributes");
+    if (duplicateAttribute)
+        throw Object.assign(new Error("generation metadata: duplicate XMP attributes"), {
+            rule: "art.generation-xmp-duplicate-attributes",
+        });
     for (const [key, count] of counts)
-        if (count > 1) throw new Error(`${key}: duplicate XMP properties`);
+        if (count > 1)
+            throw Object.assign(new Error(`${key}: duplicate XMP properties`), {
+                rule: "art.generation-xmp-property-duplicate",
+            });
     const parentMessage = "generation metadata: property must belong to an RDF Description";
     const values = managedPropertyValues(document, {
         namespace: HL_NAMESPACE,
@@ -1691,12 +1741,22 @@ function readGeneration(packet, includeSource = false) {
         resource: true,
         conflictMessage: "digitalSourceType: conflicting XMP values",
     });
-    if (values.length > 1) throw new Error("ai: duplicate XMP properties");
-    if (sources.length > 1) throw new Error("digitalSourceType: duplicate XMP properties");
+    if (values.length > 1)
+        throw Object.assign(new Error("ai: duplicate XMP properties"), {
+            rule: "art.ai-xmp-duplicate",
+        });
+    if (sources.length > 1)
+        throw Object.assign(new Error("digitalSourceType: duplicate XMP properties"), {
+            rule: "art.source-type-xmp-duplicate",
+        });
     if (values.length && !["True", "False", "true", "false"].includes(values[0]))
-        throw new Error("ai: expected a boolean XMP value");
+        throw Object.assign(new Error("ai: expected a boolean XMP value"), {
+            rule: "art.ai-xmp-boolean",
+        });
     if (sources.length && !/^[A-Za-z][A-Za-z0-9+.-]*:\S+$/.test(sources[0]))
-        throw new Error("digitalSourceType: expected a URI");
+        throw Object.assign(new Error("digitalSourceType: expected a URI"), {
+            rule: "art.source-type-xmp-uri",
+        });
     if (!values.length && !sources.length) return undefined;
     return {
         ai: values.length ? values[0].toLowerCase() === "true" : undefined,
@@ -1713,8 +1773,14 @@ function readNonAiAlternative(packet) {
     const count = counts.get("nonAiAlternative");
     // Prose, comments and foreign properties do not declare this field.
     if (count === 0) return undefined;
-    if (invalid) throw new Error("nonAiAlternative: malformed XMP");
-    if (count !== 1) throw new Error("nonAiAlternative: duplicate XMP properties");
+    if (invalid)
+        throw Object.assign(new Error("nonAiAlternative: malformed XMP"), {
+            rule: "art.alternative-xmp-malformed",
+        });
+    if (count !== 1)
+        throw Object.assign(new Error("nonAiAlternative: duplicate XMP properties"), {
+            rule: "art.alternative-xmp-duplicate",
+        });
     const parentMessage = "nonAiAlternative: property must belong to an RDF Description";
     return managedPropertyValues(document, {
         namespace: HL_NAMESPACE,
@@ -1736,9 +1802,12 @@ function validateNonAiAlternative(record) {
         tuple.system !== "none" ||
         !["image", "icon"].includes(tuple.type)
     )
-        throw new Error(
-            `nonAiAlternative ${JSON.stringify(value)} must be a complete ` +
-                "<package>-none-image-<shortcode> or <package>-none-icon-<shortcode> Address",
+        throw Object.assign(
+            new Error(
+                `nonAiAlternative ${JSON.stringify(value)} must be a complete ` +
+                    "<package>-none-image-<shortcode> or <package>-none-icon-<shortcode> Address",
+            ),
+            { rule: "art.alternative-address-invalid" },
         );
 }
 
@@ -1768,10 +1837,12 @@ export const MISSING_ALTERNATIVE =
 /** Refuse explicit status that conflicts with a recognized source type. */
 function validateAiClassification(record) {
     if (record.ai !== undefined && typeof record.ai !== "boolean")
-        throw new Error("ai must be a boolean");
+        throw Object.assign(new Error("ai must be a boolean"), { rule: "art.ai-invalid" });
     const classified = sourceAi(record.digitalSourceType);
     if (record.ai !== undefined && classified !== null && record.ai !== classified)
-        throw new Error("ai conflicts with digitalSourceType");
+        throw Object.assign(new Error("ai conflicts with digitalSourceType"), {
+            rule: "art.ai-source-type-conflict",
+        });
 }
 
 /** Locate a subject declaration or its metadata container in a textual SVG. */
@@ -1902,7 +1973,10 @@ export function readProvenance(bytes) {
         xmpChunks.length > 1 &&
         xmpChunks.some((chunk) => readGeneration(readTextChunk(chunk).text)?.ai !== undefined)
     )
-        throw new Error("ai: multiple XMP packets cannot carry an unambiguous declaration");
+        throw Object.assign(
+            new Error("ai: multiple XMP packets cannot carry an unambiguous declaration"),
+            { rule: "art.ai-xmp-ambiguous" },
+        );
     const xmpChunk = xmpChunks[0];
     const packet = xmpChunk ? readTextChunk(xmpChunk).text : null;
     const xmp = packet === null ? {} : readXmpRecord(packet);
@@ -1923,21 +1997,33 @@ function withIdentifier(record) {
 
 /** Validate the fields of a merged record. */
 function validateRecord(record) {
-    if (!record.address) throw new Error("a provenance record needs an address");
+    if (!record.address)
+        throw Object.assign(new Error("a provenance record needs an address"), {
+            rule: "art.address-missing",
+        });
     if (!COMPLETE_ADDRESS.test(record.address)) {
-        throw new Error(
-            `address ${JSON.stringify(record.address)} is not a complete ` +
-                "<package>-<system>-<type>-<shortcode> Address",
+        throw Object.assign(
+            new Error(
+                `address ${JSON.stringify(record.address)} is not a complete ` +
+                    "<package>-<system>-<type>-<shortcode> Address",
+            ),
+            { rule: "art.address-malformed" },
         );
     }
     if (record.primaryNote !== undefined && !COMPLETE_ADDRESS.test(record.primaryNote)) {
-        throw new Error(
-            `primaryNote ${JSON.stringify(record.primaryNote)} is not a complete ` +
-                "<package>-<system>-<type>-<shortcode> Address",
+        throw Object.assign(
+            new Error(
+                `primaryNote ${JSON.stringify(record.primaryNote)} is not a complete ` +
+                    "<package>-<system>-<type>-<shortcode> Address",
+            ),
+            { rule: "art.primary-note-malformed" },
         );
     }
     if (record.derived !== undefined && record.derived !== "true") {
-        throw new Error(`derived must be "true" or absent, not ${JSON.stringify(record.derived)}`);
+        throw Object.assign(
+            new Error(`derived must be "true" or absent, not ${JSON.stringify(record.derived)}`),
+            { rule: "art.derivative-marker-invalid" },
+        );
     }
     if (record.generator !== undefined) {
         let parsed;
@@ -1947,7 +2033,9 @@ function validateRecord(record) {
             parsed = null;
         }
         if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-            throw new Error("generator must be a JSON object written as a string");
+            throw Object.assign(new Error("generator must be a JSON object written as a string"), {
+                rule: "art.generator-invalid",
+            });
         }
     }
     if (
@@ -1956,7 +2044,9 @@ function validateRecord(record) {
             record.creator.length === 0 ||
             record.creator.some((entry) => typeof entry !== "string" || entry.length === 0))
     )
-        throw new Error("creator must be a non-empty list of non-empty strings");
+        throw Object.assign(new Error("creator must be a non-empty list of non-empty strings"), {
+            rule: "art.creator-invalid",
+        });
     if (record.formerNames !== undefined) {
         const names = record.formerNames;
         if (
@@ -1965,13 +2055,19 @@ function validateRecord(record) {
             names.some((name) => typeof name !== "string" || name === "") ||
             new Set(names).size !== names.length
         ) {
-            throw new Error("formerNames must be a non-empty list of distinct non-empty strings");
+            throw Object.assign(
+                new Error("formerNames must be a non-empty list of distinct non-empty strings"),
+                { rule: "art.former-names-invalid" },
+            );
         }
     }
     if (record.composition !== undefined) {
         validateComposition(record.composition);
         if (record.derived !== undefined)
-            throw new Error("composition is private and never repeated on a derivative");
+            throw Object.assign(
+                new Error("composition is private and never repeated on a derivative"),
+                { rule: "art.derivative-composition-private" },
+            );
     }
     validateAiClassification(record);
     validateNonAiAlternative(record);
@@ -1987,8 +2083,11 @@ function validateRecord(record) {
         record.digitalSourceType !== undefined &&
         !/^[A-Za-z][A-Za-z0-9+.-]*:\S+$/.test(record.digitalSourceType)
     ) {
-        throw new Error(
-            `digitalSourceType must be a full URI or one of ${Object.keys(DIGITAL_SOURCE_TOKENS).join(", ")}`,
+        throw Object.assign(
+            new Error(
+                `digitalSourceType must be a full URI or one of ${Object.keys(DIGITAL_SOURCE_TOKENS).join(", ")}`,
+            ),
+            { rule: "art.source-type-invalid" },
         );
     }
 }
@@ -2083,24 +2182,36 @@ export function provenancePacket(record) {
 /** Read the standard XMP APP1 segment of a JPEG. */
 export function readJpegProvenance(input) {
     const bytes = Buffer.from(input);
-    if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error("not a JPEG");
+    if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8)
+        throw Object.assign(new Error("not a JPEG"), { rule: "art.jpeg-signature-missing" });
     const prefix = Buffer.from("http://ns.adobe.com/xap/1.0/\0", "ascii");
     let packet = null;
     let foreignMetadata = false;
     let at = 2;
     while (at < bytes.length) {
-        if (bytes[at++] !== 0xff) throw new Error("invalid JPEG marker");
+        if (bytes[at++] !== 0xff)
+            throw Object.assign(new Error("invalid JPEG marker"), {
+                rule: "art.jpeg-marker-invalid",
+            });
         while (bytes[at] === 0xff) at++;
         const marker = bytes[at++];
         if (marker === 0xd9) break;
         if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
-        if (at + 2 > bytes.length) throw new Error("truncated JPEG segment");
+        if (at + 2 > bytes.length)
+            throw Object.assign(new Error("truncated JPEG segment"), {
+                rule: "art.jpeg-segment-truncated",
+            });
         const length = bytes.readUInt16BE(at);
         if (length < 2 || at + length > bytes.length)
-            throw new Error("invalid JPEG segment length");
+            throw Object.assign(new Error("invalid JPEG segment length"), {
+                rule: "art.jpeg-segment-length",
+            });
         const data = bytes.subarray(at + 2, at + length);
         if (marker === 0xe1 && data.subarray(0, prefix.length).equals(prefix)) {
-            if (packet !== null) throw new Error("multiple JPEG XMP packets");
+            if (packet !== null)
+                throw Object.assign(new Error("multiple JPEG XMP packets"), {
+                    rule: "art.jpeg-xmp-duplicate",
+                });
             packet = data.subarray(prefix.length).toString("utf8");
         } else if (marker === 0xe1 || marker === 0xed || marker === 0xfe) foreignMetadata = true;
         at += length;
@@ -2262,12 +2373,16 @@ export function writeProvenance(bytes, fields, options = {}) {
 function decodeSvg(input) {
     if (typeof input === "string") return input;
     if (!Buffer.isBuffer(input) && !(input instanceof Uint8Array)) {
-        throw new Error("an SVG is given as text or bytes");
+        throw Object.assign(new Error("an SVG is given as text or bytes"), {
+            rule: "art.svg-input-type",
+        });
     }
     try {
         return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(input);
     } catch {
-        throw new Error("the SVG is not valid UTF-8");
+        throw Object.assign(new Error("the SVG is not valid UTF-8"), {
+            rule: "art.svg-utf8-invalid",
+        });
     }
 }
 
@@ -2374,19 +2489,34 @@ function scanSvg(text) {
 function locateSvg(text) {
     const elements = scanSvg(text);
     const root = elements[0];
-    if (!root) throw new Error("the SVG has no root element");
+    if (!root)
+        throw Object.assign(new Error("the SVG has no root element"), {
+            rule: "art.svg-root-missing",
+        });
     if (root.name.includes(":")) {
-        throw new Error(
-            `the root element <${root.name}> has a prefixed name; only an unprefixed <svg> root is supported`,
+        throw Object.assign(
+            new Error(
+                `the root element <${root.name}> has a prefixed name; only an unprefixed <svg> root is supported`,
+            ),
+            { rule: "art.svg-root-prefixed" },
         );
     }
-    if (root.name !== "svg") throw new Error(`the root element is <${root.name}>, not <svg>`);
+    if (root.name !== "svg")
+        throw Object.assign(new Error(`the root element is <${root.name}>, not <svg>`), {
+            rule: "art.svg-root-invalid",
+        });
     const owners = elements.filter((element) => element.attrs.id === SVG_METADATA_ID);
     if (owners.length > 1) {
-        throw new Error(`the SVG holds ${owners.length} elements with id="${SVG_METADATA_ID}"`);
+        throw Object.assign(
+            new Error(`the SVG holds ${owners.length} elements with id="${SVG_METADATA_ID}"`),
+            { rule: "art.svg-metadata-duplicate" },
+        );
     }
     if (owners[0] && owners[0].name !== "metadata") {
-        throw new Error(`id="${SVG_METADATA_ID}" is on <${owners[0].name}>, not on <metadata>`);
+        throw Object.assign(
+            new Error(`id="${SVG_METADATA_ID}" is on <${owners[0].name}>, not on <metadata>`),
+            { rule: "art.svg-metadata-element-invalid" },
+        );
     }
     return { elements, root, managed: owners[0] ?? null };
 }
@@ -2526,17 +2656,30 @@ function isWebp(input) {
  *   container.
  */
 export function readWebpChunks(bytes) {
-    if (!isWebp(bytes)) throw new Error("not a WebP: the RIFF/WEBP signature is missing");
+    if (!isWebp(bytes))
+        throw Object.assign(new Error("not a WebP: the RIFF/WEBP signature is missing"), {
+            rule: "art.webp-signature-missing",
+        });
     const end = bytes.readUInt32LE(4) + WEBP_HEADER;
-    if (end > bytes.length || end < 12) throw new Error("the WebP RIFF size is wrong");
+    if (end > bytes.length || end < 12)
+        throw Object.assign(new Error("the WebP RIFF size is wrong"), {
+            rule: "art.webp-riff-size",
+        });
     const chunks = [];
     let at = 12;
     while (at < end) {
-        if (at + WEBP_HEADER > end) throw new Error("a WebP chunk header is truncated");
+        if (at + WEBP_HEADER > end)
+            throw Object.assign(new Error("a WebP chunk header is truncated"), {
+                rule: "art.webp-chunk-header-truncated",
+            });
         const type = bytes.toString("latin1", at, at + 4);
         const length = bytes.readUInt32LE(at + 4);
         const dataEnd = at + WEBP_HEADER + length;
-        if (dataEnd > end) throw new Error(`WebP chunk ${JSON.stringify(type)} runs past the file`);
+        if (dataEnd > end)
+            throw Object.assign(
+                new Error(`WebP chunk ${JSON.stringify(type)} runs past the file`),
+                { rule: "art.webp-chunk-truncated" },
+            );
         const padded = length % 2 === 1 && dataEnd < end ? dataEnd + 1 : dataEnd;
         const body = bytes.subarray(at, padded);
         const raw =
@@ -2563,7 +2706,9 @@ function webpPacket(chunks) {
     const firstAi = packets.length > 0 && readGeneration(packets[0])?.ai !== undefined;
     for (const packet of packets.slice(1)) {
         if (readGeneration(packet, firstAi) !== undefined)
-            throw new Error("generation metadata: ambiguous WebP XMP packets");
+            throw Object.assign(new Error("generation metadata: ambiguous WebP XMP packets"), {
+                rule: "art.webp-generation-xmp-ambiguous",
+            });
     }
     return packets[0] ?? null;
 }
@@ -2596,7 +2741,10 @@ function extendedHeader(image) {
         height = ((bits >>> 14) & 0x3fff) + 1;
         if ((bits >>> 28) & 1) flags |= WEBP_ALPHA_FLAG;
     } else {
-        throw new Error("a WebP with no VP8X header must start with a VP8 or VP8L image chunk");
+        throw Object.assign(
+            new Error("a WebP with no VP8X header must start with a VP8 or VP8L image chunk"),
+            { rule: "art.webp-primary-chunk-invalid" },
+        );
     }
     const data = Buffer.alloc(10);
     data[0] = flags;
@@ -2737,8 +2885,16 @@ export function effectiveRecord(entry, entries) {
     if (record.derived === undefined) return record;
     const master = findMaster(entries, record.address);
     if (master.reason) {
-        throw new Error(
-            `${entry.file}: ${master.reason === "no-master" ? "no master" : "several masters"} for address ${record.address}`,
+        throw Object.assign(
+            new Error(
+                `${entry.file}: ${master.reason === "no-master" ? "no master" : "several masters"} for address ${record.address}`,
+            ),
+            {
+                rule:
+                    master.reason === "no-master" ?
+                        "art.derivative-master-missing"
+                    :   "art.master-address-duplicate",
+            },
         );
     }
     const effective = { ...master.record };
@@ -2797,14 +2953,23 @@ export function deriveRecord(master, options = {}) {
     const repeat = options.repeat ?? [];
     for (const field of repeat) {
         if (NEVER_REPEATED.includes(field)) {
-            throw new Error(`${field} is generation detail and is never repeated on a derivative`);
-        }
-        if (NOTE_FIELDS.includes(field) && options.notePublic !== true) {
-            throw new Error(
-                `${field} is repeated on a derivative only when the primary note is public`,
+            throw Object.assign(
+                new Error(`${field} is generation detail and is never repeated on a derivative`),
+                { rule: "art.derivative-generation-forbidden" },
             );
         }
-        if (!REPEATABLE.includes(field)) throw new Error(`${field} cannot be repeated`);
+        if (NOTE_FIELDS.includes(field) && options.notePublic !== true) {
+            throw Object.assign(
+                new Error(
+                    `${field} is repeated on a derivative only when the primary note is public`,
+                ),
+                { rule: "art.derivative-note-private" },
+            );
+        }
+        if (!REPEATABLE.includes(field))
+            throw Object.assign(new Error(`${field} cannot be repeated`), {
+                rule: "art.derivative-field-forbidden",
+            });
     }
     const record = {};
     for (const field of [...DERIVATIVE_FIELDS, ...repeat]) {
@@ -3236,10 +3401,16 @@ const ROLE_BY_SIZE = Object.freeze({ "1152x896": "creature", "896x1152": "portra
  */
 export function masterFileName(address, width, height) {
     if (!COMPLETE_ADDRESS.test(address)) {
-        throw new Error(`address ${JSON.stringify(address)} is not a complete Address`);
+        throw Object.assign(
+            new Error(`address ${JSON.stringify(address)} is not a complete Address`),
+            { rule: "art.address-malformed" },
+        );
     }
     const role = ROLE_BY_SIZE[`${width}x${height}`];
-    if (!role) throw new Error(`a ${width}x${height} picture selects no role`);
+    if (!role)
+        throw Object.assign(new Error(`a ${width}x${height} picture selects no role`), {
+            rule: "art.master-role-unselected",
+        });
     return `${readCanonicalKey(address).shortcode}-${role}.png`;
 }
 
