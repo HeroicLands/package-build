@@ -69,6 +69,12 @@ export const CONFIG_DIAGNOSTIC_RULES = Object.freeze([
         code: "config.yaml-conversion",
         description: "A YAML document can be converted to configuration data.",
     },
+    { code: "config.yaml-collection-key", description: "A YAML mapping key is scalar." },
+    { code: "config.yaml-merge-source", description: "A YAML merge source is a mapping." },
+    {
+        code: "config.yaml-alias-limit",
+        description: "YAML alias expansion stays within the safety limit.",
+    },
     { code: "config.yaml-tag", description: "A YAML tag can be resolved." },
     {
         code: "config.yaml-flow-indentation",

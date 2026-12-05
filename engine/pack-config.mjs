@@ -881,12 +881,61 @@ export function readPackConfig(configPath) {
             findings: unresolved,
         });
     }
+    // The YAML converter stringifies collection keys when producing objects.
+    // Report them from the syntax tree so each warning has an authored location.
+    YAML.visit(document, {
+        Pair(_key, pair) {
+            const key = YAML.isAlias(pair.key) ? pair.key.resolve(document) : pair.key;
+            if (YAML.isCollection(key)) {
+                emitDiagnostic({
+                    file: configPath,
+                    ...position(pair.key?.range?.[0]),
+                    severity: "warning",
+                    rule: "config.yaml-collection-key",
+                    message: "A collection used as a mapping key is converted to a string.",
+                });
+            }
+            const merges = document.schema.tags.some(
+                (tag) => tag.tag === "tag:yaml.org,2002:merge" && tag.default,
+            );
+            if (
+                !merges ||
+                !YAML.isScalar(pair.key) ||
+                !(
+                    pair.key.value === "<<" ||
+                    (typeof pair.key.value === "symbol" && pair.key.value.description === "<<")
+                )
+            )
+                return;
+            const resolve = (node) => (YAML.isAlias(node) ? node.resolve(document) : node);
+            const source = resolve(pair.value);
+            const values = YAML.isSeq(source) ? source.items : [source];
+            const invalidIndex = values.findIndex((value) => !YAML.isMap(resolve(value)));
+            if (invalidIndex !== -1) {
+                const invalid = values[invalidIndex];
+                const rule = "config.yaml-merge-source";
+                const finding = {
+                    file: configPath,
+                    ...position(invalid?.range?.[0] ?? pair.key.range?.[0]),
+                    severity: /** @type {const} */ ("error"),
+                    rule,
+                    message: "A YAML merge source must be a mapping or an alias to one.",
+                };
+                const { message: _message, ...metadata } = finding;
+                throw Object.assign(new Error(formatDiagnostic(finding)), metadata, {
+                    located: true,
+                });
+            }
+        },
+    });
+    document.options.logLevel = "silent";
     let data;
     try {
         data = document.toJS();
     } catch (cause) {
         if (!(cause instanceof Error)) throw cause;
-        const rule = "config.yaml-conversion";
+        const rule =
+            cause instanceof ReferenceError ? "config.yaml-alias-limit" : "config.yaml-conversion";
         throw Object.assign(
             new Error(
                 formatDiagnostic({

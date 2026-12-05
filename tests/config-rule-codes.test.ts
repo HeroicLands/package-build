@@ -79,7 +79,7 @@ describe("configuration diagnostic CLI", () => {
         ["name: [broken\n", "config.yaml-syntax"],
         ["name: x\nname: y\n", "config.yaml-duplicate-key"],
         ["name: *missing\n", "config.yaml-unresolved-alias"],
-        [`a: &a [x]\nb: [${Array(110).fill("*a").join(",")}]\n`, "config.yaml-conversion"],
+        [`a: &a [x]\nb: [${Array(110).fill("*a").join(",")}]\n`, "config.yaml-alias-limit"],
     ])("prints a coded YAML failure on one diagnostic line", (yaml, rule) => {
         const { child } = run(yaml);
         expect(child.status).not.toBe(0);
@@ -87,6 +87,43 @@ describe("configuration diagnostic CLI", () => {
         expect(lines).toHaveLength(1);
         expect(lines[0]).toMatch(/^package-build\.config\.yaml(?::\d+:\d+)?: error:/);
         expect(lines[0]).toMatch(new RegExp(`\\[${rule.replace(".", "\\.")}\\]$`));
+    });
+
+    it("locates a code configuration homepage in its own file", () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "config-mjs-cli-"));
+        fs.writeFileSync(
+            path.join(root, "package.json"),
+            JSON.stringify({ name: "demo", version: "1.0.0" }),
+        );
+        const config = path.join(root, "package-build.config.mjs");
+        fs.writeFileSync(
+            config,
+            `export default { rootDir: ${JSON.stringify(root)}, contentPackage: "demo", packageKind: "documentation", authors: [{ name: "Demo" }], homepage: "bad", site: { base: "" } };`,
+        );
+        const child = spawnSync(process.execPath, [cli, "site", "build"], {
+            cwd: root,
+            env: { ...process.env, PACKAGE_BUILD_CONFIG: config },
+            encoding: "utf8",
+        });
+        expect(child.stderr).toMatch(
+            /package-build\.config\.mjs: error:.*\[config\.homepage-url\]/,
+        );
+    });
+
+    it("reports collection keys without a process warning", () => {
+        const { child } = run("? [a, b]\n: value\n");
+        expect(child.stderr).toMatch(
+            /package-build\.config\.yaml:1:3: warning:.*\[config\.yaml-collection-key\]/,
+        );
+        expect(child.stderr).not.toContain("Warning:");
+    });
+
+    it("distinguishes an invalid YAML merge source", () => {
+        const { child } = run("%YAML 1.1\n---\nx: { <<: 3 }\n");
+        expect(child.stderr).toMatch(
+            /package-build\.config\.yaml:3:\d+: error:.*\[config\.yaml-merge-source\]/,
+        );
+        expect(child.stderr).not.toContain("config.yaml-alias-limit");
     });
 
     it("reports a filesystem read failure with its code and reason through the CLI", () => {
@@ -179,8 +216,8 @@ describe("configuration loader diagnostics", () => {
         const expansion = failure(() =>
             readPackConfig(yamlFile(`a: &a [x]\nb: [${Array(110).fill("*a").join(",")} ]\n`)),
         );
-        expect(expansion.rule).toBe("config.yaml-conversion");
-        expect(expansion.message).toContain("[config.yaml-conversion]");
+        expect(expansion.rule).toBe("config.yaml-alias-limit");
+        expect(expansion.message).toContain("[config.yaml-alias-limit]");
     });
 
     it("retains the system error for a file that cannot be read", () => {

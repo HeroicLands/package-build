@@ -2868,7 +2868,11 @@ function withSiteBuildConfig(command) {
                 } catch (error) {
                     const failure = /** @type {{field?: string, rule?: string}} */ (error);
                     if (error instanceof Error && failure.field === "homepage" && failure.rule) {
-                        const file = path.join(authored.rootDir, "package.json");
+                        const source = configSourcePath(authored) ?? packConfigPath();
+                        const file =
+                            source?.endsWith(".mjs") ? source : (
+                                path.join(authored.rootDir, "package.json")
+                            );
                         let position = {};
                         try {
                             position = positionOfYamlPath(
