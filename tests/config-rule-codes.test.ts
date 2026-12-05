@@ -144,6 +144,19 @@ export default { rootDir: ${JSON.stringify(root)}, contentPackage: "demo", packa
         }
     });
 
+    it("matches ordered-map and set handling of merge-like keys", () => {
+        for (const key of ["<<", '"<<"']) {
+            const ordered = run(`%YAML 1.1\n---\nvalue: !!omap [ { ${key}: 3 } ]\n`);
+            expect(ordered.child.stderr).not.toContain("config.yaml-merge-source");
+        }
+        const quotedSet = run('%YAML 1.1\n---\nvalue: !!set { "<<": null }\n');
+        expect(quotedSet.child.stderr).not.toContain("config.yaml-merge-source");
+        const plainSet = run("%YAML 1.1\n---\nvalue: !!set { <<: null }\n");
+        expect(plainSet.child.stderr).toMatch(
+            /package-build\.config\.yaml:3:\d+: error:.*\[config\.yaml-merge-source\]/,
+        );
+    });
+
     it("distinguishes an invalid YAML merge source", () => {
         const { child } = run("%YAML 1.1\n---\nx: { <<: 3 }\n");
         expect(child.stderr).toMatch(

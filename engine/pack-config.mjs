@@ -925,6 +925,7 @@ export function readPackConfig(configPath) {
             );
             if (
                 !merges ||
+                parent?.tag === "tag:yaml.org,2002:omap" ||
                 !YAML.isScalar(pair.key) ||
                 !(
                     (pair.key.value === "<<" && (!pair.key.type || pair.key.type === "PLAIN")) ||
