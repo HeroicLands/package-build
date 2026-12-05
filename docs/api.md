@@ -3722,6 +3722,7 @@ one of them a status:
 | `engine/roman-characters`            | supported |
 | `engine/roman-run`                   | internal  |
 | `engine/roman-verse`                 | internal  |
+| `engine/rules-glossary`              | internal  |
 | `engine/run-rows`                    | internal  |
 | `engine/run-words`                   | internal  |
 | `engine/runtime-only-fields`         | supported |
@@ -4138,10 +4139,10 @@ The wildcard module `@heroiclands/package-build/engine/culture-reach`
 exposes the term lookup used for glossary validation;
 `@heroiclands/package-build/engine/glossary-entries` exposes its findings:
 
-| Export          | Signature                             | Returns                 | Use it when                                                                                     |
-| --------------- | ------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------- |
-| `noteTerms`     | `noteTerms(index, note, entry?)`      | `Map<string, string[]>` | Reading eligible dictionary words and reached rank or office descriptions by NFC name.          |
-| `checkGlossary` | `checkGlossary(note, { index } = {})` | `object[]`              | Checking the meanings and language references of a culture's or affiliation's glossary entries. |
+| Export          | Signature                                             | Returns                 | Use it when                                                                                     |
+| --------------- | ----------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------- |
+| `noteTerms`     | `noteTerms(index, note, entry?)`                      | `Map<string, string[]>` | Reading eligible dictionary words and reached rank or office descriptions by NFC name.          |
+| `checkGlossary` | `checkGlossary(note, { index, addressContext } = {})` | `GlossaryFinding[]`     | Checking the meanings and language references of a culture's or affiliation's glossary entries. |
 
 `noteTerms` selects words from the entry's resolved language and its
 ancestors; without `entry`, it uses the note's own resolved language. It also

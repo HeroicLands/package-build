@@ -25,6 +25,12 @@ import { lintFrontmatter } from "../engine/frontmatter-lint.mjs";
 import { GLOSSARY_ENTRY_KEYS } from "../engine/word-terms.mjs";
 import { NOTE_VOCABULARY, dataFields } from "../engine/note-vocabulary.mjs";
 import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
+import {
+    createDiagnosticRuleRegistry,
+    createExceptionTracker,
+} from "../engine/diagnostic-rules.mjs";
+import { GLOSSARY_RULES } from "../engine/rules-glossary.mjs";
+import { checkGlossary } from "../engine/glossary-entries.mjs";
 
 /** The configured languages the tree's notes state in `data.lang`. */
 const LANGUAGES = {
@@ -154,7 +160,7 @@ function culture(lines: string[], subType = "culture") {
 }
 
 /** Lint a tree holding the support notes and `text` at `rel`, returning its findings. */
-function lint(text: string, rel = "Lore/Sinale.md", support = SUPPORT) {
+function lint(text: string, rel = "Lore/Sinale.md", support = SUPPORT, references = true) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "glossary-entries-"));
     roots.push(root);
     for (const [name, body] of Object.entries({
@@ -177,7 +183,11 @@ function lint(text: string, rel = "Lore/Sinale.md", support = SUPPORT) {
     const own = path.join(root, rel);
     return [
         ...problems,
-        ...lintFrontmatter(index, { schemas: NOTE_SCHEMAS, vocabulary: NOTE_VOCABULARY }).findings,
+        ...lintFrontmatter(index, {
+            schemas: NOTE_SCHEMAS,
+            vocabulary: NOTE_VOCABULARY,
+            references,
+        }).findings,
     ].filter((finding) => finding.file === own);
 }
 
@@ -198,6 +208,114 @@ function one(text: string, message: RegExp, where: string, severity = "error", r
 }
 
 describe("data.glossary", () => {
+    it("identifies independent glossary findings by rule and their verified owning note", () => {
+        const text = culture([
+            "    - {name: síladòr}",
+            "    - {name: síladòr}",
+            "    - {name: kith, definition: kin, pronunciation: KITH-KIN}",
+        ]);
+        const findings = lint(text);
+        expect(findings.map((finding: any) => finding.rule)).toEqual([
+            "glossary.duplicate-name",
+            "glossary.pronunciation",
+        ]);
+        expect(findings.map((finding: any) => finding.address)).toEqual([
+            "sohl-note-lore-sinaleclt",
+            "sohl-note-lore-sinaleclt",
+        ]);
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(GLOSSARY_RULES),
+            contentPackage: "sohl",
+            entries: [
+                { rule: "glossary.duplicate-name", address: "lore-sinaleclt", reason: "Example" },
+            ],
+        });
+        tracker.registerNotes(["sohl-note-lore-sinaleclt"]);
+        expect(
+            findings
+                .filter((finding: any) => !tracker.suppress(finding))
+                .map((finding: any) => finding.rule),
+        ).toEqual(["glossary.pronunciation"]);
+        expect(tracker.counts()).toEqual([1]);
+    });
+
+    it("keeps verified owners for selective exceptions without reference checks", () => {
+        const text = culture([
+            "    - {name: Stone}",
+            "    - {name: Stone}",
+            "    - {name: Hill, pronunciation: HILL-TOP}",
+        ]);
+        const other = text.replace("sinaleclt", "otherclt");
+        const findings = [
+            ...lint(text, "Lore/Sinale.md", SUPPORT, false),
+            ...lint(other, "Lore/Other.md", SUPPORT, false),
+        ].filter((finding: any) => finding.rule?.startsWith("glossary."));
+        expect(findings.map((finding: any) => [finding.rule, finding.address])).toEqual([
+            ["glossary.duplicate-name", "sohl-note-lore-sinaleclt"],
+            ["glossary.pronunciation", "sohl-note-lore-sinaleclt"],
+            ["glossary.duplicate-name", "sohl-note-lore-otherclt"],
+            ["glossary.pronunciation", "sohl-note-lore-otherclt"],
+        ]);
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(GLOSSARY_RULES),
+            contentPackage: "sohl",
+            entries: [
+                { rule: "glossary.duplicate-name", address: "lore-sinaleclt", reason: "Example" },
+            ],
+        });
+        tracker.registerNotes(["sohl-note-lore-sinaleclt", "sohl-note-lore-otherclt"]);
+        expect(
+            findings
+                .filter((finding: any) => !tracker.suppress(finding))
+                .map((finding: any) => [finding.rule, finding.address]),
+        ).toEqual([
+            ["glossary.pronunciation", "sohl-note-lore-sinaleclt"],
+            ["glossary.duplicate-name", "sohl-note-lore-otherclt"],
+            ["glossary.pronunciation", "sohl-note-lore-otherclt"],
+        ]);
+    });
+
+    it("does not attribute malformed or mismatched identities to another note", () => {
+        const fm = {
+            type: "lore",
+            subType: "culture",
+            shortcode: "sinaleclt",
+            data: { glossary: [{ name: "one" }, { name: "one" }] },
+        };
+        const index = { contentPackage: "sohl" };
+        for (const address of [null, "sohl-note-lore-other", "remote-note-lore-sinaleclt"]) {
+            const [finding] = checkGlossary({ fm, address, file: "culture.md" }, { index });
+            expect(finding.rule).toBe("glossary.duplicate-name");
+            expect(finding.address).toBeUndefined();
+        }
+        const [finding] = checkGlossary(
+            { fm: { ...fm, shortcode: "Sinaleclt" }, address: "sohl-note-lore-sinaleclt" },
+            { index },
+        );
+        expect(finding.address).toBeUndefined();
+    });
+
+    it("distinguishes missing, invalid, unresolved, and wrong-type language rules", () => {
+        const cases = [
+            ["    - {name: blood-field, definition: ground}", "glossary.language-missing"],
+            [
+                "    - {name: blood-field, definition: ground, language: 42}",
+                "glossary.language-address",
+            ],
+            [
+                "    - {name: blood-field, definition: ground, language: skill-missing}",
+                "glossary.language-unresolved",
+            ],
+            [
+                "    - {name: blood-field, definition: ground, language: lore-farclt}",
+                "glossary.language-type",
+            ],
+        ];
+        for (const [line, rule] of cases) {
+            const text = culture([line]).replace("  lang: sinale\n", "");
+            expect(lint(text).map((finding: any) => finding.rule)).toContain(rule);
+        }
+    });
     it("is a lore field of the entry keys the format names", () => {
         const field = dataFields("lore").find((f: { name: string }) => f.name === "glossary");
         expect(field).toMatchObject({ kind: "list" });
@@ -223,6 +341,9 @@ describe("data.glossary", () => {
     });
 
     it("refuses an entry that names nothing and gives no definition, at its name", () => {
+        expect(lint(culture(["    - {name: nothing, common: true}"]))[0].rule).toBe(
+            "glossary.term-missing",
+        );
         one(
             culture([...ENTRIES, "    - {name: nothing, common: true}"]),
             /`nothing`.*names nothing/,
@@ -273,6 +394,7 @@ describe("data.glossary", () => {
         const findings = lint(text).filter((f: any) => /glossary/.test(f.message));
         expect(findings).toHaveLength(1);
         expect(findings[0].message).toMatch(/`data\.glossary`.*culture/);
+        expect(findings[0].rule).toBe("glossary.owner-type");
         expect(at(text, findings[0]).startsWith("glossary:")).toBe(true);
     });
 
@@ -297,6 +419,14 @@ describe("data.glossary", () => {
     });
 
     it("warns of a definition that only repeats the gloss it replaces", () => {
+        expect(
+            lint(
+                culture([
+                    ...ENTRIES.slice(1),
+                    "    - {name: síladòr, definition: a spirit-walker}",
+                ]),
+            )[0].rule,
+        ).toBe("glossary.definition-redundant");
         one(
             culture([...ENTRIES.slice(1), "    - {name: síladòr, definition: a spirit-walker}"]),
             /repeats/,

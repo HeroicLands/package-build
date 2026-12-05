@@ -1818,6 +1818,7 @@ export function lintNote(
             findings.push(
                 ...entry.check(note, {
                     index,
+                    addressContext: referenceContext,
                     currentDate,
                     settlementExemptions,
                     settlementPopulation,

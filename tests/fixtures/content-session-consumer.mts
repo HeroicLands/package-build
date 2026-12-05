@@ -256,3 +256,13 @@ const refusalRule: string | undefined = renamePlan.refused[0]?.rule;
 const requiredRefusalRule: string = renamePlan.refused[0].rule;
 void refusalRule;
 void requiredRefusalRule;
+
+// Glossary findings expose their diagnostic code and optional owner address.
+import { checkGlossary } from "@heroiclands/package-build/engine/glossary-entries";
+const glossaryFinding = checkGlossary({ fm: { data: {} } })[0];
+const glossaryRule: string = glossaryFinding.rule;
+const glossaryOwner: string | undefined = glossaryFinding.address;
+const glossarySeverity: "error" | "warning" = glossaryFinding.severity;
+// @ts-expect-error A finding may have no verified owner.
+const requiredGlossaryOwner: string = glossaryFinding.address;
+void [glossaryRule, glossaryOwner, glossarySeverity, requiredGlossaryOwner];
