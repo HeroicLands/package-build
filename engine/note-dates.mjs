@@ -236,8 +236,8 @@ export function parseNoteDate(value, options) {
     const text = authored ? String(value) : "";
     const shown = authored ? text : JSON.stringify(value);
     const subject = field ? `\`${field}: ${shown}\`` : `\`${shown}\``;
-    const refuse = (message) => {
-        findings.push({ ...at(), severity: "error", message });
+    const refuse = (message, rule) => {
+        findings.push({ ...at(), severity: "error", message, ...(rule ? { rule } : {}) });
         return { date: null, findings };
     };
 
@@ -342,7 +342,7 @@ export function parseNoteDate(value, options) {
                 return parsed;
             return { date: { ...parsed.date, text }, findings: parsed.findings };
         } catch (err) {
-            return refuse(`${subject} cannot resolve its calendar date: ${err.message}`);
+            return refuse(`${subject} cannot resolve its calendar date: ${err.message}`, err.rule);
         }
     }
     // Negative zero (`-0.<day>`) is refused unconditionally — it is the same
