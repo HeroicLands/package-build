@@ -12,6 +12,7 @@ import {
 import { ART_DIAGNOSTIC_RULES } from "../engine/rules-art.mjs";
 import { ART_PROVENANCE_DIAGNOSTIC_RULES } from "../engine/rules-art-provenance.mjs";
 import { ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES } from "../engine/rules-art-provenance-more.mjs";
+import { ART_WRITER_DIAGNOSTIC_RULES } from "../engine/rules-art-writer.mjs";
 import { ART_COMPOSITION_VALIDATION_RULES } from "../engine/rules-art-composition-validation.mjs";
 import {
     planRenames,
@@ -25,6 +26,7 @@ it("declares unique artwork and provenance rules", () => {
         ...ART_DIAGNOSTIC_RULES,
         ...ART_PROVENANCE_DIAGNOSTIC_RULES,
         ...ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES,
+        ...ART_WRITER_DIAGNOSTIC_RULES,
         ...ART_COMPOSITION_VALIDATION_RULES,
     ]);
     expect(registry.has("art.subject-invalid")).toBe(true);
@@ -33,6 +35,7 @@ it("declares unique artwork and provenance rules", () => {
         ART_DIAGNOSTIC_RULES.length +
             ART_PROVENANCE_DIAGNOSTIC_RULES.length +
             ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES.length +
+            ART_WRITER_DIAGNOSTIC_RULES.length +
             ART_COMPOSITION_VALIDATION_RULES.length,
     );
 });
@@ -61,6 +64,7 @@ it("registers each rule emitted by provenance source", () => {
         ...ART_DIAGNOSTIC_RULES,
         ...ART_PROVENANCE_DIAGNOSTIC_RULES,
         ...ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES,
+        ...ART_WRITER_DIAGNOSTIC_RULES,
         ...ART_COMPOSITION_VALIDATION_RULES,
     ]);
     expect(emitted.size).toBeGreaterThan(0);
@@ -99,6 +103,7 @@ it("keeps JSON syntax distinct from invalid recipe values and exceptions", () =>
     expect(layerCount).toBe("art.composition-layer-count");
     const rules = createDiagnosticRuleRegistry([
         ...ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES,
+        ...ART_WRITER_DIAGNOSTIC_RULES,
         ...ART_COMPOSITION_VALIDATION_RULES,
     ]);
     const tracker = createExceptionTracker({
@@ -140,4 +145,48 @@ it("preserves refusal rules in the rename plan", () => {
         expect.objectContaining({ path: "invalid.png", rule: "art.address-malformed" }),
         expect.objectContaining({ path: "wrongsize.png", rule: "art.master-role-unselected" }),
     ]);
+});
+
+it("keeps RDF property scopes and failure kinds distinct", () => {
+    const namespaces =
+        'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:hl="https://heroiclands.org/ns/1.0/" xmlns:iptc="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"';
+    const errorRule = (xml: string) => {
+        try {
+            readXmpRecord(xml);
+            throw new Error("expected invalid RDF");
+        } catch (error) {
+            return (error as any).rule;
+        }
+    };
+    expect(errorRule(`<root ${namespaces} hl:ai="true"/>`)).toBe("art.ai-xmp-parent");
+    expect(errorRule(`<rdf:Description ${namespaces}><hl:ai><b/></hl:ai></rdf:Description>`)).toBe(
+        "art.ai-xmp-shape",
+    );
+    expect(
+        errorRule(`<rdf:Description ${namespaces}><hl:subject><b/></hl:subject></rdf:Description>`),
+    ).toBe("art.subject-xmp-shape");
+    expect(
+        errorRule(
+            `<rdf:Description ${namespaces}><hl:ai>true</hl:ai><iptc:DigitalSourceType rdf:resource="urn:test">text</iptc:DigitalSourceType></rdf:Description>`,
+        ),
+    ).toBe("art.source-type-xmp-conflict");
+});
+
+it("keeps invalid field identities distinct", async () => {
+    const { provenancePacket } = await import("../engine/art-provenance-core.mjs");
+    const failure = (fields: object) => {
+        try {
+            provenancePacket({
+                address: "sample-none-image-example",
+                subject: "person-figure",
+                ...fields,
+            });
+            throw new Error("expected an invalid field");
+        } catch (error) {
+            return (error as any).rule;
+        }
+    };
+    expect(failure({ title: "" })).toBe("art.title-value-invalid");
+    expect(failure({ rights: "" })).toBe("art.rights-value-invalid");
+    expect(failure({ generator: ["{}"] })).toBe("art.generator-invalid");
 });

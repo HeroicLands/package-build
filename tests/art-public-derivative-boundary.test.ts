@@ -26,6 +26,20 @@ describe("public artwork boundary", () => {
         );
         expect(() => inspectPublicDerivative("example.svg", bytes, "other")).toThrow(/identity/);
     });
+    it("retains the rule on a refused malformed public image", () => {
+        const bad = Buffer.from(
+            `<svg><metadata id="hl-provenance"><rdf:Description xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:hl="https://heroiclands.org/ns/1.0/"><hl:subject><nested/></hl:subject></rdf:Description></metadata></svg>`,
+        );
+        try {
+            inspectPublicDerivative("example.svg", bad, "sample");
+            throw new Error("expected refusal");
+        } catch (error) {
+            expect(error).toMatchObject({
+                message: "invalid public artwork image metadata",
+                rule: "art.subject-xmp-shape",
+            });
+        }
+    });
     it("rejects an extension mismatch and unsanitized script", () => {
         const bytes = derivative();
         expect(() => inspectPublicDerivative("example.webp", bytes, "sample")).toThrow();
