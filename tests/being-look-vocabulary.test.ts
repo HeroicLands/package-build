@@ -197,12 +197,10 @@ describe("a being's look takes its words from a closed vocabulary", () => {
         }
     });
 
-    it("spells grey the British way, and suggests it for gray", () => {
+    it("accepts gray and grey for eyes and hair", () => {
         for (const field of ["appearance.eye_color", "appearance.hair_color"]) {
             expect(findingsOn(field, "grey"), field).toEqual([]);
-            const findings = findingsOn(field, "gray");
-            expect(findings, field).toHaveLength(1);
-            expect(findings[0].message).toContain('Did you mean "grey"?');
+            expect(findingsOn(field, "gray"), field).toEqual([]);
         }
         for (const value of [
             "greying_auburn",
@@ -217,18 +215,19 @@ describe("a being's look takes its words from a closed vocabulary", () => {
             "greying_strawberry_blond",
         ]) {
             expect(findingsOn("appearance.hair_color", value), value).toEqual([]);
+            expect(
+                findingsOn("appearance.hair_color", value.replace("greying_", "graying_")),
+                value,
+            ).toEqual([]);
         }
-        const graying = findingsOn("appearance.hair_color", "graying_brown");
-        expect(graying).toHaveLength(1);
-        expect(graying[0].message).toContain('Did you mean "greying_brown"?');
     });
 
-    it("displays American labels without changing accepted colour keys", () => {
+    it("displays American labels for both spellings", () => {
         for (const field of ["appearance.eye_color", "appearance.hair_color"]) {
             const gray = LOOK[field].find((word) => word.value === "grey");
             expect(gray?.label, field).toBe("Gray");
             expect(findingsOn(field, "grey"), field).toEqual([]);
-            expect(findingsOn(field, "gray"), field).toHaveLength(1);
+            expect(findingsOn(field, "gray"), field).toEqual([]);
         }
         for (const word of LOOK["appearance.hair_color"].filter((word) =>
             word.value.startsWith("greying_"),
@@ -244,7 +243,8 @@ describe("a being's look takes its words from a closed vocabulary", () => {
         const bases = words.filter(
             (word) =>
                 !word.value.startsWith("greying_") &&
-                !["grey", "silver", "white"].includes(word.value),
+                !word.value.startsWith("graying_") &&
+                !["gray", "grey", "silver", "white"].includes(word.value),
         );
         expect(bases.length).toBeGreaterThan(0);
         for (const base of bases) {
@@ -254,6 +254,9 @@ describe("a being's look takes its words from a closed vocabulary", () => {
             expect(greying?.describe, base.value).toBe(
                 `${base.label} still dominant, gray coming in.`,
             );
+            const graying = words.find((word) => word.value === `graying_${base.value}`);
+            expect(graying?.label, base.value).toBe(greying?.label);
+            expect(graying?.describe, base.value).toBe(greying?.describe);
         }
     });
 

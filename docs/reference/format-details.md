@@ -4987,8 +4987,7 @@ misspelt or invented word is caught. `data.gender`, `data.frame`,
 `data.appearance.skin_color` each take one word from their own list, as do
 the features of head and face: `data.appearance.hair_texture`, `hair_style`,
 `facial_hair`, `face_shape`, `nose`, `brow` and `mouth`.
-Any other value — a word from another field's list, a variant spelling such as
-`gray` for `grey`, or an empty string — is an error at the value, naming the
+Any other value — a word from another field's list, an unlisted spelling, or an empty string — is an error at the value, naming the
 words the field takes. Leave a field out when the fact is unrecorded.
 
 **The head and face are stated one feature at a time.** `hair_texture` says how
@@ -5095,6 +5094,7 @@ The words, and what each means:
 | `brown`      | Brown      | Mid-brown, the iris pattern still legible in ordinary light.                       |
 | `dark_brown` | Dark Brown | Brown so deep the iris barely separates from the pupil.                            |
 | `gold`       | Gold       | A bright metallic yellow iris, brighter and colder than `amber`.                   |
+| `gray`       | Gray       | Gray or gray-blue, cool and without green.                                         |
 | `grey`       | Gray       | Gray or gray-blue, cool and without green.                                         |
 | `green`      | Green      | Green dominant, with no brown ring worth naming.                                   |
 | `hazel`      | Hazel      | Brown and green together, often shifting with the light; the commonest mixed eye.  |
@@ -5116,17 +5116,28 @@ The words, and what each means:
 | `chestnut`                 | Chestnut                 | Mid-brown with a red cast, the brown dominant — between brown and auburn.                                                    |
 | `dark_blonde`              | Dark Blonde              | Blonde darkened towards light brown.                                                                                         |
 | `dark_brown`               | Dark Brown               | Brown approaching black, still brown in sunlight.                                                                            |
+| `gray`                     | Gray                     | Gray throughout, with nothing of the original color left to read.                                                            |
 | `grey`                     | Gray                     | Gray throughout, with nothing of the original color left to read.                                                            |
+| `graying_auburn`           | Graying Auburn           | Auburn still dominant, gray coming in.                                                                                       |
 | `greying_auburn`           | Graying Auburn           | Auburn still dominant, gray coming in.                                                                                       |
+| `graying_black`            | Graying Black            | Black still dominant, gray coming in.                                                                                        |
 | `greying_black`            | Graying Black            | Black still dominant, gray coming in.                                                                                        |
+| `graying_blonde`           | Graying Blonde           | Blonde still dominant, gray coming in.                                                                                       |
 | `greying_blonde`           | Graying Blonde           | Blonde still dominant, gray coming in.                                                                                       |
+| `graying_brown`            | Graying Brown            | Brown still dominant, gray coming in.                                                                                        |
 | `greying_brown`            | Graying Brown            | Brown still dominant, gray coming in.                                                                                        |
+| `graying_chestnut`         | Graying Chestnut         | Chestnut still dominant, gray coming in.                                                                                     |
 | `greying_chestnut`         | Graying Chestnut         | Chestnut still dominant, gray coming in.                                                                                     |
+| `graying_dark_blonde`      | Graying Dark Blonde      | Dark Blonde still dominant, gray coming in.                                                                                  |
 | `greying_dark_blonde`      | Graying Dark Blonde      | Dark Blonde still dominant, gray coming in.                                                                                  |
+| `graying_dark_brown`       | Graying Dark Brown       | Dark Brown still dominant, gray coming in.                                                                                   |
 | `greying_dark_brown`       | Graying Dark Brown       | Dark Brown still dominant, gray coming in.                                                                                   |
+| `graying_light_brown`      | Graying Light Brown      | Light Brown still dominant, gray coming in.                                                                                  |
 | `greying_light_brown`      | Graying Light Brown      | Light Brown still dominant, gray coming in.                                                                                  |
 | `light_brown`              | Light Brown              | Brown lightened toward dark blonde: paler than `brown`, darker than `dark_blonde`.                                           |
+| `graying_red`              | Graying Red              | Red still dominant, gray coming in.                                                                                          |
 | `greying_red`              | Graying Red              | Red still dominant, gray coming in.                                                                                          |
+| `graying_strawberry_blond` | Graying Strawberry Blond | Strawberry Blond still dominant, gray coming in.                                                                             |
 | `greying_strawberry_blond` | Graying Strawberry Blond | Strawberry Blond still dominant, gray coming in.                                                                             |
 | `red`                      | Red                      | Ginger or copper, the red unmixed with brown.                                                                                |
 | `silver`                   | Silver                   | A bright metallic pale between white and gray: the silver of great age, or the natural silver some elder folk are born with. |
