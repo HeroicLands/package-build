@@ -104,6 +104,14 @@ export const ART_PROVENANCE_DIAGNOSTIC_RULES = Object.freeze([
         description: "A PNG carries standard text for its XMP metadata.",
     },
     {
+        code: "art.subject-xmp-malformed",
+        description: "The subject declaration is valid XMP.",
+    },
+    {
+        code: "art.subject-xmp-duplicate",
+        description: "The XMP packet declares a single subject.",
+    },
+    {
         code: "art.subject-invalid",
         description: "An original declares a subject from the supported list.",
     },

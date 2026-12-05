@@ -4,6 +4,7 @@
  */
 
 import { expect, it } from "vitest";
+import fs from "node:fs";
 import { createDiagnosticRuleRegistry } from "../engine/diagnostic-rules.mjs";
 import { ART_DIAGNOSTIC_RULES } from "../engine/rules-art.mjs";
 import { ART_PROVENANCE_DIAGNOSTIC_RULES } from "../engine/rules-art-provenance.mjs";
@@ -34,4 +35,15 @@ it("identifies distinct invalid subject and missing description failures", () =>
     } catch (error) {
         expect(error).toMatchObject({ rule: "art.subject-other-description" });
     }
+});
+
+it("registers each rule emitted by provenance source", () => {
+    const source = fs.readFileSync(
+        new URL("../engine/art-provenance-core.mjs", import.meta.url),
+        "utf8",
+    );
+    const emitted = new Set([...source.matchAll(/"(art\.[a-z-]+)"/g)].map((match) => match[1]));
+    const registry = createDiagnosticRuleRegistry(ART_PROVENANCE_DIAGNOSTIC_RULES);
+    expect(emitted.size).toBeGreaterThan(0);
+    expect([...emitted].filter((code) => !registry.has(code))).toEqual([]);
 });

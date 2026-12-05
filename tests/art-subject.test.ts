@@ -75,6 +75,19 @@ describe("art subject", () => {
 const root = path.resolve("build/art-subject-test");
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
+it("preserves a subject rule through master collection", () => {
+    fs.mkdirSync(root, { recursive: true });
+    const file = path.join(root, "duplicate.svg");
+    const bytes = writeSvgProvenance(svg, { address, subject: "flora" }).text.replace(
+        "<hl:subject>flora</hl:subject>",
+        "<hl:subject>flora</hl:subject><hl:subject>graphic</hl:subject>",
+    );
+    fs.writeFileSync(file, bytes);
+    expect(collectArtMasters([root], "sample").findings).toContainEqual(
+        expect.objectContaining({ file, rule: "art.subject-xmp-duplicate" }),
+    );
+});
+
 it("collects subject and optional kind into the published index", () => {
     fs.mkdirSync(root, { recursive: true });
     const source = writeSvgProvenance(svg, {
