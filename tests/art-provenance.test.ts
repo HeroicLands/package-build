@@ -2502,6 +2502,7 @@ describe("non-AI alternatives", () => {
                 {
                     file: "master",
                     severity: "error",
+                    rule: "art.alternative-required",
                     message: expect.stringMatching(/nonAiAlternative.*missing/),
                 },
             ]);
@@ -2553,6 +2554,7 @@ describe("non-AI alternatives", () => {
             {
                 file: "master.svg",
                 severity: "error",
+                rule: "art.alternative-required",
                 message: expect.stringMatching(/nonAiAlternative.*missing/),
             },
         ]);
@@ -2595,6 +2597,7 @@ describe("non-AI alternatives", () => {
             {
                 file: "master.svg",
                 severity: "error",
+                rule: "art.alternative-address-invalid",
                 message: expect.stringContaining("nonAiAlternative"),
             },
         ]);
@@ -2702,6 +2705,7 @@ describe("non-AI alternative XMP namespaces", () => {
             {
                 file: "master.svg",
                 severity: "error",
+                rule: "art.alternative-required",
                 message: expect.stringMatching(/nonAiAlternative.*missing/),
             },
         ]);

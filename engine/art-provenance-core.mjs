@@ -1412,11 +1412,19 @@ function readComposition(packet) {
             throw Object.assign(new Error("composition: property accepts JSON text only"), {
                 rule: "art.composition-xmp-shape",
             });
+    let recipe;
     try {
-        return validateComposition(JSON.parse(node.textContent));
+        recipe = JSON.parse(node.textContent);
     } catch (error) {
         throw Object.assign(new Error(`composition: invalid embedded recipe: ${error.message}`), {
             rule: "art.composition-recipe-json",
+        });
+    }
+    try {
+        return validateComposition(recipe);
+    } catch (error) {
+        throw Object.assign(new Error(`composition: invalid embedded recipe: ${error.message}`), {
+            ...(error.rule ? { rule: error.rule } : {}),
         });
     }
 }
@@ -1724,7 +1732,7 @@ function readGeneration(packet, includeSource = false) {
     for (const [key, count] of counts)
         if (count > 1)
             throw Object.assign(new Error(`${key}: duplicate XMP properties`), {
-                rule: "art.generation-xmp-property-duplicate",
+                rule: key === "ai" ? "art.ai-xmp-duplicate" : "art.source-type-xmp-duplicate",
             });
     const parentMessage = "generation metadata: property must belong to an RDF Description";
     const values = managedPropertyValues(document, {
@@ -3438,7 +3446,11 @@ export function planRenames(masters) {
                 :   "";
             planned.push({ path: master.path, name, to: `${dir}${name}` });
         } catch (error) {
-            refused.push({ path: master.path, reason: error.message });
+            refused.push({
+                path: master.path,
+                reason: error.message,
+                ...(error.rule ? { rule: error.rule } : {}),
+            });
         }
     }
     const byTarget = new Map();

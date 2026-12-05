@@ -20,7 +20,7 @@ export const ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES = Object.freeze([
     { code: "art.alternative-xmp-malformed", description: "nonAiAlternative: malformed XMP" },
     {
         code: "art.composition-recipe-json",
-        description: "composition: invalid embedded recipe: error",
+        description: "An embedded composition contains valid JSON.",
     },
     {
         code: "art.composition-xmp-attribute",
@@ -63,10 +63,6 @@ export const ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES = Object.freeze([
     },
     { code: "art.generation-xmp-malformed", description: "generation metadata: malformed XMP" },
     {
-        code: "art.generation-xmp-property-duplicate",
-        description: "property: duplicate XMP properties",
-    },
-    {
         code: "art.generator-invalid",
         description: "generator must be a JSON object written as a string",
     },
@@ -75,12 +71,15 @@ export const ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES = Object.freeze([
     { code: "art.jpeg-segment-truncated", description: "truncated JPEG segment" },
     { code: "art.jpeg-signature-missing", description: "not a JPEG" },
     { code: "art.jpeg-xmp-duplicate", description: "multiple JPEG XMP packets" },
-    { code: "art.master-role-unselected", description: "a widthxheight picture selects no role" },
-    { code: "art.png-chunk-crc", description: "PNG type chunk fails its CRC" },
+    {
+        code: "art.master-role-unselected",
+        description: "Master dimensions select a supported role.",
+    },
+    { code: "art.png-chunk-crc", description: "Each PNG chunk passes its CRC check." },
     { code: "art.png-chunk-truncated", description: "PNG chunk is truncated" },
     { code: "art.png-iend-missing", description: "PNG has no IEND chunk" },
     { code: "art.png-signature-missing", description: "not a PNG: the signature is missing" },
-    { code: "art.png-text-keyword-invalid", description: "invalid PNG text keyword keyword" },
+    { code: "art.png-text-keyword-invalid", description: "A PNG text keyword has valid syntax." },
     {
         code: "art.source-type-xmp-duplicate",
         description: "digitalSourceType: duplicate XMP properties",
@@ -89,17 +88,17 @@ export const ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES = Object.freeze([
     { code: "art.svg-input-type", description: "an SVG is given as text or bytes" },
     {
         code: "art.svg-metadata-duplicate",
-        description: 'the SVG holds multiple elements with id="metadata ID"',
+        description: "An SVG contains at most one hl-provenance metadata element.",
     },
     {
         code: "art.svg-metadata-element-invalid",
-        description: 'id="metadata ID" is on <element>, not on <metadata>',
+        description: "The hl-provenance ID is on an SVG metadata element.",
     },
-    { code: "art.svg-root-invalid", description: "the root element is <root>, not <svg>" },
+    { code: "art.svg-root-invalid", description: "The SVG root element is svg." },
     { code: "art.svg-root-missing", description: "the SVG has no root element" },
     { code: "art.svg-utf8-invalid", description: "the SVG is not valid UTF-8" },
     { code: "art.webp-chunk-header-truncated", description: "a WebP chunk header is truncated" },
-    { code: "art.webp-chunk-truncated", description: "WebP chunk type runs past the file" },
+    { code: "art.webp-chunk-truncated", description: "Each WebP chunk fits inside the file." },
     {
         code: "art.webp-generation-xmp-ambiguous",
         description: "generation metadata: ambiguous WebP XMP packets",
