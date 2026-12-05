@@ -91,20 +91,31 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                 : prepared.pages === 0 && !prepared.allowEmpty ? prepared.empty
                 : undefined;
             if (failure) {
-                const finding = {
-                    source,
-                    directive: block.join("\n"),
-                    reason: failure,
-                    ...(!prepared ? { rule: "content.page-list-unprepared" }
-                    : prepared.rule ? { rule: prepared.rule }
-                    : !prepared.reason && prepared.pages === 0 && !prepared.allowEmpty ?
-                        { rule: "content.page-list-empty" }
-                    :   {}),
-                    line: prepared?.line ?? i,
-                    column: prepared?.column ?? indent.length + 1,
-                };
-                Object.defineProperty(finding, "code", { value: "page-list" });
-                errors.push(finding);
+                const problems =
+                    prepared?.findings?.length ?
+                        prepared.findings
+                    :   [
+                            {
+                                message: failure,
+                                ...(!prepared ? { rule: "content.page-list-unprepared" }
+                                : prepared.rule ? { rule: prepared.rule }
+                                : !prepared.reason && prepared.pages === 0 && !prepared.allowEmpty ?
+                                    { rule: prepared.emptyRule ?? "page-list.empty" }
+                                :   {}),
+                            },
+                        ];
+                for (const problem of problems) {
+                    const finding = {
+                        source,
+                        directive: block.join("\n"),
+                        reason: problem.message,
+                        ...(problem.rule ? { rule: problem.rule } : {}),
+                        line: problem.line ?? prepared?.line ?? i,
+                        column: problem.column ?? prepared?.column ?? indent.length + 1,
+                    };
+                    Object.defineProperty(finding, "code", { value: "page-list" });
+                    errors.push(finding);
+                }
                 block.forEach((value, offset) => emit(value, i + offset));
                 i = close;
                 continue;

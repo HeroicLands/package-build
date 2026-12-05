@@ -65,7 +65,7 @@ describe("table and caption diagnostics", () => {
             expandContentTables(source, {
                 pageLists: [{ pages: 0, empty: "no matching pages", allowEmpty: false }],
             }).errors[0].rule,
-        ).toBe("content.page-list-empty");
+        ).toBe("page-list.empty");
         expect(
             expandContentTables(source, {
                 pageLists: [

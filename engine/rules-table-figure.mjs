@@ -34,6 +34,10 @@ export const TABLE_FIGURE_RULES = Object.freeze([
     },
     { code: "content.page-list-unprepared", description: "A page list has a prepared result." },
     {
+        code: "content.table-incomplete",
+        description: "A content table has a safe prepared output.",
+    },
+    {
         code: "content.page-list-empty",
         description: "A page list returns pages or allows an empty result.",
     },

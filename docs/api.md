@@ -163,14 +163,14 @@ The per-system frontmatter block: how one note feeds more than one game system t
 
 Where code lives in a markdown body, so a rewriter can leave it alone. Every build-time rewriter that pattern-matches a body needs to know where code is, or a source listing that happens to contain the rewriter's own syntax is silently corrupted.
 
-| Export                | Signature                                                   | Returns                         | Use it when                                                                                  |
-| --------------------- | ----------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------- |
-| `FENCE_LINE`          | `const FENCE_LINE`                                          | —                               | matching a fence line, capturing its indent, marker, and info string                         |
-| `parseHeaderArgs`     | `parseHeaderArgs(info)`                                     | `{language, args, problems}`    | reading a fence's language and braced attributes                                             |
-| `codeRegions`         | `codeRegions(markdown, { spans } = {})`                     | `Array<{start, end}>`           | getting every code region in a markdown body as character offsets                            |
-| `replaceOutsideCode`  | `replaceOutsideCode(markdown, pattern, replacer, options?)` | `string` — the rewritten body   | running `String.prototype.replace` while skipping anything inside code                       |
-| `matchAllOutsideCode` | `matchAllOutsideCode(markdown, pattern, options?)`          | `Array<RegExpMatchArray>`       | running `String.prototype.matchAll` while skipping anything inside code                      |
-| `protectCode`         | `protectCode(body, transform)`                              | `string` — the transformed body | running an arbitrary transform over a body while restoring every code run verbatim afterward |
+| Export                | Signature                                                   | Returns                                     | Use it when                                                                                  |
+| --------------------- | ----------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `FENCE_LINE`          | `const FENCE_LINE`                                          | —                                           | matching a fence line, capturing its indent, marker, and info string                         |
+| `parseHeaderArgs`     | `parseHeaderArgs(info)`                                     | `{language, args, problems, problemRules?}` | reading a fence's language and braced attributes; `problemRules` identifies each problem     |
+| `codeRegions`         | `codeRegions(markdown, { spans } = {})`                     | `Array<{start, end}>`                       | getting every code region in a markdown body as character offsets                            |
+| `replaceOutsideCode`  | `replaceOutsideCode(markdown, pattern, replacer, options?)` | `string` — the rewritten body               | running `String.prototype.replace` while skipping anything inside code                       |
+| `matchAllOutsideCode` | `matchAllOutsideCode(markdown, pattern, options?)`          | `Array<RegExpMatchArray>`                   | running `String.prototype.matchAll` while skipping anything inside code                      |
+| `protectCode`         | `protectCode(body, transform)`                              | `string` — the transformed body             | running an arbitrary transform over a body while restoring every code run verbatim afterward |
 
 ### `engine.frontmatter`
 

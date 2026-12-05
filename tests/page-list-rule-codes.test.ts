@@ -1,7 +1,19 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { findPageListBlocks, preparePageLists } from "../engine/page-lists.mjs";
 import { PAGE_LIST_RULES } from "../engine/rules-page-lists.mjs";
+import { TABLE_FIGURE_RULES } from "../engine/rules-table-figure.mjs";
+import { expandContentTables } from "../engine/content-tables.mjs";
+import { BasePackCompiler } from "../engine/base-compiler.mjs";
+import { buildContentLinkIndex } from "../engine/helpers.mjs";
+import { indexRecordsFor } from "../engine/content-index.mjs";
+import {
+    createDiagnosticRuleRegistry,
+    createExceptionTracker,
+} from "../engine/diagnostic-rules.mjs";
 
 describe("page list diagnostic rules", () => {
     it("keeps independent header and page-list problems in their original order", () => {
@@ -16,6 +28,16 @@ describe("page list diagnostic rules", () => {
         ]);
         const [prepared] = preparePageLists([], [{ source: "note.md", markdown }]).get("note.md")!;
         expect(prepared.findings).toEqual(block.findings);
+        const expanded = expandContentTables(markdown, {
+            source: "note.md",
+            pageLists: [prepared],
+        });
+        expect(expanded.errors.map((finding: any) => finding.rule)).toEqual(
+            block.findings.map((finding: any) => finding.rule),
+        );
+        expect(
+            expanded.errors.every((finding: any) => finding.line === 0 && finding.column === 1),
+        ).toBe(true);
         expect(prepared.reason).toBe(block.problems.join("; "));
         expect(prepared.rule).toBeUndefined();
         expect(
@@ -43,6 +65,84 @@ describe("page list diagnostic rules", () => {
             [{ source: "empty.md", markdown: "```pagelist {tag=x}\n```" }],
         ).get("empty.md")![0];
         expect(empty.emptyRule).toBe("page-list.empty");
+        expect(
+            expandContentTables("```pagelist {tag=x}\n```", { pageLists: [empty] }).errors[0].rule,
+        ).toBe("page-list.empty");
+        expect(
+            expandContentTables("```pagelist {tag=x}\n```", {
+                pageLists: [{ ...empty, allowEmpty: true }],
+            }).errors,
+        ).toEqual([]);
+    });
+
+    it("reports independently waived table errors and refuses an incomplete output", () => {
+        const body = "```pagelist {sort=wrong extra=value}\n```";
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "page-list-"));
+        const file = path.join(root, "note.md");
+        fs.writeFileSync(
+            file,
+            `---\ntype: skill\nshortcode: clmb\nname:\n  full: Climbing\n---\n\n${body}\n`,
+        );
+        const prepared = preparePageLists([], [{ source: file, markdown: body }]).get(file)!;
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry([...PAGE_LIST_RULES, ...TABLE_FIGURE_RULES]),
+            entries: [
+                { rule: "page-list.attribute-unknown", address: "skill-clmb", reason: "Known" },
+            ],
+            contentPackage: "sohl",
+        });
+        tracker.registerNotes(["sohl-sohl-skill-clmb"]);
+        class Pass extends BasePackCompiler {
+            static convertsWikilinks = true;
+        }
+        const pass: any = new Pass({
+            contentBase: process.cwd(),
+            dest: process.cwd(),
+            skipDirectories: [],
+            exceptionTracker: tracker,
+        } as any);
+        pass.currentNote = { absPath: file, bodyLine: 9, bodyColumn: 1 };
+        const records = indexRecordsFor({ contentBase: root, skipDirectories: [] });
+        pass.linkIndex = buildContentLinkIndex(root, { resolveOrNull: () => null }, { records });
+        const tables: any = new Map();
+        tables.pageLists = new Map([[file, prepared]]);
+        pass.sqlTables = tables;
+        pass.eventNotes = () => [];
+        pass.errorCount = 0;
+        const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            expect(() =>
+                pass.convertBody({ type: "skill", name: { full: "Climbing" } }, body),
+            ).toThrow();
+            const output = errors.mock.calls.map((entry) => String(entry[0])).join("\n");
+            expect(output).not.toContain("[page-list.attribute-unknown]");
+            expect(output).toContain("[page-list.tag-required]");
+            expect(output).toContain("[page-list.sort-invalid]");
+            expect(output).toContain(":9:1:");
+            expect(tracker.counts()).toEqual([1]);
+            const all = createExceptionTracker({
+                rules: createDiagnosticRuleRegistry([...PAGE_LIST_RULES, ...TABLE_FIGURE_RULES]),
+                entries: prepared[0].findings!.map(({ rule }: any) => ({
+                    rule,
+                    address: "skill-clmb",
+                    reason: "Known",
+                })),
+                contentPackage: "sohl",
+            });
+            all.registerNotes(["sohl-sohl-skill-clmb"]);
+            pass.exceptionTracker = all;
+            errors.mockClear();
+            expect(() =>
+                pass.convertBody({ type: "skill", name: { full: "Climbing" } }, body),
+            ).toThrow();
+            expect(errors.mock.calls.map((entry) => String(entry[0])).join("\n")).toContain(
+                "[content.table-incomplete]",
+            );
+            expect(all.counts()).toEqual([1, 1, 1]);
+        } finally {
+            errors.mockRestore();
+            fs.rmSync(root, { recursive: true, force: true });
+        }
     });
 
     it.each([
