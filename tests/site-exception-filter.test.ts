@@ -61,6 +61,69 @@ function fixture() {
 }
 
 describe("site exceptions", () => {
+    it("serves and fully rebuilds a site after a waived culture conflict without recounting", async () => {
+        const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "site-culture-live-")));
+        roots.push(root);
+        fs.cpSync(path.join(process.cwd(), "tests/fixtures/site-search"), root, {
+            recursive: true,
+        });
+        const content = path.join(root, "assets/content");
+        for (const [code, type, data] of [
+            ["northfolk", "lore", "lang: en"],
+            ["southfolk", "lore", "lang: en"],
+            ["north", "place", "culture: lore-northfolk"],
+            ["south", "place", "culture: lore-southfolk"],
+            ["pass", "place", "parents: [north, south]"],
+        ])
+            fs.writeFileSync(
+                path.join(content, `${code}.md`),
+                `---\ntype: ${type}\n${type === "lore" ? "subType: culture\n" : ""}shortcode: ${code}\nname: { full: ${code} }\ndata: { ${data} }\n---\n\nPublished content.\n`,
+            );
+        const rule = { rule: "content.culture-conflict", address: "place-pass", reason: "Known" };
+        const config = { ...fixtureConfig(root), exceptions: [rule] };
+        cacheNavigation(config);
+        const run = createExceptionRun({
+            runId: createExceptionRunId(),
+            contentPackage: config.contentPackage,
+            entries: [rule],
+            stages: ["build"],
+        });
+        const stage = run.stage("build");
+        const session = await createContentSession({ config, indexExceptionStage: stage });
+        expect(session.problems).toEqual([]);
+        const events: string[] = [];
+        const served = await serveSite({
+            config,
+            out: path.join(root, "build/site/searchdemo"),
+            port: 0,
+            search: false,
+            session,
+            exceptionTracker: stage,
+            report: (event) => events.push(event.kind),
+        });
+        try {
+            await served.settled();
+            expect(events).toContain("built");
+            stage.finish();
+            expect(run.finalize().counts).toEqual([1]);
+            const initial = run.snapshot("build").stages[0].findings.length;
+            const file = path.join(content, "pass.md");
+            fs.writeFileSync(
+                file,
+                fs.readFileSync(file, "utf8").replace("full: pass", "full: pass changed"),
+            );
+            for (let i = 0; i < 200 && events.filter((event) => event === "built").length < 2; i++)
+                await new Promise((resolve) => setTimeout(resolve, 25));
+            expect(events.filter((event) => event === "built")).toHaveLength(2);
+            expect(await (await fetch(new URL("place-pass/", served.url))).text()).toContain(
+                "pass changed",
+            );
+            expect(run.snapshot("build").stages[0].findings).toHaveLength(initial);
+        } finally {
+            await served.close();
+            await session.dispose();
+        }
+    }, 240_000);
     it("uses a validated index for site SQL preparation after a culture exception", async () => {
         const { root, config } = fixture();
         const content = path.join(root, "assets/content");

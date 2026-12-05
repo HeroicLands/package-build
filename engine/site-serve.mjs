@@ -71,6 +71,7 @@ const holdsQuery = (text) => /```\s*sql\b|\{\{[^}]*\bsql\b/.test(text);
  * @param {boolean} [options.search] - Build the search index with each whole
  *   build, where the site has one.
  * @param {number} [options.year] - The year the footer states.
+ * @param {import("./content-session.mjs").ContentSession} [options.session] - Captured initial content.
  * @param {{suppress: (finding: {rule: string, address?: string}) => boolean, matches?: (finding: {rule: string, address?: string}) => boolean}} [options.exceptionTracker] - Shared run participant for note findings.
  * @param {(event: {kind: string, built?: object, files?: string[], findings?: object[], error?: unknown, message?: string, fatal?: boolean}) => void} [options.report] -
  *   Told of progress (`message`) and each build: `built` for a whole build, `page` for one note's page,
@@ -92,6 +93,7 @@ export async function serveSite({
     search = true,
     year,
     exceptionTracker,
+    session,
     report = () => {},
 }) {
     // Refuse a site that cannot be described before starting its server.
@@ -194,12 +196,13 @@ export async function serveSite({
             }
         :   undefined;
 
-    const buildAll = async (tracker = previewTracker) => {
+    const buildAll = async (tracker = previewTracker, capture) => {
         const result = await publish(async (staged) => {
             const built = await buildPackageSite({
                 config,
                 out: staged,
                 year,
+                session: capture,
                 exceptionTracker: tracker,
                 progress,
             });
@@ -331,7 +334,7 @@ export async function serveSite({
     // Return the listening address before beginning the first long build.
     work = new Promise((resolve) => setImmediate(resolve)).then(async () => {
         try {
-            if (await buildAll(exceptionTracker)) reload();
+            if (await buildAll(exceptionTracker, session)) reload();
         } catch (error) {
             if (error !== workerFailure) report({ kind: "error", error });
         }

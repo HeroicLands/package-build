@@ -833,10 +833,21 @@ export async function buildPackageSite({
     progress("indexing content");
     let session = suppliedSession;
     try {
-        if (!session && config.art?.archives?.length) {
+        if (!session && (exceptionTracker || config.art?.archives?.length)) {
             const { createContentSession } = await import("./content-session.mjs");
-            session = await createContentSession({ config });
-            await session.prepare(["index"]);
+            const indexStage =
+                exceptionTracker && typeof exceptionTracker.registerNotes !== "function" ?
+                    {
+                        registerNotes: () => {},
+                        suppress: (finding) => exceptionTracker.suppress(finding),
+                    }
+                :   exceptionTracker;
+            session = await createContentSession({ config, indexExceptionStage: indexStage });
+            if (session.problems.length)
+                throw Object.assign(new Error("Content preparation failed"), {
+                    findings: session.problems,
+                });
+            if (config.art?.archives?.length) await session.prepare(["index"]);
         }
         const sqlTables = await prepareTreeSqlTables(config.paths.content, {
             skipDirectories: config.skipDirectories,

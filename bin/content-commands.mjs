@@ -3130,6 +3130,7 @@ function siteServeCommand() {
                     host: argv.host,
                     port: argv.port,
                     exceptionTracker: argv[EXCEPTION_SITE_STAGE],
+                    session: argv[CONTENT_SESSION],
                     report: (event) => {
                         if (event.kind === "progress") log.info(event.message);
                         else if (event.kind === "error") {
