@@ -443,6 +443,10 @@ function assertNoDerivedKeys(frontmatter, relPath, absPath, contentPackage, raw)
                 `authored — rename the frontmatter field`,
         );
         err.file = relPath;
+        err.rule = "content.derived-field";
+        const address =
+            contentPackage ? noteAddress(frontmatter, contentPackage)?.canonical : undefined;
+        if (address) err.address = address;
         const position =
             absPath ? locateFrontmatterKey(absPath, key, undefined, { raw }) : undefined;
         if (position) err.position = position;
@@ -536,6 +540,9 @@ export function buildIndexRecord({
     if (marked.findings.length) {
         const findings = marked.findings.map(({ line, column, ...finding }) => ({
             ...finding,
+            ...(noteAddress(frontmatter, contentPackage)?.canonical ?
+                { address: noteAddress(frontmatter, contentPackage).canonical }
+            :   {}),
             position: {
                 ...(line === undefined ? {} : { line }),
                 ...(column === undefined ? {} : { column }),
@@ -554,6 +561,11 @@ export function buildIndexRecord({
         decodeNoteAddresses(frontmatter, addressContext ?? { package: contentPackage });
     } catch (error) {
         error.file = absPath ?? relPath;
+        const address = noteAddress(frontmatter, contentPackage)?.canonical;
+        if (address) {
+            error.address ??= address;
+            for (const found of error.findings ?? []) found.address ??= address;
+        }
         if (absPath && error.keyPath) {
             const yamlText = (raw ?? rawNote(absPath)).match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1];
             const locate = (/** @type {any} */ found) => {
@@ -1014,6 +1026,10 @@ export function resolveCultures(
             file,
             ...position,
             severity: "error",
+            rule: "content.culture-conflict",
+            ...(noteAddress(record, contentPackage)?.canonical ?
+                { address: noteAddress(record, contentPackage).canonical }
+            :   {}),
             message:
                 `${subject} resolve to different cultures (${named.join(", ")}); ` +
                 `state data.culture`,
@@ -1258,6 +1274,7 @@ export function collectContentIndex(
             ...(note.parseError.line === undefined ? {} : { line: note.parseError.line }),
             ...(note.parseError.column === undefined ? {} : { column: note.parseError.column }),
             severity: "error",
+            rule: "content.frontmatter-parse",
             message: note.parseError.message,
         };
         if (!problems) {
@@ -1268,6 +1285,7 @@ export function collectContentIndex(
                 ...(problem.column === undefined ? {} : { column: problem.column }),
             };
             error.keyPath = [];
+            error.rule = problem.rule;
             throw error;
         }
         problems.push(problem);
@@ -1410,6 +1428,10 @@ export function collectContentIndex(
                         file: absPath,
                         ...(found.position ?? {}),
                         severity: "error",
+                        ...(found.rule ? { rule: found.rule } : {}),
+                        ...(noteAddress(fm, contentPackage)?.canonical ?
+                            { address: noteAddress(fm, contentPackage).canonical }
+                        :   {}),
                         message: String(found.message),
                     });
                 continue;
@@ -1418,6 +1440,10 @@ export function collectContentIndex(
                 file: absPath,
                 ...(err.position ?? {}),
                 severity: "error",
+                ...(err.rule ? { rule: err.rule } : {}),
+                ...(err.address || noteAddress(fm, contentPackage)?.canonical ?
+                    { address: err.address ?? noteAddress(fm, contentPackage).canonical }
+                :   {}),
                 message: String(err.message),
                 ...(err.identity ? { identity: err.identity } : {}),
             });
@@ -2145,6 +2171,7 @@ export async function preparePublicationBodies({
         foreign.stale.map((entry) => ({
             file: tree,
             severity: "error",
+            rule: "content.dependency-index-unusable",
             message: `unusable ${entry.package} content index: ${entry.reason}`,
         })),
     );
