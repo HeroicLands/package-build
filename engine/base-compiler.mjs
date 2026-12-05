@@ -757,6 +757,7 @@ export class BasePackCompiler {
                 message: imageError.message,
                 line: imageError.line,
                 column: imageError.column,
+                ...(imageError.rule ? { rule: imageError.rule } : {}),
             });
         }
         if (!this.constructor.convertsWikilinks) {
@@ -827,7 +828,8 @@ export class BasePackCompiler {
                     (earlier) =>
                         earlier.line === finding.line &&
                         earlier.column === finding.column &&
-                        finding.message === `${earlier.message} — in "${name}".`,
+                        ((finding.rule && earlier.rule === finding.rule) ||
+                            finding.message === `${earlier.message} — in "${name}".`),
                 );
                 if (earlier) {
                     if (finding.rule) earlier.rule = finding.rule;

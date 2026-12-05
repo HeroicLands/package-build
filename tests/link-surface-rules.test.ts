@@ -168,6 +168,42 @@ describe("link surface findings", () => {
             });
             imageTracker.registerNotes(["sohl-sohl-skill-clmb"]);
             expect(imageTracker.suppress(findings[0])).toBe(true);
+            findings.length = 0;
+            expect(() =>
+                compiler.convertBody(
+                    { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
+                    "![Map]()",
+                ),
+            ).toThrow();
+            expect(findings).toHaveLength(1);
+            expect(findings[0]).toMatchObject({
+                rule: "link.pathname-empty",
+                address: "sohl-sohl-skill-clmb",
+                line: 7,
+                column: 1,
+            });
+            const emptyTracker = createExceptionTracker({
+                rules: createDiagnosticRuleRegistry(CONTENT_LINK_RULES),
+                entries: [
+                    {
+                        rule: "link.pathname-empty",
+                        address: "sohl-sohl-skill-clmb",
+                        reason: "Known gap",
+                    },
+                ],
+                contentPackage: "sohl",
+            });
+            emptyTracker.registerNotes(["sohl-sohl-skill-clmb"]);
+            expect(emptyTracker.suppress(findings[0])).toBe(true);
+            findings.length = 0;
+            expect(() =>
+                compiler.convertBody(
+                    { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
+                    "Before ![Map]() after",
+                ),
+            ).toThrow();
+            expect(findings.filter((f) => f.rule === "link.pathname-empty")).toHaveLength(1);
+            expect(findings.some((f) => f.message.includes("shares its paragraph"))).toBe(true);
             actualIndex.assets.set("sohl-none-image-sample", {
                 package: "sohl",
                 asset: { path: "images/a-very-long-picture-filename.webp" },
