@@ -13,12 +13,27 @@ describe("table and caption diagnostics", () => {
         [": Caption\n", "content.caption-item-required"],
         [": Caption\n\n:::\ntext", "content.caption-div-unclosed"],
         [": Caption\n\n::: secret\nsecret\n:::", "content.caption-fence-unsupported"],
-        [": Caption\n\n---", "content.caption-item-unsupported"],
         [": Caption\n\n<script>bad</script>", "content.caption-block-unsupported"],
-        [": One {#same}\n\ntext\n\n: Two {#same}\n\ntext", "content.caption-id-duplicate"],
         [": One {#same}\n\ntext\n\n# Heading {#same}", "content.caption-heading-anchor-duplicate"],
     ])("reports a specific caption rule for %s", (source, rule) => {
         expect(scanFigures(source).errors.map((finding) => finding.rule)).toContain(rule);
+    });
+
+    it("reports duplicate IDs on two valid captioned items", () => {
+        const source = ": One {#same}\n\n```\ntext\n```\n\n: Two {#same}\n\ntext";
+        const result = scanFigures(source);
+        expect(result.figures.map((figure) => figure.id)).toEqual(["same", "same"]);
+        expect(result.errors).toMatchObject([
+            { line: 7, column: 1, rule: "content.caption-id-duplicate" },
+        ]);
+    });
+
+    it("reports an unsupported item independently of duplicate IDs", () => {
+        const result = scanFigures(": Caption\n\n---");
+        expect(result.figures).toEqual([]);
+        expect(result.errors).toMatchObject([
+            { line: 3, column: 1, rule: "content.caption-item-unsupported" },
+        ]);
     });
 
     it("preserves the distinct shared attribute rules", () => {
