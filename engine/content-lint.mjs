@@ -63,7 +63,13 @@ import { DOCUMENTATION_NOTE_TYPES } from "./note-claims.mjs";
 import { positionInFrontmatter } from "./diagnostics.mjs";
 import { assertStatedScope } from "./helpers.mjs";
 // The corpus, read from the one pass that derives it.
-import { authoredFrontmatter, indexRecordsFor, isNoteRecord, noteFile } from "./content-index.mjs";
+import {
+    authoredFrontmatter,
+    indexRecordsFor,
+    isNoteRecord,
+    noteAddress,
+    noteFile,
+} from "./content-index.mjs";
 import { checkHomepageCount, isHomepage } from "./homepage.mjs";
 
 /**
@@ -128,7 +134,7 @@ export function isValidShortcode(value) {
  * @param {readonly object[]} [opts.records] - Records the caller derived.
  * @param {object[]} [opts.problems] - Collects the notes the index cannot
  *   record, so one of them does not silence the lint.
- * @returns {Array<{fm: object, absPath: string, file: string}>} The notes, in
+ * @returns {Array<{fm: object, absPath: string, file: string, address?: string}>} The notes, in
  *   path order so findings read top to bottom.
  */
 function collectNotes(contentBase, { skipDirectories, config, records, problems } = {}) {
@@ -145,10 +151,19 @@ function collectNotes(contentBase, { skipDirectories, config, records, problems 
         // it: it has no authored frontmatter for a lint to reason about.
         if (!isNoteRecord(record) || !record.type) continue;
         const absPath = noteFile(contentBase, record);
+        const address =
+            (
+                isValidShortcode(record.package) &&
+                isValidShortcode(record.type) &&
+                isValidShortcode(record.shortcode)
+            ) ?
+                noteAddress(record, record.package)?.canonical
+            :   undefined;
         notes.push({
             fm: authoredFrontmatter(record),
             absPath,
             file: path.relative(process.cwd(), absPath),
+            ...(address ? { address } : {}),
         });
     }
     for (let i = (problems?.length ?? 0) - 1; i >= 0; i--) {
@@ -183,7 +198,7 @@ function collectNotes(contentBase, { skipDirectories, config, records, problems 
  * @param {object[]} [opts.problems] - Collects the notes the index cannot
  *   record, instead of letting one of them silence the lint.
  * @returns {{findings: Array<{file: string, line?: number, column?: number,
- *   severity: "error"|"warning", message: string}>, notes: number,
+ *   severity: "error"|"warning", message: string, rule?: string, address?: string}>, notes: number,
  *   keys: number}} The findings, and what was inspected to produce them.
  */
 export function lintContentTree(
@@ -199,10 +214,10 @@ export function lintContentTree(
     const narrowed =
         Boolean(config) && !compilesFoundryDocuments(/** @type {{packageKind: string}} */ (config));
 
-    /** @type {Map<string, Array<{file: string, absPath: string}>>} */
+    /** @type {Map<string, Array<{file: string, absPath: string, address?: string}>>} */
     const byKey = new Map();
     for (const note of notes) {
-        const { fm, absPath, file } = note;
+        const { fm, absPath, file, address } = note;
         const shortcode = fm.shortcode;
 
         // Read only when there is something to say about the note, so a clean
@@ -218,6 +233,8 @@ export function lintContentTree(
                 file,
                 ...positionInFrontmatter(raw(), "type", type),
                 severity: "error",
+                rule: "content.package-type",
+                ...(address ? { address } : {}),
                 message:
                     `\`type: ${type}\` compiles to a Foundry document, and a ` +
                     `\`${DOCUMENTATION_KIND}\` package compiles none — so the ` +
@@ -231,14 +248,15 @@ export function lintContentTree(
 
         const key = `${fm.type}:${shortcode}`;
         const seen = byKey.get(key);
-        if (seen) seen.push({ file, absPath });
-        else byKey.set(key, [{ file, absPath }]);
+        if (seen) seen.push({ file, absPath, address });
+        else byKey.set(key, [{ file, absPath, address }]);
 
         if (!isValidShortcode(shortcode)) {
             findings.push({
                 file,
                 ...positionInFrontmatter(raw(), "shortcode", String(shortcode)),
                 severity: "error",
+                rule: "content.note-shortcode",
                 message:
                     `shortcode "${shortcode}" is not strictly alphanumeric — ` +
                     `lowercase letters and digits only (${ADDRESS_SEGMENT_PATTERN.source}); it ` +
@@ -265,6 +283,7 @@ export function lintContentTree(
         findings.push({
             file: path.relative(process.cwd(), contentBase) || contentBase,
             severity: "error",
+            rule: "content.empty-tree",
             message:
                 "holds no content notes, so every rule here is vacuous — " +
                 "check that the content tree is present and that this is its root",
@@ -287,12 +306,14 @@ export function lintContentTree(
         // Reported once per offending note rather than once per key: each note
         // is a place an author has to go and edit, and a finding naming only
         // the key sends them hunting for the other one.
-        for (const { file, absPath } of files) {
+        for (const { file, absPath, address } of files) {
             const others = files.filter((f) => f.file !== file).map((f) => f.file);
             findings.push({
                 file,
                 ...positionInFrontmatter(fs.readFileSync(absPath, "utf8"), "shortcode"),
                 severity: "error",
+                rule: "content.duplicate-address",
+                ...(address ? { address } : {}),
                 message:
                     `duplicate address "${key}", also declared by ` +
                     `${others.join(", ")}; a document is addressed by ` +
