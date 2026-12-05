@@ -820,6 +820,17 @@ export class BasePackCompiler {
         for (const finding of expanded.findings.expressions) {
             findings.push({ ...finding });
         }
+        if (Array.isArray(expanded.linkError?.findings)) {
+            const owner = linkIndex?.notes?.find((note) => note.file === absPath)?.address;
+            for (const finding of expanded.linkError.findings) {
+                findings.push({
+                    ...finding,
+                    ...(typeof owner === "string" && (!finding.file || finding.file === absPath) ?
+                        { address: owner }
+                    :   {}),
+                });
+            }
+        }
         this.reportConvertBodyFindings(findings);
         if (expanded.linkError) throw expanded.linkError;
         this.unresolvedLinks += expanded.unresolved.length;

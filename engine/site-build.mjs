@@ -72,9 +72,10 @@ import { searchableFrontmatter } from "./note-package.mjs";
 // The corpus, from the one pass that derives it.
 import { indexRecordsFor, publicationIndexRecordsFor } from "./content-index.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
+import { settlementNoteAddress } from "./settlement-tables.mjs";
 import { normalizeCurrentDate } from "./current-date.mjs";
 import { reckoningContext } from "./reckoning-markers.mjs";
-import { isNoteRecord, noteFile } from "./index-records.mjs";
+import { authoredFrontmatter, isNoteRecord, noteFile } from "./index-records.mjs";
 import { artPathname, assetAddressIndex } from "./art-fields.mjs";
 import { embedRole } from "./content-embeds.mjs";
 import { checkHomepageCount, homepageFrontmatter, homepageTitle, isHomepage } from "./homepage.mjs";
@@ -184,6 +185,9 @@ export function collectContentPages(contentBase, ctx) {
             config: ctx.config,
             skipDirectories: ctx.skipDirectories,
         });
+    const indexedNotes = new Map(
+        records.filter(isNoteRecord).map((record) => [noteFile(contentBase, record), record]),
+    );
     const foreign =
         ctx.foreign ??
         (ctx.config?.docEntryTypes ?
@@ -223,7 +227,18 @@ export function collectContentPages(contentBase, ctx) {
         if (!made) continue;
         fmLinkFindings.push(...made.fmLinks);
         if (made.addressFinding) addressFindings.push(made.addressFinding);
-        else pages.push(made.page);
+        else {
+            const record = indexedNotes.get(file);
+            const owner =
+                record?.address?.canonical == null ?
+                    null
+                :   settlementNoteAddress(
+                        { fm: authoredFrontmatter(record), address: record.address.canonical },
+                        ctx.contentPackage,
+                    );
+            if (owner) made.page.ownerAddress = owner;
+            pages.push(made.page);
+        }
     }
     return { pages, addressFindings, fmLinkFindings };
 }

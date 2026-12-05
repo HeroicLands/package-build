@@ -1033,18 +1033,20 @@ export function convertNoteWikilinks(
      * @param {object} u - The offending link.
      * @param {string} message - What is wrong.
      * @param {string} text - The body its `offset` indexes into.
-     * @returns {never}
+     * @returns {void}
      */
+    const failures = [];
     const fail = (u, message, text) => {
         const at = locate(u, text);
         // A link this build wrote is not at any authored position, so say
         // where it came from rather than implying an edit site.
-        const err = new Error(
-            at.generated ? `${message} Emitted by the content table on this line.` : message,
-        );
-        err.file = file;
-        err.position = at;
-        throw err;
+        failures.push({
+            file,
+            ...at,
+            message:
+                at.generated ? `${message} Emitted by the content table on this line.` : message,
+            ...(u.rule ? { rule: u.rule } : {}),
+        });
     };
 
     for (const u of embedded.unresolved) {
@@ -1088,6 +1090,13 @@ export function convertNoteWikilinks(
         // The note's name is appended rather than woven in: the message is the
         // defect, the name is the context this build can add.
         fail(u, `${linkFindingMessage(u)} — in "${name}".`, embedded.markdown);
+    }
+    if (failures.length) {
+        const err = new Error(failures[0].message);
+        err.file = file;
+        err.position = failures[0];
+        err.findings = failures;
+        throw err;
     }
     return result;
 }
