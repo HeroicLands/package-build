@@ -274,6 +274,13 @@ export function noteAddress(frontmatter, contentPackage) {
     };
 }
 
+/** A malformed authored shortcode cannot identify a note for an exception. */
+function diagnosticAddress(frontmatter, contentPackage) {
+    if (!contentPackage || !isAddressSegment(String(frontmatter?.shortcode ?? "")))
+        return undefined;
+    return noteAddress(frontmatter, contentPackage)?.canonical;
+}
+
 /**
  * A note's listed name forms reduced to printable 7-bit ASCII, by language.
  *
@@ -444,8 +451,7 @@ function assertNoDerivedKeys(frontmatter, relPath, absPath, contentPackage, raw)
         );
         err.file = relPath;
         err.rule = "content.derived-field";
-        const address =
-            contentPackage ? noteAddress(frontmatter, contentPackage)?.canonical : undefined;
+        const address = diagnosticAddress(frontmatter, contentPackage);
         if (address) err.address = address;
         const position =
             absPath ? locateFrontmatterKey(absPath, key, undefined, { raw }) : undefined;
@@ -540,8 +546,8 @@ export function buildIndexRecord({
     if (marked.findings.length) {
         const findings = marked.findings.map(({ line, column, ...finding }) => ({
             ...finding,
-            ...(noteAddress(frontmatter, contentPackage)?.canonical ?
-                { address: noteAddress(frontmatter, contentPackage).canonical }
+            ...(diagnosticAddress(frontmatter, contentPackage) ?
+                { address: diagnosticAddress(frontmatter, contentPackage) }
             :   {}),
             position: {
                 ...(line === undefined ? {} : { line }),
@@ -561,7 +567,7 @@ export function buildIndexRecord({
         decodeNoteAddresses(frontmatter, addressContext ?? { package: contentPackage });
     } catch (error) {
         error.file = absPath ?? relPath;
-        const address = noteAddress(frontmatter, contentPackage)?.canonical;
+        const address = diagnosticAddress(frontmatter, contentPackage);
         if (address) {
             error.address ??= address;
             for (const found of error.findings ?? []) found.address ??= address;
@@ -1027,8 +1033,8 @@ export function resolveCultures(
             ...position,
             severity: "error",
             rule: "content.culture-conflict",
-            ...(noteAddress(record, contentPackage)?.canonical ?
-                { address: noteAddress(record, contentPackage).canonical }
+            ...(diagnosticAddress(record, contentPackage) ?
+                { address: diagnosticAddress(record, contentPackage) }
             :   {}),
             message:
                 `${subject} resolve to different cultures (${named.join(", ")}); ` +
@@ -1405,12 +1411,23 @@ export function collectContentIndex(
             bodies.push({ record: made[0], body });
         } catch (err) {
             if (fm.shortcode && !isAddressSegment(fm.shortcode) && err.keyPath) {
-                err.identity = { type: fm.type, shortcode: fm.shortcode };
-                err.keyPath = ["shortcode"];
-                err.message = `shortcode "${fm.shortcode}" is not strictly alphanumeric — lowercase letters and digits only`;
                 const yamlText = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1];
-                err.position = positionOfYamlPath(yamlText, err.keyPath);
-                if (err.position.line) err.position.line++;
+                const position = positionOfYamlPath(yamlText, ["shortcode"]);
+                if (position.line) position.line++;
+                const shortcodeError = Object.assign(
+                    new Error(
+                        `shortcode "${fm.shortcode}" is not strictly alphanumeric — lowercase letters and digits only`,
+                    ),
+                    {
+                        file: absPath,
+                        keyPath: ["shortcode"],
+                        position,
+                        rule: "content.note-shortcode",
+                        identity: { type: fm.type, shortcode: fm.shortcode },
+                    },
+                );
+                shortcodeError.findings = [shortcodeError, ...(err.findings ?? [err])];
+                err = shortcodeError;
             }
             err.file = absPath;
             // No `problems` array means the caller wants the old contract: a
@@ -1429,8 +1446,8 @@ export function collectContentIndex(
                         ...(found.position ?? {}),
                         severity: "error",
                         ...(found.rule ? { rule: found.rule } : {}),
-                        ...(noteAddress(fm, contentPackage)?.canonical ?
-                            { address: noteAddress(fm, contentPackage).canonical }
+                        ...(diagnosticAddress(fm, contentPackage) ?
+                            { address: diagnosticAddress(fm, contentPackage) }
                         :   {}),
                         message: String(found.message),
                     });
@@ -1441,8 +1458,8 @@ export function collectContentIndex(
                 ...(err.position ?? {}),
                 severity: "error",
                 ...(err.rule ? { rule: err.rule } : {}),
-                ...(err.address || noteAddress(fm, contentPackage)?.canonical ?
-                    { address: err.address ?? noteAddress(fm, contentPackage).canonical }
+                ...(diagnosticAddress(fm, contentPackage) ?
+                    { address: err.address ?? diagnosticAddress(fm, contentPackage) }
                 :   {}),
                 message: String(err.message),
                 ...(err.identity ? { identity: err.identity } : {}),

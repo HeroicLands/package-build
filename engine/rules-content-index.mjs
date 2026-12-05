@@ -5,6 +5,10 @@
 
 /** Diagnostic rules raised while reading and publishing the content index. */
 export const CONTENT_INDEX_RULES = Object.freeze([
+    {
+        code: "content.note-shortcode",
+        description: "A note shortcode uses lowercase letters and digits.",
+    },
     { code: "content.derived-field", description: "A note cannot declare a derived index field." },
     {
         code: "content.address-shortcode-case",

@@ -78,6 +78,26 @@ describe("content index diagnostic rules", () => {
         }
     });
 
+    it("does not attribute an invalid shortcode to a different note or relabel a parent error", () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "invalid-index-rules-"));
+        try {
+            fs.writeFileSync(
+                path.join(dir, "vale.md"),
+                "---\ntype: place\nshortcode: Vale\nname: {full: Vale}\ndata:\n  parents: [bad address]\n---\nA vale.\n",
+            );
+            const problems: any[] = [];
+            collectContentIndex(dir, { contentPackage: "world", skipDirectories: [], problems });
+            expect(problems.map(({ rule, address }) => ({ rule, address }))).toEqual([
+                { rule: "content.note-shortcode", address: undefined },
+                { rule: "content.address-invalid", address: undefined },
+            ]);
+            expect(problems[0].message).toContain('shortcode "Vale"');
+            expect(problems[1].message).toContain("bad address");
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     it("identifies an unreadable dependency record without claiming a local note", () => {
         try {
             decodeIndexAddresses(

@@ -265,8 +265,30 @@ const REPORTED_FAILURES = Symbol("reported preparation failures");
  */
 function reportFailure(err) {
     const message = err instanceof Error ? err.message : String(err);
+    if (Array.isArray(err?.findings) && err.findings.length) {
+        for (const finding of err.findings) {
+            emitDiagnostic({
+                file: finding.file ?? err.file,
+                ...(finding.line === undefined ? {} : { line: finding.line }),
+                ...(finding.column === undefined ? {} : { column: finding.column }),
+                ...(finding.position ?? {}),
+                severity: finding.severity ?? "error",
+                message: String(finding.message),
+                ...(finding.rule ? { rule: finding.rule } : {}),
+                ...(finding.address ? { address: finding.address } : {}),
+            });
+        }
+        return;
+    }
     if (err?.file && err?.keyPath)
-        emitDiagnostic({ file: err.file, ...(err.position ?? {}), severity: "error", message });
+        emitDiagnostic({
+            file: err.file,
+            ...(err.position ?? {}),
+            severity: "error",
+            message,
+            ...(err.rule ? { rule: err.rule } : {}),
+            ...(err.address ? { address: err.address } : {}),
+        });
     else if (/** @type {{located?: boolean}} */ (err)?.located) console.error(message);
     else log.error(message);
 }
@@ -530,9 +552,12 @@ function withBodyPreflight(
                             (argv[CONTENT_SESSION] ??
                             (owned = await createContentSession({ config, contentBase })))
                         :   undefined;
-                    const records = session?.records ?? indexRecordsFor({ config, contentBase });
-                    if (session?.problems.length) {
-                        for (const problem of session.problems) emitDiagnostic(problem);
+                    const problems = [];
+                    const records =
+                        session?.records ?? indexRecordsFor({ config, contentBase, problems });
+                    const failures = session?.problems ?? problems;
+                    if (failures.length) {
+                        for (const problem of failures) emitDiagnostic(problem);
                         process.exitCode = 1;
                         return;
                     }
