@@ -3431,8 +3431,8 @@ export function masterFileName(address, width, height) {
  *   Each master's `/`-separated path relative to the masters directory, its
  *   Address and its pixel size.
  * @returns {{renames: {path: string, to: string, name: string}[],
- *   refused: {path: string, reason: string}[]}} The new path of each master that
- *   receives a new name, and the reason for each that cannot.
+ *   refused: {path: string, reason: string, rule?: string}[]}} The new path of each master that
+ *   receives a new name, and the reason and diagnostic rule when known for each that cannot.
  */
 export function planRenames(masters) {
     const planned = [];
