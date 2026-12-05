@@ -30,7 +30,7 @@ const NAME = /^[A-Za-z][A-Za-z0-9_-]*$/;
  * @param {boolean} [options.positions=false] - Retain the first supplied
  *   attribute's key/value ranges as UTF-16 offsets within this input.
  * @returns {{id: string, classes: string[], values: Record<string, string>, problems: string[], problemRules: string[],
- *   positions?: Record<string, {key: {start: number, end: number}, value: {start: number, end: number}}>}}
+ *   assignments: Array<{key: string, value: string}>, positions?: Record<string, {key: {start: number, end: number}, value: {start: number, end: number}}>}}
  */
 export function parseExtensionAttributes(source, { idPattern = NAME, positions = false } = {}) {
     const text = String(source ?? "");
@@ -42,6 +42,8 @@ export function parseExtensionAttributes(source, { idPattern = NAME, positions =
         problemRules: [],
         ...(positions ? { positions: {} } : {}),
     };
+    const assignments = [];
+    Object.defineProperty(result, "assignments", { value: assignments, enumerable: false });
     const problemRules = result.problemRules;
     Object.defineProperty(result, "problemRules", { value: problemRules, enumerable: false });
     const problem = (rule, message) => {
@@ -120,6 +122,7 @@ export function parseExtensionAttributes(source, { idPattern = NAME, positions =
             if (/[{},"\[\]]/.test(value))
                 problem("content.attribute-value-quote", `${key} needs a quoted value`);
         }
+        assignments.push({ key, value });
         if (!value) problem("content.attribute-value-required", `${key} needs a value`);
         if (Object.hasOwn(result.values, key))
             problem("content.attribute-key-duplicate", `${key} is written twice`);

@@ -493,6 +493,7 @@ async function generatePack(
     routingReporter,
     folderNotes,
     corpus,
+    exceptionTracker,
 ) {
     const contentBase = config.paths.content;
     const dest = packJsonDir(name, config);
@@ -560,6 +561,7 @@ async function generatePack(
         dest,
         // The corpus this compile derived once, shared by every pass.
         corpus,
+        exceptionTracker,
         companionDests,
         // The actors pass resolves each being's embedded items against the items
         // passes' output. An unwritten sibling-directory contract
@@ -739,6 +741,7 @@ async function stageGeneratedDrawings(records, config) {
  *   that the manifest is located by configuration rather than by the working
  *   directory.
  * @param {import("./content-session.mjs").ContentSession} [opts.session] - Same configuration, root and scope as this generation.
+ * @param {import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] - Shared compilation participant.
  * @param {boolean} [opts.reportPreparation=true] - Emit shared preparation findings; false when already reported by the caller.
  * @returns {Promise<number>} Total error count across the generated packs.
  * @throws {Error} If the configured Foundry package id has drifted from the
@@ -748,6 +751,7 @@ export async function generatePacksJson({
     only,
     config = loadPackConfig(),
     session,
+    exceptionTracker = session?.exceptionStage,
     reportPreparation = true,
 } = {}) {
     assertPrivateArtRoots(privateArtRoots(config), [
@@ -940,6 +944,7 @@ export async function generatePacksJson({
             firstOfType.get(pack.type) === pack.name,
             folderNotes,
             corpus,
+            exceptionTracker,
         );
         totalErrors += errors;
         passes.push({

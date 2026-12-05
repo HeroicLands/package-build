@@ -1017,7 +1017,18 @@ export function convertNoteWikilinks(
     // rewrite it produces carries no newline, so the line every later offset
     // lands on — and the `lineMap` a generated table supplied — survive it, and
     // only the embed's own findings need the authored text to locate against.
-    const embedded = resolveEmbeds(source, { index });
+    const embedded = resolveEmbeds(source, {
+        index,
+        unresolvedFallback: (embed) => {
+            const label = embed.display || embed.target || "Image";
+            const escaped = String(label)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+            return `<span class="sohl-unresolved-link">${escaped}</span>`;
+        },
+    });
     // The link and image scans read the rewritten text. Map each offset back
     // through the embed replacements before locating it in the authored body.
     const authoredOffset = (offset) => {
@@ -1142,6 +1153,7 @@ export function convertNoteWikilinks(
         err.file = file;
         err.position = failures[0];
         err.findings = failures;
+        err.partialResult = result;
         throw err;
     }
     return result;

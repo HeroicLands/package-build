@@ -98,13 +98,14 @@ function escapeAttribute(value) {
  * else is a finding, and the surrounding blocks are unaffected.
  *
  * @param {string} source - Markdown that may contain named blocks.
- * @returns {{blocks: Array<{name: string, title: string, id: string, classes: string[], attributes: Record<string, string>, start: number, end: number, body: string}>, errors: Array<{line: number, column: number, message: string, rule?: string}>}}
+ * @returns {{blocks: Array<{name: string, title: string, id: string, classes: string[], attributes: Record<string, string>, start: number, end: number, body: string}>, errors: Array<{line: number, column: number, message: string, rule?: string}>, unsafeSecrets: Array<{line: number, column: number}>}}
  */
 export function scanBlocks(source) {
     const lines = String(source ?? "").split(/\r?\n/),
         blocks = [],
         errors = [];
     const stack = [];
+    const secretNodes = [];
     // A bare fence can belong to a quote through lazy continuation.
     // Parser ranges decide whether it can delimit a container.
     const literalLines = new Set();
@@ -126,6 +127,7 @@ export function scanBlocks(source) {
         const div = /^ *:::\s+(\{.*)$/.exec(line);
         if (close && stack.length) {
             const block = stack.pop();
+            block.closed = true;
             if (block.rejected) continue;
             block.end = i;
             block.body = lines
@@ -146,13 +148,30 @@ export function scanBlocks(source) {
         const name = named?.[1] ?? "div",
             raw = named?.[2] ?? div?.[1] ?? "";
         const at = { line: i + 1, column: line.indexOf(":::") + 1 };
+        const node = { start: i, name, parent: stack.at(-1), closed: false, rejected: false };
+        const attributeText = raw.trim();
+        const secretAttributes = parseExtensionAttributes(
+            attributeText.replace(/^\{/, "").replace(/\}$/, ""),
+        );
+        const assignedClasses = secretAttributes.assignments
+            .filter(({ key }) => key.toLowerCase() === "class")
+            .flatMap(({ value }) =>
+                value.split(/\s+/).map((part) => part.replace(/^['"]|['"]$/g, "")),
+            );
+        if (
+            name === "secret" ||
+            secretAttributes.classes.includes("secret") ||
+            assignedClasses.includes("secret")
+        )
+            secretNodes.push(node);
         if (name !== "div" && !Object.hasOwn(BLOCK_NAMES, name)) {
             errors.push({
                 ...at,
                 rule: "content.block-unknown",
                 message: `there is no ${name} block; the blocks are ${names()}`,
             });
-            stack.push({ start: i, rejected: true });
+            node.rejected = true;
+            stack.push(node);
             continue;
         }
         if (stack.length && name !== "div" && !["secret", "div"].includes(stack.at(-1).name)) {
@@ -161,7 +180,8 @@ export function scanBlocks(source) {
                 rule: "content.block-nested-unsupported",
                 message: `nested ${name} blocks are not supported`,
             });
-            stack.push({ start: i, rejected: true });
+            node.rejected = true;
+            stack.push(node);
             continue;
         }
         if (stack.length && name === "secret" && stack.at(-1).name === "secret") {
@@ -170,7 +190,8 @@ export function scanBlocks(source) {
                 rule: "content.block-nested-secret",
                 message: "nested secret blocks are not supported",
             });
-            stack.push({ start: i, rejected: true });
+            node.rejected = true;
+            stack.push(node);
             continue;
         }
         let parsed = { id: "", classes: [], values: {}, problems: [], problemRules: [] };
@@ -194,16 +215,16 @@ export function scanBlocks(source) {
             title = attributes.title;
             delete attributes.title;
         }
-        stack.push({
-            start: i,
-            name,
-            title,
-            id: parsed.id,
-            classes: parsed.classes,
-            attributes,
-            rejected: problems.length > 0,
-            indent: /^ */.exec(line)[0],
-        });
+        stack.push(
+            Object.assign(node, {
+                title,
+                id: parsed.id,
+                classes: parsed.classes,
+                attributes,
+                rejected: problems.length > 0,
+                indent: /^ */.exec(line)[0],
+            }),
+        );
     }
     for (const block of stack)
         if (!block.rejected)
@@ -226,7 +247,20 @@ export function scanBlocks(source) {
         }
     }
     return {
-        blocks,
+        blocks: blocks.map(({ parent, closed, ...block }) => block),
+        unsafeSecrets: secretNodes
+            .filter((node) => {
+                let current = node;
+                while (current) {
+                    if (!current.closed || current.rejected) return true;
+                    current = current.parent;
+                }
+                return false;
+            })
+            .map((node) => ({
+                line: node.start + 1,
+                column: lines[node.start].indexOf(":::") + 1,
+            })),
         errors: [...errors, ...scanVerse(source).errors, ...scanScrolls(source).errors],
     };
 }

@@ -253,6 +253,7 @@ export function embedProblems(embed) {
  * @param {string} body - The note's markdown, tables already expanded.
  * @param {object} ctx
  * @param {object} ctx.index - The address index assets resolve through.
+ * @param {Function} [ctx.unresolvedFallback] - Render an unresolved embed as readable markup.
  * @returns {{markdown: string, unresolved: Array<{link: string, target: string,
  *   offset: number, reason: string, type?: string}>,
  *   problems: Array<{link: string, offset: number, message: string}>,
@@ -269,7 +270,7 @@ export function embedProblems(embed) {
  *   the pathname while it still knows which embed produced it, rather than
  *   searching a rewritten body for a literal the note never wrote.
  */
-export function resolveEmbeds(body, { index }) {
+export function resolveEmbeds(body, { index, unresolvedFallback }) {
     const text = String(body ?? "");
     /** @type {Array<{link: string, target: string, offset: number, reason: string, type?: string}>} */
     const unresolved = [];
@@ -300,6 +301,18 @@ export function resolveEmbeds(body, { index }) {
                 ...(resolved.shortcode ? { shortcode: resolved.shortcode } : {}),
                 ...(resolved.declared ? { declared: resolved.declared } : {}),
             });
+            if (unresolvedFallback) {
+                out += text.slice(last, embed.index);
+                const outputStart = out.length;
+                out += unresolvedFallback(embed);
+                replacements.push({
+                    sourceStart: embed.index,
+                    sourceEnd: embed.index + embed.length,
+                    outputStart,
+                    outputEnd: out.length,
+                });
+                last = embed.index + embed.length;
+            }
             continue;
         }
         if (parseImageDirective(embed.directive).problems.length) continue;

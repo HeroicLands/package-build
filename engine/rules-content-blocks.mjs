@@ -5,6 +5,10 @@
 
 /** Diagnostic rules emitted by block scanning. */
 export const CONTENT_BLOCK_RULES = Object.freeze([
+    {
+        code: "content.foundry-incomplete",
+        description: "A secret block can be safely rendered in Foundry.",
+    },
     { code: "content.block-empty", description: "A block has content." },
     { code: "content.block-unknown", description: "A named block is recognized." },
     { code: "content.block-nested-unsupported", description: "A block permits its nested block." },

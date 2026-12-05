@@ -61,6 +61,8 @@
  * @module
  */
 
+const exceptionOccurrences = new WeakMap();
+
 import { resolveReference } from "./wikilinks.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
@@ -351,6 +353,7 @@ export class BasePackCompiler {
      * @param {object} [options.corpus] - The corpus this compile is running
      *   over, derived once and shared by every pass. A pass handed none derives
      *   its own in `prepare`, and reports that corpus's problems itself.
+     * @param {import("./exception-run.mjs").ExceptionStage} [options.exceptionTracker] - Shared compilation participant.
      */
     constructor({
         contentBase,
@@ -364,6 +367,7 @@ export class BasePackCompiler {
         router,
         routingReporter = false,
         corpus,
+        exceptionTracker,
     } = {}) {
         if (!contentBase) {
             throw new Error(`${this.constructor.name} compiler requires \`contentBase\``);
@@ -412,6 +416,7 @@ export class BasePackCompiler {
         // handed none derives its own in `prepare`, which is what a consumer
         // constructing one compiler directly does.
         this.corpus = corpus;
+        this.exceptionTracker = exceptionTracker;
     }
 
     /**
@@ -645,7 +650,57 @@ export class BasePackCompiler {
      */
     reportConvertBodyFindings(findings) {
         this.externalBodyFindings ??= new Set();
+        let retained = 0;
+        const occurrences = new Map();
         for (const finding of findings) {
+            const file = finding.file ?? this.currentNote?.absPath;
+            const audience = this.corpus?.audiences?.[this.populationAudience];
+            const index = audience?.linkIndex ?? this.linkIndex;
+            const owner = index?.sourceAddresses?.get(file);
+            if (
+                finding.suppressible !== false &&
+                this.exceptionTracker &&
+                typeof finding.rule === "string" &&
+                typeof owner === "string" &&
+                (finding.address === undefined || finding.address === owner)
+            ) {
+                let suppressed;
+                if (
+                    file &&
+                    Number.isInteger(finding.line) &&
+                    (Number.isInteger(finding.column) || finding.generated === true)
+                ) {
+                    const key = JSON.stringify([
+                        file,
+                        finding.line,
+                        finding.column,
+                        finding.rule,
+                        owner,
+                        finding.message,
+                    ]);
+                    const ordinal = occurrences.get(key) ?? 0;
+                    occurrences.set(key, ordinal + 1);
+                    let cache = exceptionOccurrences.get(this.exceptionTracker);
+                    if (!cache)
+                        exceptionOccurrences.set(this.exceptionTracker, (cache = new Map()));
+                    const verdicts = cache.get(key) ?? [];
+                    if (ordinal in verdicts) suppressed = verdicts[ordinal];
+                    else {
+                        suppressed = this.exceptionTracker.suppress({
+                            rule: finding.rule,
+                            address: owner,
+                        });
+                        verdicts[ordinal] = suppressed;
+                        cache.set(key, verdicts);
+                    }
+                } else
+                    suppressed = this.exceptionTracker.suppress({
+                        rule: finding.rule,
+                        address: owner,
+                    });
+                if (suppressed) continue;
+            }
+            retained++;
             if (finding.file && finding.file !== this.currentNote?.absPath) {
                 const key = JSON.stringify([
                     finding.file,
@@ -662,13 +717,14 @@ export class BasePackCompiler {
                 line: finding.line,
                 column: finding.column,
                 rule: finding.rule,
-                address: finding.address,
+                address:
+                    finding.address === undefined && typeof owner === "string" ?
+                        owner
+                    :   finding.address,
             });
         }
-        if (findings.length) {
-            const error = new Error(
-                `${findings.length} finding(s) in the note body, each reported above`,
-            );
+        if (retained) {
+            const error = new Error(`${retained} finding(s) in the note body, each reported above`);
             error.alreadyReported = true;
             throw error;
         }
@@ -711,8 +767,17 @@ export class BasePackCompiler {
                 };
         const syntax = this.corpus?.syntax;
         const scanned = syntax?.(body);
+        const blockScan = scanned?.blocks ?? scanBlocks(body);
+        for (const secret of blockScan.unsafeSecrets ?? []) {
+            findings.push({
+                message: "a secret block cannot be safely rendered",
+                ...inFile(secret),
+                rule: "content.foundry-incomplete",
+                suppressible: false,
+            });
+        }
         for (const secretError of [
-            ...(scanned?.blocks ?? scanBlocks(body)).errors,
+            ...blockScan.errors,
             ...(scanned?.alerts ?? scanAlerts(body)).errors,
             ...scanPageBreaks(body).errors,
             ...(scanned?.spans ?? scanSpans(body)).errors,
@@ -859,9 +924,15 @@ export class BasePackCompiler {
                 });
             }
         }
+        if (
+            expanded.linkError &&
+            (!Array.isArray(expanded.linkError.findings) || !expanded.linkError.partialResult)
+        )
+            throw expanded.linkError;
         this.reportConvertBodyFindings(findings);
-        if (expanded.linkError) throw expanded.linkError;
-        this.unresolvedLinks += expanded.unresolved.length;
+        this.unresolvedLinks += (
+            expanded.linkError?.partialResult?.unresolved ?? expanded.unresolved
+        ).length;
         this.currentPageSource = {
             publicAnchors: this.corpus?.pageSources?.get(absPath)?.publicAnchors,
             source: body,
@@ -871,7 +942,7 @@ export class BasePackCompiler {
             bodyLine: noteLine,
             referenceName: (target) => (target ? resolveReference(linkIndex, target)?.name : name),
         };
-        return expanded.markdown;
+        return expanded.linkError?.partialResult?.markdown ?? expanded.markdown;
     }
 
     /** Render the private journal's own audience for a secondary document caller. */
