@@ -634,12 +634,13 @@ function withBodyPreflight(
                             })
                         :   undefined;
                     const session =
-                        shareCapture || config.art?.archives?.length ?
+                        shareCapture || argv[EXCEPTION_SITE_STAGE] || config.art?.archives?.length ?
                             (argv[CONTENT_SESSION] ??
                             (owned = await createContentSession({
                                 config,
                                 contentBase,
-                                indexExceptionStage: localRun?.stage("index"),
+                                indexExceptionStage:
+                                    argv[EXCEPTION_SITE_STAGE] ?? localRun?.stage("index"),
                                 exceptionStage: localRun?.stage("compile"),
                             })))
                         :   undefined;

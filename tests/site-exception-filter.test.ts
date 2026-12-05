@@ -17,6 +17,8 @@ import { TABLE_FIGURE_RULES } from "../engine/rules-table-figure.mjs";
 import { SQL_TABLE_RULES } from "../engine/rules-sql-tables.mjs";
 import { preparePageLists } from "../engine/page-lists.mjs";
 import { findSqlBlocks } from "../engine/sql-tables.mjs";
+import { prepareTreeSqlTables } from "../engine/sql-tables.mjs";
+import { createContentSession } from "../engine/content-session.mjs";
 import { createExceptionRun, createExceptionRunId } from "../engine/exception-run.mjs";
 import { serveSite } from "../engine/site-serve.mjs";
 import { cacheNavigation, fixtureConfig } from "./helpers/parity";
@@ -57,6 +59,54 @@ function fixture() {
 }
 
 describe("site exceptions", () => {
+    it("uses a validated index for site SQL preparation after a culture exception", async () => {
+        const { root, config } = fixture();
+        const content = path.join(root, "assets/content");
+        for (const [code, type, data] of [
+            ["northfolk", "lore", "lang: en"],
+            ["southfolk", "lore", "lang: en"],
+            ["north", "place", "culture: lore-northfolk"],
+            ["south", "place", "culture: lore-southfolk"],
+            ["pass", "place", "parents: [north, south]"],
+        ])
+            fs.writeFileSync(
+                path.join(content, `${code}.md`),
+                `---\ntype: ${type}\n${type === "lore" ? "subType: culture\n" : ""}shortcode: ${code}\nname: { full: ${code} }\ndata: { ${data} }\n---\n\nPublished content.\n`,
+            );
+        const rule = { rule: "content.culture-conflict", address: "place-pass", reason: "Known" };
+        const configured = { ...config, exceptions: [rule] };
+        const tracker = createExceptionTracker({
+            rules: createPackageDiagnosticRuleRegistry(),
+            contentPackage: "demo",
+            entries: [rule],
+        });
+        const session = await createContentSession({
+            config: configured,
+            indexExceptionStage: tracker,
+        });
+        try {
+            expect(session.problems).toEqual([]);
+            expect(tracker.counts()).toEqual([1]);
+            const sqlTables = await prepareTreeSqlTables(content, {
+                config: configured,
+                records: session.records,
+                parsed: session.parsed,
+                audience: "all",
+                populationAudience: "public",
+            });
+            expect(
+                buildSite({
+                    config: configured,
+                    sqlTables,
+                    records: session.records,
+                    exceptionTracker: tracker,
+                }).site,
+            ).toBeDefined();
+            expect(tracker.counts()).toEqual([1]);
+        } finally {
+            await session.dispose();
+        }
+    });
     it("blocks unsafe page lists even when their findings are waived and permits a waived empty list", () => {
         const { root, config } = fixture();
         const registry = createPackageDiagnosticRuleRegistry();

@@ -17,4 +17,13 @@ export const CONTENT_LINT_RULES = Object.freeze([
         code: "content.duplicate-address",
         description: "A note address identifies one note in its package.",
     },
+    { code: "content.note-body-empty", description: "A note has authored or generated content." },
+    {
+        code: "content.note-body-placeholder",
+        description: "A note body contains content rather than a placeholder.",
+    },
+    {
+        code: "content.note-body-short",
+        description: "A short note is marked as a draft when appropriate.",
+    },
 ]);
