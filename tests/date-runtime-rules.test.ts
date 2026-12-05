@@ -119,7 +119,37 @@ describe("date runtime diagnostic rules", () => {
                 expect.objectContaining({ rule }),
             );
         }
-        expect(() => dateToCalendar("cal", "1/1/1", context)).toThrow(/dateto needs/);
+        for (const value of ["1/1/1", "datefrom missing 1 January 1", "1"]) {
+            expect(() => dateToCalendar("cal", value, context)).toThrowError(
+                expect.objectContaining({ rule: "date.canonical-required" }),
+            );
+        }
+        expect(() =>
+            dateToCalendar("missing", "datefrom missing 1 January 1", context),
+        ).toThrowError(expect.objectContaining({ rule: "date.canonical-required" }));
+        const later = {
+            ...context.eras.get("cal.era"),
+            era: "cal.later",
+            qualifier: "demo-note-lore-cal.later",
+            startOffset: 365,
+            firstEra: false,
+        };
+        context.eras.set("cal.later", later);
+        expect(() => dateToCalendar("cal.later", "1.1", context)).toThrowError(
+            expect.objectContaining({ rule: "calendar.date-outside-era" }),
+        );
+        expect(() => dateToCalendar("missing", "1.1", context)).toThrowError(
+            expect.objectContaining({ rule: "calendar.reference-missing" }),
+        );
+        const futureOnly = { ...context, eras: new Map([["cal.later", later]]) };
+        expect(() => dateToCalendar("cal", "1.1", futureOnly)).toThrowError(
+            expect.objectContaining({ rule: "calendar.date-outside" }),
+        );
+        const unprintable = { ...context.eras.get("cal.era"), calendar: {} };
+        const noMonths = { ...context, eras: new Map([["cal.era", unprintable]]) };
+        expect(() => dateToCalendar("cal.era", "1.1", noMonths)).toThrowError(
+            expect.objectContaining({ rule: "calendar.date-unprintable" }),
+        );
         expect(dateToCalendar("cal", "1.1", context)).toContain("1");
     });
     it("keeps recognized invalid date arguments while preserving calendar-first precedence", () => {

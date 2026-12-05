@@ -5,6 +5,18 @@
 
 /** Date and reckoning diagnostic rule definitions. */
 export const DATE_RUNTIME_RULES = Object.freeze([
+    {
+        code: "date.canonical-required",
+        description: "A calendar conversion receives a canonical day.",
+    },
+    {
+        code: "calendar.date-outside",
+        description: "A canonical date falls within the requested calendar.",
+    },
+    {
+        code: "calendar.date-unprintable",
+        description: "A canonical date can be expressed in the requested calendar.",
+    },
     { code: "date.canonical-day-range", description: "A canonical day is inside the world year." },
     {
         code: "calendar.date-outside-era",
