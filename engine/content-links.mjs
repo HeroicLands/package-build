@@ -319,9 +319,10 @@ export function buildLinkIndex(
             const canonical =
                 encodeAddresses(record.address?.canonical) ??
                 canonicalKey(pkg, ownDocumentSystem(type), type, fm.shortcode);
-            if (record.address?.canonical) {
+            if (record.address !== undefined) {
                 note.address =
                     (
+                        record.address?.canonical &&
                         isAddressSegment(pkg) &&
                         isAddressSegment(fm.type) &&
                         isAddressSegment(fm.shortcode) &&

@@ -1365,6 +1365,59 @@ describe("settlement graph reuse", () => {
 });
 
 describe("settlement exceptions", () => {
+    it("keeps a bodyless settlement finding in both lint and publication", () =>
+        checked(
+            (notes) => {
+                delete notes[3].data.notes;
+            },
+            ({ root }) => {
+                const file = path.join(root, "capital.md");
+                const fm = subjects()[3];
+                delete fm.data.notes;
+                fs.writeFileSync(file, `---\n${YAML.stringify(fm)}---\n`);
+                const records = indexRecordsFor({ contentBase: root, skipDirectories: [] });
+                const capital = records.find(
+                    (record: any) =>
+                        record.type === "place" &&
+                        record.shortcode === "capital" &&
+                        !record.documents,
+                )!;
+                expect(capital.address).toBeNull();
+                const index = buildLinkIndex(root, { records, skipDirectories: [] });
+                const note = index.notes.find(
+                    (candidate: any) => candidate.fm.shortcode === "capital",
+                )!;
+                expect(note.address).toBeNull();
+                const exceptions = [entry("settlement.notes", "place-capital")];
+                const lint = lintFrontmatter(index, {
+                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                    vocabulary: NOTE_VOCABULARY,
+                    exceptions,
+                });
+                expect(lint.findings).toEqual(
+                    expect.arrayContaining([
+                        expect.objectContaining({ rule: "settlement.notes", file }),
+                    ]),
+                );
+                let caught: any;
+                try {
+                    assertSettlementRecords(records, {
+                        fileOf: (record: any) => path.join(root, `${record.shortcode}.md`),
+                        config: {
+                            exceptions,
+                            packageBuild: { settlementPopulation: { mode: "complete" } },
+                        },
+                    });
+                } catch (error) {
+                    caught = error;
+                }
+                expect(caught?.findings).toEqual(
+                    expect.arrayContaining([
+                        expect.objectContaining({ rule: "settlement.notes", file }),
+                    ]),
+                );
+            },
+        ));
     it("does not suppress a publishing finding for an indexed record with a mismatched canonical address", () =>
         checked(
             (notes) => {
