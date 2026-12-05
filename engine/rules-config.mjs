@@ -63,6 +63,23 @@ export const CONFIG_DIAGNOSTIC_RULES = Object.freeze([
     { code: "config.document-mapping", description: "A configuration document is a mapping." },
     { code: "config.file-unreadable", description: "The configuration file can be read." },
     { code: "config.yaml-syntax", description: "The configuration has valid YAML syntax." },
+    { code: "config.yaml-duplicate-key", description: "A YAML mapping has unique keys." },
+    { code: "config.yaml-unresolved-alias", description: "A YAML alias names a preceding anchor." },
+    {
+        code: "config.yaml-conversion",
+        description: "A YAML document can be converted to configuration data.",
+    },
+    { code: "config.yaml-tag", description: "A YAML tag can be resolved." },
+    {
+        code: "config.yaml-flow-indentation",
+        description: "A YAML flow collection is indented consistently.",
+    },
+    { code: "config.yaml-directive", description: "A YAML directive is recognized." },
+    { code: "config.yaml-ambiguous-alias", description: "A YAML anchor or alias is unambiguous." },
+    {
+        code: "config.yaml-collection-tag",
+        description: "A YAML collection tag matches its collection.",
+    },
     {
         code: "config.shadowed-configuration",
         description: "The selected configuration belongs to the intended repository.",

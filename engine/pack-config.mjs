@@ -803,40 +803,103 @@ export function readPackConfig(configPath) {
         text = fs.readFileSync(configPath, "utf8");
     } catch (cause) {
         const rule = "config.file-unreadable";
+        const systemError = /** @type {NodeJS.ErrnoException} */ (cause);
+        const detail =
+            typeof systemError?.message === "string" ? systemError.message : String(cause);
         throw Object.assign(
             new Error(
                 formatDiagnostic({
                     file: configPath,
                     severity: "error",
                     rule,
-                    message: "The configuration file cannot be read.",
+                    message: `The configuration file cannot be read: ${detail}`,
                 }),
                 { cause },
             ),
-            { rule, file: configPath, located: true },
+            { rule, file: configPath, located: true, code: systemError?.code },
         );
+    }
+    const lineCounter = new YAML.LineCounter();
+    const document = YAML.parseDocument(text, { lineCounter, prettyErrors: false });
+    /** @param {number} offset */
+    const position = (offset) => {
+        if (!Number.isInteger(offset)) return {};
+        const at = lineCounter.linePos(offset);
+        return { line: at.line, column: at.col };
+    };
+    const warningRules = {
+        TAG_RESOLVE_FAILED: "config.yaml-tag",
+        BAD_INDENT: "config.yaml-flow-indentation",
+        BAD_DIRECTIVE: "config.yaml-directive",
+        BAD_ALIAS: "config.yaml-ambiguous-alias",
+        BAD_COLLECTION_TYPE: "config.yaml-collection-tag",
+    };
+    for (const warning of document.warnings) {
+        emitDiagnostic({
+            file: configPath,
+            ...position(warning.pos?.[0]),
+            severity: "warning",
+            rule: warningRules[warning.code],
+            message: warning.message,
+        });
+    }
+    if (document.errors.length) {
+        const findings = document.errors.map((error) => ({
+            file: configPath,
+            ...position(error.pos?.[0]),
+            severity: /** @type {const} */ ("error"),
+            rule:
+                error.code === "DUPLICATE_KEY" ? "config.yaml-duplicate-key" : "config.yaml-syntax",
+            message: error.message,
+        }));
+        const first = findings[0];
+        const { message: _message, ...metadata } = first;
+        throw Object.assign(new Error(formatDiagnostic(first)), metadata, {
+            located: true,
+            findings,
+        });
+    }
+    /** @type {Array<{file: string, line?: number, column?: number, severity: "error", rule: string, message: string}>} */
+    const unresolved = [];
+    YAML.visit(document, {
+        Alias(_key, alias) {
+            if (alias.resolve(document)) return;
+            unresolved.push({
+                file: configPath,
+                ...position(alias.range?.[0]),
+                severity: "error",
+                rule: "config.yaml-unresolved-alias",
+                message: `The alias *${alias.source} has no preceding anchor.`,
+            });
+        },
+    });
+    if (unresolved.length) {
+        const first = unresolved[0];
+        const { message: _message, ...metadata } = first;
+        throw Object.assign(new Error(formatDiagnostic(first)), metadata, {
+            located: true,
+            findings: unresolved,
+        });
     }
     let data;
     try {
-        data = YAML.parse(text);
+        data = document.toJS();
     } catch (cause) {
         if (!(cause instanceof Error)) throw cause;
-        const position = /** @type {{linePos?: Array<{line: number, col: number}>}} */ (cause)
-            .linePos?.[0];
-        const at = {
-            file: configPath,
-            ...(position ? { line: position.line, column: position.col } : {}),
-        };
-        const rule = "config.yaml-syntax";
+        const rule = "config.yaml-conversion";
         throw Object.assign(
             new Error(
-                formatDiagnostic({ ...at, severity: "error", rule, message: cause.message }),
+                formatDiagnostic({
+                    file: configPath,
+                    severity: "error",
+                    rule,
+                    message: cause.message,
+                }),
                 {
                     cause,
                 },
             ),
-            at,
-            { rule, located: true },
+            { file: configPath, rule, located: true },
         );
     }
     return configFromData(data, configPath);

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { resolvePackageBuildConfig, checkHomepage } from "../config.mjs";
 import { readPackConfig } from "../engine/pack-config.mjs";
 import { CONFIG_DIAGNOSTIC_RULES } from "../engine/rules-config.mjs";
@@ -22,6 +23,83 @@ const shared = (packageBuild: Record<string, unknown>) => ({
     packageKind: "systems",
     foundryPackage: "sohl",
     packageBuild,
+});
+
+describe("configuration diagnostic CLI", () => {
+    const cli = path.resolve("bin/package-build.mjs");
+    function run(yaml: string, homepage?: string) {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "config-rule-cli-"));
+        const pkg = path.join(root, "package.json");
+        fs.writeFileSync(
+            pkg,
+            JSON.stringify(
+                { name: "demo", version: "1.0.0", ...(homepage === undefined ? {} : { homepage }) },
+                null,
+                2,
+            ),
+        );
+        const config = path.join(root, "package-build.config.yaml");
+        fs.writeFileSync(config, yaml);
+        const child = spawnSync(process.execPath, [cli, "site", "build"], {
+            cwd: root,
+            env: { ...process.env, PACKAGE_BUILD_CONFIG: config },
+            encoding: "utf8",
+        });
+        return { pkg, child };
+    }
+    const base = "contentPackage: demo\npackageKind: documentation\nauthors: [{name: Demo}]\n";
+    it.each([
+        [undefined, "", "config.homepage-required"],
+        ["not a url", "", "config.homepage-url"],
+        ["https://example.com/other/", "", "config.homepage-package-path"],
+        ["https://example.com/other/", 'site: {base: "/"}\n', "config.homepage-base"],
+    ])(
+        "reports homepage %s as %s with its code in the package manifest",
+        (homepage, extra, rule) => {
+            const { child } = run(base + extra, homepage);
+            expect(child.status).not.toBe(0);
+            const line = child.stderr.split("\n").find((entry) => entry.includes(`[${rule}]`));
+            expect(line).toBeDefined();
+            expect(line).toMatch(/^package\.json(?::\d+:\d+)?: error:/);
+        },
+    );
+
+    it("reports an unresolved YAML tag as a located warning", () => {
+        const { child } = run(
+            base.replace("contentPackage: demo", "contentPackage: !private demo") +
+                "duplicate: a\nduplicate: b\n",
+            "https://example.com/demo/",
+        );
+        const line = child.stderr.split("\n").find((entry) => entry.includes("[config.yaml-tag]"));
+        expect(line).toMatch(/package-build\.config\.yaml:1:\d+: warning:/);
+        expect(child.stderr).not.toContain("YAMLWarning");
+    });
+
+    it.each([
+        ["name: [broken\n", "config.yaml-syntax"],
+        ["name: x\nname: y\n", "config.yaml-duplicate-key"],
+        ["name: *missing\n", "config.yaml-unresolved-alias"],
+        [`a: &a [x]\nb: [${Array(110).fill("*a").join(",")}]\n`, "config.yaml-conversion"],
+    ])("prints a coded YAML failure on one diagnostic line", (yaml, rule) => {
+        const { child } = run(yaml);
+        expect(child.status).not.toBe(0);
+        const lines = child.stderr.split("\n").filter((entry) => entry.includes(`[${rule}]`));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toMatch(/^package-build\.config\.yaml(?::\d+:\d+)?: error:/);
+        expect(lines[0]).toMatch(new RegExp(`\\[${rule.replace(".", "\\.")}\\]$`));
+    });
+
+    it("reports a filesystem read failure with its code and reason through the CLI", () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "config-directory-cli-"));
+        const child = spawnSync(process.execPath, [cli, "site", "build"], {
+            cwd: root,
+            env: { ...process.env, PACKAGE_BUILD_CONFIG: root },
+            encoding: "utf8",
+        });
+        expect(child.status).not.toBe(0);
+        expect(child.stderr).toContain("[config.file-unreadable]");
+        expect(child.stderr).toContain("EISDIR");
+    });
 });
 
 describe("package configuration rule codes", () => {
@@ -72,5 +150,49 @@ describe("package configuration rule codes", () => {
         for (const [literal] of source.matchAll(/"config\.[a-z0-9-]+"/g)) {
             expect(declarations).toContain(JSON.parse(literal));
         }
+    });
+});
+
+describe("configuration loader diagnostics", () => {
+    function yamlFile(text: string): string {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "config-yaml-rule-"));
+        const file = path.join(root, "package-build.config.yaml");
+        fs.writeFileSync(file, text);
+        return file;
+    }
+
+    it("reports a duplicate key separately from malformed syntax on a single diagnostic line", () => {
+        const duplicate = failure(() => readPackConfig(yamlFile("name: x\nname: y\n")));
+        expect(duplicate.rule).toBe("config.yaml-duplicate-key");
+        expect(duplicate.message.split("\n")).toHaveLength(1);
+        expect(duplicate.message).toMatch(/:2:1: error: .* \[config\.yaml-duplicate-key\]$/);
+        const malformed = failure(() => readPackConfig(yamlFile("name: [broken\n")));
+        expect(malformed.rule).toBe("config.yaml-syntax");
+        expect(malformed.message.split("\n")).toHaveLength(1);
+        expect(malformed.message).toMatch(/:\d+:\d+: error: .* \[config\.yaml-syntax\]$/);
+    });
+
+    it("distinguishes an unresolved alias and alias expansion failure", () => {
+        const alias = failure(() => readPackConfig(yamlFile("name: *missing\n")));
+        expect(alias.rule).toBe("config.yaml-unresolved-alias");
+        expect(alias.message).toMatch(/:1:7: error: .* \[config\.yaml-unresolved-alias\]$/);
+        const expansion = failure(() =>
+            readPackConfig(yamlFile(`a: &a [x]\nb: [${Array(110).fill("*a").join(",")} ]\n`)),
+        );
+        expect(expansion.rule).toBe("config.yaml-conversion");
+        expect(expansion.message).toContain("[config.yaml-conversion]");
+    });
+
+    it("retains the system error for a file that cannot be read", () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "config-absent-"));
+        const missing = path.join(root, "missing.yaml");
+        const error = failure(() => readPackConfig(missing)) as Error & {
+            rule?: string;
+            code?: string;
+        };
+        expect(error.rule).toBe("config.file-unreadable");
+        expect(error.code).toBe("ENOENT");
+        expect(error.message).toContain("ENOENT");
+        expect(error.message).toContain("[config.file-unreadable]");
     });
 });
