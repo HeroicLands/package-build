@@ -63,6 +63,7 @@ import fs from "node:fs";
 import {
     settlementExemptionTracker,
     settlementNoteAddress,
+    settlementFieldRule,
     validateSettlementExceptions,
 } from "./settlement-tables.mjs";
 import { listed, nearest } from "./near-miss.mjs";
@@ -402,8 +403,30 @@ function dataBlock(fm) {
  *   was loaded to recognise it would be worse than not checking.
  * @returns {object[]} Findings.
  */
-function checkDataContainer(note, { type, fields, packs, addressContext, index }) {
+function checkDataContainer(
+    note,
+    { type, fields, packs, addressContext, index, settlementExemptions },
+) {
     const findings = [];
+    const addFieldFindings = (items) => {
+        const address = settlementNoteAddress(
+            note,
+            index?.contentPackage ?? addressContext?.package,
+        );
+        const classified = items.map(({ fieldPath, ...finding }) => {
+            const rule = settlementFieldRule(note, fieldPath);
+            return {
+                ...finding,
+                ...(rule ? { rule } : {}),
+                ...(rule && address ? { address } : {}),
+            };
+        });
+        for (const finding of classified) {
+            if (settlementExemptions && finding.rule?.startsWith("settlement."))
+                findings.push(...settlementExemptions.filter(note, [finding]));
+            else findings.push(finding);
+        }
+    };
     const { present, entries, malformed } = dataBlock(note.fm ?? {});
     if (!present) return findings;
 
@@ -443,12 +466,15 @@ function checkDataContainer(note, { type, fields, packs, addressContext, index }
     // Population declarations distinguish an absent field from an explicit null.
     const checkPopulationMap = (value, segments) => {
         const finding = (path, message) =>
-            findings.push({
-                file: note.file,
-                ...positionOfFrontmatterPath(raw, ["data", ...path]),
-                severity: "error",
-                message,
-            });
+            addFieldFindings([
+                {
+                    file: note.file,
+                    ...positionOfFrontmatterPath(raw, ["data", ...path]),
+                    severity: "error",
+                    fieldPath: ["data", ...path],
+                    message,
+                },
+            ]);
         const name = pathLabel(["data", ...segments]);
         if (value === null || (Array.isArray(value) && value.length === 0)) {
             finding(segments, `\`${name}\` must be a population map with an actual figure`);
@@ -487,14 +513,17 @@ function checkDataContainer(note, { type, fields, packs, addressContext, index }
             !(field.secretReference && isPlainMap(value)) &&
             !matchesKind(value, field.kind, { ...addressContext, type: field.ref })
         ) {
-            findings.push({
-                file: note.file,
-                ...positionOfFrontmatterPath(raw, ["data", ...segments]),
-                severity: "error",
-                message:
-                    `\`data.${field.name}\` should be ${field.shape ?? field.kind}, ` +
-                    `but reads ${JSON.stringify(value)}`,
-            });
+            addFieldFindings([
+                {
+                    file: note.file,
+                    ...positionOfFrontmatterPath(raw, ["data", ...segments]),
+                    severity: "error",
+                    fieldPath: ["data", ...segments],
+                    message:
+                        `\`data.${field.name}\` should be ${field.shape ?? field.kind}, ` +
+                        `but reads ${JSON.stringify(value)}`,
+                },
+            ]);
             continue;
         }
         findings.push(...checkDataReferences(note, field, value, segments, addressContext, index));
@@ -554,8 +583,8 @@ function checkDataContainer(note, { type, fields, packs, addressContext, index }
 
     // One level down and every level below: each field's value is closed to
     // the inner keys its declaration states, as the container is to its own.
-    findings.push(
-        ...checkDataKeys(
+    addFieldFindings(
+        checkDataKeys(
             {
                 ...note,
                 fm: {
@@ -575,6 +604,7 @@ function checkDataContainer(note, { type, fields, packs, addressContext, index }
                 },
             },
             fields.filter((field) => !note.inheritedCultureFields?.has(field.name)),
+            { includePath: true },
         ),
     );
 
@@ -1658,12 +1688,19 @@ export function lintNote(
     for (const { locator, message, rule, address } of checkHomepageAddressFields(fm, {
         isAuthored: authoredAtTopLevel,
     })) {
-        const candidate = readCanonicalKey(address ?? note.address);
+        const candidate = readCanonicalKey(note.address ?? address);
+        const producedAddress = readCanonicalKey(address);
         const ownAddress =
             (
                 candidate &&
+                isAddressSegment(fm.type) &&
+                isAddressSegment(fm.shortcode) &&
                 candidate.type === fm.type &&
                 candidate.shortcode === fm.shortcode &&
+                candidate.system === ownDocumentSystem(fm.type) &&
+                (!address ||
+                    (producedAddress &&
+                        renderAddress(producedAddress) === renderAddress(candidate))) &&
                 (!index?.contentPackage || candidate.package === index.contentPackage)
             ) ?
                 renderAddress(candidate)
@@ -1753,6 +1790,7 @@ export function lintNote(
         findings.push(
             ...checkDataContainer(note, {
                 type,
+                settlementExemptions,
                 // Read through `dataFields`, so the keys **every** type accepts
                 // are part of what this type declares rather than a second list
                 // the container check would have to be told about.

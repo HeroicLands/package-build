@@ -80,6 +80,7 @@ import { resolveEmbeds } from "./content-embeds.mjs";
 import { foundryAddressProblem, servesFoundry } from "./pathnames.mjs";
 import { hasDocEntry } from "./item-docs.mjs";
 import { ownDocumentSystem, shortcodeHitFromMaps, shortcodeMatchesFromMaps } from "./address.mjs";
+import { isAddressSegment } from "./address-charset.mjs";
 import { NOTE_SYSTEM } from "./systems.mjs";
 import { isGmNote } from "./note-vocabulary.mjs";
 import { loadPackConfig } from "./pack-config.mjs";
@@ -247,6 +248,7 @@ export function buildLinkIndex(
             body,
             raw,
             type,
+            address: /** @type {string|undefined} */ (undefined),
             authoredItems: record.authoredItems,
         };
         // The calendar the index resolved, which the reckoning context built
@@ -317,6 +319,14 @@ export function buildLinkIndex(
             const canonical =
                 encodeAddresses(record.address?.canonical) ??
                 canonicalKey(pkg, ownDocumentSystem(type), type, fm.shortcode);
+            if (
+                record.address?.canonical &&
+                isAddressSegment(pkg) &&
+                isAddressSegment(fm.type) &&
+                isAddressSegment(fm.shortcode) &&
+                canonical === canonicalKey(pkg, ownDocumentSystem(fm.type), fm.type, fm.shortcode)
+            )
+                note.address = canonical;
             // A note with no address publishes no page, so its identity is
             // filed where a link cannot reach it and a reference still can.
             const into = record.address ? byKey : byStub;

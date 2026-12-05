@@ -38,7 +38,9 @@ import {
     splitAnchor,
     ownDocumentSystem,
     canonicalKey,
+    readCanonicalKey,
 } from "./address.mjs";
+import { isAddressSegment } from "./address-charset.mjs";
 import { isNoteRecord } from "./index-records.mjs";
 import { isGmNote, NOTE_VOCABULARY } from "./note-vocabulary.mjs";
 import {
@@ -454,15 +456,80 @@ export function createSettlementMembership(
 
 /**
  * Resolve a note's own address for exception matching.
- * @param {object} note The indexed note.
+ * @param {any} note The indexed note.
  * @param {string} contentPackage Local package.
  * @returns {string|null} The canonical address, if the note is local.
  */
 export function settlementNoteAddress(note, contentPackage) {
     const fm = fmOf(note);
-    if (!fm.type || !fm.shortcode || (fm.package && fm.package !== contentPackage)) return null;
-    if (typeof note.address === "string") return note.address;
-    return canonicalKey(contentPackage, ownDocumentSystem(fm.type), fm.type, fm.shortcode);
+    if (
+        !isAddressSegment(contentPackage) ||
+        !isAddressSegment(fm.type) ||
+        !isAddressSegment(fm.shortcode) ||
+        (fm.package && fm.package !== contentPackage)
+    )
+        return null;
+    const system = ownDocumentSystem(fm.type);
+    if (!isAddressSegment(system)) return null;
+    const expected = canonicalKey(contentPackage, system, fm.type, fm.shortcode);
+    if (note.address !== undefined && note.address !== null) {
+        const supplied = readCanonicalKey(note.address);
+        return supplied && renderAddress(supplied) === expected ? expected : null;
+    }
+    return expected;
+}
+
+/**
+ * Classify settlement field checks from their exact authored schema path.
+ * @param {any} note The indexed note.
+ * @param {unknown} path The structured authored field path.
+ * @returns {string|null} The corresponding settlement rule, if applicable.
+ */
+export function settlementFieldRule(note, path) {
+    if (!Array.isArray(path) || path[0] !== "data") return null;
+    const fm = fmOf(note);
+    let kind;
+    let tail;
+    if ((settlement(fm) || polity(fm)) && path[1] === "population") {
+        kind = "population";
+        tail = path.slice(2);
+    } else if (polity(fm) && path[1] === "territorial_population") {
+        kind = "territorial";
+        tail = path.slice(2);
+    } else if (
+        polity(fm) &&
+        path[1] === "settlements" &&
+        typeof path[2] === "number" &&
+        path[3] === "population"
+    ) {
+        kind = "population";
+        tail = path.slice(4);
+    } else if (
+        polity(fm) &&
+        path[1] === "settlements" &&
+        typeof path[2] === "number" &&
+        path[3] === "generatorSource"
+    ) {
+        const tail = path.slice(4);
+        if (!tail.length) return "settlement.generator-source-map";
+        const known = /** @type {Record<string, string>} */ ({
+            kind: "settlement.generator-source-kind",
+            mapId: "settlement.generator-source-map-id",
+            id: "settlement.generator-source-id",
+            slot: "settlement.generator-source-slot",
+        });
+        return tail.length === 1 && typeof tail[0] === "string" && Object.hasOwn(known, tail[0]) ?
+                known[tail[0]]
+            :   "settlement.generator-source-extra-key";
+    } else return null;
+    if (!tail.length) return `settlement.${kind}-shape`;
+    if (
+        tail.length === 1 &&
+        typeof tail[0] === "string" &&
+        ["actual", "apparent"].includes(tail[0])
+    )
+        return `settlement.${kind}-${tail[0]}`;
+    return `settlement.${kind}-extra-key`;
 }
 
 /**
@@ -498,7 +565,7 @@ export function settlementExemptionTracker(entries = [], contentPackage = "local
             const address = settlementNoteAddress(note, contentPackage);
             if (!address) return findings;
             const retained = findings.filter(
-                (finding) => !tracker.suppress({ rule: finding.rule, address }),
+                (finding) => !finding.rule || !tracker.suppress({ rule: finding.rule, address }),
             );
             if (retained.length < findings.length) affected.add(address);
             return retained;
@@ -1018,15 +1085,12 @@ export function assertSettlementRecords(
         const populationFindings = checkDataKeys({ ...note, fm: { data } }, populationFields, {
             includePath: true,
         }).map((finding) => {
-            const path = finding.fieldPath ?? [];
-            const territorial = path.includes("territorial_population");
-            const field = path.at(-1);
-            const fieldRule =
-                field === "apparent" ? "apparent"
-                : field === "actual" ? "actual"
-                : "extra-key";
-            const rule = `settlement.${territorial ? "territorial" : "population"}-${fieldRule}`;
-            return { ...finding, rule, ...(noteAddress ? { address: noteAddress } : {}) };
+            const rule = settlementFieldRule(note, finding.fieldPath);
+            return {
+                ...finding,
+                ...(rule ? { rule } : {}),
+                ...(noteAddress ? { address: noteAddress } : {}),
+            };
         });
         return tracker.filter(note, [...findings, ...populationFindings]);
     });
@@ -1068,20 +1132,10 @@ export function assertSettlementRecords(
             ...tracker.filter(
                 note,
                 checkDataKeys(sourceNote, [sourceField], { includePath: true }).map((finding) => {
-                    const field = String(finding.fieldPath?.at(-1) ?? "");
-                    const known = /** @type {Record<string, string>} */ ({
-                        kind: "settlement.generator-source-kind",
-                        mapId: "settlement.generator-source-map-id",
-                        id: "settlement.generator-source-id",
-                        slot: "settlement.generator-source-slot",
-                        generatorSource: "settlement.generator-source-map",
-                    });
+                    const rule = settlementFieldRule(note, finding.fieldPath);
                     return {
                         ...finding,
-                        rule:
-                            Object.hasOwn(known, field) ?
-                                known[field]
-                            :   "settlement.generator-source-extra-key",
+                        ...(rule ? { rule } : {}),
                         ...(noteAddress ? { address: noteAddress } : {}),
                     };
                 }),

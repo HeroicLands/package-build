@@ -31,6 +31,7 @@ import { buildSite, collectContentPages } from "../engine/site-build.mjs";
 import { builtPages } from "./helpers/built-pages";
 import { entryContext } from "../engine/foundry-entries.mjs";
 import { indexRecordsFor } from "../engine/content-index.mjs";
+import { buildLinkIndex } from "../engine/content-links.mjs";
 
 let root: string;
 
@@ -102,6 +103,34 @@ function configFor(
 }
 
 describe("`type: homepage` is note format, so it lives in the engine", () => {
+    it("retains its actual canonical address in the link index", () => {
+        const index = buildLinkIndex(path.join(root, "assets/content"), {
+            config: configFor(),
+            skipDirectories: [],
+        });
+        const homepage = index.notes.find((candidate: any) => candidate.fm.type === "homepage");
+        expect(homepage?.address).toBe("demo-note-homepage-root");
+        const withAuthoredId = {
+            ...homepage,
+            fm: { ...homepage.fm, id: "not-allowed" },
+            raw: homepage.raw.replace("type: homepage", "type: homepage\nid: not-allowed"),
+        };
+        const findings = lintNote(withAuthoredId, { schemas: ENGINE_NOTE_SCHEMAS, index });
+        expect(findings).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    address: "demo-note-homepage-root",
+                    message: expect.stringMatching(/\bid\b/),
+                }),
+            ]),
+        );
+        const mismatched = { ...withAuthoredId, fm: { ...withAuthoredId.fm, shortcode: "ROOT" } };
+        expect(
+            lintNote(mismatched, { schemas: ENGINE_NOTE_SCHEMAS, index }).every(
+                (finding: any) => finding.address !== "demo-note-homepage-root",
+            ),
+        ).toBe(true);
+    });
     it("is declared by the engine's own schema registry", () => {
         // Not `sohl/note-schemas.mjs`: the `engine/` ÷ `sohl/` line is
         // note-format knowledge vs. game-system knowledge, and a homepage

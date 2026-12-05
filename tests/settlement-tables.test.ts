@@ -1365,6 +1365,82 @@ describe("settlement graph reuse", () => {
 });
 
 describe("settlement exceptions", () => {
+    it("does not suppress a finding using a malformed or mismatched note identity", () => {
+        const finding = { rule: "settlement.notes", message: "missing notes" };
+        const entries = [entry("settlement.notes", "place-town")];
+        for (const note of [
+            { fm: { type: "place", shortcode: "TOWN" } },
+            { fm: { type: "place", shortcode: "village" }, address: "local-note-place-town" },
+            { fm: { type: "place", shortcode: "town" }, address: "other-note-place-town" },
+            { fm: { type: "place", shortcode: "town" }, address: "local-sohl-place-town" },
+        ]) {
+            const tracker = settlementExemptionTracker(entries, "local");
+            expect(tracker.filter(note, [finding])).toEqual([finding]);
+        }
+    });
+    it("uses the same exact-path rules for nested lint and publication findings", () =>
+        checked(
+            (notes) => {
+                notes[2].data.territorial_population = { actual: 700 };
+                notes[2].data.population = { actual: 10, territorial_population: 2 };
+                notes[2].data.settlements[0].generatorSource = {
+                    mapId: "map",
+                    kind: "cell",
+                    id: 1,
+                    generatorSource: "extra",
+                };
+            },
+            ({ index, root, records }) => {
+                const note = index.notes.find(
+                    (candidate: any) => candidate.fm.shortcode === "council",
+                )!;
+                const lint = lintNote(note, {
+                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                    vocabulary: NOTE_VOCABULARY,
+                    index,
+                } as any);
+                const lintRules = lint.map((finding: any) => finding.rule);
+                expect(lintRules).toContain("settlement.population-extra-key");
+                expect(lintRules).toContain("settlement.generator-source-extra-key");
+                expect(lintRules).not.toContain("settlement.territorial-extra-key");
+                expect(lintRules).not.toContain("settlement.generator-source-map");
+                let error: any;
+                try {
+                    assertSettlementRecords(records(), {
+                        fileOf: (record: any) => path.join(root, `${record.shortcode}.md`),
+                    });
+                } catch (caught) {
+                    error = caught;
+                }
+                const rules = error.findings.map((finding: any) => finding.rule);
+                expect(rules).toContain("settlement.population-extra-key");
+                expect(rules).not.toContain("settlement.territorial-extra-key");
+                const exceptions = [
+                    entry("settlement.population-extra-key", "affiliation-council"),
+                ];
+                const tracker = settlementExemptionTracker(exceptions, index.contentPackage);
+                const afterLint = lintNote(note, {
+                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                    vocabulary: NOTE_VOCABULARY,
+                    index,
+                    settlementExemptions: tracker,
+                } as any).map((finding: any) => finding.rule);
+                expect(afterLint).not.toContain("settlement.population-extra-key");
+                expect(afterLint).toContain("settlement.generator-source-extra-key");
+                try {
+                    assertSettlementRecords(records(), {
+                        fileOf: (record: any) => path.join(root, `${record.shortcode}.md`),
+                        config: { exceptions },
+                    });
+                } catch (caught) {
+                    error = caught;
+                }
+                const afterPublishing = error.findings.map((finding: any) => finding.rule);
+                expect(afterPublishing).not.toContain("settlement.population-extra-key");
+                expect(afterPublishing).toContain("settlement.generator-source-extra-key");
+                expect(afterPublishing).not.toContain("settlement.generator-source-map");
+            },
+        ));
     it("does not report settlement exceptions unused when reference checks are disabled", () =>
         checked(
             (notes) => {
