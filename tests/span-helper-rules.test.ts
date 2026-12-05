@@ -46,3 +46,22 @@ describe("span helper diagnostics", () => {
         expect(new Set(codes).size).toBe(codes.length);
     });
 });
+
+describe("book verse diagnostics", () => {
+    it.each([
+        ["::: {.verse}\nline\tword\n:::", 11],
+        [":::secret\n::: {.verse}\nline\tword\n:::\n:::", 12],
+    ])("preserves verse rule and location in %s", async (source, line) => {
+        const { markdownToTypst } = await import("../engine/pdf-render.mjs");
+        const findings: { rule?: string; line?: number; column?: number; file?: string }[] = [];
+        markdownToTypst(source, { file: "note.md", bodyLine: 10, findings });
+        expect(findings).toContainEqual(
+            expect.objectContaining({
+                file: "note.md",
+                line,
+                column: 5,
+                rule: "content.verse-tab",
+            }),
+        );
+    });
+});
