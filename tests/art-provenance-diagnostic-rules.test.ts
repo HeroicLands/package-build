@@ -188,4 +188,5 @@ it("keeps invalid field identities distinct", async () => {
     };
     expect(failure({ title: "" })).toBe("art.title-value-invalid");
     expect(failure({ rights: "" })).toBe("art.rights-value-invalid");
+    expect(failure({ generator: ["{}"] })).toBe("art.generator-invalid");
 });

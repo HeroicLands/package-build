@@ -2079,7 +2079,7 @@ function validateRecord(record) {
     if (record.generator !== undefined) {
         let parsed;
         try {
-            parsed = JSON.parse(record.generator);
+            parsed = typeof record.generator === "string" ? JSON.parse(record.generator) : null;
         } catch {
             parsed = null;
         }
