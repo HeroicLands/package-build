@@ -15,6 +15,8 @@ import { SETTLEMENT_RULES } from "./settlement-rules.mjs";
 import { SPAN_HELPER_RULES } from "./rules-span-helpers.mjs";
 import { CALENDAR_RULES } from "./rules-calendar.mjs";
 import { EXTERNAL_GUARD_RULES } from "./rules-external-guards.mjs";
+import { CALENDAR_FORMAT_RULES } from "./rules-calendar-format.mjs";
+import { CONTENT_BLOCK_RULES } from "./rules-content-blocks.mjs";
 
 export const EXCEPTION_RULES = Object.freeze([
     {
@@ -58,6 +60,8 @@ export function createPackageDiagnosticRuleRegistry(externalRules = []) {
         ...SETTLEMENT_RULES,
         ...SPAN_HELPER_RULES,
         ...CALENDAR_RULES,
+        ...CALENDAR_FORMAT_RULES,
+        ...CONTENT_BLOCK_RULES,
         ...EXTERNAL_GUARD_RULES,
         ...EXCEPTION_RULES,
         ...externalRules,

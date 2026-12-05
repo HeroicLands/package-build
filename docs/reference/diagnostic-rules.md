@@ -64,8 +64,16 @@ The rule code identifies a diagnostic independently of its wording.
 | `calendar.era-duplicate`                   | Calendar era duplicate.                                                                     |
 | `calendar.era-label-slot`                  | Calendar era label slot.                                                                    |
 | `calendar.eras-required`                   | Calendar eras required.                                                                     |
+| `calendar.format-adjacent-numeric`         | Adjacent numeric fields are unambiguous.                                                    |
+| `calendar.format-day-required`             | A standard format identifies a day.                                                         |
 | `calendar.format-display`                  | Calendar format display.                                                                    |
+| `calendar.format-empty-group`              | Calendar format groups are nonempty.                                                        |
+| `calendar.format-era-required`             | A year in an era has an era label.                                                          |
 | `calendar.format-name`                     | Calendar format name.                                                                       |
+| `calendar.format-unclosed`                 | Calendar format groups close.                                                               |
+| `calendar.format-unmatched`                | Calendar format closing delimiters match.                                                   |
+| `calendar.format-unsupported-token`        | Standard format tokens are readable.                                                        |
+| `calendar.format-year-required`            | A standard format identifies the year.                                                      |
 | `calendar.formats-required`                | Calendar formats required.                                                                  |
 | `calendar.month-sum`                       | Calendar month sum.                                                                         |
 | `calendar.months-required`                 | Calendar months required.                                                                   |
@@ -110,6 +118,13 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.attribute-quote-unclosed`         | Attribute quote unclosed.                                                                   |
 | `content.attribute-value-quote`            | Attribute value quote.                                                                      |
 | `content.attribute-value-required`         | Attribute value required.                                                                   |
+| `content.block-attributes-braces`          | Block attributes use braces.                                                                |
+| `content.block-empty`                      | A block has content.                                                                        |
+| `content.block-nested-secret`              | A secret does not contain another secret.                                                   |
+| `content.block-nested-unsupported`         | A block permits its nested block.                                                           |
+| `content.block-page-heading`               | A block does not contain a page-starting heading.                                           |
+| `content.block-unclosed`                   | A block has a closing fence.                                                                |
+| `content.block-unknown`                    | A named block is recognized.                                                                |
 | `content.cartouche-align`                  | Cartouche align.                                                                            |
 | `content.cartouche-alt-label`              | Cartouche alt label.                                                                        |
 | `content.cartouche-attribute-refused`      | Cartouche attribute refused.                                                                |
