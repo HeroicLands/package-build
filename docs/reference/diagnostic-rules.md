@@ -20,12 +20,16 @@ The rule code identifies a diagnostic independently of its wording.
 | `art.ai-xmp-ambiguous`                     | ai: multiple XMP packets cannot carry an unambiguous declaration                            |
 | `art.ai-xmp-boolean`                       | ai: expected a boolean XMP value                                                            |
 | `art.ai-xmp-duplicate`                     | ai: duplicate XMP properties                                                                |
+| `art.ai-xmp-parent`                        | AI belongs to an RDF Description.                                                           |
+| `art.ai-xmp-shape`                         | AI uses an allowed XMP value shape.                                                         |
 | `art.alternative-address-invalid`          | The non-AI alternative uses a complete image or icon address.                               |
 | `art.alternative-not-human`                | The named alternative is explicitly non-AI.                                                 |
 | `art.alternative-required`                 | An AI-generated master names a non-AI alternative.                                          |
 | `art.alternative-self-reference`           | A master cannot name itself as its non-AI alternative.                                      |
 | `art.alternative-xmp-duplicate`            | nonAiAlternative: duplicate XMP properties                                                  |
 | `art.alternative-xmp-malformed`            | nonAiAlternative: malformed XMP                                                             |
+| `art.alternative-xmp-parent`               | Non-AI alternative belongs to an RDF Description.                                           |
+| `art.alternative-xmp-shape`                | Non-AI alternative uses an allowed XMP value shape.                                         |
 | `art.composition-address-invalid`          | A composition layer names a complete image or icon address.                                 |
 | `art.composition-component-duplicate`      | A composition component has a unique address.                                               |
 | `art.composition-component-missing`        | A composition names an existing component.                                                  |
@@ -48,6 +52,9 @@ The rule code identifies a diagnostic independently of its wording.
 | `art.composition-xmp-namespace`            | composition: property has the wrong namespace                                               |
 | `art.composition-xmp-parent`               | composition: property must belong to an RDF Description                                     |
 | `art.composition-xmp-shape`                | composition: property accepts JSON text only                                                |
+| `art.created-value-invalid`                | The created field is a non-empty string.                                                    |
+| `art.creator-credit-duplicate`             | The creator credit occurs at most once when retained.                                       |
+| `art.creator-credit-unpreservable`         | The creator credit can be retained without losing details.                                  |
 | `art.creator-invalid`                      | creator must be a non-empty list of non-empty strings                                       |
 | `art.creator-public-ambiguous`             | creator: public credits require one unambiguous list of text entries                        |
 | `art.dependency-master-mismatch`           | A dependency master's metadata matches its pinned artwork index.                            |
@@ -66,6 +73,9 @@ The rule code identifies a diagnostic independently of its wording.
 | `art.derivative-note-name-mismatch`        | A derivative name agrees with its indexed note.                                             |
 | `art.derivative-note-private`              | Derivative note fields identify a public note.                                              |
 | `art.derivative-note-selection-mismatch`   | A derivative primary note agrees with the note naming the image.                            |
+| `art.derived-from-value-invalid`           | The derived from field is a non-empty string.                                               |
+| `art.description-value-invalid`            | The description field is a non-empty string.                                                |
+| `art.digital-source-type-value-invalid`    | The digital source type field is a non-empty string.                                        |
 | `art.former-names-invalid`                 | formerNames must be a non-empty list of distinct non-empty strings                          |
 | `art.generation-xmp-duplicate-attributes`  | generation metadata: duplicate XMP attributes                                               |
 | `art.generation-xmp-malformed`             | generation metadata: malformed XMP                                                          |
@@ -79,29 +89,46 @@ The rule code identifies a diagnostic independently of its wording.
 | `art.jpeg-segment-truncated`               | truncated JPEG segment                                                                      |
 | `art.jpeg-signature-missing`               | not a JPEG                                                                                  |
 | `art.jpeg-xmp-duplicate`                   | multiple JPEG XMP packets                                                                   |
+| `art.kind-value-invalid`                   | The kind field is a non-empty string.                                                       |
+| `art.license-value-invalid`                | The license field is a non-empty string.                                                    |
 | `art.master-address-duplicate`             | Each original master has a unique address.                                                  |
 | `art.master-role-unselected`               | Master dimensions select a supported role.                                                  |
+| `art.name-value-invalid`                   | The name field is a non-empty string.                                                       |
 | `art.png-chunk-crc`                        | Each PNG chunk passes its CRC check.                                                        |
 | `art.png-chunk-truncated`                  | PNG chunk is truncated                                                                      |
 | `art.png-derived-marker`                   | A PNG master is not marked as a derivative.                                                 |
 | `art.png-iend-missing`                     | PNG has no IEND chunk                                                                       |
 | `art.png-signature-missing`                | not a PNG: the signature is missing                                                         |
 | `art.png-text-keyword-invalid`             | A PNG text keyword has valid syntax.                                                        |
+| `art.png-xmp-rewrite-ambiguous`            | PNG metadata writes require at most one XMP packet.                                         |
 | `art.primary-note-malformed`               | The primary note address has the complete canonical shape.                                  |
 | `art.primary-note-missing`                 | The primary note exists in the content index.                                               |
 | `art.primary-note-name-mismatch`           | The artwork name agrees with the named primary note.                                        |
 | `art.primary-note-selection-mismatch`      | The primary note agrees with the note naming the picture.                                   |
+| `art.processing-value-invalid`             | The processing field is a non-empty string.                                                 |
+| `art.prompt-value-invalid`                 | The prompt field is a non-empty string.                                                     |
 | `art.referenced-master-missing`            | A referenced indexed picture has its original available.                                    |
+| `art.rights-credit-duplicate`              | The rights credit occurs at most once when retained.                                        |
+| `art.rights-credit-unpreservable`          | The rights credit can be retained without losing details.                                   |
+| `art.rights-value-invalid`                 | The rights field is a non-empty string.                                                     |
+| `art.role-value-invalid`                   | The role field is a non-empty string.                                                       |
 | `art.slot-size`                            | A picture fits the dimensions required by its slot.                                         |
+| `art.software-value-invalid`               | The software field is a non-empty string.                                                   |
 | `art.source-type-invalid`                  | The digital source type is a supported token or full URI.                                   |
+| `art.source-type-xmp-conflict`             | The source type does not combine an RDF resource and text.                                  |
 | `art.source-type-xmp-duplicate`            | digitalSourceType: duplicate XMP properties                                                 |
+| `art.source-type-xmp-parent`               | Digital source type belongs to an RDF Description.                                          |
+| `art.source-type-xmp-shape`                | Digital source type uses an allowed XMP value shape.                                        |
 | `art.source-type-xmp-uri`                  | digitalSourceType: expected a URI                                                           |
+| `art.source-value-invalid`                 | The source field is a non-empty string.                                                     |
 | `art.standard-text-mismatch`               | XMP and standard text agree.                                                                |
 | `art.standard-text-missing`                | A PNG carries standard text for its XMP metadata.                                           |
 | `art.subject-invalid`                      | An original declares a subject from the supported list.                                     |
 | `art.subject-other-description`            | An original with subject other describes its subject.                                       |
 | `art.subject-xmp-duplicate`                | The XMP packet declares a single subject.                                                   |
 | `art.subject-xmp-malformed`                | The subject declaration is valid XMP.                                                       |
+| `art.subject-xmp-parent`                   | Subject belongs to an RDF Description.                                                      |
+| `art.subject-xmp-shape`                    | Subject uses an allowed XMP value shape.                                                    |
 | `art.svg-input-type`                       | an SVG is given as text or bytes                                                            |
 | `art.svg-metadata-duplicate`               | An SVG contains at most one hl-provenance metadata element.                                 |
 | `art.svg-metadata-element-invalid`         | The hl-provenance ID is on an SVG metadata element.                                         |
@@ -109,12 +136,14 @@ The rule code identifies a diagnostic independently of its wording.
 | `art.svg-root-missing`                     | the SVG has no root element                                                                 |
 | `art.svg-root-prefixed`                    | An SVG has an unprefixed root element.                                                      |
 | `art.svg-utf8-invalid`                     | the SVG is not valid UTF-8                                                                  |
+| `art.title-value-invalid`                  | The title field is a non-empty string.                                                      |
 | `art.webp-chunk-header-truncated`          | a WebP chunk header is truncated                                                            |
 | `art.webp-chunk-truncated`                 | Each WebP chunk fits inside the file.                                                       |
 | `art.webp-generation-xmp-ambiguous`        | generation metadata: ambiguous WebP XMP packets                                             |
 | `art.webp-primary-chunk-invalid`           | a WebP with no VP8X header must start with a VP8 or VP8L image chunk                        |
 | `art.webp-riff-size`                       | the WebP RIFF size is wrong                                                                 |
 | `art.webp-signature-missing`               | not a WebP: the RIFF/WEBP signature is missing                                              |
+| `art.webp-xmp-rewrite-ambiguous`           | WebP metadata writes require at most one XMP packet.                                        |
 | `art.xml-character-invalid`                | Text uses characters XML can represent.                                                     |
 | `art.xmp-field-missing`                    | XMP contains the field declared in standard text.                                           |
 | `art.xmp-packet-missing`                   | An image contains its required XMP metadata.                                                |
@@ -310,7 +339,6 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.span-verse-brackets`              | An inline verse has balanced brackets and attributes.                                       |
 | `content.table-incomplete`                 | A content table has a safe prepared output.                                                 |
 | `content.table-language-unsupported`       | A table uses a supported query language.                                                    |
-| `content.table-sql-empty`                  | A SQL table returns rows or allows an empty result.                                         |
 | `content.table-sql-fence-unclosed`         | A SQL table has a closing fence.                                                            |
 | `content.table-sql-stubs-excluded`         | A SQL table identifies excluded stubs.                                                      |
 | `content.table-sql-unprepared`             | A SQL table has a prepared result.                                                          |
@@ -424,6 +452,57 @@ The rule code identifies a diagnostic independently of its wording.
 | `expression.syntax`                        | An expression uses valid syntax.                                                            |
 | `expression.words-integer`                 | Words receives a whole number.                                                              |
 | `expression.words-range`                   | Words receives a supported number.                                                          |
+| `frontmatter.address-unresolved`           | A data reference resolves to a note in this package or a dependency.                        |
+| `frontmatter.archetype-commoner`           | The commoner archetype stands alone.                                                        |
+| `frontmatter.archetype-unknown`            | An archetype belongs to the reference vocabulary.                                           |
+| `frontmatter.archetypes-required`          | A character or NPC declares an archetype.                                                   |
+| `frontmatter.art-empty`                    | An artwork field names an image or is omitted.                                              |
+| `frontmatter.art-inert`                    | An artwork field reaches the note's emitted document.                                       |
+| `frontmatter.command-anchor`               | A command anchor names a heading.                                                           |
+| `frontmatter.command-file`                 | A command file is a repository-relative path without dot segments.                          |
+| `frontmatter.command-mapping`              | A command declaration is a mapping.                                                         |
+| `frontmatter.command-name`                 | A command has a nonempty single-line invocation.                                            |
+| `frontmatter.command-script`               | A command script names an npm script.                                                       |
+| `frontmatter.command-source`               | A command states exactly one script or file.                                                |
+| `frontmatter.command-unknown-key`          | A command declaration uses declared keys.                                                   |
+| `frontmatter.commands-list`                | Commands metadata is a list.                                                                |
+| `frontmatter.crafting-skill-ambiguous`     | A crafting skill shortcode identifies one skill.                                            |
+| `frontmatter.data-field-shape`             | A data field has its declared shape.                                                        |
+| `frontmatter.data-key`                     | The data block contains fields declared for the note type.                                  |
+| `frontmatter.data-map`                     | The data block is a map.                                                                    |
+| `frontmatter.data-misplaced`               | A data field is written in the data block.                                                  |
+| `frontmatter.embedded-shortcode-duplicate` | Embedded items have unique type and shortcode pairs.                                        |
+| `frontmatter.entry-string`                 | A text entry has a string shape.                                                            |
+| `frontmatter.field-required`               | A required field is present.                                                                |
+| `frontmatter.field-shape`                  | A field has its declared shape.                                                             |
+| `frontmatter.field-shortcode`              | An embedded reference uses a shortcode.                                                     |
+| `frontmatter.field-shortcode-unresolved`   | An embedded reference names a known shortcode.                                              |
+| `frontmatter.gm-secret-markup`             | A GM note does not contain secret markup.                                                   |
+| `frontmatter.map-entry-shape`              | A map entry has its declared value shape.                                                   |
+| `frontmatter.name-character-part`          | A character name part is a nonempty string.                                                 |
+| `frontmatter.name-duplicate-full`          | English forms do not repeat the full name.                                                  |
+| `frontmatter.name-full`                    | A name has a nonempty full form.                                                            |
+| `frontmatter.name-key`                     | A name contains only declared keys and language codes.                                      |
+| `frontmatter.name-language-forms`          | Language forms are lists of nonempty strings.                                               |
+| `frontmatter.name-map`                     | A name is a map.                                                                            |
+| `frontmatter.name-sort`                    | A sort name is a nonempty string.                                                           |
+| `frontmatter.pack-key`                     | A keyed map names a declared pack or its default.                                           |
+| `frontmatter.package-forbidden`            | A note does not declare its package.                                                        |
+| `frontmatter.reference-shortcode`          | A reference shortcode uses the accepted format.                                             |
+| `frontmatter.subtype-charset`              | A subtype uses the address character set.                                                   |
+| `frontmatter.subtype-forbidden`            | A note declares a subtype only when its type accepts one.                                   |
+| `frontmatter.subtype-unknown`              | A subtype belongs to the type's declared vocabulary.                                        |
+| `frontmatter.system-item-key-duplicate`    | System item keys are distinct within their list.                                            |
+| `frontmatter.system-key`                   | A system block contains fields declared for the note type.                                  |
+| `frontmatter.tag-near-miss`                | A classifying tag is spelled as declared.                                                   |
+| `frontmatter.texinfo-after`                | Texinfo after lists page addresses.                                                         |
+| `frontmatter.texinfo-before`               | Texinfo before lists page addresses.                                                        |
+| `frontmatter.texinfo-mapping`              | Texinfo metadata is a mapping.                                                              |
+| `frontmatter.texinfo-parent`               | Texinfo parent names a page or is null.                                                     |
+| `frontmatter.texinfo-unknown-key`          | Texinfo metadata uses declared keys.                                                        |
+| `frontmatter.top-level-key`                | A note uses declared top-level keys.                                                        |
+| `frontmatter.type-charset`                 | A note type uses the address character set.                                                 |
+| `frontmatter.type-schema`                  | A note type has a declared schema.                                                          |
 | `glossary.definition-redundant`            | A glossary definition adds to the sense it replaces.                                        |
 | `glossary.duplicate-name`                  | A glossary states each term once.                                                           |
 | `glossary.language-address`                | A glossary language uses an address.                                                        |
@@ -518,3 +597,17 @@ The rule code identifies a diagnostic independently of its wording.
 | `settlement.territorial-shape`             | Territorial population is a map with an actual figure.                                      |
 | `settlement.type`                          | The settlement type has an accepted value.                                                  |
 | `settlement.urban-share`                   | Urban settlement population stays within the configured share.                              |
+| `table.sql-allow-empty-boolean`            | SQL allow-empty uses a Boolean.                                                             |
+| `table.sql-attribute-unknown`              | SQL fence attributes are recognized.                                                        |
+| `table.sql-cell-object`                    | An SQL table cell does not contain an object.                                               |
+| `table.sql-cell-object-list`               | An SQL table cell does not contain a list of objects.                                       |
+| `table.sql-empty`                          | An SQL table selects at least one row unless allowed empty.                                 |
+| `table.sql-file-reference`                 | SQL queries select notes without file references.                                           |
+| `table.sql-key-invalid`                    | SQL key uses an accepted value.                                                             |
+| `table.sql-key-table-layout`               | SQL key applies to a dictionary or glossary.                                                |
+| `table.sql-layout-column-required`         | An SQL layout selects its required columns.                                                 |
+| `table.sql-layout-invalid`                 | SQL layout is recognized.                                                                   |
+| `table.sql-reference-context`              | An SQL reference has a complete Address context.                                            |
+| `table.sql-reference-invalid`              | An SQL reference is an Address.                                                             |
+| `table.sql-render-column-required`         | An SQL table selects a rendered column.                                                     |
+| `table.sql-section-level-invalid`          | SQL section level is from one through six.                                                  |
