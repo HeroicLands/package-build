@@ -4,4 +4,4 @@
 
 **Upgrading**
 
-- Every original picture declares what it shows.
+- Every picture and icon declares its subject in its provenance; the `other` subject also requires a short description.
