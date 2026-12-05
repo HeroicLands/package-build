@@ -124,9 +124,10 @@ describe("the asset record names every field the emitter declares", () => {
 
     it("admits exactly the provenance fields as provenance keys", () => {
         expect([...PROVENANCE_KEYS].sort()).toEqual(
-            ASSET_RECORD_FIELDS.filter((f) => f.from === "provenance")
-                .map((f) => f.name)
-                .sort(),
+            [
+                ...ASSET_RECORD_FIELDS.filter((f) => f.from === "provenance").map((f) => f.name),
+                "description",
+            ].sort(),
         );
     });
 });

@@ -24,7 +24,10 @@ describe("art subject", () => {
     });
 
     it("reports a missing subject at the file", () => {
-        const bytes = writeSvgProvenance(svg, { address }).bytes;
+        const bytes = writeSvgProvenance(svg, { address, subject: "flora" }).text.replace(
+            "<hl:subject>flora</hl:subject>",
+            "",
+        );
         expect(checkProvenance([{ file: "example.svg", bytes }])).toContainEqual({
             file: "example.svg",
             line: expect.any(Number),
@@ -63,12 +66,18 @@ afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
 it("collects subject and optional kind into the published index", () => {
     fs.mkdirSync(root, { recursive: true });
-    const source = writeSvgProvenance(svg, { address, subject: "flora", kind: "botanical" });
+    const source = writeSvgProvenance(svg, {
+        address,
+        subject: "flora",
+        kind: "botanical",
+        description: "private source note",
+    });
     fs.writeFileSync(path.join(root, "plant.svg"), source.bytes);
     const collected = collectArtMasters([root], "sample");
     expect(collected.findings).toEqual([]);
     const [record] = masterAssetRecords(collected.masters);
     expect(record.asset).toMatchObject({ subject: "flora", kind: "botanical" });
+    expect(JSON.stringify(record)).not.toContain("private source note");
     expect(JSON.parse(serializeContentIndex([record])).asset).toMatchObject({
         subject: "flora",
         kind: "botanical",
@@ -138,4 +147,28 @@ it("does not require subjects for audio", () => {
         "attribution: Artist\nlicense: CC0-1.0\nai: false\n",
     );
     expect(collectAssetRecords(root, { contentPackage: "sample" })[0].asset.subject).toBeNull();
+});
+
+it("rejects creating or deleting the subject but preserves it during partial edits", () => {
+    expect(() => writeSvgProvenance(svg, { address })).toThrow("hl:subject");
+    const master = writeSvgProvenance(svg, { address, subject: "flora" });
+    expect(() => writeSvgProvenance(master.bytes, { subject: null })).toThrow("hl:subject");
+    const edited = writeSvgProvenance(master.bytes, { title: "Flowers" });
+    expect(readSvgProvenance(edited.bytes).record.subject).toBe("flora");
+    const derivative = writeSvgProvenance(svg, { address, derived: "true" });
+    expect(readSvgProvenance(derivative.bytes).record.derived).toBe("true");
+});
+
+it("reports a shared missing subject once at the provenance record", () => {
+    const icons = path.join(root, "icons");
+    fs.mkdirSync(icons, { recursive: true });
+    fs.writeFileSync(path.join(icons, "one.svg"), svg);
+    fs.writeFileSync(path.join(icons, "two.svg"), svg);
+    const provenance = path.join(icons, "provenance.yaml");
+    fs.writeFileSync(provenance, "attribution: Artist\nlicense: CC0-1.0\nai: false\n");
+    const problems: Array<{ file: string; message: string }> = [];
+    collectAssetRecords(root, { contentPackage: "sample", problems });
+    const subject = problems.filter((finding) => finding.message.includes("subject"));
+    expect(subject).toHaveLength(1);
+    expect(subject[0].file).toBe(provenance);
 });

@@ -1977,7 +1977,7 @@ function validateRecord(record) {
     }
     validateAiClassification(record);
     validateNonAiAlternative(record);
-    if (record.subject !== undefined) validateArtSubject(record);
+    if (record.derived === undefined || record.subject !== undefined) validateArtSubject(record);
     for (const field of FIELDS) {
         if (field === "composition" || field === "ai" || field === "creator") continue;
         const value = record[field];

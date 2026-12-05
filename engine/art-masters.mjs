@@ -296,8 +296,6 @@ export function masterAssetRecords(masters) {
                         notes: "",
                         role: "",
                         kind: indexed ? indexed.kind : (master.record.kind ?? null),
-                        description:
-                            indexed ? indexed.description : (master.record.description ?? ""),
                         subject: indexed ? indexed.subject : master.record.subject,
                         width: indexed ? indexed.width : (dimensions?.width ?? ""),
                         height: indexed ? indexed.height : (dimensions?.height ?? ""),

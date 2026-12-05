@@ -1586,6 +1586,7 @@ const master = writeSvgProvenance(
   drawing,
   {
     address,
+    subject: "person-figure",
     creator: ["Example artist"],
     rights: "Example artist, licensed under CC BY-SA 4.0",
     license: "CC-BY-SA-4.0",
@@ -1630,6 +1631,7 @@ import {
 
 const master = writeProvenance(await readFile("input.png"), {
   address: "example-none-image-sample",
+  subject: "scenery",
   creator: ["Example artist"],
   rights: "Example artist, licensed under CC BY-SA 4.0",
   license: "CC-BY-SA-4.0",

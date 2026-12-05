@@ -197,11 +197,6 @@ export const ASSET_RECORD_FIELDS = Object.freeze([
         describe: "The optional kind of an image or icon.",
     }),
     Object.freeze({
-        name: "description",
-        from: "provenance",
-        describe: "A short description of the image, required when the subject is other.",
-    }),
-    Object.freeze({
         name: "nonAiAlternative",
         from: "master",
         type: "address",
@@ -256,11 +251,12 @@ export const ASSET_RECORD_FIELDS = Object.freeze([
  * @type {ReadonlySet<string>}
  */
 export const PROVENANCE_KEYS = Object.freeze(
-    new Set(
-        ASSET_RECORD_FIELDS.filter((field) => field.from === "provenance").map(
+    new Set([
+        ...ASSET_RECORD_FIELDS.filter((field) => field.from === "provenance").map(
             (field) => field.name,
         ),
-    ),
+        "description",
+    ]),
 );
 
 /**
@@ -502,10 +498,7 @@ function assetBlock(walkValues, provenance, type) {
             block[field.name] = null;
             continue;
         }
-        if (
-            ["subject", "kind", "description"].includes(field.name) &&
-            !["image", "icon"].includes(type)
-        ) {
+        if (["subject", "kind"].includes(field.name) && !["image", "icon"].includes(type)) {
             block[field.name] = null;
             continue;
         }
@@ -602,6 +595,7 @@ export function collectAssetRecords(
     // while a reader gets every one at once instead of losing the rest to the
     // first bad filename.
     const report = (file, message) => findings.push({ file, severity: "error", message });
+    const subjectReports = new Set();
 
     for (const { type, root, extensions } of ASSET_TYPES) {
         if (assetRecords !== undefined && ["image", "icon"].includes(type)) continue;
@@ -663,10 +657,36 @@ export function collectAssetRecords(
             }
 
             if (["image", "icon"].includes(type) && provenance !== null) {
-                if (!provenance.subject)
-                    report(absPath, `an image or icon needs a subject: ${ART_SUBJECTS.join(", ")}`);
-                else if (provenance.subject === "other" && !provenance.description?.trim())
-                    report(absPath, "subject other requires a short description in provenance");
+                let source = sidecar;
+                if (!fs.existsSync(source)) {
+                    let dir = path.dirname(absPath);
+                    while (true) {
+                        const candidate = path.join(dir, PROVENANCE_FILE);
+                        if (fs.existsSync(candidate)) {
+                            source = candidate;
+                            break;
+                        }
+                        if (path.resolve(dir) === path.resolve(rootDir)) break;
+                        dir = path.dirname(dir);
+                    }
+                }
+                const message =
+                    !provenance.subject ?
+                        `an image or icon needs a subject: ${ART_SUBJECTS.join(", ")}`
+                    : provenance.subject === "other" && !provenance.description?.trim() ?
+                        "subject other requires a short description in provenance"
+                    :   undefined;
+                const key = `${source}\0${message}`;
+                if (message && !subjectReports.has(key)) {
+                    subjectReports.add(key);
+                    const location =
+                        provenance.subject ?
+                            positionOfYamlPath(fs.readFileSync(source, "utf8"), ["subject"], {
+                                key: true,
+                            })
+                        :   {};
+                    findings.push({ file: source, ...location, severity: "error", message });
+                }
             }
 
             for (const field of ASSET_RECORD_FIELDS) {
