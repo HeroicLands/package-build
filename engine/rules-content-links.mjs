@@ -20,6 +20,10 @@ export const LINK_REASON_RULES = Object.freeze({
 });
 
 export const CONTENT_LINK_RULES = Object.freeze([
+    {
+        code: "link.system-unresolved",
+        description: "An address in a system field resolves to a declared note.",
+    },
     { code: "link.pathname-empty", description: "A pathname names a file." },
     {
         code: "link.pathname-foundry-root",

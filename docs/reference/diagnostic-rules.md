@@ -318,10 +318,13 @@ The rule code identifies a diagnostic independently of its wording.
 | `link.homepage-wikilink`                   | A homepage uses Markdown links.                                                             |
 | `link.invalid-address`                     | A link target uses the address grammar.                                                     |
 | `link.no-content-index`                    | A linked package publishes a content index.                                                 |
+| `link.pathname-empty`                      | A pathname names a file.                                                                    |
+| `link.pathname-foundry-root`               | A pathname uses a package address rather than a Foundry installation path.                  |
 | `link.ref-attribute`                       | A wikilink does not declare a ref attribute.                                                |
 | `link.segment-case`                        | Address segments use lowercase.                                                             |
 | `link.shortcode-case`                      | A link shortcode uses lowercase.                                                            |
 | `link.stub`                                | A link target has a published body.                                                         |
+| `link.system-unresolved`                   | An address in a system field resolves to a declared note.                                   |
 | `link.unknown-anchor`                      | A link names a published section.                                                           |
 | `link.unknown-type`                        | A link names a known content type.                                                          |
 | `link.unlabelled`                          | A wikilink carries a label.                                                                 |

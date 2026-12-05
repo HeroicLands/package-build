@@ -872,6 +872,8 @@ export function systemAddressFindings(note, { index, schemas, systems } = {}) {
                     file: note.file,
                     ...positionOfFrontmatterPath(note.raw ?? "", path, { key: item.key }),
                     severity: "error",
+                    rule: "link.system-unresolved",
+                    ...(typeof note.address === "string" ? { address: note.address } : {}),
                     message:
                         `\`${path.map(String).join(".")}\` names ${target}, which does not ` +
                         `resolve in this package or its declared dependencies`,
