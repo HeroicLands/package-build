@@ -2,7 +2,11 @@
 
 import { describe, expect, it } from "vitest";
 import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
-import { createExceptionRun, mergeExceptionRunSnapshots } from "../engine/exception-run.mjs";
+import {
+    createExceptionRun,
+    createExceptionRunId,
+    mergeExceptionRunSnapshots,
+} from "../engine/exception-run.mjs";
 
 describe("package diagnostic registry", () => {
     it("includes production rules and refuses colliding external definitions", () => {
@@ -25,6 +29,7 @@ describe("package diagnostic registry", () => {
 describe("exception run", () => {
     it("waits for all stages and counts uses across lint, build and an external guard", () => {
         const run = createExceptionRun({
+            runId: createExceptionRunId(),
             contentPackage: "demo",
             externalRules: [{ code: "coverage.blacksmith", description: "Smith coverage." }],
             entries: [
@@ -64,7 +69,12 @@ describe("exception run", () => {
     });
 
     it("rejects unknown rules, duplicate stages and undeclared participants", () => {
-        const base = { contentPackage: "demo", entries: [], stages: ["lint"] };
+        const base = {
+            runId: createExceptionRunId(),
+            contentPackage: "demo",
+            entries: [],
+            stages: ["lint"],
+        };
         expect(() =>
             createExceptionRun({
                 ...base,
@@ -74,11 +84,12 @@ describe("exception run", () => {
         expect(() => createExceptionRun({ ...base, stages: ["lint", "lint"] })).toThrow(
             /duplicate/,
         );
-        expect(() => createExceptionRun(base).stage("build")).toThrow(/unknown stage/);
+        expect(() => createExceptionRun(base).stage("build")).toThrow(/unknown exception stage/);
     });
 
     it("attributes overlapping entries to the first match across stages", () => {
         const run = createExceptionRun({
+            runId: createExceptionRunId(),
             contentPackage: "demo",
             entries: [
                 { rule: "art.slot-size", address: "*", reason: "First." },
@@ -107,7 +118,12 @@ describe("exception run", () => {
             { rule: "content.note-shortcode", address: "place-absent", reason: "Missing." },
         ];
         const externalRules = [{ code: "coverage.blacksmith", description: "Smith coverage." }];
-        const options = { contentPackage: "demo", entries, externalRules };
+        const options = {
+            runId: createExceptionRunId(),
+            contentPackage: "demo",
+            entries,
+            externalRules,
+        };
         const lint = createExceptionRun({ ...options, stages: ["lint"] });
         lint.stage("lint").registerNotes(["demo-note-place-town"]);
         lint.stage("lint").finish();
@@ -124,7 +140,13 @@ describe("exception run", () => {
                 .suppress({ rule: "coverage.blacksmith", address: "demo-note-place-town" }),
         ).toBe(true);
         build.stage("coverage").finish();
-        const snapshots = JSON.parse(JSON.stringify([lint.snapshot(), build.snapshot()]));
+        const snapshots = JSON.parse(
+            JSON.stringify([
+                { stage: "lint", snapshot: lint.snapshot("lint") },
+                { stage: "build", snapshot: build.snapshot("build") },
+                { stage: "coverage", snapshot: build.snapshot("coverage") },
+            ]),
+        );
         expect(
             mergeExceptionRunSnapshots({
                 ...options,
@@ -139,14 +161,17 @@ describe("exception run", () => {
             mergeExceptionRunSnapshots({
                 ...options,
                 stages: ["lint", "build", "coverage"],
-                snapshots: [lint.snapshot()],
+                snapshots: [{ stage: "lint", snapshot: lint.snapshot("lint") }],
             }),
         ).toThrow(/unfinished/);
         expect(() =>
             mergeExceptionRunSnapshots({
                 ...options,
                 stages: ["lint"],
-                snapshots: [lint.snapshot(), lint.snapshot()],
+                snapshots: [
+                    { stage: "lint", snapshot: lint.snapshot("lint") },
+                    { stage: "lint", snapshot: lint.snapshot("lint") },
+                ],
             }),
         ).toThrow(/duplicate/);
         expect(() =>
@@ -154,8 +179,57 @@ describe("exception run", () => {
                 ...options,
                 entries: [],
                 stages: ["lint"],
-                snapshots: [lint.snapshot()],
+                snapshots: [{ stage: "lint", snapshot: lint.snapshot("lint") }],
             }),
         ).toThrow(/configuration/);
+        expect(() =>
+            mergeExceptionRunSnapshots({
+                ...options,
+                runId: createExceptionRunId(),
+                stages: ["lint"],
+                snapshots: [{ stage: "lint", snapshot: lint.snapshot("lint") }],
+            }),
+        ).toThrow(/invocation/);
+        expect(() =>
+            mergeExceptionRunSnapshots({
+                ...options,
+                stages: ["build"],
+                snapshots: [{ stage: "build", snapshot: lint.snapshot("lint") }],
+            }),
+        ).toThrow(/participant/);
+        const malformed = lint.snapshot("lint");
+        malformed.stages[0].notes.push(42 as never);
+        expect(() =>
+            mergeExceptionRunSnapshots({
+                ...options,
+                stages: ["lint"],
+                snapshots: [{ stage: "lint", snapshot: malformed }],
+            }),
+        ).toThrow(/note address/);
+        const invalidFinding = lint.snapshot("lint");
+        invalidFinding.stages[0].findings.push({ rule: "art.slot-size", address: {} as never });
+        expect(() =>
+            mergeExceptionRunSnapshots({
+                ...options,
+                stages: ["lint"],
+                snapshots: [{ stage: "lint", snapshot: invalidFinding }],
+            }),
+        ).toThrow(/finding/);
+    });
+
+    it("rejects malformed notes and findings before completing a stage", () => {
+        const run = createExceptionRun({
+            runId: createExceptionRunId(),
+            contentPackage: "demo",
+            entries: [],
+            stages: ["lint"],
+        });
+        const lint = run.stage("lint");
+        expect(() => lint.registerNotes([42 as never])).toThrow(/note address/);
+        expect(() => lint.suppress({ rule: "art.slot-size", address: 12 as never })).toThrow(
+            /finding/,
+        );
+        expect(() => lint.suppress(null as never)).toThrow(/finding/);
+        expect(() => run.finalize()).toThrow(/unfinished/);
     });
 });
