@@ -3,11 +3,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { afterEach, expect, it } from "vitest";
 import sharp from "sharp";
 import { renderArtMasters } from "../engine/art-master-render.mjs";
 import { resamplePdfImages } from "../engine/pdf-images.mjs";
-import { collectArtMasters } from "../engine/art-masters.mjs";
+import { collectArtMasters, masterAssetRecords } from "../engine/art-masters.mjs";
+import { bookMasterPaths } from "../engine/pdf-build.mjs";
+import { assetPathnameKey } from "../engine/pathnames.mjs";
+import { defineConfig } from "../index.mjs";
 import {
     readSvgProvenance,
     readJpegProvenance,
@@ -23,6 +27,16 @@ const directory = () => {
     roots.push(root);
     return root;
 };
+
+/** Preserve a cache entry's key and checksum while replacing its render. */
+function replaceCachedRender(file: string, bytes: Buffer) {
+    const entry = fs.readFileSync(file);
+    const prefix = entry.subarray(0, 7 + 32);
+    fs.writeFileSync(
+        file,
+        Buffer.concat([prefix, createHash("sha256").update(bytes).digest(), bytes]),
+    );
+}
 afterEach(() => {
     for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
@@ -284,4 +298,168 @@ it("book cache separates profiles, placements and public metadata", async () => 
     fs.rmSync(cache, { recursive: true });
     expect(await run("screen")).toEqual(publicBytes);
     expect(fs.readFileSync(source)).toEqual(bytes);
+});
+
+it.each([false, true])(
+    "rejects a distorted cached being master with dependency=%s and no note",
+    async (dependency) => {
+        const root = directory();
+        const source = path.join(root, "private", "source.png");
+        fs.mkdirSync(path.dirname(source));
+        const record = {
+            address:
+                dependency ? "artthalorna-none-image-portrait" : "thalorna-none-image-portrait",
+            kind: "creature-landscape",
+            primaryNote: "sample-note-being-privateperson",
+            creator: ["Artist"],
+            rights: "Rights",
+        };
+        const bytes = writeProvenance(
+            await sharp({ create: { width: 90, height: 70, channels: 3, background: "white" } })
+                .png()
+                .toBuffer(),
+            record,
+        ).bytes;
+        fs.writeFileSync(source, bytes);
+        const masters = collectArtMasters([path.dirname(source)], "thalorna", {
+            dependencyPackages: dependency ? ["artthalorna"] : [],
+        }).masters;
+        if (dependency) {
+            masters.get(record.address)!.indexed = {
+                attribution: ["Artist"],
+                license: "",
+                ai: null,
+                nonAiAlternative: null,
+                width: 90,
+                height: 70,
+            };
+        }
+        const cache = path.join(root, "cache");
+        const out = path.join(root, "out");
+        const result = await renderArtMasters(masters, [], out, cache);
+        const published = fs.readFileSync(result.get(record.address)!);
+        expect(readJpegProvenance(published).record).not.toHaveProperty("primaryNote");
+        const distorted = await sharp({
+            create: { width: 90, height: 110, channels: 3, background: "white" },
+        })
+            .jpeg()
+            .toBuffer();
+        replaceCachedRender(path.join(cache, fs.readdirSync(cache)[0]), distorted);
+        const check = renderArtMasters(masters, [], out, cache);
+        await expect(check).rejects.toThrow(`site/Foundry output`);
+        await expect(check).rejects.toThrow("is 90x110; expected 90x70 within one pixel");
+        await expect(check).rejects.toThrow(path.join(cache, fs.readdirSync(cache)[0]));
+        await expect(check).rejects.not.toThrow(record.primaryNote);
+        masters.get(record.address)!.record.role = "banner";
+        await expect(renderArtMasters(masters, [], out, cache)).resolves.toBeInstanceOf(Map);
+    },
+);
+
+it.each(["screen", "print"] as const)(
+    "rejects a distorted cached book derivative in %s edition",
+    async (edition) => {
+        const root = directory();
+        const source = path.join(root, "private.png");
+        const bytes = writeProvenance(
+            await sharp({ create: { width: 90, height: 70, channels: 3, background: "white" } })
+                .png()
+                .toBuffer(),
+            { address: "sample-none-image-portrait", creator: ["Artist"], rights: "Rights" },
+        ).bytes;
+        fs.writeFileSync(source, bytes);
+        const record = {
+            address: "sample-none-image-portrait",
+            creator: ["Artist"],
+            rights: "Rights",
+        };
+        const candidate = {
+            from: source,
+            to: "images/portrait.jpg",
+            relative: "images/portrait.webp",
+            file: "note.md",
+            uses: [{ width: 2, height: 2 }],
+            master: { file: source, record, notePublic: false, being: true },
+        };
+        const candidates = new Map<string, any>([[record.address, candidate]]);
+        const cache = path.join(root, "cache");
+        const out = path.join(root, "out");
+        await resamplePdfImages(candidates, out, edition, cache);
+        const distorted = await sharp({
+            create: { width: 90, height: 110, channels: 3, background: "white" },
+        })
+            .jpeg()
+            .toBuffer();
+        replaceCachedRender(path.join(cache, fs.readdirSync(cache)[0]), distorted);
+        const check = resamplePdfImages(candidates, out, edition, cache);
+        await expect(check).rejects.toThrow(
+            `${path.relative(process.cwd(), source)}: error: being picture ${edition} book output images/portrait.jpg: is 90x110; expected 90x70 within one pixel`,
+        );
+        await expect(check).rejects.toThrow(path.join(cache, fs.readdirSync(cache)[0]));
+        await expect(check).rejects.not.toThrow(candidate.file);
+        candidate.master.being = false;
+        await expect(resamplePdfImages(candidates, out, edition, cache)).resolves.toEqual([]);
+    },
+);
+
+it("wires collected master classification into print-book image checks", async () => {
+    const root = directory();
+    const originals = path.join(root, "private");
+    fs.mkdirSync(originals);
+    for (const [name, role] of [
+        ["person", "portrait"],
+        ["banner", "banner"],
+    ] as const) {
+        const bytes = await sharp({
+            create: { width: 90, height: 70, channels: 3, background: "white" },
+        })
+            .png()
+            .toBuffer();
+        fs.writeFileSync(
+            path.join(originals, `${name}.png`),
+            writeProvenance(bytes, {
+                address: `thalorna-none-image-${name}`,
+                kind: "portrait",
+                role,
+                creator: ["Artist"],
+                rights: "Rights",
+            }).bytes,
+        );
+    }
+    const { masters } = collectArtMasters([originals], "thalorna");
+    const bound = bookMasterPaths(masterAssetRecords(masters), masters);
+    expect(bound.size).toBe(2);
+    const distorted = await sharp({
+        create: { width: 90, height: 110, channels: 3, background: "white" },
+    })
+        .jpeg()
+        .toBuffer();
+    const config = defineConfig({
+        rootDir: root,
+        contentPackage: "thalorna",
+        foundryPackage: "sohl-thalorna",
+        packageKind: "modules",
+        compatibility: { minimum: "14.359" },
+        stats: { lastModifiedBy: "thalornabuild000" },
+        packs: [{ name: "items", type: "Item" }],
+    } as never);
+    for (const name of ["person", "banner"]) {
+        const assetPath = assetPathnameKey(`images/${name}.jpg`, config);
+        expect(assetPath).toBe(`thalorna/assets/images/${name}.jpg`);
+        const master = bound.get(assetPath!);
+        expect(master).toBeDefined();
+        const isPerson = name === "person";
+        const cache = path.join(root, isPerson ? "person-cache" : "banner-cache");
+        const out = path.join(root, isPerson ? "person-out" : "banner-out");
+        const candidate = { to: "images/test.jpg", uses: [{ width: 2, height: 2 }], master };
+        const candidates = new Map<string, any>([[assetPath!, candidate]]);
+        await resamplePdfImages(candidates, out, "print", cache);
+        replaceCachedRender(path.join(cache, fs.readdirSync(cache)[0]), distorted);
+        if (isPerson) {
+            await expect(resamplePdfImages(candidates, out, "print", cache)).rejects.toThrow(
+                "expected 90x70",
+            );
+        } else {
+            await expect(resamplePdfImages(candidates, out, "print", cache)).resolves.toEqual([]);
+        }
+    }
 });

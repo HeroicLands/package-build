@@ -1747,6 +1747,7 @@ not evidence that an approximation is an exact reproduction.
 
 The wildcard export makes `@heroiclands/package-build/engine/art-masters`,
 `@heroiclands/package-build/engine/art-master-render`,
+`@heroiclands/package-build/engine/art-being-ratio`,
 `@heroiclands/package-build/engine/art-source`,
 `@heroiclands/package-build/engine/art-alternatives`,
 `@heroiclands/package-build/engine/art-render-cache`,
@@ -1772,7 +1773,9 @@ separate `masters` and `components` maps, `findings` and input `paths`. Collecti
 marks component entries with `publication: "component"`; asset indexing and
 master rendering exclude those entries even when maps are combined. `screenRasterFormat(pngBytes)` returns `"jpeg"` when every decoded pixel is opaque and `"webp"` when any pixel is transparent; invalid PNG input throws. The choice applies to icons and other raster artwork alike, including opaque PNGs with an alpha channel. SVG remains vector.
 `art-master-render` exports `renderArtMasters` for public rendering under the
-build directory. `art-source` exports `setArtSource(record, file, {master}?)`,
+build directory. `art-being-ratio` exports `classifyBeingMasters` to identify
+the artwork collection's being masters from provenance kinds, and `assertBeingRatio` to
+check that derived bytes retain a master's proportions. `art-source` exports `setArtSource(record, file, {master}?)`,
 `copyArtSource(from, to)`, `artSource(record, assetsBase)` and
 `hasMasterSource(record)` for diagnostic locations held only in memory. The
 `master` option defaults to `false`; `true` identifies a canonical master, and
@@ -2533,6 +2536,7 @@ The content tree, built into a book. The I/O half of the PDF surface: it reads t
 | `pdfFileName`        | `function pdfFileName(stem, version, edition?)`                                                               | `string` The file name for the selected edition.                                                                           | The file name a downloaded book identifies itself by.                                                                                                                                                                                                                              |
 | `buildPdf`           | `async buildPdf({ config, configPath, book, out, version, edition, compile, readPages } = {})`                | `{Promise<object>}` `{ built, reason, findings, imageReports, books }`, each book `{ id, title, built, typ, pdf, stats }`. | Build every declared book, or the one `book` names.                                                                                                                                                                                                                                |
 | `listBookAssets`     | `function listBookAssets({ config, version, out, edition } = {})`                                             | `Array<{id: string, title: string, file: string}>` Book assets.                                                            | Lists declared main books and opted-in companions whose PDFs exist at the requested version and edition, without building.                                                                                                                                                         |
+| `bookMasterPaths`    | `function bookMasterPaths(records, masters)`                                                                  | `Map<string, object>` The print-book master for each asset path.                                                           | Binds indexed artwork to its master and its proportion check.                                                                                                                                                                                                                      |
 | `stagedImagePath`    | `function stagedImagePath(src, config)`                                                                       | `{from: string, to: string, served?: true}\|null` The file, and where under the output directory it is staged.             | Where the book stages one picture. A declared picture package's picture is marked `served`, staged under `assets/<icons\|images>/<package>/`, and drawn from its master only; the book copies nothing from outside the package root or into anywhere outside its output directory. |
 | `assertStagedInside` | `function assertStagedInside(staged, target, rootDir, outDir)`                                                | `void`                                                                                                                     | Refuse a book copy whose source `staged.from` leaves the package root `rootDir` or whose target leaves the book's output directory `outDir`; throws an error naming the source.                                                                                                    |
 | `stageBanners`       | `function stageBanners(entries, config, outDir, findings, treeFile, treeText?, masterByPath?, screenByPath?)` | `Map<string, string>` Declared path → the staged file's path, relative to the `.typ`.                                      | Copy every banner the document tree names into the output directory.                                                                                                                                                                                                               |
@@ -3459,6 +3463,7 @@ one of them a status:
 | `engine/appearance-profile`          | internal  |
 | `engine/art-alternatives`            | internal  |
 | `engine/art-archive`                 | internal  |
+| `engine/art-being-ratio`             | internal  |
 | `engine/art-composition`             | supported |
 | `engine/art-fields`                  | internal  |
 | `engine/art-index-input`             | supported |

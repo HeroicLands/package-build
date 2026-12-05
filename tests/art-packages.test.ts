@@ -47,6 +47,8 @@ import { assetPathnameKey, resolvePathname } from "../engine/pathnames.mjs";
 import { assertStagedInside, stagedImagePath } from "../engine/pdf-build.mjs";
 import { stagePackageBuildAssets } from "../engine/build-assets.mjs";
 import { cachedDependencies } from "../engine/sql-tables.mjs";
+import { classifyBeingMasters } from "../engine/art-being-ratio.mjs";
+import { renderArtMasters } from "../engine/art-master-render.mjs";
 
 const root = path.resolve("build/art-packages-test");
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -70,16 +72,19 @@ function master(address: string, fields: Record<string, unknown> = {}) {
  * The published index of picture package `artsample`: a portrait, and any
  * further originals given as file name and bytes.
  */
-function pictureIndex(extra: Array<[string, Buffer | Uint8Array]> = []) {
+function pictureIndex(extra: Array<[string, Buffer | Uint8Array]> = [], packageName = "artsample") {
     const source = path.join(root, "artsample-originals");
     fs.mkdirSync(source, { recursive: true });
-    fs.writeFileSync(path.join(source, "portrait.svg"), master("artsample-none-image-portrait"));
+    fs.writeFileSync(
+        path.join(source, "portrait.svg"),
+        master(`${packageName}-none-image-portrait`),
+    );
     for (const [name, bytes] of extra) fs.writeFileSync(path.join(source, name), bytes);
-    const collected = collectArtMasters([source], "artsample");
+    const collected = collectArtMasters([source], packageName);
     expect(collected.findings).toEqual([]);
     const records = collectContentIndex(path.join(root, "artsample-content"), {
         skipDirectories: [],
-        contentPackage: "artsample",
+        contentPackage: packageName,
         assetsBase: path.join(root, "artsample-assets"),
         masterRecords: masterAssetRecords(collected.masters),
     });
@@ -87,7 +92,7 @@ function pictureIndex(extra: Array<[string, Buffer | Uint8Array]> = []) {
 }
 
 /** A consuming package `sample`, written to disk so diagnostics are located. */
-function consumer(index: Buffer, art: Record<string, unknown> = {}) {
+function consumer(index: Buffer, art: Record<string, unknown> = {}, packageName = "artsample") {
     fs.mkdirSync(root, { recursive: true });
     fs.writeFileSync(
         path.join(root, "package.json"),
@@ -103,7 +108,7 @@ function consumer(index: Buffer, art: Record<string, unknown> = {}) {
             masterRoots: ["private"],
             packages: [
                 {
-                    package: "artsample",
+                    package: packageName,
                     url: INDEX_URL,
                     sha256: createHash("sha256").update(index).digest("hex"),
                 },
@@ -156,6 +161,43 @@ it("accepts a master addressed in a declared picture package and binds it to the
     expect(foreign.index.get("artsample-none-image-portrait")?.asset?.path).toBe(
         "images/portrait.svg",
     );
+});
+
+it("classifies pinned being masters and alternatives from their own provenance without notes", async () => {
+    const portrait = "artthalorna-none-image-portrait";
+    const photo = "artthalorna-none-image-photo";
+    const image =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="70"><rect width="90" height="70"/></svg>';
+    const fields = { creator: ["Artist"], license: "CC-BY-SA-4.0", kind: "portrait" };
+    const original = writeSvgProvenance(image, {
+        ...fields,
+        address: portrait,
+        ai: true,
+        nonAiAlternative: photo,
+    }).bytes;
+    const alternative = writeSvgProvenance(image, { ...fields, address: photo, ai: false }).bytes;
+    const index = pictureIndex(
+        [
+            ["portrait.svg", original],
+            ["photo.svg", alternative],
+        ],
+        "artthalorna",
+    );
+    const config = consumer(index, {}, "artthalorna");
+    fs.writeFileSync(path.join(root, "private", "portrait.svg"), original);
+    fs.writeFileSync(path.join(root, "private", "photo.svg"), alternative);
+    expect(await fetchIndex(config, index)).toBe(1);
+    const collected = collectPackageArtMasters(config.art.masterRoots, config);
+    expect(collected.findings).toEqual([]);
+    expect(collected.masters.get(portrait)?.indexed?.nonAiAlternative).toBe(photo);
+    expect([...classifyBeingMasters(collected.masters)].sort()).toEqual([portrait, photo].sort());
+    const rendered = await renderArtMasters(
+        collected.masters,
+        [],
+        path.join(root, "rendered"),
+        path.join(root, "render-cache"),
+    );
+    expect([...rendered.keys()].sort()).toEqual([portrait, photo].sort());
 });
 
 it("refuses a master of an undeclared package with a diagnostic naming the address and the declared packages", () => {

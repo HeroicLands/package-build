@@ -90,6 +90,7 @@ import { indexRecordsFor } from "./content-index.mjs";
 import { createContentSession } from "./content-session.mjs";
 import { privateArtRoots } from "./art-inputs.mjs";
 import { renderArtMasters } from "./art-master-render.mjs";
+import { classifyBeingMasters } from "./art-being-ratio.mjs";
 import { assertPrivateArtRoots } from "./art-masters.mjs";
 import { ownDocumentSystem, readCanonicalKey, renderAddress } from "./address.mjs";
 import { canonicalKey } from "./content-address.mjs";
@@ -1141,6 +1142,41 @@ function mergePreparedTables(publicTables, gmTables) {
 }
 
 /**
+ * Bind print-book asset paths to their source masters and public note data.
+ * @param {Record<string, any>[]} records Indexed content and asset records.
+ * @param {Map<string, any>} masters Source masters keyed by address.
+ * @returns {Map<string, any>} Master records keyed by asset path.
+ */
+export function bookMasterPaths(records, masters) {
+    const beingMasters = classifyBeingMasters(masters);
+    const addressText = (record) => {
+        const tuple = readCanonicalKey(record.address?.canonical);
+        return tuple ? renderAddress(tuple) : undefined;
+    };
+    const publicNotes = new Map(
+        records
+            .filter((record) => isNoteRecord(record) && !isGmNote(record))
+            .map((record) => [addressText(record), record]),
+    );
+    const masterByPath = new Map();
+    for (const record of records) {
+        const master = masters.get(addressText(record));
+        if (!master || !record.asset?.path) continue;
+        const key = `${record.package}/assets/${record.asset.path}`;
+        const note = publicNotes.get(master.record.primaryNote);
+        const provenance = { ...master.record };
+        if (note) provenance.name = note.name?.full;
+        masterByPath.set(key, {
+            ...master,
+            record: provenance,
+            notePublic: Boolean(note),
+            being: beingMasters.has(addressText(record)),
+        });
+    }
+    return masterByPath;
+}
+
+/**
  * Everything every book reads and none writes: the corpus, the notes database,
  * the collected pages and their gates, the SQL tables, the address space
  * pictures resolve against and the staging options.
@@ -1186,12 +1222,7 @@ async function prepareWorld(resolved, { contentBase, findings, edition, companio
             const tuple = readCanonicalKey(record.address?.canonical);
             return tuple ? renderAddress(tuple) : undefined;
         };
-        const publicNotes = new Map(
-            records
-                .filter((record) => isNoteRecord(record) && !isGmNote(record))
-                .map((record) => [addressText(record), record]),
-        );
-        const masterByPath = new Map();
+        const masterByPath = edition === "screen" ? new Map() : bookMasterPaths(records, masters);
         const screenByPath = new Map();
         const renderedScreens =
             edition === "screen" && masters.size ?
@@ -1208,15 +1239,6 @@ async function prepareWorld(resolved, { contentBase, findings, edition, companio
             const screen = rendered ? () => fs.readFileSync(rendered) : undefined;
             if (screen && record.asset?.path)
                 screenByPath.set(`${record.package}/assets/${record.asset.path}`, screen);
-        }
-        for (const record of records) {
-            const master = masters.get(addressText(record));
-            if (!master || !record.asset?.path || edition === "screen") continue;
-            const key = `${record.package}/assets/${record.asset.path}`;
-            const note = publicNotes.get(master.record.primaryNote);
-            const provenance = { ...master.record };
-            if (note) provenance.name = note.name?.full;
-            masterByPath.set(key, { ...master, record: provenance, notePublic: Boolean(note) });
         }
 
         dir = fs.mkdtempSync(path.join(os.tmpdir(), "content-pdf-"));

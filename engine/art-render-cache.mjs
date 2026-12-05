@@ -56,9 +56,10 @@ export function artRendererIdentity(renderer) {
  * @param {Record<string, unknown>} descriptor Format, settings, implementation and public metadata.
  * @param {string} cacheDir Disposable build cache directory.
  * @param {() => Promise<Buffer>} render Public render producer.
+ * @param {{onEntry?: (file: string) => void}} [options] Receives the exact cache entry path.
  * @returns {Promise<Buffer>} Verified derivative bytes.
  */
-export async function cachedArtRender(source, descriptor, cacheDir, render) {
+export async function cachedArtRender(source, descriptor, cacheDir, render, { onEntry } = {}) {
     const settings = JSON.stringify(descriptor, (_key, value) =>
         value && typeof value === "object" && !Array.isArray(value) ?
             Object.fromEntries(
@@ -70,6 +71,7 @@ export async function cachedArtRender(source, descriptor, cacheDir, render) {
     );
     const key = digest(Buffer.concat([signature, digest(source), Buffer.from(settings)]));
     const file = path.resolve(cacheDir, key.toString("hex"));
+    onEntry?.(file);
     let work = pending.get(file);
     if (!work) {
         work = Promise.resolve().then(async () => {
