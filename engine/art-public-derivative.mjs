@@ -127,8 +127,10 @@ export function inspectPublicDerivative(
         assertPublicCreators(read.packet);
         if (format === "jpeg" && (read.foreignMetadata || !sanitizedJpeg(bytes)))
             throw new Error("invalid JPEG metadata");
-    } catch {
-        throw failure("invalid public artwork image metadata");
+    } catch (error) {
+        const wrapped = failure("invalid public artwork image metadata");
+        if (typeof error?.rule === "string") wrapped.rule = error.rule;
+        throw wrapped;
     }
     const r = read.record,
         tuple = readCanonicalKey(r.address);
@@ -164,8 +166,10 @@ export function inspectPublicDerivative(
             ],
             notePublic: r.name !== undefined || r.primaryNote !== undefined,
         }).bytes;
-    } catch {
-        throw failure("public artwork contains unsafe image metadata or markup");
+    } catch (error) {
+        const wrapped = failure("public artwork contains unsafe image metadata or markup");
+        if (typeof error?.rule === "string") wrapped.rule = error.rule;
+        throw wrapped;
     }
     if (!sanitized.equals(bytes))
         throw failure("public artwork contains unsanitized image metadata or markup");

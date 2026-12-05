@@ -331,16 +331,14 @@ describe("writeProvenance", () => {
         expect(readProvenance(out.bytes).xmp.address).toBe(FIELDS.address);
     });
 
-    it("keeps one XMP chunk when the file holds several", () => {
+    it("refuses rewriting a file that holds several XMP chunks", () => {
         const input = withChunks(png, [
             makeTextChunk(XMP_KEYWORD, "x").raw,
             makeTextChunk(XMP_KEYWORD, "y").raw,
         ]);
-        const out = writeProvenance(input, FIELDS);
-        const xmpCount = readChunks(out.bytes).filter(
-            (chunk) => readTextChunk(chunk)?.keyword === XMP_KEYWORD,
-        ).length;
-        expect(xmpCount).toBe(1);
+        expect(() => writeProvenance(input, FIELDS)).toThrow(
+            /multiple PNG XMP packets cannot be safely rewritten/,
+        );
     });
 
     it("reads an XMP packet stored compressed", () => {
@@ -2451,7 +2449,41 @@ describe("independent AI status", () => {
         }
         const unrelated = append(packet.replace("<hl:ai>False</hl:ai>", ""));
         expect(readWebpProvenance(unrelated).record.ai).toBe(false);
-        expect(writeWebpProvenance(unrelated, { rights: "Revised" }).record.ai).toBe(false);
+        expect(() => writeWebpProvenance(unrelated, { rights: "Revised" })).toThrow(
+            /multiple WebP XMP packets cannot be safely rewritten/,
+        );
+    });
+
+    it("refuses rewriting PNG and WebP when later XMP packets carry credits", async () => {
+        const extra = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Description><dc:rights>Second terms</dc:rights></rdf:Description></rdf:RDF>`;
+        const firstPng = writeProvenance(png, { ...FIELDS, digitalSourceType: "none" }).bytes;
+        const duplicatedPng = withChunks(firstPng, [makeTextChunk(XMP_KEYWORD, extra).raw]);
+        const webp = await sharp(png).webp().toBuffer();
+        const firstWebp = writeWebpProvenance(webp, FIELDS).bytes;
+        const data = Buffer.from(extra);
+        const header = Buffer.alloc(8);
+        header.write("XMP ");
+        header.writeUInt32LE(data.length, 4);
+        const duplicatedWebp = Buffer.concat([
+            firstWebp,
+            header,
+            data,
+            Buffer.alloc(data.length % 2),
+        ]);
+        duplicatedWebp.writeUInt32LE(duplicatedWebp.length - 8, 4);
+        for (const [input, write, rule] of [
+            [duplicatedPng, writeProvenance, "art.png-xmp-rewrite-ambiguous"],
+            [duplicatedWebp, writeWebpProvenance, "art.webp-xmp-rewrite-ambiguous"],
+        ] as const) {
+            const original = Buffer.from(input);
+            try {
+                write(input, { title: "Edited" });
+                throw new Error("expected refusal");
+            } catch (error) {
+                expect(error).toMatchObject({ rule });
+            }
+            expect(input).toEqual(original);
+        }
     });
 
     it("refuses AI declarations across multiple PNG packets", () => {
@@ -2947,6 +2979,12 @@ describe("managed provenance namespace bindings", () => {
                 expect(() => write(input, { title: "New title", subject: "graphic" })).toThrow(
                     `${field}: cannot preserve`,
                 );
+                try {
+                    write(input, { title: "New title", subject: "graphic" });
+                    throw new Error("expected credit preservation refusal");
+                } catch (error) {
+                    expect(error).toMatchObject({ rule: `art.${field}-credit-unpreservable` });
+                }
                 const replacement = field === "creator" ? ["Replacement"] : "Replacement";
                 expect(
                     read(write(input, { [field]: replacement, subject: "graphic" }).bytes).record[
@@ -3005,6 +3043,12 @@ describe("managed provenance namespace bindings", () => {
                     expect(() => write(input, { title: "New title", subject: "graphic" })).toThrow(
                         `${field}: duplicate XMP properties`,
                     );
+                    try {
+                        write(input, { title: "New title", subject: "graphic" });
+                        throw new Error("expected duplicate credit refusal");
+                    } catch (error) {
+                        expect(error).toMatchObject({ rule: `art.${field}-credit-duplicate` });
+                    }
                     const replacement =
                         field === "creator" ? ["Replacement credit"] : "Replacement credit";
                     const replaced = write(input, { [field]: replacement, subject: "graphic" });

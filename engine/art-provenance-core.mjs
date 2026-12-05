@@ -2030,17 +2030,11 @@ function withIdentifier(record) {
 }
 
 const FIELD_VALUE_RULES = Object.freeze({
-    address: "art.address-value-invalid",
     kind: "art.kind-value-invalid",
-    subject: "art.subject-value-invalid",
     name: "art.name-value-invalid",
-    primaryNote: "art.primary-note-value-invalid",
-    nonAiAlternative: "art.non-ai-alternative-value-invalid",
     role: "art.role-value-invalid",
-    derived: "art.derived-value-invalid",
     derivedFrom: "art.derived-from-value-invalid",
     prompt: "art.prompt-value-invalid",
-    generator: "art.generator-value-invalid",
     title: "art.title-value-invalid",
     rights: "art.rights-value-invalid",
     license: "art.license-value-invalid",
@@ -2354,6 +2348,11 @@ function applyPrimaryNote(record, index) {
 export function writeProvenance(bytes, fields, options = {}) {
     const chunks = readChunks(bytes);
     const existing = readProvenance(bytes).record;
+    const xmpChunks = chunks.filter(isXmpChunk);
+    if (xmpChunks.length > 1)
+        throw Object.assign(new Error("multiple PNG XMP packets cannot be safely rewritten"), {
+            rule: "art.png-xmp-rewrite-ambiguous",
+        });
     const record = mergeRecord(existing, fields);
     const primary = options.index ? applyPrimaryNote(record, options.index) : undefined;
     if (
@@ -2365,7 +2364,6 @@ export function writeProvenance(bytes, fields, options = {}) {
     }
     validateRecord(record);
 
-    const xmpChunks = chunks.filter(isXmpChunk);
     const built = buildPacket(
         xmpChunks.length ? readTextChunk(xmpChunks[0]).text : null,
         record,
@@ -2828,8 +2826,8 @@ function extendedHeader(image) {
  * default `digitalSourceType`. A plain lossy or lossless file gains a `VP8X`
  * header with the XMP flag set and its canvas size taken from the bitstream; a
  * file that has one keeps it with the flag set. The `XMP ` chunk is replaced in
- * place or appended after the last chunk, further `XMP ` chunks are removed,
- * and the RIFF size is rewritten. Every other chunk, image data and animation
+ * place or appended after the last chunk, and the RIFF size is rewritten.
+ * A file containing multiple XMP chunks is refused. Every other chunk, image data and animation
  * frames included, is copied byte for byte.
  *
  * @param {Buffer|Uint8Array} input - The WebP.
@@ -2848,6 +2846,10 @@ export function writeWebpProvenance(input, fields, options = {}) {
     const bytes = Buffer.from(input);
     const { chunks, trailing } = readWebpChunks(bytes);
     const existingPacket = webpPacket(chunks);
+    if (chunks.filter((chunk) => chunk.type === "XMP ").length > 1)
+        throw Object.assign(new Error("multiple WebP XMP packets cannot be safely rewritten"), {
+            rule: "art.webp-xmp-rewrite-ambiguous",
+        });
     const existing = existingPacket === null ? {} : withIdentifier(readXmpRecord(existingPacket));
     const record = mergeRecord(existing, fields);
     const primary = options.index ? applyPrimaryNote(record, options.index) : undefined;
