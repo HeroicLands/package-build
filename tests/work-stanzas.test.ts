@@ -74,7 +74,11 @@ describe("work stanza structure", () => {
             ["A\n\n--- {.canto}\n\n--- {.canto}\nB", 17],
         ] as const) {
             expect(parseVerse(body).errors).toEqual([
-                { offset, message: "a canto break needs a stanza before and after it" },
+                {
+                    offset,
+                    rule: "content.verse-canto-stanza",
+                    message: "a canto break needs a stanza before and after it",
+                },
             ]);
         }
     });
