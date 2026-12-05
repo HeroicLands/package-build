@@ -88,7 +88,7 @@
 import { isSecretReference, referenceValue } from "./secret-references.mjs";
 import { sourceReferenceNames, splitPages } from "./journals.mjs";
 import { separateFootnotes } from "./content-footnotes.mjs";
-import { assertSettlementRecords } from "./settlement-tables.mjs";
+import { assertSettlementRecords, settlementNoteAddress } from "./settlement-tables.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
@@ -2191,6 +2191,7 @@ export async function preparePublicationBodies({
 }) {
     const referenceFindings = [];
     const pageListFindings = [];
+    const tableVerdicts = new Map();
     const expandedBodies = new Map();
     const foundryBodies = new Map();
     const restrictedBodies = new Map();
@@ -2271,21 +2272,66 @@ export async function preparePublicationBodies({
                 pageLists: prepared?.pageLists?.get(file),
             });
             const usedProjection = usesProjection(record);
+            const owner =
+                (
+                    record.address?.canonical != null &&
+                    record.package === resolved.contentPackage &&
+                    authored.frontmatter?.type === record.type &&
+                    authored.frontmatter?.shortcode === record.shortcode
+                ) ?
+                    settlementNoteAddress(
+                        { fm: authored.frontmatter, address: record.address.canonical },
+                        resolved.contentPackage,
+                    )
+                :   undefined;
             publicationProblems(
-                (usedProjection ? expanded.errors : []).flatMap((problem) => {
-                    const finding = {
-                        file,
-                        line: (authored.bodyLine ?? 1) + problem.line,
-                        column: problem.column,
-                        severity: "error",
-                        message: problem.reason,
-                    };
-                    if (deferPageLists && problem.code === "page-list") {
-                        pageListFindings.push(finding);
-                        return [];
-                    }
-                    return [finding];
-                }),
+                (usedProjection ? expanded.errors : [])
+                    .flatMap((problem) => {
+                        const finding = {
+                            file,
+                            line: (authored.bodyLine ?? 1) + problem.line,
+                            column: problem.column,
+                            severity: "error",
+                            message: problem.reason,
+                            ...(problem.rule ? { rule: problem.rule } : {}),
+                            ...(owner ? { address: owner } : {}),
+                        };
+                        if (deferPageLists && problem.code === "page-list") {
+                            pageListFindings.push(finding);
+                            return [];
+                        }
+                        if (exceptionTracker && owner && problem.rule) {
+                            const key = JSON.stringify([
+                                file,
+                                finding.line,
+                                finding.column,
+                                finding.rule,
+                                finding.message,
+                                owner,
+                            ]);
+                            if (!tableVerdicts.has(key))
+                                tableVerdicts.set(
+                                    key,
+                                    exceptionTracker.suppress({
+                                        rule: finding.rule,
+                                        address: owner,
+                                    }),
+                                );
+                            if (tableVerdicts.get(key)) return [];
+                        }
+                        return [finding];
+                    })
+                    .concat(
+                        (usedProjection ? expanded.unsafe : []).map((problem) => ({
+                            file,
+                            line: (authored.bodyLine ?? 1) + problem.line,
+                            column: problem.column,
+                            severity: "error",
+                            rule: "content.table-incomplete",
+                            message: "content table has no safe prepared output",
+                            ...(owner ? { address: owner } : {}),
+                        })),
+                    ),
             );
             bodies.set(file, expanded);
             const byId = new Map(

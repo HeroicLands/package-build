@@ -659,6 +659,20 @@ const isPosition = (value) => value === undefined || (Number.isInteger(value) &&
 /** Whether a value is a failure's message: a string the renderer reads as true. */
 const isMessage = (value) => typeof value === "string" && value !== "";
 
+/** Whether optional diagnostic metadata is suitable for exception matching. */
+const isRule = (value) =>
+    value === undefined ||
+    (typeof value === "string" && /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/.test(value));
+const isFinding = (value) =>
+    isObject(value) &&
+    isMessage(value.message) &&
+    value.rule !== undefined &&
+    isRule(value.rule) &&
+    (value.line === undefined || isCount(value.line)) &&
+    isPosition(value.column);
+const hasDiagnosticMetadata = (value) =>
+    isRule(value.rule) && isRule(value.emptyRule) && isListOf(value.findings, isFinding);
+
 /**
  * Whether a value is one query table's result, as the expander reads it:
  * either a failure, with its `reason` and where it sits, or a table, with its
@@ -667,6 +681,7 @@ const isMessage = (value) => typeof value === "string" && value !== "";
 const isTableResult = (value) =>
     isObject(value) &&
     isFlag(value.allowEmpty) &&
+    hasDiagnosticMetadata(value) &&
     (isMessage(value.reason) ?
         isPosition(value.line) && isPosition(value.column)
     :   value.reason === undefined &&
@@ -682,6 +697,7 @@ const isTableResult = (value) =>
 const isPageListResult = (value) =>
     isObject(value) &&
     isFlag(value.allowEmpty) &&
+    hasDiagnosticMetadata(value) &&
     (isMessage(value.reason) ||
         (value.reason === undefined &&
             typeof value.markdown === "string" &&
