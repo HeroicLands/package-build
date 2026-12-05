@@ -248,6 +248,7 @@ describe("verse is opaque to scroll fences", () => {
                         {
                             line: verse.length + 1,
                             column: 17,
+                            rule: "content.scroll-rows",
                             message: expect.stringContaining("`rows=0`"),
                         },
                     ]);
