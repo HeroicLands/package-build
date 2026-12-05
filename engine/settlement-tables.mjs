@@ -1004,7 +1004,7 @@ export function checkSettlementTables(
 /**
  * Fail publishing before invalid settlement facts become output.
  * @param {object[]} records - Indexed notes.
- * @param {{fileOf?: Function, foreignIndex?: Map<string, object>, foreignStubs?: Map<string, object>, rawOf?: Function, config?: object}} [options] - Source, configuration and dependency access.
+ * @param {{fileOf?: Function, foreignIndex?: Map<string, object>, foreignStubs?: Map<string, object>, rawOf?: Function, config?: object, exceptionTracker?: import("./diagnostic-rules.mjs").ExceptionTracker}} [options] - Source, configuration, dependency and exception access.
  * @returns {void}
  */
 export function assertSettlementRecords(
