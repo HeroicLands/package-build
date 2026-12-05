@@ -70,6 +70,10 @@ export function checkBeingMeasurement(note, key, parse) {
             ...(note.file ? { file: note.file } : {}),
             ...positionOfFrontmatterPath(note.raw ?? "", ["data", key]),
             severity: "error",
+            rule:
+                key === "height" ?
+                    "frontmatter.being-height-invalid"
+                :   "frontmatter.being-weight-invalid",
             message:
                 "data." +
                 key +

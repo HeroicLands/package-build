@@ -1898,21 +1898,36 @@ export function lintNote(
         // another note reads that note — local or in a fetched index — the
         // way a wikilink would. The linter names no such field itself; the
         // vocabulary does, beside the field.
+        const ownedFindings = (items) =>
+            items.map((finding) =>
+                (
+                    ownAddress &&
+                    finding.file === note.file &&
+                    typeof finding.rule === "string" &&
+                    finding.address === undefined
+                ) ?
+                    { ...finding, address: ownAddress }
+                :   finding,
+            );
         for (const field of fields) {
             if (note.inheritedCultureFields?.has(field.name)) continue;
             if (typeof field.check !== "function") continue;
-            findings.push(...field.check(note, { index, addressContext: referenceContext }));
+            findings.push(
+                ...ownedFindings(field.check(note, { index, addressContext: referenceContext })),
+            );
         }
         // A check the type declares of the whole note, with the same index.
         if (typeof entry.check === "function")
             findings.push(
-                ...entry.check(note, {
-                    index,
-                    addressContext: referenceContext,
-                    currentDate,
-                    settlementExemptions,
-                    settlementPopulation,
-                }),
+                ...ownedFindings(
+                    entry.check(note, {
+                        index,
+                        addressContext: referenceContext,
+                        currentDate,
+                        settlementExemptions,
+                        settlementPopulation,
+                    }),
+                ),
             );
     }
 
@@ -2186,7 +2201,9 @@ export function lintFrontmatter(
     const safeParticipant = participant && {
         registerNotes: (addresses) => participant.registerNotes(addresses),
         suppress: (finding) =>
-            participant.supportsRule(finding.rule) && participant.suppress(finding),
+            finding.rule !== "frontmatter.social-tie-secret-membership" &&
+            participant.supportsRule(finding.rule) &&
+            participant.suppress(finding),
     };
     const settlementTracker =
         safeParticipant &&

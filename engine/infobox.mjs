@@ -134,6 +134,7 @@ import {
     officeRoster,
     rankAnchor,
     readStandings,
+    secretBodies,
     standingLead,
 } from "./standings.mjs";
 import { AddressEntries } from "./address-values.mjs";
@@ -793,7 +794,7 @@ function rankRows(raw, resolve) {
  *   build and the pack compiler read `contentPackage()` for. A row naming a
  *   short Address with none handed to it skips rather than guesses.
  */
-function structuredRows(field, raw, resolve, label, contentPackage) {
+function structuredRows(field, raw, resolve, label, contentPackage, hiddenTargets) {
     // Drawn as a section of their own; see `membershipEntries`.
     if (field.standings) return [];
     if (field.roster) {
@@ -830,7 +831,8 @@ function structuredRows(field, raw, resolve, label, contentPackage) {
     // A map keyed by Address relates this note to others, and its value is
     // the term the relation goes by: the term labels the row and the targets
     // are its links.
-    if (field.keyKind === "address") return relationRows(field, raw, resolve, contentPackage);
+    if (field.keyKind === "address")
+        return relationRows(field, raw, resolve, contentPackage, hiddenTargets);
     // A map keyed by Shortcode weighs each named thing: one row, each target
     // linked and its weight beside it.
     if (field.keyKind === "shortcode") return weightedRows(field, raw, resolve, label);
@@ -865,7 +867,7 @@ function keyedEntries(raw) {
  * @returns {object[]} The rows, in the declared term order where one is
  *   declared and in authored order otherwise.
  */
-function relationRows(field, raw, resolve, contentPackage) {
+function relationRows(field, raw, resolve, contentPackage, hiddenTargets) {
     const groups = new Map();
     const seen = new Set();
     for (const [target, relation] of keyedEntries(raw)) {
@@ -884,6 +886,7 @@ function relationRows(field, raw, resolve, contentPackage) {
             if (address.reason || (field.accepts && !field.accepts.includes(address.type)))
                 continue;
             const canonical = renderAddress(address);
+            if (hiddenTargets?.has(canonical)) continue;
             if (seen.has(canonical)) continue;
             seen.add(canonical);
         }
@@ -1067,7 +1070,19 @@ function holderValue(raw, resolve, types) {
  * @returns {object} The box.
  */
 export function noteInfobox(fm, options = {}) {
-    return noteBox(projectPopulationFrontmatter(fm, options.audience ?? "public"), options).box;
+    const hiddenTargets = secretBodies(fm?.data?.affiliations, {
+        package: options.contentPackage,
+        types: new Set(["being", "affiliation"]),
+    });
+    return noteBox(
+        projectPopulationFrontmatter(fm, options.audience ?? "public", {
+            contentPackage: options.contentPackage,
+        }),
+        {
+            ...options,
+            hiddenTargets,
+        },
+    ).box;
 }
 
 /**
@@ -1094,6 +1109,7 @@ function noteBox(
         vocabulary = NOTE_VOCABULARY,
         presentation = NOTE_FIELD_PRESENTATION,
         audience = "public",
+        hiddenTargets,
     } = {},
 ) {
     const rows = [];
@@ -1156,6 +1172,7 @@ function noteBox(
             resolve,
             overlay.label ?? humanizeFieldName(field.name),
             contentPackage,
+            field.name === "socialTies" && audience === "public" ? hiddenTargets : undefined,
         );
         if (structured) {
             rows.push(...structured);
@@ -1409,7 +1426,13 @@ export function systemRowsSection(
  * @returns {object[]} The boxes.
  */
 export function buildInfoboxes(fm, options) {
-    fm = projectPopulationFrontmatter(fm, options.audience ?? "public");
+    const hiddenTargets = secretBodies(fm?.data?.affiliations, {
+        package: options.contentPackage,
+        types: new Set(["being", "affiliation"]),
+    });
+    fm = projectPopulationFrontmatter(fm, options.audience ?? "public", {
+        contentPackage: options.contentPackage,
+    });
     const {
         maps,
         providers = [],
@@ -1427,6 +1450,7 @@ export function buildInfoboxes(fm, options) {
         dates,
         contentPackage,
         audience: options.audience ?? "public",
+        hiddenTargets,
     });
     const boxes = [note];
 
