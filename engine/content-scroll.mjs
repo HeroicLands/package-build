@@ -45,7 +45,7 @@
 import { blockTokens } from "./markdown-blocks.mjs";
 import { verseRegions } from "./verse-regions.mjs";
 
-import { parseExtensionAttributes, refusedAttributes } from "./extension-attributes.mjs";
+import { parseExtensionAttributes, refusedAttributeFindings } from "./extension-attributes.mjs";
 
 /**
  * The keys a scroll fence's attribute block takes. `lang`, `font` and `map`
@@ -118,7 +118,7 @@ function keyColumns(line, key) {
  * fence quoted inside another fence. Verse lines are inline content.
  *
  * @param {string} source - Markdown.
- * @returns {{blocks: Scroll[], errors: Array<{line: number, column: number, message: string}>}}
+ * @returns {{blocks: Scroll[], errors: Array<{line: number, column: number, message: string, rule: string}>}}
  *   The fences, and each finding at its 1-based position.
  */
 export function scanScrolls(source) {
@@ -153,6 +153,7 @@ export function scanScrolls(source) {
                         errors.push({
                             line: block.start + 1,
                             column: block.indent.length + 1,
+                            rule: "content.scroll-empty",
                             message: "scroll fence is empty",
                         });
                     blocks.push(block);
@@ -181,16 +182,27 @@ export function scanScrolls(source) {
         const raw = info.slice("scroll".length).trim();
         const at = { line: i + 1, column: indent.length + 1 };
         if (raw && !/^\{[^}\n]*\}$/.test(raw)) {
-            errors.push({ ...at, message: "scroll attributes need {…} braces" });
+            errors.push({
+                ...at,
+                rule: "content.scroll-attributes-braces",
+                message: "scroll attributes need {…} braces",
+            });
             scroll.invalid = true;
             continue;
         }
         const parsed = parseExtensionAttributes(raw ? raw.slice(1, -1) : "");
         scroll.attributes = parsed.values;
         scroll.classes = parsed.classes;
-        const problems = [...parsed.problems, ...refusedAttributes(parsed.values)];
-        if (parsed.id) problems.push("a scroll fence takes no `#id`");
-        for (const message of problems) errors.push({ ...at, message });
+        const problems = [
+            ...parsed.problems.map((message, index) => ({
+                message,
+                rule: parsed.problemRules[index],
+            })),
+            ...refusedAttributeFindings(parsed.values),
+        ];
+        if (parsed.id)
+            problems.push({ rule: "content.scroll-id", message: "a scroll fence takes no `#id`" });
+        for (const problem of problems) errors.push({ ...at, ...problem });
         if (problems.length) scroll.invalid = true;
         for (const [key, value] of Object.entries(parsed.values)) {
             const columns = keyColumns(lines[i], key);
@@ -198,6 +210,7 @@ export function scanScrolls(source) {
                 errors.push({
                     line: i + 1,
                     column: columns.key,
+                    rule: "content.scroll-attribute-unknown",
                     message: `\`${key}=\` is not a scroll attribute; a scroll takes \`rows=\`, \`cols=\`, \`lang=\`, \`font=\` and \`enc=\``,
                 });
                 scroll.invalid = true;
@@ -207,6 +220,7 @@ export function scanScrolls(source) {
                     errors.push({
                         line: i + 1,
                         column: columns.value,
+                        rule: key === "rows" ? "content.scroll-rows" : "content.scroll-cols",
                         message: `\`${key}=${value}\` is not a number of ${SIZE_KEYS[key]}: \`${key}=\` is a whole number above zero`,
                     });
                     scroll.invalid = true;
@@ -218,6 +232,7 @@ export function scanScrolls(source) {
         errors.push({
             line: opening.scroll.start + 1,
             column: opening.scroll.indent.length + 1,
+            rule: "content.scroll-unclosed",
             message: "scroll fence needs a closing code fence",
         });
     errors.sort((a, b) => a.line - b.line || a.column - b.column);
