@@ -79,6 +79,32 @@ describe("calendar diagnostic rules", () => {
         expect(rules.filter((rule) => rule === "calendar.named-day-range")).toHaveLength(2);
         expect(rules.filter((rule) => rule === "calendar.named-day-duplicate")).toHaveLength(1);
     });
+    it("reports each out-of-range season start without inventing an order failure", () => {
+        const world = { fm: { type: "place", subType: "world", data: { year: { days: 365 } } } };
+        const note = {
+            file: "calendar.md",
+            raw: "",
+            fm: {
+                type: "lore",
+                subType: "calendar",
+                data: {
+                    months: [{ days: 365 }],
+                    epoch: "1.1",
+                    eras: [],
+                    seasons: [] as Array<{ start: number }>,
+                },
+            },
+        };
+        for (const starts of [[0], [-2, -1], [366]]) {
+            note.fm.data.seasons = starts.map((start) => ({ start }));
+            const rules = checkCalendarNote(note, { index: { notes: [world, note] } })
+                .map((finding) => finding.rule)
+                .filter(
+                    (rule) => rule === "calendar.season-order" || rule === "calendar.season-range",
+                );
+            expect(rules).toEqual(starts.map(() => "calendar.season-range"));
+        }
+    });
     it("declares unique rule codes", () => {
         expect(new Set(CALENDAR_RULES.map((rule) => rule.code)).size).toBe(CALENDAR_RULES.length);
     });

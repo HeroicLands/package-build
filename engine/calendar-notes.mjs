@@ -573,11 +573,11 @@ function checkCalendarDayNames(note, daysPerYear) {
     // `CALENDAR_ENTRY_FIELDS`. What is checked here is the order of the year.
     const seasons = data.seasons;
     if (Array.isArray(seasons)) {
-        let prior = 0;
+        let prior;
         for (const [position, season] of seasons.entries()) {
             const start = whole(season?.start);
             if (start === undefined) continue;
-            if (start <= prior)
+            if (prior !== undefined && start <= prior)
                 findings.push(
                     atData(
                         "calendar.season-order",
@@ -587,7 +587,7 @@ function checkCalendarDayNames(note, daysPerYear) {
                         "season starts must increase",
                     ),
                 );
-            if (Number.isSafeInteger(daysPerYear) && start > daysPerYear)
+            if (start < 1 || (Number.isSafeInteger(daysPerYear) && start > daysPerYear))
                 findings.push(
                     atData(
                         "calendar.season-range",
