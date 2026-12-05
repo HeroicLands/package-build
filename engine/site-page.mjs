@@ -235,7 +235,7 @@ export function inlineDrawingFigure(svg, alt) {
  */
 export function pageFrontmatter(page, { decorate, webSrc, artSrc }) {
     const { slug } = page;
-    const fm = projectPopulationFrontmatter(page.fm);
+    const fm = projectPopulationFrontmatter(page.fm, "public", { contentPackage: page.pkg });
     const data = {
         ...fm,
         ...(isPlainObject(fm.data) ? { data: { ...fm.data } } : {}),
@@ -347,7 +347,12 @@ export function renderSitePage(
         }),
     },
 ) {
-    page = { ...page, fm: projectPopulationFrontmatter(page.fm) };
+    page = {
+        ...page,
+        fm: projectPopulationFrontmatter(page.fm, "public", {
+            contentPackage: page.pkg ?? config?.contentPackage,
+        }),
+    };
     const secretErrors = [];
     const captionErrors = [];
     const headingErrors = [];

@@ -287,3 +287,56 @@ it("includes GM children on the website while withholding secret relationships",
     expect(sections.get("vale.md")?.get("within")).toContain("hiddenchild");
     expect(sections.get("vale.md")?.has("governedby")).not.toBe(true);
 });
+
+it.each([false, true])(
+    "withholds secret social ties in projected HTML and index (typed: %s)",
+    async (typed) => {
+        const { decodeNoteAddresses } = await import("../engine/note-addresses.mjs");
+        const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
+        const { infoboxesToHtml } = await import("../engine/infobox-render.mjs");
+        const fm = {
+            package: "demo",
+            type: "being",
+            shortcode: "hero",
+            name: { full: "Hero" },
+            data: {
+                affiliations: {
+                    "affiliation-council": { secret: true },
+                    "affiliation-public": { rank: 1 },
+                },
+                socialTies: {
+                    "demo-note-affiliation-council": "friend",
+                    "affiliation-public": "patron",
+                    "being-ally": "friend",
+                },
+            },
+        };
+        const source =
+            typed ?
+                decodeNoteAddresses(fm, {
+                    package: "demo",
+                    types: new Set(["being", "affiliation"]),
+                })
+            :   fm;
+        const before = JSON.stringify(source);
+        const projected = projectPopulationFrontmatter(source, "public");
+        const html = infoboxesToHtml([
+            noteInfobox(projected, {
+                contentPackage: "demo",
+                resolve: (target) => ({
+                    name: typeof target === "string" ? target : target.shortcode,
+                    url: `/notes/${typeof target === "string" ? target : target.shortcode}`,
+                }),
+            }),
+        ]);
+        expect(html).not.toContain("council");
+        expect(html).toContain("public");
+        expect(html).toContain("ally");
+        const index = serializeContentIndex(publishedIndexRecords([source], "demo"));
+        expect(index).not.toContain("council");
+        expect(index).toContain("public");
+        expect(index).toContain("ally");
+        expect(JSON.stringify(projectPopulationFrontmatter(source, "all"))).toContain("council");
+        expect(JSON.stringify(source)).toBe(before);
+    },
+);
