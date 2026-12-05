@@ -11,6 +11,41 @@ import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
 const CLI = path.resolve(__dirname, "../bin/package-build.mjs");
 
 describe("exception auditing in a full content run", () => {
+    it.each([
+        ["lint", "--no-references"],
+        ["content", "run", "lint"],
+    ])(
+        "filters a homepage finding in %s while retaining independent errors",
+        (...args) => {
+            const input = fixture(8);
+            try {
+                const file = path.join(input.config.paths.content, "Note6.md");
+                write(
+                    file,
+                    input.files
+                        .get(file)!
+                        .replace("type: homepage", "type: homepage\nid: forbidden\nlanding: {}"),
+                );
+                const config = YAML.parse(fs.readFileSync(input.configFile, "utf8"));
+                config.exceptions = [
+                    { rule: "homepage.id-forbidden", address: "homepage-root", reason: "Example." },
+                ];
+                write(input.configFile, YAML.stringify(config));
+                const result = spawnSync(process.execPath, [CLI, ...args], {
+                    cwd: input.root,
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                    encoding: "utf8",
+                });
+                const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+                expect(output).not.toContain("[homepage.id-forbidden]");
+                expect(output).toContain("[homepage.landing-forbidden]");
+                expect(output).not.toContain("unused exception");
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
     it(
         "does not publish an index missing a note rejected during derivation",
         () => {

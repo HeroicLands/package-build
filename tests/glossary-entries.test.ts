@@ -160,7 +160,13 @@ function culture(lines: string[], subType = "culture") {
 }
 
 /** Lint a tree holding the support notes and `text` at `rel`, returning its findings. */
-function lint(text: string, rel = "Lore/Sinale.md", support = SUPPORT, references = true) {
+function lint(
+    text: string,
+    rel = "Lore/Sinale.md",
+    support = SUPPORT,
+    references = true,
+    exceptionOptions: any = {},
+) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "glossary-entries-"));
     roots.push(root);
     for (const [name, body] of Object.entries({
@@ -187,6 +193,7 @@ function lint(text: string, rel = "Lore/Sinale.md", support = SUPPORT, reference
             schemas: NOTE_SCHEMAS,
             vocabulary: NOTE_VOCABULARY,
             references,
+            ...exceptionOptions,
         }).findings,
     ].filter((finding) => finding.file === own);
 }
@@ -273,6 +280,38 @@ describe("data.glossary", () => {
             ["glossary.duplicate-name", "sohl-note-lore-otherclt"],
             ["glossary.pronunciation", "sohl-note-lore-otherclt"],
         ]);
+    });
+
+    it("filters verified findings through the shared participant once", () => {
+        const text = culture([
+            "    - {name: Stone}",
+            "    - {name: Stone}",
+            "    - {name: Hill, pronunciation: HILL-TOP}",
+        ]);
+        const exceptions = [
+            { rule: "glossary.duplicate-name", address: "lore-*", reason: "Example" },
+        ];
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(GLOSSARY_RULES),
+            contentPackage: "sohl",
+            entries: exceptions,
+        });
+        const options = { exceptions, exceptionTracker: tracker };
+        const findings = [
+            ...lint(text, "Lore/Sinale.md", SUPPORT, false, options),
+            ...lint(
+                text.replace("sinaleclt", "otherclt"),
+                "Lore/Other.md",
+                SUPPORT,
+                false,
+                options,
+            ),
+        ].filter((finding: any) => finding.rule?.startsWith("glossary."));
+        expect(findings.map((finding: any) => finding.rule)).toEqual([
+            "glossary.pronunciation",
+            "glossary.pronunciation",
+        ]);
+        expect(tracker.counts()).toEqual([2]);
     });
 
     it("does not attribute malformed or mismatched identities to another note", () => {

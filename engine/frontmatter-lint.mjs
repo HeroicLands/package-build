@@ -2079,26 +2079,41 @@ export function lintFrontmatter(
             return address ? [address] : [];
         }),
     );
+    const exceptionRules = new Set(exceptions.map((entry) => entry.rule));
     for (const note of notes) {
-        findings.push(
-            ...lintNote(note, {
-                schemas,
-                vocabulary,
-                currentDate,
-                settlementExemptions: tracker,
-                settlementPopulation,
-                packs,
-                emittedArt,
-                languages,
-                index: references ? index : undefined,
-                addressContext: {
-                    package: index.contentPackage,
-                    system: "note",
-                    types: index.types,
-                },
-                ...(systems ? { systems } : {}),
-            }),
-        );
+        const noteFindings = lintNote(note, {
+            schemas,
+            vocabulary,
+            currentDate,
+            settlementExemptions: tracker,
+            settlementPopulation,
+            packs,
+            emittedArt,
+            languages,
+            index: references ? index : undefined,
+            addressContext: {
+                package: index.contentPackage,
+                system: "note",
+                types: index.types,
+            },
+            ...(systems ? { systems } : {}),
+        });
+        const address =
+            note.address == null ? null : settlementNoteAddress(note, index.contentPackage);
+        for (const finding of noteFindings) {
+            if (
+                exceptionTracker &&
+                address &&
+                finding.file === note.file &&
+                finding.address === address &&
+                typeof finding.rule === "string" &&
+                !finding.rule.startsWith("settlement.") &&
+                exceptionRules.has(finding.rule) &&
+                exceptionTracker.suppress({ rule: finding.rule, address })
+            )
+                continue;
+            findings.push(finding);
+        }
     }
     // A caller supplying a shared tracker owns the audit after all stages run.
     if (!exceptionTracker && references) {

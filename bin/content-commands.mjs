@@ -1565,6 +1565,7 @@ function lintCommand() {
                 );
                 const reportedLoaders = new Set();
                 const diagnosticRules = createPackageDiagnosticRuleRegistry();
+                const frontmatterFindings = new Set(frontmatter.findings);
                 const findings = [
                     ...index.notes.flatMap((note) =>
                         markupFindings(note.raw, note.file, session.syntax, runs),
@@ -1599,6 +1600,7 @@ function lintCommand() {
                     const stage = lintExceptionStage;
                     if (
                         stage &&
+                        !frontmatterFindings.has(one) &&
                         typeof one.rule === "string" &&
                         typeof one.address === "string" &&
                         diagnosticRules.has(one.rule) &&
