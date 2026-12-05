@@ -441,6 +441,8 @@ export function renderSitePage(
             line: (page.bodyLine ?? 1) + (lineMap[error.line - 1]?.line ?? error.line - 1),
             column: error.column,
             message: error.message,
+            ...(error.rule ? { rule: error.rule } : {}),
+            ...(error.address ? { address: error.address } : {}),
         });
     for (const error of [
         ...scanBlocks(page.body).errors,
@@ -455,6 +457,8 @@ export function renderSitePage(
             line: error.file ? error.line : (page.bodyLine ?? 1) + error.line - 1,
             column: error.column,
             message: error.message,
+            ...(error.rule ? { rule: error.rule } : {}),
+            ...(error.address ? { address: error.address } : {}),
         });
     for (const error of scanHeadingAttributes(page.body, page.bodyLine ?? 1).errors)
         headingErrors.push({ file: page.file, ...error });

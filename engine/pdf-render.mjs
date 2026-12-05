@@ -322,9 +322,10 @@ function reportUnrenderable(source, definitions, opts, original) {
      * @param {{file?: string, line: number, column?: number}} position - Where it is.
      * @param {"warning"|"error"} severity - Which level.
      * @param {string} message - What is wrong.
+     * @param {{rule?: string, address?: string}} [identity] - The diagnostic rule and note.
      * @returns {void}
      */
-    const report = (position, severity, message) => {
+    const report = (position, severity, message, identity) => {
         if (
             position.file &&
             position.file !== opts.file &&
@@ -337,7 +338,14 @@ function reportUnrenderable(source, definitions, opts, original) {
             )
         )
             return;
-        findings.push({ ...file, ...position, severity, message });
+        findings.push({
+            ...file,
+            ...position,
+            severity,
+            message,
+            ...(identity?.rule ? { rule: identity.rule } : {}),
+            ...(identity?.address ? { address: identity.address } : {}),
+        });
     };
 
     const blocks = scanBlocks(source);
@@ -377,6 +385,7 @@ function reportUnrenderable(source, definitions, opts, original) {
             :   linePosition(error.line, error.column, opts),
             "error",
             error.message,
+            error,
         );
     for (const error of scanFigures(source).errors)
         report(linePosition(error.line, error.column, opts), "error", error.message);

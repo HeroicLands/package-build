@@ -68,6 +68,7 @@ export function markupFindings(source, file, syntax, runs) {
     const verseErrors = spans.errors.filter((error) => {
         const offset = (starts[error.line - 1] ?? 0) + error.column - 1;
         return (
+            error.verse === true ||
             error.message.includes(".verse") ||
             verseRanges.some(([from, to]) => offset >= from && offset < to)
         );
