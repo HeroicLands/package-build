@@ -172,6 +172,13 @@ The rule code identifies a diagnostic independently of its wording.
 | `calendar.season-range`                    | Season starts fall within the year.                                                         |
 | `calendar.world-fact-placement`            | Calendar world fact placement.                                                              |
 | `calendar.year-duplicate`                  | A package states one year.                                                                  |
+| `config.boolean`                           | A configured switch is a boolean.                                                           |
+| `config.build-target`                      | A build target names a script or is a mapping.                                              |
+| `config.command-list`                      | A suite command names a program and its arguments.                                          |
+| `config.container-name`                    | A container name uses valid characters.                                                     |
+| `config.converter-data`                    | Converter data names a JSON artifact in the build stage.                                    |
+| `config.derived-manifest-field`            | Derived manifest fields are not declared.                                                   |
+| `config.document-mapping`                  | A configuration document is a mapping.                                                      |
 | `config.exception-address`                 | An exception declares a valid address pattern.                                              |
 | `config.exception-incomplete`              | All exception-checking stages complete before the audit.                                    |
 | `config.exception-reason`                  | An exception gives its reason.                                                              |
@@ -180,7 +187,44 @@ The rule code identifies a diagnostic independently of its wording.
 | `config.exception-unknown-rule`            | An exception names a registered rule.                                                       |
 | `config.exception-unmatched`               | An exception address matches a note.                                                        |
 | `config.exception-unused`                  | An exception suppresses a finding.                                                          |
+| `config.file-unreadable`                   | The configuration file can be read.                                                         |
+| `config.finite-number`                     | A configured number is finite.                                                              |
+| `config.homepage-base`                     | The homepage matches the configured site base.                                              |
+| `config.homepage-package-path`             | The homepage path matches the content package.                                              |
+| `config.homepage-required`                 | The package declares a homepage.                                                            |
+| `config.homepage-url`                      | The package homepage is an absolute URL.                                                    |
+| `config.list`                              | A configured list has list form.                                                            |
+| `config.mapping`                           | A configured mapping has mapping form.                                                      |
+| `config.nonempty-string`                   | A required string is not empty.                                                             |
+| `config.number`                            | A configured numeric value is a number.                                                     |
+| `config.positive-integer`                  | A configured positive integer is at least one.                                              |
+| `config.prose-rules`                       | The prose lint rule selection is recognized.                                                |
+| `config.prose-threshold`                   | The prose lint threshold is within its allowed range.                                       |
 | `config.rule-reference`                    | The published diagnostic reference matches the registry.                                    |
+| `config.score-band-empty`                  | A score band declares a minimum or maximum.                                                 |
+| `config.score-band-order`                  | A score band's minimum does not exceed its maximum.                                         |
+| `config.shadowed-configuration`            | The selected configuration belongs to the intended repository.                              |
+| `config.string`                            | A configured string value is a string.                                                      |
+| `config.texinfo-index-empty`               | A Texinfo index names at least one page.                                                    |
+| `config.texinfo-output-duplicate`          | Each Texinfo output name is unique.                                                         |
+| `config.texinfo-output-name`               | A Texinfo output name has the required form.                                                |
+| `config.texinfo-page-duplicate`            | A Texinfo page is listed once.                                                              |
+| `config.texinfo-page-path`                 | A Texinfo page is a relative Markdown path.                                                 |
+| `config.texinfo-source`                    | The Texinfo source is a relative folder.                                                    |
+| `config.unknown-key`                       | A configuration mapping uses recognized keys.                                               |
+| `config.yaml-alias-limit`                  | YAML alias expansion stays within the safety limit.                                         |
+| `config.yaml-ambiguous-alias`              | A YAML anchor or alias is unambiguous.                                                      |
+| `config.yaml-collection-key`               | A YAML mapping key is scalar.                                                               |
+| `config.yaml-collection-tag`               | A YAML collection tag matches its collection.                                               |
+| `config.yaml-conversion`                   | A YAML document can be converted to configuration data.                                     |
+| `config.yaml-directive`                    | A YAML directive is recognized.                                                             |
+| `config.yaml-duplicate-key`                | A YAML mapping has unique keys.                                                             |
+| `config.yaml-flow-indentation`             | A YAML flow collection is indented consistently.                                            |
+| `config.yaml-merge-source`                 | A YAML merge source is a mapping.                                                           |
+| `config.yaml-object-key`                   | A YAML scalar mapping key does not resolve to an object.                                    |
+| `config.yaml-syntax`                       | The configuration has valid YAML syntax.                                                    |
+| `config.yaml-tag`                          | A YAML tag can be resolved.                                                                 |
+| `config.yaml-unresolved-alias`             | A YAML alias names a preceding anchor.                                                      |
 | `content.address-anchor`                   | An address field accepts only its declared anchor shape.                                    |
 | `content.address-entry-list`               | An address-containing entries field is a list.                                              |
 | `content.address-invalid`                  | An address uses an accepted format.                                                         |
