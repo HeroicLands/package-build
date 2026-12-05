@@ -284,12 +284,15 @@ export function checkSystemItemKeys(note, blockName) {
             return;
         }
         findings.push(
-            finding(
-                note,
-                [blockName, "items", at, "key"],
-                `\`${blockName}.items[${at}].key\` "${entry.key}" is already the key of ` +
-                    `\`${blockName}.items[${first}]\`; give this entry its own \`key\`, or ` +
-                    "delete it if it is a duplicate",
+            Object.assign(
+                finding(
+                    note,
+                    [blockName, "items", at, "key"],
+                    `\`${blockName}.items[${at}].key\` "${entry.key}" is already the key of ` +
+                        `\`${blockName}.items[${first}]\`; give this entry its own \`key\`, or ` +
+                        "delete it if it is a duplicate",
+                ),
+                { rule: "frontmatter.system-item-key-duplicate" },
             ),
         );
     });
