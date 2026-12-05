@@ -61,6 +61,18 @@ import {
     type ParsedNameSpan,
 } from "@heroiclands/package-build/engine/names";
 import { NOTE_VOCABULARY } from "@heroiclands/package-build/engine/note-vocabulary";
+import { assertSettlementRecords } from "@heroiclands/package-build/engine/settlement-tables";
+import {
+    createExceptionTracker,
+    createDiagnosticRuleRegistry,
+} from "@heroiclands/package-build/engine/diagnostic-rules";
+
+const settlementTracker = createExceptionTracker({
+    rules: createDiagnosticRuleRegistry([]),
+    entries: [],
+    contentPackage: "example",
+});
+assertSettlementRecords([], { exceptionTracker: settlementTracker });
 
 type IsAny<T> = 0 extends 1 & T ? true : false;
 type RequireFalse<T extends false> = T;
