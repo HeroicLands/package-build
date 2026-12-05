@@ -1,0 +1,26 @@
+/*
+ * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty")
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/** Diagnostic rules emitted by page-list preparation and fence headers. */
+export const PAGE_LIST_RULES = Object.freeze([
+    { code: "content.fence-attributes-braces", description: "Fence attributes use braces." },
+    { code: "content.fence-id-forbidden", description: "Code fences do not declare an id." },
+    { code: "content.fence-class-forbidden", description: "Code fences do not declare classes." },
+    { code: "page-list.attribute-unknown", description: "Page-list attributes are recognized." },
+    { code: "page-list.tag-required", description: "A page list declares a tag." },
+    { code: "page-list.type-invalid", description: "A page-list type names a note type." },
+    { code: "page-list.sort-invalid", description: "A page-list sort order is recognized." },
+    {
+        code: "page-list.descriptions-boolean",
+        description: "Page-list descriptions use a Boolean.",
+    },
+    { code: "page-list.allow-empty-boolean", description: "Page-list allow-empty uses a Boolean." },
+    { code: "page-list.fence-unclosed", description: "A page list has a closing fence." },
+    { code: "page-list.body-forbidden", description: "A page-list fence has no body." },
+    {
+        code: "page-list.empty",
+        description: "A page list selects at least one page unless allowed empty.",
+    },
+]);
