@@ -70,7 +70,11 @@ describe("coordinated exception runs", () => {
                     contentPackage: "sessionproof",
                     entries: [entry],
                     cwd: input.root,
-                    content: build,
+                    content: {
+                        ...build,
+                        sqlTimings: true,
+                        sqlTimingsFile: "build/sql-timings.txt",
+                    },
                     guards: [{ name: "coverage", module: guard }],
                     env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
                 });
@@ -79,6 +83,34 @@ describe("coordinated exception runs", () => {
                     suppress ? [] : [{ index: 0, kind: "unused-exception" }],
                 );
                 expect(result.exitCode).toBe(suppress ? 0 : 1);
+                expect(
+                    fs.readFileSync(path.join(input.root, "build/sql-timings.txt"), "utf8"),
+                ).toMatch(/^SQL timings\naudience all: /);
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "passes SQL timing destinations through content build's output validation",
+        async () => {
+            const input = buildFixture([]);
+            try {
+                const source = path.join(input.config.paths.content, "Note0.md");
+                const before = fs.readFileSync(source, "utf8");
+                await expect(
+                    runCoordinatedExceptions({
+                        contentPackage: "sessionproof",
+                        entries: [],
+                        cwd: input.root,
+                        guards: [],
+                        content: { ...build, sqlTimingsFile: source },
+                        env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                    }),
+                ).rejects.toThrow(/did not report every stage/);
+                expect(fs.readFileSync(source, "utf8")).toBe(before);
             } finally {
                 fs.rmSync(input.root, { recursive: true, force: true });
             }
