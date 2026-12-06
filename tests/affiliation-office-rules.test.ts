@@ -247,7 +247,8 @@ it("reports the actual path of a collected note when a roster exposes a secret m
     const os = await import("node:os");
     const path = await import("node:path");
     const YAML = (await import("yaml")).default;
-    const { indexRecordsFor } = await import("../engine/content-index.mjs");
+    const { indexRecordsFor, serializeContentIndex } = await import("../engine/content-index.mjs");
+    const { lexicalSectionsFor } = await import("../engine/lexical-sections.mjs");
     const { configFromData } = await import("../engine/pack-config.mjs");
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "office-source-"));
     fs.writeFileSync(
@@ -270,6 +271,7 @@ it("reports the actual path of a collected note when a roster exposes a secret m
         shortcode: "guild",
         name: { full: "Guild" },
         data: {
+            glossary: [{ name: "Keeper" }],
             governance: {
                 offices: {
                     Keeper: { description: "Keeps records", holders: [{ being: "being-hero" }] },
@@ -292,13 +294,23 @@ it("reports the actual path of a collected note when a roster exposes a secret m
             `---\n${YAML.stringify(fm)}---\n\nText.\n`,
         );
     try {
-        expect(() =>
-            indexRecordsFor({
-                contentBase: config.paths.content,
-                config,
-                skipDirectories: [],
-            }),
-        ).toThrow(/Guild\.md: error:.*affiliation\.office-holder-secret/);
+        const records = indexRecordsFor({
+            contentBase: config.paths.content,
+            config,
+            skipDirectories: [],
+        });
+        expect(() => serializeContentIndex(records)).toThrow(
+            /Guild\.md: error:.*affiliation\.office-holder-secret/,
+        );
+        const publicSections = lexicalSectionsFor(records, records);
+        const allSections = lexicalSectionsFor(records, records, { audience: "all" });
+        const usages = (sections) =>
+            [...sections.values()]
+                .flat()
+                .flatMap((section) => section.result.rows)
+                .flatMap((row) => row.usage);
+        expect(usages(publicSections)).not.toContain("sample-note-being-hero");
+        expect(usages(allSections)).toContain("sample-note-being-hero");
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }
@@ -337,7 +349,10 @@ it("refuses glossary-only public rendering of an unsafe roster while keeping the
             data: { affiliations: { "affiliation-guild": { secret: true } } },
         },
     ];
-    expect(() => lexicalSectionsFor(records, records)).toThrow("affiliation.office-holder-secret");
+    const visible = lexicalSectionsFor(records, records);
+    const publicSection = [...visible.values()].flat().find((entry) => entry.slug === "glossary");
+    expect(publicSection).toBeDefined();
+    expect(renderGlossary(publicSection.result)).not.toContain("sample-note-being-hero");
     const all = lexicalSectionsFor(records, records, { audience: "all" });
     const section = [...all.values()].flat().find((entry) => entry.slug === "glossary");
     expect(section).toBeDefined();
