@@ -34,9 +34,8 @@
  * infobox label that names it as English, because its rows sit beside the
  * note's own name forms.
  *
- * A polity that states `data.english` states its people's English name
- * there alone: {@link checkPolityDemonym} refuses `data.demonym` beside it, so
- * the one English name is held to the letter rule.
+ * `data.demonym` on an affiliation or a place is a separate, unchecked key in
+ * the setting's own spelling, and a note may state it beside `data.english`.
  *
  * @module
  */
@@ -333,31 +332,6 @@ export function checkEnglishNames(note) {
         });
     }
     return findings;
-}
-
-/**
- * Refuse `data.demonym` on a polity that also states `data.english`, where
- * the two would name the same member twice and only the English form is held
- * to the letter rule.
- *
- * @param {{file?: string, raw?: string, fm?: Record<string, any>}} note - The note.
- * @returns {object[]} Findings.
- */
-export function checkPolityDemonym(note) {
-    const data = note.fm?.data;
-    if (!data || typeof data !== "object") return [];
-    if (!Object.hasOwn(data, "demonym") || !Object.hasOwn(data, "english")) return [];
-    if (String(note.fm?.subType ?? "").toLowerCase() !== "polity") return [];
-    return [
-        {
-            file: note.file,
-            ...positionOfFrontmatterPath(note.raw ?? "", ["data", "demonym"], { key: true }),
-            severity: "error",
-            message:
-                "`data.demonym` is not stated beside `data.english` on a polity: the English " +
-                "name of its people is `data.english.demonym`, with its reading",
-        },
-    ];
 }
 
 /**

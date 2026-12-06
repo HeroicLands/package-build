@@ -402,7 +402,7 @@ describe("data.english in the content index", () => {
     });
 });
 
-describe("data.demonym on a polity", () => {
+describe("data.demonym beside data.english", () => {
     /** An affiliation of a subType with the given data lines. */
     const affiliation = (subType: string, ...data: string[]) =>
         source(
@@ -414,41 +414,39 @@ describe("data.demonym on a polity", () => {
             ...data.map((line) => `    ${line}`),
         );
 
-    /** Lint a note, keeping the findings about `data.demonym`. */
+    /** Lint a note, keeping the findings about `data.demonym` or `data.english`. */
     function lintDemonym(raw: string) {
         const fm = parse(raw.split("---")[1]);
         return lintNote({ file, type: fm.type, raw, fm, body: "Body." } as any, {
             schemas: NOTE_SCHEMAS,
             vocabulary: NOTE_VOCABULARY,
-        }).filter((finding: any) => /data\.demonym/.test(finding.message));
+        }).filter((finding: any) => /data\.(demonym|english)/.test(finding.message));
     }
 
-    it("is refused at the key, pointing at data.english", () => {
+    it("is accepted beside data.english, in the setting's own spelling", () => {
         const raw = affiliation(
             "polity",
             "demonym: Vilérian",
             "english:",
-            "    demonym: Vylarian",
-            "    reading: vy-LAIR-ee-un",
+            "    demonym: Vilerian",
+            "    reading: vil-AIR-ee-un",
         );
-        expect(lintDemonym(raw)).toEqual([
-            expect.objectContaining({
-                line: 7,
-                column: 5,
-                severity: "error",
-                message:
-                    "`data.demonym` is not stated beside `data.english` on a polity: the English " +
-                    "name of its people is `data.english.demonym`, with its reading",
-            }),
-        ]);
+        expect(lintDemonym(raw)).toEqual([]);
+    });
+
+    it("is accepted as null beside data.english", () => {
+        const raw = affiliation(
+            "polity",
+            "demonym: null",
+            "english:",
+            "    demonym: Vilerian",
+            "    reading: vil-AIR-ee-un",
+        );
+        expect(lintDemonym(raw)).toEqual([]);
     });
 
     it("stays open to a polity that does not state data.english", () => {
-        expect(lintDemonym(affiliation("polity", "demonym: Vylarian"))).toEqual([]);
-    });
-
-    it("stays open to an affiliation that is not a polity", () => {
-        expect(lintDemonym(affiliation("guild", "demonym: Guildsman"))).toEqual([]);
+        expect(lintDemonym(affiliation("polity", "demonym: Seilvri"))).toEqual([]);
     });
 });
 
