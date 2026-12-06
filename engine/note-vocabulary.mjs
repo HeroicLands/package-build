@@ -2212,7 +2212,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                 shape: "a map of named offices",
                 values: Object.freeze({
                     kind: "scalar-or-map",
-                    shape: "a description, or `{ description, holders }`",
+                    shape: "a description, or `{ description, heldBy?, holders? }`",
                     fields: OFFICE_FIELDS,
                 }),
                 // A map of named posts: each takes a row of its own, labelled
@@ -2220,7 +2220,8 @@ export const NOTE_VOCABULARY = Object.freeze({
                 // declares is a destination a being's `office` can link to.
                 roster: true,
                 check: checkDatedOffices,
-                describe: "Named offices, each with a description and optional dated holders.",
+                describe:
+                    "Named offices, each with a description, a holder rung and optional dated holders.",
             },
             {
                 name: "seat",

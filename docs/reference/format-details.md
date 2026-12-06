@@ -6298,7 +6298,9 @@ data:
       - { level: 2, title: Priest, description: Ordained to serve a parish. }
       - { level: 3, title: Bishop, description: Consecrated to oversee a diocese. }
     offices:
-      Presiding Bishop: Chairs the synod of bishops for a term.
+      Presiding Bishop:
+        description: Chairs the synod of bishops for a term.
+        heldBy: 3
 ```
 
 ```yaml
@@ -6313,6 +6315,10 @@ data:
         description: First among them, by the assent of the householders.
         lore: lore-harar-standing
 ```
+
+The gazetteer gives each office a `heldBy` level on its own affiliation's
+ladder. The field is optional for the build. When present, it must name an
+existing rung.
 
 **Reach for `lore` only where the standing needs more said about it than a
 description can hold** — obligations, rights, what it takes to enter it, what
@@ -6347,10 +6353,11 @@ rank names the standing, and the standing says.
 | `governance.ranks[].title`                      | `string`, required                                                        | What the standing is called                                                                                                 |
 | `governance.ranks[].description`                | `string`, required                                                        | What the standing is                                                                                                        |
 | `governance.ranks[].lore`                       | `Address`                                                                 | The `law` lore note stating what the standing is, shared with every body that confers it                                    |
-| `governance.offices`                            | `Map<name, description \| {description, holders}>`                        | Official offices and their dated holders                                                                                    |
-| `governance.offices.<name>`                     | `string` or `{ description, holders }`                                    | One office, keyed by its name: its description, or a map of description and holders                                         |
+| `governance.offices`                            | `Map<name, description \| {description, heldBy?, holders?}>`              | Official offices and their dated holders                                                                                    |
+| `governance.offices.<name>`                     | `string` or `{ description, heldBy?, holders? }`                          | One office, keyed by its name: its description, or a map of description and holders                                         |
 | `governance.offices.<name>.description`         | `string`, required                                                        | What the office is                                                                                                          |
-| `governance.offices.<name>.holders`             | `{ being, start?, end?, contested? }[]`, required                         | Who has held the office, each with the dates of the term                                                                    |
+| `governance.offices.<name>.heldBy`              | `integer`, optional                                                       | The level on this affiliation’s ladder that holds the office                                                                |
+| `governance.offices.<name>.holders`             | `{ being, start?, end?, contested? }[]`                                   | Who has held the office, each with the dates of the term                                                                    |
 | `governance.offices.<name>.holders[].being`     | `Address`, required                                                       | The `being` who held it                                                                                                     |
 | `governance.offices.<name>.holders[].start`     | `date`                                                                    | When the term began; omitted, it began before anything recorded                                                             |
 | `governance.offices.<name>.holders[].end`       | `date`                                                                    | When the term ended; omitted, the being holds the office now                                                                |

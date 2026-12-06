@@ -204,8 +204,15 @@ data:
       - { level: 2, title: Priest, description: Ordained to serve a parish. }
       - { level: 3, title: Bishop, description: Consecrated to oversee a diocese. }
     offices:
-      Presiding Bishop: Chairs the synod of bishops for a term.
+      Presiding Bishop:
+        description: Chairs the synod of bishops for a term.
+        heldBy: 3
 ```
+
+The gazetteer states the holding rung of every office with `heldBy`, using a
+level declared in the same affiliation's `governance.ranks`. An office may
+also list its dated `holders`. The build accepts offices without `heldBy`;
+when it is present, an unknown level is an error at that key.
 
 Missing ranks, an empty list, or a ladder without level 0 or level 1 are build
 errors, reported at the `ranks` key.

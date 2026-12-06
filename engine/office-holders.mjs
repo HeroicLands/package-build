@@ -155,7 +155,40 @@ export function checkDatedOffices(note, { index } = {}) {
     const own = renderOwnAddress(note, index);
     for (const [office, value] of Object.entries(offices)) {
         const base = ["data", "governance", "offices", office];
-        if (!mapping(value) || !Array.isArray(value.holders)) continue;
+        if (!mapping(value)) continue;
+        const heldBy = value.heldBy;
+        if (Object.hasOwn(value, "heldBy") && heldBy == null) {
+            findings.push(
+                at([...base, "heldBy"], `office ${office} heldBy must name a whole-number rung`),
+            );
+        }
+        const validLevel =
+            (typeof heldBy === "number" && Number.isInteger(heldBy)) ||
+            (typeof heldBy === "string" &&
+                heldBy.trim() !== "" &&
+                Number.isInteger(Number(heldBy)));
+        const ranks = note.fm?.data?.governance?.ranks;
+        if (
+            validLevel &&
+            (ranks == null || Array.isArray(ranks)) &&
+            !ranks?.some(
+                (rank) =>
+                    rank != null &&
+                    ((typeof rank.level === "number" && Number.isInteger(rank.level)) ||
+                        (typeof rank.level === "string" &&
+                            rank.level.trim() !== "" &&
+                            Number.isInteger(Number(rank.level)))) &&
+                    Number(rank.level) === Number(heldBy),
+            )
+        ) {
+            findings.push(
+                at(
+                    [...base, "heldBy"],
+                    `office ${office} names rung ${heldBy}, which is not declared in this affiliation's governance.ranks`,
+                ),
+            );
+        }
+        if (!Array.isArray(value.holders)) continue;
         const terms = [];
         value.holders.forEach((row, position) => {
             const rowPath = [...base, "holders", position];

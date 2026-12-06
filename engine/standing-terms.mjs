@@ -170,9 +170,14 @@ export const OFFICE_FIELDS = Object.freeze([
         describe: "What the office is.",
     }),
     Object.freeze({
+        name: "heldBy",
+        kind: "integer",
+        shape: "a whole number naming a rung on this body's ladder",
+        describe: "The level on this body's rank ladder that holds the office.",
+    }),
+    Object.freeze({
         name: "holders",
         kind: "list",
-        required: true,
         shape: "a list of `{ being, start?, end?, contested? }`",
         entries: Object.freeze({
             kind: "map",

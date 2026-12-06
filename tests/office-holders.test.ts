@@ -25,6 +25,115 @@ function roster(offices: unknown, people: Record<string, object> = {}) {
 }
 
 describe("dated office holders", () => {
+    it("checks each office holder level against its own ladder", () => {
+        const raw = `---
+type: affiliation
+data:
+  governance:
+    ranks:
+      - { level: 0, title: Excluded, description: Excluded. }
+      - { level: 1, title: Member, description: Member. }
+      - { level: 2, title: Bishop, description: Bishop. }
+    offices:
+      Presiding Bishop:
+        description: Chairs the synod.
+        heldBy: 2
+      Abbot:
+        description: Leads the abbey.
+        heldBy: 4
+---
+`;
+        const note = {
+            file: "guild.md",
+            raw,
+            fm: {
+                type: "affiliation",
+                data: {
+                    governance: {
+                        ranks: [
+                            { level: 0, title: "Excluded", description: "Excluded." },
+                            { level: 1, title: "Member", description: "Member." },
+                            { level: 2, title: "Bishop", description: "Bishop." },
+                        ],
+                        offices: {
+                            "Presiding Bishop": { description: "Chairs the synod.", heldBy: 2 },
+                            Abbot: { description: "Leads the abbey.", heldBy: 4 },
+                            Member: "A post.",
+                        },
+                    },
+                },
+            },
+        };
+        const findings = [
+            ...checkDataKeys(note, dataFields("affiliation")),
+            ...checkDatedOffices(note),
+        ];
+        expect(findings).toHaveLength(1);
+        expect(findings[0]).toMatchObject({ file: "guild.md", line: 15, severity: "error" });
+        expect(findings[0].message).toContain("4");
+        expect(findings[0].message).toContain("Abbot");
+    });
+
+    it("rejects a stated null or blank holder rung while allowing omission", () => {
+        for (const value of [null, "", "  "]) {
+            const note = {
+                file: "guild.md",
+                raw: "",
+                fm: {
+                    data: {
+                        governance: {
+                            ranks: [{ level: 1, title: "Member", description: "Member." }],
+                            offices: { Leader: { description: "Leads.", heldBy: value } },
+                        },
+                    },
+                },
+            };
+            const findings = [
+                ...checkDataKeys(note, dataFields("affiliation")),
+                ...checkDatedOffices(note),
+            ];
+            expect(findings.map((finding) => finding.message)).toContainEqual(
+                expect.stringContaining("heldBy"),
+            );
+        }
+        const omitted = {
+            file: "guild.md",
+            raw: "",
+            fm: {
+                data: {
+                    governance: {
+                        ranks: [{ level: 1, title: "Member", description: "Member." }],
+                        offices: { Leader: { description: "Leads." } },
+                    },
+                },
+            },
+        };
+        expect([
+            ...checkDataKeys(omitted, dataFields("affiliation")),
+            ...checkDatedOffices(omitted),
+        ]).toEqual([]);
+    });
+
+    it("validates the optional rung as an integer", () => {
+        const note = {
+            file: "guild.md",
+            raw: "",
+            fm: {
+                type: "affiliation",
+                data: {
+                    governance: {
+                        ranks: [{ level: 1 }],
+                        offices: { Leader: { description: "Leads.", heldBy: "bishop" } },
+                    },
+                },
+            },
+        };
+        const findings = checkDataKeys(note, dataFields("affiliation"));
+        expect(findings.map((finding) => finding.message)).toContainEqual(
+            expect.stringContaining("heldBy"),
+        );
+    });
+
     it("runs from the note linter's affiliation vocabulary", () => {
         const note = {
             file: "Guild.md",
@@ -45,7 +154,7 @@ describe("dated office holders", () => {
         });
         expect(findings.map((f) => f.message)).toContainEqual(
             expect.stringContaining(
-                '"holder" is not a key of `data.governance.offices.Chancellor`; it takes only `description`, `holders`. Did you mean "holders"?',
+                '"holder" is not a key of `data.governance.offices.Chancellor`; it takes only `description`, `heldBy`, `holders`. Did you mean "holders"?',
             ),
         );
     });

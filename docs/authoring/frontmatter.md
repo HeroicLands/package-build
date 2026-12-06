@@ -278,9 +278,14 @@ name:
 data:
   seat: place-rivervillage
   governance:
+    ranks:
+      - { level: 0, title: Excluded, description: Excluded from the clan. }
+      - { level: 1, title: Member, description: A member of the clan. }
+      - { level: 2, title: Elder, description: An elder of the clan. }
     offices:
       Elder:
         description: Leads the clan.
+        heldBy: 2
 ```
 
 ```yaml
