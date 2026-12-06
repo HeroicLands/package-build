@@ -13,7 +13,11 @@
 
 import MarkdownIt from "markdown-it";
 import { blockTokens } from "./markdown-blocks.mjs";
-import { parseExtensionAttributes, refusedAttributes } from "./extension-attributes.mjs";
+import {
+    parseExtensionAttributes,
+    refusedAttributeFindings,
+    refusedAttributes,
+} from "./extension-attributes.mjs";
 import { slugify } from "./content-slug.mjs";
 
 const icon = (body) =>
@@ -50,7 +54,7 @@ export const ALERT_TYPES = Object.freeze({
     },
 });
 const titleParser = new MarkdownIt({ html: false });
-const marker = /^ {0,3}>[ \t]?\[!([^\]\n]+)\](.*)$/;
+const marker = /^ {0,3}>[ \t]?\[!([^\]\n]*)\](.*)$/;
 /** Read alerts outside code examples, retaining inclusive source line ranges.
  * @param {string} source - Authored Markdown.
  */
@@ -76,6 +80,7 @@ export function scanAlerts(source) {
                 errors.push({
                     line: start + 1,
                     column: lines[start].indexOf("[") + 1,
+                    rule: "content.alert-marker-unclosed",
                     message: "alert marker needs [!TYPE] brackets",
                 });
             continue;
@@ -85,6 +90,7 @@ export function scanAlerts(source) {
         if (match[1] !== match[1].toUpperCase() || !Object.hasOwn(ALERT_TYPES, type)) {
             errors.push({
                 ...at,
+                rule: "content.alert-type-invalid",
                 message: `unknown alert type ${match[1]}; use ${Object.keys(ALERT_TYPES)
                     .map((name) => name.toUpperCase())
                     .join(", ")}`,
@@ -92,16 +98,21 @@ export function scanAlerts(source) {
             continue;
         }
         const raw = match[2].trim();
-        let parsed = { id: "", classes: [], values: {}, problems: [] };
+        let parsed = { id: "", classes: [], values: {}, problems: [], problemRules: [] };
         if (raw) {
             if (!/^\{.*\}$/.test(raw))
-                parsed.problems.push(
-                    "alert attributes need {…} braces immediately after the marker",
-                );
+                errors.push({
+                    ...at,
+                    rule: "content.alert-attributes-braces",
+                    message: "alert attributes need {…} braces immediately after the marker",
+                });
             else parsed = parseExtensionAttributes(raw.slice(1, -1));
         }
-        for (const message of [...parsed.problems, ...refusedAttributes(parsed.values)])
-            errors.push({ ...at, message });
+        parsed.problems.forEach((message, index) =>
+            errors.push({ ...at, message, rule: parsed.problemRules[index] }),
+        );
+        for (const finding of refusedAttributeFindings(parsed.values))
+            errors.push({ ...at, ...finding });
         const body = lines
             .slice(start + 1, after)
             .map((line) => {
@@ -112,7 +123,11 @@ export function scanAlerts(source) {
             .join("\n")
             .trimEnd();
         if (!body.trim())
-            errors.push({ ...at, message: `${ALERT_TYPES[type].title} alert needs a body` });
+            errors.push({
+                ...at,
+                rule: "content.alert-body-empty",
+                message: `${ALERT_TYPES[type].title} alert needs a body`,
+            });
         const attributes = Object.fromEntries(
             Object.entries(parsed.values).filter(
                 ([key, value]) => !refusedAttributes({ [key]: value }).length,

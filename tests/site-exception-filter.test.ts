@@ -65,6 +65,49 @@ function fixture() {
 }
 
 describe("site exceptions", () => {
+    it("filters alert findings only on the selected indexed note", () => {
+        const { root, config } = fixture();
+        for (const code of ["first", "second"])
+            fs.writeFileSync(
+                path.join(root, `assets/content/${code}.md`),
+                `---\ntype: doc\nsubType: rules\nshortcode: ${code}\nname: { full: ${code} }\n---\n\n> [!TIP] {.bad!}\n> Body.\n`,
+            );
+        const tracker = createExceptionTracker({
+            rules: createPackageDiagnosticRuleRegistry(),
+            contentPackage: "demo",
+            entries: [
+                { rule: "content.attribute-class-invalid", address: "doc-first", reason: "Known" },
+            ],
+        });
+        const result = buildSite({ config, exceptionTracker: tracker });
+        expect(result.secretErrors.map((finding) => [finding.rule, finding.address])).toEqual([
+            ["content.attribute-class-invalid", "demo-note-doc-second"],
+        ]);
+        expect(tracker.counts()).toEqual([1]);
+    });
+    it("does not apply an unclosed-marker exception to an empty alert type", () => {
+        const { root, config } = fixture();
+        fs.writeFileSync(
+            path.join(root, "assets/content/first.md"),
+            "---\ntype: doc\nsubType: rules\nshortcode: first\nname: { full: first }\n---\n\n> [!]\n> Body.\n",
+        );
+        const tracker = createExceptionTracker({
+            rules: createPackageDiagnosticRuleRegistry(),
+            contentPackage: "demo",
+            entries: [
+                { rule: "content.alert-marker-unclosed", address: "doc-first", reason: "Known" },
+            ],
+        });
+        const result = buildSite({ config, exceptionTracker: tracker });
+        expect(
+            result.secretErrors.some(
+                (finding) =>
+                    finding.rule === "content.alert-type-invalid" &&
+                    finding.address === "demo-note-doc-first",
+            ),
+        ).toBe(true);
+        expect(tracker.counts()).toEqual([0]);
+    });
     it("revalidates frontmatter edits and retains the last good page on a new culture conflict", async () => {
         const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "site-parent-live-")));
         roots.push(root);

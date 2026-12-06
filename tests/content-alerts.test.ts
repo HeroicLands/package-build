@@ -85,6 +85,35 @@ describe("blockquote alerts", () => {
         expect(scanAlerts("> [!NOTE").errors[0].message).toContain("brackets");
         expect(scanAlerts("> [!NOTE] {#missing\n> Body").errors[0].message).toContain("braces");
     });
+    it("assigns independent rules to alert and attribute problems", () => {
+        const source =
+            '> [!TIP] {class=x onclick="bad" .bad!}\n\n> [!UNKNOWN]\n> Body\n\n> [!NOTE\n';
+        const errors = scanAlerts(source).errors;
+        expect(errors.map((error) => error.rule)).toEqual([
+            "content.attribute-class-invalid",
+            "content.attribute-owned",
+            "content.attribute-event-handler",
+            "content.alert-body-empty",
+            "content.alert-type-invalid",
+            "content.alert-marker-unclosed",
+        ]);
+        expect(errors.map((error) => [error.line, error.column])).toEqual([
+            [1, 3],
+            [1, 3],
+            [1, 3],
+            [1, 3],
+            [3, 3],
+            [6, 3],
+        ]);
+        expect(scanAlerts("> [!NOTE] unbraced\n> Body").errors[0].rule).toBe(
+            "content.alert-attributes-braces",
+        );
+        expect(renderAlerts('> [!NOTE] {onclick="bad"}\n> Body').markdown).not.toContain("onclick");
+    });
+    it("distinguishes a missing type from a missing closing bracket", () => {
+        expect(scanAlerts("> [!]\n> Body").errors[0].rule).toBe("content.alert-type-invalid");
+        expect(scanAlerts("> [!TIP\n> Body").errors[0].rule).toBe("content.alert-marker-unclosed");
+    });
     it("leaves plain blockquotes and literal examples untouched", () => {
         const source = "> Ordinary quote.\n\n```md\n> [!NOTE]\n> Example.\n```";
         expect(scanAlerts(source)).toEqual({ blocks: [], errors: [] });

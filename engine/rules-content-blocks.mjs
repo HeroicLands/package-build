@@ -5,6 +5,13 @@
 
 /** Diagnostic rules emitted by block scanning. */
 export const CONTENT_BLOCK_RULES = Object.freeze([
+    { code: "content.alert-marker-unclosed", description: "An alert marker has closing brackets." },
+    {
+        code: "content.alert-type-invalid",
+        description: "An alert uses a recognized uppercase type.",
+    },
+    { code: "content.alert-attributes-braces", description: "Alert attributes use braces." },
+    { code: "content.alert-body-empty", description: "An alert has a body." },
     {
         code: "content.foundry-incomplete",
         description: "A secret block can be safely rendered in Foundry.",

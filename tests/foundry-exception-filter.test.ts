@@ -27,6 +27,70 @@ class SkillPass extends BasePackCompiler {
 }
 
 describe("Foundry exception filtering", () => {
+    it("waives one alert attribute on its verified note while a sibling still fails", async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "foundry-alert-"));
+        const content = path.join(root, "content"),
+            dest = path.join(root, "out");
+        fs.mkdirSync(content);
+        fs.mkdirSync(dest);
+        for (const [code, name] of [
+            ["clmb", "Climbing"],
+            ["jmp", "Jumping"],
+        ])
+            fs.writeFileSync(
+                path.join(content, `${code}.md`),
+                `---\ntype: skill\nshortcode: ${code}\nname:\n  full: ${name}\n---\n\n> [!TIP] {.bad!}\n> Body.\n`,
+            );
+        try {
+            const records = indexRecordsFor({ contentBase: content, skipDirectories: [] });
+            const index = buildContentLinkIndex(
+                content,
+                { resolveOrNull: () => null },
+                { records },
+            );
+            const tracker = createExceptionTracker({
+                rules: createDiagnosticRuleRegistry([...SPAN_HELPER_RULES, ...CONTENT_BLOCK_RULES]),
+                entries: [
+                    {
+                        rule: "content.attribute-class-invalid",
+                        address: "skill-clmb",
+                        reason: "Known",
+                    },
+                ],
+                contentPackage: "sohl",
+            });
+            tracker.registerNotes(["sohl-sohl-skill-clmb", "sohl-sohl-skill-jmp"]);
+            const pass: any = new SkillPass({
+                contentBase: content,
+                dest,
+                skipDirectories: [],
+                exceptionTracker: tracker,
+            } as any);
+            pass.corpus = {
+                records,
+                parsed: new Map(),
+                foreign: {},
+                audiences: { public: { linkIndex: index }, all: { linkIndex: index } },
+            };
+            pass.linkIndex = index;
+            pass.eventNotes = () => [];
+            pass.currentDate = "1";
+            const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+            try {
+                await pass.compile();
+                expect(pass.compiledCount).toBe(1);
+                expect(pass.errorCount).toBe(1);
+                expect(tracker.counts()).toEqual([1]);
+                expect(errors.mock.calls.map((args) => String(args[0])).join("\n")).toContain(
+                    "[content.attribute-class-invalid]",
+                );
+            } finally {
+                errors.mockRestore();
+            }
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
     it("writes a waived note and retains a different note's independent failures", async () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), "foundry-exception-"));
         const dest = path.join(root, "out");
