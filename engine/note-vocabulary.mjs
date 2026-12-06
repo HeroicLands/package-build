@@ -143,6 +143,7 @@ import {
 import { checkExtraFeatures } from "./appearance-features.mjs";
 import { checkPortraitPrompt, checkPortraitSettings } from "./portrait-prompt.mjs";
 import { LITERATURE_FIELDS, checkLiteratureNote } from "./literature-notes.mjs";
+import { ENGLISH_NAME_FIELD } from "./english-names.mjs";
 import {
     AFFIX_FIELDS,
     GLOSSARY_ENTRY_FIELDS,
@@ -2147,8 +2148,11 @@ export const NOTE_VOCABULARY = Object.freeze({
             {
                 name: "demonym",
                 ...TEXT,
-                describe: "What one member is called — a Vylarian.",
+                describe:
+                    "What one member is called, in the setting's own spelling — Khelathi. " +
+                    "Unchecked, and stated beside `data.english` or without it.",
             },
+            ENGLISH_NAME_FIELD,
             {
                 name: "epithet",
                 ...TEXT,
@@ -2838,6 +2842,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                     "`chance` of being drawn that names an item note by `model` or defines an " +
                     "item inline with `name` and `kind`.",
             },
+            ENGLISH_NAME_FIELD,
             APPEARANCE_PROFILE_FIELD,
             {
                 name: "householdSize",
@@ -2954,7 +2959,10 @@ export const NOTE_VOCABULARY = Object.freeze({
             {
                 name: "demonym",
                 ...TEXT,
-                describe: "What a person from this place is called — a Vylarian.",
+                describe:
+                    "What a person from this place is called, in the setting's own spelling — " +
+                    "Eilwìthi. A people's English name is `data.english` on its culture, " +
+                    "folk or polity note.",
             },
             {
                 name: "purpose",

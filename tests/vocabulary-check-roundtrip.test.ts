@@ -189,6 +189,15 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             },
         }),
     },
+    "affiliation:polity": {
+        covers: ["english"],
+        fm: () => ({
+            type: "affiliation",
+            subType: "polity",
+            shortcode: "somepolity",
+            data: { english: { demonym: "Vylarian", reading: "vy-LAIR-ee-un", land: "Vylaria" } },
+        }),
+    },
     lore: {
         covers: ["culture", "events"],
         fm: () => ({
@@ -215,6 +224,7 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             "parents",
             "items",
             "householdSize",
+            "english",
         ],
         fm: () => ({
             type: "lore",
@@ -223,6 +233,7 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             data: {
                 parents: [],
                 householdSize: 4.5,
+                english: { demonym: "Nordman", reading: "NORD-mun", plural: "Nordmen" },
                 items: [{ model: "miscgear-rope", chance: 40 }],
                 vehicleAppearanceProfile: [
                     {

@@ -91,6 +91,7 @@ types:
             - templatePriority
             - events
             - demonym
+            - english
             - epithet
             - symbol
             - governance.model
@@ -379,6 +380,7 @@ types:
             - subjects
             - events
             - items
+            - english
             - appearanceProfile
             - householdSize
             - vehicleAppearanceProfile
