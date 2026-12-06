@@ -34,8 +34,10 @@
  * infobox label that names it as English, because its rows sit beside the
  * note's own name forms.
  *
- * `data.demonym` on an affiliation or a place is a separate, unchecked key in
- * the setting's own spelling, and a note may state it beside `data.english`.
+ * `data.demonym` on an affiliation or a place is an unchecked plain string,
+ * and a note leaves it out: the English word for a people is `data.english`,
+ * and the people's own word is held by the note's name forms and the language
+ * register.
  *
  * @module
  */
