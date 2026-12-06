@@ -1,5 +1,21 @@
 # @heroiclands/package-build
 
+## 25.13.4
+
+**Content and notes**
+
+- Accounts retain an event’s role without repeating the event in Events.
+- Offices can name the rank level that holds them, and an unknown level is reported at the office.
+- Place chronologies show world events that reached the place.
+- Authors can keep a home, settlement location, or skill reference private while retaining it for the game master.
+- HM3 actor items can use a model reference to select the item they embed.
+
+**Rendering and sites**
+
+- Site pages show proper names with an initial capital and omit names that repeat the page title.
+- Page titles, descriptions and headings use consistent apostrophes.
+- Generated site sections appear below the page title at the same level as other main sections.
+
 ## 25.13.3
 
 **Languages and scripts**
