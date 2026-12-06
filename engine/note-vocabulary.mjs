@@ -143,6 +143,7 @@ import {
 import { checkExtraFeatures } from "./appearance-features.mjs";
 import { checkPortraitPrompt, checkPortraitSettings } from "./portrait-prompt.mjs";
 import { LITERATURE_FIELDS, checkLiteratureNote } from "./literature-notes.mjs";
+import { ENGLISH_NAME_FIELD } from "./english-names.mjs";
 import {
     AFFIX_FIELDS,
     GLOSSARY_ENTRY_FIELDS,
@@ -2149,6 +2150,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ...TEXT,
                 describe: "What one member is called — a Vylarian.",
             },
+            ENGLISH_NAME_FIELD,
             {
                 name: "epithet",
                 ...TEXT,
@@ -2838,6 +2840,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                     "`chance` of being drawn that names an item note by `model` or defines an " +
                     "item inline with `name` and `kind`.",
             },
+            ENGLISH_NAME_FIELD,
             APPEARANCE_PROFILE_FIELD,
             {
                 name: "householdSize",

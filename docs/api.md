@@ -3579,6 +3579,7 @@ one of them a status:
 | `engine/encoding-template`           | internal  |
 | `engine/encoding-terms`              | internal  |
 | `engine/encoding`                    | supported |
+| `engine/english-names`               | internal  |
 | `engine/event-fields`                | internal  |
 | `engine/event-rows`                  | internal  |
 | `engine/event-views`                 | internal  |

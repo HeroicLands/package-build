@@ -6348,6 +6348,12 @@ rank names the standing, and the standing says.
 | `templatePriority`                              | `number`                                                                  | Template priority, _null_ = not a template                                                                                  |
 | `events`                                        | event entries — see [Events](#events)                                     | What happened to or at this subject: dated, attributed events                                                               |
 | `demonym`                                       | `string`                                                                  | What a member of this affiliation is called (a Vylarian)                                                                    |
+| `english`                                       | `{ demonym, reading, adjective?, plural?, land? }`                        | `polity` only: the English name of the people it is named for — see [English names of peoples](#english-names-of-peoples)   |
+| `english.demonym`                               | `string`, required                                                        | The English word for one of the people, in the letters A to Z with no diacritic                                             |
+| `english.reading`                               | `string`, required                                                        | How the demonym is said in English, as a respelling                                                                         |
+| `english.adjective`                             | `string`                                                                  | The adjective, where English uses one besides the demonym; unstated, the demonym                                            |
+| `english.plural`                                | `string`                                                                  | The plural; unstated, the demonym with `s` added                                                                            |
+| `english.land`                                  | `string`                                                                  | The English name of the people's land                                                                                       |
 | `epithet`                                       | `string`                                                                  | The by-name it is known by — a god's, an order's, a company's                                                               |
 | `symbol`                                        | `string`                                                                  | Its emblem in words: a feather atop a golden scale, a chisel carving a star                                                 |
 | `governance.model`                              | `GovernanceModel`                                                         | Type of government structure, if applicable                                                                                 |
@@ -8318,6 +8324,12 @@ not a different cultural identity. See
 | `vehicleAppearanceProfile[].fields.material` | A map of words to weights.                                                    | Positive weights for material words.                                                                                                                         |
 | `appearanceProfile`                          | `{ frame, eye_color, hair_color, skin_color, complexion, height, … }`         | `culture` only: what its people look like, for `package-build npc new` — see [appearance profiles](#appearance-profiles)                                     |
 | `householdSize`                              | number                                                                        | Culture only: a positive average number of people per household.                                                                                             |
+| `english`                                    | `{ demonym, reading, adjective?, plural?, land? }`                            | `culture` and `folk` only: the English name of the people — see [English names of peoples](#english-names-of-peoples)                                        |
+| `english.demonym`                            | `string`, required                                                            | The English word for one of the people, in the letters A to Z with no diacritic                                                                              |
+| `english.reading`                            | `string`, required                                                            | How the demonym is said in English, as a respelling                                                                                                          |
+| `english.adjective`                          | `string`                                                                      | The adjective, where English uses one besides the demonym; unstated, the demonym                                                                             |
+| `english.plural`                             | `string`                                                                      | The plural; unstated, the demonym with `s` added                                                                                                             |
+| `english.land`                               | `string`                                                                      | The English name of the people's land                                                                                                                        |
 | `appearanceProfile.frame`                    | map of `frame` words to positive weights, required                            | How often each frame is drawn                                                                                                                                |
 | `appearanceProfile.eye_color`                | map of `eye_color` words to positive weights, required                        | How often each eye colour is drawn                                                                                                                           |
 | `appearanceProfile.hair_color`               | map of `hair_color` words to positive weights, required                       | How often each hair colour is drawn                                                                                                                          |
@@ -8343,6 +8355,58 @@ not a different cultural identity. See
 | `glossary[].language`                        | `Address`                                                                     | The language the term is in, naming a skill note with `subType: language`; unstated, the note's language                                                     |
 
 `data.events` is available on every `lore` subType, and is described in full under [Events](#events).
+
+#### English names of peoples
+
+**English names a people with a word of its own.** The people's own words, their
+endonyms, live in the registers of their tongue and in the note's name forms, and
+are read by the rules of the setting's pronunciation guide. English says
+"Japanese" where the Japanese say "Nihonjin", and a setting's English prose does
+the same: `data.english` declares the English word, the exonym, on the note that
+stands for the people. It is accepted on a `lore` note of subType `culture` or
+`folk` and on an `affiliation` of subType `polity`; written on any other note it
+is an error at the key.
+
+```yaml
+shortcode: nordheimnclt
+name: { full: Nordheim }
+type: lore
+subType: culture
+data:
+  english:
+    demonym: Nordman
+    reading: NORD-mun
+    plural: Nordmen
+    land: Nordheim
+```
+
+- **`demonym`** (required) is one of the people, as English says it. It is an
+  English word, so it is written in the letters A to Z with no diacritic: an
+  adopted word follows English spelling, not the setting's guide. `Vilerian` is
+  a demonym and `Vilérian` is an error at the `é`. Spaces, hyphens and
+  apostrophes are allowed (`Gorge-folk`, `Canopy Forager`).
+- **`reading`** (required) is how the demonym is said in English, as a
+  respelling with the stressed syllable in capitals: `vy-LAIR-ee-un`.
+- **`plural`** is the plural where it is not the demonym with an `s` added. A
+  people whose plural is `Nordmen` states it; a people whose plural equals the
+  singular states it too (`plural: Jenchai`); `Vylarian` states nothing, and its
+  plural is `Vylarians`.
+- **`adjective`** is the adjective where English uses one besides the demonym,
+  as `Senalian` beside `Senali`. Unstated, the demonym is the adjective.
+- **`land`** is the English name of the people's land, where it has one.
+
+`adjective`, `plural` and `land` are English words too, held to the same letters.
+Any other key inside `data.english` is an error at that key.
+
+**A sub-culture states the block in full.** `data.english` is not inherited
+through `data.parents`: a culture whose people go by their parent's English name
+repeats the parent's block, every key of it, so that each note says what its own
+people are called. A note that stands for a group of peoples rather than one
+people, such as a family of tribes, states no block.
+
+The content index carries `data.english` with the rest of the note's
+frontmatter, so a query over the index reads every declared English name without
+opening a note.
 
 #### Glossary terms
 
