@@ -110,6 +110,10 @@ describe("blockquote alerts", () => {
         );
         expect(renderAlerts('> [!NOTE] {onclick="bad"}\n> Body').markdown).not.toContain("onclick");
     });
+    it("distinguishes a missing type from a missing closing bracket", () => {
+        expect(scanAlerts("> [!]\n> Body").errors[0].rule).toBe("content.alert-type-invalid");
+        expect(scanAlerts("> [!TIP\n> Body").errors[0].rule).toBe("content.alert-marker-unclosed");
+    });
     it("leaves plain blockquotes and literal examples untouched", () => {
         const source = "> Ordinary quote.\n\n```md\n> [!NOTE]\n> Example.\n```";
         expect(scanAlerts(source)).toEqual({ blocks: [], errors: [] });

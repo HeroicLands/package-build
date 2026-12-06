@@ -54,7 +54,7 @@ export const ALERT_TYPES = Object.freeze({
     },
 });
 const titleParser = new MarkdownIt({ html: false });
-const marker = /^ {0,3}>[ \t]?\[!([^\]\n]+)\](.*)$/;
+const marker = /^ {0,3}>[ \t]?\[!([^\]\n]*)\](.*)$/;
 /** Read alerts outside code examples, retaining inclusive source line ranges.
  * @param {string} source - Authored Markdown.
  */
