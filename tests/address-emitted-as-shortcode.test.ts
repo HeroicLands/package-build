@@ -326,3 +326,21 @@ describe("through a real compile", () => {
         });
     });
 });
+
+it("reduces explicitly declared private list references in a private system block", () => {
+    const field = {
+        name: "homes",
+        to: "homes",
+        address: { type: "place", accepts: ["place"], holds: "items", secretReference: true },
+    };
+    const emitted = { homes: [{ ref: "place-hidden", secret: true }, "place-public"] };
+    const findings = reduceAddressFields(emitted, [field], VOCABULARY);
+    expect(findings).toEqual([]);
+    expect(emitted.homes).toEqual(["hidden", "public"]);
+});
+
+it("retains private common skill wrappers for private address reduction", () => {
+    const field = declared("commonSkills");
+    const secret = { ref: "skill-hidden", secret: true };
+    expect(field.read([secret, "skill-public"])).toEqual([secret, "skill-public"]);
+});

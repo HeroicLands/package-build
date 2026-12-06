@@ -11,7 +11,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { isAddressTuple } from "./address.mjs";
+import { isAddressTuple, parseAddress, readCanonicalKey } from "./address.mjs";
+import { ITEM_NOTE_TYPES } from "./item-terms.mjs";
 
 /**
  * Whether a government or seat carries the closed secret-reference form.
@@ -41,4 +42,237 @@ export function isSecretReference(value) {
  */
 export function referenceValue(value) {
     return isSecretReference(value) ? value.ref : value;
+}
+
+/**
+ * Whether a value declares a private marker, including malformed wrappers.
+ * @param {unknown} value - A possible reference.
+ * @returns {boolean} True for a map carrying a private-reference key.
+ */
+export function hasPrivateMarker(value) {
+    return (
+        value !== null &&
+        typeof value === "object" &&
+        !Array.isArray(value) &&
+        (Object.hasOwn(value, "secret") || Object.hasOwn(value, "ref"))
+    );
+}
+
+/** Remove secret home and settlement location references from public data.
+ * @param {object} data - Authored data block.
+ * @returns {object} A public copy of the data.
+ */
+export function publicLocationReferences(data) {
+    const out = { ...data };
+    if (Array.isArray(data.homes)) out.homes = data.homes.filter((home) => !hasPrivateMarker(home));
+    else if (Object.hasOwn(data, "homes")) delete out.homes;
+    if (Array.isArray(data.settlements))
+        out.settlements = data.settlements.map((row) => {
+            if (
+                !row ||
+                typeof row !== "object" ||
+                Array.isArray(row) ||
+                !hasPrivateMarker(row.location)
+            )
+                return row;
+            const { location, ...visible } = row;
+            return visible;
+        });
+    else if (Object.hasOwn(data, "settlements")) delete out.settlements;
+    return out;
+}
+
+/** Omit secret item references while preserving public item entries.
+ * @param {unknown} value - An authored item list.
+ * @param {Set<string>} [hiddenKeys] - Keys of private entries and their overrides.
+ * @returns {unknown} The public list or its original non-list value.
+ */
+export function publicItemReferences(value, hiddenKeys = new Set()) {
+    if (!Array.isArray(value)) return value;
+    return value.filter(
+        (entry) =>
+            !hasPrivateMarker(entry) &&
+            !hasPrivateMarker(entry?.model) &&
+            !hiddenKeys.has(entry?.key),
+    );
+}
+
+/** Project system-specific skill references for a public audience.
+ * @param {object} fm - Authored note.
+ * @param {{system?: string, authoredItems?: unknown}} [options] - System and captured authored item entries.
+ * @returns {object} A public copy.
+ */
+export function publicSystemSkillReferences(fm, { system, authoredItems } = {}) {
+    const out = { ...fm };
+    const neutralEntries = [fm.data?.items, authoredItems].flatMap((entries) =>
+        Array.isArray(entries) ? entries : [],
+    );
+    const neutralKeys = new Set(
+        neutralEntries.map((entry) => entry?.key).filter((key) => typeof key === "string"),
+    );
+    const hiddenNeutralKeys = new Set(
+        neutralEntries
+            .filter((entry) => hasPrivateMarker(entry?.model))
+            .map((entry) => entry.key)
+            .filter((key) => typeof key === "string"),
+    );
+    const identity = (value, defaultSystem) => {
+        const tuple =
+            isAddressTuple(value) ? value : (
+                parseAddress(
+                    value,
+                    {
+                        package: fm.package ?? "local",
+                        system: defaultSystem,
+                        type: "skill",
+                        types: new Set(["skill"]),
+                    },
+                    { declared: true },
+                )
+            );
+        return isAddressTuple(tuple) && tuple.type === "skill" ? tuple : undefined;
+    };
+    for (const systemName of ["sohl", "hm3"])
+        for (const entry of Array.isArray(fm[systemName]?.items) ? fm[systemName].items : []) {
+            if (
+                typeof entry?.key !== "string" ||
+                !neutralKeys.has(entry.key) ||
+                !hasPrivateMarker(entry.model)
+            )
+                continue;
+            if (systemName === system) {
+                hiddenNeutralKeys.add(entry.key);
+                continue;
+            }
+            const privateIdentity = identity(entry.model.ref, systemName);
+            const shared = neutralEntries.filter((item) => item?.key === entry.key);
+            if (
+                !privateIdentity ||
+                shared.some((item) => {
+                    const model = item?.model;
+                    const publicIdentity = identity(model, "note");
+                    const sameSkill =
+                        publicIdentity &&
+                        publicIdentity.shortcode === privateIdentity.shortcode &&
+                        (publicIdentity.package === privateIdentity.package ||
+                            (!fm.package &&
+                                ((!isAddressTuple(model) && !readCanonicalKey(model)) ||
+                                    (!isAddressTuple(entry.model.ref) &&
+                                        !readCanonicalKey(entry.model.ref)))));
+                    const inline =
+                        model == null &&
+                        typeof item?.name === "string" &&
+                        item.name.trim() !== "" &&
+                        typeof item?.kind === "string" &&
+                        item.kind.trim() !== "";
+                    return (
+                        sameSkill ||
+                        (!inline && typeof model !== "string" && !isAddressTuple(model))
+                    );
+                })
+            )
+                hiddenNeutralKeys.add(entry.key);
+        }
+    if (fm.data && typeof fm.data === "object" && Object.hasOwn(fm.data, "items")) {
+        out.data = { ...fm.data };
+        if (Array.isArray(fm.data.items))
+            out.data.items = publicItemReferences(fm.data.items, hiddenNeutralKeys);
+        else delete out.data.items;
+    }
+    if (Array.isArray(authoredItems))
+        out.authoredItems = publicItemReferences(authoredItems, hiddenNeutralKeys);
+    for (const key of ["sohl", "hm3"]) {
+        const block = fm[key];
+        if (!block || typeof block !== "object" || Array.isArray(block)) continue;
+        const systemBlock = block.system;
+        out[key] = { ...block };
+        if (Array.isArray(block.items)) {
+            const privateSystemKeys = new Set(
+                block.items
+                    .filter((entry) => hasPrivateMarker(entry?.model))
+                    .map((entry) => entry.key)
+                    .filter((value) => typeof value === "string"),
+            );
+            const independent = (entry) => {
+                if (!entry || typeof entry !== "object" || privateSystemKeys.has(entry.key))
+                    return false;
+                const privateModels = [
+                    ...neutralEntries
+                        .filter((item) => item?.key === entry.key && hasPrivateMarker(item.model))
+                        .map((item) => item.model.ref),
+                    ...[fm.sohl, fm.hm3]
+                        .flatMap((other) => (Array.isArray(other?.items) ? other.items : []))
+                        .filter((item) => item?.key === entry.key && hasPrivateMarker(item.model))
+                        .map((item) => item.model.ref),
+                ];
+                const privateIdentities = privateModels.map((value) => identity(value, "note"));
+                if (!privateIdentities.length || privateIdentities.some((value) => !value))
+                    return false;
+                if (entry.model == null)
+                    return (
+                        typeof entry.type === "string" &&
+                        entry.type !== "skill" &&
+                        typeof entry.name === "string" &&
+                        entry.name.trim() !== ""
+                    );
+                const written = entry.model;
+                if (hasPrivateMarker(written)) return false;
+                const tuple =
+                    isAddressTuple(written) ? written : (
+                        parseAddress(
+                            written,
+                            {
+                                package: fm.package ?? "local",
+                                system: key,
+                                type: entry.type,
+                                types: new Set(
+                                    ["skill", ...ITEM_NOTE_TYPES, entry.type].filter(Boolean),
+                                ),
+                            },
+                            { declared: true },
+                        )
+                    );
+                if (!isAddressTuple(tuple)) return false;
+                if (tuple.type !== "skill") return true;
+                return privateIdentities.every(
+                    (hidden) =>
+                        tuple.shortcode !== hidden.shortcode ||
+                        (fm.package && tuple.package !== hidden.package),
+                );
+            };
+            out[key].items = block.items
+                .filter(
+                    (entry) =>
+                        !hasPrivateMarker(entry) &&
+                        !hasPrivateMarker(entry?.model) &&
+                        !privateSystemKeys.has(entry?.key) &&
+                        (!hiddenNeutralKeys.has(entry?.key) || independent(entry)),
+                )
+                .map((entry) => {
+                    if (system !== key || !hiddenNeutralKeys.has(entry?.key)) return entry;
+                    return Object.defineProperty(
+                        { ...entry },
+                        Symbol.for("package-build.independent-item"),
+                        {
+                            value: true,
+                        },
+                    );
+                });
+        } else if (Object.hasOwn(block, "items")) delete out[key].items;
+        if (Array.isArray(block.commonSkills))
+            out[key].commonSkills = publicItemReferences(block.commonSkills);
+        else if (Object.hasOwn(block, "commonSkills")) delete out[key].commonSkills;
+        if (
+            systemBlock &&
+            typeof systemBlock === "object" &&
+            !Array.isArray(systemBlock) &&
+            Object.hasOwn(systemBlock, "commonSkills")
+        ) {
+            out[key].system = { ...systemBlock };
+            if (Array.isArray(systemBlock.commonSkills))
+                out[key].system.commonSkills = publicItemReferences(systemBlock.commonSkills);
+            else delete out[key].system.commonSkills;
+        }
+    }
+    return out;
 }

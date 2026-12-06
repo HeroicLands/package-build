@@ -36,6 +36,7 @@
  */
 
 import { isAddressTuple } from "../engine/address.mjs";
+import { isSecretReference } from "../engine/secret-references.mjs";
 import { validateCraftExpense } from "./craft-expense.mjs";
 import {
     AS_AUTHORED,
@@ -181,6 +182,7 @@ const AFFILIATION_KEYS = Object.freeze({ ...AFFILIATION_ITEMS, holds: "keys" });
 
 /** Native skill references retain the published Item UUID. */
 const SKILL_UUID_ITEMS = Object.freeze({
+    secretReference: true,
     type: "skill",
     accepts: Object.freeze(["skill"]),
     holds: "items",
@@ -210,7 +212,11 @@ const ADDRESS_LIST = Object.freeze({
         : raw == null || raw === "" ? []
         : [raw]
         )
-            .map((entry) => (isAddressTuple(entry) ? entry : String(entry ?? "").trim()))
+            .map((entry) =>
+                isAddressTuple(entry) || isSecretReference(entry) ?
+                    entry
+                :   String(entry ?? "").trim(),
+            )
             .filter((entry) => entry !== ""),
 });
 
@@ -502,7 +508,8 @@ export const ITEM_FIELDS = Object.freeze({
             address: SKILL_UUID_ITEMS,
             default: [],
             topLevelMeans: "Common skills belong to the SoHL affiliation item.",
-            describe: "Native SoHL skill Items common among members, by address.",
+            describe:
+                "Native SoHL skill Items common among members, by address; private references are omitted from public output.",
         },
         {
             // Plural because the field holds a map of many standings, one per

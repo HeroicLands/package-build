@@ -33,6 +33,7 @@ import { EVENT_ADDRESS_POSITIONS } from "./note-events.mjs";
 import { AddressEntries, AddressLink, readPublishedAddresses } from "./address-values.mjs";
 import { formatDiagnostic } from "./diagnostics.mjs";
 import { isPlainMap } from "./data-keys.mjs";
+import { referenceValue } from "./secret-references.mjs";
 export {
     AddressEntries,
     encodeAddresses,
@@ -71,6 +72,7 @@ export const STRUCTURED_ADDRESSES = Object.freeze([
         noteType: "affiliation",
         path: ["data", "settlements", "*", "location"],
         shape: "value",
+        secretReference: true,
         type: "place",
         accepts: ["place"],
         lenient: true,
@@ -266,6 +268,8 @@ export function addressPositions(fm, context = {}) {
         out.push({
             path: [system, "items", "*", "model"],
             shape: "value",
+            secretReference: true,
+            secretAccepts: ["skill"],
             system,
         });
         for (const slot of ART_SLOTS)
@@ -285,7 +289,7 @@ export function addressPositions(fm, context = {}) {
                 entry?.model == null ?
                     null
                 :   parseAddress(
-                        entry.model,
+                        referenceValue(entry.model),
                         {
                             ...context,
                             system,
@@ -302,6 +306,10 @@ export function addressPositions(fm, context = {}) {
                         field.address.holds === "items" ? "list" : (field.address.holds ?? "value"),
                     type: field.address.type,
                     accepts: field.address.accepts,
+                    ...(field.address.secretReference ? { secretReference: true } : {}),
+                    ...(field.address.secretAccepts ?
+                        { secretAccepts: field.address.secretAccepts }
+                    :   {}),
                     system:
                         (
                             ASSET_TYPE_NAMES.has(field.address.type) ||
@@ -322,6 +330,10 @@ export function addressPositions(fm, context = {}) {
                 shape: field.address.holds === "items" ? "list" : (field.address.holds ?? "value"),
                 type: field.address.type,
                 accepts: field.address.accepts,
+                ...(field.address.secretReference ? { secretReference: true } : {}),
+                ...(field.address.secretAccepts ?
+                    { secretAccepts: field.address.secretAccepts }
+                :   {}),
                 system:
                     ASSET_TYPE_NAMES.has(field.address.type) || field.address.type === "folder" ?
                         "none"
@@ -432,12 +444,13 @@ function decodePositions(fm, context, refused) {
             error.addressKey = position.shape === "keys";
             throw error;
         };
-        const read = (value, path) => {
+        const read = (value, path, referenceDefaults = defaults) => {
             if (value == null || value === "") return value;
             if (
                 position.text &&
                 typeof value === "string" &&
-                parseAddress(value, { ...defaults, type: undefined }, { declared: true }).reason
+                parseAddress(value, { ...referenceDefaults, type: undefined }, { declared: true })
+                    .reason
             )
                 return value;
             // The word a position declines with is not an Address; it stays as
@@ -463,7 +476,7 @@ function decodePositions(fm, context, refused) {
                     "takes no anchor — it names a whole note, so write the Address without `#…`",
                 );
             const { address: written, anchor } = anchored ? splitAnchor(value) : { address: value };
-            const tuple = parseAddress(written, defaults, { declared: true });
+            const tuple = parseAddress(written, referenceDefaults, { declared: true });
             if (tuple.reason === "shortcode-not-lowercase" && !position.lenient) {
                 refused.push(shortcodeCaseError(tuple, path, position, context));
                 return value;
@@ -497,22 +510,38 @@ function decodePositions(fm, context, refused) {
                     )
                 :   tuple;
         };
+        const readReference = (value, path) => {
+            if (!position.secretReference || !isPlainMap(value)) return read(value, path);
+            for (const key of Object.keys(value))
+                if (key !== "ref" && key !== "secret")
+                    fail(
+                        value[key],
+                        [...path, key],
+                        "is not a secret-reference key; use ref and secret",
+                    );
+            if (value.secret !== true) fail(value.secret, [...path, "secret"], "must be true");
+            if (value.ref == null || (typeof value.ref === "string" && value.ref.trim() === ""))
+                fail(value.ref, [...path, "ref"], "must state an Address");
+            const ref = read(value.ref, [...path, "ref"], {
+                ...defaults,
+                type:
+                    position.secretAccepts?.length === 1 ?
+                        position.secretAccepts[0]
+                    :   defaults.type,
+            });
+            if (position.secretAccepts && !acceptsType(ref, position.secretAccepts))
+                fail(
+                    value.ref,
+                    [...path, "ref"],
+                    `must name a ${position.secretAccepts.join(" or ")} Address`,
+                );
+            return { ref, secret: true };
+        };
         const convert = (value, path) => {
             if (value == null || value === "") return value;
             const shape = position.shape;
-            if (position.secretReference && isPlainMap(value)) {
-                for (const key of Object.keys(value))
-                    if (key !== "ref" && key !== "secret")
-                        fail(
-                            value[key],
-                            [...path, key],
-                            "is not a secret-reference key; use ref and secret",
-                        );
-                if (value.secret !== true) fail(value.secret, [...path, "secret"], "must be true");
-                if (value.ref == null || (typeof value.ref === "string" && value.ref.trim() === ""))
-                    fail(value.ref, [...path, "ref"], "must state an Address");
-                return { ref: read(value.ref, [...path, "ref"]), secret: true };
-            }
+            if (shape === "value" && position.secretReference && isPlainMap(value))
+                return readReference(value, path);
             if (shape === "keys") {
                 if (value instanceof AddressEntries) return value;
                 if (Array.isArray(value) && value.length === 0) return value;
@@ -528,7 +557,7 @@ function decodePositions(fm, context, refused) {
             }
             if (shape === "list") {
                 if (!Array.isArray(value)) fail(value, path, "must be a list of Addresses");
-                return value.map((v, i) => read(v, [...path, i]));
+                return value.map((v, i) => readReference(v, [...path, i]));
             }
             if (shape === "scalar-or-map" && typeof value === "object" && !isAddressTuple(value)) {
                 if (Array.isArray(value)) {

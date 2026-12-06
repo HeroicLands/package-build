@@ -957,3 +957,315 @@ for (const [system, Compiler] of [
         });
     });
 }
+
+it("resolves a private item model while retaining its authored wrapper", () => {
+    const ref = { ref: "skill-hidden", secret: true };
+    const observed: unknown[] = [];
+    const result = systemItemEntries([{ model: ref }], [], "sohl", (address) => {
+        observed.push(address);
+        return { sohl: { type: "skill", system: { masteryLevelBase: 62 } } };
+    });
+    expect(observed).toEqual(["skill-hidden"]);
+    expect(result.entries[0]).toMatchObject({
+        model: ref,
+        type: "skill",
+        system: { masteryLevelBase: 62 },
+    });
+});
+
+it("rejects a private wrapper on a neutral item model", async () => {
+    const { checkItems } = await import("../engine/item-entries.mjs");
+    const { readCanonicalKey } = await import("../engine/address.mjs");
+    const note = {
+        file: "hero.md",
+        raw: "---\ndata:\n  items:\n    - model:\n        ref: demo-note-weapongear-missing\n        secret: true\n---\n",
+        fm: {
+            data: {
+                items: [
+                    {
+                        model: {
+                            ref: readCanonicalKey("demo-note-weapongear-missing"),
+                            secret: true,
+                        },
+                    },
+                ],
+            },
+        },
+    };
+    const index = {
+        contentPackage: "demo",
+        config: { contentPackage: "demo" },
+        addressHit: () => false,
+    };
+    const findings = checkItems(note, { index });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+        line: 5,
+        message: expect.stringContaining("not an accepted Address"),
+    });
+});
+
+it("reads a private actor skill model with its normal system identity", () => {
+    const compiler = new Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+    const ref = completeAddress({
+        package: "demo",
+        system: "sohl",
+        type: "skill",
+        shortcode: "hidden",
+    });
+    const parsed = compiler.readModel({ ref, secret: true }, 0, "Hero");
+    expect(parsed).toMatchObject({
+        package: "demo",
+        system: "sohl",
+        type: "skill",
+        shortcode: "hidden",
+    });
+});
+
+it("compiles a private skill only for a full-audience actor", async () => {
+    const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
+    const compiler = new Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+    const ref = completeAddress({
+        package: "demo",
+        system: "sohl",
+        type: "skill",
+        shortcode: "hidden",
+    });
+    const fm = {
+        sohl: { items: [{ model: { ref, secret: true }, system: { masteryLevelBase: 62 } }] },
+    };
+    const catalogue = new Map([
+        [
+            "demo:skill:hidden",
+            {
+                type: "skill",
+                name: "Hidden",
+                system: { shortcode: "hidden", masteryLevelBase: 10 },
+            },
+        ],
+    ]);
+    const publicItems = compiler.buildEmbeddedItems(
+        catalogue,
+        "actor0000000000",
+        projectPopulationFrontmatter(fm),
+        "test",
+    );
+    const privateItems = compiler.buildEmbeddedItems(
+        catalogue,
+        "actor0000000000",
+        projectPopulationFrontmatter(fm, "all"),
+        "test",
+    );
+    expect(publicItems).toEqual([]);
+    expect(privateItems).toHaveLength(1);
+    expect(privateItems[0]).toMatchObject({ name: "Hidden", system: { masteryLevelBase: 62 } });
+});
+
+it("retains a public HM3 actor item that shares a key with an independent private SoHL item", async () => {
+    const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
+    const compiler = new Hm3Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+    const fm = {
+        sohl: { items: [{ key: "trained", model: { ref: "skill-hidden", secret: true } }] },
+        hm3: {
+            items: [
+                {
+                    key: "trained",
+                    type: "weapongear",
+                    name: "Public blade",
+                    system: { shortcode: "blade" },
+                },
+            ],
+        },
+    };
+    const projected = projectPopulationFrontmatter(fm);
+    const items = compiler.buildEmbeddedItems(new Map(), "actor0000000000", projected, "test");
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ name: "Public blade", type: "weapongear" });
+    expect(JSON.stringify(projected)).not.toContain("skill-hidden");
+});
+
+it("projects a private system override only from its own public actor", async () => {
+    const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
+    const neutralModel = completeAddress({
+        package: "demo",
+        system: "note",
+        type: "weapongear",
+        shortcode: "blade",
+    });
+    const secretModel = completeAddress({
+        package: "demo",
+        system: "sohl",
+        type: "skill",
+        shortcode: "hidden",
+    });
+    const fm = {
+        type: "being",
+        data: { items: [{ key: "trained", model: neutralModel, name: "Public blade" }] },
+        sohl: {
+            items: [
+                {
+                    key: "trained",
+                    model: { ref: secretModel, secret: true },
+                    system: { masteryLevelBase: 62 },
+                },
+            ],
+        },
+        hm3: { items: [{ key: "trained", type: "weapongear", system: { weight: 3 } }] },
+    };
+    const hm3 = new Hm3Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+    setModelIndex(hm3, { addressHit: () => ({ fm: { hm3: { type: "weapongear" } } }) });
+    const catalogue = new Map([
+        [
+            "demo:weapongear:blade",
+            { type: "weapongear", name: "Blade", system: { shortcode: "blade" } },
+        ],
+    ]);
+    const publicHm3 = hm3.buildEmbeddedItems(
+        catalogue,
+        "actor0000000000",
+        projectPopulationFrontmatter(fm, "public", { system: "hm3" }),
+        "test",
+    );
+    expect(publicHm3).toHaveLength(1);
+    expect(publicHm3[0]).toMatchObject({
+        type: "weapongear",
+        name: "Public blade",
+        system: { weight: 3 },
+    });
+    const sohl = new Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+    const publicSohl = sohl.buildEmbeddedItems(
+        catalogue,
+        "actor0000000000",
+        projectPopulationFrontmatter(fm, "public", { system: "sohl" }),
+        "test",
+    );
+    expect(publicSohl).toEqual([]);
+    setModelIndex(sohl, { addressHit: () => ({ fm: { sohl: { type: "weapongear" } } }) });
+    catalogue.set("demo:skill:hidden", {
+        type: "skill",
+        name: "Hidden skill",
+        system: { shortcode: "hidden", masteryLevelBase: 10 },
+    });
+    const privateSohl = sohl.buildEmbeddedItems(
+        catalogue,
+        "actor0000000000",
+        projectPopulationFrontmatter(fm, "all", { system: "sohl" }),
+        "test",
+    );
+    expect(privateSohl).toHaveLength(1);
+    expect(privateSohl[0]).toMatchObject({ type: "skill", system: { masteryLevelBase: 62 } });
+    expect(JSON.stringify(projectPopulationFrontmatter(fm))).not.toContain("hidden");
+    expect(projectPopulationFrontmatter(fm, "all").sohl.items[0].model).toEqual({
+        ref: secretModel,
+        secret: true,
+    });
+});
+
+it.each(["weapon", "same-skill"])(
+    "projects a private shared skill before compiling a public HM3 %s",
+    async (variant) => {
+        const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
+        const noteSkill = completeAddress({
+            package: "demo",
+            system: "note",
+            type: "skill",
+            shortcode: "hidden",
+        });
+        const sohlSkill = completeAddress({
+            package: "demo",
+            system: "sohl",
+            type: "skill",
+            shortcode: "hidden",
+        });
+        const hm3Model = completeAddress({
+            package: "demo",
+            system: "hm3",
+            type: variant === "weapon" ? "weapongear" : "skill",
+            shortcode: variant === "weapon" ? "blade" : "hidden",
+        });
+        const fm = {
+            package: "demo",
+            type: "being",
+            data: {
+                items: [{ key: "trained", model: noteSkill, system: { masteryLevelBase: 62 } }],
+            },
+            sohl: { items: [{ key: "trained", model: { ref: sohlSkill, secret: true } }] },
+            hm3: {
+                items: [
+                    {
+                        key: "trained",
+                        model: hm3Model,
+                        type: variant === "weapon" ? "weapongear" : "skill",
+                        name: variant === "weapon" ? "Public blade" : "Hidden skill",
+                    },
+                ],
+            },
+        };
+        const compiler = new Hm3Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+        compiler.corpus = {
+            records: [
+                { package: "demo", type: "skill", shortcode: "hidden", hm3: { type: "skill" } },
+            ],
+        };
+        compiler.linkIndex = { foreign: new Map() };
+        const catalogue = new Map([
+            [
+                "demo:weapongear:blade",
+                { type: "weapongear", name: "Public blade", system: { shortcode: "blade" } },
+            ],
+            [
+                "demo:skill:hidden",
+                {
+                    type: "skill",
+                    name: "Hidden skill",
+                    system: { shortcode: "hidden", masteryLevelBase: 10 },
+                },
+            ],
+        ]);
+        const publicItems = compiler.buildEmbeddedItems(
+            catalogue,
+            "actor0000000000",
+            projectPopulationFrontmatter(fm, "public", { system: "hm3" }),
+            "test",
+        );
+        if (variant === "weapon") {
+            expect(publicItems).toHaveLength(1);
+            expect(publicItems[0]).toMatchObject({ name: "Public blade", type: "weapongear" });
+            expect(JSON.stringify(publicItems)).not.toContain("62");
+            expect(JSON.stringify(publicItems)).not.toContain("hidden");
+        } else expect(publicItems).toEqual([]);
+        const fullCompiler = new Hm3Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+        fullCompiler.corpus = compiler.corpus;
+        fullCompiler.linkIndex = compiler.linkIndex;
+        const fullItems = fullCompiler.buildEmbeddedItems(
+            catalogue,
+            "actor0000000000",
+            projectPopulationFrontmatter(fm, "all", { system: "hm3" }),
+            "test",
+        );
+        expect(fullItems).toHaveLength(1);
+        expect(fullItems[0].system.masteryLevelBase).toBe(62);
+        if (variant === "same-skill")
+            expect(fullItems[0]).toMatchObject({ type: "skill", name: "Hidden skill" });
+    },
+);
+
+it("keeps an ordinary HM3 inline item independent of its model catalog", () => {
+    const compiler = new Hm3Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+    const fm = {
+        hm3: {
+            items: [
+                {
+                    type: "weapongear",
+                    name: "Blade",
+                    model: "weapongear-absent",
+                    system: { shortcode: "blade" },
+                },
+            ],
+        },
+    };
+    const items = compiler.buildEmbeddedItems(new Map(), "actor0000000000", fm, "test");
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ type: "weapongear", name: "Blade" });
+    expect(compiler.errorCount).toBe(0);
+});

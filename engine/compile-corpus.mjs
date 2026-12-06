@@ -42,7 +42,7 @@ import { assertSettlementRecords } from "./settlement-tables.mjs";
 import { loadForeignIndexes } from "./metadata-index.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { authoredFrontmatter, isNoteRecord, noteFile } from "./index-records.mjs";
-import { projectPopulationFrontmatter } from "./population-values.mjs";
+import { projectPopulationFrontmatter, projectPopulationRecord } from "./population-values.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
 import { collectAnchors } from "./anchors.mjs";
 import { entriesForNote, foundryIdentities } from "./foundry-entries.mjs";
@@ -267,7 +267,7 @@ export function buildCompileAudiences(
             linkIndex: buildContentLinkIndex(contentBase, router, {
                 config,
                 records: mergeSitePopulations(records, foreign).map((record) => {
-                    const projected = projectPopulationFrontmatter(record, audience);
+                    const projected = projectPopulationRecord(record, audience);
                     if (audience !== "public" || !isNoteRecord(record)) return projected;
                     const file = noteFile(contentBase, record);
                     const anchors =

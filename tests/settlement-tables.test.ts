@@ -2098,3 +2098,52 @@ describe("metropolis population policy", () => {
             },
         ));
 });
+
+it("renders a private settlement location only to the full audience", () => {
+    const nodes = subjects().map((subject) => ({ ...subject, package: "demo" }));
+    const crown = nodes.find((subject) => subject.shortcode === "crown");
+    crown.data.settlements[0].location = { ref: "place-vale", secret: true };
+    const publicTable = settlementMarkdown(crown, nodes);
+    const privateTable = settlementMarkdown(crown, nodes, { audience: "all" });
+    const publicRow = publicTable.split("\n").find((line) => line.includes("East Farm"));
+    const privateRow = privateTable.split("\n").find((line) => line.includes("East Farm"));
+    expect(publicRow).not.toContain("place-vale");
+    expect(privateRow).toContain("place-vale");
+    expect(privateRow).not.toContain("[object Object]");
+});
+
+it("checks a private settlement location against its actual target", () => {
+    const records = subjects().map((fm) => ({
+        fm: { ...fm, package: "demo" },
+        file: `${fm.shortcode}.md`,
+        raw: "---\n---\n",
+    }));
+    const crown = records.find((record) => record.fm.shortcode === "crown");
+    const index = { notes: records, contentPackage: "demo" };
+    crown.fm.data.settlements[0].location = { ref: "place-vale", secret: true };
+    const valid = checkSettlementTables(crown, { index });
+    expect(
+        valid.some(
+            (finding) =>
+                finding.message.startsWith("unresolved settlement reference:") &&
+                finding.message.includes("location"),
+        ),
+    ).toBe(false);
+    crown.fm.data.settlements[0].location = { ref: "place-missing", secret: true };
+    const invalid = checkSettlementTables(crown, { index });
+    expect(
+        invalid.some(
+            (finding) =>
+                finding.message.startsWith("unresolved settlement reference:") &&
+                finding.message.includes("place-missing"),
+        ),
+    ).toBe(true);
+    crown.fm.data.settlements[0].location = { ref: "affiliation-crown", secret: true };
+    expect(
+        checkSettlementTables(crown, { index }).some(
+            (finding) =>
+                finding.message.startsWith("unresolved settlement reference:") &&
+                finding.message.includes("affiliation-crown"),
+        ),
+    ).toBe(true);
+});

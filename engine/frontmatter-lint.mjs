@@ -73,6 +73,7 @@ import {
 import { AddressEntries, AddressLink } from "./address-values.mjs";
 import { resolveEventReference } from "./note-events.mjs";
 import { addressPositions } from "./note-addresses.mjs";
+import { isSecretReference } from "./secret-references.mjs";
 import { authoredFields } from "./field-spec.mjs";
 import {
     inBlockKey,
@@ -656,9 +657,12 @@ function checkDataReferences(note, field, value, segments, context, index) {
     }
     if (field.entryKind) {
         if (Array.isArray(value)) {
-            value.forEach((entry, i) =>
-                checks.push({ value: entry, path: [i], kind: field.entryKind }),
-            );
+            value.forEach((entry, i) => {
+                if (field.secretReference && isPlainMap(entry)) {
+                    if (entry.ref != null && entry.ref !== "")
+                        checks.push({ value: entry.ref, path: [i, "ref"], kind: field.entryKind });
+                } else checks.push({ value: entry, path: [i], kind: field.entryKind });
+            });
         } else if (value && typeof value === "object" && !isAddressTuple(value)) {
             Object.entries(value).forEach(([key, entry]) => {
                 if (entry != null)
@@ -821,16 +825,17 @@ export function systemAddressFindings(note, { index, schemas, systems } = {}) {
                     type: position.type,
                     types: index.types,
                 };
+                const secret = position.secretReference && isSecretReference(item.value);
+                const value = secret ? item.value.ref : item.value;
                 const address =
-                    isAddressTuple(item.value) ? item.value
-                    : typeof item.value === "string" ?
-                        parseAddress(item.value, context, { declared: true })
-                    :   null;
+                    isAddressTuple(value) ? value
+                    : typeof value === "string" ? parseAddress(value, context, { declared: true })
+                    : null;
                 if (!address || address.reason) continue;
                 if (position.accepts && !acceptsType(address, position.accepts)) continue;
                 const target = renderAddress(address);
                 if (index.addressHit(target)) continue;
-                const path = item.path;
+                const path = secret ? [...item.path, "ref"] : item.path;
                 findings.push({
                     file: note.file,
                     ...positionOfFrontmatterPath(note.raw ?? "", path, { key: item.key }),

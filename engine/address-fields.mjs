@@ -109,6 +109,7 @@ export const ADDRESS_FIELD_SHAPES = Object.freeze(["value", "items", "keys"]);
  * @property {"value"|"items"|"keys"} [holds] - Where the Addresses are.
  *   Defaults to `value`.
  * @property {"uuid"} [emit] - Resolve each exact target to its published Item UUID.
+ * @property {boolean} [secretReference] - The position accepts private reference wrappers.
  */
 
 /**
@@ -191,7 +192,10 @@ function reduceOne(value, field, vocabulary, findings) {
 
     if (shape === "items") {
         if (!Array.isArray(value)) return undefined;
-        return value.map((written) => read(written) ?? written);
+        return value.map((written) => {
+            const actual = position.secretReference ? referenceValue(written) : written;
+            return read(actual) ?? actual;
+        });
     }
 
     // One Address, and the two empties of a scalar field: `null` and an absent

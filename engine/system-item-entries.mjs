@@ -10,6 +10,7 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+import { referenceValue } from "./secret-references.mjs";
 import { isPlainMap } from "./data-keys.mjs";
 import { deepMerge } from "./deep-merge.mjs";
 import { itemDocumentSubtype } from "./document-subtypes.mjs";
@@ -65,7 +66,7 @@ export function systemItemEntries(neutral, declared, system, findModel) {
             :   -1;
         const override = match < 0 ? undefined : remaining.splice(match, 1)[0];
         const originalIndex = match < 0 ? undefined : remainingIndices.splice(match, 1)[0];
-        const model = entry.model == null ? undefined : findModel(entry.model);
+        const model = entry.model == null ? undefined : findModel(referenceValue(entry.model));
         const block = itemSystemBlock(model, system);
         if (!block?.type && !override?.type && !override?.model) {
             if (match >= 0) {

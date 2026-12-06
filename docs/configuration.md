@@ -1147,7 +1147,7 @@ packs:
   - { name: gm-journals, type: JournalEntry, label: GM Journals, private: true }
 ```
 
-> `Secret governments, seats, and population facts require one JournalEntry destination; configure a unique system-neutral pack or an eligible default.`
+> `Secret relationships and population facts require one JournalEntry destination; configure a unique system-neutral pack or an eligible default.`
 
 When private packs exist but do not provide a unique destination, the diagnostic
 names a `private pack`. A secret government or seat whose target cannot be

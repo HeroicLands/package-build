@@ -13,6 +13,7 @@
 
 /** Settlement columns and accepted authored values. @module */
 import { MARKET_CLASSES } from "./market-class.mjs";
+import { SECRET_REFERENCE_FIELDS } from "./secret-reference-terms.mjs";
 /** Heading for the generated table. */
 export const SETTLEMENTS_HEADING = "Settlements";
 /** Settlement types. */
@@ -142,10 +143,12 @@ export const SETTLEMENT_ROW_FIELDS = Object.freeze(
         {
             name: "location",
             kind: "address",
+            secretReference: true,
+            fields: SECRET_REFERENCE_FIELDS,
             ref: "place",
             accepts: ["place"],
-            shape: "a place Address",
-            describe: "The enclosing place.",
+            shape: "a place Address or private reference",
+            describe: "The enclosing place; a private reference is omitted from public output.",
         },
         { ...enumeration("type", SETTLEMENT_TYPES), required: true },
         enumeration("fortification", FORTIFICATIONS, true),

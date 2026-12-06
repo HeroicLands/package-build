@@ -80,7 +80,8 @@ export function privatePopulationFacts(fm) {
         ["sites", "site"],
     ]) {
         for (const row of fm?.data?.[field] ?? []) {
-            const location = row.location ? ` (${encodeAddresses(row.location)})` : "";
+            const location =
+                row.location ? ` (${encodeAddresses(referenceValue(row.location))})` : "";
             add(row.population, `${row[name]}${location}`);
         }
     }
@@ -88,17 +89,79 @@ export function privatePopulationFacts(fm) {
 }
 
 /**
- * Government and seat facts excluded from public fields.
+ * Relationship facts excluded from public fields.
  * @param {object} fm - Complete source frontmatter.
- * @returns {Array<{label:string, address:string}>} Actual private references.
+ * @returns {Array<{label:string, address:string, path?: Array<string|number>, mastery?: number|string, supplement?: boolean}>} Actual private references.
  */
 export function privateRelationshipFacts(fm) {
-    return ["government", "seat"]
+    const facts = ["government", "seat"]
         .filter((key) => isSecretReference(fm?.data?.[key]))
         .map((key) => ({
             label: key === "government" ? "Government" : "Seat",
             address: encodeAddresses(referenceValue(fm.data[key])),
         }));
+    for (const [index, home] of (Array.isArray(fm?.data?.homes) ? fm.data.homes : []).entries())
+        if (isSecretReference(home))
+            facts.push({
+                label: "Home",
+                supplement: true,
+                address: encodeAddresses(home.ref),
+                path: ["data", "homes", index, "ref"],
+            });
+    for (const [index, row] of (Array.isArray(fm?.data?.settlements) ?
+        fm.data.settlements
+    :   []
+    ).entries())
+        if (isSecretReference(row?.location))
+            facts.push({
+                label: `Location of ${row.settlement}`,
+                supplement: true,
+                address: encodeAddresses(row.location.ref),
+                path: ["data", "settlements", index, "location", "ref"],
+            });
+    const neutral = Array.isArray(fm?.data?.items) ? fm.data.items : [];
+    const addItem = (model, path, base, override) => {
+        const mastery =
+            Object.hasOwn(override?.system ?? {}, "masteryLevelBase") ?
+                override.system.masteryLevelBase
+            :   base?.system?.masteryLevelBase;
+        facts.push({
+            label: "Item",
+            supplement: true,
+            address: encodeAddresses(model.ref),
+            ...(mastery === undefined ? {} : { mastery }),
+            path,
+        });
+    };
+    for (const blockName of ["sohl", "hm3"]) {
+        const block = fm?.[blockName];
+        for (const [fieldPath, values] of [
+            [[blockName, "commonSkills"], block?.commonSkills],
+            [[blockName, "system", "commonSkills"], block?.system?.commonSkills],
+        ]) {
+            if (!Array.isArray(values)) continue;
+            for (const [index, value] of values.entries())
+                if (isSecretReference(value))
+                    facts.push({
+                        label: "Skill",
+                        supplement: true,
+                        address: encodeAddresses(value.ref),
+                        path: [...fieldPath, index, "ref"],
+                    });
+        }
+        if (!Array.isArray(block?.items)) continue;
+        for (const [index, entry] of block.items.entries()) {
+            const neutralIndex =
+                typeof entry?.key === "string" ?
+                    neutral.findIndex((item) => item?.key === entry.key)
+                :   -1;
+            const base = neutralIndex < 0 ? undefined : neutral[neutralIndex];
+            const secretOverride = isSecretReference(entry?.model);
+            if (!secretOverride) continue;
+            addItem(entry.model, [blockName, "items", index, "model", "ref"], base, entry);
+        }
+    }
+    return facts;
 }
 
 /**
@@ -135,7 +198,7 @@ export function populationJournalPlan(
                     file: file ?? "package-build.config.yaml",
                     ...positionOfFrontmatterPath(
                         parsed?.get(file)?.raw ?? "",
-                        ["data", relation.label.toLowerCase()],
+                        relation.path ?? ["data", relation.label.toLowerCase()],
                         { key: true },
                     ),
                     severity: "error",
@@ -166,7 +229,8 @@ export function populationJournalPlan(
             compiledPack(ownPack) &&
             (router.privateOf(ownPack) || isGmNote(fm)) &&
             journalHasContent(body ?? "") &&
-            generatedInline
+            generatedInline &&
+            !relationships.some((relationship) => relationship.supplement)
         )
             continue;
         const address =
@@ -199,7 +263,7 @@ export function populationJournalPlan(
         : undefined;
     if (!pack) {
         const file = configSourcePath(config) ?? "package-build.config.yaml";
-        const message = `Secret governments, seats, and population facts require one JournalEntry destination; configure a unique system-neutral ${privateCandidates.length ? "private " : ""}pack or an eligible default.`;
+        const message = `Secret relationships and population facts require one JournalEntry destination; configure a unique system-neutral ${privateCandidates.length ? "private " : ""}pack or an eligible default.`;
         const finding = { file, severity: "error", message };
         throw Object.assign(new Error(formatDiagnostic(finding)), {
             located: true,
@@ -250,7 +314,9 @@ export function populationJournalMarkdown(subject, resolve) {
                         );
                         const value =
                             destination?.uuid ? `@UUID[${destination.uuid}]{${label}}` : label;
-                        return `| ${escape(fact.label)} | ${value} |`;
+                        const mastery =
+                            fact.mastery === undefined ? "" : ` (mastery ${escape(fact.mastery)})`;
+                        return `| ${escape(fact.label)} | ${value}${mastery} |`;
                     })
                     .join("\n"),
         );

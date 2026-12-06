@@ -124,6 +124,7 @@ import { AFFILIATION_STANDINGS } from "../sohl/affiliation-standings.mjs";
 import { EVENT_ENTRY } from "./note-event-terms.mjs";
 import { itemsField, ITEM_NOTE_FIELDS } from "./item-terms.mjs";
 import { checkItems, checkCultureItems, checkItemNote } from "./item-entries.mjs";
+import { SECRET_REFERENCE_FIELDS } from "./secret-reference-terms.mjs";
 import { cultureField } from "./culture-terms.mjs";
 import { checkCultureChoice, checkCultureSubType } from "./culture-choice.mjs";
 import {
@@ -1023,23 +1024,7 @@ const SECRET_LINK = Object.freeze({
     ...LINK,
     shape: "an Address or `{ref: Address, secret: true}`",
     secretReference: true,
-    fields: Object.freeze([
-        Object.freeze({
-            name: "ref",
-            kind: "address",
-            required: true,
-            shape: "an Address",
-            describe: "The actual referenced note.",
-        }),
-        Object.freeze({
-            name: "secret",
-            kind: "boolean",
-            required: true,
-            allowed: Object.freeze([true]),
-            shape: "true",
-            describe: "The reference is left out of every public surface.",
-        }),
-    ]),
+    fields: SECRET_REFERENCE_FIELDS,
 });
 
 /** A list of Addresses. */
@@ -1881,9 +1866,13 @@ export const NOTE_VOCABULARY = Object.freeze({
             {
                 name: "homes",
                 ...LINKS,
+                shape: "a list of place Addresses or private references",
+                secretReference: true,
+                entries: SECRET_LINK,
                 ref: "place",
                 accepts: ["place"],
-                describe: "Places the being calls home.",
+                describe:
+                    "Places the being calls home; a private reference is omitted from public output.",
             },
             {
                 name: "affiliations",

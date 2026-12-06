@@ -1118,6 +1118,7 @@ function noteBox(
         if (overlay.withheld) continue;
         let raw = getFrontmatter(data, field.name, undefined);
         if (field.secretReference) raw = referenceValue(raw);
+        if (field.name === "homes" && Array.isArray(raw)) raw = raw.map(referenceValue);
         // A culture note resolves to itself, and a row linking it to itself
         // says nothing.
         if (field.name === "culture" && cultureNamesItself(fm, raw, { contentPackage })) continue;
