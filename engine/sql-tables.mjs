@@ -439,7 +439,20 @@ async function openDatabase(
     shared,
 ) {
     const { DuckDBInstance } = await import("@duckdb/node-api");
-    if (populationAudience === "public") assertPublicOfficePrivacy(records);
+    const dependencyRecords = dependencies
+        .filter((dep) => dep?.id && dep?.file && fs.existsSync(dep.file))
+        .map((dep) => ({
+            dep,
+            records: (dep.text ?? fs.readFileSync(dep.file, "utf8"))
+                .split("\n")
+                .filter((line) => line.trim())
+                .map((line) => flattenPublishedAddresses(JSON.parse(line))),
+        }));
+    if (populationAudience === "public")
+        assertPublicOfficePrivacy([
+            ...records,
+            ...dependencyRecords.flatMap((entry) => entry.records),
+        ]);
     const complete = mergeSitePopulations(records, foreign).map((record) =>
         sqlRecord(encodeAddresses(projectPopulationFrontmatter(record, populationAudience))),
     );
@@ -526,8 +539,7 @@ async function openDatabase(
         // that package published. Quoted, because a package id may carry a hyphen
         // (`sohl-thalorna`) and an unquoted identifier may not. Both views are
         // created, so `FROM sohl.entries` reads a dependency's stubs the same way.
-        for (const dep of dependencies) {
-            if (!dep?.id || !dep?.file || !fs.existsSync(dep.file)) continue;
+        for (const { dep, records: dependency } of dependencyRecords) {
             load = `dependency ${dep.id} relations`;
             const schema = `"${String(dep.id).replace(/"/g, '""')}"`;
             await connection.run(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
@@ -537,17 +549,9 @@ async function openDatabase(
                 base,
                 `dependency-${String(dep.id).replace(/[^a-z0-9]/gi, "_")}.jsonl`,
             );
-            const depComplete = (dep.text ?? fs.readFileSync(dep.file, "utf8"))
-                .split("\n")
-                .filter((line) => line.trim())
-                .map((line) =>
-                    sqlRecord(
-                        projectPopulationFrontmatter(
-                            flattenPublishedAddresses(JSON.parse(line)),
-                            populationAudience,
-                        ),
-                    ),
-                );
+            const depComplete = dependency.map((record) =>
+                sqlRecord(projectPopulationFrontmatter(record, populationAudience)),
+            );
             const depRecords =
                 audience === "public" ? publicContentRecords(depComplete) : depComplete;
             await createRelations(connection, flat, depRecords, `${schema}.`, audience, shared);

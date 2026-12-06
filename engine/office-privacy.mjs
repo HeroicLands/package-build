@@ -51,7 +51,10 @@ export function assertPublicOfficePrivacy(records) {
                         });
                 if (!body || !secret.has(`${body}|${identity(tuple)}`)) continue;
                 const finding = {
-                    file: record.file ?? record.path ?? "content",
+                    file:
+                        typeof record.file === "string" ?
+                            record.file
+                        :   (record.file?.path ?? record.path ?? "content"),
                     severity: "error",
                     rule: "affiliation.office-holder-secret",
                     message: `office ${office} names a holder whose membership in this body is secret`,

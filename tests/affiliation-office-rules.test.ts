@@ -181,3 +181,126 @@ it("keeps a same-named holder from another package distinct from a secret member
     ];
     expect(serializeContentIndex(records)).toContain("other-note-being-hero");
 });
+
+it("checks dependency rosters against local secret members before public SQL creation", async () => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const { openNotesDatabase } = await import("../engine/sql-tables.mjs");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "office-dependency-"));
+    const file = path.join(root, "index.jsonl");
+    const office = {
+        package: "other",
+        type: "affiliation",
+        shortcode: "guild",
+        address: "other-note-affiliation-guild",
+        data: {
+            governance: {
+                offices: {
+                    Keeper: {
+                        description: "Keeps records",
+                        holders: [{ being: "sample-note-being-hero" }],
+                    },
+                },
+            },
+        },
+    };
+    const being = {
+        package: "sample",
+        type: "being",
+        shortcode: "hero",
+        address: "sample-note-being-hero",
+        data: { affiliations: { "other-note-affiliation-guild": { secret: true } } },
+    };
+    fs.writeFileSync(file, JSON.stringify(office) + "\n");
+    try {
+        await expect(
+            openNotesDatabase([being], {
+                audience: "public",
+                dependencies: [{ id: "other", file }],
+            }),
+        ).rejects.toThrow("affiliation.office-holder-secret");
+        const complete = await openNotesDatabase([being], {
+            audience: "all",
+            dependencies: [{ id: "other", file }],
+        });
+        try {
+            expect(
+                JSON.stringify(
+                    (
+                        await complete.query(
+                            "SELECT to_json(data) AS data FROM other.notes WHERE shortcode = 'guild'",
+                        )
+                    ).rows,
+                ),
+            ).toContain("sample-note-being-hero");
+        } finally {
+            await complete.close();
+        }
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+});
+
+it("reports the actual path of a collected note when a roster exposes a secret member", async () => {
+    const fs = await import("node:fs");
+    const os = await import("node:os");
+    const path = await import("node:path");
+    const YAML = (await import("yaml")).default;
+    const { indexRecordsFor, serializeContentIndex } = await import("../engine/content-index.mjs");
+    const { configFromData } = await import("../engine/pack-config.mjs");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "office-source-"));
+    fs.writeFileSync(
+        path.join(root, "package.json"),
+        JSON.stringify({ name: "sample", version: "1.0.0" }),
+    );
+    const config = configFromData(
+        {
+            contentPackage: "sample",
+            packageKind: "modules",
+            compatibility: { minimum: "14", verified: "14.367" },
+            stats: { lastModifiedBy: "1234567890123456" },
+            packs: [],
+        },
+        path.join(root, "package-build.config.yaml"),
+    );
+    fs.mkdirSync(config.paths.content, { recursive: true });
+    const office = {
+        type: "affiliation",
+        shortcode: "guild",
+        name: { full: "Guild" },
+        data: {
+            governance: {
+                offices: {
+                    Keeper: { description: "Keeps records", holders: [{ being: "being-hero" }] },
+                },
+            },
+        },
+    };
+    const being = {
+        type: "being",
+        shortcode: "hero",
+        name: { full: "Hero" },
+        data: { affiliations: { "affiliation-guild": { secret: true } } },
+    };
+    for (const [name, fm] of [
+        ["Guild.md", office],
+        ["Hero.md", being],
+    ])
+        fs.writeFileSync(
+            path.join(config.paths.content, name),
+            `---\n${YAML.stringify(fm)}---\n\nText.\n`,
+        );
+    try {
+        const records = indexRecordsFor({
+            contentBase: config.paths.content,
+            config,
+            skipDirectories: [],
+        });
+        expect(() => serializeContentIndex(records)).toThrow(
+            /Guild\.md: error:.*affiliation\.office-holder-secret/,
+        );
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+});
