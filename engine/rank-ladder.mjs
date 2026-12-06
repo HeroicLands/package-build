@@ -75,17 +75,25 @@ export function checkAffiliationRankFloor(note) {
 
     const messages = [];
     if (!Array.isArray(ranks) || ranks.length === 0) {
-        messages.push(
-            "affiliation needs data.governance.ranks with a level-0 rung naming those the " +
+        messages.push({
+            rule: "affiliation.rank-floor-missing",
+            message:
+                "affiliation needs data.governance.ranks with a level-0 rung naming those the " +
                 "body excludes and a level 1 standing for its members",
-        );
+        });
     } else {
-        if (!has(1)) messages.push("affiliation data.governance.ranks needs a level 1 standing");
+        if (!has(1))
+            messages.push({
+                rule: "affiliation.rank-member-missing",
+                message: "affiliation data.governance.ranks needs a level 1 standing",
+            });
         if (!has(0))
-            messages.push(
-                "data.governance.ranks must have a level-0 rung naming those the body " +
+            messages.push({
+                rule: "affiliation.rank-excluded-missing",
+                message:
+                    "data.governance.ranks must have a level-0 rung naming those the body " +
                     "excludes, beside its level-1 members",
-            );
+            });
     }
     if (messages.length === 0) return [];
 
@@ -95,7 +103,8 @@ export function checkAffiliationRankFloor(note) {
         atRankOrGovernance.line !== undefined ?
             atRankOrGovernance
         :   positionOfFrontmatterPath(note.raw ?? "", ["data"], { key: true });
-    return messages.map((message) => ({
+    return messages.map(({ rule, message }) => ({
+        rule,
         file: note.file,
         ...position,
         severity: "error",
@@ -183,7 +192,13 @@ export function checkRankLadder(note) {
             position = positionOfFrontmatterPath(note.raw ?? "", path);
             if (position.line !== undefined) break;
         }
-        findings.push({ file: note.file, ...position, severity: "error", message });
+        findings.push({
+            file: note.file,
+            ...position,
+            severity: "error",
+            rule: "affiliation.rank-level-duplicate",
+            message,
+        });
     };
 
     // Level → how the rung holding it is named, so a repeat can say which rung

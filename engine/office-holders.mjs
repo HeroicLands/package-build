@@ -140,7 +140,8 @@ export function checkDatedOffices(note, { index } = {}) {
     const offices = note.fm?.data?.governance?.offices;
     if (offices === undefined || offices === null) return [];
     const findings = [];
-    const at = (path, message) => ({
+    const at = (path, message, rule) => ({
+        rule,
         file: note.file,
         ...positionOfFrontmatterPath(note.raw ?? "", path),
         severity: "error",
@@ -173,6 +174,7 @@ export function checkDatedOffices(note, { index } = {}) {
                         at(
                             [...rowPath, "being"],
                             `office ${office} holder ${row.being} must name a being Address`,
+                            "affiliation.office-holder-address",
                         ),
                     );
                 } else if (index?.addressHit) {
@@ -182,6 +184,7 @@ export function checkDatedOffices(note, { index } = {}) {
                             at(
                                 [...rowPath, "being"],
                                 `office ${office} holder ${row.being} does not resolve`,
+                                "affiliation.office-holder-unresolved",
                             ),
                         );
                     else if (holdsSecretly(target.fm ?? target, own, index))
@@ -191,6 +194,7 @@ export function checkDatedOffices(note, { index } = {}) {
                                 `office ${office} names holder ${row.being}, whose membership in ` +
                                     "this body is marked `secret: true`; a public roster would " +
                                     "reveal it",
+                                "affiliation.office-holder-secret",
                             ),
                         );
                     else if ((target.fm ?? target).data?.died != null && row.end == null)
@@ -198,6 +202,7 @@ export function checkDatedOffices(note, { index } = {}) {
                             at(
                                 [...rowPath, "being"],
                                 `office ${office} claims a current holder ${row.being} whose died value is present`,
+                                "affiliation.office-holder-deceased",
                             ),
                         );
                 }
@@ -225,6 +230,7 @@ export function checkDatedOffices(note, { index } = {}) {
                         at(
                             [...rowPath, key],
                             `office ${office} holder ${key} needs a marker or canonical day to order it`,
+                            "affiliation.office-holder-date-day",
                         ),
                     );
                     invalidDate = true;
@@ -240,6 +246,7 @@ export function checkDatedOffices(note, { index } = {}) {
                             at(
                                 [...rowPath, key],
                                 `office ${office} holder ${key} needs a resolved date`,
+                                "affiliation.office-holder-date-unresolved",
                             ),
                         );
                     invalidDate = true;
@@ -247,7 +254,11 @@ export function checkDatedOffices(note, { index } = {}) {
             }
             if (bounds.start !== undefined && bounds.end !== undefined && bounds.end < bounds.start)
                 findings.push(
-                    at([...rowPath, "end"], `office ${office} holder ends before its start`),
+                    at(
+                        [...rowPath, "end"],
+                        `office ${office} holder ends before its start`,
+                        "affiliation.office-holder-date-order",
+                    ),
                 );
             if (!invalidDate)
                 terms.push({
@@ -266,7 +277,11 @@ export function checkDatedOffices(note, { index } = {}) {
                     terms[j].start <= terms[i].end
                 )
                     findings.push(
-                        at(terms[j].rowPath, `office ${office} has overlapping holder terms`),
+                        at(
+                            terms[j].rowPath,
+                            `office ${office} has overlapping holder terms`,
+                            "affiliation.office-holder-overlap",
+                        ),
                     );
     }
     return findings;

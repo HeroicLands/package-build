@@ -50,10 +50,10 @@
  */
 
 import { pluralOf, pluralByRule } from "./word-inflections.mjs";
-import { isSecretStanding, standingOffices } from "./standings.mjs";
+import { isSecretStanding, secretBodies, standingOffices } from "./standings.mjs";
 export { pluralOf, pluralByRule } from "./word-inflections.mjs";
 import { createHash } from "node:crypto";
-import { parseAddress, renderAddress } from "./address.mjs";
+import { parseAddress, readCanonicalKey, renderAddress } from "./address.mjs";
 import { glossaryLanguage } from "./glossary-language.mjs";
 import { languageNotesByCode } from "./note-language.mjs";
 import { isNoteRecord } from "./index-records.mjs";
@@ -252,6 +252,27 @@ export function dictionaryAndTermRows(records, all = records, { audience = "publ
     for (const record of byKey.values())
         if (typeof record.type === "string") types.add(record.type);
     const ref = (value, pkg, type) => refKey(value, pkg, type, types);
+    const packages = new Set([...byKey.values()].map((record) => record.package).filter(Boolean));
+    const hiddenMemberships = new Map();
+    if (audience === "public") {
+        for (const [key, record] of byKey) {
+            if (record.type !== "being") continue;
+            const bodies = secretBodies(record.data?.affiliations, {
+                package: record.package,
+                types,
+                packages,
+            });
+            hiddenMemberships.set(
+                key,
+                new Set(
+                    [...bodies].map((body) => {
+                        const tuple = readCanonicalKey(body);
+                        return tuple ? renderAddress({ ...tuple, system: "note" }) : body;
+                    }),
+                ),
+            );
+        }
+    }
     /** An Address a row may cite: not a note of this package the audience does not see. */
     const citable = (key) => visible.has(key) || !byKey.has(key);
     const languageNotes = languageNotesByCode(byKey.values(), noteKey);
@@ -418,6 +439,7 @@ export function dictionaryAndTermRows(records, all = records, { audience = "publ
                                 :   undefined,
                             )
                             .filter(Boolean)
+                            .filter((holder) => !hiddenMemberships.get(holder)?.has(body))
                     :   [];
                 add("office", title, isMap(office) ? office.description : office, [
                     ...holders,
