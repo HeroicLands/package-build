@@ -1612,14 +1612,14 @@ function lintCommand() {
                 const frontmatterFindings = new Set(frontmatter.findings);
                 const findings = [
                     ...index.notes.flatMap((note) =>
-                        markupFindings(note.raw, note.file, session.syntax, runs).map(
-                            (finding) => ({
-                                ...finding,
-                                ...(typeof note.address === "string" && finding.file === note.file ?
-                                    { address: note.address }
-                                :   {}),
-                            }),
-                        ),
+                        markupFindings(note.raw, note.file, session.syntax, runs, {
+                            includeAnchors: true,
+                        }).map((finding) => ({
+                            ...finding,
+                            ...(typeof note.address === "string" && finding.file === note.file ?
+                                { address: note.address }
+                            :   {}),
+                        })),
                     ),
                     // Each mapping note's faces, each language's native forms
                     // and each language's `note`, against the faces and maps.

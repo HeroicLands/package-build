@@ -192,7 +192,7 @@ export function collectAnchors(body, bodyLine = 1, resolveRole, syntax) {
  * Heading and caption collisions are diagnosed by their existing scanners.
  * @param {string} body - Authored Markdown.
  * @param {import("./content-session.mjs").ContentSyntax} [syntax] - Exact-text scanner projections.
- * @returns {Array<{line: number, column: number, message: string}>} Located collisions.
+ * @returns {Array<{line: number, column: number, rule: string, message: string}>} Located collisions.
  */
 export function markupAnchorFindings(body, syntax) {
     const groups = new Map();
@@ -208,6 +208,7 @@ export function markupAnchorFindings(body, syntax) {
             errors.push({
                 line: anchor.line,
                 column: 1,
+                rule: "content.markup-anchor-duplicate",
                 message: `duplicate markup anchor "${slug}"`,
             });
     }
@@ -285,6 +286,7 @@ export function noteAnchorFindings(note) {
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", ["data", "events", position, "id"]),
             severity: "error",
+            rule: "content.event-anchor-duplicate",
             message:
                 `\`data.events.${position}.id\` ${event.slug} is already a prose anchor ` +
                 "in this note — a note's anchors are one namespace, so an event's `id` " +

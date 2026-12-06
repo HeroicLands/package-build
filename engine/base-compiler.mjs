@@ -69,7 +69,7 @@ import { mergeSitePopulations } from "./site-tables.mjs";
 import { scanPageBreaks } from "./page-breaks.mjs";
 import { scanAlerts } from "./content-alerts.mjs";
 import { authoredFrontmatter } from "./index-records.mjs";
-import { markupAnchorFindings } from "./anchors.mjs";
+import { markupAnchorFindings, noteAnchorFindings } from "./anchors.mjs";
 import { scanSpans } from "./content-spans.mjs";
 import { scanBlocks } from "./content-blocks.mjs";
 import { scanRuns } from "./content-scripts.mjs";
@@ -811,6 +811,13 @@ export class BasePackCompiler {
         for (const footnoteError of footnoteFindings(body)) {
             findings.push({ message: footnoteError.message, ...inFile(footnoteError) });
         }
+        for (const collision of noteAnchorFindings({
+            file: this.currentNote?.absPath,
+            fm: this.currentNote?.frontmatter ?? fm,
+            raw: this.currentNote?.raw,
+            body,
+        }))
+            findings.push(collision);
         // An image sharing its paragraph with other text, a bad address or a
         // title with nowhere to draw it — the same findings `lint` reports,
         // asked here too so a build run on its own refuses what the lint
@@ -1463,6 +1470,7 @@ export class BasePackCompiler {
                 absPath,
                 bodyLine,
                 bodyColumn,
+                raw,
                 source: body,
                 frontmatter: authoredFrontmatter(record),
             };

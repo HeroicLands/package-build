@@ -37,7 +37,7 @@ import { runContext, scanRuns } from "./content-scripts.mjs";
 import { scanBlocks } from "./content-blocks.mjs";
 import { scanHeadingAttributes, withheldSections } from "./heading-attributes.mjs";
 import { footnoteFindings } from "./content-footnotes.mjs";
-import { markupAnchorFindings } from "./anchors.mjs";
+import { markupAnchorFindings, noteAnchorFindings } from "./anchors.mjs";
 import { IMAGE_PATTERN, checkImages, renderImageFigures } from "./content-images.mjs";
 import { isAddressTuple } from "./address.mjs";
 import { assetPathnameKey, pathnameProblem, resolvePathname } from "./pathnames.mjs";
@@ -83,6 +83,7 @@ export function parseNote(source, file, ctx) {
     try {
         return {
             fm: decodeNoteAddresses(parsed.data, context),
+            raw: source,
             body: parsed.content,
             bodyLine: source.slice(0, source.length - parsed.content.length).split("\n").length,
         };
@@ -182,6 +183,7 @@ export function contentPage(note, ctx) {
                 `${ctx.base}${ctx.sectionPages.get(slug)}/`
             :   `${ctx.base}${slug}/`,
     };
+    Object.defineProperty(page, "raw", { value: note.raw });
     return { page, fmLinks };
 }
 
@@ -347,6 +349,7 @@ export function renderSitePage(
         }),
     },
 ) {
+    const rawSource = page.raw;
     page = {
         ...page,
         fm: projectPopulationFrontmatter(page.fm, "public", {
@@ -478,6 +481,9 @@ export function renderSitePage(
         headingErrors.push({ file: page.file, ...error });
     for (const error of withheldSections(page.body, page.bodyLine ?? 1).errors)
         headingErrors.push({ file: page.file, ...error });
+    secretErrors.push(
+        ...noteAnchorFindings({ file: page.file, fm: page.fm, raw: rawSource, body: page.body }),
+    );
     for (const error of footnoteFindings(page.body))
         footnoteErrors.push({
             file: error.file ?? page.file,
