@@ -91,6 +91,7 @@ import { separateFootnotes } from "./content-footnotes.mjs";
 import { assertSettlementRecords, settlementNoteAddress } from "./settlement-tables.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
+import { assertPublicOfficePrivacy } from "./office-privacy.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import { configFileIn, resolveNoteCalendars } from "./note-calendars.mjs";
@@ -1689,6 +1690,7 @@ export function collectContentIndex(
  *   the file is exactly the lines it holds.
  */
 export function serializeContentIndex(records, foreign) {
+    assertPublicOfficePrivacy(records);
     if (records.length === 0) return "";
     const lines = mergeSitePopulations(records, foreign).map((record) => {
         const published = publishAddresses(projectPopulationFrontmatter(record));

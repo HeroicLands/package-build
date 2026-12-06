@@ -27,6 +27,7 @@
  */
 
 import { projectPopulationFrontmatter } from "./population-values.mjs";
+import { assertPublicOfficePrivacy } from "./office-privacy.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
 import { referenceValue } from "./secret-references.mjs";
 import { publicContentRecords } from "./publication-records.mjs";
@@ -438,6 +439,7 @@ async function openDatabase(
     shared,
 ) {
     const { DuckDBInstance } = await import("@duckdb/node-api");
+    if (populationAudience === "public") assertPublicOfficePrivacy(records);
     const complete = mergeSitePopulations(records, foreign).map((record) =>
         sqlRecord(encodeAddresses(projectPopulationFrontmatter(record, populationAudience))),
     );

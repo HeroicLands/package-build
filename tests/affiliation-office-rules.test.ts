@@ -94,3 +94,90 @@ it("keeps an office roster from revealing secret membership even under an except
     );
     expect(tracker.audit()).toContainEqual({ index: 0, kind: "unused-exception" });
 });
+
+it("refuses a public index and SQL database that expose a secret holder even with an exception", async () => {
+    const { serializeContentIndex } = await import("../engine/content-index.mjs");
+    const { openNotesDatabase } = await import("../engine/sql-tables.mjs");
+    const records = [
+        {
+            package: "sample",
+            type: "affiliation",
+            shortcode: "guild",
+            address: "sample-note-affiliation-guild",
+            name: { full: "Guild" },
+            data: {
+                governance: {
+                    offices: {
+                        Keeper: {
+                            description: "Keeps records",
+                            holders: [{ being: "being-hero" }],
+                        },
+                    },
+                },
+            },
+        },
+        {
+            package: "sample",
+            type: "being",
+            shortcode: "hero",
+            address: "sample-note-being-hero",
+            name: { full: "Hero" },
+            data: { affiliations: { "affiliation-guild": { secret: true } } },
+        },
+    ];
+    const tracker = createExceptionTracker({
+        rules: createDiagnosticRuleRegistry(AFFILIATION_OFFICE_RULES),
+        contentPackage: "sample",
+        entries: [
+            {
+                rule: "affiliation.office-holder-secret",
+                address: "affiliation-guild",
+                reason: "Documented",
+            },
+        ],
+    });
+    tracker.registerNotes(["sample-note-affiliation-guild"]);
+    expect(() => serializeContentIndex(records)).toThrow("affiliation.office-holder-secret");
+    await expect(
+        openNotesDatabase(records, { audience: "public", exceptionTracker: tracker }),
+    ).rejects.toThrow("affiliation.office-holder-secret");
+    expect(tracker.audit()).toContainEqual({ index: 0, kind: "unused-exception" });
+    const all = await openNotesDatabase(records, { audience: "all" });
+    try {
+        const result = await all.query(
+            "SELECT to_json(data) AS data FROM notes WHERE shortcode = 'guild'",
+        );
+        expect(JSON.stringify(result.rows)).toContain("being-hero");
+    } finally {
+        await all.close();
+    }
+});
+
+it("keeps a same-named holder from another package distinct from a secret member", async () => {
+    const { serializeContentIndex } = await import("../engine/content-index.mjs");
+    const records = [
+        {
+            package: "sample",
+            type: "affiliation",
+            shortcode: "guild",
+            data: {
+                governance: {
+                    offices: {
+                        Keeper: {
+                            description: "Keeper",
+                            holders: [{ being: "other-note-being-hero" }],
+                        },
+                    },
+                },
+            },
+        },
+        {
+            package: "sample",
+            type: "being",
+            shortcode: "hero",
+            data: { affiliations: { "affiliation-guild": { secret: true } } },
+        },
+        { package: "other", type: "being", shortcode: "hero", data: {} },
+    ];
+    expect(serializeContentIndex(records)).toContain("other-note-being-hero");
+});
