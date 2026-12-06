@@ -2202,6 +2202,7 @@ export function lintFrontmatter(
         registerNotes: (addresses) => participant.registerNotes(addresses),
         suppress: (finding) =>
             finding.rule !== "frontmatter.social-tie-secret-membership" &&
+            finding.rule !== "affiliation.office-holder-secret" &&
             participant.supportsRule(finding.rule) &&
             participant.suppress(finding),
     };
