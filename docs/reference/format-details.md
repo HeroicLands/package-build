@@ -8386,13 +8386,16 @@ data:
   a demonym and `Vilérian` is an error at the `é`. Besides the letters, a form
   may hold single spaces, hyphens (`-`, U+2010, U+2011) and apostrophes (`'` or
   `’`). It begins with a capital letter, as an English name does, and ends with
-  a letter (`Gorge-folk`, `Canopy Forager`): `nordman`, `-folk` and `Nordman `
-  are errors at their first or last character. A digit, a line break, a symbol,
-  two spaces in a row or any other character is an error at that character,
-  and a modifier-letter apostrophe (U+02BC, U+02BB) is an error asking for `'`
-  or `’` in its place.
+  a letter (`Gorge-folk`, `Canopy Forager`): `nordman`, `-folk`, `-` and
+  `Nordman ` are errors at their first or last character. One separator stands
+  between letters, so two spaces in a row, `Gorge--folk` and `Gorge- folk` are
+  errors at the second separator. A digit, a line break, a symbol or any other
+  character is an error at that character, and a modifier-letter apostrophe
+  (U+02BC, U+02BB) is an error asking for `'` or `’` in its place.
 - **`reading`** (required) is how the demonym is said in English, as a
-  respelling with the stressed syllable in capitals: `vy-LAIR-ee-un`.
+  respelling with the stressed syllable in capitals: `vy-LAIR-ee-un`. It is
+  English too, held to the same letters and separators, except that it may
+  begin with a lowercase letter: `nórd-mun` is an error at the `ó`.
 - **`plural`** is the plural where it is not the demonym with an `s` added. A
   people whose plural is `Nordmen` states it; a people whose plural equals the
   singular states it too (`plural: Jenchai`); `Vylarian` states nothing, and its
@@ -8402,7 +8405,9 @@ data:
 - **`land`** is the English name of the people's land, where it has one.
 
 `adjective`, `plural` and `land` are English words too, held to the same letters.
-Any other key inside `data.english` is an error at that key, and so is
+An empty string on any inner key is an error at that key: an optional form is
+left out rather than stated empty, and `demonym` and `reading` are stated with a
+value. Any other key inside `data.english` is an error at that key, and so is
 `english:` with no value, on every note.
 
 **`data.english` states the English name.** `data.demonym` on an affiliation or
@@ -8412,13 +8417,14 @@ error at the key, because the English name of the polity's people is
 `data.english.demonym`, held to the letters above and stated with its reading.
 
 **The infobox labels each row as English**, so it stands apart from the note's
-own name forms: English name, English reading, English adjective, English plural
-and English name of the land.
+own name forms: English demonym, English reading, English adjective, English
+plural and English name of the land.
 
-**A sub-culture states the block in full.** `data.english` is not inherited
-through `data.parents`: a culture whose people go by their parent's English name
-repeats the parent's block, every key of it, so that each note says what its own
-people are called. A note that stands for a group of peoples rather than one
+**A sub-culture states the block without `land`.** `data.english` is not
+inherited through `data.parents`: a culture whose people go by their parent's
+English name repeats the parent's block without `land` (the demonym, the reading
+and any adjective and plural), so that each note says what its own people are
+called. The land is stated once, on the parent. A note that stands for a group of peoples rather than one
 people, such as a family of tribes, states no block.
 
 The content index carries `data.english` with the rest of the note's

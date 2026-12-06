@@ -158,6 +158,10 @@ describe("data.english", () => {
             problem: "does not end with a letter: an English form does",
         });
         expect(englishFormProblem("Gorge-")?.char).toBe("-");
+        expect(englishFormProblem("-")?.problem).toBe(
+            "does not begin with a letter: an English form begins with a capital letter",
+        );
+        expect(englishFormProblem("--")?.char).toBe("-");
     });
 
     it("refuses two spaces in a row", () => {
@@ -166,6 +170,19 @@ describe("data.english", () => {
             index: 7,
             problem: "has two spaces in a row: an English form separates its words with one",
         });
+    });
+
+    it("refuses a hyphen or apostrophe next to another separator", () => {
+        expect(englishFormProblem("Gorge--folk")).toEqual({
+            char: "-",
+            index: 6,
+            problem:
+                'has "-" after "-": an English form puts one space, hyphen or apostrophe ' +
+                "between letters",
+        });
+        expect(englishFormProblem("Gorge- folk")?.index).toBe(6);
+        expect(englishFormProblem("Gorge -folk")?.index).toBe(6);
+        expect(englishFormProblem("Shell-'Bead")?.char).toBe("'");
     });
 
     it("reports a trailing space at its own column, past an earlier space", () => {
@@ -189,9 +206,57 @@ describe("data.english", () => {
             }),
         ]);
     });
-    it("leaves the reading free of the letter rule", () => {
-        const raw = people("lore", "folk", "demonym: Senali", "reading: seh-NAH-lee (sɛˈnɑli)");
-        expect(lintEnglish(raw)).toEqual([]);
+    it("holds the reading to the letters A to Z, in either case", () => {
+        expect(englishFormProblem("vy-LAIR-ee-un", { reading: true })).toBeUndefined();
+        expect(englishFormProblem("NORD-mun", { reading: true })).toBeUndefined();
+        expect(englishFormProblem("-mun", { reading: true })?.problem).toBe(
+            "does not begin with a letter: a reading begins with a letter",
+        );
+        expect(englishFormProblem("NORD--mun", { reading: true })?.index).toBe(5);
+    });
+
+    it("refuses a diacritic in the reading, at the accented letter", () => {
+        const raw = people("lore", "culture", "demonym: Nordman", "reading: nórd-mun");
+        expect(lintEnglish(raw)).toEqual([
+            expect.objectContaining({
+                line: 9,
+                column: 19,
+                severity: "error",
+                message:
+                    '`data.english.reading` "nórd-mun" has "ó": a reading is written in the ' +
+                    "letters A to Z, with no diacritic",
+            }),
+        ]);
+    });
+
+    it("refuses an empty optional form at its key, as empty rather than missing", () => {
+        const raw = people(
+            "lore",
+            "culture",
+            "demonym: Nordman",
+            "reading: NORD-mun",
+            'plural: ""',
+        );
+        expect(lintEnglish(raw)).toEqual([
+            expect.objectContaining({
+                line: 10,
+                column: 9,
+                severity: "error",
+                message: "`data.english.plural` is empty: leave the key out, or state the form",
+            }),
+        ]);
+    });
+
+    it("refuses an empty demonym at its key, as empty rather than missing", () => {
+        const raw = people("lore", "culture", 'demonym: ""', "reading: NORD-mun");
+        expect(lintEnglish(raw)).toEqual([
+            expect.objectContaining({
+                line: 8,
+                column: 9,
+                severity: "error",
+                message: "`data.english.demonym` is empty: state the demonym",
+            }),
+        ]);
     });
 
     it("requires the reading, at the english key", () => {
@@ -407,7 +472,7 @@ describe("data.english in the infobox", () => {
         const rows = box.sections.flatMap((section: any) => section.rows ?? []);
         expect(rows.map((row: any) => [row.label, row.value])).toEqual([
             ["Name", "Khazryn"],
-            ["English name", "Tellumi"],
+            ["English demonym", "Tellumi"],
             ["English reading", "teh-LOO-mee"],
             ["English adjective", "Tellumic"],
             ["English plural", "Tellumis"],
