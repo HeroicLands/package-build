@@ -263,6 +263,10 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.address-pack-map`                 | A pack field is an address or a map.                                                        |
 | `content.address-shortcode-case`           | An address shortcode uses lowercase letters.                                                |
 | `content.address-type`                     | An address names an accepted type.                                                          |
+| `content.alert-attributes-braces`          | Alert attributes use braces.                                                                |
+| `content.alert-body-empty`                 | An alert has a body.                                                                        |
+| `content.alert-marker-unclosed`            | An alert marker has closing brackets.                                                       |
+| `content.alert-type-invalid`               | An alert uses a recognized uppercase type.                                                  |
 | `content.attribute-assignment-invalid`     | Attribute assignment invalid.                                                               |
 | `content.attribute-class-duplicate`        | Attribute class duplicate.                                                                  |
 | `content.attribute-class-invalid`          | Attribute class invalid.                                                                    |
@@ -322,6 +326,9 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.glyph-slug-invalid`               | Glyph slug invalid.                                                                         |
 | `content.glyph-slug-required`              | Glyph slug required.                                                                        |
 | `content.index-incomplete`                 | Every authored note can be included in the content index.                                   |
+| `content.note-body-empty`                  | A note has authored or generated content.                                                   |
+| `content.note-body-placeholder`            | A note body contains content rather than a placeholder.                                     |
+| `content.note-body-short`                  | A short note is marked as a draft when appropriate.                                         |
 | `content.note-shortcode`                   | A note shortcode uses lowercase letters and digits.                                         |
 | `content.package-type`                     | A documentation package uses note types it can publish.                                     |
 | `content.page-list-unprepared`             | A page list has a prepared result.                                                          |
