@@ -343,6 +343,11 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.note-body-short`                   | A short note is marked as a draft when appropriate.                                         |
 | `content.note-shortcode`                    | A note shortcode uses lowercase letters and digits.                                         |
 | `content.package-type`                      | A documentation package uses note types it can publish.                                     |
+| `content.page-break-attribute`              | A page break has no key-value attributes.                                                   |
+| `content.page-break-class`                  | A page break uses only its own class.                                                       |
+| `content.page-break-id`                     | A page break has no id.                                                                     |
+| `content.page-break-marker`                 | A page break uses three hyphens.                                                            |
+| `content.page-break-placement`              | A page break stands between top-level blocks.                                               |
 | `content.page-list-unprepared`              | A page list has a prepared result.                                                          |
 | `content.scroll-attribute-unknown`          | A scroll attribute is recognized.                                                           |
 | `content.scroll-attributes-braces`          | Scroll attributes use braces.                                                               |

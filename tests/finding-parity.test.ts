@@ -161,7 +161,7 @@ describe("the pack compiler, the site build and the book agree on one note's fin
             await pack.compile();
             expect(pack.errorCount).toBe(1);
             expect(emitted.filter((line) => line.includes(message))).toEqual([
-                `${file}:10:3: error: ${message}`,
+                `${file}:10:3: error: ${message} [content.page-break-placement]`,
             ]);
             const page = {
                 kind: "content" as const,
@@ -182,10 +182,21 @@ describe("the pack compiler, the site build and the book agree on one note's fin
                 universe: new Map(),
                 config: {},
             });
-            expect(site.secretErrors).toEqual([{ file, line: 10, column: 3, message }]);
+            expect(site.secretErrors).toEqual([
+                { file, line: 10, column: 3, message, rule: "content.page-break-placement" },
+            ]);
             const findings: any[] = [];
             markdownToTypst(body, { findings, file, bodyLine: 8 });
-            expect(findings).toEqual([{ file, severity: "error", line: 10, column: 3, message }]);
+            expect(findings).toEqual([
+                {
+                    file,
+                    severity: "error",
+                    line: 10,
+                    column: 3,
+                    message,
+                    rule: "content.page-break-placement",
+                },
+            ]);
         } finally {
             fs.rmSync(tmp, { recursive: true, force: true });
         }

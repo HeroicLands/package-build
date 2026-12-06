@@ -12,6 +12,17 @@ export const CONTENT_BLOCK_RULES = Object.freeze([
     },
     { code: "content.alert-attributes-braces", description: "Alert attributes use braces." },
     { code: "content.alert-body-empty", description: "An alert has a body." },
+    { code: "content.page-break-class", description: "A page break uses only its own class." },
+    { code: "content.page-break-id", description: "A page break has no id." },
+    {
+        code: "content.page-break-attribute",
+        description: "A page break has no key-value attributes.",
+    },
+    { code: "content.page-break-marker", description: "A page break uses three hyphens." },
+    {
+        code: "content.page-break-placement",
+        description: "A page break stands between top-level blocks.",
+    },
     {
         code: "content.foundry-incomplete",
         description: "A secret block can be safely rendered in Foundry.",

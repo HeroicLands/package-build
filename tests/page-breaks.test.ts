@@ -51,6 +51,7 @@ describe("authored page breaks", () => {
                     severity: "error",
                     line: 5,
                     column: 5,
+                    rule: "content.page-break-id",
                     message: "a page break does not accept an id",
                 },
             ]);
@@ -107,6 +108,15 @@ describe("authored page breaks", () => {
         ["> quote\n--- {.page-break}", 2, 1, placement],
         ["Before.\n--- {.page-break}\n\nAfter.", 2, 1, placement],
     ] as const)("locates an invalid marker in %j", (body, line, column, message) => {
+        const rule = (
+            {
+                "only .page-break": "content.page-break-class",
+                "does not accept an id": "content.page-break-id",
+                "does not accept attributes": "content.page-break-attribute",
+                "only ---": "content.page-break-marker",
+                [placement]: "content.page-break-placement",
+            } as Record<string, string>
+        )[message];
         const findings = markupFindings(body, "note.md").filter((finding: any) =>
             finding.message.includes(message),
         );
@@ -116,6 +126,7 @@ describe("authored page breaks", () => {
                 severity: "error",
                 line,
                 column,
+                rule,
                 message: expect.stringContaining(message),
             },
         ]);
@@ -125,6 +136,7 @@ describe("authored page breaks", () => {
             severity: "error",
             line,
             column,
+            rule,
             message: expect.stringContaining(message),
         });
     });
@@ -140,6 +152,7 @@ describe("authored page breaks", () => {
                 severity: "error",
                 line: 5,
                 column: 3,
+                rule: "content.page-break-placement",
                 message: placement,
             });
             expect(renderPreview(passage, { index, infobox: false }).html).not.toContain(
@@ -150,6 +163,20 @@ describe("authored page breaks", () => {
 });
 
 describe("page-break eligibility before fragment rendering", () => {
+    it("keeps simultaneous page-break and shared attribute findings independent", () => {
+        const errors = scanPageBreaks(
+            'Text\n*** {.page-break .other #extra onclick="bad" .bad!}\nNext',
+        ).errors;
+        expect(errors.map((error) => error.rule)).toEqual([
+            "content.page-break-marker",
+            "content.page-break-placement",
+            "content.attribute-class-invalid",
+            "content.attribute-event-handler",
+            "content.page-break-class",
+            "content.page-break-id",
+            "content.page-break-attribute",
+        ]);
+    });
     const index = previewIndexFor(PARITY_FIXTURE);
     it.each([
         ["Text.[^a]\n\n[^a]: A note.\n\n    --- {.page-break}\n\n    More note.", 5, 5],
@@ -157,7 +184,7 @@ describe("page-break eligibility before fragment rendering", () => {
         ["A.\n\n--- {.page-break}\n::: {.wide}\nX\n:::", 3, 1],
         ["::: {.wide}\nX\n:::\n--- {.page-break}\n\nA.", 4, 1],
     ] as const)("keeps a misplaced marker literal in %j", (source, line, column) => {
-        const error = { line, column, message: placement };
+        const error = { line, column, rule: "content.page-break-placement", message: placement };
         const crlf = source.replaceAll("\n", "\r\n");
         expect(scanPageBreaks(crlf).errors).toEqual([error]);
         const crlfFindings: any[] = [];
