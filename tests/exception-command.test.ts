@@ -12,6 +12,51 @@ const CLI = path.resolve(__dirname, "../bin/package-build.mjs");
 
 describe("exception auditing in a full content run", () => {
     it(
+        "applies a page-break exception only to the selected note during lint",
+        () => {
+            const input = fixture(8);
+            try {
+                for (const code of ["firstbreak", "secondbreak"])
+                    write(
+                        path.join(input.config.paths.content, `${code}.md`),
+                        note(
+                            {
+                                type: "doc",
+                                subType: "rules",
+                                shortcode: code,
+                                name: { full: code },
+                            },
+                            "Text.\n--- {.page-break}",
+                        ),
+                    );
+                const config = YAML.parse(fs.readFileSync(input.configFile, "utf8"));
+                config.exceptions = [
+                    {
+                        rule: "content.page-break-placement",
+                        address: "doc-firstbreak",
+                        reason: "Known",
+                    },
+                ];
+                write(input.configFile, YAML.stringify(config));
+                const result = spawnSync(process.execPath, [CLI, "lint", "--no-references"], {
+                    cwd: input.root,
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                    encoding: "utf8",
+                });
+                expect(result.status).not.toBe(0);
+                const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+                const lines = output
+                    .split("\n")
+                    .filter((line) => line.includes("[content.page-break-placement]"));
+                expect(lines).toHaveLength(1);
+                expect(lines[0]).toContain("secondbreak.md");
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+    it(
         "applies an alert exception only to the verified source note in lint",
         () => {
             const input = fixture(8);
