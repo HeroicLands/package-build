@@ -88,6 +88,7 @@ import { routerFor } from "./pack-router.mjs";
 import { publishesContentPages } from "../content-config.mjs";
 import { indexRecordsFor } from "./content-index.mjs";
 import { createContentSession } from "./content-session.mjs";
+import { createPdfFindingFilter, pdfTableFindings } from "./pdf-exceptions.mjs";
 import { privateArtRoots } from "./art-inputs.mjs";
 import { renderArtMasters } from "./art-master-render.mjs";
 import { classifyBeingMasters } from "./art-being-ratio.mjs";
@@ -495,6 +496,8 @@ function configFileFor(config, rootDir) {
  *   {@link module:engine/pdf-pages}.
  * @param {Function} [opts.readPages] - {@link
  *   module:engine/pdf-pages.readEntryPages}, for tests.
+ * @param {import("./content-session.mjs").ContentSession} [opts.session] - Captured content.
+ * @param {import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] - Shared note exception participant.
  * @returns {Promise<{built: boolean, reason: string|null, findings: object[],
  *   imageReports: object[], books: Array<{id: string, title: string,
  *   built: boolean, typ: string|null, pdf: string|null, stats: object}>,
@@ -515,6 +518,8 @@ export async function buildPdf({
     edition = "screen",
     compile = true,
     readPages = readEntryPages,
+    session,
+    exceptionTracker,
 } = {}) {
     if (!Object.hasOwn(PDF_EDITIONS, edition)) throw new Error(`unknown PDF edition ${edition}`);
     const resolved = config ?? loadPackConfig();
@@ -608,11 +613,19 @@ export async function buildPdf({
         findings,
         edition,
         companions: (compile ? declared : requested).some(({ book: entry }) => entry.gmCompanion),
+        session,
+        exceptionTracker,
     });
     if (!world) {
         for (const { book: entry } of requested) clearCompanion(entry);
         return none(null);
     }
+    const retainPdfFindings = createPdfFindingFilter({
+        records: world.records,
+        contentBase,
+        contentPackage: resolved.contentPackage,
+        exceptionTracker,
+    });
 
     const books = [];
     const imageReports = [];
@@ -853,6 +866,10 @@ export async function buildPdf({
         // Without Typst there is nothing to measure, and that pass is the
         // output.
         let pass = await renderAll(undefined);
+        if (pass.local.some((finding) => finding.rule === "content.table-incomplete")) {
+            findings.push(...retainPdfFindings(pass.local));
+            return none(null);
+        }
         if (compile) {
             const unread = (message) => {
                 findings.push({
@@ -903,7 +920,7 @@ export async function buildPdf({
                 );
             }
         }
-        findings.push(...pass.local);
+        findings.push(...retainPdfFindings(pass.local));
 
         for (const { entry, wanted } of toRender) {
             if (!wanted) continue;
@@ -973,6 +990,8 @@ export async function buildPdf({
                 clearCompanion(entry);
                 throw error;
             }
+            const filteredCompanion = retainPdfFindings(findings.splice(priorFindings));
+            findings.push(...filteredCompanion);
             imageReports.push(...(result.imageReports ?? []));
             const sourceOk = !findings.slice(priorFindings).some((f) => f.severity === "error");
             const ok =
@@ -1103,6 +1122,7 @@ async function companionWorld(world, selection, resolved, contentBase, findings)
         records: world.records,
         parsed: world.parsed,
         database: world.gmDb,
+        exceptionTracker: world.exceptionTracker,
         audience: "all",
         only: selected,
     });
@@ -1191,17 +1211,33 @@ export function bookMasterPaths(records, masters) {
  * @returns {Promise<object|null>} The world, or null when a site gate fired
  *   and the findings say why.
  */
-async function prepareWorld(resolved, { contentBase, findings, edition, companions = false }) {
+async function prepareWorld(
+    resolved,
+    {
+        contentBase,
+        findings,
+        edition,
+        companions = false,
+        session: suppliedSession,
+        exceptionTracker,
+    },
+) {
     // The corpus, once — the same records the index, the site and the SQL
     // tables read, so the book cannot select a note the other surfaces do not
     // have.
     const session =
-        resolved.art?.masterRoots?.length || resolved.art?.archives?.length ?
-            await createContentSession({ config: resolved, contentBase })
-        :   null;
+        suppliedSession ??
+        (exceptionTracker || resolved.art?.masterRoots?.length || resolved.art?.archives?.length ?
+            await createContentSession({
+                config: resolved,
+                contentBase,
+                indexExceptionStage: exceptionTracker,
+            })
+        :   null);
+    session?.assertContext({ config: resolved, contentBase });
     if (session?.problems.length) {
         findings.push(...session.problems);
-        await session.dispose();
+        if (!suppliedSession) await session.dispose();
         return null;
     }
     let dir;
@@ -1316,6 +1352,7 @@ async function prepareWorld(resolved, { contentBase, findings, edition, companio
             records,
             parsed,
             database: db,
+            exceptionTracker,
             audience: "public",
         });
         const gates = siteGates(publicCollected.pages, publicCollected, {
@@ -1337,7 +1374,7 @@ async function prepareWorld(resolved, { contentBase, findings, edition, companio
             await gmDb?.close?.();
             await db.close?.();
             fs.rmSync(dir, { recursive: true, force: true });
-            await session?.dispose();
+            if (!suppliedSession) await session?.dispose();
             return null;
         }
 
@@ -1369,15 +1406,16 @@ async function prepareWorld(resolved, { contentBase, findings, edition, companio
             collected,
             gmFiles,
             sqlTables,
+            exceptionTracker,
             assets,
             md,
             glyphs,
             masterByPath,
             screenByPath,
-            session,
+            session: suppliedSession ? undefined : session,
         };
     } catch (error) {
-        await session?.dispose();
+        if (!suppliedSession) await session?.dispose();
         await gmDb?.close?.();
         await db?.close?.();
         if (dir) fs.rmSync(dir, { recursive: true, force: true });
@@ -1494,6 +1532,7 @@ async function selectBook(
 async function buildBook(book, shared) {
     const { resolved, world, selection, outDir, contentBase, version, findings, elsewhere } =
         shared;
+    const firstFinding = findings.length;
     // The index lists the notes this book is home to; a note whose home is
     // another book is a reprint, and its term is in that book's index.
     const index = {
@@ -1880,16 +1919,7 @@ async function buildBook(book, shared) {
         // the body and its column, exactly as the site build reports them.
         // Reading it as `message` yields `[object Object]` and discards the
         // position, which is the one thing a reader needs to find the fence.
-        for (const err of expanded.findings.tables) {
-            findings.push({
-                file: page.file,
-                ...(typeof err.line === "number" ?
-                    { line: (page.bodyLine ?? 1) + err.line, column: err.column }
-                :   {}),
-                severity: "error",
-                message: err.reason ?? String(err.message ?? err),
-            });
-        }
+        findings.push(...pdfTableFindings(page, expanded.findings));
         findings.push(...expanded.findings.expressions);
         // A link finding carries the authored link and which occurrence of it
         // this was, which is exactly what locates it: the position is implicit
@@ -1923,6 +1953,7 @@ async function buildBook(book, shared) {
                 // sentence of its own; an embed's directive complaint carries
                 // the sentence instead.
                 message: err.message ?? (err.reason ? linkFindingMessage(err) : String(err)),
+                ...(err.rule ? { rule: err.rule } : {}),
             });
         }
         stageImages(expanded.markdown, page.file, columns);
@@ -2281,6 +2312,8 @@ async function buildBook(book, shared) {
     );
     const typPath = path.join(outDir, stem.replace(/\.pdf$/, ".typ"));
     const pdfPath = path.join(outDir, stem);
+    if (findings.slice(firstFinding).some((finding) => finding.rule === "content.table-incomplete"))
+        return { built: false, typ: null, pdf: null, imageReports: [], stats: null };
     fs.writeFileSync(typPath, source);
 
     const imageReports = await resamplePdfImages(

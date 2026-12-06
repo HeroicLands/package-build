@@ -456,7 +456,9 @@ export function registerContentCommands(cli) {
         .command(withIndexPreflight(withBodyPreflight(siteCommand()), publishesContentPages))
         .command(
             withIndexPreflight(
-                withBodyPreflight(pdfCommand(), (config) => Boolean(config.pdf)),
+                withSiteExceptions(
+                    withBodyPreflight(pdfCommand(), (config) => Boolean(config.pdf)),
+                ),
                 (config) => config.pdf && publishesContentPages(config),
             ),
         )
@@ -2775,6 +2777,9 @@ function pdfCommand() {
                     return;
                 }
                 const result = await buildPdf({
+                    config: argv[CONTENT_CONFIG],
+                    session: argv[CONTENT_SESSION],
+                    exceptionTracker: argv[EXCEPTION_SITE_STAGE],
                     edition: argv.edition,
                     ...(argv.book !== undefined ? { book: String(argv.book) } : {}),
                     ...(argv.out ? { out: argv.out } : {}),
@@ -2803,6 +2808,10 @@ function pdfCommand() {
 
                 for (const book of result.books) {
                     const { stats } = book;
+                    if (!stats) {
+                        log.info(`${book.id}: book was not written`);
+                        continue;
+                    }
                     log.info(
                         `${book.id}: ${stats.notes} entr(ies) and ${stats.prose} prose ` +
                             `file(s) across ${stats.sections} section(s)` +

@@ -172,6 +172,65 @@ afterAll(() => {
 });
 
 it(
+    "filters a PDF page-break exception only on its authored note",
+    () => {
+        const dir = makeRepo("content");
+        try {
+            for (const name of ["dagger", "sword"])
+                fs.appendFileSync(
+                    path.join(dir, "assets/content/Gear", `${name}.md`),
+                    "\nText.\n--- {.page-break}\n",
+                );
+            fs.appendFileSync(
+                path.join(dir, "package-build.config.yaml"),
+                "\nexceptions:\n  - rule: content.page-break-placement\n    address: weapongear-dagger\n    reason: Known\n",
+            );
+            const result = build(dir, "--no-compile");
+            expect(result.status).not.toBe(0);
+            const errors = result.out
+                .split("\n")
+                .filter((line) => line.includes("[content.page-break-placement]"));
+            expect(errors).toHaveLength(1);
+            expect(errors[0]).toContain("sword.md");
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    },
+    SUBPROCESS_TEST_TIMEOUT,
+);
+
+it(
+    "reports an incomplete GM companion without treating missing stats as a crash",
+    () => {
+        const dir = makeRepo("content");
+        try {
+            const config = path.join(dir, "package-build.config.yaml");
+            fs.writeFileSync(
+                config,
+                fs
+                    .readFileSync(config, "utf8")
+                    .replace(
+                        "          document: book.yaml",
+                        "          document: book.yaml\n          gmCompanion: true",
+                    ),
+            );
+            fs.writeFileSync(
+                path.join(dir, "assets/content/Gear/hidden.md"),
+                "---\ntype: weapongear\nshortcode: hidden\nname: { full: Hidden }\ntags: [gm]\n---\n\n```sql\nSELECT FROM\n```\n",
+            );
+            const result = build(dir, "--no-compile");
+            expect(result.status).not.toBe(0);
+            expect(result.out).toContain("[content.table-incomplete]");
+            expect(result.out).toContain("core_gm: book was not written");
+            expect(result.out).not.toContain("Cannot read properties of null");
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    },
+    SUBPROCESS_TEST_TIMEOUT,
+);
+
+it(
     "refuses private master output directories and descendant symlinks before writing",
     async () => {
         const dir = makeRepo("content");
