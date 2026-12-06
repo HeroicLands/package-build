@@ -84,6 +84,8 @@ import { fileURLToPath } from "node:url";
 import Handlebars from "handlebars";
 import MarkdownIt from "markdown-it";
 import { isGmNote } from "./note-vocabulary.mjs";
+import { normalizeName } from "./name-forms.mjs";
+import { typographicText } from "./typographer.mjs";
 
 import { siteCodeStylesheet } from "./content-styles.mjs";
 import { groupDictionaryLists } from "./dictionary-html.mjs";
@@ -152,6 +154,7 @@ const { unescapeAll } = new MarkdownIt().utils;
 
 /** @param {unknown} value */
 const text = (value) => (value === undefined || value === null ? "" : String(value));
+const apostrophes = (value) => typographicText(text(value));
 
 /** A string with its first letter capitalised and its separators read as spaces. */
 export function humanize(value) {
@@ -390,18 +393,18 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
     /** The chrome every page shares. */
     const chrome = (page) => {
         const menu = (site.menu ?? []).map((item) => ({
-            name: item.name,
+            name: apostrophes(item.name),
             url: safeUrl(item.url),
             active: Boolean(item.active) || (page.permalink && item.url === page.permalink),
             children: (item.children ?? []).map((child) => ({
-                name: child.name,
+                name: apostrophes(child.name),
                 url: safeUrl(child.url),
             })),
             hasChildren: (item.children ?? []).length > 0,
         }));
         const brand = params.brand ?? {};
         return {
-            title: site.title,
+            title: apostrophes(site.title),
             homeUrl: relUrl(site, ""),
             menu,
             hasMenu: menu.length > 0,
@@ -416,7 +419,7 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
             },
             feed:
                 site.feed ?
-                    { title: text(site.feed.title), url: safeUrl(site.feed.url) }
+                    { title: apostrophes(site.feed.title), url: safeUrl(site.feed.url) }
                 :   undefined,
             hasActions: menu.length > 0 || Boolean(params.search),
             brand: {
@@ -450,8 +453,8 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
             subtype: type === "" ? "default" : "",
             context: page.url,
         });
-        const title = text(page.title);
-        const tagline = text(frontmatter.description);
+        const title = apostrophes(page.title);
+        const tagline = apostrophes(frontmatter.description);
         if (!title && !tagline && !url) return undefined;
         return { bannerUrl: url, title, tagline };
     };
@@ -461,8 +464,8 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
 
     /** One infobox entry; one that leads outside the reachable pages is its text alone. */
     const entryOf = (entry) => ({
-        lead: text(entry?.lead),
-        text: text(entry?.text),
+        lead: apostrophes(entry?.lead),
+        text: apostrophes(entry?.text),
         url: entry?.url && visible(entry.url) ? safeUrl(entry.url) : "",
     });
 
@@ -471,9 +474,9 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
         const kind = row.kind || "text";
         if (kind === "link") return { isLink: true, entry: entryOf(row.value) };
         if (kind === "links") return { isLinks: true, entries: (row.value ?? []).map(entryOf) };
-        if (kind === "list") return { text: (row.value ?? []).join(", ") };
+        if (kind === "list") return { text: (row.value ?? []).map(apostrophes).join(", ") };
         if (kind === "number") {
-            const digits = text(row.value);
+            const digits = apostrophes(row.value);
             return {
                 text:
                     /^-?[0-9]+$/.test(digits) ?
@@ -481,7 +484,7 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
                     :   digits,
             };
         }
-        return { text: text(row.value) };
+        return { text: apostrophes(row.value) };
     };
 
     /** One infobox section, or `undefined` when it holds nothing to draw. */
@@ -505,24 +508,60 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
         if (!Array.isArray(items) || !items.length) return undefined;
         const view = {
             id: text(section.id),
-            label: text(section.label),
+            label: apostrophes(section.label),
             [layout]: true,
         };
         if (layout === "rows") {
             view.rows = items
-                .map((row) => ({ label: text(row.label), ...valueOf(row) }))
+                .map((row) => {
+                    if (row.label === "Other names" && row.kind === "list") {
+                        const names = row.value
+                            .filter(
+                                (name) => normalizeName(name) !== normalizeName(text(page.title)),
+                            )
+                            .map((name) => {
+                                if (
+                                    ![
+                                        "place",
+                                        "being",
+                                        "affiliation",
+                                        "culture",
+                                        "people",
+                                    ].includes(page.params?.type)
+                                )
+                                    return apostrophes(name);
+                                return apostrophes(
+                                    name.replace(/^\p{L}/u, (letter) => {
+                                        const upper = letter.toLocaleUpperCase();
+                                        return [...upper].length === 1 ? upper : letter;
+                                    }),
+                                );
+                            });
+                        return {
+                            label: apostrophes(row.label),
+                            ...valueOf({ ...row, value: names }),
+                        };
+                    }
+                    if (row.label === "Name" && row.kind === "text") {
+                        return {
+                            label: apostrophes(row.label),
+                            ...valueOf({ ...row, value: apostrophes(row.value) }),
+                        };
+                    }
+                    return { label: apostrophes(row.label), ...valueOf(row) };
+                })
                 .filter((row) => row.isLink || row.isLinks || present(row.text));
             if (!view.rows.length) return undefined;
         } else if (layout === "grid") {
             view.cells = items.map((cell) => ({
-                label: text(cell.label),
-                value: text(cell.value),
+                label: apostrophes(cell.label),
+                value: apostrophes(cell.value),
             }));
         } else if (layout === "runin") {
             view.groups = items
                 .filter((group) => (group.entries ?? []).length)
                 .map((group) => ({
-                    label: text(group.label),
+                    label: apostrophes(group.label),
                     entries: group.entries.map(entryOf),
                 }));
             if (!view.groups.length) return undefined;
@@ -539,11 +578,11 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
             const sections = (box.sections ?? [])
                 .map((section) => sectionOf(section, page))
                 .filter(Boolean);
-            const statement = text(box.statement);
+            const statement = apostrophes(box.statement);
             if (!sections.length && !(box.kind === "system" && statement)) continue;
             boxes.push({
                 id: text(box.id),
-                title: text(box.title),
+                title: apostrophes(box.title),
                 statement: box.kind === "system" ? statement : "",
                 sections: box.kind === "system" && statement ? [] : sections,
             });
@@ -562,8 +601,8 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
             seen.add(ref.url);
             deliberate.push({
                 url: safeUrl(ref.url),
-                title: text(ref.title),
-                gloss: text(ref.gloss),
+                title: apostrophes(ref.title),
+                gloss: apostrophes(ref.gloss),
             });
         }
         for (const ref of [...(related.mentions ?? []), ...(related.backlinks ?? [])]) {
@@ -575,7 +614,7 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
         for (const ref of merged) {
             const type = isPost(ref) ? "post" : ref.type || "page";
             if (!groups.has(type)) groups.set(type, []);
-            groups.get(type).push({ url: safeUrl(ref.url), title: text(ref.title) });
+            groups.get(type).push({ url: safeUrl(ref.url), title: apostrophes(ref.title) });
         }
         const rows = [...groups].map(([type, refs]) => ({
             label: TYPE_LABELS[type] ?? humanize(type),
@@ -611,7 +650,7 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
             narrow,
         );
         if (!prev && !next) return undefined;
-        const link = (item) => item && { url: safeUrl(item.url), title: text(item.title) };
+        const link = (item) => item && { url: safeUrl(item.url), title: apostrophes(item.title) };
         return { prev: link(prev), next: link(next) };
     };
 
@@ -737,14 +776,14 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
                 );
                 return {};
             }
-            const heading = (item) => ({ title: text(item.title), class: text(item.class) });
+            const heading = (item) => ({ title: apostrophes(item.title), class: text(item.class) });
             const card = (item) => ({
-                title: text(item.title),
+                title: apostrophes(item.title),
                 url: safeUrl(item.url),
-                text: text(item.text),
+                text: apostrophes(item.text),
                 key: text(item.key),
                 imageUrl: item.image ? cdnUrl(site, item.image) : "",
-                alt: text(item.alt) || text(item.title),
+                alt: apostrophes(item.alt) || apostrophes(item.title),
             });
             const headings = (home.headings ?? []).map(heading);
             const cards = (home.cards ?? []).map(card);
@@ -754,8 +793,8 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
                         present(home.herotitle) || home.heroimage ?
                             {
                                 bannerUrl: home.heroimage ? cdnUrl(site, home.heroimage) : "",
-                                title: text(home.herotitle),
-                                tagline: text(home.herotagline),
+                                title: apostrophes(home.herotitle),
+                                tagline: apostrophes(home.herotagline),
                             }
                         :   undefined,
                     headings,
@@ -771,8 +810,8 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
             const taxonomy = page.kind === "taxonomy";
             const items = unlisted.map((member) => ({
                 url: safeUrl(member.url),
-                title: text(member.title),
-                text: taxonomy ? "" : text(member.description),
+                title: apostrophes(member.title),
+                text: taxonomy ? "" : apostrophes(member.description),
                 count: taxonomy ? String(member.count ?? 0) : "",
             }));
             const body = present(page.content) ? groupDictionaryLists(page.content) : "";
@@ -803,7 +842,7 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
                     words.length > 100 ? `${words.slice(0, 100).join(" ")}…` : words.join(" ");
                 return {
                     url: safeUrl(post.url),
-                    title: text(post.title),
+                    title: apostrophes(post.title),
                     date: dateParts(post.date),
                     preview,
                 };
@@ -821,13 +860,13 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
             const frontmatter = page.params ?? {};
             const date = dateParts(frontmatter.date ?? page.date);
             const tags = tagsOf(page);
-            const series = text(frontmatter.series);
+            const series = apostrophes(frontmatter.series);
             const content = present(page.content) ? groupDictionaryLists(page.content) : "";
             const meta = date || tags || series ? { series, date, tags } : undefined;
             const related = relatedOf(page);
             const nav = navOf(page, false);
             const hero = heroOf(page);
-            const author = text(frontmatter.data?.author) || text(params.author);
+            const author = apostrophes(frontmatter.data?.author) || apostrophes(params.author);
             const search = searchOf(page, hero, {
                 filters: [
                     { name: "author", values: author ? [author] : [] },
@@ -862,12 +901,16 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
                     skipped++;
                     continue;
                 }
-                links.push({ url: safeUrl(url), title: text(link.title), text: text(link.text) });
+                links.push({
+                    url: safeUrl(url),
+                    title: apostrophes(link.title),
+                    text: apostrophes(link.text),
+                });
             }
             return {
                 heroUrl: hero,
-                tagline: text(notfound.tagline) || "This site has no page at",
-                noun: text(notfound.sitenoun) || "site",
+                tagline: apostrophes(notfound.tagline) || "This site has no page at",
+                noun: apostrophes(notfound.sitenoun) || "site",
                 links: listOf(links),
             };
         },
@@ -904,11 +947,14 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
         const isHome = page.kind === "home";
         const common = chrome(page);
         const body = layout({ ...view, site: common });
-        const description = text(page.params?.description) || text(params.description);
+        const description = apostrophes(page.params?.description || params.description);
         return compiled.base({
             site: common,
             head: {
-                title: isHome ? text(site.title) : `${text(page.title)} — ${text(site.title)}`,
+                title:
+                    isHome ?
+                        apostrophes(site.title)
+                    :   `${apostrophes(page.title)} — ${apostrophes(site.title)}`,
                 description,
             },
             body,

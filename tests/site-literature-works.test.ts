@@ -78,8 +78,8 @@ describe("the site build sets In song and story on each subject's page", () => {
         const body = published(rel).content;
         const start = body.indexOf("{#insongandstory}");
         if (start < 0) return "";
-        const from = body.lastIndexOf("\n# ", start) + 1;
-        const next = body.indexOf("\n# ", start);
+        const from = body.lastIndexOf("\n## ", start) + 1;
+        const next = body.indexOf("\n## ", start);
         return body.slice(from, next < 0 ? undefined : next).trim();
     };
 
@@ -124,12 +124,12 @@ describe("the site build sets In song and story on each subject's page", () => {
 
     it("lists every work naming a subject, once each, sorted by title, with its form", () => {
         expect(section("being-hero.md")).toBe(
-            "# In song and story {#insongandstory}\n\n" +
+            "## In song and story {#insongandstory}\n\n" +
                 "- [An Elegy](/demo/lore-elegy/)\n" +
                 "- [Saga of Skrildmyl](/demo/lore-saga/) (epic)",
         );
         expect(section("place-mountain.md")).toBe(
-            "# In song and story {#insongandstory}\n\n" +
+            "## In song and story {#insongandstory}\n\n" +
                 "- [Annals of the Pass](/demo/lore-chronicle/) (chronicle)\n" +
                 "- [Saga of Skrildmyl](/demo/lore-saga/) (epic)",
         );

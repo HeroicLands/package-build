@@ -262,7 +262,7 @@ export const CONSTRUCTS: Record<string, Construct> = {
         },
         web: {
             sees: [
-                /<h2 id="a-setext-heading">A Setext Heading<\/h2>/,
+                /<h3 id="a-setext-heading">A Setext Heading<\/h3>/,
                 /<pre[^>]*><code>indented code line/,
                 /<a href="https:\/\/example\.org\/reference">link<\/a>/,
                 /<a href="https:\/\/example\.org\/auto">https:\/\/example\.org\/auto<\/a>/,
@@ -313,7 +313,7 @@ export const CONSTRUCTS: Record<string, Construct> = {
             sees: [/<!-- page "Names and secrets" type=text/],
             absent: [/\{#names\}/],
         },
-        web: { sees: [/<h1 id="names">Names and secrets<\/h1>/], absent: [/\{#names\}/] },
+        web: { sees: [/<h2 id="names">Names and secrets<\/h2>/], absent: [/\{#names\}/] },
         preview: { sees: [/<h1 id="names">Names and secrets<\/h1>/], absent: [/\{#names\}/] },
         book: {
             sees: [/\[Names and secrets\] <lore-corpus--names>/],
@@ -486,7 +486,7 @@ export const CONSTRUCTS: Record<string, Construct> = {
         },
         web: {
             sees: [
-                /<details class="secret" data-pagefind-ignore>\s*<summary class="secret">Secret<\/summary>\s*<h2 id="cellar" class="secret">The Cellar<\/h2>\s*<p>The cellar door opens onto a cistern\.<\/p>/,
+                /<details class="secret" data-pagefind-ignore>\s*<summary class="secret">Secret<\/summary>\s*<h3 id="cellar" class="secret">The Cellar<\/h3>\s*<p>The cellar door opens onto a cistern\.<\/p>/,
             ],
             absent: [
                 /<summary class="secret">Secret<\/summary>\s*<details/,

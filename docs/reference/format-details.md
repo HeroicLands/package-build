@@ -139,7 +139,9 @@ order** — the very table each `### type:` section below states. There is no
 second list, so a key added to a type appears in the book, on the website and
 in a compendium journal with no further edit. A `Name` row stands first on
 every note, because every note has one. An `Other names` row follows it when
-the note's `name` lists any forms, preserving their authored order.
+the note's `name` lists any forms, preserving their authored order. The website
+omits a form equal to the page title and capitalizes the first letter of proper
+names.
 
 A few keys carry no row, and the reason in each case is one of exactly three —
 the key is **machinery**, steering a build or an interface rather than

@@ -207,7 +207,8 @@ declines one with `data.banner: none`.
 The build appends sections to the end of a note's body before the page is
 written: what lies within a place, who governs it and what an affiliation
 governs, the events concerning the note, the works naming it, and the map
-from a place. Each is an H1 with a fixed anchor followed by ordinary
+from a place. Each is an H2 with a fixed anchor on the website, and an H1 in
+the journal and book, followed by ordinary
 Markdown, so the theme draws it as it draws any authored section — a heading
 in the page, an entry in the table of contents — and no partial, class or
 front-matter key is involved. The same Markdown is a page of the Foundry
