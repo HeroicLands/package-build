@@ -2,6 +2,11 @@
 import { expect, it } from "vitest";
 import { collectAnchors, markupAnchorFindings, noteAnchorFindings } from "../engine/anchors.mjs";
 import { renderFoundryMarkdown } from "../engine/helpers.mjs";
+import { markupFindings } from "../engine/markup-validation.mjs";
+import { runMarkdownlint } from "../engine/markdownlint-run.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 it("indexes div, span and verse anchors without indexing literal code examples", () => {
     const source = [
@@ -42,6 +47,32 @@ it("rejects markup identifier collisions across constructs", () => {
         },
     ]);
     expect(markupAnchorFindings(":@ Caption {#same}\n\n::: {#same}\nText.\n:::")).toHaveLength(1);
+});
+
+it("keeps semantic anchor checks in note lint and outside generic formatting checks", () => {
+    const source = "[One]{#same} and [Two]{#same}.";
+    expect(markupFindings(source, "note.md")).toEqual([]);
+    expect(
+        markupFindings(source, "note.md", undefined, undefined, { includeAnchors: true }),
+    ).toMatchObject([{ file: "note.md", rule: "content.markup-anchor-duplicate" }]);
+});
+
+it("allows markdownlint to fix a note with duplicate anchors", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "anchor-format-"));
+    const file = path.join(root, "note.md");
+    try {
+        fs.writeFileSync(file, "[One]{#same} and [Two]{#same}.   \n");
+        const result = await runMarkdownlint({
+            directory: root,
+            globs: ["*.md"],
+            defaults: { config: { default: false, MD009: true }, gitignore: false },
+            fix: true,
+        });
+        expect(result.markup).toEqual([]);
+        expect(fs.readFileSync(file, "utf8")).toBe("[One]{#same} and [Two]{#same}.\n");
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
 });
 
 it("distinguishes event and markup anchor collisions", () => {

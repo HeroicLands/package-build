@@ -65,6 +65,27 @@ function fixture() {
 }
 
 describe("site exceptions", () => {
+    it("reports event-to-prose collisions unless the owning note is excepted", () => {
+        const { root, config } = fixture();
+        for (const code of ["first", "second"])
+            fs.writeFileSync(
+                path.join(root, `assets/content/${code}.md`),
+                `---\ntype: doc\nsubType: rules\nshortcode: ${code}\nname: { full: ${code} }\ndata:\n  events:\n    - id: same\n      summary: An event\n      when: "1"\n---\n\n# Heading {#same}\n\nText.\n`,
+            );
+        const tracker = createExceptionTracker({
+            rules: createPackageDiagnosticRuleRegistry(),
+            contentPackage: "demo",
+            entries: [
+                { rule: "content.event-anchor-duplicate", address: "doc-first", reason: "Known" },
+            ],
+        });
+        const result = buildSite({ config, exceptionTracker: tracker });
+        const errors = result.secretErrors.filter(
+            (finding) => finding.rule === "content.event-anchor-duplicate",
+        );
+        expect(errors).toMatchObject([{ address: "demo-note-doc-second", line: 8 }]);
+        expect(tracker.counts()).toEqual([1]);
+    });
     it("filters duplicate markup anchors only for the addressed note", () => {
         const { root, config } = fixture();
         for (const code of ["first", "second"])

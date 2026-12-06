@@ -27,6 +27,70 @@ class SkillPass extends BasePackCompiler {
 }
 
 describe("Foundry exception filtering", () => {
+    it("fails an event-to-prose collision on the unexcepted source note", async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "foundry-event-anchor-"));
+        const content = path.join(root, "content"),
+            dest = path.join(root, "out");
+        fs.mkdirSync(content);
+        fs.mkdirSync(dest);
+        for (const [code, name] of [
+            ["clmb", "Climbing"],
+            ["jmp", "Jumping"],
+        ])
+            fs.writeFileSync(
+                path.join(content, `${code}.md`),
+                `---\ntype: skill\nshortcode: ${code}\nname:\n  full: ${name}\ndata:\n  events:\n    - id: same\n      summary: An event\n      when: "1"\n---\n\n# Heading {#same}\n\nText.\n`,
+            );
+        try {
+            const records = indexRecordsFor({ contentBase: content, skipDirectories: [] });
+            const index = buildContentLinkIndex(
+                content,
+                { resolveOrNull: () => null },
+                { records },
+            );
+            const tracker = createExceptionTracker({
+                rules: createDiagnosticRuleRegistry(CONTENT_BLOCK_RULES),
+                contentPackage: "sohl",
+                entries: [
+                    {
+                        rule: "content.event-anchor-duplicate",
+                        address: "skill-clmb",
+                        reason: "Known",
+                    },
+                ],
+            });
+            tracker.registerNotes(["sohl-sohl-skill-clmb", "sohl-sohl-skill-jmp"]);
+            const pass: any = new SkillPass({
+                contentBase: content,
+                dest,
+                skipDirectories: [],
+                exceptionTracker: tracker,
+            } as any);
+            pass.corpus = {
+                records,
+                parsed: new Map(),
+                foreign: {},
+                audiences: { public: { linkIndex: index }, all: { linkIndex: index } },
+            };
+            pass.linkIndex = index;
+            pass.eventNotes = () => [];
+            pass.currentDate = "1";
+            const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+            try {
+                await pass.compile();
+                expect(pass.compiledCount).toBe(1);
+                expect(pass.errorCount).toBe(1);
+                expect(tracker.counts()).toEqual([1]);
+                expect(errors.mock.calls.map((args) => String(args[0])).join("\n")).toContain(
+                    "[content.event-anchor-duplicate]",
+                );
+            } finally {
+                errors.mockRestore();
+            }
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
     it("waives a markup anchor collision only on the selected note", async () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), "foundry-anchors-"));
         const content = path.join(root, "content"),

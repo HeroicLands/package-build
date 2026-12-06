@@ -49,10 +49,11 @@ function shortcodeErrors(body) {
  *   languages, faces and maps. Given, text marked with `lang=`, `font=` and
  *   `enc=` is checked against them; a caller with no package configuration
  *   leaves it out.
+ * @param {{includeAnchors?: boolean}} [options] - Include note-level anchor collisions.
  * @returns {Array<{file: string, line: number, column: number, severity: string, message: string}>} Syntax errors,
  *   then warnings.
  */
-export function markupFindings(source, file, syntax, runs) {
+export function markupFindings(source, file, syntax, runs, { includeAnchors = false } = {}) {
     const body = String(source ?? "").replace(
         /^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/,
         (frontmatter) => frontmatter.replace(/[^\r\n]/g, " "),
@@ -78,7 +79,7 @@ export function markupFindings(source, file, syntax, runs) {
         ...(scanned?.blocks ?? scanBlocks(body)).errors,
         ...(scanned?.alerts ?? scanAlerts(body)).errors,
         ...scanPageBreaks(body).errors,
-        ...markupAnchorFindings(body, syntax),
+        ...(includeAnchors ? markupAnchorFindings(body, syntax) : []),
         ...verseErrors,
         ...(marked?.errors ?? []),
         ...shortcodeErrors(body),
