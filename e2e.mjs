@@ -799,7 +799,7 @@ export function suiteExecutables(command) {
 }
 
 /** The Chrome for Testing build shared by local and CI Cypress runs. */
-export const CHROME_BUILD_ID = "160.0.8191.0";
+export const CHROME_BUILD_ID = "161.0.8204.0";
 
 /**
  * The browser cache survives reseeding and container teardown.
