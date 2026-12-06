@@ -247,7 +247,7 @@ it("reports the actual path of a collected note when a roster exposes a secret m
     const os = await import("node:os");
     const path = await import("node:path");
     const YAML = (await import("yaml")).default;
-    const { indexRecordsFor, serializeContentIndex } = await import("../engine/content-index.mjs");
+    const { indexRecordsFor } = await import("../engine/content-index.mjs");
     const { configFromData } = await import("../engine/pack-config.mjs");
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "office-source-"));
     fs.writeFileSync(
@@ -292,15 +292,54 @@ it("reports the actual path of a collected note when a roster exposes a secret m
             `---\n${YAML.stringify(fm)}---\n\nText.\n`,
         );
     try {
-        const records = indexRecordsFor({
-            contentBase: config.paths.content,
-            config,
-            skipDirectories: [],
-        });
-        expect(() => serializeContentIndex(records)).toThrow(
-            /Guild\.md: error:.*affiliation\.office-holder-secret/,
-        );
+        expect(() =>
+            indexRecordsFor({
+                contentBase: config.paths.content,
+                config,
+                skipDirectories: [],
+            }),
+        ).toThrow(/Guild\.md: error:.*affiliation\.office-holder-secret/);
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }
+});
+
+it("refuses glossary-only public rendering of an unsafe roster while keeping the complete audience", async () => {
+    const { lexicalSectionsFor } = await import("../engine/lexical-sections.mjs");
+    const { renderGlossary } = await import("../engine/dictionary-layout.mjs");
+    const records = [
+        {
+            package: "sample",
+            type: "affiliation",
+            shortcode: "guild",
+            address: "sample-note-affiliation-guild",
+            file: { path: "guild.md" },
+            name: { full: "Guild" },
+            data: {
+                glossary: [{ name: "Keeper" }],
+                governance: {
+                    offices: {
+                        Keeper: {
+                            description: "Keeps records",
+                            holders: [{ being: "being-hero" }],
+                        },
+                    },
+                },
+            },
+        },
+        {
+            package: "sample",
+            type: "being",
+            shortcode: "hero",
+            address: "sample-note-being-hero",
+            file: { path: "hero.md" },
+            name: { full: "Hero" },
+            data: { affiliations: { "affiliation-guild": { secret: true } } },
+        },
+    ];
+    expect(() => lexicalSectionsFor(records, records)).toThrow("affiliation.office-holder-secret");
+    const all = lexicalSectionsFor(records, records, { audience: "all" });
+    const section = [...all.values()].flat().find((entry) => entry.slug === "glossary");
+    expect(section).toBeDefined();
+    expect(renderGlossary(section.result)).toContain("sample-note-being-hero");
 });

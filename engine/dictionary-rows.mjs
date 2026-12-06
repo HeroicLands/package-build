@@ -51,6 +51,7 @@
 
 import { pluralOf, pluralByRule } from "./word-inflections.mjs";
 import { isSecretStanding, standingOffices } from "./standings.mjs";
+import { assertPublicOfficePrivacy } from "./office-privacy.mjs";
 export { pluralOf, pluralByRule } from "./word-inflections.mjs";
 import { createHash } from "node:crypto";
 import { parseAddress, renderAddress } from "./address.mjs";
@@ -236,6 +237,7 @@ function refKey(value, pkg, type, types) {
  *   together for marked words. Terms carry every column of {@link TERM_COLUMNS}.
  */
 export function dictionaryAndTermRows(records, all = records, { audience = "public" } = {}) {
+    if (audience === "public") assertPublicOfficePrivacy([...records, ...all]);
     const byKey = new Map();
     for (const record of all) {
         if (!isNoteRecord(record)) continue;
