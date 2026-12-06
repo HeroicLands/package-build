@@ -14,6 +14,13 @@ import { indexRecordsFor } from "../engine/content-index.mjs";
 import { markdownToTypst } from "../engine/pdf-render.mjs";
 
 describe("PDF note exceptions", () => {
+    it("preserves caption rules in renderer findings", () => {
+        const findings: any[] = [];
+        markdownToTypst(": Caption\n\n---", { file: "/note.md", findings });
+        expect(findings).toContainEqual(
+            expect.objectContaining({ file: "/note.md", rule: "content.caption-item-unsupported" }),
+        );
+    });
     it("keeps coded table findings and unsuppressible incomplete output at their source", () => {
         const result = pdfTableFindings(
             { file: "/note.md", bodyLine: 9 },

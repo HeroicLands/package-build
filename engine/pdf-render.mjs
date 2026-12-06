@@ -389,7 +389,7 @@ function reportUnrenderable(source, definitions, opts, original) {
             error,
         );
     for (const error of scanFigures(source).errors)
-        report(linePosition(error.line, error.column, opts), "error", error.message);
+        report(linePosition(error.line, error.column, opts), "error", error.message, error);
     // An image sharing its paragraph with other text, or an address or title
     // the website's own lint already refuses — asked here too, so the book
     // fails on the same input rather than typesetting the directive as

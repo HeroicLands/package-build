@@ -2808,6 +2808,10 @@ function pdfCommand() {
 
                 for (const book of result.books) {
                     const { stats } = book;
+                    if (!stats) {
+                        log.info(`${book.id}: book was not written`);
+                        continue;
+                    }
                     log.info(
                         `${book.id}: ${stats.notes} entr(ies) and ${stats.prose} prose ` +
                             `file(s) across ${stats.sections} section(s)` +

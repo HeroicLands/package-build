@@ -1122,6 +1122,7 @@ async function companionWorld(world, selection, resolved, contentBase, findings)
         records: world.records,
         parsed: world.parsed,
         database: world.gmDb,
+        exceptionTracker: world.exceptionTracker,
         audience: "all",
         only: selected,
     });
@@ -1351,6 +1352,7 @@ async function prepareWorld(
             records,
             parsed,
             database: db,
+            exceptionTracker,
             audience: "public",
         });
         const gates = siteGates(publicCollected.pages, publicCollected, {
@@ -1404,6 +1406,7 @@ async function prepareWorld(
             collected,
             gmFiles,
             sqlTables,
+            exceptionTracker,
             assets,
             md,
             glyphs,
