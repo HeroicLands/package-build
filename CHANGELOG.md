@@ -1,5 +1,37 @@
 # @heroiclands/package-build
 
+## 25.13.3
+
+**Languages and scripts**
+
+- Sound encodings can use shared invisible sound codes when a font does not draw a sound.
+- Encoding documents can name the script they write.
+- Script text uses its font's line spacing so stacked marks have room between lines.
+
+**Content and notes**
+
+- Eye and hair colors accept gray.
+- Generated character portraits and mystical item icons resolve in game.
+- GM population figures and hidden seats or governments appear as secret sections in ordinary journal packs.
+- Places can list sites, including sites without their own notes, in a generated table.
+
+**Rendering and sites**
+
+- The build reports an error when a figure picture's site, Foundry or book image does not keep its original's proportions.
+- A book can include a separate companion containing its Game Master notes.
+
+**Builds and commands**
+
+- Artwork archives can include a picture catalog.
+
+**Upgrading**
+
+- Every picture and icon declares its subject in its provenance; the `other` subject also requires a short description.
+
+**Miscellaneous**
+
+- Packages can include non-AI pictures licensed under CC-BY-SA-3.0.
+
 ## 25.13.2
 
 **Content and notes**
