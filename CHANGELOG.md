@@ -1,5 +1,27 @@
 # @heroiclands/package-build
 
+## 25.13.4
+
+**Content and notes**
+
+- A culture, folk or polity note can declare the English name of its people under `data.english`: the demonym and its reading, with an optional adjective, plural and land.
+- `data.english` stands beside `data.demonym`, which keeps the setting's own spelling and is not checked.
+- An English name holding an accent, a digit, a symbol or any character other than a letter, space, hyphen or apostrophe is reported at that character.
+- An English name that does not begin with a capital letter is reported at its first character; the reading is held to the same letters but may begin in lowercase.
+- An empty form, or a key the block does not take, is reported at that key.
+- The infobox shows each part of the English name in a row labelled as English, such as English demonym and English reading.
+- Accounts retain an event’s role without repeating the event in Events.
+- Offices can name the rank level that holds them, and an unknown level is reported at the office.
+- Place chronologies show world events that reached the place.
+- Authors can keep a home, settlement location, or skill reference private while retaining it for the game master.
+- HM3 actor items can use a model reference to select the item they embed.
+
+**Rendering and sites**
+
+- Site pages show proper names with an initial capital and omit names that repeat the page title.
+- Page titles, descriptions and headings use consistent apostrophes.
+- Generated site sections appear below the page title at the same level as other main sections.
+
 ## 25.13.3
 
 **Languages and scripts**
