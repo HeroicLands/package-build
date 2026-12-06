@@ -10,7 +10,8 @@ import { lintNote } from "../engine/frontmatter-lint.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
 import { collectContentIndex, serializeContentIndex } from "../engine/content-index.mjs";
-import { ENGLISH_NAME_SUBTYPES, firstNonEnglishLetter } from "../engine/english-names.mjs";
+import { ENGLISH_NAME_SUBTYPES, englishFormProblem } from "../engine/english-names.mjs";
+import { noteInfobox } from "../engine/infobox.mjs";
 
 const file = "assets/content/Cultures/Example.md";
 
@@ -106,11 +107,88 @@ describe("data.english", () => {
     });
 
     it("reads a decomposed accent and a letter outside A to Z as not English", () => {
-        expect(firstNonEnglishLetter("Vilérian")).toBe("́");
-        expect(firstNonEnglishLetter("Førland")).toBe("ø");
-        expect(firstNonEnglishLetter("Aelwythan")).toBeUndefined();
+        expect(englishFormProblem("Vile\u0301rian")).toEqual({
+            char: "\u0301",
+            index: 4,
+            problem:
+                'has the combining mark U+0301 on "e": an English form is written in the ' +
+                "letters A to Z, with no diacritic",
+        });
+        expect(englishFormProblem("Førland")?.char).toBe("ø");
+        expect(englishFormProblem("Aelwythan")).toBeUndefined();
+        expect(englishFormProblem("O’Neill‐Reach")).toBeUndefined();
     });
 
+    it("refuses a digit, a newline, a tab and a symbol as not a letter, space, hyphen or apostrophe", () => {
+        for (const [value, shown] of [
+            ["Clan 7", '"7"'],
+            ["Nord\nman", "U+000A"],
+            ["Nord\tman", "U+0009"],
+            ["Nord*man", '"*"'],
+        ])
+            expect(englishFormProblem(value)?.problem, value).toBe(
+                `has ${shown}: an English form holds only the letters A to Z, spaces, ` +
+                    "hyphens and apostrophes",
+            );
+    });
+
+    it("asks for a straight or curly apostrophe in place of a modifier-letter one", () => {
+        expect(englishFormProblem("Ki\u02BCichchik")?.problem).toBe(
+            "has U+02BC: write the apostrophe as ' or ’",
+        );
+        expect(englishFormProblem("Ki\u02BBichchik")?.problem).toBe(
+            "has U+02BB: write the apostrophe as ' or ’",
+        );
+    });
+
+    it("requires a form to begin with a capital letter and end with a letter", () => {
+        expect(englishFormProblem("-folk")?.problem).toBe(
+            "does not begin with a letter: an English form begins with a capital letter",
+        );
+        expect(englishFormProblem("'Nordman")?.char).toBe("'");
+        expect(englishFormProblem(" Nordman")).toEqual(
+            expect.objectContaining({ char: " ", index: 0 }),
+        );
+        expect(englishFormProblem("nordman")?.problem).toBe(
+            "begins with a lowercase letter: an English name begins with a capital",
+        );
+        expect(englishFormProblem("Nordman ")).toEqual({
+            char: " ",
+            index: 7,
+            problem: "does not end with a letter: an English form does",
+        });
+        expect(englishFormProblem("Gorge-")?.char).toBe("-");
+    });
+
+    it("refuses two spaces in a row", () => {
+        expect(englishFormProblem("Canopy  Forager")).toEqual({
+            char: " ",
+            index: 7,
+            problem: "has two spaces in a row: an English form separates its words with one",
+        });
+    });
+
+    it("reports a trailing space at its own column, past an earlier space", () => {
+        const raw = people("lore", "culture", 'demonym: "Canopy Forager "', "reading: KAN-uh-pee");
+        expect(lintEnglish(raw)).toEqual([
+            expect.objectContaining({
+                line: 8,
+                column: 33,
+                message: expect.stringContaining("does not end with a letter"),
+            }),
+        ]);
+    });
+
+    it("reports a lone combining mark at its column, named by code point", () => {
+        const raw = people("lore", "culture", "demonym: Vile\u0301rian", "reading: vih-LEER-ee-un");
+        expect(lintEnglish(raw)).toEqual([
+            expect.objectContaining({
+                line: 8,
+                column: 22,
+                message: expect.stringContaining('has the combining mark U+0301 on "e"'),
+            }),
+        ]);
+    });
     it("leaves the reading free of the letter rule", () => {
         const raw = people("lore", "folk", "demonym: Senali", "reading: seh-NAH-lee (sɛˈnɑli)");
         expect(lintEnglish(raw)).toEqual([]);
@@ -165,6 +243,36 @@ describe("data.english", () => {
                 message:
                     "`data.english` is for a lore note of subType culture or folk, or an " +
                     "affiliation of subType polity; this note is lore of subType law",
+            }),
+        ]);
+    });
+
+    it("refuses an empty key on a note that may state it, as not a map", () => {
+        expect(lintEnglish(people("lore", "culture"))).toEqual([
+            expect.objectContaining({
+                line: 7,
+                column: 5,
+                severity: "error",
+                message: expect.stringMatching(/^`data\.english` should be a map .* has no value$/),
+            }),
+        ]);
+    });
+
+    it("refuses an empty key on a note that may not state it", () => {
+        const raw = source(
+            "type: lore",
+            "subType: law",
+            "shortcode: somelaw",
+            "name: { full: Example }",
+            "data:",
+            "    english:",
+        );
+        expect(lintEnglish(raw)).toEqual([
+            expect.objectContaining({
+                line: 7,
+                column: 5,
+                severity: "error",
+                message: expect.stringMatching(/this note is lore of subType law$/),
             }),
         ]);
     });
@@ -226,5 +334,84 @@ describe("data.english in the content index", () => {
         expect(records[0].data.english).toEqual(english);
         const [line] = serializeContentIndex(records).split("\n");
         expect(JSON.parse(line).data.english).toEqual(english);
+    });
+});
+
+describe("data.demonym on a polity", () => {
+    /** An affiliation of a subType with the given data lines. */
+    const affiliation = (subType: string, ...data: string[]) =>
+        source(
+            "type: affiliation",
+            `subType: ${subType}`,
+            "shortcode: someaff",
+            "name: { full: Example }",
+            "data:",
+            ...data.map((line) => `    ${line}`),
+        );
+
+    /** Lint a note, keeping the findings about `data.demonym`. */
+    function lintDemonym(raw: string) {
+        const fm = parse(raw.split("---")[1]);
+        return lintNote({ file, type: fm.type, raw, fm, body: "Body." } as any, {
+            schemas: NOTE_SCHEMAS,
+            vocabulary: NOTE_VOCABULARY,
+        }).filter((finding: any) => /data\.demonym/.test(finding.message));
+    }
+
+    it("is refused at the key, pointing at data.english", () => {
+        const raw = affiliation(
+            "polity",
+            "demonym: Vilérian",
+            "english:",
+            "    demonym: Vylarian",
+            "    reading: vy-LAIR-ee-un",
+        );
+        expect(lintDemonym(raw)).toEqual([
+            expect.objectContaining({
+                line: 7,
+                column: 5,
+                severity: "error",
+                message:
+                    "`data.demonym` is not stated beside `data.english` on a polity: the English " +
+                    "name of its people is `data.english.demonym`, with its reading",
+            }),
+        ]);
+    });
+
+    it("stays open to a polity that does not state data.english", () => {
+        expect(lintDemonym(affiliation("polity", "demonym: Vylarian"))).toEqual([]);
+    });
+
+    it("stays open to an affiliation that is not a polity", () => {
+        expect(lintDemonym(affiliation("guild", "demonym: Guildsman"))).toEqual([]);
+    });
+});
+
+describe("data.english in the infobox", () => {
+    it("labels each row as English", () => {
+        const box = noteInfobox({
+            type: "lore",
+            subType: "culture",
+            shortcode: "khazrynclt",
+            name: { full: "Khazryn" },
+            data: {
+                english: {
+                    demonym: "Tellumi",
+                    reading: "teh-LOO-mee",
+                    adjective: "Tellumic",
+                    plural: "Tellumis",
+                    land: "Tellum",
+                },
+            },
+        });
+        const rows = box.sections.flatMap((section: any) => section.rows ?? []);
+        expect(rows.map((row: any) => [row.label, row.value])).toEqual([
+            ["Name", "Khazryn"],
+            ["English name", "Tellumi"],
+            ["English reading", "teh-LOO-mee"],
+            ["English adjective", "Tellumic"],
+            ["English plural", "Tellumis"],
+            ["English name of the land", "Tellum"],
+        ]);
     });
 });

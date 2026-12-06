@@ -27,7 +27,13 @@
  * subType that may write them, so {@link checkEnglishNames} scopes the key to
  * those subTypes. Its inner keys are closed by the declaration, which the
  * shape check enforces: `demonym` and `reading` are required, the rest
- * optional, and any other key is a finding.
+ * optional, and any other key is a finding. Each inner key carries an
+ * infobox label that names it as English, because its rows sit beside the
+ * note's own name forms.
+ *
+ * A polity that states `data.english` states its people's English name
+ * there alone: {@link checkPolityDemonym} refuses `data.demonym` beside it, so
+ * the one English name is held to the letter rule.
  *
  * @module
  */
@@ -51,6 +57,7 @@ export const ENGLISH_WORD_KEYS = Object.freeze(["demonym", "adjective", "plural"
 const ENGLISH_NAME_KEYS = Object.freeze([
     {
         name: "demonym",
+        label: "English name",
         kind: "string",
         shape: "string",
         required: true,
@@ -60,6 +67,7 @@ const ENGLISH_NAME_KEYS = Object.freeze([
     },
     {
         name: "reading",
+        label: "English reading",
         kind: "string",
         shape: "string",
         required: true,
@@ -67,6 +75,7 @@ const ENGLISH_NAME_KEYS = Object.freeze([
     },
     {
         name: "adjective",
+        label: "English adjective",
         kind: "string",
         shape: "string",
         describe:
@@ -75,6 +84,7 @@ const ENGLISH_NAME_KEYS = Object.freeze([
     },
     {
         name: "plural",
+        label: "English plural",
         kind: "string",
         shape: "string",
         describe:
@@ -83,42 +93,146 @@ const ENGLISH_NAME_KEYS = Object.freeze([
     },
     {
         name: "land",
+        label: "English name of the land",
         kind: "string",
         shape: "string",
         describe: "The English name of the people's land — Vylaria.",
     },
 ]);
 
+/** The characters an English form may hold besides the letters A to Z. */
+const ENGLISH_PUNCTUATION = new Set([" ", "'", "\u2019", "-", "\u2010", "\u2011"]);
+
+/** Apostrophe-like letters, each written as a straight or curly apostrophe. */
+const APOSTROPHE_LETTERS = new Set(["\u02BC", "\u02BB"]);
+
 /**
- * The first character of an English form that is not an English letter: a
- * letter outside A to Z, a letter carrying a diacritic, or a combining mark.
- * Spaces, hyphens, apostrophes and other non-letters pass.
+ * A character as a message shows it: quoted when it prints on its own, by
+ * code point when it is a mark, a space, a control, or a letter that reads as
+ * an apostrophe.
+ *
+ * @param {string} char - The character.
+ * @returns {string} The character as the message names it.
+ */
+function showCharacter(char) {
+    if (APOSTROPHE_LETTERS.has(char)) return codePoint(char);
+    if (/^[\p{L}\p{N}\p{P}\p{S}]$/u.test(char)) return `"${char}"`;
+    return codePoint(char);
+}
+
+/**
+ * A character's code point, as `U+0301`.
+ *
+ * @param {string} char - The character.
+ * @returns {string} The code point.
+ */
+function codePoint(char) {
+    return `U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`;
+}
+
+/**
+ * What is wrong with an English form, if anything.
+ *
+ * A form is the letters A to Z, single spaces, hyphens (U+002D, U+2010,
+ * U+2011) and apostrophes (U+0027, U+2019); it begins with a capital letter
+ * and ends with a letter. The first character outside that set is the
+ * problem; a lone combining mark is named with the letter it sits on, and an
+ * apostrophe-like letter (U+02BC, U+02BB) with the apostrophe to write
+ * instead.
  *
  * @param {string} value - The authored form.
- * @returns {string|undefined} The character, or `undefined` when there is none.
+ * @returns {{char: string, index: number, problem: string}|undefined} The
+ *   offending character, its UTF-16 offset in the form and what to say about
+ *   it, or `undefined` when the form is English.
  */
-export function firstNonEnglishLetter(value) {
-    for (const char of value) {
-        if (/^[A-Za-z]$/.test(char)) continue;
-        if (/\p{L}|\p{M}/u.test(char)) return char;
+export function englishFormProblem(value) {
+    const chars = [...value];
+    let index = 0;
+    for (const [position, char] of chars.entries()) {
+        const at = index;
+        index += char.length;
+        if (/^[A-Za-z]$/.test(char) || ENGLISH_PUNCTUATION.has(char)) {
+            if (char === " " && chars[position - 1] === " ")
+                return {
+                    char,
+                    index: at,
+                    problem:
+                        "has two spaces in a row: an English form separates its words with one",
+                };
+            continue;
+        }
+        if (APOSTROPHE_LETTERS.has(char))
+            return {
+                char,
+                index: at,
+                problem: `has ${showCharacter(char)}: write the apostrophe as ' or ’`,
+            };
+        if (/^\p{M}$/u.test(char)) {
+            const base = position > 0 ? ` on "${chars[position - 1]}"` : "";
+            return {
+                char,
+                index: at,
+                problem:
+                    `has the combining mark ${showCharacter(char)}${base}: an English form is ` +
+                    "written in the letters A to Z, with no diacritic",
+            };
+        }
+        if (/^\p{L}$/u.test(char))
+            return {
+                char,
+                index: at,
+                problem:
+                    `has ${showCharacter(char)}: an English form is written in the letters ` +
+                    "A to Z, with no diacritic",
+            };
+        return {
+            char,
+            index: at,
+            problem:
+                `has ${showCharacter(char)}: an English form holds only the letters A to Z, ` +
+                "spaces, hyphens and apostrophes",
+        };
     }
+    if (!chars.length) return undefined;
+    if (!/^[A-Z]$/.test(chars[0]))
+        return {
+            char: chars[0],
+            index: 0,
+            problem:
+                /^[a-z]$/.test(chars[0]) ?
+                    "begins with a lowercase letter: an English name begins with a capital"
+                :   "does not begin with a letter: an English form begins with a capital letter",
+        };
+    const last = chars[chars.length - 1];
+    if (!/^[A-Za-z]$/.test(last))
+        return {
+            char: last,
+            index: value.length - last.length,
+            problem: "does not end with a letter: an English form does",
+        };
     return undefined;
 }
 
 /**
  * Where a character sits in a note's frontmatter value: the value's own
- * position, moved along its line to the character where the line holds it.
+ * position, moved along its line to the character. The value is found on its
+ * line as written, so the offset lands on the right character even where the
+ * same character appears earlier; a value written with escapes falls back to
+ * the first occurrence of the character from the value's column.
  *
  * @param {string} raw - The note's full contents.
  * @param {ReadonlyArray<string>} keyPath - Path to the value.
- * @param {string} char - The character to find.
+ * @param {string} value - The value as parsed.
+ * @param {{char: string, index: number}} found - The character and its offset in the value.
  * @returns {{line?: number, column?: number}} Spreadable position fields.
  */
-function positionOfCharacter(raw, keyPath, char) {
+function positionOfCharacter(raw, keyPath, value, found) {
     const position = positionOfFrontmatterPath(raw, keyPath);
     if (position.line === undefined || position.column === undefined) return position;
     const line = raw.split("\n")[position.line - 1] ?? "";
-    const at = line.indexOf(char, position.column - 1);
+    const start = line.indexOf(value, position.column - 1);
+    if (start >= 0) return { line: position.line, column: start + found.index + 1 };
+    const at = line.indexOf(found.char, position.column - 1);
     return at < 0 ? position : { line: position.line, column: at + 1 };
 }
 
@@ -126,15 +240,17 @@ function positionOfCharacter(raw, keyPath, char) {
  * Hold `data.english` to the subTypes that may state it, and each English form
  * in it to the English letters.
  *
- * A value of the wrong shape is skipped here, because the shape check has
- * already reported it.
+ * An `english:` with no value is reported at the key. A value of any other
+ * wrong shape is skipped here, because the shape check has already reported
+ * it.
  *
  * @param {{file?: string, raw?: string, fm?: Record<string, any>}} note - The note.
  * @returns {object[]} Findings.
  */
 export function checkEnglishNames(note) {
-    const english = note.fm?.data?.english;
-    if (english === undefined || english === null) return [];
+    const data = note.fm?.data;
+    if (!data || typeof data !== "object" || !Object.hasOwn(data, "english")) return [];
+    const english = data.english;
     const raw = note.raw ?? "";
     const type = String(note.fm?.type ?? "");
     const subType = String(note.fm?.subType ?? "").toLowerCase();
@@ -152,23 +268,57 @@ export function checkEnglishNames(note) {
             },
         ];
     }
+    if (english === null)
+        return [
+            {
+                file: note.file,
+                ...positionOfFrontmatterPath(raw, ["data", "english"], { key: true }),
+                severity: "error",
+                message:
+                    "`data.english` should be a map — `{ demonym, reading, adjective?, plural?, " +
+                    "land? }` — and has no value",
+            },
+        ];
     if (typeof english !== "object" || Array.isArray(english)) return [];
     const findings = [];
     for (const key of ENGLISH_WORD_KEYS) {
         const value = english[key];
         if (typeof value !== "string") continue;
-        const char = firstNonEnglishLetter(value);
-        if (char === undefined) continue;
+        const found = englishFormProblem(value);
+        if (found === undefined) continue;
         findings.push({
             file: note.file,
-            ...positionOfCharacter(raw, ["data", "english", key], char),
+            ...positionOfCharacter(raw, ["data", "english", key], value, found),
             severity: "error",
-            message:
-                `\`data.english.${key}\` "${value}" has "${char}": an English form is ` +
-                `written in the letters A to Z, with no diacritic`,
+            message: `\`data.english.${key}\` ${JSON.stringify(value)} ${found.problem}`,
         });
     }
     return findings;
+}
+
+/**
+ * Refuse `data.demonym` on a polity that also states `data.english`, where
+ * the two would name the same member twice and only the English form is held
+ * to the letter rule.
+ *
+ * @param {{file?: string, raw?: string, fm?: Record<string, any>}} note - The note.
+ * @returns {object[]} Findings.
+ */
+export function checkPolityDemonym(note) {
+    const data = note.fm?.data;
+    if (!data || typeof data !== "object") return [];
+    if (!Object.hasOwn(data, "demonym") || !Object.hasOwn(data, "english")) return [];
+    if (String(note.fm?.subType ?? "").toLowerCase() !== "polity") return [];
+    return [
+        {
+            file: note.file,
+            ...positionOfFrontmatterPath(note.raw ?? "", ["data", "demonym"], { key: true }),
+            severity: "error",
+            message:
+                "`data.demonym` is not stated beside `data.english` on a polity: the English " +
+                "name of its people is `data.english.demonym`, with its reading",
+        },
+    ];
 }
 
 /**

@@ -143,7 +143,7 @@ import {
 import { checkExtraFeatures } from "./appearance-features.mjs";
 import { checkPortraitPrompt, checkPortraitSettings } from "./portrait-prompt.mjs";
 import { LITERATURE_FIELDS, checkLiteratureNote } from "./literature-notes.mjs";
-import { ENGLISH_NAME_FIELD } from "./english-names.mjs";
+import { ENGLISH_NAME_FIELD, checkPolityDemonym } from "./english-names.mjs";
 import {
     AFFIX_FIELDS,
     GLOSSARY_ENTRY_FIELDS,
@@ -2148,7 +2148,10 @@ export const NOTE_VOCABULARY = Object.freeze({
             {
                 name: "demonym",
                 ...TEXT,
-                describe: "What one member is called — a Vylarian.",
+                check: checkPolityDemonym,
+                describe:
+                    "What one member is called — a Vylarian. Not beside `data.english` on a " +
+                    "`polity`, which states its people's English name there.",
             },
             ENGLISH_NAME_FIELD,
             {
@@ -2957,7 +2960,9 @@ export const NOTE_VOCABULARY = Object.freeze({
             {
                 name: "demonym",
                 ...TEXT,
-                describe: "What a person from this place is called — a Vylarian.",
+                describe:
+                    "What a person from this place is called — a Vylarian. A people's " +
+                    "English name is `data.english` on its culture, folk or polity note.",
             },
             {
                 name: "purpose",
