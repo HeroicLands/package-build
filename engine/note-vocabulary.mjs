@@ -2149,7 +2149,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                 name: "demonym",
                 ...TEXT,
                 describe:
-                    "What one member is called, in the setting's own spelling — a Guildsman. " +
+                    "What one member is called, in the setting's own spelling — Khelathi. " +
                     "Unchecked, and stated beside `data.english` or without it.",
             },
             ENGLISH_NAME_FIELD,
@@ -2961,7 +2961,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ...TEXT,
                 describe:
                     "What a person from this place is called, in the setting's own spelling — " +
-                    "a townsman. A people's English name is `data.english` on its culture, " +
+                    "Eilwìthi. A people's English name is `data.english` on its culture, " +
                     "folk or polity note.",
             },
             {
