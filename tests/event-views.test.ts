@@ -86,8 +86,23 @@ const NOTES: Record<string, { fm: object; body?: string }> = {
                                 { place: "tb", how: "the grain rots", knowledge: "unlinked" },
                             ],
                         },
-                        who: [{ ref: "being-aran", role: "witness" }],
+                        who: [
+                            { ref: "being-aran", role: "witness" },
+                            { ref: "affiliation-crown", role: "witness" },
+                            { ref: "affiliation-council", role: "observer" },
+                            { ref: "affiliation-guild", role: "witness" },
+                            { ref: "affiliation-bards", role: "chronicler" },
+                        ],
                         accounts: [
+                            { by: "affiliation-council", says: "A warning.", agrees: "partly" },
+                            { by: "affiliation-bards", says: "The song.", agrees: "partly" },
+                            { by: "place-rha", says: "Smoke seen.", agrees: "yes" },
+                            { by: "affiliation-farsight", says: "News arrived.", agrees: "partly" },
+                            {
+                                by: "affiliation-guild",
+                                says: "The trade stopped.",
+                                agrees: "partly",
+                            },
                             {
                                 by: "affiliation-crown",
                                 says: "A judgement on the south.",
@@ -105,7 +120,15 @@ const NOTES: Record<string, { fm: object; body?: string }> = {
             subType: "history",
             shortcode: "sundering",
             data: {
-                events: [{ when: 10, depth: "world", summary: "The world is sundered." }],
+                events: [
+                    { when: 10, depth: "world", summary: "The world is sundered." },
+                    {
+                        when: 11,
+                        depth: "world",
+                        summary: "The north is shaken.",
+                        where: { locus: ["ta", "wrld"] },
+                    },
+                ],
             },
         },
     },
@@ -119,6 +142,10 @@ const NOTES: Record<string, { fm: object; body?: string }> = {
                     {
                         when: 210,
                         summary: "Famine follows the plague.",
+                        who: [
+                            { ref: "affiliation-crown", role: "relief" },
+                            { ref: "affiliation-farsight", role: "witness" },
+                        ],
                         follows: [{ event: "lore-plague", how: "caused" }],
                     },
                 ],
@@ -179,6 +206,16 @@ const NOTES: Record<string, { fm: object; body?: string }> = {
     "Aran.md": { fm: { type: "being", subType: "npc", shortcode: "aran" } },
     "Bryn.md": { fm: { type: "being", subType: "npc", shortcode: "bryn" } },
     "Crown.md": { fm: { type: "affiliation", subType: "polity", shortcode: "crown" } },
+    "Guild.md": { fm: { type: "affiliation", subType: "guild", shortcode: "guild" } },
+    "Farsight.md": { fm: { type: "affiliation", subType: "polity", shortcode: "farsight" } },
+    "Bards.md": {
+        fm: { type: "affiliation", subType: "polity", shortcode: "bards" },
+        body: "# Events {#events}\n\nThe bards' own events.\n",
+    },
+    "Council.md": {
+        fm: { type: "affiliation", subType: "polity", shortcode: "council" },
+        body: "# Accounts {#accounts}\n\nThe council's own account.\n",
+    },
 };
 
 let dir: string;
@@ -275,12 +312,13 @@ describe("a region's chronology", () => {
             expect(expanded(continent), continent).toContain("A plague crosses the sea.");
     });
 
-    it("sets a world event beside the region's own as context, in date order", () => {
+    it("includes only world events that name the place or a descendant", () => {
         const rha = expanded("Rha.md");
-        expect(rha).toContain("The world is sundered.");
-        expect(rha.indexOf("The world is sundered.")).toBeLessThan(
-            rha.indexOf("A plague crosses the sea."),
-        );
+        expect(rha).toContain("The north is shaken.");
+        expect(rha).not.toContain("The world is sundered.");
+        expect(expanded("Rhb.md")).not.toContain("The north is shaken.");
+        expect(expanded("North.md")).toContain("The north is shaken.");
+        expect(expanded("World.md")).toContain("The world is sundered.");
     });
 
     it("is generated after everything the author wrote, as an SQL fence", () => {
@@ -328,6 +366,46 @@ describe("the batched existence check", () => {
                 expect(counted.size).toBeGreaterThan(0);
                 expect(counted.size).toBeLessThan(selves.length);
                 expect([...batched].sort()).toEqual([...counted].sort());
+            } finally {
+                await db.close();
+            }
+        },
+    );
+});
+
+describe("overlapping Events and Accounts", () => {
+    it.each(["all", "public"] as const)(
+        "checks all overlapping owners in one query for the %s audience",
+        async (audience) => {
+            const records = collectContentIndex(dir, {
+                contentPackage: PACKAGE,
+                skipDirectories: [],
+            });
+            const db = await openNotesDatabase(records, { audience });
+            try {
+                const queries: string[] = [];
+                const proxy = {
+                    ...db,
+                    async query(sql: string) {
+                        queries.push(sql);
+                        return db.query(sql);
+                    },
+                };
+                const sections = await eventViewSections(
+                    proxy,
+                    records,
+                    (record: any) => `${record.shortcode}.md`,
+                );
+                expect(queries.filter((sql) => sql.includes("AS unaccounted_owner"))).toHaveLength(
+                    1,
+                );
+                expect(queries.filter((sql) => sql.includes("SELECT count(*) AS n"))).toHaveLength(
+                    0,
+                );
+                expect(sections.get("crown.md")?.has("events")).toBe(true);
+                expect(sections.get("guild.md")?.has("events")).toBe(false);
+                expect(sections.get("guild.md")?.has("accounts")).toBe(true);
+                expect(sections.get("council.md")?.has("events")).toBe(true);
             } finally {
                 await db.close();
             }
@@ -478,8 +556,37 @@ describe("the other views", () => {
     });
 
     it("lists the accounts an affiliation gives", () => {
-        expect(generated("Crown.md")).toEqual(["# Accounts {#accounts}"]);
-        expect(expanded("Crown.md")).toContain("A judgement on the south.");
+        expect(generated("Crown.md")).toEqual(["# Events {#events}", "# Accounts {#accounts}"]);
+        const crown = expanded("Crown.md");
+        expect(crown).toContain("A judgement on the south.");
+        expect(crown).toContain("witness");
+        expect(crown).toContain("| When | Event | What they say | Agrees | Role |");
+        expect(crown).toContain("Famine follows the plague.");
+        expect(crown).toContain("relief");
+        expect(crown.match(/A plague crosses the sea\./g)).toHaveLength(1);
+    });
+
+    it("omits the Role column for accounts with no participation on those events", () => {
+        const rha = expanded("Rha.md");
+        const far = expanded("Farsight.md");
+        expect(rha.split("\n")).toContain("| When | Event | What they say | Agrees |");
+        expect(far.split("\n")).toContain("| When | Event | What they say | Agrees |");
+        expect(far).toContain("News arrived.");
+        expect(far).toContain("Famine follows the plague.");
+    });
+
+    it("keeps a relevant account role when the author supplies their own Events section", () => {
+        const bards = expanded("Bards.md");
+        expect(bards).toContain("The bards' own events.");
+        expect(bards).toContain("| When | Event | What they say | Agrees | Role |");
+        expect(bards).toContain("chronicler");
+    });
+
+    it("keeps Events when the author supplies their own Accounts section", () => {
+        const council = expanded("Council.md");
+        expect(council).toContain("The council's own account.");
+        expect(council).toContain("A plague crosses the sea.");
+        expect(council).toContain("observer");
     });
 
     it("lists what followed a note's events", () => {

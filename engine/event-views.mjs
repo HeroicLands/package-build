@@ -30,8 +30,8 @@
  *   is the one way to replace a view.
  * - **The view has rows.** The query is run before the view is written, and a
  *   view selecting nothing is left out rather than printed as an empty table.
- *   A region's chronology counts only its own rows: the world events set
- *   beside them as context make no chronology by themselves.
+ *   A chronology lists events that happened in or affected the place or a
+ *   place below it.
  *
  * A stub publishes no page and is given no view, and neither is a note's
  * documentation journal.
@@ -116,6 +116,11 @@ export const EVENT_VIEWS = Object.freeze([
                     `       array_to_string(list_transform(${named}, w -> w.role), ', ') AS "Role"`,
                     "FROM events e",
                     `WHERE len(${named}) > 0`,
+                    ...(columns.excludeAccounted && shape.accounts ?
+                        [
+                            `  AND coalesce(len(list_filter(e.accounts, a -> a."by" IN (${literals(self)}))), 0) = 0`,
+                        ]
+                    :   []),
                     BY_DATE,
                 ].join("\n"),
             };
@@ -143,7 +148,12 @@ export const EVENT_VIEWS = Object.freeze([
                     `       ${whenColumn(columns.calendar)} AS "When",`,
                     '       e.summary AS "Event",',
                     '       e.account.says AS "What they say",',
-                    '       e.account.agrees AS "Agrees"',
+                    ...(shape.who && columns.accountRole ?
+                        [
+                            '       e.account.agrees AS "Agrees",',
+                            `       array_to_string(list_transform(list_filter(e.who, w -> w.ref IN (${literals(self)})), w -> w.role), ', ') AS "Role"`,
+                        ]
+                    :   ['       e.account.agrees AS "Agrees"']),
                     "FROM (SELECT *, unnest(accounts) AS account FROM events) e",
                     `WHERE e.account."by" IN (${literals(self)})`,
                     BY_DATE,
@@ -200,6 +210,10 @@ export const EVENT_VIEWS = Object.freeze([
  *   which leaves the `Felt here` column out.
  * @property {string} [calendar] - The page's calendar, which the `When` column
  *   prints in.
+ * @property {boolean} [world] - The page is a world and includes world context.
+ * @property {boolean} [accountRole] - An account has a participant role.
+ * @property {boolean} [excludeAccounted] - The generated Accounts view includes
+ *   this note's accounts of its events.
  */
 
 /**
@@ -244,6 +258,52 @@ async function namedOwners(db, selves, refs, stated) {
         ].join("\n"),
     );
     return new Set(rows.map((row) => String(row.root)));
+}
+
+/**
+ * Notes with a participant event that has no account by the same note.
+ * Each note's address forms are compared together, in one query for the
+ * current audience.
+ *
+ * @param {object} db - The audience's notes database.
+ * @param {string[][]} selves - Each note's address forms.
+ * @returns {Promise<Set<string>>} Notes with an unaccounted event.
+ */
+async function unaccountedEventOwners(db, selves) {
+    if (!selves.length) return new Set();
+    const values = selves.map((forms) => `(${literal(forms[0])}, [${literals(forms)}])`).join(", ");
+    const { rows } = await db.query(
+        [
+            `WITH selves(root, forms) AS (VALUES ${values})`,
+            "SELECT DISTINCT selves.root AS unaccounted_owner",
+            "FROM events e, selves",
+            "WHERE len(list_filter(e.who, w -> list_contains(selves.forms, w.ref))) > 0",
+            '  AND coalesce(len(list_filter(e.accounts, a -> list_contains(selves.forms, a."by"))), 0) = 0',
+        ].join("\n"),
+    );
+    return new Set(rows.map((row) => String(row.unaccounted_owner)));
+}
+
+/**
+ * Notes that give an account of an event in which they have a role.
+ *
+ * @param {object} db - The audience's notes database.
+ * @param {string[][]} selves - Each note's address forms.
+ * @returns {Promise<Set<string>>} Notes with a role on an account row.
+ */
+async function accountRoleOwners(db, selves) {
+    if (!selves.length) return new Set();
+    const values = selves.map((forms) => `(${literal(forms[0])}, [${literals(forms)}])`).join(", ");
+    const { rows } = await db.query(
+        [
+            `WITH selves(root, forms) AS (VALUES ${values})`,
+            "SELECT DISTINCT selves.root AS account_role_owner",
+            "FROM events e, selves",
+            'WHERE len(list_filter(e.accounts, a -> list_contains(selves.forms, a."by"))) > 0',
+            "  AND len(list_filter(e.who, w -> list_contains(selves.forms, w.ref) AND coalesce(w.role, '') <> '')) > 0",
+        ].join("\n"),
+    );
+    return new Set(rows.map((row) => String(row.account_role_owner)));
 }
 
 /** The `reach` clauses felt in the places `here` holds. */
@@ -401,15 +461,18 @@ function selectLines(expressions) {
 }
 
 /**
- * The condition a chronology's rows meet: one of the place's own rows, or a
- * `depth: world` event set beside them as context.
+ * The condition a chronology's rows meet: the event happened in or affected
+ * the place or a place below it.
  *
  * @param {CorpusShape} shape - What the corpus states.
+ * @param {ChronologyColumns} [columns] - The page's columns and scope.
  * @returns {string} The condition, over `e` and `here.places`.
  */
-function chronologyCondition(shape) {
-    const context = shape.depth ? ["e.depth = 'world'"] : [];
-    return [...context, ...chronologyOwnRows(shape)].join("\n   OR ");
+function chronologyCondition(shape, columns = {}) {
+    return [
+        ...(columns.world && shape.depth ? ["e.depth = 'world'"] : []),
+        ...chronologyOwnRows(shape),
+    ].join("\n   OR ");
 }
 
 /**
@@ -437,10 +500,12 @@ async function chronologyRows(db, wanted, shape) {
     const byCalendar = new Map();
     for (const one of wanted) {
         const calendar = one.columns.calendar || "";
-        if (!byCalendar.has(calendar)) byCalendar.set(calendar, []);
-        byCalendar.get(calendar).push(one);
+        const scope = JSON.stringify([calendar, Boolean(one.columns.world)]);
+        if (!byCalendar.has(scope)) byCalendar.set(scope, []);
+        byCalendar.get(scope).push(one);
     }
-    for (const [calendar, group] of byCalendar) {
+    for (const [scope, group] of byCalendar) {
+        const [calendar, world] = JSON.parse(scope);
         const roots = [...new Set(group.map((one) => one.self[0]))];
         for (let start = 0; start < roots.length; start += CHRONOLOGY_BATCH) {
             const batch = roots.slice(start, start + CHRONOLOGY_BATCH);
@@ -455,7 +520,7 @@ async function chronologyRows(db, wanted, shape) {
                         "here AS (SELECT root, list(place) AS places FROM below GROUP BY root)",
                         ...selectLines(["here.root AS __root", ...expressions]),
                         "FROM events e, here",
-                        `WHERE ${chronologyCondition(shape)}`,
+                        `WHERE ${chronologyCondition(shape, { world })}`,
                         BY_DATE,
                     ].join("\n"),
                 );
@@ -482,8 +547,7 @@ async function chronologyRows(db, wanted, shape) {
 
 /**
  * A place's chronology: every event that happened at the place or anywhere
- * below it in `parents`, every event felt there — with the clause saying how —
- * and every `depth: world` event as context.
+ * below it in `parents`, and every event felt there, with the clause saying how.
  *
  * The places below are found by walking `parents` downward from the place, so
  * an event felt in towns under two continents is in each continent's
@@ -518,7 +582,7 @@ function chronologyQuery(self, shape, columns = {}) {
         "FROM events e, here",
     ];
     return {
-        fence: [...head, `WHERE ${chronologyCondition(shape)}`, BY_DATE].join("\n"),
+        fence: [...head, `WHERE ${chronologyCondition(shape, columns)}`, BY_DATE].join("\n"),
         own: [...head, `WHERE ${chronologyOwnRows(shape).join("\n   OR ")}`].join("\n"),
     };
 }
@@ -627,6 +691,33 @@ export async function eventViewSections(db, records, fileOf, only, answers) {
             if (view.felt) felt.set(view.slug, await view.felt(db, selves, shape));
         }
     }
+    // Only notes with both generated views need the overlap check.
+    const accountOwners = owned.get("accounts") ?? new Set();
+    const eventOwners = owned.get("events") ?? new Set();
+    const overlap = all
+        .filter((record) => {
+            if (!record?.address || record.documents || !record.shortcode) return false;
+            if (outsideOnly(only, fileOf(record))) return false;
+            const self = selfForms(record)[0];
+            return (
+                eventOwners.has(self) &&
+                accountOwners.has(self) &&
+                !authoredSection(record, "events") &&
+                !authoredSection(record, "accounts")
+            );
+        })
+        .map((record) => selfForms(record));
+    const unaccounted = overlap.length ? await unaccountedEventOwners(db, overlap) : new Set();
+    // A role is relevant only when it occurs on an event the note accounts for.
+    const roleCandidates = all
+        .filter((record) => {
+            if (!record?.address || record.documents || !record.shortcode) return false;
+            if (outsideOnly(only, fileOf(record))) return false;
+            const self = selfForms(record)[0];
+            return shape.who && record.type !== "place" && accountOwners.has(self);
+        })
+        .map((record) => selfForms(record));
+    const roles = roleCandidates.length ? await accountRoleOwners(db, roleCandidates) : new Set();
     // The fences a view with `rows` answers in batches, by view.
     const wanted = new Map();
     for (const record of all) {
@@ -637,6 +728,18 @@ export async function eventViewSections(db, records, fileOf, only, answers) {
         for (const view of EVENT_VIEWS) {
             if (!view.applies(record) || authoredSection(record, view.slug)) continue;
             const columns = {
+                ...(view.slug === "accounts" && roles.has(self[0]) ? { accountRole: true } : {}),
+                ...(view.slug === "chronology" && record.subType === "world" ?
+                    { world: true }
+                :   {}),
+                ...((
+                    view.slug === "events" &&
+                    owned.get("accounts")?.has(self[0]) &&
+                    !authoredSection(record, "accounts") &&
+                    EVENT_VIEWS.find((one) => one.slug === "accounts")?.applies(record)
+                ) ?
+                    { excludeAccounted: true }
+                :   {}),
                 ...(felt.has(view.slug) ? { felt: felt.get(view.slug).has(self[0]) } : {}),
                 ...(calendarAddress(record.resolvedCalendar) ?
                     { calendar: calendarAddress(record.resolvedCalendar) }
@@ -653,6 +756,7 @@ export async function eventViewSections(db, records, fileOf, only, answers) {
                             .rows[0]?.n ?? 0,
                     ) > 0;
             if (!has) continue;
+            if (columns.excludeAccounted && !unaccounted.has(self[0])) continue;
             sections.set(view.slug, section(view, query.fence));
             if (answers && view.rows) {
                 if (!wanted.has(view)) wanted.set(view, []);
