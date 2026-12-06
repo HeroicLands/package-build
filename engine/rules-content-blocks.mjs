@@ -5,6 +5,14 @@
 
 /** Diagnostic rules emitted by block scanning. */
 export const CONTENT_BLOCK_RULES = Object.freeze([
+    {
+        code: "content.markup-anchor-duplicate",
+        description: "Markup anchors are unique within a note.",
+    },
+    {
+        code: "content.event-anchor-duplicate",
+        description: "Event ids do not duplicate a note's prose anchors.",
+    },
     { code: "content.alert-marker-unclosed", description: "An alert marker has closing brackets." },
     {
         code: "content.alert-type-invalid",

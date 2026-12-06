@@ -16,6 +16,7 @@ import { scanBlocks } from "./content-blocks.mjs";
 import { scanAlerts } from "./content-alerts.mjs";
 import { scanRuns } from "./content-scripts.mjs";
 import { scanSpans } from "./content-spans.mjs";
+import { markupAnchorFindings } from "./anchors.mjs";
 import { verseRegions } from "./verse-regions.mjs";
 import { matchAllOutsideCode } from "./code-fences.mjs";
 
@@ -77,6 +78,7 @@ export function markupFindings(source, file, syntax, runs) {
         ...(scanned?.blocks ?? scanBlocks(body)).errors,
         ...(scanned?.alerts ?? scanAlerts(body)).errors,
         ...scanPageBreaks(body).errors,
+        ...markupAnchorFindings(body, syntax),
         ...verseErrors,
         ...(marked?.errors ?? []),
         ...shortcodeErrors(body),

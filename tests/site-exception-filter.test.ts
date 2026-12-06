@@ -65,6 +65,26 @@ function fixture() {
 }
 
 describe("site exceptions", () => {
+    it("filters duplicate markup anchors only for the addressed note", () => {
+        const { root, config } = fixture();
+        for (const code of ["first", "second"])
+            fs.writeFileSync(
+                path.join(root, `assets/content/${code}.md`),
+                `---\ntype: doc\nsubType: rules\nshortcode: ${code}\nname: { full: ${code} }\n---\n\n[One]{#same} and [Two]{#same}.\n`,
+            );
+        const tracker = createExceptionTracker({
+            rules: createPackageDiagnosticRuleRegistry(),
+            contentPackage: "demo",
+            entries: [
+                { rule: "content.markup-anchor-duplicate", address: "doc-first", reason: "Known" },
+            ],
+        });
+        const result = buildSite({ config, exceptionTracker: tracker });
+        expect(result.secretErrors.map((finding) => [finding.rule, finding.address])).toEqual([
+            ["content.markup-anchor-duplicate", "demo-note-doc-second"],
+        ]);
+        expect(tracker.counts()).toEqual([1]);
+    });
     it("waives page-break placement only on the selected note", () => {
         const { root, config } = fixture();
         for (const code of ["first", "second"])

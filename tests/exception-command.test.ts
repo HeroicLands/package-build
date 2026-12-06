@@ -12,6 +12,95 @@ const CLI = path.resolve(__dirname, "../bin/package-build.mjs");
 
 describe("exception auditing in a full content run", () => {
     it(
+        "filters event-to-prose anchor collisions only on the owning note",
+        () => {
+            const input = fixture(8);
+            try {
+                for (const code of ["firstevent", "secondevent"])
+                    write(
+                        path.join(input.config.paths.content, `${code}.md`),
+                        note(
+                            {
+                                type: "lore",
+                                subType: "history",
+                                shortcode: code,
+                                name: { full: code },
+                                data: { events: [{ id: "same", summary: "An event", when: "1" }] },
+                            },
+                            "# Heading {#same}\n\nText.",
+                        ),
+                    );
+                const config = YAML.parse(fs.readFileSync(input.configFile, "utf8"));
+                config.exceptions = [
+                    {
+                        rule: "content.event-anchor-duplicate",
+                        address: "lore-firstevent",
+                        reason: "Known",
+                    },
+                ];
+                write(input.configFile, YAML.stringify(config));
+                const result = spawnSync(process.execPath, [CLI, "lint", "--no-references"], {
+                    cwd: input.root,
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                    encoding: "utf8",
+                });
+                expect(result.status).not.toBe(0);
+                const lines = `${result.stdout ?? ""}${result.stderr ?? ""}`
+                    .split("\n")
+                    .filter((line) => line.includes("[content.event-anchor-duplicate]"));
+                expect(lines).toHaveLength(1);
+                expect(lines[0]).toContain("secondevent.md");
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+    it(
+        "filters duplicate markup anchors only for the owning note during lint",
+        () => {
+            const input = fixture(8);
+            try {
+                for (const code of ["firstanchor", "secondanchor"])
+                    write(
+                        path.join(input.config.paths.content, `${code}.md`),
+                        note(
+                            {
+                                type: "doc",
+                                subType: "rules",
+                                shortcode: code,
+                                name: { full: code },
+                            },
+                            "[One]{#same} and [Two]{#same}.",
+                        ),
+                    );
+                const config = YAML.parse(fs.readFileSync(input.configFile, "utf8"));
+                config.exceptions = [
+                    {
+                        rule: "content.markup-anchor-duplicate",
+                        address: "doc-firstanchor",
+                        reason: "Known",
+                    },
+                ];
+                write(input.configFile, YAML.stringify(config));
+                const result = spawnSync(process.execPath, [CLI, "lint", "--no-references"], {
+                    cwd: input.root,
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                    encoding: "utf8",
+                });
+                expect(result.status).not.toBe(0);
+                const lines = `${result.stdout ?? ""}${result.stderr ?? ""}`
+                    .split("\n")
+                    .filter((line) => line.includes("[content.markup-anchor-duplicate]"));
+                expect(lines).toHaveLength(1);
+                expect(lines[0]).toContain("secondanchor.md");
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+    it(
         "applies a page-break exception only to the selected note during lint",
         () => {
             const input = fixture(8);

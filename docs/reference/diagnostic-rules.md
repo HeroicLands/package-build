@@ -324,6 +324,7 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.derived-field`                     | A note cannot declare a derived index field.                                                |
 | `content.duplicate-address`                 | A note address identifies one note in its package.                                          |
 | `content.empty-tree`                        | A content tree contains at least one content note.                                          |
+| `content.event-anchor-duplicate`            | Event ids do not duplicate a note's prose anchors.                                          |
 | `content.fence-attributes-braces`           | Fence attributes use braces.                                                                |
 | `content.fence-class-forbidden`             | Code fences do not declare classes.                                                         |
 | `content.fence-id-forbidden`                | Code fences do not declare an id.                                                           |
@@ -338,6 +339,7 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.glyph-slug-invalid`                | Glyph slug invalid.                                                                         |
 | `content.glyph-slug-required`               | Glyph slug required.                                                                        |
 | `content.index-incomplete`                  | Every authored note can be included in the content index.                                   |
+| `content.markup-anchor-duplicate`           | Markup anchors are unique within a note.                                                    |
 | `content.note-body-empty`                   | A note has authored or generated content.                                                   |
 | `content.note-body-placeholder`             | A note body contains content rather than a placeholder.                                     |
 | `content.note-body-short`                   | A short note is marked as a draft when appropriate.                                         |
