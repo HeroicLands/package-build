@@ -649,21 +649,27 @@ export function siteDirectory(config, root) {
 }
 
 /**
- * Copy the script fonts the site's pages set their marked text in.
+ * Copy the script fonts the site's pages set their marked text in, and the
+ * Rómandon face with its `.rmn` rule.
  *
  * @param {object} config - The resolved configuration.
  * @param {string} out - The directory the site is written to.
  * @returns {{findings: object[], count: number, dest?: string}} What checking
- *   the installed fonts found, and how many files were copied where. Nothing is
- *   copied when there is a finding, or when the package sets no script.
+ *   the installed fonts and the Rómandon face found, and how many files were
+ *   copied where. Nothing is copied when there is a finding, or when the
+ *   package sets no script and applies no Rómandon face.
  */
 export function deliverSiteFonts(config, out) {
-    const found = scriptFontFiles(config, ["woff2"]);
-    if (!found) return { findings: [], count: 0 };
-    const findings = checkScriptFonts(config);
+    const findings = checkScriptFonts(config, undefined, "site");
     if (findings.length) return { findings, count: 0 };
+    const found = scriptFontFiles(config, ["woff2"], undefined, "site");
+    if (!found) return { findings, count: 0 };
     const dest = path.join(out, siteFontsDestination(found.version));
-    return { findings, count: copyScriptFonts(config, dest, ["woff2"]), dest };
+    return {
+        findings,
+        count: copyScriptFonts(config, dest, ["woff2"], undefined, "site"),
+        dest,
+    };
 }
 
 /**

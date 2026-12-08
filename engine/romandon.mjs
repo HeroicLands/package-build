@@ -642,3 +642,21 @@ function selectChildren(children, selection, Token, { heading = false } = {}) {
     }
     return out;
 }
+
+/**
+ * The size factor the face takes beside a body face.
+ *
+ * @param {{sizes: Readonly<Record<string, number>>}} romandon - The resolved
+ *   `romandon` section.
+ * @param {string|undefined} body - The body face's family; `undefined` when
+ *   the target's body face is not the package's to know.
+ * @returns {number} The stated factor, or 1 for a body face with no entry.
+ */
+export function romandonSizeFactor(romandon, body) {
+    if (body === undefined) return 1;
+    const key = body.trim().toLowerCase();
+    const found = Object.entries(romandon.sizes ?? {}).find(
+        ([family]) => family.trim().toLowerCase() === key,
+    );
+    return found ? found[1] : 1;
+}

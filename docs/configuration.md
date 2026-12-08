@@ -2694,9 +2694,15 @@ alphabet, and that a reader reads by the spelling guide's rules rather than as
 English. Which text that is, and the `rmn` class it carries, is described in
 [Rómandon text](guides/romandon.md).
 
-The build checks the section when it loads the configuration and keeps its
-values; no target sets a face or a size from them. A stylesheet or a book
-template sets the face through the `rmn` class and the `book-romandon` hook.
+The face is applied where the package's installed `@heroiclands/fonts`
+registers it as a text face, as it registers Andika, and the package's notes
+have at least one run the target selects by the Rómandon rule (see
+[when the face ships](guides/romandon.md#when-the-face-ships)): the site and the Foundry
+module then carry the face's WOFF2 files and its licence, and their fonts
+stylesheet ends with a rule for the `rmn` class; the book's `book-romandon`
+hook sets the face, and the compiler finds its TrueType files in the fonts
+package. See [The face](guides/romandon.md#the-face) for the rule each target
+writes.
 
 | Key              | Type                                    | Required | Default                                              |
 | ---------------- | --------------------------------------- | -------- | ---------------------------------------------------- |
@@ -2708,7 +2714,10 @@ states the size for the face beside each body face, as a factor of the body
 text's size, so that the two faces' lowercase letters stand the same height:
 Andika matches Lora at its own size, and is set smaller beside Libertinus
 Serif, whose x-height is small, and larger beside Noto Serif. A body face with
-no entry takes 1. The default table is Andika's, so a package
+no entry takes 1. The site's body face is Lora, and the book's is
+`pdf.fonts.serif`, Libertinus Serif unless the package names another. A Foundry
+journal is set in the world's own body face, so the Foundry module sets the
+face at factor 1. The default table is Andika's, so a package
 that names another face states its own sizes:
 
 ```yaml
@@ -2718,6 +2727,16 @@ romandon:
     Lora: 1.05
     Libertinus Serif: 0.95
 ```
+
+The default face is optional: a package whose installed fonts package does not
+register Andika, or that installs none, sets its Rómandon text in the body
+face, and nothing is refused. Any other face must be one the installed fonts
+package registers; a site build, a stage or a book refuses it otherwise, with
+`config.romandon-face-unregistered`:
+
+> `` `romandon.face` names `<face>`, which @heroiclands/fonts <version> does not register as a text face (it registers `Andika`)``
+
+> `` `romandon.face` names `<face>`, and the package installs no @heroiclands/fonts to register it; install it, or name a face it registers``
 
 Every factor is a number from 0.5 to 2. A value of another shape is refused:
 

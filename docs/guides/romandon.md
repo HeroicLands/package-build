@@ -168,9 +168,90 @@ the book has one hook for every Rómandon run.
 ## The face
 
 The [`romandon`](../configuration.md#romandon) section of the configuration
-states the face for Rómandon text, Andika unless a package names another, and
+names the face for Rómandon text, Andika unless a package names another, and
 the size factor it takes beside each body face, so that its lowercase letters
-stand as high as the body text's. The build checks the section when it loads
-the configuration and keeps its values; no target sets a face or a size from
-them. A stylesheet sets the face through the `rmn` class, and a book template
-through the `book-romandon` hook.
+stand as high as the body text's.
+
+The face comes from `@heroiclands/fonts`, which registers Andika as a text
+face in its `fonts.json` and ships its regular, italic, bold and bold italic
+styles with SIL's licence. A package that installs the fonts package in
+`devDependencies`, and whose notes have at least one run the rule selects,
+gets the face on every target:
+
+```bash
+npm install --save-dev @heroiclands/fonts
+```
+
+- **Site.** `package-build site build` copies the face's WOFF2 files and its
+  licence with the fonts stylesheet to `fonts/heroiclands/<version>/`, and the
+  theme links the stylesheet from every page. The stylesheet ends with the
+  rule for the class, at the factor stated for Lora, the site's body face.
+- **Foundry.** `package-build assets` stages the same files under
+  `fonts/heroiclands/` in the package, and the manifest names the stylesheet
+  in `styles`. A journal is set in the world's own body face, which the
+  package does not know, so the Foundry rule sets the face at factor 1.
+- **Book.** The compiler finds the face's TrueType files in the fonts package,
+  and `book-romandon` sets the face at the factor stated for the book's serif,
+  `pdf.fonts.serif`.
+
+With Andika's default sizes, the site and the Foundry module write:
+
+```css
+.rmn {
+  font-family: "Andika", var(--font-body, serif);
+  line-height: 1;
+}
+```
+
+and a book set in Libertinus Serif writes:
+
+```typst
+#let book-romandon(body) = text(font: ("Andika", "Libertinus Serif"), size: 0.9em, body)
+```
+
+A factor other than 1 adds `font-size` to the rule, such as `font-size: 1.05em`
+beside Noto Serif. The line height of 1 keeps a name from raising its line.
+Neither target sets a weight or a style: a run takes the surrounding text's,
+so a name inside bold text is set in Andika's bold and a name in italic prose
+in its italic. The body face follows the face in each font list, for any
+character the face does not draw.
+
+The default face is optional. A package whose installed fonts package does not
+register Andika, or that installs none, applies no face: its `rmn` runs stay in
+the body face, no face file ships, and `book-romandon` returns the run as it
+is. A package whose notes have no selected run ships no face file and writes
+no rule, whatever its fonts package registers, and its book's `book-romandon`
+returns the run as it is. A face the section names other than Andika must be a
+text face the installed fonts package registers; a site build, a stage and a
+book refuse any other with `config.romandon-face-unregistered`.
+
+### When the face ships
+
+Each target decides for itself whether the notes have a selected run, and so
+whether it ships the face: the site, the Foundry module and the book. Every
+decision reads the same notes, those under the content tree outside
+`skipDirectories`, with the forms taken from their frontmatter. A stage run on
+its own, a manifest and a full content build therefore agree while the notes are
+unchanged.
+
+- **A package that declares a form, cites a word or configures a language
+  other than English** ships the face to every target. The build adds text to
+  notes before the rule is applied: the generated sections list notes by their
+  names, and tables set fields of other notes. That text is not read when the
+  decision is made, so a declared form is taken to reach a page.
+- **Any other package** ships the face to a target only where a body holds a
+  `.name` span, or a span already classed `rmn`, that the target's own
+  renderer selects. A span inside a verse div, a code span or a code block is
+  not selected. A raw `<span class="name">` is selected on the site and in
+  Foundry, which read raw HTML, and is plain text in the book, which does not.
+  Each string value of a note's frontmatter is read the same way, since a table
+  can set that field on a page: `[Khelathu]{.name}` in a field ships the face,
+  while `[Joe]{.name lang=en}`, which no renderer selects, or a field that only
+  mentions `record.name` ships nothing. Frontmatter that cannot be parsed, and a
+  body the renderer cannot read, ship the face wherever their text holds a mark,
+  so the face is never missing where it is applied.
+
+A note under a directory `skipDirectories` names, such as a template, never
+ships the face. A server that rebuilds the site reads the notes again once one
+is added, removed or written, so a change while it serves takes effect on the
+next rebuild.

@@ -225,9 +225,14 @@ describe("buildPdf over several books", () => {
 
     /**
      * A package whose notes are a dagger, a sword, a helm (armor), a folder,
-     * a culture and a place two levels below the cultured realm.
+     * a culture and a place two levels below the cultured realm. `extra` adds
+     * top-level configuration sections.
      */
-    function makeBooks(pdf: Record<string, unknown>, authors?: object[]) {
+    function makeBooks(
+        pdf: Record<string, unknown>,
+        authors?: object[],
+        extra: Record<string, unknown> = {},
+    ) {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pdf-coverage-"));
         dirs.push(dir);
         fs.writeFileSync(
@@ -274,6 +279,7 @@ describe("buildPdf over several books", () => {
             packs: [{ name: "items", type: "Item" }],
             ...(authors ? { authors } : {}),
             pdf: { fonts: { serif: "Libertinus Serif" }, ...pdf },
+            ...extra,
         };
         const configPath = path.join(dir, "package-build.config.yaml");
         fs.writeFileSync(configPath, JSON.stringify(data));
@@ -316,6 +322,35 @@ describe("buildPdf over several books", () => {
         expect(summaryLines(result.summary)).toContain(
             "a: 2 entries, 2 notes, 2 without a culture",
         );
+    });
+
+    it("refuses an unregistered Rómandon face once for the package, whatever its books", async () => {
+        const refusals = (result: any) =>
+            result.findings.filter((f: any) => f.rule === "config.romandon-face-unregistered");
+        const romandon = { romandon: { face: "Gentium Plus" } };
+        const two = makeBooks(
+            {
+                unprinted: "type IN ('lore', 'place', 'homepage')",
+                books: [gear("a", "type = 'weapongear'"), gear("b", "type = 'armorgear'")],
+            },
+            undefined,
+            romandon,
+        );
+        const twoBooks = await buildPdf({ config: two.config, compile: false });
+        expect(twoBooks.books).toHaveLength(2);
+        expect(refusals(twoBooks)).toHaveLength(1);
+
+        const none = makeBooks(
+            {
+                unprinted: "type IN ('lore', 'place', 'homepage', 'weapongear', 'armorgear')",
+                books: [gear("a", "type = 'mount'")],
+            },
+            undefined,
+            romandon,
+        );
+        const noBooks = await buildPdf({ config: none.config, compile: false });
+        expect(noBooks.books).toHaveLength(0);
+        expect(refusals(noBooks)).toEqual([]);
     });
 
     it("drops a section whose filter matches nothing, with no finding", async () => {

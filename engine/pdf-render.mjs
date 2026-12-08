@@ -104,6 +104,7 @@ import { cartouchePathname, glyphPathname, humanizeSlug, typstLength } from "./c
 import { WIKILINK } from "./wikilink-syntax.mjs";
 import { EMBED_PATTERN } from "./content-embeds.mjs";
 import { positionInBody } from "./diagnostics.mjs";
+import { romandonSizeFactor } from "./romandon.mjs";
 import {
     WITHHELD_CLASS,
     scanHeadingAttributes,
@@ -2170,6 +2171,26 @@ function scriptFontsTypst(runs, families) {
 }
 
 /**
+ * The `book-romandon` hook. Given a face, it sets a Rómandon run in that
+ * family, with the book's serif after it for anything the face does not draw,
+ * at the size factor against the serif; the weight and the style are the
+ * surrounding text's, so a run inside bold text is set in the face's bold.
+ * Without a face it returns the run as it is.
+ *
+ * @param {{family: string, size: number}} [face] - The face and its factor.
+ * @param {string} [serif] - The book's serif.
+ * @returns {string} The hook's Typst definition.
+ */
+export function bookRomandonHook(face, serif) {
+    if (!face) return "#let book-romandon(body) = body";
+    const fonts = [face.family, ...(serif ? [serif] : [])]
+        .map((family) => `"${escapeTypstString(family)}"`)
+        .join(", ");
+    const size = face.size === 1 ? "" : `size: ${face.size}em, `;
+    return `#let book-romandon(body) = text(font: (${fonts}), ${size}body)`;
+}
+
+/**
  * The Typst definitions the book's page furniture is drawn with.
  *
  * Emitted once at the head of the document, for the reason the infobox panel's
@@ -2208,8 +2229,10 @@ function scriptFontsTypst(runs, families) {
  *
  * @param {import("./content-scripts.mjs").RunContext} [runs] - The installed
  *   faces, each of whose classes sets its family.
- * @param {{serif?: string, sans?: string, mono?: string}} [families] - The
- *   book's own serif, sans and mono, which `font=serif`, `sans` and `mono` set.
+ * @param {{serif?: string, sans?: string, mono?: string,
+ *   romandon?: {family: string, size: number}}} [families] - The book's own
+ *   serif, sans and mono, which `font=serif`, `sans` and `mono` set, and the
+ *   Rómandon face with its size factor, which `book-romandon` sets.
  * @returns {string} Typst markup.
  */
 export function bookTypstPreamble(runs = {}, families = {}) {
@@ -2241,7 +2264,7 @@ export function bookTypstPreamble(runs = {}, families = {}) {
         // Plain semantic hooks retain the span classes without choosing their appearance.
         "#let book-direction(body) = body",
         "#let book-speaker(body) = body",
-        "#let book-romandon(body) = body",
+        bookRomandonHook(families.romandon, families.serif),
         "#let book-span(body, classes: (), lang: none, emphasized: false, phonetic: false) = {\n" +
             '  if "ipa" in classes { phonetic = true }\n' +
             "  let styled = if phonetic { body } else { book-script-text(body, classes: classes, lang: lang) }\n" +
@@ -2555,6 +2578,11 @@ function authorLine({ name, role }) {
  * @param {object} [opts.fonts] - `{ serif, sans, mono }` family names. Each
  *   falls back to the face the toolchain ships or the compiler embeds, so a
  *   caller that names none still sets the book in all three.
+ * @param {{family: string, sizes: Readonly<Record<string, number>>}} [opts.romandon] -
+ *   The Rómandon face and its size factors against each body face, as
+ *   {@link module:engine/romandon-face.bookRomandonFace} gives them; the
+ *   `book-romandon` hook sets the face at the factor stated for the book's
+ *   serif. Without it the hook sets nothing.
  * @param {string} [opts.version] - Stamped on the title page when given.
  * @param {string} [opts.preamble] - Definitions the bodies call, emitted once
  *   above the title page. A panel every entry draws is a set of rules stated
@@ -2587,6 +2615,7 @@ export function renderBook({
     subtitle = "",
     front = [],
     fonts = {},
+    romandon,
     version = "",
     preamble = "",
     banners = new Map(),
@@ -2608,7 +2637,16 @@ export function renderBook({
     const mono = fonts.mono || "DejaVu Sans Mono";
     const out = [];
 
-    out.push(bookTypstPreamble(runs, { serif, sans, mono }));
+    out.push(
+        bookTypstPreamble(runs, {
+            serif,
+            sans,
+            mono,
+            ...(romandon ?
+                { romandon: { family: romandon.family, size: romandonSizeFactor(romandon, serif) } }
+            :   {}),
+        }),
+    );
     out.push(indexPreamble({ seeAlso: index.foreign !== undefined }));
     out.push("");
     out.push(`#set document(title: "${escapeTypstString(title)}")`);

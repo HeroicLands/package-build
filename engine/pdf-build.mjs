@@ -154,7 +154,8 @@ import { noteInfoboxes } from "./infobox-registry.mjs";
 import { resolveIconGlyphs } from "./pdf-fonts.mjs";
 import { drawMapsFrom } from "./derived-sections.mjs";
 import { generatedDrawing } from "./generated-sections.mjs";
-import { typstScriptFontPath } from "./script-font-delivery.mjs";
+import { bookRomandonFace, romandonFaceFindings } from "./romandon-face.mjs";
+import { deliveredRomandonFace, typstScriptFontPath } from "./script-font-delivery.mjs";
 
 /**
  * The file on disk an authored image pathname names, or `null`.
@@ -793,6 +794,12 @@ export async function buildPdf({
         // The books that render are the books that are measured, so a page
         // table is only ever read from the books it describes.
         const toRender = compile ? buildable : buildable.filter((b) => b.wanted);
+
+        // A face the `romandon` section names and no installed fonts package
+        // registers is refused once for the package, as on the site and in
+        // the module, whatever the number of books.
+        if (toRender.length) findings.push(...romandonFaceFindings(resolved));
+
         const homed = homeEntries({
             books: buildable.map((b) => ({
                 id: b.entry.id,
@@ -2329,6 +2336,7 @@ async function buildBook(book, shared) {
         subtitle: book.subtitle,
         front,
         fonts: resolved.pdf.fonts,
+        romandon: deliveredRomandonFace(resolved) ? bookRomandonFace(resolved) : undefined,
         version,
         preamble: infoboxTypstPreamble(),
         banners,

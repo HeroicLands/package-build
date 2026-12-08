@@ -1055,7 +1055,7 @@ const PUBLISH_KEYS = ["address"];
 const SQL_KEYS = ["memoryLimit"];
 const ROMANDON_KEYS = ["face", "sizes"];
 /** The face Rómandon text is set in when a package names none. */
-const DEFAULT_ROMANDON_FACE = "Andika";
+export const DEFAULT_ROMANDON_FACE = "Andika";
 /**
  * The size factor of the default face against each body face it was measured
  * against, matching its x-height to theirs.

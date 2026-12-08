@@ -360,6 +360,11 @@ export const CLI_DIAGNOSTIC_RULES = ownedBy(
             description: "The SQL memory limit is an accepted size.",
         },
         {
+            code: "config.romandon-face-unregistered",
+            description:
+                "A named Rómandon face is a text face the installed fonts package registers.",
+        },
+        {
             code: "config.romandon-family-blank",
             description: "A Rómandon size entry names a body font family.",
         },

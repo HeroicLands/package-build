@@ -201,9 +201,12 @@ export async function stagePackageBuildAssets({
         }
 
         // The installed fonts, when the package has installed the fonts
-        // package and a note sets text in one of its faces: the
-        // stylesheet, the WOFF2 files and the licence, which the
-        // manifest's `styles` names.
+        // package and either a note sets text in one of its faces, or the
+        // fonts package registers the Rómandon face and the Foundry
+        // renderer selects a Rómandon run, which a declared form, a cited
+        // word or a non-English language always counts as (see
+        // `romandonSelected`): the stylesheet, the WOFF2 files and the
+        // licences, which the manifest's `styles` names.
         const fontFindings = checkScriptFonts(packConfig, session);
         if (fontFindings.length) {
             const error = new Error(fontFindings.map(formatDiagnostic).join("\n"));

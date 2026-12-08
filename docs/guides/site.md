@@ -281,9 +281,15 @@ licence to a path that names the fonts package's version,
 stylesheet from every page. The copied stylesheet lists only the WOFF2
 sources, since the TrueType files are not copied. `package-build site-root` gives that path a
 one-year, immutable cache lifetime in `_headers`. A package that has not
-installed the fonts, or whose notes set no text in a face, ships no font files
-and its pages carry no link. `font=serif`, `sans` and `mono` need no fonts
-package.
+installed the fonts, or whose notes set no text in a face and have no
+selected Rómandon run, ships no font files and its pages carry no link. `font=serif`, `sans` and `mono` need no fonts package.
+
+The same stylesheet carries the face for [Rómandon text](romandon.md#the-face)
+when the installed fonts package registers it, as it registers Andika, and the
+notes have at least one run the site's renderer selects by the Rómandon rule
+(see [when the face ships](romandon.md#when-the-face-ships)): the face's WOFF2
+files and licence are copied with it, and it ends with the rule for the `rmn`
+class.
 
 ## Publish Texinfo manuals
 

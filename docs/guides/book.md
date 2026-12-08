@@ -527,9 +527,21 @@ that face once the package installs the fonts package in `devDependencies`.
 The build then adds the fonts package's `fonts/` directory, which holds the
 TrueType files, to the compiler's font search path after the shipped faces and
 `fonts.path`. `font=serif`, `sans` and `mono` set the book's own serif, sans and
-mono. A package without the fonts, or whose notes set no text in a face,
-searches the same directories as before. See
+mono. See
 [marking language, font and encoding](../authoring/links-and-markup.md#marking-language-font-and-encoding).
+
+Rómandon text, the runs the [Rómandon rule](romandon.md) selects, is set in
+the Rómandon face, Andika unless the `romandon` section names another, when
+the installed fonts package registers that face and the notes have at least
+one run the book's renderer selects (see
+[when the face ships](romandon.md#when-the-face-ships)). The build adds the same `fonts/` directory to the search
+path, where the face's TrueType files are, and `book-romandon` sets the face
+at the size factor the `romandon` section states for `pdf.fonts.serif`. See
+[the face](romandon.md#the-face).
+
+A package without the fonts, or whose notes set no text in a script face and
+have no selected Rómandon run, searches only the shipped faces and
+`fonts.path`, and `book-romandon` returns a run as it is.
 
 ## Build and inspect
 

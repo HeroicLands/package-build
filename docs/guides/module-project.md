@@ -704,9 +704,19 @@ licence under `fonts/heroiclands/` in the package; the staged stylesheet lists
 only the WOFF2 sources, since the TrueType files are not staged. The generated manifest
 names the stylesheet in `styles`, after the shared base sheet and before the
 package's own. A package that has not installed the fonts, or whose notes set
-no text in a face, stages nothing and its manifest names nothing. The stage
-refuses a fonts package that lacks its stylesheet, its licence or a file its
-manifest lists, with a finding at the fonts package's `fonts.json`.
+no text in a face and have no selected Rómandon run, stages nothing and its
+manifest names nothing. The stage refuses a fonts package that lacks its
+stylesheet, its licence or a file its manifest lists, with a finding
+at the fonts package's `fonts.json`.
+
+The staged stylesheet also carries the face for
+[Rómandon text](romandon.md#the-face) when the installed fonts package
+registers it, as it registers Andika, and the notes have at least one run the
+Foundry renderer selects by the Rómandon rule (see
+[when the face ships](romandon.md#when-the-face-ships)): the face's WOFF2 files
+and licence are staged with it, and it ends with the rule for the `rmn` class.
+The manifest names the stylesheet on the same decision, read from the same
+notes, so it names it exactly when the stage copies it.
 
 ## Browser conversion data
 
