@@ -7379,9 +7379,14 @@ verse beats. Selection also accepts a supported variant, derived form or
 multiword entry. Presentation markup may surround or appear inside the span.
 
 The marker must identify exactly one matching entry across its classes. An
-unknown, invalid or ambiguous marker, a missing native writing, a partial word,
-a nested selection, a line break or literal codes within the selection is an
-error. A bare form with different native writings remains ambiguous. The marker
+unknown, invalid or ambiguous marker, a partial word, a nested selection, a line
+break or literal codes within the selection is an error. A selected entry with
+no `native` or `built` writing is written by the encoding's rows, as an
+unselected word is. It is an error where the rows cannot write it, where the
+encoding accepts no letters, or where the selected lookup is ambiguous: a
+derived form that two endings write differently, or an ambiguous `built` piece.
+A `native` writing identical to the rows'
+output is refused as redundant, for a sense-marked entry as for any other. A bare form with different native writings remains ambiguous. The marker
 does not bypass the language, font or encoding checks. Accentual scanning uses
 the selected entry's class and the visible letters for its beat count.
 

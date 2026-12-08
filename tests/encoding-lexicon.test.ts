@@ -5,15 +5,18 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import YAML from "yaml";
-import { installEncodingNote, languageNote } from "./helpers/encoding-note.js";
+import { encodingName, installEncodingNote, languageNote } from "./helpers/encoding-note.js";
 import { SUBPROCESS_TEST_TIMEOUT, subprocessTimeout } from "./subprocess-timeout.js";
 import { compileRows as compileEncoding, encodeText } from "../engine/encoding.mjs";
 import {
+    checkEncodingLexicon,
     checkLexiconNatives,
     languageNoteFindings,
     lexiconEntries,
     lexiconsFromRecords,
 } from "../engine/encoding-lexicon.mjs";
+import { encodeWithLanguage } from "../engine/encoding-language.mjs";
+import { runContext } from "../engine/content-scripts.mjs";
 import { lintNote } from "../engine/frontmatter-lint.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 import { ENGINE_NOTE_SCHEMAS } from "../engine/note-schemas.mjs";
@@ -354,4 +357,104 @@ describe("authored native entry validation", () => {
         },
         subprocessTimeout(5),
     );
+});
+
+describe("sense-marked homographs under alphabetic rows", () => {
+    const homograph = (sense: string, native?: any[]) => ({
+        form: "ab",
+        class: "n",
+        field: "Words",
+        sense,
+        gloss: `${sense} meaning`,
+        ...(native === undefined ? {} : { native }),
+    });
+    it("writes each sense with no native through the rows, without a finding", () => {
+        const lexicon = {
+            language: "tongue",
+            data: { words: [homograph("first"), homograph("second")] },
+        };
+        for (const sense of ["first", "second"])
+            expect(encodeWithLanguage(enc, `[ab]{sense=${sense}}`, { lexicon })).toMatchObject({
+                text: encodeText(enc, "ab"),
+                findings: [],
+            });
+    });
+    it("passes the orthography check for a sense-marked pair with no native", () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "lexicon-homograph-"));
+        roots.push(root);
+        const { config, records } = installEncodingNote(root);
+        const language = {
+            ...records[0],
+            data: {
+                ...records[0].data,
+                words: ["first", "second"].map((sense) => ({
+                    form: "say",
+                    class: "v",
+                    field: "Words",
+                    sense,
+                    gloss: `${sense} meaning`,
+                })),
+            },
+        };
+        const context = runContext(config, [language, records[1]]);
+        expect(context.encodingFindings).toEqual([]);
+        const note = {
+            file: path.join(root, "assets/content/Aelwythi.md"),
+            fm: language,
+            raw: `---\n${YAML.stringify(language)}---\n`,
+        };
+        expect(checkEncodingLexicon(note, context)).toEqual([]);
+        expect(
+            encodeWithLanguage(context.encodings.get(encodingName), "[say]{sense=second}", {
+                lexicon: { language: "aelw", data: language.data },
+            }),
+        ).toMatchObject({
+            text: encodeText(context.encodings.get(encodingName), "say"),
+            findings: [],
+        });
+    });
+    it("still rejects a sense's native writing that repeats the rows", () => {
+        const native = [{ enc: "letters", text: encodeText(enc, "ab") }];
+        const errors = checkLexiconNatives(
+            source({ words: [homograph("first", native), homograph("second", native)] }),
+            ctx,
+        );
+        expect(errors.map((e: any) => e.message)).toEqual([
+            expect.stringMatching(/rows already give for `ab`/),
+            expect.stringMatching(/rows already give for `ab`/),
+        ]);
+    });
+    it("keeps a sense's own native writing ahead of the rows", () => {
+        const lexicon = {
+            language: "tongue",
+            data: {
+                words: [homograph("first", [{ enc: "letters", text: "χ" }]), homograph("second")],
+            },
+        };
+        expect(encodeWithLanguage(enc, "[ab]{sense=first}", { lexicon })).toMatchObject({
+            text: "χ",
+            findings: [],
+        });
+        expect(encodeWithLanguage(enc, "[ab]{sense=second}", { lexicon })).toMatchObject({
+            text: encodeText(enc, "ab"),
+            findings: [],
+        });
+    });
+    it("reports a sense the rows cannot write as having no writing", () => {
+        const lexicon = {
+            language: "tongue",
+            data: {
+                words: [
+                    { ...homograph("first"), form: "abz" },
+                    { ...homograph("second"), form: "abz" },
+                ],
+            },
+        };
+        expect(encodeWithLanguage(enc, "[abz]{sense=first}", { lexicon })).toMatchObject({
+            text: "",
+            findings: [
+                { message: "sense=first has no writing for `abz` under `letters`", offset: 12 },
+            ],
+        });
+    });
 });

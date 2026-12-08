@@ -520,9 +520,12 @@ When entries share a spelling, `[chen]{sense=frost}` selects the entry whose
 `sense` is `frost`. The displayed word is `chen`; the marker is not spoken or
 counted in verse. The span selects one whole form, including a supported
 variant, derived form or multiword entry. A marker must match exactly one entry
-across the spelling's classes. An invalid, unknown or ambiguous marker and a
-selected entry with no writing are errors. A bare spelling with different
-native writings remains ambiguous. Ordinary presentation markup can coexist
+across the spelling's classes. An invalid, unknown or ambiguous marker is an
+error. A selected entry with no `native` or `built` writing is written by the
+encoding's rows, as an unselected word is, so homographs whose spelling the
+rows already write need no `native`; a selected entry that neither a writing
+nor the rows can write is an error. A bare spelling with different native
+writings remains ambiguous. Ordinary presentation markup can coexist
 with the selector, and language, encoding and font checks still apply.
 
 Accentual scanning uses the selected entry's class. Decoding a distinguishable

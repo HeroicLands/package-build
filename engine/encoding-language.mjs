@@ -46,6 +46,15 @@ function finding(text, offset, message) {
 function optionsFor(enc, options) {
     return { ...options, font: options.font ?? enc.fonts[0] };
 }
+/** The rows' pieces for a span, or `undefined` where the rows cannot write it. */
+function rowPieces(enc, text, options, start, end) {
+    try {
+        return encodePieces(enc, text, { font: options.font, verse: options.verse, start, end });
+    } catch (error) {
+        if (!(error instanceof EncodingError)) throw error;
+        return undefined;
+    }
+}
 function initialCapital(word) {
     const first = cp(word, 0);
     return first.toUpperCase() + word.slice(first.length);
@@ -342,6 +351,17 @@ function encodeProjected(enc, text, options) {
         const own = selection?.writing ?? phrase?.own ?? writing.word(lookup);
         if (selection && !("text" in own)) {
             appendRows(at, start);
+            // A selected entry with no native or built writing is written by
+            // the rows, as an unselected word is, where the encoding writes letters.
+            const rows =
+                "missing" in own && [...enc.accepted].some((char) => letter.test(char)) ?
+                    rowPieces(enc, text, options, start, selection.selection.to)
+                :   undefined;
+            if (rows) {
+                pieces.push(...rows);
+                at = selection.selection.to;
+                continue;
+            }
             findings.push({
                 ...finding(
                     text,

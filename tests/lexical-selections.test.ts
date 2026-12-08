@@ -216,7 +216,7 @@ describe("declared lexical sense selection", () => {
             expect(lineBeats(source, book)).toEqual(lineBeats("chen", book));
         }
     });
-    it("refuses a selected missing native instead of using alphabetic rows", () => {
+    it("writes a selected entry with no native through alphabetic rows, as an unselected word", () => {
         const enc = compileEncoding(
             { ...data, mappings: { ch: "CHEN", e: "CHEN", n: "CHEN" } },
             { name, codes },
@@ -225,9 +225,12 @@ describe("declared lexical sense selection", () => {
             language: "jurt",
             data: { words: [{ form: "chen", class: "n", sense: "frost" }] },
         };
+        const unselected = encodeWithLanguage(enc, "chen", { lexicon: missing });
+        expect(unselected.findings).toEqual([]);
+        expect(unselected.text).not.toBe("");
         expect(encodeWithLanguage(enc, "[chen]{sense=frost}", { lexicon: missing })).toMatchObject({
-            text: "",
-            findings: [{ offset: 13, message: expect.stringContaining("no writing") }],
+            text: unselected.text,
+            findings: [],
         });
     });
     it("counts visible nuclei and the selected entry's existing word class", () => {

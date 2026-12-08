@@ -4243,6 +4243,10 @@ one complete lexical form, including an authored multiword form or supported
 variant or derivation. It cannot cross a line break, contain literal codage or
 another language run, nest another selection, or select part of a word.
 Native selection preserves spelling, case, font and glyph validation.
+A selected entry with no `native` or `built` writing is written by the
+encoding's rows, with no finding, when the encoding accepts a letter and the
+rows can write the form. Otherwise, or when the selected lookup is ambiguous,
+the result carries the finding that the selected sense has no writing.
 
 `writingsOf(data, enc, font).word(form, sense?)` applies the marker at its
 existing exact/NFC, variant, folded and derived lookup stage. A successful
