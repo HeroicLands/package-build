@@ -266,6 +266,10 @@ release runs in two halves, one on each:
    Publishing with provenance, and creates the GitHub Release from the
    version's changelog section.
 
+The release stamps its milestone on the pull requests it contains. The manual
+workflow `.gitea/workflows/release-milestones.yml` runs that step by hand: a
+dry run by default, or a backfill of every version tag.
+
 Nothing on Gitea publishes to npm, and nothing on GitHub runs for a branch
 push. The
 [npm package page](https://www.npmjs.com/package/@heroiclands/package-build)

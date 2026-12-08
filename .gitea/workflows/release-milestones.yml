@@ -1,0 +1,35 @@
+name: Release milestones
+
+# Manual only: the release workflows stamp each release's milestone on their
+# own. This runs the shared stamping workflow by hand, as a dry run by default
+# or as a backfill of every version tag.
+
+on:
+    workflow_dispatch:
+        inputs:
+            tag:
+                description: The release tag to stamp; ignored by a backfill
+                type: string
+                default: ""
+            dry-run:
+                description: Report what would be stamped and write nothing
+                type: boolean
+                default: true
+            backfill:
+                description: Stamp every version tag, oldest first
+                type: boolean
+                default: false
+
+permissions:
+    contents: read
+
+jobs:
+    stamp:
+        uses: HeroicLands/.github/.gitea/workflows/stamp-release-milestones.yml@0d732a7d56cd67262c53908be9d19b08d7a092e7 # main
+        with:
+            tag: ${{ inputs.tag }}
+            dry-run: ${{ inputs.dry-run }}
+            backfill: ${{ inputs.backfill }}
+        # By name, never `secrets: inherit`.
+        secrets:
+            RELEASE_BOT_TOKEN: ${{ secrets.RELEASE_BOT_TOKEN }}
