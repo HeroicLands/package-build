@@ -405,11 +405,12 @@ export function checkExtraFeatures(note, look) {
     features.forEach((entry, index) => {
         if (typeof entry !== "string") return;
         const path = ["data", "appearance", "extra_features", index];
-        for (const { message } of featureProblems(entry, look)) {
+        for (const { rule, message } of featureProblems(entry, look)) {
             findings.push({
                 file: note.file,
                 ...positionOfFrontmatterPath(raw, path),
                 severity: "error",
+                rule: `appearance.feature-${rule}`,
                 message: `\`data.appearance.extra_features[${index}]\` ${message}, but reads ${JSON.stringify(entry)}`,
             });
         }

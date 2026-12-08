@@ -192,6 +192,7 @@ function walk(value, spec, path, sink) {
         if (typeof value === "string" && !spec.oneOf.values.includes(value))
             findings.push(
                 sink.at(
+                    "event.value-not-admitted",
                     path,
                     `\`${name}\` reads ${JSON.stringify(value)}, which \`${spec.name}\` does ` +
                         `not admit — it takes ${spec.oneOf.values.join(", ")}`,
@@ -202,7 +203,9 @@ function walk(value, spec, path, sink) {
     if (spec.kind === "string") {
         // A required key left blank is the inner-key check's finding.
         if (typeof value === "string" && !value.trim() && !spec.required)
-            findings.push(sink.at(path, `\`${name}\` is a string, but reads ""`));
+            findings.push(
+                sink.at("event.string-blank", path, `\`${name}\` is a string, but reads ""`),
+            );
         return findings;
     }
     if (spec.kind === "address") {
@@ -210,7 +213,11 @@ function walk(value, spec, path, sink) {
         if (typeof written === "string") sink.refs.push({ value: written, path, spec });
         else if (typeof value !== "object")
             findings.push(
-                sink.at(path, `\`${name}\` is an Address, but reads ${JSON.stringify(value)}`),
+                sink.at(
+                    "event.address-invalid",
+                    path,
+                    `\`${name}\` is an Address, but reads ${JSON.stringify(value)}`,
+                ),
             );
         return findings;
     }
@@ -565,10 +572,11 @@ export function checkNoteEvents(note, { index } = {}) {
 
     const findings = [];
     const dates = reckoningContext(index);
-    const at = (path, message, options = {}) => ({
+    const at = (rule, path, message, options = {}) => ({
         file: note.file,
         ...positionOfFrontmatterPath(note.raw ?? "", path, options),
         severity: "error",
+        rule,
         message,
     });
     const resolving = Boolean(index?.addressHit);
@@ -589,6 +597,7 @@ export function checkNoteEvents(note, { index } = {}) {
             if (events.length > 1)
                 findings.push(
                     at(
+                        "event.id-missing",
                         base,
                         `\`${dotted(base)}\` needs an \`id\` — a note holding two or more ` +
                             "events names each one, so `follows` can say which it means",
@@ -597,6 +606,7 @@ export function checkNoteEvents(note, { index } = {}) {
         } else if (typeof entry.id !== "string" || !isAddressSegment(entry.id)) {
             findings.push(
                 at(
+                    "event.id-form",
                     [...base, "id"],
                     `\`${dotted([...base, "id"])}\`: an \`id\` is an address segment of lowercase ` +
                         `letters and digits, but reads ${JSON.stringify(entry.id)}`,
@@ -605,6 +615,7 @@ export function checkNoteEvents(note, { index } = {}) {
         } else if (ids.has(entry.id)) {
             findings.push(
                 at(
+                    "event.id-duplicate",
                     [...base, "id"],
                     `\`${dotted([...base, "id"])}\`: \`id\` ${entry.id} is already used by ` +
                         `data.events.${ids.get(entry.id)} — an id is unique within its note`,
@@ -623,6 +634,7 @@ export function checkNoteEvents(note, { index } = {}) {
             const path = [...base, "where", "reach", k, "attributedTo"];
             findings.push(
                 at(
+                    "event.cause-misplaced",
                     path,
                     `\`${dotted(path)}\` is written only beside \`knowledge: misattributed\` — ` +
                         "it names the cause that place gives instead",
@@ -640,6 +652,7 @@ export function checkNoteEvents(note, { index } = {}) {
             if (resolved.problem) {
                 findings.push(
                     at(
+                        "event.reference-unresolved",
                         ref.path,
                         `\`${dotted(ref.path)}\` ${resolved.problem}, but reads ` +
                             JSON.stringify(frontmatterValueAt(note.raw, ref.path) ?? ref.value),
@@ -652,6 +665,7 @@ export function checkNoteEvents(note, { index } = {}) {
             if (cyclic.has(`${note.file}#${position}#${k}`)) {
                 findings.push(
                     at(
+                        "event.follows-cycle",
                         ref.path,
                         `\`${dotted(ref.path)}\` names ${ref.value}, which closes a cycle of ` +
                             "`follows` edges — an event cannot follow from itself",
@@ -663,6 +677,7 @@ export function checkNoteEvents(note, { index } = {}) {
             if (own && named && pointsForward(named, own)) {
                 findings.push(
                     at(
+                        "event.follows-later",
                         ref.path,
                         `\`${dotted(ref.path)}\` names ${ref.value}, dated ${named.text}, which is ` +
                             `later than this event's ${own.text} — \`follows\` names an earlier event`,
@@ -714,6 +729,7 @@ function checkDates(row, base, note, dates, at) {
     if (row.when === undefined || row.when === null) {
         findings.push(
             at(
+                "event.recurs-when-missing",
                 [...base, "recurs"],
                 "`recurs` needs a `when` of its own — a recurrence counts from the anchor it names",
             ),
@@ -723,6 +739,7 @@ function checkDates(row, base, note, dates, at) {
     if (when.date?.known && when.date.year === 0) {
         findings.push(
             at(
+                "event.recurs-year-zero",
                 [...base, "recurs"],
                 "`recurs` is refused beside a `when` of year 0 — that date already recurs " +
                     "on that day every year, and `every` above 1 cannot be counted without " +
@@ -740,6 +757,7 @@ function checkDates(row, base, note, dates, at) {
     if (hasEvery && hasOn) {
         findings.push(
             at(
+                "event.recurs-both",
                 [...base, "recurs"],
                 "`recurs` declares exactly one of `every` or `on`, not both — a period " +
                     "with exceptions is written as an enumeration",
@@ -750,6 +768,7 @@ function checkDates(row, base, note, dates, at) {
     if (!hasEvery && !hasOn) {
         findings.push(
             at(
+                "event.recurs-neither",
                 [...base, "recurs"],
                 "`recurs` needs `every` or `on` — its absence is what says the occasion " +
                     "happened once",
@@ -764,6 +783,7 @@ function checkDates(row, base, note, dates, at) {
         if (typeof every === "number" && !(Number.isInteger(every) && every >= 1)) {
             findings.push(
                 at(
+                    "event.recurs-every-invalid",
                     [...base, "recurs", "every"],
                     `\`recurs.every\` needs a whole number of years, 1 or more, but reads ` +
                         `${JSON.stringify(every)}`,
@@ -776,6 +796,7 @@ function checkDates(row, base, note, dates, at) {
     if (row.until !== undefined && row.until !== null) {
         findings.push(
             at(
+                "event.recurs-until-with-on",
                 [...base, "until"],
                 "`until` is refused beside `recurs.on` — the enumeration states its own " +
                     "last entry",
@@ -787,7 +808,13 @@ function checkDates(row, base, note, dates, at) {
     // Not a list is the inner-key check's finding; an empty one is this one's.
     if (!Array.isArray(onList)) return findings;
     if (onList.length === 0) {
-        findings.push(at([...base, "recurs", "on"], "`recurs.on` needs a list of dates"));
+        findings.push(
+            at(
+                "event.recurs-on-list",
+                [...base, "recurs", "on"],
+                "`recurs.on` needs a list of dates",
+            ),
+        );
         return findings;
     }
 
@@ -808,6 +835,7 @@ function checkDates(row, base, note, dates, at) {
             if (onDate.sort <= previous.sort) {
                 findings.push(
                     at(
+                        "event.recurs-on-order",
                         onPath,
                         onPosition === 0 ?
                             "`recurs.on` entry is at or before `when`, so it is not a " +

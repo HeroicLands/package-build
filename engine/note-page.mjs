@@ -305,11 +305,22 @@ function renderNote(
     try {
         note = parseNote(String(text ?? ""), file, { config });
     } catch (error) {
-        findings.push({ file, ...error.position, severity: "error", message: error.message });
+        findings.push({
+            file,
+            ...error.position,
+            severity: "error",
+            rule: "note.unparseable",
+            message: error.message,
+        });
         return done();
     }
     if (!note) {
-        findings.push({ file, severity: "error", message: "not a note: no frontmatter" });
+        findings.push({
+            file,
+            severity: "error",
+            rule: "note.frontmatter-missing",
+            message: "not a note: no frontmatter",
+        });
         return done();
     }
 
@@ -363,6 +374,7 @@ function renderNote(
         findings.push({
             file,
             severity: "error",
+            rule: "note.page-missing",
             message: "publishes no page: a stub, a GM note, or a note with no type",
         });
         return done();

@@ -633,6 +633,7 @@ function discardedSystemBlockFindings(fm, absPath, type, config, raw) {
             file: absPath,
             ...locateFrontmatterKey(absPath, system, undefined, { topLevel: true, raw }),
             severity: /** @type {"error"} */ ("error"),
+            rule: "frontmatter.system-block-discarded",
             type,
             message:
                 `carries a \`${system}:\` block, and no ${docType} pack in this ` +
@@ -750,6 +751,7 @@ export function unclaimedNoteFindings(
                 file: absPath,
                 ...locateFrontmatterKey(absPath, "type", type, { raw: parsed?.get(absPath)?.raw }),
                 severity: /** @type {"error"} */ ("error"),
+                rule: "frontmatter.type-partially-compiled",
                 type,
                 message: partialMessage(type, missing, compiled),
             });
@@ -760,6 +762,7 @@ export function unclaimedNoteFindings(
             file: absPath,
             ...locateFrontmatterKey(absPath, "type", type, { raw: parsed?.get(absPath)?.raw }),
             severity: /** @type {"error"} */ ("error"),
+            rule: "frontmatter.type-unclaimed",
             type,
             message:
                 vocabulary.has(type) || Object.hasOwn(NOTE_VOCABULARY, type) ?

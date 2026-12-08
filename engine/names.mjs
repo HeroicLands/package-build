@@ -378,6 +378,7 @@ export function analyzeNameSpans(spans, { file, vocabulary = NOTE_VOCABULARY, ty
                 ...(Number.isFinite(site?.line) ? { line: site.line } : {}),
                 ...(Number.isFinite(site?.column) ? { column: site.column } : {}),
                 severity: "error",
+                rule: "names.kind-invalid",
                 message: kind,
             });
             continue;
@@ -447,7 +448,7 @@ export function createNamesReport({ package: contentPackage, records, catalog })
  * @param {NamesReport} report - Structured package report.
  * @param {object} [options] - Source-path context for the caller's diagnostics.
  * @param {string} [options.contentBase] - Content root for stored relative paths.
- * @returns {{file?: string, line?: number, column?: number, severity: "warning", message: string}|undefined} One advisory, or none when both groups are empty.
+ * @returns {{file?: string, line?: number, column?: number, severity: "warning", rule: string, message: string}|undefined} One advisory, or none when both groups are empty.
  */
 export function namesReportFinding(report, { contentBase } = {}) {
     if (!report.unwritten.length && !report.conflicts.length) return undefined;
@@ -488,6 +489,7 @@ export function namesReportFinding(report, { contentBase } = {}) {
         ...(at.line === undefined ? {} : { line: at.line }),
         ...(at.column === undefined ? {} : { column: at.column }),
         severity: "warning",
+        rule: "names.unwritten-or-conflicting",
         message: lines.join("\n"),
     };
 }

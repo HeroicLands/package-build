@@ -492,6 +492,7 @@ function checkDataContainer(
                     ...positionOfFrontmatterPath(raw, ["data", ...path]),
                     severity: "error",
                     fieldPath: ["data", ...path],
+                    rule: "frontmatter.population-map",
                     message,
                 },
             ]);
@@ -2048,6 +2049,7 @@ export function lintNote(
                     file: note.file,
                     ...(error.keyPath ? positionOfFrontmatterPath(raw(), error.keyPath) : at(head)),
                     severity: "error",
+                    rule: error.rule ?? "frontmatter.field-invalid",
                     message: error.message,
                 });
                 continue;

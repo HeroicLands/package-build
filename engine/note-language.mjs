@@ -117,11 +117,12 @@ export function resolveNoteLanguages(
     /**
      * Report one finding on a note, at a frontmatter value.
      *
+     * @param {string} rule - The diagnostic rule.
      * @param {Record<string, any>} record - The note.
      * @param {Array<string|number>} keyPath - Where the value is written.
      * @param {string} message - What is wrong.
      */
-    const report = (record, keyPath, message) => {
+    const report = (rule, record, keyPath, message) => {
         const file = contentBase ? noteFile(contentBase, record) : record.file?.path;
         const raw =
             parsed?.get(file)?.raw ??
@@ -130,6 +131,7 @@ export function resolveNoteLanguages(
             file,
             ...positionOfFrontmatterPath(raw, keyPath),
             severity: "error",
+            rule,
             message,
         });
     };
@@ -167,6 +169,7 @@ export function resolveNoteLanguages(
         if (own !== undefined && own !== null) {
             if (typeof own === "string" && codes.has(own)) return own;
             report(
+                "frontmatter.lang-unknown",
                 record,
                 ["data", "lang"],
                 `data.lang ${typeof own === "string" ? own : JSON.stringify(own)} names no ` +
@@ -181,6 +184,7 @@ export function resolveNoteLanguages(
             if (lang) return lang;
             if (isCultureNote(cultureRecord) && !inProgress.has(cultureRecord))
                 report(
+                    "culture.language-unresolved",
                     record,
                     ["data", "culture"],
                     `data.culture ${cultureRecord.type}-${cultureRecord.shortcode} resolves to ` +
@@ -222,6 +226,7 @@ export function resolveNoteLanguages(
     for (const { record, position, target } of cyclicParents(notes, localOf))
         if (!(isCultureNote(record) && isCultureNote(target)))
             report(
+                "frontmatter.parents-cycle",
                 record,
                 ["data", "parents", position],
                 `data.parents.${position} names ${target.type}-${target.shortcode}, ` +

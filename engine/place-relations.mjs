@@ -296,13 +296,14 @@ function checkRelation(note, { field, index }) {
     const at = (i, key) =>
         positionOfFrontmatterPath(raw, ["data", field, i, ...(key ? [key] : [])]);
     const label = (i, key) => `\`data.${field}[${i}]${key ? `.${key}` : ""}\``;
-    const finding = (i, key, severity, message) => ({
+    const finding = (rule, i, key, severity, message) => ({
         file: note.file,
         ...at(i, key),
         severity,
+        rule,
         message,
     });
-    const error = (i, key, message) => findings.push(finding(i, key, "error", message));
+    const error = (rule, i, key, message) => findings.push(finding(rule, i, key, "error", message));
     // Absent, or not one value: the inner-key check's finding, made from the
     // declaration, so nothing here repeats it.
     const unread = (value) =>
@@ -332,6 +333,7 @@ function checkRelation(note, { field, index }) {
             (!read.reason && here.noIndexPackages?.has(read.package))
         ) {
             error(
+                "place.relation-target-unindexed",
                 i,
                 "to",
                 `${label(i, "to")} names package "${read.package}", which is declared ` +
@@ -340,6 +342,7 @@ function checkRelation(note, { field, index }) {
             );
         } else if (read.reason) {
             error(
+                "place.relation-target-form",
                 i,
                 "to",
                 `${label(i, "to")} must name a place — the other place's \`shortcode\`, or ` +
@@ -349,6 +352,7 @@ function checkRelation(note, { field, index }) {
             );
         } else if (!acceptsType(read, [RELATION_TYPE])) {
             error(
+                "place.relation-target-kind",
                 i,
                 "to",
                 `${label(i, "to")} names a \`${read.type}\`, and a ` +
@@ -371,6 +375,7 @@ function checkRelation(note, { field, index }) {
                         String(n.type ?? "") !== RELATION_TYPE,
                 );
                 error(
+                    "place.relation-target-unresolved",
                     i,
                     "to",
                     `${label(i, "to")} names "${encodeAddresses(to)}", and no place at ${toAddress} is ` +
@@ -391,6 +396,7 @@ function checkRelation(note, { field, index }) {
             bearingIsValid = false;
         } else if (!BEARINGS.includes(String(bearing))) {
             error(
+                "place.relation-bearing-invalid",
                 i,
                 "bearing",
                 `${label(i, "bearing")} must be one of ${oneOf(BEARINGS)}, but reads ` +
@@ -408,6 +414,7 @@ function checkRelation(note, { field, index }) {
                 mode = undefined;
             } else if (!ROUTE_MODES.includes(String(entry.mode))) {
                 error(
+                    "place.relation-mode-invalid",
                     i,
                     "mode",
                     `${label(i, "mode")} must be one of ${oneOf(ROUTE_MODES)}, but reads ` +
@@ -421,6 +428,7 @@ function checkRelation(note, { field, index }) {
                 const n = daysOf(entry.days);
                 if (n === undefined || !TRAVEL_DAYS.includes(n)) {
                     error(
+                        "place.relation-days-invalid",
                         i,
                         "days",
                         `${label(i, "days")} must be one of ${oneOf(TRAVEL_DAYS)} — a marker ` +
@@ -443,6 +451,7 @@ function checkRelation(note, { field, index }) {
                             file: note.file,
                             ...positionOfFrontmatterPath(raw, ["data", field, i, "terrain", j]),
                             severity: "error",
+                            rule: "place.relation-terrain-unknown",
                             message:
                                 `${label(i, "terrain")} names "${name}", which is not a ` +
                                 `terrain; the registry is ${oneOf(TERRAINS)}`,
@@ -452,6 +461,7 @@ function checkRelation(note, { field, index }) {
                             file: note.file,
                             ...positionOfFrontmatterPath(raw, ["data", field, i, "terrain", j]),
                             severity: "error",
+                            rule: "place.relation-terrain-mode",
                             message:
                                 `${label(i, "terrain")} names "${name}", which is crossed ` +
                                 `by ${oneOf(modes)}, but the route is by ${mode}`,
@@ -466,6 +476,7 @@ function checkRelation(note, { field, index }) {
                 const n = daysOf(entry.leagues);
                 if (n !== undefined && n <= 0) {
                     error(
+                        "place.relation-leagues-invalid",
                         i,
                         "leagues",
                         `${label(i, "leagues")} must be a distance in leagues, but reads ` +
@@ -487,6 +498,7 @@ function checkRelation(note, { field, index }) {
         const modeKey = isRoute ? (mode ?? "") : "";
         if (modes.has(modeKey)) {
             error(
+                "place.relation-duplicate",
                 i,
                 undefined,
                 isRoute ?
@@ -503,6 +515,7 @@ function checkRelation(note, { field, index }) {
 
         if (target.type !== "place") {
             error(
+                "place.relation-target-not-place",
                 i,
                 "to",
                 `${label(i, "to")} names "${encodeAddresses(to)}", which is a ${target.type} note; a ` +
@@ -516,6 +529,7 @@ function checkRelation(note, { field, index }) {
         if (!isRoute) {
             if (hasParent(data.parents, toAddress, here)) {
                 error(
+                    "place.relation-parent-border",
                     i,
                     undefined,
                     `${label(i)} borders "${encodeAddresses(to)}", which is this place's parent; ` +
@@ -525,6 +539,7 @@ function checkRelation(note, { field, index }) {
             }
             if (hasParent(target.parents, selfAddress, here)) {
                 error(
+                    "place.relation-child-border",
                     i,
                     undefined,
                     `${label(i)} borders "${encodeAddresses(to)}", which is this place's child; ` +
@@ -547,6 +562,7 @@ function checkRelation(note, { field, index }) {
             if (back.length === 0) {
                 findings.push(
                     finding(
+                        "place.relation-border-reciprocal-missing",
                         i,
                         undefined,
                         "warning",
@@ -560,6 +576,7 @@ function checkRelation(note, { field, index }) {
             const theirs = String(back[0].bearing ?? "");
             if (BEARINGS.includes(theirs) && theirs !== expected) {
                 error(
+                    "place.relation-border-bearing-mismatch",
                     i,
                     "bearing",
                     `"${self}" borders "${encodeAddresses(to)}" at ${bearing}, so "${encodeAddresses(to)}" should state the ` +
@@ -573,6 +590,7 @@ function checkRelation(note, { field, index }) {
         if (back.length === 0) {
             findings.push(
                 finding(
+                    "place.relation-route-reciprocal-missing",
                     i,
                     undefined,
                     "warning",
@@ -593,6 +611,7 @@ function checkRelation(note, { field, index }) {
             );
             if (theirs.length === 0) return;
             error(
+                "place.relation-route-mode-mismatch",
                 i,
                 "mode",
                 `"${self}" reaches "${encodeAddresses(to)}" by ${mode}, but "${encodeAddresses(to)}" states the route back ` +
@@ -604,6 +623,7 @@ function checkRelation(note, { field, index }) {
         const theirBearing = String(sameMode.bearing ?? "");
         if (BEARINGS.includes(theirBearing) && theirBearing !== expected) {
             error(
+                "place.relation-route-bearing-mismatch",
                 i,
                 "bearing",
                 `"${self}" reaches "${encodeAddresses(to)}" at ${bearing}, so "${encodeAddresses(to)}" should state the route ` +
@@ -613,6 +633,7 @@ function checkRelation(note, { field, index }) {
         const theirDays = daysOf(sameMode.days);
         if (theirDays !== undefined && theirDays !== days) {
             error(
+                "place.relation-route-days-mismatch",
                 i,
                 "days",
                 `"${self}" reaches "${encodeAddresses(to)}" by ${mode} in ${days} days, but "${encodeAddresses(to)}" states ` +

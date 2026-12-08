@@ -111,11 +111,12 @@ export function checkPortraitSettings(note, { index } = {}) {
     const settings = Array.isArray(written) && written.length === 0 ? {} : written;
     if (!isPlainMap(settings)) return [];
     const findings = [];
-    const add = (keyPath, message) =>
+    const add = (rule, keyPath, message) =>
         findings.push({
             ...(note.file ? { file: note.file } : {}),
             ...located(note, keyPath),
             severity: "error",
+            rule,
             message,
         });
     for (const key of ["model", "seed", "ageBand"]) {
@@ -127,6 +128,7 @@ export function checkPortraitSettings(note, { index } = {}) {
         const shapeFinding = key === "seed" && value !== null && typeof value === "object";
         if (!valid && !shapeFinding)
             add(
+                "portrait.settings-field",
                 ["data", "portraitSettings", key],
                 key === "seed" ?
                     "`data.portraitSettings.seed` needs a nonblank string or finite number"
@@ -135,7 +137,7 @@ export function checkPortraitSettings(note, { index } = {}) {
     }
     const check = (value, path) => {
         const error = portraitDirectionError(value, path);
-        if (error) add(path, error.message);
+        if (error) add("portrait.settings-direction", path, error.message);
     };
     if (Array.isArray(settings.extras))
         settings.extras.forEach((value, at) =>
@@ -227,20 +229,26 @@ export function checkPortraitPrompt(note, { index } = {}) {
     const portrait = Array.isArray(written) && written.length === 0 ? {} : written;
     if (!isPlainMap(portrait)) return [];
     const prompt = portrait.prompt;
-    const finding = (message, severity = "warning", key = "prompt") => ({
+    const finding = (rule, message, severity = "warning", key = "prompt") => ({
         ...(note.file ? { file: note.file } : {}),
         ...located(note, ["data", "portrait", key]),
         severity,
+        rule,
         message,
     });
     if (prompt === undefined || prompt === null)
         return [
-            finding("`data.portrait.prompt` is required when a portrait block is present", "error"),
+            finding(
+                "portrait.prompt-required",
+                "`data.portrait.prompt` is required when a portrait block is present",
+                "error",
+            ),
         ];
     if (typeof prompt !== "string") return [];
     if (!prompt.trim())
         return [
             finding(
+                "portrait.prompt-blank",
                 "`data.portrait.prompt` is blank; it holds the portrait's exact prompt",
                 "error",
             ),
@@ -254,6 +262,7 @@ export function checkPortraitPrompt(note, { index } = {}) {
     ) {
         return [
             finding(
+                "portrait.settings-incomplete",
                 "portrait freshness cannot be checked without `data.portraitSettings` model, seed, and ageBand",
             ),
         ];
@@ -265,6 +274,7 @@ export function checkPortraitPrompt(note, { index } = {}) {
     } catch (error) {
         return [
             finding(
+                "portrait.items-unresolved",
                 `portrait freshness cannot be checked: ${error instanceof Error ? error.message : "item resolution failed"}`,
             ),
         ];
@@ -275,6 +285,7 @@ export function checkPortraitPrompt(note, { index } = {}) {
     } catch (error) {
         return [
             finding(
+                "portrait.settings-invalid",
                 error instanceof Error ? error.message : "portrait settings are invalid",
                 "error",
             ),
@@ -287,6 +298,7 @@ export function checkPortraitPrompt(note, { index } = {}) {
     if (changed.length)
         return [
             finding(
+                "portrait.prompt-stale",
                 `portrait prompt is stale: ${changed.join(" and ")} channel differs from the declared data`,
             ),
         ];

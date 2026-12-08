@@ -128,6 +128,7 @@ export function checkCultureChoice(note, { index } = {}) {
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", ["data", "culture"]),
             severity: "error",
+            rule: "culture.choice-not-culture",
             message:
                 `data.culture ${isAddressTuple(value) ? renderAddress(value) : value} names lore ` +
                 `whose subType is not culture; ${article} ${type}'s culture is a culture lore note`,
@@ -166,6 +167,7 @@ export function checkCultureSubType(note, { index } = {}) {
         file: note.file,
         ...positionOfFrontmatterPath(note.raw ?? "", ["data", "culture"], { key: true }),
         severity: "error",
+        rule: "culture.choice-setting-guide-only",
         message,
     });
 
@@ -179,6 +181,7 @@ export function checkCultureSubType(note, { index } = {}) {
                         topLevel: true,
                     }),
                     severity: "error",
+                    rule: "culture.choice-setting-guide-missing",
                     message:
                         "a setting guide introduces one culture, so this note must state " +
                         "`data.culture`, naming a culture lore note",
@@ -205,6 +208,7 @@ export function checkCultureSubType(note, { index } = {}) {
                 file: note.file,
                 ...positionOfFrontmatterPath(note.raw ?? "", ["data", "culture"]),
                 severity: "error",
+                rule: "culture.choice-names-another-note",
                 message:
                     `data.culture ${isAddressTuple(value) ? renderAddress(value) : value} ` +
                     `names another note; a culture note's data.culture names the note itself`,

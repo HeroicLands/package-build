@@ -202,6 +202,7 @@ export function populationJournalPlan(
                         { key: true },
                     ),
                     severity: "error",
+                    rule: "population.secret-relation-unresolved",
                     message: `${relation.label} references a missing target: ${relation.address}.`,
                 };
                 throw Object.assign(new Error(formatDiagnostic(finding)), {
@@ -264,7 +265,12 @@ export function populationJournalPlan(
     if (!pack) {
         const file = configSourcePath(config) ?? "package-build.config.yaml";
         const message = `Secret relationships and population facts require one JournalEntry destination; configure a unique system-neutral ${privateCandidates.length ? "private " : ""}pack or an eligible default.`;
-        const finding = { file, severity: "error", message };
+        const finding = {
+            file,
+            severity: "error",
+            rule: "population.secret-journal-destination",
+            message,
+        };
         throw Object.assign(new Error(formatDiagnostic(finding)), {
             located: true,
             findings: [finding],

@@ -1503,6 +1503,7 @@ function checkAffiliationRange(note) {
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", ["data", "range"]),
             severity: "error",
+            rule: "place.range-with-seat",
             message:
                 "`data.range` is permitted only when `data.seat` is empty; a body with a seat states no range",
         },
@@ -1523,6 +1524,7 @@ function checkPlacePurpose(note) {
         return [
             {
                 ...at(),
+                rule: "place.purpose-subtype",
                 message: `data.purpose applies to a settlement, site, or structure; this place is ${subType ?? "untyped"}`,
             },
         ];
@@ -1530,6 +1532,7 @@ function checkPlacePurpose(note) {
         return [
             {
                 ...at(),
+                rule: "place.purpose-tag",
                 message: `data.purpose ${JSON.stringify(value)} is not a placeCharacter tag; choose one of ${DECLARED_TAGS.placeCharacter.tags.join(", ")}`,
             },
         ];
@@ -1538,6 +1541,7 @@ function checkPlacePurpose(note) {
     return [
         {
             ...at(),
+            rule: "place.purpose-selected",
             message: `data.purpose ${JSON.stringify(value)} must select one of this place's tags; it carries ${JSON.stringify(tags ?? [])}`,
         },
     ];
@@ -2867,6 +2871,10 @@ export const NOTE_VOCABULARY = Object.freeze({
                                 { key: true },
                             ),
                             severity: "error",
+                            rule:
+                                scope ?
+                                    "culture.household-size-positive"
+                                :   "culture.household-size-scope",
                             message:
                                 scope ?
                                     "`data.householdSize` must be positive"

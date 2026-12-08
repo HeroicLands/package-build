@@ -48,6 +48,7 @@ export function checkOccupationChoice(note, { index } = {}) {
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", ["data", "occupationNote"]),
             severity: "error",
+            rule: "being.occupation-note-type",
             message: `data.occupationNote ${key} must name a being with subType npc`,
         },
     ];
