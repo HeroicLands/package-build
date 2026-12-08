@@ -366,6 +366,7 @@ export function packFolderFindings({ packFolders, packs = [] }) {
     const findings = named
         .filter((entry) => !known.has(entry.pack))
         .map((entry) => ({
+            rule: "manifest.pack-folder-unknown-pack",
             severity: /** @type {const} */ ("error"),
             pack: entry.pack,
             folder: entry.folder,
@@ -379,6 +380,7 @@ export function packFolderFindings({ packFolders, packs = [] }) {
     for (const name of shipped) {
         if (grouped.has(name)) continue;
         findings.push({
+            rule: "manifest.pack-folder-unnamed-pack",
             severity: /** @type {const} */ ("warning"),
             pack: name,
             // No folder omitted it in particular — every one of them did — so
@@ -657,6 +659,7 @@ function reportPackFolders(findings, configFile) {
             ...(configFile ? { file: configFile } : {}),
             ...(text ? positionOfYamlPath(text, finding.keyPath) : {}),
             severity: finding.severity,
+            rule: finding.rule,
             message: finding.message,
         });
     }
@@ -701,6 +704,7 @@ export async function writeManifest({ config, packageJson, artifact, outDir, fla
             ...(configFile ? { file: configFile } : {}),
             ...(text ? positionOfYamlPath(text, ["packageBuild", "manifest"]) : {}),
             severity: "error",
+            rule: "manifest.title-missing",
             message: error.message,
         });
         throw Object.assign(new Error(message), { located: true });

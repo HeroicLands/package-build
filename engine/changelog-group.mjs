@@ -198,6 +198,7 @@ export function groupChangelogText(text, { labels = null } = {}) {
             if (key === null || key === MISCELLANEOUS || labels.includes(key)) continue;
             findings.push({
                 line: bodyFirstLine + (groups.get(key)[0].startLine - 1),
+                rule: "changelog.group-unknown-label",
                 severity: /** @type {const} */ ("warning"),
                 message:
                     `changelog-group/unknown-label "${key}" is not declared in ` +

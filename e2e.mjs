@@ -579,6 +579,7 @@ export async function deployForContainer({
     for (const leftover of leftovers) {
         emitDiagnostic({
             file: leftover.path,
+            rule: "e2e.previous-tree-leftover",
             severity: "warning",
             message: `the new package is installed, but this previous tree could not be removed (${leftover.reason})`,
         });

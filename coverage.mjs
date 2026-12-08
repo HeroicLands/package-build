@@ -242,6 +242,7 @@ export function collectScriptReferences(source, { file, roots }) {
         result.findings.push({
             file,
             ...positionAt(source, first.start ?? 0),
+            rule: "coverage.source-unparseable",
             severity: "error",
             message:
                 "does not parse, so its localization keys cannot be read: " +
@@ -484,6 +485,7 @@ export function analyzeCoverage({ langSource, langFile, references, retained = [
             findings: [
                 {
                     file: langFile,
+                    rule: "coverage.lang-json-invalid",
                     severity: "error",
                     message: `not valid JSON: ${err.message}`,
                 },
@@ -536,6 +538,7 @@ export function analyzeCoverage({ langSource, langFile, references, retained = [
             ...(reference.line !== undefined && reference.column !== undefined ?
                 { column: reference.column }
             :   {}),
+            rule: "coverage.key-undeclared",
             severity: "error",
             message:
                 `${reference.origin ?? "references"} "${key}", which ` +
@@ -566,6 +569,7 @@ export function analyzeCoverage({ langSource, langFile, references, retained = [
         .map((key) => ({
             file: langFile,
             ...positionOfLiteral(langSource, `"${key}"`),
+            rule: "coverage.key-unreferenced",
             severity: "warning",
             message: `key "${key}" is unreferenced`,
         }));

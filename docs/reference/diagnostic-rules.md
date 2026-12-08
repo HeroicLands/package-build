@@ -161,6 +161,11 @@ The rule code identifies a diagnostic independently of its wording.
 | `art.xml-character-invalid`                 | Text uses characters XML can represent.                                                     |
 | `art.xmp-field-missing`                     | XMP contains the field declared in standard text.                                           |
 | `art.xmp-packet-missing`                    | An image contains its required XMP metadata.                                                |
+| `bundle.entry-declared-twice`               | A bundle entry is listed under esmodules or scripts, never both.                            |
+| `bundle.entry-undeclared`                   | A bundle entry is listed under esmodules or scripts.                                        |
+| `bundle.module-unparseable`                 | An entry listed under esmodules parses as an ES module.                                     |
+| `bundle.script-global-binding`              | A classic script declares no global lexical binding that could collide.                     |
+| `bundle.script-unparseable`                 | An entry listed under scripts parses as a classic script.                                   |
 | `calendar.calendar-field-placement`         | Calendar calendar field placement.                                                          |
 | `calendar.date-outside`                     | A canonical date falls within the requested calendar.                                       |
 | `calendar.date-outside-era`                 | A date falls within the requested calendar era.                                             |
@@ -215,6 +220,26 @@ The rule code identifies a diagnostic independently of its wording.
 | `calendar.season-range`                     | Season starts fall within the year.                                                         |
 | `calendar.world-fact-placement`             | Calendar world fact placement.                                                              |
 | `calendar.year-duplicate`                   | A package states one year.                                                                  |
+| `changelog.changes-heading`                 | A released changelog keeps no leftover Changes heading.                                     |
+| `changelog.code-fence`                      | A changelog entry holds no fenced code block.                                               |
+| `changelog.code-like-token`                 | A code-like token in a changelog entry sits inside a code span.                             |
+| `changelog.commit-hash`                     | A changelog entry names no commit hash.                                                     |
+| `changelog.empty-block`                     | A labelled changelog block holds at least one bullet.                                       |
+| `changelog.group-unknown-label`             | Changelog grouping files each bullet under a declared label.                                |
+| `changelog.heading`                         | A changelog entry holds no heading of its own.                                              |
+| `changelog.issue-reference`                 | A changelog entry names no issue or pull-request number.                                    |
+| `changelog.label-line`                      | A changelog label stands on a line of its own.                                              |
+| `changelog.lead-paragraph`                  | A changelog entry opens with a label, not a paragraph.                                      |
+| `changelog.long-bullet`                     | A changelog bullet is one short sentence.                                                   |
+| `changelog.nested-list`                     | A changelog entry holds a flat list of bullets.                                             |
+| `changelog.no-release-section`              | A changelog holds a heading for the release version.                                        |
+| `changelog.scoreboard-phrase`               | A changelog entry reports a change a user meets, not a test or file count.                  |
+| `changelog.stray-prose`                     | Only bullets sit under a changelog label.                                                   |
+| `changelog.too-many-bullets`                | A changelog entry has no more top-level bullets than the limit.                             |
+| `changelog.too-many-lines`                  | A release section has no more lines than the limit.                                         |
+| `changelog.unknown-label`                   | A changelog label is one the configuration declares.                                        |
+| `changelog.unlabelled`                      | A changelog bullet sits under a label.                                                      |
+| `changelog.verification-paragraph`          | A changelog entry describes the change, not how it was checked.                             |
 | `config.boolean`                            | A configured switch is a boolean.                                                           |
 | `config.build-target`                       | A build target names a script or is a mapping.                                              |
 | `config.command-list`                       | A suite command names a program and its arguments.                                          |
@@ -392,6 +417,8 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.verse-work-empty`                  | Verse work empty.                                                                           |
 | `content.verse-work-stanza-count`           | Corresponding cantos require matching stanza counts.                                        |
 | `content.verse-work-version-required`       | A verse work requires multiple versions.                                                    |
+| `convert.encoding-error`                    | Text converts through its selected encoding without an error.                               |
+| `convert.unknown-word`                      | Each word of converted text appears in the language's word book.                            |
 | `coverage.affiliation-location-land`        | An affiliation location reaches a registered land.                                          |
 | `coverage.affiliation-location-required`    | An affiliation declares its location.                                                       |
 | `coverage.affiliation-location-unresolved`  | An affiliation location resolves.                                                           |
@@ -413,8 +440,12 @@ The rule code identifies a diagnostic independently of its wording.
 | `coverage.cast-resolves`                    | A scenario's cast and locations resolve.                                                    |
 | `coverage.district-parent`                  | A district has a valid parent.                                                              |
 | `coverage.homed-being`                      | A settlement has a homed being.                                                             |
+| `coverage.key-undeclared`                   | Each localization key a source references is declared in the language file.                 |
+| `coverage.key-unreferenced`                 | Each localization key the language file declares is referenced.                             |
+| `coverage.lang-json-invalid`                | A localization file checked for coverage is valid JSON.                                     |
 | `coverage.reciprocal-links`                 | Related places link reciprocally.                                                           |
 | `coverage.shared-governance`                | A distinct polity has distinct governance.                                                  |
+| `coverage.source-unparseable`               | A source file that references localization keys parses.                                     |
 | `coverage.unique-linked`                    | A unique item is linked to a person or place.                                               |
 | `coverage.unpointed-child`                  | A child note is linked from its parent.                                                     |
 | `data-key.allowed`                          | A nested data value belongs to its declared vocabulary.                                     |
@@ -451,6 +482,15 @@ The rule code identifies a diagnostic independently of its wording.
 | `date.unknown-disallowed`                   | Unknown dates occur only in fields that admit them.                                         |
 | `date.world-year-required`                  | A named date has a declared world year length.                                              |
 | `date.year-zero`                            | A dated event does not use year zero unless its field admits it.                            |
+| `declaration.file-missing`                  | Each exported declaration file exists.                                                      |
+| `declaration.typescript-error`              | Exported declaration files compile without a TypeScript error.                              |
+| `docs.index-missing`                        | The documentation root holds an index page.                                                 |
+| `docs.link-anchor-missing`                  | A documentation link points at an anchor its target declares.                               |
+| `docs.link-encoding`                        | A documentation link is validly percent-encoded.                                            |
+| `docs.link-target-missing`                  | A documentation link points at a file that exists.                                          |
+| `docs.page-unlinked`                        | Each documentation page is linked from the index.                                           |
+| `docs.root-missing`                         | The documentation root is a directory that exists.                                          |
+| `e2e.previous-tree-leftover`                | A previous install tree is removed once the new package is installed.                       |
 | `expression.comparison-operands`            | A comparison uses finite numeric operands.                                                  |
 | `expression.date-arguments`                 | Date formatting receives valid arguments.                                                   |
 | `expression.date-calendar`                  | The selected calendar prints the date.                                                      |
@@ -568,6 +608,12 @@ The rule code identifies a diagnostic independently of its wording.
 | `homepage.landing-forbidden`                | A homepage has no landing card block.                                                       |
 | `homepage.required`                         | A content tree contains a homepage.                                                         |
 | `homepage.shortcode-required`               | A homepage declares a shortcode.                                                            |
+| `lang.handlebars-braces`                    | A localization string uses single-braced placeholders, never double braces.                 |
+| `lang.json-invalid`                         | A localization file is valid JSON.                                                          |
+| `lang.key-prefix-collision`                 | A localization key is not also the prefix of another key.                                   |
+| `lang.key-segment`                          | Each segment of a localization key uses letters, digits, underscores and hyphens.           |
+| `lang.shape`                                | A localization file is a JSON object.                                                       |
+| `lang.unbalanced-brace`                     | A localization string balances its braces.                                                  |
 | `link.ambiguous`                            | A link identifies one published target.                                                     |
 | `link.embed-documentation-package`          | A Foundry embed does not name documentation-only assets.                                    |
 | `link.embed-missing-relationship`           | A Foundry embed names a declared package relationship.                                      |
@@ -591,6 +637,9 @@ The rule code identifies a diagnostic independently of its wording.
 | `link.unknown-type`                         | A link names a known content type.                                                          |
 | `link.unlabelled`                           | A wikilink carries a label.                                                                 |
 | `link.unresolved`                           | A link target resolves to a published note.                                                 |
+| `manifest.pack-folder-unknown-pack`         | A pack folder names only packs the package ships.                                           |
+| `manifest.pack-folder-unnamed-pack`         | A package that declares pack folders places each shipped pack in one.                       |
+| `manifest.title-missing`                    | A generated manifest has a title.                                                           |
 | `outline.forbidden-slot`                    | A note omits slots forbidden for its kind.                                                  |
 | `outline.misplaced-level`                   | An outline anchor uses its required level.                                                  |
 | `outline.missing-required`                  | A note has its required outline anchor.                                                     |
@@ -606,6 +655,16 @@ The rule code identifies a diagnostic independently of its wording.
 | `page-list.sort-invalid`                    | A page-list sort order is recognized.                                                       |
 | `page-list.tag-required`                    | A page list declares a tag.                                                                 |
 | `page-list.type-invalid`                    | A page-list type names a note type.                                                         |
+| `prose.format-not-converged`                | Formatting a file settles within the permitted number of passes.                            |
+| `prose.markdown-config-invalid`             | The Markdown lint configuration is valid.                                                   |
+| `prose.markdownlint`                        | A Markdown file satisfies the repository's Markdown lint rules.                             |
+| `prose.not-formatted`                       | A prose file is formatted as the shared conventions require.                                |
+| `prose.prettier-config-missing`             | A repository declares a Prettier configuration.                                             |
+| `prose.prettier-convention-divergence`      | A repository's Prettier configuration agrees with the shared conventions.                   |
+| `prose.unparseable`                         | A prose file parses for formatting.                                                         |
+| `readability.sentence`                      | A sentence in prose reads easily at the configured confidence.                              |
+| `release.book-builder-unavailable`          | The book builder loads so a release can attach its PDFs.                                    |
+| `release.stage-overlap`                     | A Foundry stage does not overlap manual output.                                             |
 | `settlement.body-table`                     | Settlement facts are declared in frontmatter.                                               |
 | `settlement.complete-population`            | Settlements account for the territorial population in complete mode.                        |
 | `settlement.declaration-shape`              | Only a polity declares a settlement list.                                                   |
@@ -662,3 +721,27 @@ The rule code identifies a diagnostic independently of its wording.
 | `table.sql-reference-invalid`               | An SQL reference is an Address.                                                             |
 | `table.sql-render-column-required`          | An SQL table selects a rendered column.                                                     |
 | `table.sql-section-level-invalid`           | SQL section level is from one through six.                                                  |
+| `texinfo.address`                           | A page type and shortcode form a valid address.                                             |
+| `texinfo.author`                            | A package declares an author or contributors for its manual.                                |
+| `texinfo.configuration`                     | A configured manual has a unique output name and an existing top page.                      |
+| `texinfo.construct`                         | A Markdown construct converts to Texinfo without loss.                                      |
+| `texinfo.dircategory`                       | A package declares a Texinfo directory category.                                            |
+| `texinfo.dropped`                           | Markdown content converts to Texinfo without being dropped.                                 |
+| `texinfo.excluded`                          | A page in a manual declares Texinfo metadata the converter accepts.                         |
+| `texinfo.fallback`                          | A manual page declares a name, so its node is not named from its first heading.             |
+| `texinfo.fold`                              | A page sits no deeper in the manual than its own heading level.                             |
+| `texinfo.hint`                              | A Texinfo ordering hint is a list.                                                          |
+| `texinfo.hint-cycle`                        | Page ordering hints do not form a cycle.                                                    |
+| `texinfo.name`                              | Each chapter file of a manual has a unique name.                                            |
+| `texinfo.native-link`                       | A native Texinfo reference resolves to a target in the manual.                              |
+| `texinfo.non-participating`                 | A page a manual links to carries Texinfo front matter.                                      |
+| `texinfo.package`                           | The package.json a manual is built from is readable and complete.                           |
+| `texinfo.rename`                            | Each node name in a manual is unique.                                                       |
+| `texinfo.restructured`                      | A table fits its columns in the manual.                                                     |
+| `texinfo.structure`                         | The top page of a manual exists and declares Texinfo front matter.                          |
+| `texinfo.unreached`                         | A page with Texinfo front matter is included in a configured manual.                        |
+| `texinfo.unresolved`                        | A reference in a manual page resolves to a target.                                          |
+| `user-agent.config-unloadable`              | The package configuration loads so outbound requests carry its contact.                     |
+| `user-agent.contact-ignored`                | Each User-Agent contact setting holds a value the header can carry.                         |
+| `user-agent.email-hosts-empty`              | A User-Agent email is sent to at least one listed host.                                     |
+| `yaml.lint-violation`                       | A YAML file satisfies the repository's YAML lint rules.                                     |

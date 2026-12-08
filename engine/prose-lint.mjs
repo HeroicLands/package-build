@@ -200,6 +200,7 @@ export async function checkFormatting(root, opts = {}) {
                     // to be named rather than absorbed.
                     findings.push({
                         file,
+                        rule: "prose.format-not-converged",
                         severity: "error",
                         // No line or column: the verdict is about the whole
                         // file, and the rule is to drop a field rather than
@@ -221,6 +222,7 @@ export async function checkFormatting(root, opts = {}) {
             if ((await format(source)) !== source) {
                 findings.push({
                     file,
+                    rule: "prose.not-formatted",
                     severity: "error",
                     // No line or column: Prettier's answer is about the whole
                     // file, and the rule is to drop a field rather than
@@ -239,6 +241,7 @@ export async function checkFormatting(root, opts = {}) {
             findings.push({
                 file,
                 ...(Number.isFinite(loc?.line) ? { line: loc.line, column: loc.column } : {}),
+                rule: "prose.unparseable",
                 severity: "error",
                 message: `cannot be parsed: ${String(err?.message ?? err).split("\n")[0]}`,
             });
@@ -306,6 +309,7 @@ export async function checkPrettierConventions(root, opts = {}) {
         return {
             findings: [
                 {
+                    rule: "prose.prettier-config-missing",
                     severity: "warning",
                     message:
                         "this repository declares no Prettier configuration, so `package-build " +
@@ -330,6 +334,7 @@ export async function checkPrettierConventions(root, opts = {}) {
 
     const findings = code.map((divergence) => ({
         file: configFile,
+        rule: "prose.prettier-convention-divergence",
         severity: "warning",
         message: divergenceMessage(divergence),
     }));
@@ -344,6 +349,7 @@ export async function checkPrettierConventions(root, opts = {}) {
         if (everywhere) continue;
         findings.push({
             file: configFile,
+            rule: "prose.prettier-convention-divergence",
             severity: "warning",
             message: divergenceMessage(divergence, "markdown "),
         });
@@ -381,6 +387,7 @@ function toDiagnostic(directory, result) {
         // `errorRange` is `[column, length]`, 1-based, and absent for a finding
         // about a whole line.
         ...(Array.isArray(errorRange) ? { column: errorRange[0] } : {}),
+        rule: "prose.markdownlint",
         severity: "error",
         message: `${rule} ${ruleDescription}${detail}${context}`,
     };
@@ -442,6 +449,7 @@ export async function lintMarkdown(root, opts = {}) {
                     file: err.file,
                     ...(err.line ? { line: err.line } : {}),
                     ...(err.line && err.column ? { column: err.column } : {}),
+                    rule: "prose.markdown-config-invalid",
                     severity: "error",
                     message: err.message,
                 },

@@ -483,7 +483,7 @@ function convertManual({
             :   {}),
             severity,
             kind,
-            ...(rule === undefined ? {} : { rule }),
+            rule: rule ?? `texinfo.${kind}`,
             message,
         });
     };
@@ -2330,7 +2330,13 @@ export function convertDocs({
         findings.push(finding);
     };
     const packageError = (message) =>
-        note({ file: "package.json", severity: "error", kind: "package", message });
+        note({
+            file: "package.json",
+            severity: "error",
+            rule: "texinfo.package",
+            kind: "package",
+            message,
+        });
 
     let pkg;
     try {
@@ -2376,6 +2382,7 @@ export function convertDocs({
             }
         :   { file: path.posix.join(docsDir, manual.page) }),
         severity: "error",
+        rule: "texinfo.configuration",
         kind: "configuration",
         message,
     });
@@ -2448,6 +2455,7 @@ export function convertDocs({
             line: marked.line,
             column: marked.column,
             severity: "error",
+            rule: "texinfo.unreached",
             kind: "unreached",
             message:
                 "the page has texinfo front matter but no chain of links through participating pages includes it in a configured manual",

@@ -151,6 +151,7 @@ function checkManualStage(stage, config) {
                 new Error(
                     formatDiagnostic({
                         file,
+                        rule: "release.stage-overlap",
                         severity: "error",
                         message: `Foundry stage ${stage} overlaps manual output ${output}`,
                     }),
@@ -328,6 +329,7 @@ async function packReleasePdf({ out, version }) {
             pdfs: [],
             findings: [
                 {
+                    rule: "release.book-builder-unavailable",
                     severity: "warning",
                     message: `the book builder could not be loaded: ${err.message}`,
                 },
