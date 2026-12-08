@@ -560,6 +560,7 @@ export function markdownToTypst(markdown, opts = {}) {
         scrolls: marked?.scrolls ?? opts.scrolls ?? new Map(),
         verses: marked?.verses ?? opts.verses ?? new Map(),
         faces: opts.runs?.faces,
+        romandon: opts.runs?.romandon,
         pageBreaks: opts.pageBreaks !== false,
     };
     // A withheld section is set in the box a `:::secret` is set in, and its
@@ -711,7 +712,11 @@ export function markdownToTypst(markdown, opts = {}) {
 /** Render one fragment with the note's footnote definitions available. */
 function renderMarkdownSegment(source, md, ctx, definitions) {
     const input = definitions ? `${source}\n\n${definitions}` : source;
-    const tokens = md.parse(input, { verses: ctx.verses, pageBreaks: ctx.pageBreaks });
+    const tokens = md.parse(input, {
+        verses: ctx.verses,
+        pageBreaks: ctx.pageBreaks,
+        romandon: ctx.romandon,
+    });
     const footnoteStart = tokens.findIndex((token) => token.type === "footnote_block_open");
     const visible = footnoteStart < 0 ? tokens : tokens.slice(0, footnoteStart);
     const footnotes = new Map();
@@ -1668,6 +1673,12 @@ function renderInline(token, ctx) {
                 out.push(`]${id ? ` <${sectionLabel(ctx.anchorPrefix, id)}>` : ""}`);
                 break;
             }
+            case "romandon_open":
+                out.push(ctx.phoneticDepth ? "#box[" : "#book-romandon[");
+                break;
+            case "romandon_close":
+                out.push("]");
+                break;
             case "script_emphasis_open":
                 out.push(
                     ctx.phoneticDepth ? "#box["
@@ -2214,6 +2225,7 @@ export function bookTypstPreamble(runs = {}, families = {}) {
         // Plain semantic hooks retain the span classes without choosing their appearance.
         "#let book-direction(body) = body",
         "#let book-speaker(body) = body",
+        "#let book-romandon(body) = body",
         "#let book-span(body, classes: (), lang: none, emphasized: false, phonetic: false) = {\n" +
             '  if "ipa" in classes { phonetic = true }\n' +
             "  let styled = if phonetic { body } else { book-script-text(body, classes: classes, lang: lang) }\n" +
@@ -2225,6 +2237,7 @@ export function bookTypstPreamble(runs = {}, families = {}) {
             "  }\n" +
             '  if "direction" in classes { styled = book-direction(styled) }\n' +
             '  if "speaker" in classes { styled = book-speaker(styled) }\n' +
+            '  if "rmn" in classes { styled = book-romandon(styled) }\n' +
             "  box(styled)\n" +
             "}",
         // Use the file's natural measure for auto. Every requested width is

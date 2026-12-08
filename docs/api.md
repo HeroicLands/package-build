@@ -3718,6 +3718,7 @@ one of them a status:
 | `engine/roman-characters`            | supported |
 | `engine/roman-run`                   | internal  |
 | `engine/roman-verse`                 | internal  |
+| `engine/romandon`                    | internal  |
 | `engine/run-rows`                    | internal  |
 | `engine/run-words`                   | internal  |
 | `engine/runtime-only-fields`         | supported |

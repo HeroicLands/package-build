@@ -28,12 +28,14 @@
  * | quotes, dashes and ellipses | as written | typographic | as written | as written, set by Typst |
  * | raw HTML in a note | passed through | passed through | shown as text | shown as text |
  * | a name's first use | bold | bold | bold, with an index | bold |
+ * | a Rómandon run | a `rmn` span | a `rmn` span | a `rmn` span, given a content index | `book-romandon` |
  * | `--- {.page-break}` | omitted | omitted | omitted | a weak page break |
  * | the output | HTML | HTML | HTML | the token stream, for the Typst stage |
  *
  * A target differs from the others only in that table. The shared plugins are
  * footnotes, definition lists, dictionary rows, bracket spans, dictionary
- * entries, heading attributes, icons, body images and first uses; each
+ * entries, heading attributes, icons, body images, first uses and Rómandon
+ * runs (see {@link module:engine/romandon}); each
  * renderer's `plugins` lists what its target installs.
  *
  * ## The stages of a render
@@ -90,6 +92,7 @@ import { dictionaryEntryPlugin } from "./dictionary-layout.mjs";
 import { headingAttributesPlugin, headingIdsPlugin } from "./heading-attributes.mjs";
 import { INERT_BRACKET, previewSourcePlugin } from "./preview-source.mjs";
 import { typographerPlugin } from "./typographer.mjs";
+import { romandonPlugin } from "./romandon.mjs";
 
 /** The targets a renderer is built for. */
 export const RENDER_TARGETS = Object.freeze(["foundry", "web", "preview", "book"]);
@@ -416,6 +419,7 @@ export function createRenderer(target, options = {}) {
         use("icons", iconPlugin(options.icons));
         use("images", imagePlugin());
         use("first-use", firstUsePlugin);
+        use("romandon", romandonPlugin);
     } else {
         use("cartouche-figures", cartoucheFigures);
         use("definition-lists", deflistPlugin);
@@ -436,6 +440,7 @@ export function createRenderer(target, options = {}) {
         if (!source) use("icons", iconPlugin(options.icons));
         use("images", imagePlugin(options.images?.resolveSrc, options.images?.lookupAsset));
         use("first-use", firstUsePlugin);
+        use("romandon", romandonPlugin);
         footnoteMarkup(md);
         if (preview)
             use("preview-source", previewSourcePlugin, { ...options.sourceContext, source });

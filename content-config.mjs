@@ -855,6 +855,18 @@ export function publishesContentPages(config) {
  * @property {Readonly<{memoryLimit: string}>} sql  The SQL engine's settings;
  *                                     `memoryLimit` is the budget it holds
  *                                     before spilling or failing.
+ * @property {Readonly<RomandonSpec>} romandon  The face Rómandon text is set
+ *                                     in, and its size against each body face.
+ */
+
+/**
+ * The `romandon` section: the face a package sets its Rómandon text in.
+ *
+ * @typedef {object} RomandonSpec
+ * @property {string} face  The font family.
+ * @property {Readonly<Record<string, number>>} sizes  Body font family to the
+ *                                     size factor the face takes beside it; a
+ *                                     body face with no entry takes 1.
  */
 
 const CONFIG_KEYS = [
@@ -888,6 +900,7 @@ const CONFIG_KEYS = [
     "packageBuild",
     "publish",
     "sql",
+    "romandon",
 ];
 const SYSTEM_KEYS = ["manifest", "compatibility"];
 const COMPATIBILITY_KEYS = ["minimum", "verified"];
@@ -1029,6 +1042,22 @@ const STATS_KEYS = ["lastModifiedBy"];
 export const DERIVED_SYSTEM_VERSION = Symbol.for("package-build.derivedSystemVersion");
 const PUBLISH_KEYS = ["address"];
 const SQL_KEYS = ["memoryLimit"];
+const ROMANDON_KEYS = ["face", "sizes"];
+/** The face Rómandon text is set in when a package names none. */
+const DEFAULT_ROMANDON_FACE = "Andika";
+/**
+ * The size factor of the default face against each body face it was measured
+ * against, matching its x-height to theirs.
+ *
+ * @type {Readonly<Record<string, number>>}
+ */
+const DEFAULT_ROMANDON_SIZES = Object.freeze({
+    Lora: 1,
+    "Libertinus Serif": 0.9,
+    "Noto Serif": 1.05,
+});
+/** The smallest and largest size factor a body face may take. */
+const ROMANDON_SIZE_RANGE = Object.freeze([0.5, 2]);
 const ADDRESS_KEYS = ["prefix"];
 
 /** @param {unknown} value */
@@ -3230,6 +3259,47 @@ function normalizeSql(value) {
 }
 
 /**
+ * The `romandon` section: the face a package sets its Rómandon text in, and
+ * the size factor it takes beside each body face. Unstated, the face is
+ * {@link DEFAULT_ROMANDON_FACE} with {@link DEFAULT_ROMANDON_SIZES}; a package
+ * naming another face states its sizes, and a body face with no entry takes 1.
+ *
+ * @param {unknown} value - The authored `romandon:` value.
+ * @returns {Readonly<RomandonSpec>} The settings, defaults filled in.
+ */
+function normalizeRomandon(value) {
+    if (value === undefined)
+        return Object.freeze({ face: DEFAULT_ROMANDON_FACE, sizes: DEFAULT_ROMANDON_SIZES });
+    if (!isPlainObject(value)) fail("romandon", "must be a mapping");
+    const romandon = /** @type {Record<string, unknown>} */ (value);
+    rejectUnknownKeys(romandon, ROMANDON_KEYS, "romandon.");
+    const face =
+        romandon.face === undefined ?
+            DEFAULT_ROMANDON_FACE
+        :   requireNonEmptyString(romandon.face, "romandon.face").trim();
+    if (romandon.sizes === undefined)
+        return Object.freeze({
+            face,
+            sizes: face === DEFAULT_ROMANDON_FACE ? DEFAULT_ROMANDON_SIZES : Object.freeze({}),
+        });
+    if (!isPlainObject(romandon.sizes))
+        fail("romandon.sizes", "must be a mapping of body font family to size factor");
+    const [least, most] = ROMANDON_SIZE_RANGE;
+    const sizes = {};
+    for (const [family, factor] of Object.entries(
+        /** @type {Record<string, unknown>} */ (romandon.sizes),
+    )) {
+        const field = `romandon.sizes.${family}`;
+        if (!family.trim()) fail("romandon.sizes", "names a body font family that is blank");
+        if (typeof factor !== "number" || !Number.isFinite(factor))
+            fail(field, "must be a number, the size factor against that body face");
+        if (factor < least || factor > most) fail(field, `must be from ${least} to ${most}`);
+        sizes[family.trim()] = factor;
+    }
+    return Object.freeze({ face, sizes: Object.freeze(sizes) });
+}
+
+/**
  * @param {unknown} value
  * @returns {Readonly<PublishSwitches>}
  */
@@ -3618,5 +3688,6 @@ export function defineConfig(config) {
         packageBuild: normalizePackageBuild(input.packageBuild),
         publish: normalizePublish(input.publish),
         sql: normalizeSql(input.sql),
+        romandon: normalizeRomandon(input.romandon),
     });
 }

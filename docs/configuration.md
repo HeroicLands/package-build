@@ -94,10 +94,11 @@ authoring.
 | [`packageBuild`](#the-packagebuild-section)  | object                                                                     | no                                                                                                 | `{}`                                                                |
 | [`publish`](#publish)                        | object                                                                     | no                                                                                                 | `{address: {prefix: ""}}`                                           |
 | [`sql`](#sql)                                | object                                                                     | no                                                                                                 | `{memoryLimit: "2 GB"}`                                             |
+| [`romandon`](#romandon)                      | object                                                                     | no                                                                                                 | see [`romandon`](#romandon)                                         |
 
 Any key outside this list is refused:
 
-> `` `<key>` is not a recognized option (expected one of: rootDir, contentPackage, currentDate, defaultCalendar, foundryPackage, homepage, authors, packageKind, stats, itemBuilders, paths, art, skipDirectories, forbidGeneratedArt, userAgentUrl, userAgentEmail, userAgentEmailHosts, icons, languages, packs, docs, site, pdf, compatibility, relationships, systems, requiresSystem, packageBuild, publish, sql). ``
+> `` `<key>` is not a recognized option (expected one of: rootDir, contentPackage, currentDate, defaultCalendar, foundryPackage, homepage, authors, packageKind, stats, itemBuilders, paths, art, skipDirectories, forbidGeneratedArt, userAgentUrl, userAgentEmail, userAgentEmailHosts, icons, languages, packs, docs, site, pdf, compatibility, relationships, systems, requiresSystem, packageBuild, publish, sql, romandon). ``
 
 (`rootDir` appears in that list because it is a key `defineConfig` itself
 accepts — an `.mjs` configuration authors it directly. A YAML configuration
@@ -2368,6 +2369,61 @@ A value that is not a size, or is outside that range, is refused:
 Any other key under `sql` is refused:
 
 > ``package-build config: `sql.<key>` is not a recognized option (expected one of: memoryLimit).``
+
+---
+
+### `romandon`
+
+**Type:** object · **Optional** · default `{face: Andika, sizes: {Lora: 1, Libertinus Serif: 0.9, Noto Serif: 1.05}}`.
+
+`romandon` states the face for a package's Rómandon text: the names, coined
+words and words of the setting's tongues that its body text writes in the roman
+alphabet, and that a reader reads by the spelling guide's rules rather than as
+English. Which text that is, and the `rmn` class it carries, is described in
+[Rómandon text](guides/romandon.md).
+
+The build checks the section when it loads the configuration and keeps its
+values; no target sets a face or a size from them. A stylesheet or a book
+template sets the face through the `rmn` class and the `book-romandon` hook.
+
+| Key              | Type                                    | Required | Default                                              |
+| ---------------- | --------------------------------------- | -------- | ---------------------------------------------------- |
+| `romandon.face`  | string (a font family)                  | no       | `Andika`                                             |
+| `romandon.sizes` | object (body font family → size factor) | no       | `{Lora: 1, Libertinus Serif: 0.9, Noto Serif: 1.05}` |
+
+`romandon.face` is a family name, as `pdf.fonts.serif` is. `romandon.sizes`
+states the size for the face beside each body face, as a factor of the body
+text's size, so that the two faces' lowercase letters stand the same height:
+Andika matches Lora at its own size, and is set smaller beside Libertinus
+Serif, whose x-height is small, and larger beside Noto Serif. A body face with
+no entry takes 1. The default table is Andika's, so a package
+that names another face states its own sizes:
+
+```yaml
+romandon:
+  face: Gentium Plus
+  sizes:
+    Lora: 1.05
+    Libertinus Serif: 0.95
+```
+
+Every factor is a number from 0.5 to 2. A value of another shape is refused:
+
+> ``package-build config: `romandon` must be a mapping.``
+
+> ``package-build config: `romandon.face` must be a non-empty string.``
+
+> ``package-build config: `romandon.sizes` must be a mapping of body font family to size factor.``
+
+> ``package-build config: `romandon.sizes` names a body font family that is blank.``
+
+> ``package-build config: `romandon.sizes.<family>` must be a number, the size factor against that body face.``
+
+> ``package-build config: `romandon.sizes.<family>` must be from 0.5 to 2.``
+
+Any other key under `romandon` is refused:
+
+> ``package-build config: `romandon.<key>` is not a recognized option (expected one of: face, sizes).``
 
 ---
 

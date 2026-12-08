@@ -4,7 +4,7 @@ type: doc
 name: { full: "Encoding text" }
 texinfo:
   parent: homepage-root
-  after: [guidesinventedscripts]
+  after: [guidesromandon]
 ---
 
 # Encoding text

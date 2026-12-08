@@ -186,6 +186,10 @@ describe("every nested key list is documented", () => {
         assertDocuments("packs[]", configurationKeys("packs[]"));
     });
 
+    it("`romandon`", () => {
+        assertDocuments("romandon", configurationKeys("romandon"));
+    });
+
     it("`sql`", () => {
         assertDocuments("sql", configurationKeys("sql"));
     });
@@ -381,6 +385,16 @@ describe("failure messages a developer can trigger are quoted verbatim", () => {
                 defineConfig(minimal({ stats: { lastModifiedBy: "x", systemVersion: "1.0.0" } })),
             ).replace(/^package-build config: `stats\.systemVersion` /, ""),
         );
+    });
+
+    it("`romandon` refusals", () => {
+        const romandon = (value: unknown) => () => defineConfig(minimal({ romandon: value }));
+        assertQuotedWhole(romandon("Andika"));
+        assertQuotedWhole(romandon({ face: "" }));
+        assertQuotedWhole(romandon({ sizes: [1] }));
+        assertQuotedWhole(romandon({ sizes: { " ": 1 } }));
+        assertQuotedWhole(romandon({ sizes: { Lora: "1" } }), [["Lora", "<family>"]]);
+        assertQuotedWhole(romandon({ sizes: { Lora: 3 } }), [["Lora", "<family>"]]);
     });
 
     it("`sql.memoryLimit`", () => {

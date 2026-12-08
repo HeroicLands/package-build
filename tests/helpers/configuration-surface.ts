@@ -244,6 +244,11 @@ const KEY_PROBES: { path: string; probe: () => string[] }[] = [
         probe: () => allowedKeys(() => defineConfig(minimal({ sql: { __unrecognised__: true } }))),
     },
     {
+        path: "romandon",
+        probe: () =>
+            allowedKeys(() => defineConfig(minimal({ romandon: { __unrecognised__: true } }))),
+    },
+    {
         path: "publish",
         probe: () =>
             allowedKeys(() => defineConfig(minimal({ publish: { __unrecognised__: true } }))),

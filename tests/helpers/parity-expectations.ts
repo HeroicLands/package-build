@@ -325,36 +325,36 @@ export const CONSTRUCTS: Record<string, Construct> = {
         summary: "A marked name stands out as a name.",
         probe: '[Hidden Hand]{.name data-type="being/npc"}',
         foundry: {
-            sees: [/<span class="name" data-type="being\/npc">Hidden Hand<\/span>/],
+            sees: [/<span class="name rmn" data-type="being\/npc">Hidden Hand<\/span>/],
         },
-        web: { sees: [/<span class="name" data-type="being\/npc">Hidden Hand<\/span>/] },
+        web: { sees: [/<span class="name rmn" data-type="being\/npc">Hidden Hand<\/span>/] },
         preview: {
             sees: [/hl-preview-label">Hidden Hand<\/span>[\s\S]*?\{\.name data-type=/],
             differs: SOURCE_ONLY,
             bufferOnly: true,
         },
         indexed: {
-            sees: [/<span class="name" data-type="being\/npc">Hidden Hand<\/span>/],
+            sees: [/<span class="name rmn" data-type="being\/npc">Hidden Hand<\/span>/],
         },
-        book: { sees: [/#book-span\(classes: \("name",\)\)\[Hidden Hand\]/] },
+        book: { sees: [/#book-span\(classes: \("name", "rmn"\)\)\[Hidden Hand\]/] },
     },
 
     "name-ref": {
         summary: "A marked name keeps the ref tying it to its subject.",
         probe: '[The Hand]{.name ref="#hand"}',
         foundry: {
-            sees: [/<span class="name" ref="#hand">The Hand<\/span>/],
+            sees: [/<span class="name rmn" ref="#hand">The Hand<\/span>/],
         },
-        web: { sees: [/<span class="name" ref="#hand">The Hand<\/span>/] },
+        web: { sees: [/<span class="name rmn" ref="#hand">The Hand<\/span>/] },
         preview: {
             sees: [/hl-preview-label">The Hand<\/span>[\s\S]*?\{\.name ref=/],
             differs: SOURCE_ONLY,
             bufferOnly: true,
         },
         indexed: {
-            sees: [/<span class="name" ref="#hand">The Hand<\/span>/],
+            sees: [/<span class="name rmn" ref="#hand">The Hand<\/span>/],
         },
-        book: { sees: [/#book-span\(classes: \("name",\)\)\[The Hand\]/] },
+        book: { sees: [/#book-span\(classes: \("name", "rmn"\)\)\[The Hand\]/] },
     },
 
     "name-first-use": {
@@ -363,17 +363,17 @@ export const CONSTRUCTS: Record<string, Construct> = {
         probe: '[the watcher]{.name ref="#hand"}',
         foundry: {
             sees: [
-                /<strong><span class="name" ref="#hand">The Hand<\/span><\/strong>/,
-                /[^>]<span class="name" ref="#hand">the watcher<\/span>/,
+                /<strong><span class="name rmn" ref="#hand">The Hand<\/span><\/strong>/,
+                /[^>]<span class="name rmn" ref="#hand">the watcher<\/span>/,
             ],
-            absent: [/<strong><span class="name" ref="#hand">the watcher/],
+            absent: [/<strong><span class="name rmn" ref="#hand">the watcher/],
         },
         web: {
             sees: [
-                /<strong><span class="name" ref="#hand">The Hand<\/span><\/strong>/,
-                /[^>]<span class="name" ref="#hand">the watcher<\/span>/,
+                /<strong><span class="name rmn" ref="#hand">The Hand<\/span><\/strong>/,
+                /[^>]<span class="name rmn" ref="#hand">the watcher<\/span>/,
             ],
-            absent: [/<strong><span class="name" ref="#hand">the watcher/],
+            absent: [/<strong><span class="name rmn" ref="#hand">the watcher/],
         },
         preview: {
             sees: [/hl-preview-label">the watcher<\/span>[\s\S]*?\{\.name ref=/],
@@ -382,17 +382,17 @@ export const CONSTRUCTS: Record<string, Construct> = {
         },
         indexed: {
             sees: [
-                /<strong><span class="name" ref="#hand">The Hand<\/span><\/strong>/,
-                /[^>]<span class="name" ref="#hand">the watcher<\/span>/,
+                /<strong><span class="name rmn" ref="#hand">The Hand<\/span><\/strong>/,
+                /[^>]<span class="name rmn" ref="#hand">the watcher<\/span>/,
             ],
-            absent: [/<strong><span class="name" ref="#hand">the watcher/],
+            absent: [/<strong><span class="name rmn" ref="#hand">the watcher/],
         },
         book: {
             sees: [
-                /#strong\[#book-span\(classes: \("name",\)\)\[The Hand\]\]/,
-                /[^[]#book-span\(classes: \("name",\)\)\[the watcher\]/,
+                /#strong\[#book-span\(classes: \("name", "rmn"\)\)\[The Hand\]\]/,
+                /[^[]#book-span\(classes: \("name", "rmn"\)\)\[the watcher\]/,
             ],
-            absent: [/#strong\[#book-span\(classes: \("name",\)\)\[the watcher\]/],
+            absent: [/#strong\[#book-span\(classes: \("name", "rmn"\)\)\[the watcher\]/],
         },
     },
 
@@ -400,10 +400,10 @@ export const CONSTRUCTS: Record<string, Construct> = {
         summary: "A marked name inside strong text keeps both.",
         probe: "**a phrase with [Joe Blow]{.name} in it**",
         foundry: {
-            sees: [/<strong>a phrase with <span class="name">Joe Blow<\/span> in it<\/strong>/],
+            sees: [/<strong>a phrase with <span class="name rmn">Joe Blow<\/span> in it<\/strong>/],
         },
         web: {
-            sees: [/<strong>a phrase with <span class="name">Joe Blow<\/span> in it<\/strong>/],
+            sees: [/<strong>a phrase with <span class="name rmn">Joe Blow<\/span> in it<\/strong>/],
         },
         preview: {
             sees: [/<strong>a phrase with [\s\S]*?hl-preview-label">Joe Blow<\/span>/],
@@ -411,10 +411,46 @@ export const CONSTRUCTS: Record<string, Construct> = {
             bufferOnly: true,
         },
         indexed: {
-            sees: [/<strong>a phrase with <span class="name">Joe Blow<\/span> in it<\/strong>/],
+            sees: [/<strong>a phrase with <span class="name rmn">Joe Blow<\/span> in it<\/strong>/],
         },
         book: {
-            sees: [/#strong\[a phrase with #book-span\(classes: \("name",\)\)\[Joe Blow\] in it\]/],
+            sees: [
+                /#strong\[a phrase with #book-span\(classes: \("name", "rmn"\)\)\[Joe Blow\] in it\]/,
+            ],
+        },
+    },
+
+    "romandon-text": {
+        summary:
+            "A name a note declares, written in prose without markup, is set apart as Rómandon text, also inside strong text.",
+        probe: "Ships put in at Kalvenna, where **the Kalvenna pilots** meet them.",
+        foundry: {
+            sees: [
+                /Ships put in at <span class="rmn">Kalvenna<\/span>, where <strong>the <span class="rmn">Kalvenna<\/span> pilots<\/strong> meet them\./,
+            ],
+        },
+        web: {
+            sees: [
+                /Ships put in at <span class="rmn">Kalvenna<\/span>, where <strong>the <span class="rmn">Kalvenna<\/span> pilots<\/strong> meet them\./,
+            ],
+        },
+        preview: {
+            sees: [
+                /Ships put in at Kalvenna, where <strong>the Kalvenna pilots<\/strong> meet them\./,
+            ],
+            differs:
+                "The buffer-only preview has no content index, so it knows no declared name and sets the words as plain prose.",
+            bufferOnly: true,
+        },
+        indexed: {
+            sees: [
+                /Ships put in at <span class="rmn">Kalvenna<\/span>, where <strong>the <span class="rmn">Kalvenna<\/span> pilots<\/strong> meet them\./,
+            ],
+        },
+        book: {
+            sees: [
+                /Ships put in at #book-romandon\[Kalvenna\], where #strong\[the #book-romandon\[Kalvenna\] pilots\] meet them\./,
+            ],
         },
     },
 
@@ -1200,17 +1236,17 @@ export const CONSTRUCTS: Record<string, Construct> = {
     "run-lang": {
         summary: "Text in an invented language is tagged with that language.",
         probe: "[Daimela, helthos.]{lang=vyl}",
-        foundry: { sees: [/<span lang="art-x-vyl">Daimela, helthos\.<\/span>/] },
-        web: { sees: [/<span lang="art-x-vyl">Daimela, helthos\.<\/span>/] },
+        foundry: { sees: [/<span lang="art-x-vyl" class="rmn">Daimela, helthos\.<\/span>/] },
+        web: { sees: [/<span class="rmn" lang="art-x-vyl">Daimela, helthos\.<\/span>/] },
         preview: {
             sees: [/hl-preview-label">Daimela, helthos\.<\/span>[\s\S]*?\{lang=vyl\}/],
             differs: SOURCE_ONLY,
             bufferOnly: true,
         },
         book: {
-            sees: [/greeting is #box\[Daimela, helthos\.\] and/],
+            sees: [/greeting is #book-span\(classes: \("rmn",\)\)\[Daimela, helthos\.\] and/],
             differs:
-                "The book leaves an invented language's tag out: it sets the text plainly, in the book's own language.",
+                "The book leaves an invented language's tag out: the span carries the Rómandon class alone, in the book's own language.",
         },
     },
     "run-lang-real": {

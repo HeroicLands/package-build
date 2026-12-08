@@ -70,6 +70,7 @@ describe("createRenderer", () => {
             "heading-attributes",
             "images",
             "first-use",
+            "romandon",
         ];
         for (const plugins of [foundry, preview, indexed, web])
             expect(plugins.filter((name) => shared.includes(name))).toEqual(shared);
@@ -106,6 +107,7 @@ describe("createRenderer", () => {
             "icons",
             "images",
             "first-use",
+            "romandon",
         ]);
     });
 

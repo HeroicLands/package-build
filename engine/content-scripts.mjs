@@ -84,6 +84,7 @@ import { noteAddressOf } from "./word-rows.mjs";
 import { isNoteRecord } from "./index-records.mjs";
 import { parseAddress, isAddressTuple, renderAddress } from "./address.mjs";
 import { parseExtensionAttributes } from "./extension-attributes.mjs";
+import { romandonSelection } from "./romandon.mjs";
 
 /** The keys this module reads, which no construct passes through as written. */
 export const RUN_KEYS = Object.freeze(["lang", "font", "enc"]);
@@ -141,6 +142,9 @@ const CONFIG = "package-build.config.yaml";
  * @property {ReadonlyMap<string, "vertical-rl">} [directions] - Each face whose
  *   script is written in columns, from the script notes, by
  *   {@link module:engine/script-direction.directionsFromRecords}.
+ * @property {import("./romandon.mjs").RomandonSelection} [romandon] - The
+ *   declared forms that select Rómandon runs, from
+ *   {@link module:engine/romandon.romandonSelection}.
  */
 
 /**
@@ -260,6 +264,7 @@ export function runContext(config, records, { referenceName: indexedName } = {})
         emphases: emphasesFromRecords(records),
         languageEmphases: languageEmphasesOf(languageRecords),
         directions: directionsFromRecords(records),
+        romandon: romandonSelection(records, config.languages),
     });
     byRecords.set(records, context);
     return withReferences(context);

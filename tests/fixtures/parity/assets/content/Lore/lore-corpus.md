@@ -43,6 +43,8 @@ The keeper said "not yet" -- it's late... and dark.
 
 [The Hand]{.name ref="#hand"} is the same watcher, and [the watcher]{.name ref="#hand"} is the same again.
 
+Ships put in at Kalvenna, where **the Kalvenna pilots** meet them.
+
 The key is [under the **third** stair]{.secret}, and no one has looked.
 
 :::secret {title="For the GM"}

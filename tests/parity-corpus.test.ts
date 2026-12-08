@@ -184,24 +184,24 @@ describe.each(RENDERINGS)("the %s rendering", (rendering) => {
  */
 const FIRST_USES: Record<"foundry" | "web" | "indexed" | "book", Record<string, RegExp>> = {
     foundry: {
-        jane: /<strong><span class="name" ref="#jane">([^<]*)<\/span><\/strong>/g,
-        tam: /<strong><span class="name">((?:Old|old) Tam)<\/span><\/strong>/gi,
-        harbor: /<strong><span class="name">@UUID\[[^\]]*\]\{(the harbor)\}<\/span><\/strong>/g,
+        jane: /<strong><span class="name rmn" ref="#jane">([^<]*)<\/span><\/strong>/g,
+        tam: /<strong><span class="name rmn">((?:Old|old) Tam)<\/span><\/strong>/gi,
+        harbor: /<strong><span class="name rmn">@UUID\[[^\]]*\]\{(the harbor)\}<\/span><\/strong>/g,
     },
     web: {
-        jane: /<strong><span class="name" ref="#jane">([^<]*)<\/span><\/strong>/g,
-        tam: /<strong><span class="name">((?:Old|old) Tam)<\/span><\/strong>/gi,
-        harbor: /<strong><span class="name"><a href="[^"]*place-harbor\/">(the harbor)<\/a><\/span><\/strong>/g,
+        jane: /<strong><span class="name rmn" ref="#jane">([^<]*)<\/span><\/strong>/g,
+        tam: /<strong><span class="name rmn">((?:Old|old) Tam)<\/span><\/strong>/gi,
+        harbor: /<strong><span class="name rmn"><a href="[^"]*place-harbor\/">(the harbor)<\/a><\/span><\/strong>/g,
     },
     indexed: {
-        jane: /<strong><span class="name" ref="#jane">([^<]*)<\/span><\/strong>/g,
-        tam: /<strong><span class="name">((?:Old|old) Tam)<\/span><\/strong>/gi,
-        harbor: /<strong><span class="name"><a href="[^"]*place-harbor\/">(the harbor)<\/a><\/span><\/strong>/g,
+        jane: /<strong><span class="name rmn" ref="#jane">([^<]*)<\/span><\/strong>/g,
+        tam: /<strong><span class="name rmn">((?:Old|old) Tam)<\/span><\/strong>/gi,
+        harbor: /<strong><span class="name rmn"><a href="[^"]*place-harbor\/">(the harbor)<\/a><\/span><\/strong>/g,
     },
     book: {
-        jane: /#strong\[#book-span\(classes: \("name",\)\)\[(Jane Doe|Jane|Miss Gorgeous)\]\]/g,
-        tam: /#strong\[#book-span\(classes: \("name",\)\)\[((?:Old|old) Tam)\]\]/g,
-        harbor: /#strong\[#book-span\(classes: \("name",\)\)\[#link\(<place-harbor>\)\[(the harbor)\]/g,
+        jane: /#strong\[#book-span\(classes: \("name", "rmn"\)\)\[(Jane Doe|Jane|Miss Gorgeous)\]\]/g,
+        tam: /#strong\[#book-span\(classes: \("name", "rmn"\)\)\[((?:Old|old) Tam)\]\]/g,
+        harbor: /#strong\[#book-span\(classes: \("name", "rmn"\)\)\[#link\(<place-harbor>\)\[(the harbor)\]/g,
     },
 };
 
@@ -478,6 +478,7 @@ const RULE_CONSTRUCT: Record<string, string> = {
     "inline:heroiclands_icon": "icon",
     "inline:bracket_span": "name-marked",
     "core:first_use": "name-first-use",
+    "core:romandon": "romandon-text",
     "inline:script_emphasis": "run-emphasis-script",
     "inline:footnote_inline": "footnote-inline",
     "inline:footnote_ref": "footnote",
@@ -507,8 +508,16 @@ const PREWRITTEN: Record<string, Set<string>> = {
     web: new Set(["image"]),
 };
 
+/**
+ * Token rules only a package's declared forms produce, which the buffer-only
+ * preview, holding no content index, never has.
+ */
+const UNINDEXED: Record<string, Set<string>> = {
+    preview: new Set(["romandon_open", "romandon_close"]),
+};
+
 /** Every token type a parser produces from `source`, nested tokens included. */
-function tokenTypes(md: any, source: string): Set<string> {
+function tokenTypes(md: any, source: string, env: object = {}): Set<string> {
     const types = new Set<string>();
     const visit = (tokens: any[]) => {
         for (const token of tokens) {
@@ -516,7 +525,7 @@ function tokenTypes(md: any, source: string): Set<string> {
             if (token.children) visit(token.children);
         }
     };
-    visit(md.parse(source, {}));
+    visit(md.parse(source, env));
     return types;
 }
 
@@ -538,6 +547,7 @@ describe("every markdown-it rule a renderer registers runs on the corpus", () =>
     let indexedParser: any;
     let foundryParser: any;
     const hitsBy: Record<string, Hits> = {};
+    let bookEnv: object = {};
 
     beforeAll(async () => {
         const configPath = path.join(built.root, "package-build.config.yaml");
@@ -552,8 +562,20 @@ describe("every markdown-it rule a renderer registers runs on the corpus", () =>
         try {
             const helpers = await import("../engine/helpers.mjs");
             foundryParser = helpers.md;
+            // A journal page is rendered with the package's run context. The
+            // context compiles its encodings into the module graph that builds
+            // it, so it comes from the same graph as the Foundry renderer.
+            const scripts = await import("../engine/content-scripts.mjs");
+            const runs = scripts.runContext(config, noteRecords(built.root));
             hitsBy.foundry = ran(foundryParser, () => {
-                helpers.renderFoundryMarkdown(built.corpusBody);
+                helpers.renderFoundryMarkdown(
+                    built.corpusBody,
+                    undefined,
+                    undefined,
+                    undefined,
+                    undefined,
+                    runs,
+                );
             });
         } finally {
             if (saved === undefined) delete process.env.PACKAGE_BUILD_CONFIG;
@@ -564,11 +586,13 @@ describe("every markdown-it rule a renderer registers runs on the corpus", () =>
         // The book's runs read the package's script and map notes, which set
         // what emphasis in a face is written as.
         const book = createParser(config.icons);
+        const bookRuns = runContext(config, noteRecords(built.root));
+        bookEnv = { romandon: bookRuns.romandon };
         hitsBy.book = ran(book, () => {
             markdownToTypst(built.corpusBody, {
                 md: book,
                 glyphs: new Map(),
-                runs: runContext(config, noteRecords(built.root)),
+                runs: bookRuns,
                 prepared: true,
             });
         });
@@ -665,13 +689,14 @@ describe("every markdown-it rule a renderer registers runs on the corpus", () =>
                 // helpers are named by the HTML rules and are not tokens.
                 const typeless = new Set(["footnote_anchor_name", "footnote_caption"]);
                 const types =
-                    name === "book" ? tokenTypes(md, built.corpusBody) : new Set<string>();
+                    name === "book" ? tokenTypes(md, built.corpusBody, bookEnv) : new Set<string>();
                 const missing: string[] = [];
                 for (const rule of Object.keys(md.renderer.rules)) {
                     if (hits.has(`render:${rule}`)) continue;
                     if (!md.options.html && ["html_block", "html_inline"].includes(rule)) continue;
                     if (name === "book" && (types.has(rule) || typeless.has(rule))) continue;
                     if (PREWRITTEN[name]?.has(rule)) continue;
+                    if (UNINDEXED[name]?.has(rule)) continue;
                     missing.push(rule);
                 }
                 expect(missing, `${name} token rules the corpus never renders`).toEqual([]);

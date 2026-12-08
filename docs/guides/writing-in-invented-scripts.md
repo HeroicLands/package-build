@@ -901,6 +901,10 @@ every page; Foundry stages the same files; the book adds the TrueType files to
 the typesetter's font search path. A package that has not installed the fonts, or
 whose notes select no native face, ships none of it.
 
+Names and words of a tongue written in roman letters carry the `rmn` class in
+body text on every target; [Rómandon text in body
+prose](romandon.md) states which runs are selected.
+
 ## The commands
 
 `package-build encode --enc <name|file> [--in|-i <file>] [--out|-o <file>] [text..]`
