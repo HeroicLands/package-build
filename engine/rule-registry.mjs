@@ -56,6 +56,20 @@ export const EXCEPTION_RULES = Object.freeze([
         description: "All exception-checking stages complete before the audit.",
     },
     {
+        code: "config.guard-shape",
+        description:
+            "A guard maps its name to a list of rules, each with exactly a code and a description.",
+    },
+    {
+        code: "config.guard-name",
+        description:
+            "A guard name uses lowercase letters, digits and hyphens and names no content stage.",
+    },
+    {
+        code: "config.guard-rule",
+        description: "A guard rule declares a dotted code that no other rule declares.",
+    },
+    {
         code: "config.rule-reference",
         description: "The published diagnostic reference matches the registry.",
     },

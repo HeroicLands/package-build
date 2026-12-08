@@ -87,6 +87,7 @@ import { ACTOR_TYPES } from "./engine/subtype-registry.mjs";
 import { NOTE_VOCABULARY } from "./engine/note-vocabulary.mjs";
 import { DEFAULT_SQL_MEMORY_LIMIT, sqlMemoryLimitProblem } from "./engine/sql-memory-limit.mjs";
 import { createPackageDiagnosticRuleRegistry } from "./engine/rule-registry.mjs";
+import { GUARD_NAME, RESERVED_GUARD_NAMES } from "./engine/rules-external-guards.mjs";
 
 /**
  * What kind of package this is.
@@ -742,6 +743,8 @@ export function publishesContentPages(config) {
  *                                          `memoryLimit` is a DuckDB size such
  *                                          as `"6 GB"`. Default `"2 GB"`.
  * @property {{rule:string,address:string,reason:string}[]} [exceptions] Diagnostic exceptions.
+ * @property {Record<string, {code:string,description:string}[]>} [guards] Rules each
+ *                                          consumer guard owns, by guard name.
  * @property {PackageBuildSection} [packageBuild]  Reserved for
  *                                          `@heroiclands/package-build`, which
  *                                          validates it. Not read here.
@@ -848,6 +851,8 @@ export function publishesContentPages(config) {
  *                                     the build produces, in compile order —
  *                                     each pack followed by its companions.
  * @property {readonly Readonly<{rule:string,address:string,reason:string}>[]} exceptions Diagnostic exceptions.
+ * @property {Readonly<Record<string, readonly Readonly<{code:string,description:string}>[]>>} guards
+ *                                     Rules each consumer guard owns. `{}` when absent.
  * @property {Readonly<PackageBuildSection>} packageBuild  Passed through
  *                                     frozen, uninterpreted. `{}` when absent.
  * @property {Readonly<DocsSpec>} docs   Frozen; `{}` when absent.
@@ -890,6 +895,7 @@ const CONFIG_KEYS = [
     "requiresSystem",
     "packageBuild",
     "exceptions",
+    "guards",
     "publish",
     "sql",
 ];
@@ -3279,15 +3285,88 @@ function normalizePublish(value) {
 }
 
 /**
- * Validate the authored exception list without interpreting rule registrations.
+ * Validate the guard declarations: each guard name maps to the rules that
+ * guard owns, and each rule is a new dotted code with a description.
+ * @param {unknown} value Authored guards.
+ * @returns {Readonly<Record<string, readonly Readonly<{code:string,description:string}>[]>>} Validated guards.
+ */
+export function normalizeDiagnosticGuards(value) {
+    /** @type {(rule: string, field: string, problem: string) => never} */
+    const refuse = (rule, field, problem) => {
+        try {
+            fail(field, problem);
+        } catch (error) {
+            throw Object.assign(error, { rule });
+        }
+    };
+    try {
+        if (value === undefined) return Object.freeze({});
+        if (!isPlainObject(value)) fail("guards", "must be a mapping of guard names to rule lists");
+        const registered = createPackageDiagnosticRuleRegistry();
+        const declared = new Set();
+        const guards = {};
+        for (const [name, rules] of Object.entries(value)) {
+            const where = `guards.${name}`;
+            if (!GUARD_NAME.test(name))
+                refuse(
+                    "config.guard-name",
+                    where,
+                    "must be named with lowercase letters, digits and hyphens",
+                );
+            if (RESERVED_GUARD_NAMES.includes(name))
+                refuse(
+                    "config.guard-name",
+                    where,
+                    `names a content stage (reserved: ${RESERVED_GUARD_NAMES.join(", ")})`,
+                );
+            if (!Array.isArray(rules) || rules.length === 0)
+                fail(where, "must be a non-empty list of rules");
+            guards[name] = Object.freeze(
+                rules.map((rule, index) => {
+                    const at = `${where}[${index}]`;
+                    if (!isPlainObject(rule)) fail(at, "must be a mapping");
+                    rejectUnknownKeys(rule, ["code", "description"], `${at}.`);
+                    for (const key of ["code", "description"])
+                        requireNonEmptyString(rule[key], `${at}.${key}`);
+                    if (!/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/.test(rule.code))
+                        refuse("config.guard-rule", `${at}.code`, "must be a dotted rule code");
+                    if (registered.has(rule.code))
+                        refuse(
+                            "config.guard-rule",
+                            `${at}.code`,
+                            `is a package-build rule (${rule.code})`,
+                        );
+                    if (declared.has(rule.code))
+                        refuse(
+                            "config.guard-rule",
+                            `${at}.code`,
+                            `is declared by more than one guard (${rule.code})`,
+                        );
+                    declared.add(rule.code);
+                    return Object.freeze({ code: rule.code, description: rule.description.trim() });
+                }),
+            );
+        }
+        return Object.freeze(guards);
+    } catch (error) {
+        const failure = /** @type {Error & {rule?: string, field?: string}} */ (error);
+        if (failure instanceof Error && !failure.rule) failure.rule = "config.guard-shape";
+        throw error;
+    }
+}
+
+/**
+ * Validate the authored exception list. A rule is registered when package-build
+ * declares it or a guard in `guards` declares it.
  * @param {unknown} value Authored exceptions.
+ * @param {Readonly<Record<string, readonly Readonly<{code:string,description:string}>[]>>} [guards] Validated guards.
  * @returns {readonly Readonly<{rule:string,address:string,reason:string}>[]} Validated exceptions.
  */
-export function normalizeDiagnosticExceptions(value) {
+export function normalizeDiagnosticExceptions(value, guards = {}) {
     try {
         if (value === undefined) return Object.freeze([]);
         if (!Array.isArray(value)) fail("exceptions", "must be a list");
-        const rules = createPackageDiagnosticRuleRegistry();
+        const rules = createPackageDiagnosticRuleRegistry(Object.values(guards).flat());
         return Object.freeze(
             value.map((entry, index) => {
                 const where = `exceptions[${index}]`;
@@ -3562,7 +3641,10 @@ export function defineConfig(config) {
 
     return Object.freeze({
         rootDir,
-        exceptions: normalizeDiagnosticExceptions(input.exceptions),
+        ...(() => {
+            const guards = normalizeDiagnosticGuards(input.guards);
+            return { guards, exceptions: normalizeDiagnosticExceptions(input.exceptions, guards) };
+        })(),
         currentDate: (() => {
             try {
                 return normalizeCurrentDate(input.currentDate);

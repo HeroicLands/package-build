@@ -171,12 +171,15 @@ import {
     registerExceptionNotes,
 } from "../engine/content-session.mjs";
 import {
+    configuredGuardRules,
     createExceptionRun,
     createExceptionRunId,
+    exceptionAuditFindings,
+    guardRuleOwners,
+    runCoordinatedExceptions,
     sendExceptionSnapshot,
 } from "../engine/exception-run.mjs";
 import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
-import { EXTERNAL_GUARD_RULES } from "../engine/rules-external-guards.mjs";
 import { createFirstUseChecker } from "../engine/first-use.mjs";
 import { createNameRefChecker } from "../engine/name-refs.mjs";
 import { createNameCatalog, createNamesReport, namesReportFinding } from "../engine/names.mjs";
@@ -260,13 +263,12 @@ const EXCEPTION_ABORTS = Symbol("aborted exception stages");
 const EXCEPTION_SITE_STAGE = Symbol("exception site stage");
 
 function exceptionStages(config, stages) {
-    const externalCodes = new Set(EXTERNAL_GUARD_RULES.map((rule) => rule.code));
+    const owners = guardRuleOwners(configuredGuardRules(config));
     const expected = [...stages];
-    if (config.exceptions?.some((entry) => externalCodes.has(entry.rule)))
-        expected.push("external");
+    if (config.exceptions?.some((entry) => owners.has(entry.rule))) expected.push("external");
     if (
         config.exceptions?.some(
-            (entry) => !entry.rule.startsWith("settlement.") && !externalCodes.has(entry.rule),
+            (entry) => !entry.rule.startsWith("settlement.") && !owners.has(entry.rule),
         )
     )
         expected.push("remaining-producers");
@@ -275,12 +277,6 @@ function exceptionStages(config, stages) {
 
 function reportExceptionAudit(run, config) {
     const file = configSourcePath(config) ?? packConfigPath();
-    let source = "";
-    try {
-        source = fs.readFileSync(file, "utf8");
-    } catch {
-        /* No authored position is available. */
-    }
     let findings;
     try {
         ({ findings } = run.finalize());
@@ -294,25 +290,8 @@ function reportExceptionAudit(run, config) {
         process.exitCode = 1;
         return;
     }
-    for (const finding of findings) {
-        const entry = config.exceptions[finding.index];
-        emitDiagnostic({
-            file,
-            ...positionOfYamlPath(source, ["exceptions", finding.index, "address"], {
-                key: true,
-                expectedValue: entry.address,
-            }),
-            severity: "error",
-            rule:
-                finding.kind === "unmatched-address" ?
-                    "config.exception-unmatched"
-                :   "config.exception-unused",
-            message:
-                finding.kind === "unmatched-address" ?
-                    `exception ${JSON.stringify(entry.address)} matches no note`
-                :   `unused exception for ${entry.rule} at ${JSON.stringify(entry.address)}`,
-        });
-    }
+    for (const diagnostic of exceptionAuditFindings(findings, config, file))
+        emitDiagnostic(diagnostic);
     if (findings.length) process.exitCode = 1;
 }
 const CONTENT_CONFIG = Symbol("content configuration");
@@ -633,6 +612,7 @@ function withBodyPreflight(
                                 contentPackage: config.contentPackage,
                                 entries: config.exceptions,
                                 stages: ["index", "compile"],
+                                externalRules: configuredGuardRules(config),
                             })
                         :   undefined;
                     const session =
@@ -705,6 +685,7 @@ function withSiteExceptions(command) {
                 contentPackage: config.contentPackage,
                 entries: config.exceptions,
                 stages: ["build"],
+                externalRules: configuredGuardRules(config),
             });
             const stage = run.stage("build");
             try {
@@ -1273,6 +1254,7 @@ function lintCommand() {
                             contentPackage: config.contentPackage,
                             entries: exceptions,
                             stages: ["index", "lint"],
+                            externalRules: configuredGuardRules(config),
                         })
                     :   undefined;
                 const lintExceptionStage = argv[EXCEPTION_LINT_STAGE] ?? localRun?.stage("lint");
@@ -2041,6 +2023,63 @@ function writeSqlTimingsReport(file, report) {
     }
 }
 
+const GUARD_OPTION = Object.freeze({
+    type: "string",
+    array: true,
+    describe:
+        "Run the guard module <module> as exception guard <name> and audit its exceptions with the content stages; repeatable",
+});
+
+/**
+ * The guard programs `--guard <name>=<module>` names, each module resolved
+ * against the working directory.
+ *
+ * @param {unknown} values - The option's values.
+ * @returns {{name: string, module: string}[]} Guard programs for the coordinator.
+ */
+function guardPrograms(values) {
+    return (Array.isArray(values) ? values : []).map((value) => {
+        const at = typeof value === "string" ? value.indexOf("=") : -1;
+        if (at < 1 || at === value.length - 1)
+            throw new Error(`--guard requires <name>=<module>, not ${JSON.stringify(value)}`);
+        return { name: value.slice(0, at), module: path.resolve(value.slice(at + 1)) };
+    });
+}
+
+/**
+ * Run the content command and the `--guard` modules as separate processes
+ * under one exception audit, and report the audit's findings.
+ *
+ * @param {{guard?: string[]}} argv - Parsed command arguments.
+ * @param {{kind: "run"} | {kind: "build", calendariaVersion: string, sqlTimings?: boolean, sqlTimingsFile?: string}} content - The content operation to coordinate.
+ * @returns {Promise<void>}
+ */
+async function coordinateGuards(argv, content) {
+    try {
+        if (process.env.PACKAGE_BUILD_EXCEPTION_STAGE)
+            throw new Error("--guard cannot be used inside a coordinated exception run");
+        const config = loadPackConfig();
+        const result = await runCoordinatedExceptions({
+            contentPackage: config.contentPackage,
+            entries: [...config.exceptions],
+            externalRules: configuredGuardRules(config),
+            cwd: process.cwd(),
+            guards: guardPrograms(argv.guard),
+            content,
+        });
+        for (const diagnostic of exceptionAuditFindings(
+            result.findings,
+            config,
+            configSourcePath(config) ?? packConfigPath(),
+        ))
+            emitDiagnostic(diagnostic);
+        if (result.exitCode) process.exitCode = result.exitCode;
+    } catch (error) {
+        reportFailure(error);
+        process.exitCode = 1;
+    }
+}
+
 /** Publish, generate calendars, stage assets and check/compile one live session. */
 function contentBuildCommand() {
     return {
@@ -2064,7 +2103,9 @@ function contentBuildCommand() {
                     describe:
                         "Write the SQL timing report to this file under build/ instead of stderr",
                 })
+                .option("guard", GUARD_OPTION)
                 .check((argv) => {
+                    guardPrograms(argv.guard);
                     if (
                         argv.sqlTimingsFile !== undefined &&
                         (typeof argv.sqlTimingsFile !== "string" ||
@@ -2077,6 +2118,17 @@ function contentBuildCommand() {
                     return true;
                 }),
         handler: async (argv) => {
+            if (argv.guard?.length)
+                return coordinateGuards(argv, {
+                    kind: "build",
+                    calendariaVersion: argv.calendariaVersion,
+                    ...(typeof argv.sqlTimings === "boolean" ?
+                        { sqlTimings: argv.sqlTimings }
+                    :   {}),
+                    ...(argv.sqlTimingsFile === undefined ?
+                        {}
+                    :   { sqlTimingsFile: argv.sqlTimingsFile }),
+                });
             const timings = createContentTimings();
             const sqlTimings = sqlTimingsRequested(argv) ? createSqlTimings() : undefined;
             let sqlTimingsDestination;
@@ -2110,6 +2162,7 @@ function contentBuildCommand() {
                                 coordinated ?
                                     ["index", "lint", "links", "compile"]
                                 :   exceptionStages(config, ["index", "lint", "links", "compile"]),
+                            externalRules: configuredGuardRules(config),
                         })
                     :   undefined;
                 const lintExceptionStage = exceptionRun?.stage("lint");
@@ -2275,8 +2328,23 @@ function contentRunCommand() {
                 .option("out", {
                     type: "string",
                     describe: "Output directory for the index target",
+                })
+                .option("guard", GUARD_OPTION)
+                .check((argv) => {
+                    if (!guardPrograms(argv.guard).length) return true;
+                    if (
+                        !CONTENT_TARGETS.every((target) => argv.targets.includes(target)) ||
+                        argv.references === false ||
+                        argv.pack !== undefined ||
+                        argv.out !== undefined
+                    )
+                        throw new Error(
+                            `--guard requires every target (${CONTENT_TARGETS.join(" ")}) and no --pack, --out or --no-references`,
+                        );
+                    return true;
                 }),
         handler: async (argv) => {
+            if (argv.guard?.length) return coordinateGuards(argv, { kind: "run" });
             let session;
             const failures = new Set();
             const problems = new Set();
@@ -2312,6 +2380,7 @@ function contentRunCommand() {
                                 coordinated ?
                                     [...new Set(["index", ...targets])]
                                 :   exceptionStages(config, [...new Set(["index", ...targets])]),
+                            externalRules: configuredGuardRules(config),
                         })
                     :   undefined;
                 const lintExceptionStage =
@@ -2405,6 +2474,7 @@ function linksCommand() {
                             contentPackage: config.contentPackage,
                             entries: config.exceptions,
                             stages: ["index", "links"],
+                            externalRules: configuredGuardRules(config),
                         })
                     :   undefined;
                 const localLinkStage = argv[EXCEPTION_LINK_STAGE] ?? localRun?.stage("links");
@@ -2668,6 +2738,7 @@ function contentIndexCommand() {
                             contentPackage: config.contentPackage,
                             entries: config.exceptions,
                             stages: ["index"],
+                            externalRules: configuredGuardRules(config),
                         })
                     :   undefined;
                 session =

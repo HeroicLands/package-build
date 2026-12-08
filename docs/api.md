@@ -2371,6 +2371,67 @@ source locations and frontmatter source slicing.
 `file`, the available `line` and `column`, `severity`, `message`, and `keyPath`.
 It locates the field's key or the nearest declared parent when the key is absent.
 
+### `./engine/exception-run`
+
+The `@heroiclands/package-build/engine/exception-run` wildcard module connects a
+consumer's guard to the configuration's `exceptions` section. A guard is a
+check that runs outside package-build, such as an outline, coverage, spelling
+or glossary test, and reports findings under rule codes it owns: the built-in
+`outline.*` and `coverage.*` codes, or codes the configuration's `guards`
+section declares. [Diagnostic exceptions](configuration.md#diagnostic-exceptions)
+describes the configuration.
+
+| Export                       | Signature                                                                                               | Returns                             | Use it when                                                                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `createExceptionGuard`       | `createExceptionGuard({ name, config })`                                                                | `{registerNotes, suppress, finish}` | writing a guard that honors the `exceptions` section, run on its own or under `content run\|build --guard`                               |
+| `configuredGuardRules`       | `configuredGuardRules(config)`                                                                          | `{code, description, owner}[]`      | listing the rules the configuration's `guards` section declares, for `runCoordinatedExceptions`                                          |
+| `guardRuleOwners`            | `guardRuleOwners(externalRules?)`                                                                       | `Map<string, string>`               | asking which guard owns a rule code, built-in or declared                                                                                |
+| `exceptionAuditFindings`     | `exceptionAuditFindings(findings, config, file?)`                                                       | located diagnostics                 | turning audit findings into `config.exception-unmatched` and `config.exception-unused` diagnostics positioned on the configuration entry |
+| `runCoordinatedExceptions`   | `async runCoordinatedExceptions({ contentPackage, entries, externalRules, cwd, guards, content, env })` | `{exitCode, counts, findings}`      | running the content command and guard modules as separate processes under one audit from code                                            |
+| `createExceptionRunId`       | `createExceptionRunId()`                                                                                | `string`                            | issuing the identifier every participant of one coordinated run shares                                                                   |
+| `createExceptionRun`         | `createExceptionRun({ runId, contentPackage, entries, stages, externalRules })`                         | `ExceptionRun`                      | sharing exception use between participants in one process                                                                                |
+| `mergeExceptionRunSnapshots` | `mergeExceptionRunSnapshots({ runId, contentPackage, entries, stages, externalRules, snapshots })`      | `{counts, findings}`                | auditing the snapshots that separate participant processes sent                                                                          |
+| `sendExceptionSnapshot`      | `async sendExceptionSnapshot(snapshot)`                                                                 | `Promise<void>`                     | sending one finished participant's snapshot to the coordinator over IPC                                                                  |
+
+**A guard.** `createExceptionGuard({name, config})` takes the guard's name and
+the resolved configuration, which defaults to `loadPackConfig()`. The name is
+`outline`, `coverage`, or a name under the configuration's `guards`; any other
+name throws. The guard calls `registerNotes(addresses)` with every note it
+inspected, calls `suppress({rule, address})` before it reports a finding and
+drops the finding when that returns `true`, and awaits `finish()` once its
+checks are done:
+
+```js
+import { emitDiagnostic } from "@heroiclands/package-build/engine/diagnostics";
+import { createExceptionGuard } from "@heroiclands/package-build/engine/exception-run";
+
+const guard = createExceptionGuard({ name: "spelling" });
+guard.registerNotes(notes.map((note) => note.address));
+for (const finding of check(notes))
+  if (!guard.suppress({ rule: finding.rule, address: finding.address })) report(finding);
+const { findings } = await guard.finish();
+for (const diagnostic of findings) emitDiagnostic(diagnostic);
+if (findings.length) process.exitCode = 1;
+```
+
+`suppress` throws for a rule the guard does not own. Run on its own, `finish()`
+resolves to the `config.exception-unmatched` and `config.exception-unused`
+diagnostics for the entries whose rules this guard owns, located on the entry's
+`address` in the configuration file; entries for other rules are not audited.
+Launched by `content run|build --guard <name>=<module>` or by
+`runCoordinatedExceptions`, the guard sends its use to the coordinator, which
+audits every entry once all participants finish, and `finish()` resolves to no
+findings. A guard launched under a different name than the one it passes
+throws.
+
+**Canonical addresses.** `registerNotes` and `suppress` take a note's canonical
+address, `<package>-<system>-<type>-<name>`, such as
+`thalorna-none-place-khazarturn`: four segments of lowercase letters and digits
+joined by hyphens. Any other form throws. An exception's `address` pattern is
+matched against the final segments of the canonical address, so `place-*rgn`
+matches `thalorna-none-place-eastrgn`. An address in another package never
+matches an exception, because exceptions cover only this package's notes.
+
 ### `./engine/portrait-compose`
 
 `STYLES` holds each model's being and vehicle prompt text and negative channels.
@@ -3067,21 +3128,23 @@ const config = defineConfig({
 });
 ```
 
-| Export                     | Signature                                                 | Returns                                                    | Use it when                                                                                                                                                                                                                                                                                                                                         |
-| -------------------------- | --------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `defineConfig`             | `defineConfig(config)`                                    | `ContentBuildConfig` — the frozen, defaulted configuration | validating and normalizing a content configuration; every configuration reaches this function whether authored as YAML or as `.mjs`                                                                                                                                                                                                                 |
-| `PACKAGE_KINDS`            | `const PACKAGE_KINDS`                                     | —                                                          | reading the three kinds of Foundry package a content module can be built into — `systems`, `modules`, and `documentation`, the kind that compiles no Foundry document at all (also the Foundry install directory name for the first two)                                                                                                            |
-| `DOCUMENTATION_KIND`       | `const DOCUMENTATION_KIND`                                | —                                                          | naming the `packageKind` value that compiles no Foundry documents, spelled once so the validator, the CLI and the compile passes cannot disagree about what it means                                                                                                                                                                                |
-| `AUTHOR_ROLES`             | `const AUTHOR_ROLES`                                      | `readonly string[]`                                        | reading the closed list an `authors` entry's `role` is drawn from — the configuration check refuses any other value                                                                                                                                                                                                                                 |
-| `RELATIONSHIP_KEYS`        | `const RELATIONSHIP_KEYS`                                 | `readonly string[]`                                        | reading every key a declared relationship may carry — the configuration check refuses anything else, and the manifest writer drops the ones Foundry's own schema does not name                                                                                                                                                                      |
-| `compilesFoundryDocuments` | `compilesFoundryDocuments(config)`                        | `boolean`                                                  | checking whether a resolved configuration compiles Foundry documents at all — false only for a `documentation` package                                                                                                                                                                                                                              |
-| `PACK_DOCUMENT_TYPES`      | `const PACK_DOCUMENT_TYPES`                               | —                                                          | reading the Foundry document types this toolchain is able to compile a compendium pack of                                                                                                                                                                                                                                                           |
-| `DEFAULT_PATHS`            | `const DEFAULT_PATHS`                                     | —                                                          | reading the conventional directory layout a build reads from and writes to, relative to `rootDir`                                                                                                                                                                                                                                                   |
-| `DEFAULT_ADDRESS_SCHEME`   | `const DEFAULT_ADDRESS_SCHEME`                            | —                                                          | reading an unconfigured repository's address-scheme defaults (`prefix`, where the content tree mounts inside the package)                                                                                                                                                                                                                           |
-| `DERIVED_SYSTEM_VERSION`   | `const DERIVED_SYSTEM_VERSION`                            | —                                                          | the loader-only symbol key `defineConfig` uses internally to receive a resolved system version; not something a configuration author writes                                                                                                                                                                                                         |
-| `publishesContentPages`    | `publishesContentPages(config)`                           | `boolean`                                                  | checking whether the authored content tree contains notes beyond its homepage, shared by site, PDF, index, and Foundry address emission                                                                                                                                                                                                             |
-| `siteBase`                 | `siteBase(config)`                                        | `string`                                                   | reading the path a package's site is served at — `site.base` where the configuration states one, `/<contentPackage>/` otherwise                                                                                                                                                                                                                     |
-| `siteBuildConfig`          | `siteBuildConfig(config, { root, baseUrl, assets } = {})` | `ContentBuildConfig`                                       | selecting internal www by default, explicit root-derived CDN over configured assets, and low-level baseUrl/assets over derived values; exposes effective homepage/site.base/site.assets without changing authored configuration; the caller first validates the authored homepage with `checkHomepage`; the CLI uses it before index/body preflight |
+| Export                          | Signature                                                 | Returns                                                    | Use it when                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defineConfig`                  | `defineConfig(config)`                                    | `ContentBuildConfig` — the frozen, defaulted configuration | validating and normalizing a content configuration; every configuration reaches this function whether authored as YAML or as `.mjs`                                                                                                                                                                                                                 |
+| `PACKAGE_KINDS`                 | `const PACKAGE_KINDS`                                     | —                                                          | reading the three kinds of Foundry package a content module can be built into — `systems`, `modules`, and `documentation`, the kind that compiles no Foundry document at all (also the Foundry install directory name for the first two)                                                                                                            |
+| `DOCUMENTATION_KIND`            | `const DOCUMENTATION_KIND`                                | —                                                          | naming the `packageKind` value that compiles no Foundry documents, spelled once so the validator, the CLI and the compile passes cannot disagree about what it means                                                                                                                                                                                |
+| `AUTHOR_ROLES`                  | `const AUTHOR_ROLES`                                      | `readonly string[]`                                        | reading the closed list an `authors` entry's `role` is drawn from — the configuration check refuses any other value                                                                                                                                                                                                                                 |
+| `RELATIONSHIP_KEYS`             | `const RELATIONSHIP_KEYS`                                 | `readonly string[]`                                        | reading every key a declared relationship may carry — the configuration check refuses anything else, and the manifest writer drops the ones Foundry's own schema does not name                                                                                                                                                                      |
+| `compilesFoundryDocuments`      | `compilesFoundryDocuments(config)`                        | `boolean`                                                  | checking whether a resolved configuration compiles Foundry documents at all — false only for a `documentation` package                                                                                                                                                                                                                              |
+| `PACK_DOCUMENT_TYPES`           | `const PACK_DOCUMENT_TYPES`                               | —                                                          | reading the Foundry document types this toolchain is able to compile a compendium pack of                                                                                                                                                                                                                                                           |
+| `DEFAULT_PATHS`                 | `const DEFAULT_PATHS`                                     | —                                                          | reading the conventional directory layout a build reads from and writes to, relative to `rootDir`                                                                                                                                                                                                                                                   |
+| `DEFAULT_ADDRESS_SCHEME`        | `const DEFAULT_ADDRESS_SCHEME`                            | —                                                          | reading an unconfigured repository's address-scheme defaults (`prefix`, where the content tree mounts inside the package)                                                                                                                                                                                                                           |
+| `DERIVED_SYSTEM_VERSION`        | `const DERIVED_SYSTEM_VERSION`                            | —                                                          | the loader-only symbol key `defineConfig` uses internally to receive a resolved system version; not something a configuration author writes                                                                                                                                                                                                         |
+| `publishesContentPages`         | `publishesContentPages(config)`                           | `boolean`                                                  | checking whether the authored content tree contains notes beyond its homepage, shared by site, PDF, index, and Foundry address emission                                                                                                                                                                                                             |
+| `siteBase`                      | `siteBase(config)`                                        | `string`                                                   | reading the path a package's site is served at — `site.base` where the configuration states one, `/<contentPackage>/` otherwise                                                                                                                                                                                                                     |
+| `siteBuildConfig`               | `siteBuildConfig(config, { root, baseUrl, assets } = {})` | `ContentBuildConfig`                                       | selecting internal www by default, explicit root-derived CDN over configured assets, and low-level baseUrl/assets over derived values; exposes effective homepage/site.base/site.assets without changing authored configuration; the caller first validates the authored homepage with `checkHomepage`; the CLI uses it before index/body preflight |
+| `normalizeDiagnosticGuards`     | `normalizeDiagnosticGuards(value)`                        | `Readonly<Record<string, {code, description}[]>>`          | validating a `guards` section on its own, as `defineConfig` does                                                                                                                                                                                                                                                                                    |
+| `normalizeDiagnosticExceptions` | `normalizeDiagnosticExceptions(value, guards?)`           | `readonly {rule, address, reason}[]`                       | validating an `exceptions` section on its own against package-build's rules and the rules `guards` declares                                                                                                                                                                                                                                         |
 
 ## `./config`
 
@@ -3453,392 +3516,428 @@ one of them a status:
   documented here is internal, and a function documented here under an internal
   module is documented without being a supported contract.
 
-| Module                               | Status    |
-| ------------------------------------ | --------- |
-| `engine/actor-compiler`              | internal  |
-| `engine/address-charset`             | internal  |
-| `engine/address-diff`                | internal  |
-| `engine/address-fields`              | internal  |
-| `engine/address-render`              | internal  |
-| `engine/address-values`              | internal  |
-| `engine/address`                     | internal  |
-| `engine/anchored-sections`           | internal  |
-| `engine/anchors`                     | internal  |
-| `engine/appearance-features`         | internal  |
-| `engine/appearance-profile`          | internal  |
-| `engine/art-alternatives`            | internal  |
-| `engine/art-archive`                 | internal  |
-| `engine/art-being-ratio`             | internal  |
-| `engine/art-composition`             | supported |
-| `engine/art-fields`                  | internal  |
-| `engine/art-index-input`             | supported |
-| `engine/art-inputs`                  | supported |
-| `engine/art-master-render`           | internal  |
-| `engine/art-masters`                 | internal  |
-| `engine/art-naming`                  | internal  |
-| `engine/art-packages`                | supported |
-| `engine/art-primary-note`            | supported |
-| `engine/art-provenance-core`         | internal  |
-| `engine/art-provenance`              | supported |
-| `engine/art-public-derivative`       | supported |
-| `engine/art-render-cache`            | internal  |
-| `engine/art-slots`                   | internal  |
-| `engine/art-source`                  | internal  |
-| `engine/art-subjects`                | supported |
-| `engine/asset-bindings`              | internal  |
-| `engine/asset-index`                 | supported |
-| `engine/asset-references`            | supported |
-| `engine/asset-shipping`              | supported |
-| `engine/asset-types`                 | supported |
-| `engine/azgaar-map`                  | internal  |
-| `engine/base-compiler`               | supported |
-| `engine/base-styles`                 | internal  |
-| `engine/being-age`                   | supported |
-| `engine/being-measurements`          | internal  |
-| `engine/build-assets`                | internal  |
-| `engine/bundle-notes`                | supported |
-| `engine/bundles`                     | supported |
-| `engine/calendar-artifacts`          | supported |
-| `engine/calendar-choice`             | supported |
-| `engine/calendar-format`             | internal  |
-| `engine/calendar-human`              | internal  |
-| `engine/calendar-notes`              | supported |
-| `engine/calendars`                   | supported |
-| `engine/cdn-publish`                 | internal  |
-| `engine/changelog-group`             | internal  |
-| `engine/changelog-labels`            | internal  |
-| `engine/changelog-lint`              | internal  |
-| `engine/code-fences`                 | supported |
-| `engine/compendiums`                 | supported |
-| `engine/compile-corpus`              | internal  |
-| `engine/content-address`             | supported |
-| `engine/content-alerts`              | internal  |
-| `engine/content-blocks`              | internal  |
-| `engine/content-charset`             | supported |
-| `engine/content-embeds`              | supported |
-| `engine/content-expand`              | internal  |
-| `engine/content-figures`             | internal  |
-| `engine/content-footnotes`           | internal  |
-| `engine/content-format-check`        | internal  |
-| `engine/content-format`              | internal  |
-| `engine/content-glyphs`              | internal  |
-| `engine/content-html`                | supported |
-| `engine/content-icons`               | supported |
-| `engine/content-images`              | supported |
-| `engine/content-index`               | supported |
-| `engine/content-links`               | supported |
-| `engine/content-lint`                | supported |
-| `engine/content-package`             | supported |
-| `engine/content-render`              | supported |
-| `engine/content-scripts`             | internal  |
-| `engine/content-scroll`              | internal  |
-| `engine/content-session`             | supported |
-| `engine/content-slug`                | supported |
-| `engine/content-sources`             | supported |
-| `engine/content-spans`               | internal  |
-| `engine/content-styles`              | internal  |
-| `engine/content-symbols`             | internal  |
-| `engine/content-tables`              | supported |
-| `engine/content-tasklists`           | supported |
-| `engine/content-timings`             | internal  |
-| `engine/content-tree`                | supported |
-| `engine/content-verse`               | internal  |
-| `engine/converter-data`              | supported |
-| `engine/core-report`                 | internal  |
-| `engine/core-vocabulary`             | internal  |
-| `engine/culture-choice`              | supported |
-| `engine/command-documentation-check` | internal  |
-| `engine/culture-parents`             | internal  |
-| `engine/culture-reach`               | internal  |
-| `engine/culture-terms`               | internal  |
-| `engine/current-date`                | supported |
-| `engine/data-keys`                   | internal  |
-| `engine/date-conversion`             | supported |
-| `engine/declaration-check`           | internal  |
-| `engine/declared-sections`           | internal  |
-| `engine/deep-merge`                  | internal  |
-| `engine/definition-list`             | supported |
-| `engine/dependency-bump`             | internal  |
-| `engine/derived-fields`              | supported |
-| `engine/derived-sections`            | internal  |
-| `engine/diagnostics`                 | internal  |
-| `engine/dictionary-html`             | internal  |
-| `engine/dictionary-layout`           | supported |
-| `engine/dictionary-rows`             | supported |
-| `engine/documentation-commands`      | internal  |
-| `engine/docs-texinfo`                | internal  |
-| `engine/docs-texinfo-text`           | internal  |
-| `engine/info-build`                  | internal  |
-| `engine/docs-checks`                 | internal  |
-| `engine/runnable-documentation`      | internal  |
-| `engine/document-subtypes`           | supported |
-| `engine/download-cache`              | internal  |
-| `engine/draft-notice`                | supported |
-| `engine/encoding-integrity`          | internal  |
-| `engine/encoding-language`           | supported |
-| `engine/encoding-lexicon`            | supported |
-| `engine/encoding-notes`              | supported |
-| `engine/encoding-script-check`       | internal  |
-| `engine/encoding-sounds`             | internal  |
-| `engine/encoding-standard`           | internal  |
-| `engine/encoding-template`           | internal  |
-| `engine/encoding-terms`              | internal  |
-| `engine/encoding`                    | supported |
-| `engine/english-names`               | internal  |
-| `engine/event-fields`                | internal  |
-| `engine/event-rows`                  | internal  |
-| `engine/event-views`                 | internal  |
-| `engine/exported-scene`              | supported |
-| `engine/extension-attributes`        | internal  |
-| `engine/field-reference`             | internal  |
-| `engine/field-spec`                  | internal  |
-| `engine/first-use`                   | supported |
-| `engine/folder-notes`                | supported |
-| `engine/font-outlines`               | internal  |
-| `engine/foreign-catalog`             | internal  |
-| `engine/forge-url`                   | internal  |
-| `engine/format-generated`            | supported |
-| `engine/foundry-entries`             | supported |
-| `engine/frontmatter-lint`            | internal  |
-| `engine/frontmatter`                 | supported |
-| `engine/generate`                    | supported |
-| `engine/generated-sections`          | internal  |
-| `engine/glossary-entries`            | supported |
-| `engine/glossary-language`           | internal  |
-| `engine/heading-attributes`          | internal  |
-| `engine/helpers`                     | supported |
-| `engine/holdings`                    | supported |
-| `engine/homepage`                    | supported |
-| `engine/html-minify`                 | internal  |
-| `engine/ids`                         | supported |
-| `engine/index-records`               | internal  |
-| `engine/index`                       | supported |
-| `engine/infobox-registry`            | supported |
-| `engine/infobox-render`              | supported |
-| `engine/infobox`                     | supported |
-| `engine/item-compiler`               | internal  |
-| `engine/item-docs`                   | supported |
-| `engine/item-entries`                | internal  |
-| `engine/item-registry`               | supported |
-| `engine/item-terms`                  | internal  |
-| `engine/items-coverage`              | internal  |
-| `engine/journals`                    | supported |
-| `engine/key-case-collisions`         | internal  |
-| `engine/language-data`               | internal  |
-| `engine/language-names`              | internal  |
-| `engine/language-rows`               | internal  |
-| `engine/language-tag`                | internal  |
-| `engine/language-terms`              | internal  |
-| `engine/language-words`              | internal  |
-| `engine/language-writings`           | internal  |
-| `engine/lexical-sections`            | supported |
-| `engine/lexical-selection`           | internal  |
-| `engine/literature-notes`            | internal  |
-| `engine/literature-works`            | internal  |
-| `engine/macros`                      | supported |
-| `engine/map-build`                   | supported |
-| `engine/map-dot`                     | supported |
-| `engine/map-graphviz`                | supported |
-| `engine/map-layout`                  | supported |
-| `engine/map-places`                  | supported |
-| `engine/markdown-blocks`             | internal  |
-| `engine/markdown-expressions`        | supported |
-| `engine/markdownlint-run`            | internal  |
-| `engine/market-class`                | supported |
-| `engine/markup-validation`           | supported |
-| `engine/metadata-index`              | supported |
-| `engine/metre-declaration`           | internal  |
-| `engine/movement-profile-terms`      | internal  |
-| `engine/movement-profiles`           | internal  |
-| `engine/name-forms`                  | internal  |
-| `engine/name-markup`                 | supported |
-| `engine/name-refs`                   | internal  |
-| `engine/name-rows`                   | supported |
-| `engine/name-sort`                   | internal  |
-| `engine/names`                       | supported |
-| `engine/near-miss`                   | internal  |
-| `engine/note-addresses`              | internal  |
-| `engine/note-cache`                  | internal  |
-| `engine/note-calendars`              | internal  |
-| `engine/note-claims`                 | supported |
-| `engine/note-dates`                  | supported |
-| `engine/note-event-terms`            | internal  |
-| `engine/note-events`                 | internal  |
-| `engine/note-format`                 | internal  |
-| `engine/note-frontmatter`            | internal  |
-| `engine/note-ids`                    | supported |
-| `engine/note-language`               | internal  |
-| `engine/note-matter`                 | internal  |
-| `engine/note-package`                | supported |
-| `engine/note-page`                   | supported |
-| `engine/note-schemas`                | supported |
-| `engine/note-state`                  | supported |
-| `engine/note-vocabulary`             | supported |
-| `engine/npc-generate`                | internal  |
-| `engine/number-words`                | internal  |
-| `engine/occupation-choice`           | internal  |
-| `engine/office-holders`              | internal  |
-| `engine/pack-config`                 | supported |
-| `engine/pack-router`                 | supported |
-| `engine/packagebuild-index`          | supported |
-| `engine/packages`                    | supported |
-| `engine/page-breaks`                 | internal  |
-| `engine/page-lists`                  | internal  |
-| `engine/path-charset`                | supported |
-| `engine/path-token`                  | internal  |
-| `engine/pathnames`                   | supported |
-| `engine/pdf-build`                   | supported |
-| `engine/pdf-coverage`                | internal  |
-| `engine/pdf-fonts`                   | supported |
-| `engine/pdf-images`                  | internal  |
-| `engine/pdf-index`                   | internal  |
-| `engine/pdf-pages`                   | internal  |
-| `engine/pdf-render`                  | supported |
-| `engine/pdf-toc`                     | supported |
-| `engine/phonetic-fonts`              | supported |
-| `engine/place-kinds`                 | internal  |
-| `engine/place-relation-terms`        | supported |
-| `engine/place-relations`             | supported |
-| `engine/population-journals`         | internal  |
-| `engine/population-values`           | internal  |
-| `engine/populations`                 | supported |
-| `engine/publication-records`         | internal  |
-| `engine/portrait-compose`            | internal  |
-| `engine/portrait-prompt`             | internal  |
-| `engine/post-fields`                 | internal  |
-| `engine/prepared-only`               | internal  |
-| `engine/preview-current-date`        | internal  |
-| `engine/preview-index`               | supported |
-| `engine/preview-source`              | internal  |
-| `engine/project-init`                | internal  |
-| `engine/prose-config`                | internal  |
-| `engine/prose-lint`                  | internal  |
-| `engine/rank-ladder`                 | internal  |
-| `engine/read-stdin`                  | internal  |
-| `engine/readability-lint`            | internal  |
-| `engine/reckoning-markers`           | supported |
-| `engine/reference-targets`           | internal  |
-| `engine/region-events`               | supported |
-| `engine/related-pages`               | internal  |
-| `engine/roman-characters`            | supported |
-| `engine/roman-run`                   | internal  |
-| `engine/roman-verse`                 | internal  |
-| `engine/rules-glossary`              | internal  |
-| `engine/run-rows`                    | internal  |
-| `engine/run-words`                   | internal  |
-| `engine/runtime-only-fields`         | supported |
-| `engine/scene-levels`                | supported |
-| `engine/scenes`                      | supported |
-| `engine/schema-check`                | internal  |
-| `engine/schema-extract`              | internal  |
-| `engine/script-direction`            | internal  |
-| `engine/script-emphasis-terms`       | internal  |
-| `engine/script-emphasis`             | internal  |
-| `engine/script-font-delivery`        | internal  |
-| `engine/script-fonts`                | internal  |
-| `engine/secret-mentions`             | internal  |
-| `engine/secret-reference-terms`      | internal  |
-| `engine/secret-references`           | supported |
-| `engine/see-also`                    | supported |
-| `engine/seeded-draw`                 | internal  |
-| `engine/settlement-authoring`        | internal  |
-| `engine/settlement-bands`            | internal  |
-| `engine/settlement-generate`         | internal  |
-| `engine/settlement-inputs`           | internal  |
-| `engine/settlement-model`            | internal  |
-| `engine/settlement-names`            | internal  |
-| `engine/settlement-placement`        | internal  |
-| `engine/settlement-population`       | internal  |
-| `engine/settlement-selection`        | internal  |
-| `engine/settlement-source`           | internal  |
-| `engine/settlement-tables`           | supported |
-| `engine/settlement-terms`            | internal  |
-| `engine/site-tables`                 | internal  |
-| `engine/site-terms`                  | internal  |
-| `engine/settlement-urban`            | internal  |
-| `engine/shortcode-references`        | internal  |
-| `engine/site-build`                  | supported |
-| `engine/site-config`                 | internal  |
-| `engine/site-files`                  | internal  |
-| `engine/site-index`                  | supported |
-| `engine/site-maps`                   | supported |
-| `engine/site-origins`                | internal  |
-| `engine/site-page`                   | supported |
-| `engine/site-preview`                | supported |
-| `engine/site-reach`                  | internal  |
-| `engine/site-render`                 | internal  |
-| `engine/site-root`                   | internal  |
-| `engine/site-search`                 | internal  |
-| `engine/site-serve-http`             | internal  |
-| `engine/site-texinfo`                | internal  |
-| `engine/site-serve`                  | internal  |
-| `engine/site-theme-banner`           | internal  |
-| `engine/site-theme-urls`             | internal  |
-| `engine/site-theme`                  | internal  |
-| `engine/social-tie-terms`            | internal  |
-| `engine/social-ties`                 | internal  |
-| `engine/sql-memory-limit`            | internal  |
-| `engine/sql-tables`                  | internal  |
-| `engine/sql-timings`                 | internal  |
-| `engine/standing-terms`              | internal  |
-| `engine/standings`                   | internal  |
-| `engine/stub-lint`                   | supported |
-| `engine/subtype-registry`            | supported |
-| `engine/svg-derivative-css`          | internal  |
-| `engine/svg-theme`                   | internal  |
-| `engine/system-block`                | supported |
-| `engine/system-item-entries`         | internal  |
-| `engine/system-vocabulary`           | internal  |
-| `engine/systems`                     | supported |
-| `engine/typographer`                 | internal  |
-| `engine/unique-items`                | internal  |
-| `engine/user-agent-rules`            | internal  |
-| `engine/user-agent`                  | internal  |
-| `engine/vehicle-appearance-terms`    | supported |
-| `engine/vehicle-appearance`          | supported |
-| `engine/vehicle-data`                | internal  |
-| `engine/vehicle-prompt`              | supported |
-| `engine/vehicle-terms`               | internal  |
-| `engine/verb-pattern`                | internal  |
-| `engine/verse-format`                | internal  |
-| `engine/verse-metre`                 | internal  |
-| `engine/verse-regions`               | internal  |
-| `engine/walk-files`                  | internal  |
-| `engine/wikilink-pattern`            | supported |
-| `engine/wikilink-syntax`             | supported |
-| `engine/wikilinks`                   | supported |
-| `engine/word-book`                   | internal  |
-| `engine/word-citations`              | internal  |
-| `engine/word-classes`                | internal  |
-| `engine/word-forms`                  | internal  |
-| `engine/word-inflections`            | supported |
-| `engine/word-pattern`                | internal  |
-| `engine/word-rows`                   | internal  |
-| `engine/word-terms`                  | internal  |
-| `engine/yaml-lint`                   | internal  |
-| `sohl/actors`                        | supported |
-| `sohl/affiliation-standings`         | supported |
-| `sohl/being-info`                    | supported |
-| `sohl/craft-expense`                 | internal  |
-| `sohl/default-item-art`              | supported |
-| `sohl/document-subtypes`             | supported |
-| `sohl/index`                         | supported |
-| `sohl/infobox`                       | supported |
-| `sohl/item-builders`                 | supported |
-| `sohl/item-fields`                   | internal  |
-| `sohl/items`                         | supported |
-| `sohl/kb-passes`                     | supported |
-| `sohl/note-schemas`                  | internal  |
-| `sohl/skill-base`                    | internal  |
-| `hm3/actors`                         | supported |
-| `hm3/default-item-art`               | supported |
-| `hm3/document-subtypes`              | supported |
-| `hm3/index`                          | supported |
-| `hm3/infobox`                        | supported |
-| `hm3/item-builders`                  | supported |
-| `hm3/item-fields`                    | supported |
-| `hm3/items`                          | supported |
-| `hm3/template-priority`              | supported |
+| Module                                    | Status    |
+| ----------------------------------------- | --------- |
+| `engine/actor-compiler`                   | internal  |
+| `engine/address-charset`                  | internal  |
+| `engine/address-diff`                     | internal  |
+| `engine/address-fields`                   | internal  |
+| `engine/address-render`                   | internal  |
+| `engine/address-values`                   | internal  |
+| `engine/address`                          | internal  |
+| `engine/anchored-sections`                | internal  |
+| `engine/anchors`                          | internal  |
+| `engine/appearance-features`              | internal  |
+| `engine/appearance-profile`               | internal  |
+| `engine/art-alternatives`                 | internal  |
+| `engine/art-archive`                      | internal  |
+| `engine/art-being-ratio`                  | internal  |
+| `engine/art-composition`                  | supported |
+| `engine/art-fields`                       | internal  |
+| `engine/art-index-input`                  | supported |
+| `engine/art-inputs`                       | supported |
+| `engine/art-master-render`                | internal  |
+| `engine/art-masters`                      | internal  |
+| `engine/art-naming`                       | internal  |
+| `engine/art-packages`                     | supported |
+| `engine/art-primary-note`                 | supported |
+| `engine/art-provenance-core`              | internal  |
+| `engine/art-provenance`                   | supported |
+| `engine/art-public-derivative`            | supported |
+| `engine/art-render-cache`                 | internal  |
+| `engine/art-slots`                        | internal  |
+| `engine/art-source`                       | internal  |
+| `engine/art-subjects`                     | supported |
+| `engine/asset-bindings`                   | internal  |
+| `engine/asset-index`                      | supported |
+| `engine/asset-references`                 | supported |
+| `engine/asset-shipping`                   | supported |
+| `engine/asset-types`                      | supported |
+| `engine/azgaar-map`                       | internal  |
+| `engine/base-compiler`                    | supported |
+| `engine/base-styles`                      | internal  |
+| `engine/being-age`                        | supported |
+| `engine/being-measurements`               | internal  |
+| `engine/build-assets`                     | internal  |
+| `engine/bundle-notes`                     | supported |
+| `engine/bundles`                          | supported |
+| `engine/calendar-artifacts`               | supported |
+| `engine/calendar-choice`                  | supported |
+| `engine/calendar-format`                  | internal  |
+| `engine/calendar-human`                   | internal  |
+| `engine/calendar-notes`                   | supported |
+| `engine/calendars`                        | supported |
+| `engine/cdn-publish`                      | internal  |
+| `engine/changelog-group`                  | internal  |
+| `engine/changelog-labels`                 | internal  |
+| `engine/changelog-lint`                   | internal  |
+| `engine/code-fences`                      | supported |
+| `engine/compendiums`                      | supported |
+| `engine/compile-corpus`                   | internal  |
+| `engine/content-address`                  | supported |
+| `engine/content-alerts`                   | internal  |
+| `engine/content-blocks`                   | internal  |
+| `engine/content-charset`                  | supported |
+| `engine/content-embeds`                   | supported |
+| `engine/content-expand`                   | internal  |
+| `engine/content-figures`                  | internal  |
+| `engine/content-footnotes`                | internal  |
+| `engine/content-format-check`             | internal  |
+| `engine/content-format`                   | internal  |
+| `engine/content-glyphs`                   | internal  |
+| `engine/content-html`                     | supported |
+| `engine/content-icons`                    | supported |
+| `engine/content-images`                   | supported |
+| `engine/content-index`                    | supported |
+| `engine/content-links`                    | supported |
+| `engine/content-lint`                     | supported |
+| `engine/content-package`                  | supported |
+| `engine/content-render`                   | supported |
+| `engine/content-scripts`                  | internal  |
+| `engine/content-scroll`                   | internal  |
+| `engine/content-session`                  | supported |
+| `engine/content-slug`                     | supported |
+| `engine/content-sources`                  | supported |
+| `engine/content-spans`                    | internal  |
+| `engine/content-styles`                   | internal  |
+| `engine/content-symbols`                  | internal  |
+| `engine/content-tables`                   | supported |
+| `engine/content-tasklists`                | supported |
+| `engine/content-timings`                  | internal  |
+| `engine/content-tree`                     | supported |
+| `engine/content-verse`                    | internal  |
+| `engine/converter-data`                   | supported |
+| `engine/core-report`                      | internal  |
+| `engine/core-vocabulary`                  | internal  |
+| `engine/culture-choice`                   | supported |
+| `engine/command-documentation-check`      | internal  |
+| `engine/culture-parents`                  | internal  |
+| `engine/culture-reach`                    | internal  |
+| `engine/culture-terms`                    | internal  |
+| `engine/current-date`                     | supported |
+| `engine/data-keys`                        | internal  |
+| `engine/date-conversion`                  | supported |
+| `engine/declaration-check`                | internal  |
+| `engine/declared-sections`                | internal  |
+| `engine/deep-merge`                       | internal  |
+| `engine/definition-list`                  | supported |
+| `engine/dependency-bump`                  | internal  |
+| `engine/derived-fields`                   | supported |
+| `engine/derived-sections`                 | internal  |
+| `engine/diagnostic-rules`                 | internal  |
+| `engine/diagnostics`                      | internal  |
+| `engine/dictionary-html`                  | internal  |
+| `engine/dictionary-layout`                | supported |
+| `engine/dictionary-rows`                  | supported |
+| `engine/documentation-commands`           | internal  |
+| `engine/docs-texinfo`                     | internal  |
+| `engine/docs-texinfo-text`                | internal  |
+| `engine/info-build`                       | internal  |
+| `engine/docs-checks`                      | internal  |
+| `engine/runnable-documentation`           | internal  |
+| `engine/document-subtypes`                | supported |
+| `engine/download-cache`                   | internal  |
+| `engine/draft-notice`                     | supported |
+| `engine/encoding-integrity`               | internal  |
+| `engine/encoding-language`                | supported |
+| `engine/encoding-lexicon`                 | supported |
+| `engine/encoding-notes`                   | supported |
+| `engine/encoding-script-check`            | internal  |
+| `engine/encoding-sounds`                  | internal  |
+| `engine/encoding-standard`                | internal  |
+| `engine/encoding-template`                | internal  |
+| `engine/encoding-terms`                   | internal  |
+| `engine/encoding`                         | supported |
+| `engine/english-names`                    | internal  |
+| `engine/event-fields`                     | internal  |
+| `engine/event-rows`                       | internal  |
+| `engine/event-views`                      | internal  |
+| `engine/exception-run`                    | supported |
+| `engine/exported-scene`                   | supported |
+| `engine/extension-attributes`             | internal  |
+| `engine/field-reference`                  | internal  |
+| `engine/field-spec`                       | internal  |
+| `engine/first-use`                        | supported |
+| `engine/folder-notes`                     | supported |
+| `engine/font-outlines`                    | internal  |
+| `engine/foreign-catalog`                  | internal  |
+| `engine/forge-url`                        | internal  |
+| `engine/format-generated`                 | supported |
+| `engine/foundry-entries`                  | supported |
+| `engine/frontmatter-lint`                 | internal  |
+| `engine/frontmatter`                      | supported |
+| `engine/generate`                         | supported |
+| `engine/generated-sections`               | internal  |
+| `engine/glossary-entries`                 | supported |
+| `engine/glossary-language`                | internal  |
+| `engine/heading-attributes`               | internal  |
+| `engine/helpers`                          | supported |
+| `engine/holdings`                         | supported |
+| `engine/homepage`                         | supported |
+| `engine/html-minify`                      | internal  |
+| `engine/ids`                              | supported |
+| `engine/index-records`                    | internal  |
+| `engine/index`                            | supported |
+| `engine/infobox-registry`                 | supported |
+| `engine/infobox-render`                   | supported |
+| `engine/infobox`                          | supported |
+| `engine/item-compiler`                    | internal  |
+| `engine/item-docs`                        | supported |
+| `engine/item-entries`                     | internal  |
+| `engine/item-registry`                    | supported |
+| `engine/item-terms`                       | internal  |
+| `engine/items-coverage`                   | internal  |
+| `engine/journals`                         | supported |
+| `engine/key-case-collisions`              | internal  |
+| `engine/language-data`                    | internal  |
+| `engine/language-names`                   | internal  |
+| `engine/language-rows`                    | internal  |
+| `engine/language-tag`                     | internal  |
+| `engine/language-terms`                   | internal  |
+| `engine/language-words`                   | internal  |
+| `engine/language-writings`                | internal  |
+| `engine/lexical-sections`                 | supported |
+| `engine/lexical-selection`                | internal  |
+| `engine/literature-notes`                 | internal  |
+| `engine/literature-works`                 | internal  |
+| `engine/macros`                           | supported |
+| `engine/map-build`                        | supported |
+| `engine/map-dot`                          | supported |
+| `engine/map-graphviz`                     | supported |
+| `engine/map-layout`                       | supported |
+| `engine/map-places`                       | supported |
+| `engine/markdown-blocks`                  | internal  |
+| `engine/markdown-expressions`             | supported |
+| `engine/markdownlint-run`                 | internal  |
+| `engine/market-class`                     | supported |
+| `engine/markup-validation`                | supported |
+| `engine/metadata-index`                   | supported |
+| `engine/metre-declaration`                | internal  |
+| `engine/movement-profile-terms`           | internal  |
+| `engine/movement-profiles`                | internal  |
+| `engine/name-forms`                       | internal  |
+| `engine/name-markup`                      | supported |
+| `engine/name-refs`                        | internal  |
+| `engine/name-rows`                        | supported |
+| `engine/name-sort`                        | internal  |
+| `engine/names`                            | supported |
+| `engine/near-miss`                        | internal  |
+| `engine/note-addresses`                   | internal  |
+| `engine/note-cache`                       | internal  |
+| `engine/note-calendars`                   | internal  |
+| `engine/note-claims`                      | supported |
+| `engine/note-dates`                       | supported |
+| `engine/note-event-terms`                 | internal  |
+| `engine/note-events`                      | internal  |
+| `engine/note-format`                      | internal  |
+| `engine/note-frontmatter`                 | internal  |
+| `engine/note-ids`                         | supported |
+| `engine/note-language`                    | internal  |
+| `engine/note-matter`                      | internal  |
+| `engine/note-package`                     | supported |
+| `engine/note-page`                        | supported |
+| `engine/note-schemas`                     | supported |
+| `engine/note-state`                       | supported |
+| `engine/note-vocabulary`                  | supported |
+| `engine/npc-generate`                     | internal  |
+| `engine/number-words`                     | internal  |
+| `engine/occupation-choice`                | internal  |
+| `engine/office-holders`                   | internal  |
+| `engine/office-privacy`                   | internal  |
+| `engine/pack-config`                      | supported |
+| `engine/pack-router`                      | supported |
+| `engine/packagebuild-index`               | supported |
+| `engine/packages`                         | supported |
+| `engine/page-breaks`                      | internal  |
+| `engine/page-lists`                       | internal  |
+| `engine/path-charset`                     | supported |
+| `engine/path-token`                       | internal  |
+| `engine/pathnames`                        | supported |
+| `engine/pdf-build`                        | supported |
+| `engine/pdf-coverage`                     | internal  |
+| `engine/pdf-exceptions`                   | internal  |
+| `engine/pdf-fonts`                        | supported |
+| `engine/pdf-images`                       | internal  |
+| `engine/pdf-index`                        | internal  |
+| `engine/pdf-pages`                        | internal  |
+| `engine/pdf-render`                       | supported |
+| `engine/pdf-toc`                          | supported |
+| `engine/phonetic-fonts`                   | supported |
+| `engine/place-kinds`                      | internal  |
+| `engine/place-relation-terms`             | supported |
+| `engine/place-relations`                  | supported |
+| `engine/population-journals`              | internal  |
+| `engine/population-values`                | internal  |
+| `engine/populations`                      | supported |
+| `engine/publication-records`              | internal  |
+| `engine/portrait-compose`                 | internal  |
+| `engine/portrait-prompt`                  | internal  |
+| `engine/post-fields`                      | internal  |
+| `engine/prepared-only`                    | internal  |
+| `engine/preview-current-date`             | internal  |
+| `engine/preview-index`                    | supported |
+| `engine/preview-source`                   | internal  |
+| `engine/project-init`                     | internal  |
+| `engine/prose-config`                     | internal  |
+| `engine/prose-lint`                       | internal  |
+| `engine/rank-ladder`                      | internal  |
+| `engine/read-stdin`                       | internal  |
+| `engine/readability-lint`                 | internal  |
+| `engine/reckoning-markers`                | supported |
+| `engine/reference-targets`                | internal  |
+| `engine/region-events`                    | supported |
+| `engine/related-pages`                    | internal  |
+| `engine/roman-characters`                 | supported |
+| `engine/roman-run`                        | internal  |
+| `engine/roman-verse`                      | internal  |
+| `engine/rule-registry`                    | internal  |
+| `engine/rules-affiliation-office`         | internal  |
+| `engine/rules-art`                        | internal  |
+| `engine/rules-art-composition-validation` | internal  |
+| `engine/rules-art-provenance`             | internal  |
+| `engine/rules-art-provenance-more`        | internal  |
+| `engine/rules-art-writer`                 | internal  |
+| `engine/rules-calendar`                   | internal  |
+| `engine/rules-calendar-format`            | internal  |
+| `engine/rules-config`                     | internal  |
+| `engine/rules-content-blocks`             | internal  |
+| `engine/rules-content-index`              | internal  |
+| `engine/rules-content-links`              | internal  |
+| `engine/rules-content-lint`               | internal  |
+| `engine/rules-content-scroll`             | internal  |
+| `engine/rules-content-spans`              | internal  |
+| `engine/rules-data-keys`                  | internal  |
+| `engine/rules-date-runtime`               | internal  |
+| `engine/rules-expressions`                | internal  |
+| `engine/rules-external-guards`            | internal  |
+| `engine/rules-frontmatter`                | internal  |
+| `engine/rules-frontmatter-delegated`      | internal  |
+| `engine/rules-frontmatter-more`           | internal  |
+| `engine/rules-frontmatter-people`         | internal  |
+| `engine/rules-glossary`                   | internal  |
+| `engine/rules-homepage-name`              | internal  |
+| `engine/rules-names-and-references`       | internal  |
+| `engine/rules-page-lists`                 | internal  |
+| `engine/rules-span-helpers`               | internal  |
+| `engine/rules-sql-tables`                 | internal  |
+| `engine/rules-table-figure`               | internal  |
+| `engine/rules-verse-remaining`            | internal  |
+| `engine/run-rows`                         | internal  |
+| `engine/run-words`                        | internal  |
+| `engine/runtime-only-fields`              | supported |
+| `engine/scene-levels`                     | supported |
+| `engine/scenes`                           | supported |
+| `engine/schema-check`                     | internal  |
+| `engine/schema-extract`                   | internal  |
+| `engine/script-direction`                 | internal  |
+| `engine/script-emphasis-terms`            | internal  |
+| `engine/script-emphasis`                  | internal  |
+| `engine/script-font-delivery`             | internal  |
+| `engine/script-fonts`                     | internal  |
+| `engine/secret-mentions`                  | internal  |
+| `engine/secret-reference-terms`           | internal  |
+| `engine/secret-references`                | supported |
+| `engine/see-also`                         | supported |
+| `engine/seeded-draw`                      | internal  |
+| `engine/settlement-authoring`             | internal  |
+| `engine/settlement-bands`                 | internal  |
+| `engine/settlement-generate`              | internal  |
+| `engine/settlement-inputs`                | internal  |
+| `engine/settlement-model`                 | internal  |
+| `engine/settlement-names`                 | internal  |
+| `engine/settlement-placement`             | internal  |
+| `engine/settlement-population`            | internal  |
+| `engine/settlement-rules`                 | internal  |
+| `engine/settlement-selection`             | internal  |
+| `engine/settlement-source`                | internal  |
+| `engine/settlement-tables`                | supported |
+| `engine/settlement-terms`                 | internal  |
+| `engine/site-tables`                      | internal  |
+| `engine/site-terms`                       | internal  |
+| `engine/settlement-urban`                 | internal  |
+| `engine/shortcode-references`             | internal  |
+| `engine/site-build`                       | supported |
+| `engine/site-config`                      | internal  |
+| `engine/site-files`                       | internal  |
+| `engine/site-index`                       | supported |
+| `engine/site-maps`                        | supported |
+| `engine/site-origins`                     | internal  |
+| `engine/site-page`                        | supported |
+| `engine/site-preview`                     | supported |
+| `engine/site-reach`                       | internal  |
+| `engine/site-render`                      | internal  |
+| `engine/site-root`                        | internal  |
+| `engine/site-search`                      | internal  |
+| `engine/site-serve-http`                  | internal  |
+| `engine/site-texinfo`                     | internal  |
+| `engine/site-serve`                       | internal  |
+| `engine/site-theme-banner`                | internal  |
+| `engine/site-theme-urls`                  | internal  |
+| `engine/site-theme`                       | internal  |
+| `engine/social-tie-terms`                 | internal  |
+| `engine/social-ties`                      | internal  |
+| `engine/sql-memory-limit`                 | internal  |
+| `engine/sql-tables`                       | internal  |
+| `engine/sql-timings`                      | internal  |
+| `engine/standing-terms`                   | internal  |
+| `engine/standings`                        | internal  |
+| `engine/stub-lint`                        | supported |
+| `engine/subtype-registry`                 | supported |
+| `engine/svg-derivative-css`               | internal  |
+| `engine/svg-theme`                        | internal  |
+| `engine/system-block`                     | supported |
+| `engine/system-item-entries`              | internal  |
+| `engine/system-vocabulary`                | internal  |
+| `engine/systems`                          | supported |
+| `engine/typographer`                      | internal  |
+| `engine/unique-items`                     | internal  |
+| `engine/user-agent-rules`                 | internal  |
+| `engine/user-agent`                       | internal  |
+| `engine/vehicle-appearance-terms`         | supported |
+| `engine/vehicle-appearance`               | supported |
+| `engine/vehicle-data`                     | internal  |
+| `engine/vehicle-prompt`                   | supported |
+| `engine/vehicle-terms`                    | internal  |
+| `engine/verb-pattern`                     | internal  |
+| `engine/verse-format`                     | internal  |
+| `engine/verse-metre`                      | internal  |
+| `engine/verse-regions`                    | internal  |
+| `engine/walk-files`                       | internal  |
+| `engine/wikilink-pattern`                 | supported |
+| `engine/wikilink-syntax`                  | supported |
+| `engine/wikilinks`                        | supported |
+| `engine/word-book`                        | internal  |
+| `engine/word-citations`                   | internal  |
+| `engine/word-classes`                     | internal  |
+| `engine/word-forms`                       | internal  |
+| `engine/word-inflections`                 | supported |
+| `engine/word-pattern`                     | internal  |
+| `engine/word-rows`                        | internal  |
+| `engine/word-terms`                       | internal  |
+| `engine/yaml-lint`                        | internal  |
+| `sohl/actors`                             | supported |
+| `sohl/affiliation-standings`              | supported |
+| `sohl/being-info`                         | supported |
+| `sohl/craft-expense`                      | internal  |
+| `sohl/default-item-art`                   | supported |
+| `sohl/document-subtypes`                  | supported |
+| `sohl/index`                              | supported |
+| `sohl/infobox`                            | supported |
+| `sohl/item-builders`                      | supported |
+| `sohl/item-fields`                        | internal  |
+| `sohl/items`                              | supported |
+| `sohl/kb-passes`                          | supported |
+| `sohl/note-schemas`                       | internal  |
+| `sohl/skill-base`                         | internal  |
+| `hm3/actors`                              | supported |
+| `hm3/default-item-art`                    | supported |
+| `hm3/document-subtypes`                   | supported |
+| `hm3/index`                               | supported |
+| `hm3/infobox`                             | supported |
+| `hm3/item-builders`                       | supported |
+| `hm3/item-fields`                         | supported |
+| `hm3/items`                               | supported |
+| `hm3/template-priority`                   | supported |
 
 ## Markup parsing modules
 

@@ -48,11 +48,11 @@ function buildFixture(entries: (typeof entry)[]) {
     return input;
 }
 
-function writeGuard(root: string, entries: (typeof entry)[], suppress: boolean) {
+function writeGuard(root: string, suppress: boolean) {
     const guard = path.join(root, "guard.mjs");
     write(
         guard,
-        `import {createCoordinatedGuard} from ${JSON.stringify(moduleUrl)};\nconst participant=createCoordinatedGuard({contentPackage:"sessionproof",entries:${JSON.stringify(entries)}});\nparticipant.stage.registerNotes(["sessionproof-note-lore-n1"]);\nif(${JSON.stringify(suppress)}) participant.stage.suppress({rule:"coverage.homed-being",address:"sessionproof-note-lore-n1"});\nawait participant.finish();\n`,
+        `import {createExceptionGuard} from ${JSON.stringify(moduleUrl)};\nconst participant=createExceptionGuard({name:process.env.PACKAGE_BUILD_EXCEPTION_STAGE});\nparticipant.registerNotes(["sessionproof-note-lore-n1"]);\nif(${JSON.stringify(suppress)}) participant.suppress({rule:"coverage.homed-being",address:"sessionproof-note-lore-n1"});\nawait participant.finish();\n`,
     );
     return guard;
 }
@@ -65,7 +65,7 @@ describe("coordinated exception runs", () => {
         async (suppress) => {
             const input = buildFixture([entry]);
             try {
-                const guard = writeGuard(input.root, [entry], suppress);
+                const guard = writeGuard(input.root, suppress);
                 const result = await runCoordinatedExceptions({
                     contentPackage: "sessionproof",
                     entries: [entry],
@@ -146,7 +146,7 @@ describe("coordinated exception runs", () => {
             try {
                 const file = path.join(input.config.paths.content, "Note1.md");
                 write(file, fs.readFileSync(file, "utf8").replace("---\n", "---\nunknown: true\n"));
-                const guard = writeGuard(input.root, [entry], false);
+                const guard = writeGuard(input.root, false);
                 const result = await runCoordinatedExceptions({
                     contentPackage: "sessionproof",
                     entries: [entry],
@@ -173,7 +173,7 @@ describe("coordinated exception runs", () => {
                     path.join(input.config.paths.content, "Malformed.md"),
                     "---\ntype: doc\nbroken: [ }\n---\n",
                 );
-                const guard = writeGuard(input.root, [entry], true);
+                const guard = writeGuard(input.root, true);
                 await expect(
                     runCoordinatedExceptions({
                         contentPackage: "sessionproof",
@@ -202,7 +202,7 @@ describe("coordinated exception runs", () => {
                 const guard = path.join(input.root, "guard.mjs");
                 write(
                     guard,
-                    `import {createCoordinatedGuard} from ${JSON.stringify(moduleUrl)};\nconst p=createCoordinatedGuard({contentPackage:"sessionproof",entries:${JSON.stringify([entry])}});\np.stage.registerNotes(["sessionproof-note-lore-n1"]);\nif(!p.stage.suppress({rule:"coverage.homed-being",address:"sessionproof-note-lore-n1"})) process.exitCode=1;\nawait p.finish();\n`,
+                    `import {createExceptionGuard} from ${JSON.stringify(moduleUrl)};\nconst p=createExceptionGuard({name:process.env.PACKAGE_BUILD_EXCEPTION_STAGE});\np.registerNotes(["sessionproof-note-lore-n1"]);\nif(!p.suppress({rule:"coverage.homed-being",address:"sessionproof-note-lore-n1"})) process.exitCode=1;\nawait p.finish();\n`,
                 );
                 const result = await runCoordinatedExceptions({
                     contentPackage: "sessionproof",
@@ -319,7 +319,7 @@ describe("coordinated exception runs", () => {
                 const guard = path.join(input.root, "guard.mjs");
                 write(
                     guard,
-                    `import {createCoordinatedGuard} from ${JSON.stringify(moduleUrl)};\nconst p=createCoordinatedGuard({contentPackage:"sessionproof",entries:${JSON.stringify(entries)}});\np.stage.registerNotes(["sessionproof-note-lore-n1"]);\nconst rule=process.env.PACKAGE_BUILD_EXCEPTION_STAGE==="outline"?"outline.missing-required":"coverage.homed-being";\nif(!p.stage.suppress({rule,address:"sessionproof-note-lore-n1"})) process.exitCode=1;\nawait p.finish();\n`,
+                    `import {createExceptionGuard} from ${JSON.stringify(moduleUrl)};\nconst p=createExceptionGuard({name:process.env.PACKAGE_BUILD_EXCEPTION_STAGE});\np.registerNotes(["sessionproof-note-lore-n1"]);\nconst rule=process.env.PACKAGE_BUILD_EXCEPTION_STAGE==="outline"?"outline.missing-required":"coverage.homed-being";\nif(!p.suppress({rule,address:"sessionproof-note-lore-n1"})) process.exitCode=1;\nawait p.finish();\n`,
                 );
                 const result = await runCoordinatedExceptions({
                     contentPackage: "sessionproof",

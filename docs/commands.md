@@ -1755,7 +1755,7 @@ Build indexes, calendars, assets and packs from one captured content tree.
 **SYNOPSIS**
 
 ```text
-package-build content build --calendaria-version <version> [--sql-timings] [--sql-timings-file <path>]
+package-build content build --calendaria-version <version> [--sql-timings] [--sql-timings-file <path>] [--guard <name>=<module>]...
 ```
 
 **DESCRIPTION**
@@ -1824,6 +1824,20 @@ compilation. Stage times are exclusive: a nested SQL preparation is charged to
 SQL rather than its calling stage. Counts, preparation reuse and peak process
 RSS accompany the timings; importing the CLI and validating its arguments happen
 before the measured build interval.
+
+**Guards**
+
+Each `--guard <name>=<module>` runs a guard module that uses
+`createExceptionGuard` as exception guard `<name>`, so that its exceptions are
+audited with the build's. The build then runs in a process of its own,
+followed by each guard in turn, and the command reports
+`config.exception-unmatched` and `config.exception-unused` once all of them
+finish. The module path is resolved against the working directory. See
+[Guards](configuration.md#guards).
+
+```bash
+package-build content build --calendaria-version 1.4.2 --guard outline=scripts/outline.mjs --guard coverage=scripts/coverage.mjs
+```
 
 **SQL timing report**
 
@@ -1940,6 +1954,7 @@ package-build content build --calendaria-version 1.4.2 --sql-timings-file build/
 | `--calendaria-version` | string  | required | Calendaria import version, e.g. 1.4.2.                                            |
 | `--sql-timings`        | boolean | false    | Report the SQL work and its wall time; also `PACKAGE_BUILD_SQL_TIMINGS=1`.        |
 | `--sql-timings-file`   | string  | stderr   | Write the SQL timing report to this file under `build/`; implies `--sql-timings`. |
+| `--guard`              | string  | none     | Run `<name>=<module>` as an exception guard audited with the build; repeatable.   |
 
 **EXIT STATUS**
 
@@ -1967,7 +1982,7 @@ Run selected content checks and outputs from one captured source tree.
 **SYNOPSIS**
 
 ```text
-package-build content run <targets..> [--no-references] [--pack <name>] [--out <dir>]
+package-build content run <targets..> [--no-references] [--pack <name>] [--out <dir>] [--guard <name>=<module>]...
 ```
 
 **DESCRIPTION**
@@ -1996,13 +2011,23 @@ Selecting `compile` applies the package command's existing package-kind rule
 before any writer. A documentation package can select `index` alone; selecting
 `index compile` reports the compile refusal and leaves its index untouched.
 
+Each `--guard <name>=<module>` runs a guard module that uses
+`createExceptionGuard` as exception guard `<name>`, so that its exceptions are
+audited with the content stages'. It requires every target and no `--pack`,
+`--out` or `--no-references`. The content run then runs in a process of its
+own, followed by each guard in turn, and the command reports
+`config.exception-unmatched` and `config.exception-unused` once all of them
+finish. The module path is resolved against the working directory. See
+[Guards](configuration.md#guards).
+
 **OPTIONS**
 
-| Option            | Type    | Default                  | Description                                 |
-| ----------------- | ------- | ------------------------ | ------------------------------------------- |
-| `--references`    | boolean | true                     | Check frontmatter references during `lint`. |
-| `--pack` `<name>` | string  | all configured packs     | Restrict `compile` to this pack.            |
-| `--out` `<dir>`   | string  | configured content index | Set the `index` output directory.           |
+| Option                      | Type    | Default                  | Description                                              |
+| --------------------------- | ------- | ------------------------ | -------------------------------------------------------- |
+| `--references`              | boolean | true                     | Check frontmatter references during `lint`.              |
+| `--pack` `<name>`           | string  | all configured packs     | Restrict `compile` to this pack.                         |
+| `--out` `<dir>`             | string  | configured content index | Set the `index` output directory.                        |
+| `--guard` `<name>=<module>` | string  | none                     | Run an exception guard audited with the run; repeatable. |
 
 **EXIT STATUS**
 
@@ -2015,6 +2040,7 @@ arguments or preparation fail, or any selected target reports an error.
 package-build content run lint links
 package-build content run index compile
 package-build content run index lint links compile
+package-build content run index lint links compile --guard spelling=scripts/spelling.mjs
 ```
 
 **SEE ALSO**

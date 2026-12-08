@@ -66,6 +66,7 @@ authoring.
 | Key                                          | Type                                                                       | Required                                                                                           | Default                                                             |
 | -------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | [`exceptions`](#diagnostic-exceptions)       | array of rule, address and reason mappings                                 | no                                                                                                 | `[]`                                                                |
+| [`guards`](#guards)                          | mapping of guard names to lists of code and description mappings           | no                                                                                                 | `{}`                                                                |
 | [`currentDate`](#currentdate)                | quoted neutral date string                                                 | no                                                                                                 | `"720.1"`                                                           |
 | [`defaultCalendar`](#defaultcalendar)        | calendar note shortcode                                                    | no                                                                                                 | —                                                                   |
 | [`contentPackage`](#contentpackage)          | string                                                                     | yes                                                                                                | —                                                                   |
@@ -2398,22 +2399,85 @@ Each `exceptions[].rule` identifies a registered rule. Each `exceptions[].addres
 selects notes in the current package. Each `exceptions[].reason` records why the
 rule does not apply.
 
-External guards participate in the same final audit through the programmatic
-`runCoordinatedExceptions` API in `@heroiclands/package-build/engine/exception-run`.
-The caller supplies the loaded `contentPackage` and `exceptions`, the consumer
-working directory, and the trusted guard modules named `outline` and `coverage`
-for the rules each guard owns. Every configured external rule requires its own
-guard participant. The coordinator runs the complete content command and those guards as
-separate processes, then returns the combined counts, audit findings and exit
-code. A guard loads the same configuration, calls `createCoordinatedGuard`,
-registers the notes it sees, and calls `stage.suppress({rule, address})` before
-reporting each finding. After its checks complete it awaits `finish()`. A missing
-or invalid participant result, including a finding from a guard that does not own
-its rule, makes the coordinator fail; the caller reports the
-returned audit findings and uses the returned exit code. Partial standalone
-commands do not perform the complete audit. Rules whose producer is not a
-participating stage cause the coordinated run to fail rather than skipping the
-check.
+#### Addresses
+
+An exception's `address` is a pattern of one to four hyphen-separated segments
+of lowercase letters, digits and `*`. It is matched against the final segments
+of a note's canonical address, `<package>-<system>-<type>-<name>`, in this
+package. `place-khazarturn` matches the note
+`thalorna-none-place-khazarturn`, `place-*rgn` matches every place note whose
+name ends in `rgn`, and `*` matches every note. A note in another package never
+matches. Every check that consults the exceptions, package-build's stages and a
+guard alike, identifies a note by its canonical address.
+
+#### Guards
+
+A guard is a check that runs outside package-build, such as an outline,
+coverage, spelling or glossary test, and honors the same `exceptions` section.
+Each guard owns the rule codes it reports, and only it can suppress a finding of
+those rules or audit their exceptions. Two guards are built in: `outline` owns
+the `outline.*` codes and `coverage` owns the `coverage.*` codes in the
+[rule reference](reference/diagnostic-rules.md).
+
+The top-level `guards` mapping declares the rules of any other guard, and new
+rules for `outline` or `coverage`. Each key is a guard name and each value is a
+list of the rules that guard owns, each with exactly a `code` and a
+`description`:
+
+```yaml
+guards:
+  spelling:
+    - code: spelling.unknown-word
+      description: A word appears in the spelling word list.
+  coverage:
+    - code: coverage.smithy
+      description: A settlement has a smithy.
+
+exceptions:
+  - rule: spelling.unknown-word
+    address: lore-khazarturnchronicle
+    reason: The chronicle quotes the period spelling.
+```
+
+A guard name uses lowercase letters, digits and hyphens, and cannot be a
+content stage: `index`, `lint`, `links`, `compile`, `build` or `content`. A code
+is a dotted rule code that no package-build rule and no other guard declares.
+An exception may name a package-build rule or a declared guard rule; any other
+rule is refused with `config.exception-unknown-rule`.
+
+A guard uses `createExceptionGuard` from
+`@heroiclands/package-build/engine/exception-run`, described in
+[the API reference](api.md#engineexception-run). It registers the canonical
+address of every note it inspects, asks `suppress({rule, address})` before
+reporting each finding, and awaits `finish()`.
+
+**Run on its own**, for example `node scripts/spelling.mjs`, a guard audits
+the exceptions for the rules it owns: `finish()` returns
+`config.exception-unmatched` for an entry whose address matches none of the
+notes the guard registered, and `config.exception-unused` for an entry that
+suppressed nothing. Entries for other rules are not audited.
+
+**Run with the content stages**, the guard joins the complete audit:
+
+```bash
+package-build content run index lint links compile --guard spelling=scripts/spelling.mjs
+package-build content build --calendaria-version 1.4.2 --guard outline=scripts/outline.mjs --guard coverage=scripts/coverage.mjs
+```
+
+Each `--guard <name>=<module>` runs the module as guard `<name>` in its own
+process. The content command and every guard run one after another, and once
+all of them finish, the run audits every entry and reports the findings. An
+exception for a guard rule requires that guard's `--guard` option.
+
+The same coordination is available from code through `runCoordinatedExceptions`.
+The caller supplies the loaded `contentPackage` and `exceptions`, the
+configuration's guard rules (`configuredGuardRules(config)`), the consumer
+working directory, and the guard modules, and receives the combined counts,
+audit findings and exit code. A missing or invalid participant result,
+including a finding from a guard that does not own its rule, makes the
+coordinator fail. Partial standalone commands do not perform the complete
+audit. Rules whose producer is not a participating stage cause the coordinated
+run to fail rather than skipping the check.
 
 The `content` option selects `{kind: "run"}` for the complete multi-target
 command, or `{kind: "build", calendariaVersion: "1.4.2"}` for the content
@@ -2439,6 +2503,24 @@ contributing its result.
 > ``package-build config: `exceptions[<index>].reason` must be a non-empty string.``
 
 > ``package-build config: `exceptions[<index>].rule` must be a dotted rule code.``
+
+> ``package-build config: `exceptions[<index>].rule` names unknown rule <rule>.``
+
+> ``package-build config: `guards` must be a mapping of guard names to rule lists.``
+
+> ``package-build config: `guards.<name>` must be named with lowercase letters, digits and hyphens.``
+
+> ``package-build config: `guards.<name>` names a content stage (reserved: index, lint, links, compile, build, content).``
+
+> ``package-build config: `guards.<name>` must be a non-empty list of rules.``
+
+> ``package-build config: `guards.<name>[<index>]` must be a mapping.``
+
+> ``package-build config: `guards.<name>[<index>].code` must be a dotted rule code.``
+
+> ``package-build config: `guards.<name>[<index>].code` is a package-build rule (<code>).``
+
+> ``package-build config: `guards.<name>[<index>].code` is declared by more than one guard (<code>).``
 
 ## The `packageBuild` section
 

@@ -232,6 +232,9 @@ The rule code identifies a diagnostic independently of its wording.
 | `config.exception-unused`                   | An exception suppresses a finding.                                                          |
 | `config.file-unreadable`                    | The configuration file can be read.                                                         |
 | `config.finite-number`                      | A configured number is finite.                                                              |
+| `config.guard-name`                         | A guard name uses lowercase letters, digits and hyphens and names no content stage.         |
+| `config.guard-rule`                         | A guard rule declares a dotted code that no other rule declares.                            |
+| `config.guard-shape`                        | A guard maps its name to a list of rules, each with exactly a code and a description.       |
 | `config.homepage-base`                      | The homepage matches the configured site base.                                              |
 | `config.homepage-package-path`              | The homepage path matches the content package.                                              |
 | `config.homepage-required`                  | The package declares a homepage.                                                            |

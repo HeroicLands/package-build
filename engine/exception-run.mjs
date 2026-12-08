@@ -5,23 +5,94 @@
 
 import { randomUUID } from "node:crypto";
 import { fork } from "node:child_process";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createExceptionTracker } from "./diagnostic-rules.mjs";
+import { positionOfYamlPath } from "./diagnostics.mjs";
+import { configSourcePath, loadPackConfig } from "./pack-config.mjs";
 import { createPackageDiagnosticRuleRegistry } from "./rule-registry.mjs";
-import { EXTERNAL_GUARD_RULE_OWNERS } from "./rules-external-guards.mjs";
+import {
+    EXTERNAL_GUARD_RULE_OWNERS,
+    GUARD_NAME,
+    RESERVED_GUARD_NAMES,
+} from "./rules-external-guards.mjs";
 
 const INTERNAL_EXCEPTION_STAGES = new Set(["index", "lint", "links", "compile", "build"]);
-const GUARD_EXCEPTION_STAGES = new Set(Object.values(EXTERNAL_GUARD_RULE_OWNERS));
+const CANONICAL_ADDRESS = /^[a-z0-9]+(?:-[a-z0-9]+){3}$/;
 
-/** @param {(import("./diagnostic-rules.mjs").DiagnosticRule & {owner: string})[]} externalRules - Additional registered guard rules. */
-function guardOwners(externalRules) {
+/** @typedef {import("./diagnostic-rules.mjs").DiagnosticRule & {owner: string}} GuardRule */
+
+/**
+ * The guard that owns each guard rule: the built-in outline and coverage rules
+ * and the rules the configuration's `guards` section declares.
+ *
+ * @param {GuardRule[]} [externalRules] - Rules declared for consumer guards.
+ * @returns {Map<string, string>} Owning guard by rule code.
+ */
+export function guardRuleOwners(externalRules = []) {
     const owners = new Map(Object.entries(EXTERNAL_GUARD_RULE_OWNERS));
     for (const rule of externalRules) {
-        if (!GUARD_EXCEPTION_STAGES.has(rule.owner))
-            throw new TypeError(`external rule ${rule.code} requires a registered guard owner`);
+        if (
+            typeof rule?.owner !== "string" ||
+            !GUARD_NAME.test(rule.owner) ||
+            RESERVED_GUARD_NAMES.includes(rule.owner)
+        )
+            throw new TypeError(`external rule ${rule?.code} requires a guard owner`);
+        if (owners.has(rule.code))
+            throw new TypeError(`external rule ${rule.code} already has a guard owner`);
         owners.set(rule.code, rule.owner);
     }
     return owners;
+}
+
+/**
+ * The rules a configuration's `guards` section declares, each with its owner.
+ *
+ * @param {{guards?: Readonly<Record<string, readonly {code: string, description: string}[]>>}} config - Resolved configuration.
+ * @returns {GuardRule[]} Declared guard rules, in configuration order.
+ */
+export function configuredGuardRules(config) {
+    return Object.entries(config?.guards ?? {}).flatMap(([owner, rules]) =>
+        rules.map(({ code, description }) => ({ code, description, owner })),
+    );
+}
+
+/**
+ * Located `config.exception-unmatched` and `config.exception-unused`
+ * diagnostics for audit findings, positioned on the entry's `address` in the
+ * configuration file when the configuration was read from one.
+ *
+ * @param {{index: number, kind: "unmatched-address"|"unused-exception"}[]} findings - Audit findings.
+ * @param {{exceptions: readonly {rule: string, address: string}[]}} config - Resolved configuration.
+ * @param {string} [file] - The configuration file; defaults to the file the configuration was read from.
+ * @returns {{file?: string, line?: number, column?: number, severity: "error", rule: string, message: string}[]} Diagnostics ready to emit.
+ */
+export function exceptionAuditFindings(findings, config, file = configSourcePath(config)) {
+    let source = "";
+    if (file) {
+        try {
+            source = fs.readFileSync(file, "utf8");
+        } catch {
+            /* No authored position is available. */
+        }
+    }
+    return findings.map((finding) => {
+        const entry = config.exceptions[finding.index];
+        const unmatched = finding.kind === "unmatched-address";
+        return {
+            ...(file ? { file } : {}),
+            ...positionOfYamlPath(source, ["exceptions", finding.index, "address"], {
+                key: true,
+                expectedValue: entry.address,
+            }),
+            severity: /** @type {const} */ ("error"),
+            rule: unmatched ? "config.exception-unmatched" : "config.exception-unused",
+            message:
+                unmatched ?
+                    `exception ${JSON.stringify(entry.address)} matches no note`
+                :   `unused exception for ${entry.rule} at ${JSON.stringify(entry.address)}`,
+        };
+    });
 }
 
 /**
@@ -37,6 +108,7 @@ function guardOwners(externalRules) {
  * @typedef {object} ExceptionRun
  * @property {(name: string) => ExceptionStage} stage - Access a named participant.
  * @property {() => {counts: number[], findings: {index: number, kind: "unmatched-address"|"unused-exception"}[]}} finalize - Audit completed work.
+ * @property {(name: string) => {counts: number[], findings: {index: number, kind: "unmatched-address"|"unused-exception"}[]}} finalizeGuard - Audit only the entries whose rules one finished guard owns.
  * @property {(stage: string) => ExceptionRunSnapshot} snapshot - Export one completed participant for aggregation.
  */
 
@@ -54,39 +126,77 @@ export function createExceptionRunId() {
 }
 
 /**
- * Create the participant used by a guard launched by the coordinator.
- *
- * @param {{contentPackage: string, entries: {rule: string, address: string, reason: string}[]}} options - The loaded package configuration.
- * @returns {{stage: ExceptionStage, finish: () => Promise<void>}} Guard participant and snapshot sender.
+ * @typedef {object} ExceptionGuard
+ * @property {(addresses: string[]) => void} registerNotes - Register the canonical address of every note the guard inspected.
+ * @property {(finding: {rule: string, address?: string}) => boolean} suppress - Whether an exception covers a finding of a rule this guard owns; true means drop the finding.
+ * @property {() => Promise<{findings: ReturnType<typeof exceptionAuditFindings>}>} finish - Complete the guard and return its audit diagnostics.
  */
-export function createCoordinatedGuard({ contentPackage, entries }) {
-    const runId = process.env.PACKAGE_BUILD_EXCEPTION_RUN_ID;
-    const name = process.env.PACKAGE_BUILD_EXCEPTION_STAGE;
-    if (!runId || !name || typeof process.send !== "function")
-        throw new Error("the exception guard requires a coordinator IPC channel");
-    const run = createExceptionRun({ runId, contentPackage, entries, stages: [name] });
+
+/**
+ * Create the exception participant for one guard.
+ *
+ * Launched by the coordinator (`content run|build --guard <name>=<module>`, or
+ * `runCoordinatedExceptions`), the guard sends its usage to the coordinator,
+ * which audits the whole run, and `finish()` resolves to no findings. Run on
+ * its own, the guard audits the exceptions for the rules it owns and
+ * `finish()` resolves to their `config.exception-unmatched` and
+ * `config.exception-unused` diagnostics.
+ *
+ * @param {object} options - Guard identity and configuration.
+ * @param {string} options.name - The guard's name: `outline`, `coverage` or a name the configuration's `guards` section declares.
+ * @param {{contentPackage: string, exceptions: readonly {rule: string, address: string, reason: string}[], guards?: object}} [options.config] - Resolved configuration; defaults to `loadPackConfig()`.
+ * @returns {ExceptionGuard} The guard participant.
+ * @throws {TypeError} When the name owns no rule, or the coordinator launched this process as another participant.
+ */
+export function createExceptionGuard({ name, config = loadPackConfig() }) {
+    const externalRules = configuredGuardRules(config);
+    const owners = guardRuleOwners(externalRules);
+    if (typeof name !== "string" || ![...owners.values()].includes(name))
+        throw new TypeError(`unknown exception guard ${name}`);
+    const launchedAs = process.env.PACKAGE_BUILD_EXCEPTION_STAGE;
+    const coordinated = Boolean(launchedAs);
+    if (coordinated) {
+        if (launchedAs !== name)
+            throw new TypeError(`exception guard ${name} was launched as ${launchedAs}`);
+        if (!process.env.PACKAGE_BUILD_EXCEPTION_RUN_ID || typeof process.send !== "function")
+            throw new Error("the coordinated exception guard requires a coordinator IPC channel");
+    }
+    const entries = config.exceptions ?? [];
+    const run = createExceptionRun({
+        runId: coordinated ? process.env.PACKAGE_BUILD_EXCEPTION_RUN_ID : createExceptionRunId(),
+        contentPackage: config.contentPackage,
+        entries,
+        stages: [name],
+        externalRules,
+    });
     const participant = run.stage(name);
-    const stage = Object.freeze({
-        registerNotes: participant.registerNotes,
-        matches(finding) {
-            if (EXTERNAL_GUARD_RULE_OWNERS[finding.rule] !== name)
-                throw new TypeError(`exception guard ${name} does not own rule ${finding.rule}`);
-            return participant.matches(finding);
+    /** @param {unknown} address - A note address passed by the guard. */
+    function requireCanonical(address) {
+        if (typeof address !== "string" || !CANONICAL_ADDRESS.test(address))
+            throw new TypeError(
+                `exception guard ${name} requires canonical note addresses <package>-<system>-<type>-<name>, not ${JSON.stringify(address)}`,
+            );
+    }
+    return Object.freeze({
+        registerNotes(addresses) {
+            if (!Array.isArray(addresses))
+                throw new TypeError("exception guard note addresses must be a list");
+            addresses.forEach(requireCanonical);
+            participant.registerNotes(addresses);
         },
         suppress(finding) {
-            if (EXTERNAL_GUARD_RULE_OWNERS[finding.rule] !== name)
-                throw new TypeError(`exception guard ${name} does not own rule ${finding.rule}`);
+            if (finding?.address !== undefined) requireCanonical(finding.address);
             return participant.suppress(finding);
         },
-        finish: participant.finish,
-    });
-    return {
-        stage,
         async finish() {
-            stage.finish();
-            await sendExceptionSnapshot(run.snapshot(name));
+            participant.finish();
+            if (coordinated) {
+                await sendExceptionSnapshot(run.snapshot(name));
+                return { findings: [] };
+            }
+            return { findings: exceptionAuditFindings(run.finalizeGuard(name).findings, config) };
         },
-    };
+    });
 }
 
 /** @param {ExceptionRunSnapshot} snapshot - A completed participant result. */
@@ -102,12 +212,13 @@ export async function sendExceptionSnapshot(snapshot) {
 
 /**
  * Run the content stages and external guards under one exception audit.
- * Each guard is a Node module that uses createCoordinatedGuard and sends its
- * snapshot before exiting. Participant names are assigned by this caller.
+ * Each guard is a Node module that uses createExceptionGuard and awaits its
+ * `finish()` before exiting. Participant names are assigned by this caller.
  *
  * @param {object} options - Coordinator inputs.
  * @param {string} options.contentPackage - Local package name.
  * @param {{rule: string, address: string, reason: string}[]} options.entries - Loaded exceptions.
+ * @param {GuardRule[]} [options.externalRules] - The configuration's guard rules, as `configuredGuardRules` returns them.
  * @param {string} options.cwd - Consumer working directory.
  * @param {{name: string, module: string, args?: string[]}[]} options.guards - Trusted guard programs.
  * @param {{kind: "run"} | {kind: "build", calendariaVersion: string, sqlTimings?: boolean, sqlTimingsFile?: string}} [options.content] - Content operation to coordinate.
@@ -117,6 +228,7 @@ export async function sendExceptionSnapshot(snapshot) {
 export async function runCoordinatedExceptions({
     contentPackage,
     entries,
+    externalRules = [],
     cwd,
     guards,
     content = { kind: "run" },
@@ -140,21 +252,18 @@ export async function runCoordinatedExceptions({
     const stages = [...contentStages, ...guardNames];
     const runId = createExceptionRunId();
     // Validate names, rules and entries before launching any process.
-    createExceptionRun({ runId, contentPackage, entries, stages });
-    const registeredOwners = new Set(Object.values(EXTERNAL_GUARD_RULE_OWNERS));
+    createExceptionRun({ runId, contentPackage, entries, stages, externalRules });
+    const owners = guardRuleOwners(externalRules);
+    const registeredOwners = new Set(owners.values());
     for (const name of guardNames)
         if (!registeredOwners.has(name))
             throw new TypeError(`unknown exception guard participant ${name}`);
     for (const { rule } of entries) {
-        const owner = EXTERNAL_GUARD_RULE_OWNERS[rule];
+        const owner = owners.get(rule);
         if (owner && !guardNames.includes(owner))
             throw new Error(`exception rule ${rule} requires guard ${owner}`);
     }
-    if (
-        entries.some(
-            ({ rule }) => !rule.startsWith("settlement.") && !EXTERNAL_GUARD_RULE_OWNERS[rule],
-        )
-    )
+    if (entries.some(({ rule }) => !rule.startsWith("settlement.") && !owners.has(rule)))
         throw new Error("exception accounting is incomplete for this rule");
     const cli = fileURLToPath(new URL("../bin/package-build.mjs", import.meta.url));
     const programs = [
@@ -217,7 +326,7 @@ export async function runCoordinatedExceptions({
             const snapshot = result.received[index];
             for (const event of snapshot?.stages ?? []) {
                 for (const finding of event?.findings ?? []) {
-                    const owner = EXTERNAL_GUARD_RULE_OWNERS[finding?.rule];
+                    const owner = owners.get(finding?.rule);
                     if (
                         (owner && owner !== stage) ||
                         (guardNames.includes(stage) && owner !== stage)
@@ -230,7 +339,14 @@ export async function runCoordinatedExceptions({
             snapshots.push({ stage, snapshot });
         }
     }
-    const audit = mergeExceptionRunSnapshots({ runId, contentPackage, entries, stages, snapshots });
+    const audit = mergeExceptionRunSnapshots({
+        runId,
+        contentPackage,
+        entries,
+        stages,
+        externalRules,
+        snapshots,
+    });
     return { exitCode: exitCode || (audit.findings.length ? 1 : 0), ...audit };
 }
 
@@ -262,7 +378,7 @@ export function createExceptionRun({ runId, contentPackage, entries, stages, ext
         participants.set(name, false);
     }
     const rules = createPackageDiagnosticRuleRegistry(externalRules);
-    const owners = guardOwners(externalRules);
+    const owners = guardRuleOwners(externalRules);
     const tracker = createExceptionTracker({
         rules,
         entries,
@@ -369,6 +485,20 @@ export function createExceptionRun({ runId, contentPackage, entries, stages, ext
             finalized = true;
             return { counts: tracker.counts(), findings: tracker.audit() };
         },
+        finalizeGuard(name) {
+            if (finalized) throw new Error("exception run is finished");
+            if (![...owners.values()].includes(name))
+                throw new TypeError(`unknown exception guard ${name}`);
+            if (!participants.has(name)) throw new TypeError(`unknown exception stage ${name}`);
+            if (!participants.get(name)) throw new Error(`unfinished exception stage: ${name}`);
+            finalized = true;
+            return {
+                counts: tracker.counts(),
+                findings: tracker
+                    .audit()
+                    .filter(({ index }) => owners.get(entries[index].rule) === name),
+            };
+        },
         snapshot(name) {
             if (!participants.has(name)) throw new TypeError(`unknown exception stage ${name}`);
             if (!participants.get(name)) throw new Error(`unfinished exception stage: ${name}`);
@@ -418,10 +548,11 @@ export function mergeExceptionRunSnapshots({
         rules: createPackageDiagnosticRuleRegistry(externalRules)
             .list()
             .sort((left, right) => left.code.localeCompare(right.code)),
-        owners: [...guardOwners(externalRules).entries()].sort(([left], [right]) =>
+        owners: [...guardRuleOwners(externalRules).entries()].sort(([left], [right]) =>
             left.localeCompare(right),
         ),
     });
+    const owners = guardRuleOwners(externalRules);
     const seen = new Set();
     for (const result of snapshots) {
         if (!result || typeof result.stage !== "string" || !result.stage.trim())
@@ -454,7 +585,7 @@ export function mergeExceptionRunSnapshots({
             const participant = run.stage(event.name);
             participant.registerNotes(event.notes);
             for (const finding of event.findings) {
-                const owner = EXTERNAL_GUARD_RULE_OWNERS[finding?.rule];
+                const owner = owners.get(finding?.rule);
                 if (owner && owner !== event.name)
                     throw new TypeError(
                         `exception guard ${event.name} does not own rule ${finding.rule}`,

@@ -3,7 +3,23 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-/** Rules supplied by the content outline and coverage guards. */
+/**
+ * Names a guard cannot take, because the content stages and the coordinated
+ * content command use them as participant names.
+ */
+export const RESERVED_GUARD_NAMES = Object.freeze([
+    "index",
+    "lint",
+    "links",
+    "compile",
+    "build",
+    "content",
+]);
+
+/** The form of a guard name: lowercase letters, digits and hyphens. */
+export const GUARD_NAME = /^[a-z][a-z0-9-]*$/;
+
+/** Rules supplied by the built-in outline and coverage guards. */
 export const EXTERNAL_GUARD_RULES = Object.freeze([
     { code: "outline.missing-required", description: "A note has its required outline anchor." },
     { code: "outline.forbidden-slot", description: "A note omits slots forbidden for its kind." },
