@@ -210,6 +210,7 @@ function initCommand() {
                             line,
                             column,
                             severity: "error",
+                            rule: "init.project-not-ready",
                             message,
                         }),
                     );
@@ -1438,6 +1439,7 @@ function deployCommand() {
                 emitDiagnostic({
                     file: leftover.path,
                     severity: "warning",
+                    rule: "container.tree-leftover",
                     message:
                         `the new package is installed, but its previous tree could ` +
                         `not be removed (${leftover.reason}); ${remedy}`,
@@ -1597,6 +1599,7 @@ function cdnPublishCommand() {
                         artSource(upload.record, packConfig.paths.assets),
                     ),
                     severity: "error",
+                    rule: "art.upload-failed",
                     message: `${upload.key} did not upload: ${message}`,
                 }));
                 const failedCount = reportFindings(

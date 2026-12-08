@@ -33,6 +33,7 @@ export function reportEncodingFindings(findings, file) {
             message: finding.message,
             file: finding.file ?? file,
             severity: finding.severity ?? "error",
+            rule: finding.rule ?? "encoding.conversion-failed",
         });
     }
 }

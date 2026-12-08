@@ -342,7 +342,7 @@ function reportFailure(err) {
                 ...(finding.position ?? {}),
                 severity: finding.severity ?? "error",
                 message: String(finding.message),
-                ...(finding.rule ? { rule: finding.rule } : {}),
+                rule: finding.rule || "command.failure",
                 ...(finding.address ? { address: finding.address } : {}),
             });
         }
@@ -354,7 +354,7 @@ function reportFailure(err) {
             ...(err.position ?? {}),
             severity: "error",
             message,
-            ...(err.rule ? { rule: err.rule } : {}),
+            rule: err.rule || "command.failure",
             ...(err.address ? { address: err.address } : {}),
         });
     else if (err?.file && err?.rule && !err?.located)
@@ -556,6 +556,7 @@ function proseCommand() {
                             emitDiagnostic({
                                 file: displayFile(note.file),
                                 severity: "warning",
+                                rule: "prose.score-band",
                                 message: `prose-score/band: ${detail}; ${note.violations.join(", ")}`,
                             });
                         } else {
@@ -731,6 +732,7 @@ function withIndexPreflight(command, shouldCheck = () => true) {
                     emitDiagnostic({
                         file: packConfigPath(),
                         severity: "error",
+                        rule: "config.load-failed",
                         message: err instanceof Error ? err.message : String(err),
                     });
                 } else reportFailure(err);
@@ -954,6 +956,7 @@ function docsCommand() {
                         emitDiagnostic({
                             file: relative,
                             severity: "error",
+                            rule: "content.item-fields-stale",
                             message:
                                 "out of date with the item-field declarations " +
                                 "— run `package-build docs item-fields` and " +
@@ -1476,6 +1479,7 @@ function lintCommand() {
                         schemaFindings.push({
                             file: schema.source,
                             severity: "error",
+                            rule: "schema.field-undeclared",
                             message: undeclaredMessage(f),
                         });
                     }
@@ -1486,6 +1490,7 @@ function lintCommand() {
                         emitDiagnostic({
                             file: schema.source,
                             severity: "warning",
+                            rule: "schema.field-unemitted",
                             message: unemittedMessage(f),
                         });
                     }
@@ -1579,6 +1584,7 @@ function lintCommand() {
                             .map((record) => ({
                                 file: artSource(record, config.paths.assets),
                                 severity: "error",
+                                rule: "art.generated-art-forbidden",
                                 message:
                                     `\`${encodeAddresses(record.address.canonical)}\` is ` +
                                     "machine-generated art (`ai: true`), and " +
@@ -1942,7 +1948,9 @@ function contentBuildOutputs(config, packaging, { sqlTimingsFile } = {}) {
     const report = path.resolve(sqlTimingsFile);
     const refuse = (message) => {
         throw Object.assign(new Error(message), {
-            findings: [{ file: report, severity: "error", message }],
+            findings: [
+                { file: report, severity: "error", rule: "report.destination-refused", message },
+            ],
         });
     };
     const buildDir = path.join(config.rootDir, "build");
@@ -2032,7 +2040,14 @@ function writeSqlTimingsReport(file, report) {
         const refusal = reportDestinationRefusal(file);
         if (refusal)
             throw Object.assign(new Error(refusal), {
-                findings: [{ file, severity: "error", message: refusal }],
+                findings: [
+                    {
+                        file,
+                        severity: "error",
+                        rule: "report.destination-refused",
+                        message: refusal,
+                    },
+                ],
             });
         fs.renameSync(temporary, file);
         renamed = true;
@@ -2434,6 +2449,7 @@ function linksCommand() {
                         emitDiagnostic({
                             file: cachedIndexPath(config, s.package),
                             severity: "error",
+                            rule: "content.index-unusable",
                             message: `unusable content index: ${s.reason}`,
                         });
                     }
@@ -2859,6 +2875,7 @@ function reportSiteBuild(result) {
         emitDiagnostic({
             file: cachedIndexPath(loadPackConfig(), s.package),
             severity: "error",
+            rule: "content.index-unusable",
             message: `unusable content index: ${s.reason}`,
         });
     }
@@ -3310,6 +3327,7 @@ function mapCommand() {
                     emitDiagnostic({
                         file: cachedIndexPath(config, s.package),
                         severity: "error",
+                        rule: "content.index-unusable",
                         message: `unusable content index: ${s.reason}`,
                     });
                 }
@@ -3396,12 +3414,23 @@ function reportEncoding(config, found) {
             file,
             ...(text ? positionOfYamlPath(text, ["languages"], { key: true }) : {}),
             severity: "error",
+            rule: "encoding.language-unknown",
             message: found.problem,
         });
     } else if (found.about === "word")
         // A word of the passage given, which sits in no file.
-        emitDiagnostic({ severity: "error", message: found.problem });
-    else emitDiagnostic({ file: config.paths.content, severity: "error", message: found.problem });
+        emitDiagnostic({
+            severity: "error",
+            rule: "encoding.word-unmappable",
+            message: found.problem,
+        });
+    else
+        emitDiagnostic({
+            file: config.paths.content,
+            severity: "error",
+            rule: "encoding.note-unknown",
+            message: found.problem,
+        });
     process.exitCode = 1;
 }
 
@@ -3531,6 +3560,7 @@ function coreCommand() {
                     emitDiagnostic({
                         file: config.paths.content,
                         severity: "error",
+                        rule: "content.core-report-problem",
                         message: report.problem,
                     });
                     process.exitCode = 1;
@@ -3637,6 +3667,7 @@ function reachabilityCommand() {
                     emitDiagnostic({
                         file: o.file,
                         severity: "error",
+                        rule: "content.note-unreachable",
                         message:
                             `unreachable from ${dir}/${argv.file} — nothing ` +
                             `in ${dir} links to it`,
@@ -3900,6 +3931,10 @@ async function diffAddresses(config, argv) {
         emitDiagnostic({
             ...locateAddressFinding(finding, noteFiles),
             severity,
+            rule:
+                finding.kind === "renamed" ?
+                    "content.address-renamed"
+                :   "content.address-withdrawn",
             message: addressFindingMessage(finding),
         });
     }
@@ -4629,6 +4664,7 @@ function itemsCommand() {
                             formatDiagnostic({
                                 ...item,
                                 severity: "info",
+                                rule: "content.item-block-missing",
                                 message: `${group.kind} (${group.count} missing; ${report.total} total): ${item.name}${item.address ? ` (${item.address})` : ""} has no ${report.system} block`,
                             }) + "\n",
                         );
@@ -4649,6 +4685,7 @@ function itemsCommand() {
                             file: path.relative(process.cwd(), file),
                             ...position,
                             severity: "info",
+                            rule: "content.item-block-complete",
                             message: `0 items lack a ${report.system} block`,
                         }) + "\n",
                     );

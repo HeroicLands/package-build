@@ -54,10 +54,18 @@ export function settlementErrorFindings(error, fallback) {
                 ...(match[2] ? { line: Number(match[2]) } : {}),
                 ...(match[3] ? { column: Number(match[3]) } : {}),
                 severity: "error",
+                rule: "settlement.input-error",
                 message: match[4],
             },
         ];
-    return [{ file: error?.path ?? error?.file ?? fallback, severity: "error", message: raw }];
+    return [
+        {
+            file: error?.path ?? error?.file ?? fallback,
+            severity: "error",
+            rule: "settlement.input-error",
+            message: raw,
+        },
+    ];
 }
 
 /** Read at most limit plus one byte from one open file.
@@ -455,6 +463,7 @@ export function settlementCommand() {
                                         problem?.file ?? source ?? origin ?? modulePath,
                                     ),
                                     severity: problem?.severity ?? "error",
+                                    rule: problem?.rule ?? "settlement.loader-problem",
                                     message: restorePath(raw),
                                 };
                             });

@@ -1053,10 +1053,14 @@ function isPlainObject(value) {
  *
  * @param {string} field - Dotted path of the offending key.
  * @param {string} problem - What is wrong with it.
+ * @param {string} [rule] - Stable identity of the rejected condition.
  * @returns {never}
  */
-function fail(field, problem) {
-    throw Object.assign(new TypeError(`package-build config: \`${field}\` ${problem}.`), { field });
+function fail(field, problem, rule) {
+    throw Object.assign(new TypeError(`package-build config: \`${field}\` ${problem}.`), {
+        field,
+        ...(rule ? { rule } : {}),
+    });
 }
 
 /**
@@ -1073,6 +1077,7 @@ function normalizeDefaultCalendar(value) {
         fail(
             "defaultCalendar",
             "must be the shortcode of a calendar note — lowercase letters and digits",
+            "config.default-calendar-shortcode",
         );
     return /** @type {string} */ (value);
 }
@@ -1104,7 +1109,12 @@ const LANGUAGE_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
  */
 function normalizeLanguages(value) {
     if (value === undefined || value === null) return Object.freeze({});
-    if (!isPlainObject(value)) fail("languages", "must be a mapping of language name to `{tag}`");
+    if (!isPlainObject(value))
+        fail(
+            "languages",
+            "must be a mapping of language name to `{tag}`",
+            "config.languages-mapping",
+        );
     const out = {};
     for (const [name, entry] of Object.entries(/** @type {object} */ (value))) {
         const where = `languages.${name}`;
@@ -1113,31 +1123,37 @@ function normalizeLanguages(value) {
                 where,
                 "is not a name: a name is lowercase letters, digits and single hyphens, " +
                     "starting with a letter",
+                "config.language-name",
             );
         if (NAME_STRING_KEYS.includes(name))
             fail(
                 where,
                 `is a \`name\` key that holds a single string (${NAME_STRING_KEYS.join(", ")}), ` +
                     "so a note's forms cannot be listed under it; choose another name",
+                "config.language-name-key",
             );
-        if (!isPlainObject(entry)) fail(where, "must be a mapping with `tag`");
+        if (!isPlainObject(entry))
+            fail(where, "must be a mapping with `tag`", "config.language-entry");
         rejectUnknownKeys(entry, ["tag", "note"], `${where}.`);
         const { tag, note } = /** @type {Record<string, unknown>} */ (entry);
         if (tag === undefined || tag === null || tag === "")
             fail(
                 `${where}.tag`,
                 "must be a BCP 47 language tag, such as `art-x-vyl` for a constructed language",
+                "config.language-tag-type",
             );
         if (!isLanguageTag(tag))
             fail(
                 `${where}.tag`,
                 `${String(tag)} is not a valid BCP 47 language tag; a constructed ` +
                     "language takes `art-x-<name>`",
+                "config.language-tag-invalid",
             );
         if (note !== undefined && (typeof note !== "string" || note.trim() === ""))
             fail(
                 `${where}.note`,
                 "must be the Address of a language note, such as `skill-vylarilng`",
+                "config.language-note",
             );
         out[name] = Object.freeze({
             tag: /** @type {string} */ (tag),
@@ -1158,6 +1174,7 @@ function rejectUnknownKeys(object, allowed, where) {
             fail(
                 `${where}${key}`,
                 `is not a recognized option (expected one of: ${allowed.join(", ")})`,
+                "config.unknown-key",
             );
         }
     }
@@ -1170,7 +1187,7 @@ function rejectUnknownKeys(object, allowed, where) {
  */
 function requireNonEmptyString(value, field) {
     if (typeof value !== "string" || value.trim() === "") {
-        fail(field, "must be a non-empty string");
+        fail(field, "must be a non-empty string", "config.nonempty-string");
     }
     return /** @type {string} */ (value);
 }
@@ -1235,6 +1252,7 @@ function requireContentPackage(value, docEntryTypes, { rootDir, packageKind }) {
                 `counting hyphen-separated segments — so anything outside ` +
                 "that here makes those addresses unreadable rather " +
                 "than merely ugly. `harn-adventures` became `harnadventures`",
+            "config.content-package-name",
         );
     }
     // This toolchain's own documentation shares the asset namespace it owns.
@@ -1249,6 +1267,7 @@ function requireContentPackage(value, docEntryTypes, { rootDir, packageKind }) {
                 `\`${pkg}-none-image-<shortcode>\` already addresses a file the ` +
                 "toolchain itself ships, so a package claiming the name would " +
                 "publish addresses that collide with it. Rename the package",
+            "config.content-package-reserved",
         );
     }
     // The closed vocabulary is read alongside the configured registries, not
@@ -1276,6 +1295,7 @@ function requireContentPackage(value, docEntryTypes, { rootDir, packageKind }) {
                 `segments, so \`${pkg}-<shortcode>\` reads as a type and a ` +
                 "shortcode and nothing but the two vocabularies being disjoint " +
                 "says which slot the name is filling. Rename the package",
+            "config.content-package-note-type",
         );
     }
     return pkg;
@@ -1289,7 +1309,7 @@ function requireContentPackage(value, docEntryTypes, { rootDir, packageKind }) {
  */
 function optionalBoolean(value, field, fallback) {
     if (value === undefined) return fallback;
-    if (typeof value !== "boolean") fail(field, "must be a boolean");
+    if (typeof value !== "boolean") fail(field, "must be a boolean", "config.boolean");
     return /** @type {boolean} */ (value);
 }
 
@@ -1305,7 +1325,7 @@ function optionalBoolean(value, field, fallback) {
 function optionalContact(value, field) {
     if (value === undefined) return null;
     const text = requireNonEmptyString(value, field);
-    if (!contactIsValid(text)) fail(field, CONTACT_RULE);
+    if (!contactIsValid(text)) fail(field, CONTACT_RULE, "config.contact-form");
     return text;
 }
 
@@ -1321,7 +1341,7 @@ function optionalContact(value, field) {
  * @returns {string} The value.
  */
 function optionalString(value, field) {
-    if (typeof value !== "string") fail(field, "must be a string");
+    if (typeof value !== "string") fail(field, "must be a string", "config.string");
     return value;
 }
 
@@ -1341,12 +1361,17 @@ function optionalString(value, field) {
 function normalizeAuthors(value) {
     if (value === undefined) return Object.freeze([]);
     if (!Array.isArray(value)) {
-        fail("authors", "must be a list of people, each a mapping with at least a `name`");
+        fail(
+            "authors",
+            "must be a list of people, each a mapping with at least a `name`",
+            "config.authors-list",
+        );
     }
     return Object.freeze(
         value.map((entry, i) => {
             const where = `authors[${i}]`;
-            if (!isPlainObject(entry)) fail(where, "must be a mapping with at least a `name`");
+            if (!isPlainObject(entry))
+                fail(where, "must be a mapping with at least a `name`", "config.author-entry");
             const person = /** @type {Record<string, unknown>} */ (entry);
             rejectUnknownKeys(person, AUTHOR_KEYS, `${where}.`);
             const out = { name: requireNonEmptyString(person.name, `${where}.name`) };
@@ -1357,7 +1382,11 @@ function normalizeAuthors(value) {
             }
             if (person.role !== undefined) {
                 if (typeof person.role !== "string" || !AUTHOR_ROLES.includes(person.role)) {
-                    fail(`${where}.role`, `must be one of: ${AUTHOR_ROLES.join(", ")}`);
+                    fail(
+                        `${where}.role`,
+                        `must be one of: ${AUTHOR_ROLES.join(", ")}`,
+                        "config.author-role",
+                    );
                 }
                 out.role = person.role;
             }
@@ -1391,7 +1420,7 @@ function bylineOf(authors) {
  * @returns {Readonly<ResolvedPackSpec>}
  */
 function normalizePack(value, where, nested = false) {
-    if (!isPlainObject(value)) fail(where, "must be an object");
+    if (!isPlainObject(value)) fail(where, "must be an object", "config.mapping");
     const pack = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(pack, PACK_KEYS, `${where}.`);
 
@@ -1403,6 +1432,7 @@ function normalizePack(value, where, nested = false) {
             `${where}.name`,
             `may not be \`${NO_PACK}\` — a note declares \`pack: ${NO_PACK}\` to ` +
                 `compile into no document, so no pack may answer to the name`,
+            "config.pack-name-reserved",
         );
     }
     const type = pack.type;
@@ -1410,18 +1440,23 @@ function normalizePack(value, where, nested = false) {
         typeof type !== "string" ||
         !(/** @type {readonly string[]} */ (PACK_DOCUMENT_TYPES).includes(type))
     ) {
-        fail(`${where}.type`, `must be one of: ${PACK_DOCUMENT_TYPES.join(", ")}`);
+        fail(
+            `${where}.type`,
+            `must be one of: ${PACK_DOCUMENT_TYPES.join(", ")}`,
+            "config.pack-type",
+        );
     }
 
     const companionsInput = pack.companions;
     if (companionsInput !== undefined && !Array.isArray(companionsInput)) {
-        fail(`${where}.companions`, "must be an array");
+        fail(`${where}.companions`, "must be an array", "config.list");
     }
     if (nested && pack.default !== undefined) {
         fail(
             `${where}.default`,
             "may not be declared on a companion: a companion is written by " +
                 "another pack's pass, so no note is ever routed into one",
+            "config.pack-companion-default",
         );
     }
     if (nested && Array.isArray(companionsInput) && companionsInput.length) {
@@ -1429,6 +1464,7 @@ function normalizePack(value, where, nested = false) {
             `${where}.companions`,
             "may not nest: a companion is written by another pack's pass, and " +
                 "that pass is the only level of indirection the build has",
+            "config.pack-companion-nested",
         );
     }
     const companions = (companionsInput ?? []).map((companion, index) =>
@@ -1449,6 +1485,7 @@ function normalizePack(value, where, nested = false) {
                 `${where}.prebuilt`,
                 "may not be declared on a companion: a companion is written by " +
                     "another pack's pass, and a prebuilt pack has no pass",
+                "config.pack-companion-prebuilt",
             );
         }
         if (Array.isArray(companionsInput) && companionsInput.length) {
@@ -1456,6 +1493,7 @@ function normalizePack(value, where, nested = false) {
                 `${where}.companions`,
                 "may not accompany `prebuilt`: a companion is written by this " +
                     "pack's pass, and a prebuilt pack has none",
+                "config.pack-prebuilt-companions",
             );
         }
         if (pack.default === true) {
@@ -1463,6 +1501,7 @@ function normalizePack(value, where, nested = false) {
                 `${where}.default`,
                 "may not accompany `prebuilt`: the default pack receives notes " +
                     "declaring no `pack:`, and no note is routed into a prebuilt one",
+                "config.pack-prebuilt-default",
             );
         }
     }
@@ -1548,23 +1587,36 @@ function normalizeIcons(value, rootDir) {
     let declared = value;
     let where = "icons";
     if (typeof value === "string") {
-        if (!value.trim()) fail("icons", "is empty — name a file, or write the registry inline");
+        if (!value.trim())
+            fail(
+                "icons",
+                "is empty — name a file, or write the registry inline",
+                "config.icons-path-empty",
+            );
         const file = path.resolve(rootDir, value);
         let text;
         try {
             text = fs.readFileSync(file, "utf8");
         } catch {
-            fail("icons", `names ${value}, which cannot be read from ${rootDir}`);
+            fail(
+                "icons",
+                `names ${value}, which cannot be read from ${rootDir}`,
+                "config.icons-file-unreadable",
+            );
         }
         try {
             declared = YAML.parse(text);
         } catch (err) {
-            fail("icons", `names ${value}, which is not readable YAML: ${err.message}`);
+            fail(
+                "icons",
+                `names ${value}, which is not readable YAML: ${err.message}`,
+                "config.icons-file-yaml",
+            );
         }
         // A finding says which *file* is wrong, not which key of this one.
         where = value;
         if (declared === null || declared === undefined) {
-            fail("icons", `names ${value}, which is empty`);
+            fail("icons", `names ${value}, which is empty`, "config.icons-file-empty");
         }
     }
 
@@ -1572,13 +1624,16 @@ function normalizeIcons(value, rootDir) {
         fail(
             "icons",
             "must be a registry — `families` and `icons` — or a path to a file holding one",
+            "config.icons-shape",
         );
     }
 
     const families = declared.families ?? {};
     const icons = declared.icons ?? {};
-    if (!isPlainObject(families)) fail(`${where}.families`, "must be a mapping of name to family");
-    if (!isPlainObject(icons)) fail(`${where}.icons`, "must be a mapping of name to icon entry");
+    if (!isPlainObject(families))
+        fail(`${where}.families`, "must be a mapping of name to family", "config.icons-families");
+    if (!isPlainObject(icons))
+        fail(`${where}.icons`, "must be a mapping of name to icon entry", "config.icons-entries");
 
     for (const name of Object.keys(icons)) {
         // The name a note writes between the colons. Checked here rather than
@@ -1590,6 +1645,7 @@ function normalizeIcons(value, rootDir) {
                 `${where}.icons.${name}`,
                 "is not a name a note can write — `:icon …:` takes lowercase " +
                     "letters, digits and hyphens, the charset an address segment uses",
+                "config.icons-name",
             );
         }
     }
@@ -1600,13 +1656,18 @@ function normalizeIcons(value, rootDir) {
             fail(
                 `${where}.defaultFamily`,
                 `names \`${defaultFamily}\`, which is not one of the declared families`,
+                "config.icons-default-family",
             );
         }
     }
 
     const findings = checkIconRegistry({ families, icons, defaultFamily }, where);
     if (findings.length) {
-        fail("icons", findings.map((finding) => finding.message).join("; "));
+        fail(
+            "icons",
+            findings.map((finding) => finding.message).join("; "),
+            "config.icons-registry",
+        );
     }
 
     return Object.freeze({
@@ -1630,7 +1691,7 @@ function normalizeIcons(value, rootDir) {
  */
 function normalizePaths(value, rootDir) {
     if (value !== undefined && !isPlainObject(value)) {
-        fail("paths", "must be an object");
+        fail("paths", "must be an object", "config.mapping");
     }
     const input = /** @type {Record<string, unknown>} */ (value ?? {});
     rejectUnknownKeys(input, PATH_KEYS, "paths.");
@@ -1647,6 +1708,7 @@ function normalizePaths(value, rootDir) {
                 `paths.${key}`,
                 "must be relative to rootDir, so a consumer's layout travels " +
                     "with its repository",
+                "config.path-relative",
             );
         }
         resolved[key] = path.resolve(rootDir, raw);
@@ -1661,17 +1723,22 @@ function normalizePaths(value, rootDir) {
  * @returns {void}
  */
 function requirePinnedDownload(entry, label) {
-    if (typeof entry.url !== "string" || !entry.url) fail(`${label}.url`, "must be an HTTPS URL");
+    if (typeof entry.url !== "string" || !entry.url)
+        fail(`${label}.url`, "must be an HTTPS URL", "config.archive-url-https");
     let parsed;
     try {
         parsed = new URL(entry.url);
     } catch {
-        fail(`${label}.url`, "must be an HTTPS URL");
+        fail(`${label}.url`, "must be an HTTPS URL", "config.archive-url-https");
     }
     if (parsed.protocol !== "https:" || parsed.username || parsed.password)
-        fail(`${label}.url`, "must be an HTTPS URL without user information");
+        fail(
+            `${label}.url`,
+            "must be an HTTPS URL without user information",
+            "config.archive-url-credentials",
+        );
     if (typeof entry.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(entry.sha256))
-        fail(`${label}.sha256`, "must be a lowercase SHA-256 digest");
+        fail(`${label}.sha256`, "must be a lowercase SHA-256 digest", "config.archive-sha256");
 }
 
 /**
@@ -1689,23 +1756,25 @@ function normalizeArt(
     rootDir,
     { contentPackage, relationships, systems, requiresSystem, packs },
 ) {
-    if (value !== undefined && !isPlainObject(value)) fail("art", "must be an object");
+    if (value !== undefined && !isPlainObject(value))
+        fail("art", "must be an object", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value ?? {});
     rejectUnknownKeys(input, ["masterRoots", "componentRoots", "archives", "packages"], "art.");
     const archives = input.archives === undefined ? [] : input.archives;
-    if (!Array.isArray(archives)) fail("art.archives", "must be an array");
+    if (!Array.isArray(archives)) fail("art.archives", "must be an array", "config.list");
     const hashes = new Set();
     const normalizedArchives = archives.map((entry, index) => {
         const label = `art.archives[${index}]`;
-        if (!isPlainObject(entry)) fail(label, "must be an object");
+        if (!isPlainObject(entry)) fail(label, "must be an object", "config.mapping");
         rejectUnknownKeys(entry, ["url", "sha256"], `${label}.`);
         requirePinnedDownload(entry, label);
-        if (hashes.has(entry.sha256)) fail(label, "duplicates an artwork archive");
+        if (hashes.has(entry.sha256))
+            fail(label, "duplicates an artwork archive", "config.art-archive-duplicate");
         hashes.add(entry.sha256);
         return Object.freeze({ url: entry.url, sha256: entry.sha256 });
     });
     const packages = input.packages === undefined ? [] : input.packages;
-    if (!Array.isArray(packages)) fail("art.packages", "must be an array");
+    if (!Array.isArray(packages)) fail("art.packages", "must be an array", "config.list");
     const related = new Set(
         isPlainObject(relationships) ?
             Object.values(relationships)
@@ -1725,31 +1794,44 @@ function normalizeArt(
     const named = new Set();
     const normalizedPackages = packages.map((entry, index) => {
         const label = `art.packages[${index}]`;
-        if (!isPlainObject(entry)) fail(label, "must be an object");
+        if (!isPlainObject(entry)) fail(label, "must be an object", "config.mapping");
         rejectUnknownKeys(entry, ["package", "url", "sha256"], `${label}.`);
         if (typeof entry.package !== "string" || !isAddressSegment(entry.package))
             fail(
                 `${label}.package`,
                 "must be a content package name — lowercase letters and digits",
+                "config.picture-package-name",
             );
         if (entry.package === contentPackage)
-            fail(`${label}.package`, "names this package, whose own masters need no declaration");
+            fail(
+                `${label}.package`,
+                "names this package, whose own masters need no declaration",
+                "config.picture-package-self",
+            );
         if (isReservedPackage(entry.package))
             fail(
                 `${label}.package`,
                 `names \`${entry.package}\`, which is a reserved package name`,
+                "config.picture-package-reserved",
             );
         if (compiledFor.has(entry.package))
             fail(
                 `${label}.package`,
                 `names \`${entry.package}\`, a system this package compiles for; a system's pictures are its own`,
+                "config.picture-package-system",
             );
         if (related.has(entry.package))
             fail(
                 `${label}.package`,
                 `names \`${entry.package}\`, which \`relationships\` already declares; a picture package is declared in one place`,
+                "config.picture-package-relationship",
             );
-        if (named.has(entry.package)) fail(`${label}.package`, "duplicates a picture package");
+        if (named.has(entry.package))
+            fail(
+                `${label}.package`,
+                "duplicates a picture package",
+                "config.picture-package-duplicate",
+            );
         named.add(entry.package);
         requirePinnedDownload(entry, label);
         return Object.freeze({ package: entry.package, url: entry.url, sha256: entry.sha256 });
@@ -1758,7 +1840,8 @@ function normalizeArt(
     const groups = {};
     for (const key of ["masterRoots", "componentRoots"]) {
         const roots = input[key] === undefined ? [] : input[key];
-        if (!Array.isArray(roots)) fail(`art.${key}`, "must be an array of directories");
+        if (!Array.isArray(roots))
+            fail(`art.${key}`, "must be an array of directories", "config.art-directories");
         groups[key] = roots.map((root, index) => {
             const label = `art.${key}[${index}]`;
             const resolved = path.resolve(rootDir, requireNonEmptyString(root, label));
@@ -1791,11 +1874,19 @@ function normalizeArt(
             const left = physical(entries[i].resolved);
             const right = physical(entries[j].resolved);
             if (contains(left, right) || contains(right, left))
-                fail(entries[i].label, `overlaps \`${entries[j].label}\` (${left} and ${right})`);
+                fail(
+                    entries[i].label,
+                    `overlaps \`${entries[j].label}\` (${left} and ${right})`,
+                    "config.art-roots-overlap",
+                );
         }
     }
     if (normalizedArchives.length && (groups.masterRoots.length || groups.componentRoots.length))
-        fail("art.archives", "cannot be combined with private artwork roots");
+        fail(
+            "art.archives",
+            "cannot be combined with private artwork roots",
+            "config.art-archives-private",
+        );
     return Object.freeze({
         archives: Object.freeze(normalizedArchives),
         packages: Object.freeze(normalizedPackages),
@@ -1811,7 +1902,7 @@ function normalizeArt(
  * @returns {Readonly<StatsSpec>}
  */
 function normalizeStats(value, derived) {
-    if (!isPlainObject(value)) fail("stats", "must be an object");
+    if (!isPlainObject(value)) fail("stats", "must be an object", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
 
     // **`systemId` and `systemVersion` are derived, and authoring a derived
@@ -1837,6 +1928,7 @@ function normalizeStats(value, derived) {
                     `\`systems:\`, or a system package's own \`package.json\` ` +
                     `version. `) +
                 `Remove the key`,
+            "config.stats-derived",
         );
     }
     rejectUnknownKeys(input, STATS_KEYS, "stats.");
@@ -1876,7 +1968,7 @@ function deepFreeze(value) {
  */
 function normalizeDocPage(value, where) {
     if (value === undefined) return Object.freeze({});
-    if (!isPlainObject(value)) fail(where, "must be a mapping");
+    if (!isPlainObject(value)) fail(where, "must be a mapping", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(input, DOC_PAGE_KEYS, `${where}.`);
 
@@ -1892,6 +1984,7 @@ function normalizeDocPage(value, where) {
                 `${where}.preamble`,
                 "must be a list of lines — a blank entry is a blank line, " +
                     "which is how paragraphs are separated in markdown",
+                "config.docs-preamble",
             );
         }
         // A blank line is meaningful here, so this checks the type without
@@ -1899,7 +1992,7 @@ function normalizeDocPage(value, where) {
         out.preamble = Object.freeze(
             input.preamble.map((line, index) => {
                 if (typeof line !== "string") {
-                    fail(`${where}.preamble[${index}]`, "must be a string");
+                    fail(`${where}.preamble[${index}]`, "must be a string", "config.string");
                 }
                 return line;
             }),
@@ -1907,7 +2000,7 @@ function normalizeDocPage(value, where) {
     }
     if (input.frontmatter !== undefined) {
         if (!isPlainObject(input.frontmatter)) {
-            fail(`${where}.frontmatter`, "must be a mapping");
+            fail(`${where}.frontmatter`, "must be a mapping", "config.mapping");
         }
         out.frontmatter = deepFreeze({ .../** @type {object} */ (input.frontmatter) });
     }
@@ -1922,7 +2015,7 @@ function normalizeDocPage(value, where) {
  */
 function normalizeDocs(value) {
     if (value === undefined) return Object.freeze({});
-    if (!isPlainObject(value)) fail("docs", "must be a mapping");
+    if (!isPlainObject(value)) fail("docs", "must be a mapping", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(input, DOCS_KEYS, "docs.");
     return Object.freeze({
@@ -1957,6 +2050,7 @@ function normalizeSiteAssets(value) {
             "must be an absolute `http://` or `https://` address — it is the host " +
                 "every package's imagery is served from, and a relative value " +
                 "resolves against whichever page happens to carry the image",
+            "config.site-assets-url",
         );
     }
     return assets.replace(/\/+$/, "");
@@ -1984,6 +2078,7 @@ function normalizeSiteDescription(value) {
             "contains `<` — this is plain text for the site's " +
                 '`<meta name="description">`; markup belongs in ' +
                 "`packageBuild.manifest.descriptionHtml`",
+            "config.site-description-markup",
         );
     }
     return description;
@@ -2003,7 +2098,7 @@ function normalizeSiteDescription(value) {
  */
 function normalizeSiteNotfound(value) {
     if (value === undefined) return null;
-    if (!isPlainObject(value)) fail("site.notfound", "must be a mapping");
+    if (!isPlainObject(value)) fail("site.notfound", "must be a mapping", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(input, SITE_NOTFOUND_KEYS, "site.notfound.");
     const out = {
@@ -2014,11 +2109,12 @@ function normalizeSiteNotfound(value) {
         out.heroimage = requireNonEmptyString(input.heroimage, "site.notfound.heroimage");
     }
     if (input.links !== undefined) {
-        if (!Array.isArray(input.links)) fail("site.notfound.links", "must be a list");
+        if (!Array.isArray(input.links))
+            fail("site.notfound.links", "must be a list", "config.list");
         out.links = Object.freeze(
             input.links.map((link, i) => {
                 const where = `site.notfound.links[${i}]`;
-                if (!isPlainObject(link)) fail(where, "must be a mapping");
+                if (!isPlainObject(link)) fail(where, "must be a mapping", "config.mapping");
                 const entry = /** @type {Record<string, unknown>} */ (link);
                 rejectUnknownKeys(entry, SITE_NOTFOUND_LINK_KEYS, `${where}.`);
                 return Object.freeze({
@@ -2062,6 +2158,7 @@ function normalizeSiteBase(value) {
             "site.base",
             `is \`${base}\`; it is the path the site is served at, which begins and ends with \`/\` ` +
                 "— `/` for the root of the origin",
+            "config.site-base",
         );
     }
     return base;
@@ -2081,6 +2178,7 @@ function sectionName(name, field) {
             field,
             `names the section \`${name}\`, which is published at \`/${name}/\` and so is one ` +
                 "address segment: lowercase letters and digits",
+            "config.site-section-name",
         );
     }
     if (SITE_WRITTEN_SEGMENTS.includes(name)) {
@@ -2088,6 +2186,7 @@ function sectionName(name, field) {
             field,
             `names the section \`${name}\`, a path the site writes itself ` +
                 `(${SITE_WRITTEN_SEGMENTS.join(", ")})`,
+            "config.site-section-reserved",
         );
     }
     return name;
@@ -2106,6 +2205,7 @@ function normalizeSiteSections(value) {
         fail(
             "site.sections",
             "must be a mapping of a section's name to the address of the note that is its page",
+            "config.site-sections-mapping",
         );
     }
     /** @type {Record<string, string>} */
@@ -2120,16 +2220,22 @@ function normalizeSiteSections(value) {
                 field,
                 `is \`${String(page)}\`; it is the address of the note that is the section's ` +
                     "page, written `<type>-<shortcode>`, such as `doc-blog`",
+                "config.site-section-page",
             );
         }
         if (page.startsWith("homepage-")) {
             fail(
                 field,
                 `is \`${page}\`, and the homepage is the site's front page, not a section's`,
+                "config.site-section-homepage",
             );
         }
         if (claimed.has(page)) {
-            fail(field, `is \`${page}\`, which is already the page of \`${claimed.get(page)}\``);
+            fail(
+                field,
+                `is \`${page}\`, which is already the page of \`${claimed.get(page)}\``,
+                "config.site-section-page-claimed",
+            );
         }
         claimed.set(page, name);
         out[name] = page;
@@ -2149,7 +2255,11 @@ function normalizeSiteSections(value) {
 function packageSiteList(value, field, contentPackage) {
     if (value === undefined) return Object.freeze([]);
     if (!Array.isArray(value)) {
-        fail(field, "must be a list of package sites, each named by its `contentPackage`");
+        fail(
+            field,
+            "must be a list of package sites, each named by its `contentPackage`",
+            "config.site-packages-list",
+        );
     }
     const seen = new Set();
     return Object.freeze(
@@ -2160,12 +2270,14 @@ function packageSiteList(value, field, contentPackage) {
                     where,
                     `is \`${String(entry)}\`, which is not a package site: name one by its ` +
                         "`contentPackage`, lowercase letters and digits",
+                    "config.site-package-entry",
                 );
             }
             if (entry === contentPackage) {
-                fail(where, `is \`${entry}\`, this site's own package`);
+                fail(where, `is \`${entry}\`, this site's own package`, "config.site-package-self");
             }
-            if (seen.has(entry)) fail(where, `names \`${entry}\` more than once`);
+            if (seen.has(entry))
+                fail(where, `names \`${entry}\` more than once`, "config.site-package-duplicate");
             seen.add(entry);
             return /** @type {string} */ (entry);
         }),
@@ -2185,6 +2297,7 @@ function checkSiteSitemaps(sitemaps, base, contentPackage) {
             "names the package sites a sitemap index lists, and a sitemap index and " +
                 "`robots.txt` belong at the root of an origin; this site is served at " +
                 `\`${base || `/${contentPackage}/`}\`, so declare \`site.base: /\` or drop the key`,
+            "config.site-sitemaps-root",
         );
     }
 }
@@ -2241,14 +2354,14 @@ function normalizeSite(value, contentPackage) {
         texinfo: "texinfo",
     });
     if (value === undefined) return empty;
-    if (!isPlainObject(value)) fail("site", "must be a mapping");
+    if (!isPlainObject(value)) fail("site", "must be a mapping", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(input, SITE_KEYS, "site.");
 
     let packages = [];
     if (input.packages !== undefined) {
         if (!Array.isArray(input.packages)) {
-            fail("site.packages", "must be a list");
+            fail("site.packages", "must be a list", "config.list");
         }
         packages = input.packages.map((p, i) => requireNonEmptyString(p, `site.packages[${i}]`));
     }
@@ -2263,13 +2376,18 @@ function normalizeSite(value, contentPackage) {
             "site.mergeIndexes",
             "names the search indexes this site's search reads beside its own, and " +
                 "`site.search` is `false`, so there is no search to read them",
+            "config.site-merge-indexes-search",
         );
     }
 
     const inputs =
         input.inputs === undefined ? "" : requireNonEmptyString(input.inputs, "site.inputs");
     if (inputs && !inputs.split("/").every((segment) => /^[a-z0-9][a-z0-9._-]*$/i.test(segment))) {
-        fail("site.inputs", "must be a plain relative module path without dot segments");
+        fail(
+            "site.inputs",
+            "must be a plain relative module path without dot segments",
+            "config.site-inputs-path",
+        );
     }
 
     const texinfo =
@@ -2277,7 +2395,11 @@ function normalizeSite(value, contentPackage) {
             "texinfo"
         :   requireNonEmptyString(input.texinfo, "site.texinfo");
     if (!texinfo.split("/").every((segment) => /^[a-z0-9][a-z0-9._-]*$/i.test(segment))) {
-        fail("site.texinfo", "must be a plain relative folder path without dot segments");
+        fail(
+            "site.texinfo",
+            "must be a plain relative folder path without dot segments",
+            "config.site-texinfo-path",
+        );
     }
 
     return Object.freeze({
@@ -2365,7 +2487,7 @@ function normalizeSite(value, contentPackage) {
  */
 function normalizePdf(value, rootDir, contentPackage) {
     if (value === undefined) return null;
-    if (!isPlainObject(value)) fail("pdf", "must be a mapping");
+    if (!isPlainObject(value)) fail("pdf", "must be a mapping", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(input, PDF_KEYS, "pdf.");
 
@@ -2373,7 +2495,7 @@ function normalizePdf(value, rootDir, contentPackage) {
 
     let fonts = EMPTY_PDF_FONTS;
     if (input.fonts !== undefined) {
-        if (!isPlainObject(input.fonts)) fail("pdf.fonts", "must be a mapping");
+        if (!isPlainObject(input.fonts)) fail("pdf.fonts", "must be a mapping", "config.mapping");
         const declared = /** @type {Record<string, unknown>} */ (input.fonts);
         rejectUnknownKeys(declared, PDF_FONT_KEYS, "pdf.fonts.");
         fonts = Object.freeze({
@@ -2406,7 +2528,11 @@ function normalizePdf(value, rootDir, contentPackage) {
     const iconFonts = {};
     if (input.iconFonts !== undefined) {
         if (!isPlainObject(input.iconFonts)) {
-            fail("pdf.iconFonts", "must be a mapping of icon family to font file");
+            fail(
+                "pdf.iconFonts",
+                "must be a mapping of icon family to font file",
+                "config.pdf-icon-fonts",
+            );
         }
         for (const [family, file] of Object.entries(input.iconFonts)) {
             iconFonts[family] = path.resolve(
@@ -2418,23 +2544,29 @@ function normalizePdf(value, rootDir, contentPackage) {
 
     const coverage = input.coverage === undefined ? "warning" : input.coverage;
     if (typeof coverage !== "string" || !PDF_COVERAGE.includes(coverage)) {
-        fail("pdf.coverage", `must be one of: ${PDF_COVERAGE.join(", ")}`);
+        fail("pdf.coverage", `must be one of: ${PDF_COVERAGE.join(", ")}`, "config.pdf-coverage");
     }
     const copyright =
         input.copyright === undefined ?
             ""
         :   requireNonEmptyString(input.copyright, "pdf.copyright");
     if (/[\r\n]/.test(copyright.trim())) {
-        fail("pdf.copyright", "must be one line — the licence statement is the one that runs on");
+        fail(
+            "pdf.copyright",
+            "must be one line — the licence statement is the one that runs on",
+            "config.pdf-copyright-line",
+        );
     }
 
     /** @type {string[]} */
     const indexHeads = [];
     if (input.indexHeads !== undefined) {
-        if (!Array.isArray(input.indexHeads)) fail("pdf.indexHeads", "must be a list of strings");
+        if (!Array.isArray(input.indexHeads))
+            fail("pdf.indexHeads", "must be a list of strings", "config.pdf-index-heads");
         input.indexHeads.forEach((head, i) => {
             const field = `pdf.indexHeads[${i}]`;
-            if (typeof head !== "string" || !head.trim()) fail(field, "must be a non-empty string");
+            if (typeof head !== "string" || !head.trim())
+                fail(field, "must be a non-empty string", "config.nonempty-string");
             indexHeads.push(head);
         });
     }
@@ -2479,10 +2611,14 @@ function normalizePdf(value, rootDir, contentPackage) {
  */
 function normalizePdfBooks(value, rootDir, contentPackage) {
     if (value === undefined) {
-        fail("pdf.books", "is required — list the books this package publishes, one entry each");
+        fail(
+            "pdf.books",
+            "is required — list the books this package publishes, one entry each",
+            "config.pdf-books-required",
+        );
     }
     if (!Array.isArray(value) || value.length === 0) {
-        fail("pdf.books", "must be a non-empty list of books");
+        fail("pdf.books", "must be a non-empty list of books", "config.pdf-books-list");
     }
     const ids = new Set();
     /** @type {Map<string, number>} Stem → the book that took it. */
@@ -2491,7 +2627,7 @@ function normalizePdfBooks(value, rootDir, contentPackage) {
     const abbreviations = new Map();
     const books = value.map((entry, i) => {
         const where = `pdf.books[${i}]`;
-        if (!isPlainObject(entry)) fail(where, "must be a mapping");
+        if (!isPlainObject(entry)) fail(where, "must be a mapping", "config.mapping");
         const book = /** @type {Record<string, unknown>} */ (entry);
         rejectUnknownKeys(book, PDF_BOOK_KEYS, `${where}.`);
 
@@ -2502,9 +2638,15 @@ function normalizePdfBooks(value, rootDir, contentPackage) {
                 `is \`${id}\`, which is not lowercase letters, digits and hyphens ` +
                     `starting with a letter or digit (${PDF_BOOK_ID.source}) — it is ` +
                     "written as `--book <id>` and ends the book's default file name",
+                "config.pdf-book-id",
             );
         }
-        if (ids.has(id)) fail(`${where}.id`, `is \`${id}\`, which names a book more than once`);
+        if (ids.has(id))
+            fail(
+                `${where}.id`,
+                `is \`${id}\`, which names a book more than once`,
+                "config.pdf-book-id-duplicate",
+            );
         ids.add(id);
         const title = requireNonEmptyString(book.title, `${where}.title`);
         let abbreviation = "";
@@ -2516,6 +2658,7 @@ function normalizePdfBooks(value, rootDir, contentPackage) {
                     `${where}.abbreviation`,
                     `is \`${abbreviation}\`, which books \`${holder}\` and \`${id}\` both ` +
                         "declare — a reader could not tell which book to open",
+                    "config.pdf-book-abbreviation",
                 );
             }
             abbreviations.set(abbreviation, id);
@@ -2528,12 +2671,13 @@ function normalizePdfBooks(value, rootDir, contentPackage) {
                 where,
                 "must declare exactly one of `contents` and `document` — the tree " +
                     "written inline, or the file holding it",
+                "config.pdf-book-source",
             );
         }
         let contents = null;
         if (book.contents !== undefined) {
             if (!Array.isArray(book.contents)) {
-                fail(`${where}.contents`, "must be a list of sections");
+                fail(`${where}.contents`, "must be a list of sections", "config.pdf-book-contents");
             }
             contents = Object.freeze(structuredClone(book.contents));
         }
@@ -2541,7 +2685,7 @@ function normalizePdfBooks(value, rootDir, contentPackage) {
         const front = [];
         if (book.front !== undefined) {
             if (!Array.isArray(book.front)) {
-                fail(`${where}.front`, "must be a list of markdown files");
+                fail(`${where}.front`, "must be a list of markdown files", "config.pdf-book-front");
             }
             book.front.forEach((file, j) => {
                 front.push(
@@ -2560,6 +2704,7 @@ function normalizePdfBooks(value, rootDir, contentPackage) {
                     `${where}.out`,
                     `is \`${out}\`, which is not a file stem — letters, digits, ` +
                         "`.`, `_` and `-`, with no directory; the directory is `pdf.out`",
+                    "config.pdf-book-stem",
                 );
             }
         }
@@ -2569,6 +2714,7 @@ function normalizePdfBooks(value, rootDir, contentPackage) {
                 stemAt,
                 `gives the file stem \`${out}\`, which \`pdf.books[${taken}]\` already ` +
                     "uses — the second book would overwrite the first",
+                "config.pdf-book-stem-duplicate",
             );
         }
         stems.set(out, i);
@@ -2610,6 +2756,7 @@ function normalizePdfBooks(value, rootDir, contentPackage) {
             fail(
                 `pdf.books[${i}].gmCompanion`,
                 `gives the companion file stem \`${book.out}_gm\`, which \`pdf.books[${collision}]\` uses`,
+                "config.pdf-book-companion-stem",
             );
         }
     }
@@ -2676,7 +2823,7 @@ function verifiedBelowMinimum(minimum, verified) {
  */
 function normalizeCompatibility(value, where, requireMinimum = true) {
     if (value === undefined) return null;
-    if (!isPlainObject(value)) fail(where, "must be a mapping");
+    if (!isPlainObject(value)) fail(where, "must be a mapping", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(input, COMPATIBILITY_KEYS, `${where}.`);
     const out = {};
@@ -2696,6 +2843,7 @@ function normalizeCompatibility(value, where, requireMinimum = true) {
             `declares \`${out.verified}\`, below \`${where}.minimum\`'s \`${out.minimum}\` — ` +
                 "Foundry reads the two as one range, so a build below the floor is " +
                 "never the one verified against it",
+            "config.compatibility-order",
         );
     }
     return Object.freeze(out);
@@ -2770,20 +2918,21 @@ function packageWideSystemId({
  */
 function normalizeSystems(value) {
     if (value === undefined || value === null) return Object.freeze({});
-    if (!isPlainObject(value)) fail("systems", "must be a mapping of id to spec");
+    if (!isPlainObject(value))
+        fail("systems", "must be a mapping of id to spec", "config.systems-mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
 
     const out = {};
     for (const [id, entry] of Object.entries(input)) {
         const at = `systems.${id}`;
-        if (!id) fail("systems", "declares an empty system id");
-        if (!isPlainObject(entry)) fail(at, "must be a mapping");
+        if (!id) fail("systems", "declares an empty system id", "config.system-id-empty");
+        if (!isPlainObject(entry)) fail(at, "must be a mapping", "config.mapping");
         const spec = /** @type {Record<string, unknown>} */ (entry);
         rejectUnknownKeys(spec, SYSTEM_KEYS, `${at}.`);
 
         const compatibility = spec.compatibility;
         if (!isPlainObject(compatibility)) {
-            fail(`${at}.compatibility`, "must be a mapping");
+            fail(`${at}.compatibility`, "must be a mapping", "config.mapping");
         }
         const compat = /** @type {Record<string, unknown>} */ (compatibility);
         rejectUnknownKeys(compat, COMPATIBILITY_KEYS, `${at}.compatibility.`);
@@ -2804,6 +2953,7 @@ function normalizeSystems(value) {
                 `declares \`${verified}\`, below \`${at}.compatibility.minimum\`'s ` +
                     `\`${minimum}\` — Foundry reads the two as one range, so a build ` +
                     "below the floor is never the one verified against it",
+                "config.compatibility-order",
             );
         }
 
@@ -2855,7 +3005,7 @@ function normalizeRequiresSystem(value) {
  */
 function normalizeRelationships(value) {
     if (value === undefined) return Object.freeze({});
-    if (!isPlainObject(value)) fail("relationships", "must be a mapping");
+    if (!isPlainObject(value)) fail("relationships", "must be a mapping", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(input, RELATIONSHIP_KINDS, "relationships.");
 
@@ -2863,12 +3013,12 @@ function normalizeRelationships(value) {
     for (const kind of RELATIONSHIP_KINDS) {
         if (input[kind] === undefined) continue;
         if (!Array.isArray(input[kind])) {
-            fail(`relationships.${kind}`, "must be a list");
+            fail(`relationships.${kind}`, "must be a list", "config.list");
         }
         out[kind] = Object.freeze(
             input[kind].map((entry, index) => {
                 const at = `relationships.${kind}[${index}]`;
-                if (!isPlainObject(entry)) fail(at, "must be a mapping");
+                if (!isPlainObject(entry)) fail(at, "must be a mapping", "config.mapping");
                 const rel = /** @type {Record<string, unknown>} */ (entry);
                 rejectUnknownKeys(rel, RELATIONSHIP_KEYS, `${at}.`);
                 const spec = {
@@ -2896,7 +3046,12 @@ function normalizeRelationships(value) {
                         rel.buildManifest,
                         `${at}.buildManifest`,
                     );
-                    if (!spec.manifest) fail(`${at}.buildManifest`, "needs a `manifest`");
+                    if (!spec.manifest)
+                        fail(
+                            `${at}.buildManifest`,
+                            "needs a `manifest`",
+                            "config.build-manifest-manifest",
+                        );
                     try {
                         for (const value of [spec.manifest, spec.buildManifest]) {
                             const url = new URL(value);
@@ -2914,6 +3069,7 @@ function normalizeRelationships(value) {
                         fail(
                             `${at}.buildManifest`,
                             "and `manifest` must be HTTP(S) URLs without credentials, query, or fragment",
+                            "config.build-manifest-url",
                         );
                     }
                 }
@@ -2924,7 +3080,11 @@ function normalizeRelationships(value) {
                 );
                 if (compat) spec.compatibility = compat;
                 if (spec.buildManifest && !compat?.verified) {
-                    fail(`${at}.buildManifest`, "needs `compatibility.verified`");
+                    fail(
+                        `${at}.buildManifest`,
+                        "needs `compatibility.verified`",
+                        "config.build-manifest-verified",
+                    );
                 }
                 // Opt-in: extract this package's Item packs so the actors pass
                 // can resolve embedded items this repository does not hold.
@@ -2932,10 +3092,14 @@ function normalizeRelationships(value) {
                 // same as needing its item catalogue at build time.
                 if (rel.itemCatalog !== undefined) {
                     if (typeof rel.itemCatalog !== "boolean") {
-                        fail(`${at}.itemCatalog`, "must be true or false");
+                        fail(`${at}.itemCatalog`, "must be true or false", "config.boolean");
                     }
                     if (rel.itemCatalog && spec.manifest === undefined) {
-                        fail(`${at}.itemCatalog`, "needs a `manifest` naming the package to fetch");
+                        fail(
+                            `${at}.itemCatalog`,
+                            "needs a `manifest` naming the package to fetch",
+                            "config.item-catalog-manifest",
+                        );
                     }
                     spec.itemCatalog = rel.itemCatalog;
                 }
@@ -2946,13 +3110,14 @@ function normalizeRelationships(value) {
                 // declared alongside `itemCatalog: true`.
                 if (rel.contentIndex !== undefined) {
                     if (typeof rel.contentIndex !== "boolean") {
-                        fail(`${at}.contentIndex`, "must be true or false");
+                        fail(`${at}.contentIndex`, "must be true or false", "config.boolean");
                     }
                     if (rel.contentIndex === false && spec.itemCatalog) {
                         fail(
                             `${at}.contentIndex`,
                             "cannot be false together with `itemCatalog: true` — a catalogue is " +
                                 "fetched from the same index",
+                            "config.content-index-catalog",
                         );
                     }
                     spec.contentIndex = rel.contentIndex;
@@ -2978,13 +3143,14 @@ function normalizePackageBuild(value) {
             "packageBuild",
             "must be a mapping — it is the section @heroiclands/package-build " +
                 "reads, and that package validates what is inside it",
+            "config.package-build-section",
         );
     }
     // Read by the asset reference pass as well as by the packaging commands, so
     // a malformed list is refused wherever the configuration loads.
     normalizeSettlementPopulation(value.settlementPopulation, fail);
     const problem = shippingLicensesProblem(value.shippingLicenses);
-    if (problem) fail("packageBuild.shippingLicenses", problem);
+    if (problem) fail("packageBuild.shippingLicenses", problem, "config.shipping-licenses");
     return /** @type {Readonly<PackageBuildSection>} */ (deepFreeze(structuredClone(value)));
 }
 
@@ -3024,7 +3190,7 @@ function normalizePackageBuild(value) {
  *   an empty one.
  */
 function normalizeOneRegistry(value, at) {
-    if (!isPlainObject(value)) fail(at, "must be an object");
+    if (!isPlainObject(value)) fail(at, "must be an object", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
 
     /** @type {Record<string, Function>} */
@@ -3043,12 +3209,13 @@ function normalizeOneRegistry(value, at) {
             fail(
                 `${at}.${type}`,
                 "must be a builder function, or an object with a `system` builder",
+                "config.builder-shape",
             );
         }
         const paired = /** @type {Record<string, unknown>} */ (entry);
         rejectUnknownKeys(paired, ITEM_BUILDER_KEYS, `${at}.${type}.`);
         if (typeof paired.system !== "function") {
-            fail(`${at}.${type}.system`, "must be a function");
+            fail(`${at}.${type}.system`, "must be a function", "config.builder-system");
         }
         itemBuilders[type] = /** @type {Function} */ (paired.system);
         if (paired.img !== undefined) {
@@ -3056,11 +3223,15 @@ function normalizeOneRegistry(value, at) {
         }
         if (paired.fields !== undefined) {
             if (!Array.isArray(paired.fields)) {
-                fail(`${at}.${type}.fields`, "must be an array");
+                fail(`${at}.${type}.fields`, "must be an array", "config.list");
             }
             for (const [index, field] of paired.fields.entries()) {
                 if (!isPlainObject(field)) {
-                    fail(`${at}.${type}.fields[${index}]`, "must be a field declaration object");
+                    fail(
+                        `${at}.${type}.fields[${index}]`,
+                        "must be a field declaration object",
+                        "config.builder-field",
+                    );
                 }
                 const declaration = /** @type {Record<string, unknown>} */ (field);
                 const authorOnly = optionalBoolean(
@@ -3072,6 +3243,7 @@ function normalizeOneRegistry(value, at) {
                     fail(
                         `${at}.${type}.fields[${index}].to`,
                         "must be empty for author-only metadata",
+                        "config.builder-field-to",
                     );
                 if (!authorOnly)
                     requireNonEmptyString(declaration.to, `${at}.${type}.fields[${index}].to`);
@@ -3144,6 +3316,7 @@ function normalizeItemBuilders(value) {
                 fail(
                     at,
                     "must be `{ system, builders }` — a registry and the system it belongs to",
+                    "config.registry-shape",
                 );
             }
             const declared = /** @type {Record<string, unknown>} */ (entry);
@@ -3154,6 +3327,7 @@ function normalizeItemBuilders(value) {
                     at,
                     `declares a second registry for \`${system}\` — a system has one ` +
                         `item vocabulary, so merge them at their source`,
+                    "config.registry-duplicate",
                 );
             }
             seen.add(system);
@@ -3221,7 +3395,7 @@ function normalizeItemBuilders(value) {
  */
 function normalizeSql(value) {
     if (value === undefined) return Object.freeze({ memoryLimit: DEFAULT_SQL_MEMORY_LIMIT });
-    if (!isPlainObject(value)) fail("sql", "must be an object");
+    if (!isPlainObject(value)) fail("sql", "must be an object", "config.mapping");
     const sql = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(sql, SQL_KEYS, "sql.");
     if (sql.memoryLimit === undefined) {
@@ -3229,7 +3403,7 @@ function normalizeSql(value) {
     }
     const memoryLimit = requireNonEmptyString(sql.memoryLimit, "sql.memoryLimit").trim();
     const problem = sqlMemoryLimitProblem(memoryLimit);
-    if (problem) fail("sql.memoryLimit", problem);
+    if (problem) fail("sql.memoryLimit", problem, "config.sql-memory-limit");
     return Object.freeze({ memoryLimit });
 }
 
@@ -3243,16 +3417,20 @@ function normalizePublish(value) {
             address: Object.freeze({ ...DEFAULT_ADDRESS_SCHEME }),
         });
     }
-    if (!isPlainObject(value)) fail("publish", "must be an object");
+    if (!isPlainObject(value)) fail("publish", "must be an object", "config.mapping");
     const publish = /** @type {Record<string, unknown>} */ (value);
     if (Object.hasOwn(publish, "site")) {
-        fail("publish.site", "is not configured; publishing follows the authored content tree");
+        fail(
+            "publish.site",
+            "is not configured; publishing follows the authored content tree",
+            "config.publish-site",
+        );
     }
     rejectUnknownKeys(publish, PUBLISH_KEYS, "publish.");
 
     const addressInput = publish.address;
     if (addressInput !== undefined && !isPlainObject(addressInput)) {
-        fail("publish.address", "must be an object");
+        fail("publish.address", "must be an object", "config.mapping");
     }
     const address = /** @type {Record<string, unknown>} */ (addressInput ?? {});
     rejectUnknownKeys(address, ADDRESS_KEYS, "publish.address.");
@@ -3265,12 +3443,20 @@ function normalizePublish(value) {
     // fuse it to the first section (`kbaffliction/`) — an address that builds,
     // resolves nowhere, and reads as a content error rather than a config one.
     if (prefix && !prefix.endsWith("/")) {
-        fail("publish.address.prefix", "must end in a slash when it is set");
+        fail(
+            "publish.address.prefix",
+            "must end in a slash when it is set",
+            "config.publish-prefix-end",
+        );
     }
     if (prefix.startsWith("/")) {
         // A leading slash would make the recorded address package-absolute,
         // which is exactly the site-absolute shape this avoids.
-        fail("publish.address.prefix", "must not begin with a slash");
+        fail(
+            "publish.address.prefix",
+            "must not begin with a slash",
+            "config.publish-prefix-start",
+        );
     }
 
     return Object.freeze({
@@ -3286,17 +3472,17 @@ function normalizePublish(value) {
 export function normalizeDiagnosticExceptions(value) {
     try {
         if (value === undefined) return Object.freeze([]);
-        if (!Array.isArray(value)) fail("exceptions", "must be a list");
+        if (!Array.isArray(value)) fail("exceptions", "must be a list", "config.list");
         const rules = createPackageDiagnosticRuleRegistry();
         return Object.freeze(
             value.map((entry, index) => {
                 const where = `exceptions[${index}]`;
-                if (!isPlainObject(entry)) fail(where, "must be a mapping");
+                if (!isPlainObject(entry)) fail(where, "must be a mapping", "config.mapping");
                 rejectUnknownKeys(entry, ["rule", "address", "reason"], `${where}.`);
                 for (const key of ["rule", "address", "reason"])
                     requireNonEmptyString(entry[key], `${where}.${key}`);
                 if (!/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/.test(entry.rule))
-                    fail(`${where}.rule`, "must be a dotted rule code");
+                    fail(`${where}.rule`, "must be a dotted rule code", "config.exception-rule");
                 if (!rules.has(entry.rule)) {
                     const error = Object.assign(
                         new TypeError(
@@ -3307,7 +3493,11 @@ export function normalizeDiagnosticExceptions(value) {
                     throw error;
                 }
                 if (!/^[a-z0-9*]+(?:-[a-z0-9*]+){0,3}$/.test(entry.address))
-                    fail(`${where}.address`, "must be a note address pattern");
+                    fail(
+                        `${where}.address`,
+                        "must be a note address pattern",
+                        "config.exception-address",
+                    );
                 return Object.freeze({
                     rule: entry.rule,
                     address: entry.address,
@@ -3356,6 +3546,7 @@ export function defineConfig(config) {
             "rootDir",
             "must be an absolute path — it is what makes the build independent " +
                 "of the directory it was launched from (pass `import.meta.dirname`)",
+            "config.root-dir-absolute",
         );
     }
 
@@ -3364,7 +3555,7 @@ export function defineConfig(config) {
         typeof packageKind !== "string" ||
         !(/** @type {readonly string[]} */ (PACKAGE_KINDS).includes(packageKind))
     ) {
-        fail("packageKind", `must be one of: ${PACKAGE_KINDS.join(", ")}`);
+        fail("packageKind", `must be one of: ${PACKAGE_KINDS.join(", ")}`, "config.package-kind");
     }
 
     // A documentation package compiles nothing and installs nowhere, so every
@@ -3374,7 +3565,11 @@ export function defineConfig(config) {
     if (documentation) {
         for (const [key, why] of Object.entries(DOCUMENTATION_REFUSES)) {
             if (input[key] === undefined) continue;
-            fail(key, `is refused in a \`${DOCUMENTATION_KIND}\` package, which ${why}`);
+            fail(
+                key,
+                `is refused in a \`${DOCUMENTATION_KIND}\` package, which ${why}`,
+                "config.documentation-key",
+            );
         }
     }
 
@@ -3388,7 +3583,8 @@ export function defineConfig(config) {
     // into, which would be silently ignored. `packs` cannot see the tree, so the
     // walk reports it: a declared pack that compiles nothing from a non-empty
     // tree already fails, and so does a note whose `pack:` names none.
-    if (!documentation && !Array.isArray(input.packs)) fail("packs", "must be an array");
+    if (!documentation && !Array.isArray(input.packs))
+        fail("packs", "must be an array", "config.list");
     const declaredPacks = Array.isArray(input.packs) ? input.packs : [];
     const packs = declaredPacks.map((pack, index) => normalizePack(pack, `packs[${index}]`));
 
@@ -3401,7 +3597,7 @@ export function defineConfig(config) {
     const seen = new Set();
     for (const name of packDirectories) {
         if (seen.has(name)) {
-            fail("packs", `declares the pack \`${name}\` more than once`);
+            fail("packs", `declares the pack \`${name}\` more than once`, "config.pack-duplicate");
         }
         seen.add(name);
     }
@@ -3435,6 +3631,7 @@ export function defineConfig(config) {
                 (declaredSystems.size ?
                     `. Declared: ${[...declaredSystems].join(", ")}`
                 :   ` — the \`systems:\` block is empty or absent`),
+            "config.requires-system-declared",
         );
     }
     for (const pack of packs.flatMap((p) => [p, ...p.companions])) {
@@ -3468,6 +3665,7 @@ export function defineConfig(config) {
                     `and \`systemVersion\` from one of those two, so with ` +
                     `neither it would be stamped null. Add \`systems:\` naming ` +
                     `\`${pack.system}\` with a \`compatibility.verified\` version`,
+                "config.pack-system-declared",
             );
         }
         // With a gate set, a pack for any other system could never be seen:
@@ -3481,6 +3679,7 @@ export function defineConfig(config) {
                     `Foundry hides the whole package from any world whose ` +
                     `system \`requiresSystem\` does not name. Drop ` +
                     `\`requiresSystem\`, or correct the pack`,
+                "config.pack-system-mismatch",
             );
         }
     }
@@ -3499,13 +3698,14 @@ export function defineConfig(config) {
                 `marks both \`${already}\` and \`${pack.name}\` as the ` +
                     `default ${pack.type} pack; a note declaring no \`pack:\` ` +
                     `must have one destination`,
+                "config.pack-default-duplicate",
             );
         }
         defaultsByType.set(pack.type, pack.name);
     }
 
     if (input.skipDirectories !== undefined && !Array.isArray(input.skipDirectories)) {
-        fail("skipDirectories", "must be an array");
+        fail("skipDirectories", "must be an array", "config.list");
     }
     const skipDirectories = (input.skipDirectories ?? []).map((name, index) =>
         requireNonEmptyString(name, `skipDirectories[${index}]`),
@@ -3520,11 +3720,12 @@ export function defineConfig(config) {
     const userAgentUrl = optionalContact(input.userAgentUrl, "userAgentUrl");
     const userAgentEmail = optionalContact(input.userAgentEmail, "userAgentEmail");
     if (input.userAgentEmailHosts !== undefined && !Array.isArray(input.userAgentEmailHosts)) {
-        fail("userAgentEmailHosts", "must be an array");
+        fail("userAgentEmailHosts", "must be an array", "config.list");
     }
     const userAgentEmailHosts = (input.userAgentEmailHosts ?? []).map((host, index) => {
         const name = requireNonEmptyString(host, `userAgentEmailHosts[${index}]`);
-        if (!hostSuffixIsValid(name)) fail(`userAgentEmailHosts[${index}]`, HOST_RULE);
+        if (!hostSuffixIsValid(name))
+            fail(`userAgentEmailHosts[${index}]`, HOST_RULE, "config.user-agent-host");
         return name;
     });
 
@@ -3558,7 +3759,11 @@ export function defineConfig(config) {
     const compatibility = normalizeCompatibility(input.compatibility, "compatibility");
     const authors = normalizeAuthors(input.authors);
     if (!documentation && compatibility === null)
-        fail("compatibility.minimum", "is required for a Foundry package");
+        fail(
+            "compatibility.minimum",
+            "is required for a Foundry package",
+            "config.compatibility-minimum-required",
+        );
 
     return Object.freeze({
         rootDir,
@@ -3567,7 +3772,7 @@ export function defineConfig(config) {
             try {
                 return normalizeCurrentDate(input.currentDate);
             } catch (error) {
-                fail("currentDate", error.message);
+                fail("currentDate", error.message, "config.current-date");
             }
         })(),
         defaultCalendar: normalizeDefaultCalendar(input.defaultCalendar),

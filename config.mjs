@@ -1033,7 +1033,8 @@ export function resolvePackageBuildConfig(shared) {
     const assets = (section.assets ?? []).map(normalizeAsset);
 
     const shippingProblem = shippingLicensesProblem(section.shippingLicenses);
-    if (shippingProblem) fail("packageBuild.shippingLicenses", shippingProblem);
+    if (shippingProblem)
+        fail("packageBuild.shippingLicenses", shippingProblem, "config.shipping-licenses");
 
     const clean = section.clean ?? {};
     if (!isMapping(clean)) fail("packageBuild.clean", "must be a mapping", "config.mapping");
