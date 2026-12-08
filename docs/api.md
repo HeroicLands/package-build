@@ -3584,6 +3584,7 @@ one of them a status:
 | `engine/encoding-template`           | internal  |
 | `engine/encoding-terms`              | internal  |
 | `engine/encoding`                    | supported |
+| `engine/english-names`               | internal  |
 | `engine/event-fields`                | internal  |
 | `engine/event-rows`                  | internal  |
 | `engine/event-views`                 | internal  |
@@ -3736,6 +3737,7 @@ one of them a status:
 | `engine/script-font-delivery`        | internal  |
 | `engine/script-fonts`                | internal  |
 | `engine/secret-mentions`             | internal  |
+| `engine/secret-reference-terms`      | internal  |
 | `engine/secret-references`           | supported |
 | `engine/see-also`                    | supported |
 | `engine/seeded-draw`                 | internal  |
@@ -4528,15 +4530,19 @@ notes against local notes, and check artwork eligibility for the intended output
 The [artwork authoring guide](authoring/assets.md#artwork-archives) describes the
 cache locations, disk requirements, multipart pins and cleanup behavior.
 
-### `engine/secret-references` — actual government and seat identities
+### `engine/secret-references` — private reference identities
 
 Import `isSecretReference` and `referenceValue` from `@heroiclands/package-build/engine/secret-references`. The predicate recognizes the closed `{ref, secret: true}` shape; field validation checks Address syntax, target type and resolution. `referenceValue(value)` reads the actual Address without changing the source and leaves ordinary Address, null and undefined inputs intact.
 
 Keep wrappers in captured records and all-audience frontmatter. Apply `projectPopulationFrontmatter` for public output; it removes secret government and seat properties. Use `referenceValue` only where an actual identity is required. `publishedIndexRecords` excludes foreign picture rows. `serializeContentIndex` serializes the supplied selection and projects its public fields; callers publishing an index select records with `publishedIndexRecords` first. Private SQL and native seat reduction unwrap at their own output boundaries.
 
-| Export              | Signature                  | Returns   | Use it when                                                                                             |
-| ------------------- | -------------------------- | --------- | ------------------------------------------------------------------------------------------------------- |
-| `isSecretReference` | `isSecretReference(value)` | `boolean` | Recognize a complete secret government or seat wrapper; contextual Address validation remains separate. |
-| `referenceValue`    | `referenceValue(value)`    | `any`     | Read the actual reference without changing captured source or its secrecy marker.                       |
+| Export                        | Signature                                                         | Returns   | Use it when                                                                                             |
+| ----------------------------- | ----------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------- |
+| `isSecretReference`           | `isSecretReference(value)`                                        | `boolean` | Recognize a complete secret government or seat wrapper; contextual Address validation remains separate. |
+| `referenceValue`              | `referenceValue(value)`                                           | `any`     | Read the actual reference without changing captured source or its secrecy marker.                       |
+| `hasPrivateMarker`            | `hasPrivateMarker(value)`                                         | `boolean` | Detect a private reference, including malformed wrappers.                                               |
+| `publicLocationReferences`    | `publicLocationReferences(data)`                                  | `object`  | Remove private home and settlement location references from public data.                                |
+| `publicItemReferences`        | `publicItemReferences(value, hiddenKeys?)`                        | `unknown` | Filter private item references and hidden keys from a list.                                             |
+| `publicSystemSkillReferences` | `publicSystemSkillReferences(fm, { system, authoredItems } = {})` | `object`  | Filter private skill references for a public audience.                                                  |
 
 Player Foundry journal and book SQL infers content fields from public records only. A field present only on GM-tagged records is absent from that inferred schema, so a query naming it receives the ordinary missing-column error. Website SQL includes GM-tagged records. Declared government and seat output columns remain scalar: withheld values are SQL null. An empty public corpus retains the basic identity columns with no rows. Private backing records are never loaded into a public connection.

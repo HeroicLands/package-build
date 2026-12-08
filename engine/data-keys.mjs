@@ -299,6 +299,10 @@ export function checkDataKeys(note, fields, { includePath = false } = {}) {
     /** Check one present value's kind, then walk it. */
     const visit = (spec, value, path) => {
         if (value === undefined || value === null) return;
+        if (spec.secretReference && isPlainMap(value)) {
+            closeMap(spec.fields ?? [], value, path);
+            return;
+        }
         if (!fitsKind(value, spec.kind)) {
             if (spec.kindChecked && !spec.fields) return;
             findings.push(

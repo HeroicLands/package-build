@@ -269,6 +269,66 @@ it("uses actual relationships for private settlement and holdings lists while pu
     expect(complete.get("affiliation-council.md")?.get("governedplaces")).toContain("vale");
 });
 
+it("withholds secret home and settlement locations from public projection and index", async () => {
+    const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
+    const { infoboxesToHtml } = await import("../engine/infobox-render.mjs");
+    const person = {
+        package: "demo",
+        type: "being",
+        shortcode: "hero",
+        name: { full: "Hero" },
+        data: { homes: ["place-village", { ref: "place-hiddenhome", secret: true }] },
+    };
+    const polity = {
+        package: "demo",
+        type: "affiliation",
+        shortcode: "crown",
+        data: {
+            settlements: [
+                { settlement: "Village", location: "place-village", population: { actual: 100 } },
+                {
+                    settlement: "Other",
+                    location: { ref: "place-hiddenhold", secret: true },
+                    population: { actual: 20 },
+                },
+            ],
+        },
+    };
+    const before = structuredClone([person, polity]);
+    const projected = projectPopulationFrontmatter(person);
+    const html = infoboxesToHtml([
+        noteInfobox(projected, {
+            contentPackage: "demo",
+            resolve: (ref) => ({ name: String(ref), url: `/notes/${ref}` }),
+        }),
+    ]);
+    expect(html).toContain("place-village");
+    expect(html).not.toContain("hiddenhome");
+    const text = serializeContentIndex(publishedIndexRecords([person, polity], "demo"));
+    expect(text).not.toContain("hiddenhome");
+    expect(text).not.toContain("hiddenhold");
+    expect(text).toContain("place-village");
+    expect(projectPopulationFrontmatter(polity, "all").data.settlements[1].location).toEqual({
+        ref: "place-hiddenhold",
+        secret: true,
+    });
+    expect([person, polity]).toEqual(before);
+});
+
+it("withholds decoded secret location references without changing full data", async () => {
+    const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
+    const secret = { ref: readCanonicalKey("demo-note-place-hidden"), secret: true };
+    const fm = {
+        type: "being",
+        data: { homes: [secret, "place-village"], settlements: [{ location: secret }] },
+    };
+    expect(projectPopulationFrontmatter(fm).data).toEqual({
+        homes: ["place-village"],
+        settlements: [{}],
+    });
+    expect(projectPopulationFrontmatter(fm, "all").data.homes[0]).toEqual(secret);
+});
+
 it("includes GM children on the website while withholding secret relationships", () => {
     const child = {
         ...place,
@@ -286,6 +346,351 @@ it("includes GM children on the website while withholding secret relationships",
     });
     expect(sections.get("vale.md")?.get("within")).toContain("hiddenchild");
     expect(sections.get("vale.md")?.has("governedby")).not.toBe(true);
+});
+
+it("withholds secret skill references in public index and preserves private and ordinary skills", async () => {
+    const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
+    const secret = { ref: "demo-sohl-skill-hidden", secret: true };
+    const publicItem = { model: "demo-sohl-skill-public", key: "public" };
+    const hiddenItem = { model: secret, key: "hidden" };
+    const record = {
+        package: "demo",
+        type: "being",
+        shortcode: "hero",
+        data: { items: [hiddenItem, publicItem] },
+        authoredItems: [hiddenItem, publicItem],
+        sohl: {
+            items: [hiddenItem, publicItem],
+            system: { commonSkills: [secret, "demo-sohl-skill-public"] },
+        },
+    };
+    const before = structuredClone(record);
+    const published = serializeContentIndex(publishedIndexRecords([record], "demo"));
+    expect(published).not.toContain("hidden");
+    expect(published).toContain("demo-sohl-skill-public");
+    expect(JSON.stringify(projectPopulationFrontmatter(record, "all"))).toContain("hidden");
+    expect(record).toEqual(before);
+});
+
+it("renders private homes as links to the full audience", async () => {
+    const { infoboxesToHtml } = await import("../engine/infobox-render.mjs");
+    const fm = {
+        type: "being",
+        name: { full: "Hero" },
+        data: { homes: ["place-public", { ref: "place-hidden", secret: true }] },
+    };
+    const options = {
+        contentPackage: "demo",
+        resolve: (ref: unknown) => ({ name: String(ref), url: `/notes/${ref}` }),
+    };
+    const publicHtml = infoboxesToHtml([noteInfobox(fm, options)]);
+    const privateHtml = infoboxesToHtml([noteInfobox(fm, { ...options, audience: "all" })]);
+    expect(publicHtml).toContain("place-public");
+    expect(publicHtml).not.toContain("place-hidden");
+    expect(privateHtml).toContain('href="/notes/place-hidden"');
+    expect(privateHtml).not.toContain("[object Object]");
+});
+
+it("does not expose a private home through site frontmatter or geographic search", async () => {
+    const { pageFrontmatter } = await import("../engine/site-page.mjs");
+    const { searchMetadata } = await import("../engine/site-search.mjs");
+    const page = {
+        pkg: "demo",
+        slug: "hero",
+        name: "Hero",
+        fm: {
+            type: "being",
+            data: { homes: ["place-public", { ref: "place-hidden", secret: true }] },
+        },
+    };
+    const data = pageFrontmatter(page, {});
+    const places: string[] = [];
+    searchMetadata(data, {
+        geography: (values) => {
+            places.push(...values);
+            return { continents: [], regions: [] };
+        },
+    });
+    expect(JSON.stringify(data)).not.toContain("place-hidden");
+    expect(places).toEqual(["public"]);
+});
+
+it("keeps private homes out of direct geographic metadata reads", async () => {
+    const { notePlaces } = await import("../engine/site-search.mjs");
+    expect(
+        notePlaces({
+            type: "being",
+            data: { homes: ["place-public", { ref: "place-hidden", secret: true }] },
+        }),
+    ).toEqual(["public"]);
+});
+
+it("removes decoded secret skill models before publishing the index", () => {
+    const secret = { ref: readCanonicalKey("demo-sohl-skill-hidden"), secret: true };
+    const record = {
+        package: "demo",
+        type: "being",
+        shortcode: "hero",
+        sohl: {
+            items: [
+                { model: secret, system: { masteryLevelBase: 62 } },
+                { model: "demo-sohl-skill-public" },
+            ],
+        },
+    };
+    const text = serializeContentIndex(publishedIndexRecords([record], "demo"));
+    expect(text).not.toContain("hidden");
+    expect(text).not.toContain("62");
+    expect(text).toContain("demo-sohl-skill-public");
+});
+
+it("does not report a private home as a resolved site link or backlink", async () => {
+    const { renderSitePage } = await import("../engine/site-page.mjs");
+    const { relatedPages } = await import("../engine/related-pages.mjs");
+    const page = {
+        file: "hero.md",
+        body: "An ordinary account.",
+        bodyLine: 1,
+        slug: "hero",
+        pkg: "demo",
+        name: "Hero",
+        url: "/hero/",
+        fm: {
+            type: "being",
+            name: { full: "Hero" },
+            data: { homes: [{ ref: "place-hidden", secret: true }] },
+        },
+    };
+    const result = renderSitePage(page, {
+        index: {},
+        foreign: { index: new Map() },
+        config: { contentPackage: "demo" },
+    });
+    expect(JSON.stringify(result.data)).not.toContain("place-hidden");
+    expect(JSON.stringify(result.resolved)).not.toContain("place-hidden");
+    const entries = new Map([
+        ["/hero/", { url: "/hero/", title: "Hero" }],
+        ["/hidden/", { url: "/hidden/", title: "Hidden" }],
+    ]);
+    const edges = result.resolved
+        .filter((hit) => hit.url)
+        .map((hit) => [page.url, hit.url] as const);
+    expect(relatedPages(edges, entries).get("/hidden/")?.backlinks ?? []).toEqual([]);
+});
+
+it.each(["public", "all"])(
+    "projects private home and settlement references into %s SQL safely",
+    async (audience) => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "private-reference-sql-"));
+        const records = [
+            {
+                package: "demo",
+                type: "being",
+                shortcode: "hero",
+                data: { homes: [{ ref: "demo-note-place-hiddenhome", secret: true }] },
+            },
+            {
+                package: "demo",
+                type: "affiliation",
+                shortcode: "crown",
+                data: {
+                    settlements: [
+                        {
+                            settlement: "Hold",
+                            location: { ref: "demo-note-place-hiddenhold", secret: true },
+                        },
+                    ],
+                },
+            },
+        ];
+        const db = await openNotesDatabase(records, { audience, dir });
+        try {
+            const source = fs.readFileSync(path.join(dir, "notes.jsonl"), "utf8");
+            const rows = source
+                .trim()
+                .split("\n")
+                .map((line) => JSON.parse(line).record);
+            const hero = rows.find((row) => row.shortcode === "hero");
+            const crown = rows.find((row) => row.shortcode === "crown");
+            expect(hero.data.homes).toEqual(
+                audience === "all" ? ["demo-note-place-hiddenhome"] : [],
+            );
+            expect(crown.data.settlements[0].location).toBe(
+                audience === "all" ? "demo-note-place-hiddenhold" : undefined,
+            );
+            if (audience === "public") expect(source).not.toContain("hidden");
+        } finally {
+            await db.close();
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    },
+);
+
+it("withholds keyed system overrides of private neutral items", async () => {
+    const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
+    const fm = {
+        type: "being",
+        data: {
+            items: [
+                { key: "hidden", model: { ref: "skill-hidden", secret: true } },
+                { key: "public", model: "skill-public" },
+            ],
+        },
+        sohl: {
+            items: [
+                {
+                    key: "hidden",
+                    type: "skill",
+                    name: "Hidden skill",
+                    system: { masteryLevelBase: 62 },
+                },
+                { key: "public", type: "skill" },
+            ],
+        },
+    };
+    const publicData = projectPopulationFrontmatter(fm);
+    expect(publicData.data.items.map((item) => item.key)).toEqual(["public"]);
+    expect(publicData.sohl.items.map((item) => item.key)).toEqual(["public"]);
+    expect(JSON.stringify(publicData)).not.toContain("Hidden skill");
+    expect(projectPopulationFrontmatter(fm, "all").sohl.items).toHaveLength(2);
+    const inverse = {
+        type: "being",
+        data: { items: [{ key: "hidden", model: "skill-hidden" }] },
+        sohl: { items: [{ key: "hidden", model: { ref: "skill-hidden", secret: true } }] },
+    };
+    const inversePublic = projectPopulationFrontmatter(inverse);
+    expect(inversePublic.data.items).toEqual([]);
+    expect(inversePublic.sohl.items).toEqual([]);
+});
+
+it("keeps an independent public system item in the serialized index without the private override", () => {
+    const neutralModel = readCanonicalKey("demo-note-weapongear-blade");
+    const secretModel = readCanonicalKey("demo-sohl-skill-hidden");
+    const fm = {
+        package: "demo",
+        type: "being",
+        shortcode: "hero",
+        data: { items: [{ key: "trained", model: neutralModel, name: "Public blade" }] },
+        sohl: {
+            items: [
+                {
+                    key: "trained",
+                    model: { ref: secretModel, secret: true },
+                    system: { masteryLevelBase: 62 },
+                },
+            ],
+        },
+        hm3: { items: [{ key: "trained", type: "weapongear", system: { weight: 3 } }] },
+    };
+    const text = serializeContentIndex(publishedIndexRecords([fm], "demo"));
+    expect(text).toContain("weapongear-blade");
+    expect(text).toContain("Public blade");
+    expect(text).toContain('"hm3"');
+    expect(text).not.toContain("skill-hidden");
+    expect(text).not.toContain("62");
+});
+
+it("withholds a public neutral spelling of the same private skill when its package is unknown", async () => {
+    const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
+    const fm = {
+        type: "being",
+        data: { items: [{ key: "trained", model: "skill-hidden" }] },
+        sohl: {
+            items: [{ key: "trained", model: { ref: "demo-sohl-skill-hidden", secret: true } }],
+        },
+    };
+    expect(JSON.stringify(projectPopulationFrontmatter(fm))).not.toContain("skill-hidden");
+});
+
+it.each(["inline", "modeled"])(
+    "retains a public %s neutral item and its HM3 override in the published index",
+    (kind) => {
+        const neutral =
+            kind === "inline" ?
+                { key: "trained", kind: "weapon", name: "Public blade" }
+            :   {
+                    key: "trained",
+                    model: readCanonicalKey("demo-note-weapongear-blade"),
+                    name: "Public blade",
+                };
+        const fm = {
+            package: "demo",
+            type: "being",
+            shortcode: "hero",
+            data: { items: [neutral] },
+            sohl: {
+                items: [
+                    {
+                        key: "trained",
+                        model: { ref: readCanonicalKey("demo-sohl-skill-hidden"), secret: true },
+                        system: { masteryLevelBase: 62 },
+                    },
+                ],
+            },
+            hm3: { items: [{ key: "trained", type: "weapongear", system: { weight: 3 } }] },
+        };
+        const text = serializeContentIndex(publishedIndexRecords([fm], "demo"));
+        const record = JSON.parse(text);
+        expect(record.data.items).toHaveLength(1);
+        expect(record.data.items[0]).toMatchObject({ key: "trained", name: "Public blade" });
+        expect(record.hm3.items).toMatchObject([{ key: "trained", type: "weapongear" }]);
+        expect(text).not.toContain("skill-hidden");
+        expect(text).not.toContain("masteryLevelBase");
+    },
+);
+
+it.each([
+    ["canonical", { model: "demo-hm3-weapongear-blade", type: "weapongear", name: "Public blade" }],
+    ["short", { model: "weapongear-blade", type: "weapongear", name: "Public blade" }],
+    ["inline", { type: "weapongear", name: "Public blade" }],
+])(
+    "retains an independent %s HM3 override when its neutral key is private",
+    (_variant, override) => {
+        const fm = {
+            package: "demo",
+            type: "being",
+            shortcode: "hero",
+            data: {
+                items: [
+                    {
+                        key: "trained",
+                        model: "demo-note-skill-hidden",
+                        system: { masteryLevelBase: 62 },
+                    },
+                ],
+            },
+            sohl: {
+                items: [
+                    {
+                        key: "trained",
+                        model: { ref: "demo-sohl-skill-hidden", secret: true },
+                        system: { masteryLevelBase: 62 },
+                    },
+                ],
+            },
+            hm3: { items: [{ key: "trained", ...override }] },
+        };
+        const text = serializeContentIndex(publishedIndexRecords([fm], "demo"));
+        const record = JSON.parse(text);
+        expect(record.data.items).toEqual([]);
+        expect(record.hm3.items).toMatchObject([{ key: "trained", ...override }]);
+        expect(text).not.toContain("skill-hidden");
+        expect(text).not.toContain("masteryLevelBase");
+    },
+);
+
+it("withholds a same-key system override that names the private skill", () => {
+    const fm = {
+        package: "demo",
+        type: "being",
+        shortcode: "hero",
+        data: {
+            items: [{ key: "trained", model: { ref: "demo-note-skill-hidden", secret: true } }],
+        },
+        hm3: { items: [{ key: "trained", model: "demo-hm3-skill-hidden", type: "skill" }] },
+    };
+    const text = serializeContentIndex(publishedIndexRecords([fm], "demo"));
+    expect(text).not.toContain("skill-hidden");
 });
 
 it.each([false, true])(

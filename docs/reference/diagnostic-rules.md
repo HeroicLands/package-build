@@ -21,6 +21,8 @@ The rule code identifies a diagnostic independently of its wording.
 | `affiliation.office-holder-overlap`         | Uncontested terms for an office do not overlap.                                             |
 | `affiliation.office-holder-secret`          | An office roster does not expose a secret member.                                           |
 | `affiliation.office-holder-unresolved`      | An office holder resolves to a being.                                                       |
+| `affiliation.office-rung-missing`           | An office that declares heldBy names a whole-number rung.                                   |
+| `affiliation.office-rung-undeclared`        | An office's heldBy rung is declared in the affiliation's ranks.                             |
 | `affiliation.rank-excluded-missing`         | An affiliation declares an excluded rung at level 0.                                        |
 | `affiliation.rank-floor-missing`            | An affiliation declares its excluded and member rungs.                                      |
 | `affiliation.rank-level-duplicate`          | Each rung on a ladder has a distinct level.                                                 |
@@ -361,6 +363,7 @@ The rule code identifies a diagnostic independently of its wording.
 | `content.secret-reference-flag`             | A secret reference sets secret to true.                                                     |
 | `content.secret-reference-key`              | A secret reference contains only declared keys.                                             |
 | `content.secret-reference-target`           | A secret reference names an address.                                                        |
+| `content.secret-reference-type`             | A private reference names a note of a type its field accepts.                               |
 | `content.span-attributes-unclosed`          | Span attributes have closing braces.                                                        |
 | `content.span-verse-brackets`               | An inline verse has balanced brackets and attributes.                                       |
 | `content.table-incomplete`                  | A content table has a safe prepared output.                                                 |
@@ -508,6 +511,10 @@ The rule code identifies a diagnostic independently of its wording.
 | `frontmatter.data-misplaced`                | A data field is written in the data block.                                                  |
 | `frontmatter.documentation-yaml-syntax`     | Documentation frontmatter uses valid YAML syntax.                                           |
 | `frontmatter.embedded-shortcode-duplicate`  | Embedded items have unique type and shortcode pairs.                                        |
+| `frontmatter.english-name-empty`            | Each declared English name form states a value.                                             |
+| `frontmatter.english-name-form`             | Each English name form is written in English letters and spacing.                           |
+| `frontmatter.english-name-missing`          | A declared English name is a map of its forms.                                              |
+| `frontmatter.english-name-subtype`          | Only a culture or folk lore note, or a polity affiliation, declares an English name.        |
 | `frontmatter.entry-string`                  | A text entry has a string shape.                                                            |
 | `frontmatter.field-required`                | A required field is present.                                                                |
 | `frontmatter.field-shape`                   | A field has its declared shape.                                                             |

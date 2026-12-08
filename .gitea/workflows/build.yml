@@ -42,7 +42,7 @@ jobs:
             # `node_modules/`, so scanning the tree is both exact and
             # self-extending.
             - name: Check for forbidden markers
-              uses: HeroicLands/.github/actions/todos@e6ae1e7736d7e5857b15d3442b05b2312d0a18f9 # main
+              uses: HeroicLands/.github/actions/todos@ec7db96e1f245ab989cc1e429ceec78db36bd614 # main
               with:
                   paths: .
 
@@ -68,7 +68,7 @@ jobs:
                       exit 1
                   fi
                   echo "No node_modules path is tracked."
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version: ${{ vars.CI_NODE_VERSION || '24' }}
                   cache: npm
@@ -160,7 +160,7 @@ jobs:
               with:
                   github-server-url: https://git.pupluppy.org
               if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version: ${{ vars.CI_NODE_VERSION || '24' }}
                   cache: npm

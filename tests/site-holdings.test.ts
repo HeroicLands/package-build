@@ -187,8 +187,8 @@ describe("the site build sets Within, Governed by and Governed places in the pag
         const body = published(rel).content;
         const start = body.indexOf(`{#${slug}}`);
         if (start < 0) return "";
-        const from = body.lastIndexOf("\n# ", start) + 1;
-        const next = body.indexOf("\n# ", start);
+        const from = body.lastIndexOf("\n## ", start) + 1;
+        const next = body.indexOf("\n## ", start);
         return body.slice(from, next < 0 ? undefined : next).trim();
     };
 
@@ -247,18 +247,18 @@ describe("the site build sets Within, Governed by and Governed places in the pag
 
     it("lists on a region every place whose `parents` names it, grouped by kind", () => {
         expect(section("kb/place-rgn.md", "within")).toBe(
-            "# Within {#within}\n\n" +
+            "## Within {#within}\n\n" +
                 "**Settlements:** [Ham](/demo/place-ham/), [Mill](/demo/place-mill/)\n\n" +
                 "**Features:** [The River](/demo/place-river/)",
         );
         expect(section("kb/place-far.md", "within")).toBe(
-            "# Within {#within}\n\n**Structures:** [The Manor](/demo/place-manor/)",
+            "## Within {#within}\n\n**Structures:** [The Manor](/demo/place-manor/)",
         );
     });
 
     it("lists on a house every place naming it as government, across two regions", () => {
         expect(section("kb/affiliation-house.md", "governedplaces")).toBe(
-            "# Governed places {#governedplaces}\n\n" +
+            "## Governed places {#governedplaces}\n\n" +
                 "**Settlements:** [Ham](/demo/place-ham/)\n\n" +
                 "**Structures:** [The Manor](/demo/place-manor/)",
         );
@@ -266,14 +266,14 @@ describe("the site build sets Within, Governed by and Governed places in the pag
 
     it("names on a manor its stated governing house", () => {
         const governedBy =
-            "# Governed by {#governedby}\n\n- [The House](/demo/affiliation-house/) (lineage)";
+            "## Governed by {#governedby}\n\n- [The House](/demo/affiliation-house/) (lineage)";
         expect(section("kb/place-manor.md", "governedby")).toBe(governedBy);
         expect(section("kb/place-ham.md", "governedby")).toBe(governedBy);
     });
 
     it("never inherits government from a region or affiliation hierarchy", () => {
         expect(section("kb/affiliation-crown.md", "governedplaces")).toBe(
-            "# Governed places {#governedplaces}\n\n**Regions:** [The Region](/demo/place-rgn/)",
+            "## Governed places {#governedplaces}\n\n**Regions:** [The Region](/demo/place-rgn/)",
         );
         expect(section("kb/place-rgn.md", "governedby")).toContain("The Crown");
         expect(section("kb/place-mill.md", "governedby")).toBe("");

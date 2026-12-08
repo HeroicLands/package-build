@@ -54,7 +54,7 @@ import { ART_SLOTS, artPathname } from "./art-fields.mjs";
 import { embedRole } from "./content-embeds.mjs";
 import { isHomepage } from "./homepage.mjs";
 import { GENERATED_MARK } from "./site-reach.mjs";
-import { generatedDrawing } from "./generated-sections.mjs";
+import { generatedDrawing, GENERATED_SECTIONS } from "./generated-sections.mjs";
 import { createRenderer } from "./content-render.mjs";
 
 /**
@@ -448,9 +448,16 @@ export function renderSitePage(
     // The author's text and the sections the build generated after it are
     // told apart by a comment, so the site writer can leave the generated
     // links out of what makes a page reachable.
+    const generatedHeadings = new Set(
+        GENERATED_SECTIONS.map((section) => `# ${section.heading} {#${section.slug}}`),
+    );
+    const generated = (expanded.generated ?? "")
+        .split("\n")
+        .map((line) => (generatedHeadings.has(line) ? `#${line}` : line))
+        .join("\n");
     const resolvedBody =
         expanded.generated ?
-            `${expanded.authored}\n\n${GENERATED_MARK}\n\n${expanded.generated}`
+            `${expanded.authored}\n\n${GENERATED_MARK}\n\n${generated}`
         :   expanded.markdown;
     for (const error of expanded.findings.captions)
         captionErrors.push({
@@ -614,6 +621,23 @@ export function sitePageDecorator(config, index) {
  */
 export function siteBodyRenderer(config) {
     const renderer = createRenderer("web", { icons: config.icons });
+    renderer.md.core.ruler.push("site-heading-levels", (state) => {
+        const boundary = state.tokens.findIndex((token) => token.content?.includes(GENERATED_MARK));
+        const authored = boundary < 0 ? state.tokens : state.tokens.slice(0, boundary);
+        const shiftAuthored = authored.some(
+            (token) => token.type === "heading_open" && token.tag === "h1",
+        );
+        let lexical = false;
+        for (let i = 0; i < state.tokens.length; i++) {
+            const token = state.tokens[i];
+            if (token.type !== "heading_open" && token.type !== "heading_close") continue;
+            const generated = boundary >= 0 && i > boundary;
+            if (generated && token.type === "heading_open" && token.tag === "h1") lexical = true;
+            if (!(generated ? lexical : shiftAuthored)) continue;
+            const level = Number(token.tag.slice(1));
+            token.tag = `h${Math.min(level + 1, 6)}`;
+        }
+    });
     const resolveSrc = (src) => resolvePathname(src, config)?.web ?? null;
     return (markdown, { runs, figures } = {}) =>
         renderer.render(markdown, { runs, figures, resolveSrc });

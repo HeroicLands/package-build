@@ -183,6 +183,42 @@ it("uses a full private polity's generated inline section without a duplicate su
     ).toHaveLength(1);
 });
 
+it("delivers secret homes and settlement locations as private relationship facts", async () => {
+    const { privateRelationshipFacts } = await import("../engine/population-journals.mjs");
+    const relationships = privateRelationshipFacts({
+        data: {
+            homes: ["place-public", { ref: "demo-note-place-hiddenhome", secret: true }],
+            settlements: [
+                {
+                    settlement: "Hidden Hold",
+                    location: { ref: "demo-note-place-hiddenhold", secret: true },
+                },
+            ],
+        },
+    });
+    expect(relationships).toEqual([
+        {
+            label: "Home",
+            supplement: true,
+            address: "demo-note-place-hiddenhome",
+            path: ["data", "homes", 1, "ref"],
+        },
+        {
+            label: "Location of Hidden Hold",
+            supplement: true,
+            address: "demo-note-place-hiddenhold",
+            path: ["data", "settlements", 0, "location", "ref"],
+        },
+    ]);
+    const markdown = populationJournalMarkdown({ relationships, facts: [] }, (address) => ({
+        name: address,
+        uuid: `Compendium.${address}`,
+    }));
+    expect(markdown).toContain("@UUID[Compendium.demo-note-place-hiddenhome]");
+    expect(markdown).toContain("@UUID[Compendium.demo-note-place-hiddenhold]");
+    expect(markdown).not.toContain("place-public");
+});
+
 it("delivers differing listed site populations privately", () => {
     const place = {
         ...record,
@@ -268,4 +304,145 @@ it("keeps site actual population out of a public journal and in its private supp
     expect(populationJournalMarkdown(privatePlan.subjects[0])).toContain(
         "| Nest (place-hidden) | 20 | 10 |",
     );
+});
+
+it("renders secret location references inside the ordinary journal's secret section", async () => {
+    const subject = {
+        ...record,
+        data: {
+            homes: [{ ref: "demo-note-place-hiddenhome", secret: true }],
+            settlements: [
+                {
+                    settlement: "Hidden Hold",
+                    location: { ref: "demo-note-place-hiddenhold", secret: true },
+                    population: { actual: 20 },
+                },
+            ],
+        },
+    };
+    const output = plan([subject], packs.slice(0, 1));
+    expect(output).toMatchObject({ pack: "journals", secretSections: true });
+    const written: any[] = [];
+    await Journals.prototype.finish.call(
+        {
+            populationPlan: output,
+            packName: "journals",
+            stats: {},
+            writeEntry: (doc) => written.push(doc),
+        },
+        { compiled: 0 },
+    );
+    expect(written).toHaveLength(1);
+    const html = written[0].pages[0].text.content;
+    expect(html).toContain('class="secret"');
+    expect(html).toContain("demo-note-place-hiddenhome");
+    expect(html).toContain("demo-note-place-hiddenhold");
+});
+
+it("delivers secret skill and item references as private relationships", async () => {
+    const { privateRelationshipFacts } = await import("../engine/population-journals.mjs");
+    const ref = { ref: "demo-sohl-skill-hidden", secret: true };
+    const facts = privateRelationshipFacts({
+        data: {
+            items: [
+                {
+                    key: "trained",
+                    model: "demo-sohl-skill-hidden",
+                    system: { masteryLevelBase: 62 },
+                },
+            ],
+        },
+        sohl: {
+            system: { commonSkills: [ref, "demo-sohl-skill-public"] },
+            items: [{ key: "trained", model: ref }],
+        },
+    });
+    expect(facts.map(({ label, address }) => ({ label, address }))).toEqual([
+        { label: "Skill", address: "demo-sohl-skill-hidden" },
+        { label: "Item", address: "demo-sohl-skill-hidden" },
+    ]);
+    expect(facts.every(({ path }) => path.at(-1) === "ref")).toBe(true);
+    expect(populationJournalMarkdown({ facts: [], relationships: facts, name: "Hero" })).toContain(
+        "mastery 62",
+    );
+});
+
+it.each([true, false])(
+    "keeps effective skill mastery in the secret journal when fields are split (%s)",
+    async (secretOnOverride) => {
+        const ref = { ref: "demo-sohl-skill-hidden", secret: true };
+        const privateSubject = {
+            ...record,
+            data: {
+                items: [
+                    {
+                        key: "trained",
+                        ...(secretOnOverride ?
+                            { model: "demo-sohl-skill-hidden", system: { masteryLevelBase: 62 } }
+                        :   { model: "demo-sohl-skill-hidden" }),
+                    },
+                ],
+            },
+            sohl: {
+                items: [
+                    {
+                        key: "trained",
+                        ...(secretOnOverride ?
+                            { model: ref }
+                        :   { model: ref, system: { masteryLevelBase: 62 } }),
+                    },
+                ],
+            },
+        };
+        const output = plan([privateSubject], packs.slice(0, 1));
+        const written: any[] = [];
+        await Journals.prototype.finish.call(
+            {
+                populationPlan: output,
+                packName: "journals",
+                stats: {},
+                writeEntry: (doc) => written.push(doc),
+            },
+            { compiled: 0 },
+        );
+        expect(written).toHaveLength(1);
+        const html = written[0].pages[0].text.content;
+        expect(html).toContain('class="secret"');
+        expect(html).toContain("mastery 62");
+        expect(html).toContain("demo-sohl-skill-hidden");
+    },
+);
+
+it("delivers a private settlement location even when its private journal has ordinary prose", async () => {
+    const privateRecord = {
+        ...record,
+        tags: ["gm"],
+        data: {
+            pack: "private",
+            settlements: [
+                {
+                    settlement: "Hold",
+                    location: { ref: "demo-note-place-hidden", secret: true },
+                    population: { actual: 20 },
+                },
+            ],
+        },
+    };
+    const contentBase = path.resolve("population-fixture");
+    const file = path.join(contentBase, "hidden.md");
+    const parsed = new Map([[file, { body: "An ordinary account." }]]);
+    const output = plan([privateRecord], packs, { contentBase, parsed });
+    expect(output.subjects).toHaveLength(1);
+    const written: any[] = [];
+    await Journals.prototype.finish.call(
+        {
+            populationPlan: output,
+            packName: "private",
+            stats: {},
+            writeEntry: (doc) => written.push(doc),
+        },
+        { compiled: 0 },
+    );
+    expect(written).toHaveLength(1);
+    expect(written[0].pages[0].text.content).toContain("demo-note-place-hidden");
 });

@@ -48,6 +48,7 @@
 import { resolveName } from "../engine/helpers.mjs";
 import { buildFromFields, STRING } from "../engine/field-spec.mjs";
 import { SystemActorCompiler } from "../engine/actor-compiler.mjs";
+import { isSecretReference } from "../engine/secret-references.mjs";
 import { Hm3Items } from "./items.mjs";
 import { renderSection } from "../engine/anchored-sections.mjs";
 import { withDraftNotice } from "../engine/draft-notice.mjs";
@@ -241,6 +242,11 @@ export class Hm3Actors extends SystemActorCompiler {
         );
         if (!Array.isArray(declared)) return items;
 
+        const independentKeys = new Set(
+            (Array.isArray(declared) ? declared : [])
+                .filter((entry) => entry?.[Symbol.for("package-build.independent-item")] === true)
+                .map((entry) => entry.key),
+        );
         remaining.forEach((entry, at) => {
             const index = remainingIndices[at];
             if (!entry || typeof entry !== "object") {
@@ -248,8 +254,13 @@ export class Hm3Actors extends SystemActorCompiler {
                 this.errorCount++;
                 return;
             }
-            const { shortcode, type, key: _key, ...rest } = entry;
-            if (!type) {
+            const { model, shortcode, type, key: _key, ...rest } = entry;
+            const lookup = model != null && (isSecretReference(model) || independentKeys.has(_key));
+            const read = lookup ? this.readModel(model, index, ctx) : null;
+            if (lookup && !read) return;
+            if (!lookup && model != null) rest.model = model;
+            const effectiveType = read?.type ?? type;
+            if (!effectiveType) {
                 this.noteError(`${ctx}: ${this.system}.items[${index}] missing type`);
                 this.errorCount++;
                 return;
@@ -257,12 +268,12 @@ export class Hm3Actors extends SystemActorCompiler {
             const embedded = this.resolveEmbedded(
                 itemsMap,
                 actorId,
-                type,
-                shortcode || null,
+                effectiveType,
+                read?.shortcode ?? (shortcode || null),
                 rest,
                 `items:${index}`,
                 ctx,
-                { fmKey: "items" },
+                { fmKey: "items", modelPackage: read?.package ?? null },
             );
             if (embedded) items.push(embedded);
         });

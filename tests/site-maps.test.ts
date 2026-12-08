@@ -166,7 +166,7 @@ describe("every related place's page carries the map from it", () => {
     it("sets the drawing inline in the place's From here section", () => {
         for (const rel of ["place-alpha.md", "place-beta.md"]) {
             const text = body(rel);
-            expect(text, rel).toMatch(/^# From here \{#fromhere\}$/m);
+            expect(text, rel).toMatch(/^## From here \{#fromhere\}$/m);
             const section = text.slice(text.indexOf("{#fromhere}"));
             expect(section, rel).toMatch(
                 /<figure class="note-image note-image-full-width"[^>]*>\n<svg/,

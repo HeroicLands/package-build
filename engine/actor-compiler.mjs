@@ -57,6 +57,7 @@ import {
     parseAddress,
     renderAddress,
 } from "./address.mjs";
+import { referenceValue } from "./secret-references.mjs";
 import { itemSystemBlock, resolveItemDefaults, systemItemEntries } from "./system-item-entries.mjs";
 import { deepMerge } from "./deep-merge.mjs";
 export { deepMerge, isPlainObject } from "./deep-merge.mjs";
@@ -916,6 +917,7 @@ export class SystemActorCompiler extends BasePackCompiler {
      *   The parsed address, or `null` after reporting why it is not one.
      */
     readModel(model, index, ctx) {
+        model = referenceValue(model);
         const key = `${this.documentSubtypes.block}.items`;
         const where = () =>
             locateFrontmatterKey(this.currentNote?.absPath, "items", String(model ?? ""));

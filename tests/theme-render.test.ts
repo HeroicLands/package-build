@@ -233,12 +233,12 @@ describe("the site renders a page the build emitted", () => {
         expect(body).toContain("Borders");
     });
 
-    /** The rendered HTML of one generated section, from its heading to the next H1. */
+    /** The rendered HTML of one generated section, from its heading to the next H2. */
     const section = (key: string, slug: string): string => {
         const page = html.get([...html.keys()].find((k) => k.includes(key))!)!;
-        const start = page.indexOf(`<h1 id="${slug}"`);
+        const start = page.indexOf(`<h2 id="${slug}"`);
         if (start < 0) return "";
-        const ends = ["<h1 ", '<section class="related"', '<nav class="single-nav"']
+        const ends = ["<h2 ", '<section class="related"', '<nav class="single-nav"']
             .map((marker) => page.indexOf(marker, start + 1))
             .filter((at) => at > 0);
         return page.slice(start, Math.min(...ends));

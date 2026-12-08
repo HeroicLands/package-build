@@ -214,6 +214,7 @@ function corpusOf(index, charge = () => {}) {
         }
     }
     const contextRef = (value, type, sourcePackage, requirePolity = false) => {
+        value = referenceValue(value);
         if (!ref(value)) return "";
         const match = resolve(value, type, sourcePackage);
         if (match && match.fm.type === type && (!requirePolity || polity(match.fm)))
@@ -671,6 +672,8 @@ export function checkSettlementTables(
         allowName = false,
         government = false,
     ) => {
+        const secret = isSecretReference(value);
+        value = referenceValue(value);
         if (allowName && text(value) && !corpus.explicit(value)) return;
         const type = types.length === 1 ? types[0] : undefined;
         const hit = corpus.keyOf(value, type) ? corpus.resolve(value, type) : undefined;
@@ -683,7 +686,7 @@ export function checkSettlementTables(
             report(
                 `settlement.reference-${typeof at.at(-1) === "number" || at.at(-1) === "ref" ? at.at(-2) : at.at(-1)}`,
                 "unresolved settlement reference",
-                at,
+                secret ? [...at, "ref"] : at,
                 `${at.at(-1)} must resolve to ${
                     government ? "a polity or lineage"
                     : requirePolity ? "a polity"
@@ -1304,7 +1307,7 @@ export function settlementMarkdown(
             `| ${[
                 row.noted ? link(row.settlement) : `[${escape(row.settlement)}]{.name}`,
                 named(row.polity),
-                row.location ? link(row.location) : "",
+                row.location ? link(referenceValue(row.location)) : "",
                 row.type ? label(row.type) : "",
                 label(row.fortification),
                 label(row.stronghold),

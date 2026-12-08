@@ -175,6 +175,12 @@ function substitution(state) {
             counter.single--;
             return one(RIGHT_SINGLE);
         }
+        if (
+            isLetter(before) &&
+            (line.length === 1 ||
+                (line.length === 2 && (isPunctOrSymbol(line[1]) || isSpace(line[1]))))
+        )
+            return one(RIGHT_SINGLE);
         return null;
     }
 
@@ -189,6 +195,29 @@ function substitution(state) {
         return one(RIGHT_DOUBLE);
     }
     return null;
+}
+
+/**
+ * Set typographic punctuation in a plain display string.
+ * @param {unknown} value - The text to display.
+ * @returns {string} The typographic text.
+ */
+export function typographicText(value) {
+    const src = String(value ?? "");
+    const state = { src, pos: 0, env: {} };
+    let out = "";
+    while (state.pos < src.length) {
+        const replacement = substitution(state);
+        if (replacement) {
+            out += replacement.text;
+            state.pos += replacement.length;
+        } else {
+            const char = String.fromCodePoint(src.codePointAt(state.pos));
+            out += char;
+            state.pos += char.length;
+        }
+    }
+    return out;
 }
 
 /**

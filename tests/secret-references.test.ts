@@ -212,3 +212,197 @@ it("reduces a private affiliation seat to its actual native shortcode", () => {
     expect(emitted.seat).toBe("village");
     expect(isSecretReference(fm.data.seat)).toBe(true);
 });
+
+it("decodes secret list references at a declared system address position", async () => {
+    const { decodeNoteAddresses } = await import("../engine/note-addresses.mjs");
+    const context = {
+        package: "demo",
+        types: new Set(["being", "skill"]),
+        systemBlocks: {
+            sohl: {
+                fields: {
+                    being: [
+                        {
+                            name: "skills",
+                            to: "skills",
+                            address: {
+                                type: "skill",
+                                accepts: ["skill"],
+                                holds: "items",
+                                secretReference: true,
+                            },
+                        },
+                    ],
+                },
+            },
+        },
+    };
+    const fm = {
+        type: "being",
+        sohl: { system: { skills: ["skill-public", { ref: "skill-hidden", secret: true }] } },
+    };
+    const decoded = decodeNoteAddresses(fm, context);
+    expect(decoded.sohl.system.skills[0]).toMatchObject({
+        package: "demo",
+        type: "skill",
+        shortcode: "public",
+    });
+    expect(decoded.sohl.system.skills[1]).toMatchObject({
+        secret: true,
+        ref: { package: "demo", type: "skill", shortcode: "hidden" },
+    });
+    expect(() =>
+        decodeNoteAddresses(
+            {
+                type: "being",
+                sohl: { system: { skills: [{ ref: "skill-hidden", secret: false }] } },
+            },
+            context,
+        ),
+    ).toThrow(/must be true/);
+});
+
+it("locates unresolved secret system list references at their ref", async () => {
+    const { systemAddressFindings } = await import("../engine/frontmatter-lint.mjs");
+    const systems = {
+        sohl: {
+            fields: {
+                being: [
+                    {
+                        name: "skills",
+                        to: "skills",
+                        address: {
+                            type: "skill",
+                            accepts: ["skill"],
+                            holds: "items",
+                            secretReference: true,
+                        },
+                    },
+                ],
+            },
+        },
+    };
+    const note = {
+        file: "hero.md",
+        raw: "---\nsohl:\n  system:\n    skills:\n      - ref: skill-missing\n        secret: true\n---\n",
+        fm: {
+            type: "being",
+            sohl: { system: { skills: [{ ref: "skill-missing", secret: true }] } },
+        },
+    };
+    const index = {
+        contentPackage: "demo",
+        types: new Set(["skill", "being"]),
+        addressHit: () => false,
+    };
+    const findings = systemAddressFindings(note, { index, systems });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+        file: "hero.md",
+        line: 5,
+        message: expect.stringContaining("sohl-skill-missing"),
+    });
+});
+
+it("applies the private-reference target restriction without narrowing ordinary entries", async () => {
+    const { decodeNoteAddresses } = await import("../engine/note-addresses.mjs");
+    const context = {
+        package: "demo",
+        types: new Set(["being", "skill", "weapongear"]),
+        systemBlocks: {
+            sohl: {
+                fields: {
+                    being: [
+                        {
+                            name: "choices",
+                            to: "choices",
+                            address: {
+                                type: "skill",
+                                accepts: ["skill", "weapongear"],
+                                holds: "items",
+                                secretReference: true,
+                                secretAccepts: ["skill"],
+                            },
+                        },
+                    ],
+                },
+            },
+        },
+    };
+    const fm = {
+        type: "being",
+        sohl: { system: { choices: ["weapongear-sword", { ref: "skill-hidden", secret: true }] } },
+    };
+    expect(() => decodeNoteAddresses(fm, context)).not.toThrow();
+    expect(() =>
+        decodeNoteAddresses(
+            {
+                type: "being",
+                sohl: { system: { choices: [{ ref: "weapongear-sword", secret: true }] } },
+            },
+            context,
+        ),
+    ).toThrow(/must name a skill Address/);
+});
+
+it("checks declared private home targets at their nested source value", async () => {
+    const { SECRET_REFERENCE_FIELDS } = await import("../engine/secret-reference-terms.mjs");
+    const home = {
+        name: "homes",
+        kind: "list",
+        shape: "list of Addresses",
+        entryKind: "address",
+        ref: "place",
+        accepts: ["place"],
+        secretReference: true,
+        entries: {
+            kind: "address",
+            shape: "an Address",
+            secretReference: true,
+            fields: SECRET_REFERENCE_FIELDS,
+        },
+    };
+    const vocabulary = {
+        ...NOTE_VOCABULARY,
+        being: {
+            ...NOTE_VOCABULARY.being,
+            data: NOTE_VOCABULARY.being.data.map((field) =>
+                field.name === "homes" ? home : field,
+            ),
+        },
+    };
+    const note = {
+        file: "hero.md",
+        raw: "---\ntype: being\ndata:\n  homes:\n    - ref: place-missing\n      secret: true\n---\n",
+        fm: { type: "being", data: { homes: [{ ref: "place-missing", secret: true }] } },
+    };
+    const result = lintNote(note, {
+        schemas: NOTE_SCHEMAS,
+        vocabulary,
+        index: {
+            contentPackage: "world",
+            types: context.types,
+            notes: [],
+            addressHit: () => undefined,
+        },
+    });
+    expect(result).toContainEqual(
+        expect.objectContaining({ line: 5, message: expect.stringContaining("does not resolve") }),
+    );
+    const wrong = {
+        ...note,
+        fm: { type: "being", data: { homes: [{ ref: "affiliation-guild", secret: true }] } },
+    };
+    expect(
+        lintNote(wrong, {
+            schemas: NOTE_SCHEMAS,
+            vocabulary,
+            index: {
+                contentPackage: "world",
+                types: context.types,
+                notes: [],
+                addressHit: () => ({}),
+            },
+        }).some((finding) => finding.message.includes("accepts place")),
+    ).toBe(true);
+});

@@ -1463,6 +1463,7 @@ export class BasePackCompiler {
             const fm = projectPopulationFrontmatter(
                 cloneAddressState(authoredFrontmatter(record)),
                 isGmNote(authoredFrontmatter(record)) ? "all" : this.populationAudience,
+                { system: this.system },
             );
             // Which note this pass is on, so anything it calls can report a
             // position without every method having to be handed one.

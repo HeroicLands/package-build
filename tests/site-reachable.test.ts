@@ -234,3 +234,19 @@ describe("generated sections with the entries outside a set taken out", () => {
         ).toBe("");
     });
 });
+
+it("prunes empty nested generated headings", () => {
+    const dead = () => true;
+    expect(
+        pruneGenerated(
+            '<h1 id="dictionary">Dictionary</h1><h2>A</h2><ul><li><a href="/dead/">x</a></li></ul>',
+            dead,
+        ).trim(),
+    ).toBe("");
+    expect(
+        pruneGenerated(
+            '<h2 id="within">Within</h2><h3 id="a">A</h3><ul><li><a href="/dead/">x</a></li></ul>',
+            dead,
+        ).trim(),
+    ).toBe("");
+});

@@ -278,9 +278,14 @@ name:
 data:
   seat: place-rivervillage
   governance:
+    ranks:
+      - { level: 0, title: Excluded, description: Excluded from the clan. }
+      - { level: 1, title: Member, description: A member of the clan. }
+      - { level: 2, title: Elder, description: An elder of the clan. }
     offices:
       Elder:
         description: Leads the clan.
+        heldBy: 2
 ```
 
 ```yaml
@@ -297,13 +302,13 @@ data:
   notes: A village by the river.
 ```
 
-### Private governments and seats
+### Private references
 
-Public typed Address fields may name GM-tagged notes. The secret reference form marks a government or seat relationship separately; memberships use their own documented `secret: true` standing. Other fields, such as parents and homes, do not accept the reference wrapper.
+Public typed Address fields may name GM-tagged notes. The secret reference form marks a government, seat, home, settlement location, or skill separately; memberships use their own documented `secret: true` standing. Parent references use ordinary Addresses.
 
-A place can conceal its government with `government: {ref: affiliation-council, secret: true}`. An affiliation can conceal its seat with `seat: {ref: place-vale, secret: true}`. Use the ordinary Address form for a public relationship. The map takes exactly `ref` and `secret`: the reference must resolve to the field's accepted note type and the marker must be the boolean `true`.
+A place can conceal its government with `government: {ref: affiliation-council, secret: true}`. An affiliation can conceal its seat with `seat: {ref: place-vale, secret: true}`. A being can write `homes: [{ref: place-vale, secret: true}]`, and a settlement row can write `location: {ref: place-vale, secret: true}`. A skill model in `sohl.items` or `hm3.items` can use `model: {ref: skill-language, secret: true}`; an affiliation can put the same wrapper in `sohl.system.commonSkills` or `sohl.commonSkills`. Use the ordinary Address form for a public relationship. The map takes exactly `ref` and `secret`: the reference must resolve to the field's accepted note type and the marker must be the boolean `true`.
 
-Public metadata, SQL, infoboxes and generated relationship lists omit the secret field. A district inherits its parent's secrecy marker with its government. This does not mean anarchy, change any population, or remove the actual reference from local validation and calculation. Private infoboxes show the actual linked government or seat, and a private SoHL affiliation Item stores the seat's place shortcode.
+Public metadata, SQL, infoboxes and generated relationship lists omit the secret field. A district inherits its parent's secrecy marker with its government. This does not mean anarchy, change any population, or remove the actual reference from local validation and calculation. Private infoboxes show actual linked references, and a private SoHL affiliation Item stores the seat's place shortcode.
 
 A public note's journal supplement includes its hidden relationships even when its populations are equal and its body contains no secret prose. A private destination is preferred; an ordinary destination holds the facts in a secret section. An existing private journal containing the actual fields supplies those facts directly. Population supplement identities stay stable.
 

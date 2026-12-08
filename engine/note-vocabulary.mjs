@@ -124,6 +124,7 @@ import { AFFILIATION_STANDINGS } from "../sohl/affiliation-standings.mjs";
 import { EVENT_ENTRY } from "./note-event-terms.mjs";
 import { itemsField, ITEM_NOTE_FIELDS } from "./item-terms.mjs";
 import { checkItems, checkCultureItems, checkItemNote } from "./item-entries.mjs";
+import { SECRET_REFERENCE_FIELDS } from "./secret-reference-terms.mjs";
 import { cultureField } from "./culture-terms.mjs";
 import { checkCultureChoice, checkCultureSubType } from "./culture-choice.mjs";
 import {
@@ -142,6 +143,7 @@ import {
 import { checkExtraFeatures } from "./appearance-features.mjs";
 import { checkPortraitPrompt, checkPortraitSettings } from "./portrait-prompt.mjs";
 import { LITERATURE_FIELDS, checkLiteratureNote } from "./literature-notes.mjs";
+import { ENGLISH_NAME_FIELD } from "./english-names.mjs";
 import {
     AFFIX_FIELDS,
     GLOSSARY_ENTRY_FIELDS,
@@ -1023,23 +1025,7 @@ const SECRET_LINK = Object.freeze({
     ...LINK,
     shape: "an Address or `{ref: Address, secret: true}`",
     secretReference: true,
-    fields: Object.freeze([
-        Object.freeze({
-            name: "ref",
-            kind: "address",
-            required: true,
-            shape: "an Address",
-            describe: "The actual referenced note.",
-        }),
-        Object.freeze({
-            name: "secret",
-            kind: "boolean",
-            required: true,
-            allowed: Object.freeze([true]),
-            shape: "true",
-            describe: "The reference is left out of every public surface.",
-        }),
-    ]),
+    fields: SECRET_REFERENCE_FIELDS,
 });
 
 /** A list of Addresses. */
@@ -1881,9 +1867,13 @@ export const NOTE_VOCABULARY = Object.freeze({
             {
                 name: "homes",
                 ...LINKS,
+                shape: "a list of place Addresses or private references",
+                secretReference: true,
+                entries: SECRET_LINK,
                 ref: "place",
                 accepts: ["place"],
-                describe: "Places the being calls home.",
+                describe:
+                    "Places the being calls home; a private reference is omitted from public output.",
             },
             {
                 name: "affiliations",
@@ -2158,8 +2148,12 @@ export const NOTE_VOCABULARY = Object.freeze({
             {
                 name: "demonym",
                 ...TEXT,
-                describe: "What one member is called — a Vylarian.",
+                describe:
+                    "Unchecked, and a note leaves it out: the English word for a people is " +
+                    "`data.english` on its culture, folk or polity note, and the people's own word " +
+                    "is held by the note's name forms and the language register.",
             },
+            ENGLISH_NAME_FIELD,
             {
                 name: "epithet",
                 ...TEXT,
@@ -2212,7 +2206,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                 shape: "a map of named offices",
                 values: Object.freeze({
                     kind: "scalar-or-map",
-                    shape: "a description, or `{ description, holders }`",
+                    shape: "a description, or `{ description, heldBy?, holders? }`",
                     fields: OFFICE_FIELDS,
                 }),
                 // A map of named posts: each takes a row of its own, labelled
@@ -2220,7 +2214,8 @@ export const NOTE_VOCABULARY = Object.freeze({
                 // declares is a destination a being's `office` can link to.
                 roster: true,
                 check: checkDatedOffices,
-                describe: "Named offices, each with a description and optional dated holders.",
+                describe:
+                    "Named offices, each with a description, a holder rung and optional dated holders.",
             },
             {
                 name: "seat",
@@ -2848,6 +2843,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                     "`chance` of being drawn that names an item note by `model` or defines an " +
                     "item inline with `name` and `kind`.",
             },
+            ENGLISH_NAME_FIELD,
             APPEARANCE_PROFILE_FIELD,
             {
                 name: "householdSize",
@@ -2964,7 +2960,10 @@ export const NOTE_VOCABULARY = Object.freeze({
             {
                 name: "demonym",
                 ...TEXT,
-                describe: "What a person from this place is called — a Vylarian.",
+                describe:
+                    "Unchecked, and a note leaves it out: the English word for a people is " +
+                    "`data.english` on its culture, folk or polity note, and the people's own word " +
+                    "is held by the note's name forms and the language register.",
             },
             {
                 name: "purpose",

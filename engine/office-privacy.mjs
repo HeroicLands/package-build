@@ -5,14 +5,8 @@
 
 import { isAddressTuple, parseAddress, readCanonicalKey } from "./address.mjs";
 import { formatDiagnostic } from "./diagnostics.mjs";
+import { officeBodyKey as identity } from "./office-holders.mjs";
 import { secretBodies } from "./standings.mjs";
-
-const identity = (item) =>
-    item?.package && item?.type && item?.shortcode ?
-        [item.package, item.type, item.shortcode]
-            .map((value) => String(value).toLowerCase())
-            .join("-")
-    :   "";
 
 /** Refuse public publication of an office roster that reveals a secret member. */
 export function assertPublicOfficePrivacy(records) {

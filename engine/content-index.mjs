@@ -90,7 +90,7 @@ import { sourceReferenceNames, splitPages } from "./journals.mjs";
 import { separateFootnotes } from "./content-footnotes.mjs";
 import { assertSettlementRecords, settlementNoteAddress } from "./settlement-tables.mjs";
 import { routerFor } from "./pack-router.mjs";
-import { projectPopulationFrontmatter } from "./population-values.mjs";
+import { projectPopulationFrontmatter, projectPopulationRecord } from "./population-values.mjs";
 import { assertPublicOfficePrivacy } from "./office-privacy.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
@@ -1693,7 +1693,7 @@ export function serializeContentIndex(records, foreign) {
     assertPublicOfficePrivacy(records);
     if (records.length === 0) return "";
     const lines = mergeSitePopulations(records, foreign).map((record) => {
-        const published = publishAddresses(projectPopulationFrontmatter(record));
+        const published = publishAddresses(projectPopulationRecord(record));
         if (record.asset?.nonAiAlternative != null)
             published.asset.nonAiAlternative = encodeAddresses(record.asset.nonAiAlternative);
         return JSON.stringify(sortKeysDeep(published));
@@ -2240,7 +2240,7 @@ export async function preparePublicationBodies({
     ]) {
         const visible = effectiveRecords
             .filter((record) => audience === "all" || !isGmNote(record))
-            .map((record) => projectPopulationFrontmatter(record, populationAudience));
+            .map((record) => projectPopulationRecord(record, populationAudience));
         const sources = audience === "all" ? notes : notes.filter((record) => !isGmNote(record));
         const prepared =
             prepareAudience && audience === populationAudience ?

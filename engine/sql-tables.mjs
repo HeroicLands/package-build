@@ -26,7 +26,7 @@
  * @module
  */
 
-import { projectPopulationFrontmatter } from "./population-values.mjs";
+import { projectPopulationFrontmatter, projectPopulationRecord } from "./population-values.mjs";
 import { assertPublicOfficePrivacy } from "./office-privacy.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
 import { referenceValue } from "./secret-references.mjs";
@@ -311,6 +311,17 @@ function sqlRecord(record) {
             [key]: referenceValue(projected.data?.[key]) ?? null,
         };
     }
+    if (isNoteRecord(record) && projected.data) {
+        const data = { ...projected.data };
+        if (Array.isArray(data.homes)) data.homes = data.homes.map(referenceValue);
+        if (Array.isArray(data.settlements))
+            data.settlements = data.settlements.map((row) =>
+                row && typeof row === "object" && Object.hasOwn(row, "location") ?
+                    { ...row, location: referenceValue(row.location) }
+                :   row,
+            );
+        projected.data = data;
+    }
     const mappings = projected?.data?.mappings;
     if (
         record?.type !== "doc" ||
@@ -454,7 +465,7 @@ async function openDatabase(
             ...dependencyRecords.flatMap((entry) => entry.records),
         ]);
     const complete = mergeSitePopulations(records, foreign).map((record) =>
-        sqlRecord(encodeAddresses(projectPopulationFrontmatter(record, populationAudience))),
+        sqlRecord(encodeAddresses(projectPopulationRecord(record, populationAudience))),
     );
     // Hidden providers remain resolution context, never public backing rows.
     const encoded = audience === "public" ? publicContentRecords(complete) : complete;
@@ -550,7 +561,7 @@ async function openDatabase(
                 `dependency-${String(dep.id).replace(/[^a-z0-9]/gi, "_")}.jsonl`,
             );
             const depComplete = dependency.map((record) =>
-                sqlRecord(projectPopulationFrontmatter(record, populationAudience)),
+                sqlRecord(projectPopulationRecord(record, populationAudience)),
             );
             const depRecords =
                 audience === "public" ? publicContentRecords(depComplete) : depComplete;
@@ -2393,7 +2404,7 @@ export async function prepareTreeSqlTables(
             );
         pageOnly.inline = new Map();
         pageOnly.pageLists = preparePageLists(
-            indexRecords.map((record) => projectPopulationFrontmatter(record, populationAudience)),
+            indexRecords.map((record) => projectPopulationRecord(record, populationAudience)),
             sources,
         );
         attachGeneratedSections(pageOnly, derivedOnly);
@@ -2463,7 +2474,7 @@ export async function prepareTreeSqlTables(
         const prepared = await prepareSqlTables(db, sources, {
             linkable: (ref) => addresses.has(renderAddress(ref)),
             records: indexRecords.map((record) =>
-                projectPopulationFrontmatter(record, populationAudience),
+                projectPopulationRecord(record, populationAudience),
             ),
             pageLanguage: pageLanguages(indexRecords, contentBase),
             answered: generated.answers,

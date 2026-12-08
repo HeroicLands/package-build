@@ -35,6 +35,7 @@ import { FRONTMATTER_DELEGATED_DIAGNOSTIC_RULES } from "./rules-frontmatter-dele
 import { FRONTMATTER_PEOPLE_DIAGNOSTIC_RULES } from "./rules-frontmatter-people.mjs";
 import { AFFILIATION_OFFICE_RULES } from "./rules-affiliation-office.mjs";
 import { DATA_KEY_RULES } from "./rules-data-keys.mjs";
+import { NAME_AND_REFERENCE_RULES } from "./rules-names-and-references.mjs";
 
 export const EXCEPTION_RULES = Object.freeze([
     {
@@ -98,6 +99,7 @@ export function createPackageDiagnosticRuleRegistry(externalRules = []) {
         ...FRONTMATTER_PEOPLE_DIAGNOSTIC_RULES,
         ...DATA_KEY_RULES,
         ...AFFILIATION_OFFICE_RULES,
+        ...NAME_AND_REFERENCE_RULES,
         ...EXTERNAL_GUARD_RULES,
         ...EXCEPTION_RULES,
         ...externalRules,

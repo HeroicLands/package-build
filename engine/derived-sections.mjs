@@ -54,7 +54,7 @@ import {
 } from "./generated-sections.mjs";
 import { foreignHoldingsNodes, holdingsNode, holdingsPages } from "./holdings.mjs";
 import { isNoteRecord } from "./index-records.mjs";
-import { projectPopulationFrontmatter } from "./population-values.mjs";
+import { projectPopulationFrontmatter, projectPopulationRecord } from "./population-values.mjs";
 import { publicContentRecords } from "./publication-records.mjs";
 import { foreignWorksNodes, worksNode, worksPages } from "./literature-works.mjs";
 import { buildMaps, relatedPlaces } from "./map-build.mjs";
@@ -326,7 +326,7 @@ export function derivedSections(
         audience === "public" && !includeGm ?
             publicContentRecords(effectiveRecords)
         :   effectiveRecords).filter((record) => isNoteRecord(record) && record.shortcode);
-    const notes = authoredNotes.map((record) => projectPopulationFrontmatter(record, audience));
+    const notes = authoredNotes.map((record) => projectPopulationRecord(record, audience));
     const pages = notes.filter((record) => record.address);
     const siteSources = new Map(
         authoredNotes

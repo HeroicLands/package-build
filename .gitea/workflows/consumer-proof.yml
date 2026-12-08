@@ -70,7 +70,7 @@ jobs:
               with:
                   github-server-url: https://git.pupluppy.org
                   persist-credentials: false
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version: ${{ vars.CI_NODE_VERSION || '24' }}
                   cache: npm
@@ -127,7 +127,7 @@ jobs:
                   persist-credentials: false
             - name: Verify the full compile memory profile
               run: bash ci/consumer-proof-memory.sh before
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version: ${{ vars.CI_NODE_VERSION || '24' }}
                   cache: npm
@@ -192,7 +192,7 @@ jobs:
                   persist-credentials: false
             - name: Verify the full compile memory profile
               run: bash ci/consumer-proof-memory.sh before
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version: ${{ vars.CI_NODE_VERSION || '24' }}
             - name: Verify Python ZIP inventory support
@@ -264,7 +264,7 @@ jobs:
               with:
                   github-server-url: https://git.pupluppy.org
                   persist-credentials: false
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version: ${{ vars.CI_NODE_VERSION || '24' }}
             # `prepack` builds the Info manual, which needs `makeinfo` and
@@ -341,7 +341,7 @@ jobs:
               with:
                   github-server-url: https://git.pupluppy.org
                   persist-credentials: false
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version: ${{ vars.CI_NODE_VERSION || '24' }}
             - name: Generate controlled reference documents
@@ -389,7 +389,7 @@ jobs:
               with:
                   github-server-url: https://git.pupluppy.org
                   persist-credentials: false
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version: ${{ vars.CI_NODE_VERSION || '24' }}
             - name: Check the consumer lock guard
@@ -467,7 +467,7 @@ jobs:
                   github-server-url: https://git.pupluppy.org
                   persist-credentials: false
                   ref: ${{ env.CANDIDATE_SHA }}
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               id: node
               with:
                   node-version: ${{ vars.CI_NODE_VERSION || '24' }}
@@ -572,7 +572,7 @@ jobs:
                   github-server-url: https://git.pupluppy.org
                   persist-credentials: false
                   ref: ${{ github.event.inputs.candidate_sha }}
-            - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version: ${{ vars.CI_NODE_VERSION || '24' }}
                   cache: npm

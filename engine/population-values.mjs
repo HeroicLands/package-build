@@ -15,7 +15,11 @@ import { fitsKind } from "./data-keys.mjs";
 import { publicStandings, secretBodies, readStandings, isSecretStanding } from "./standings.mjs";
 import { AddressEntries } from "./address-values.mjs";
 import { isAddressTuple, parseAddress, renderAddress, readCanonicalKey } from "./address.mjs";
-import { isSecretReference } from "./secret-references.mjs";
+import {
+    hasPrivateMarker,
+    publicLocationReferences,
+    publicSystemSkillReferences,
+} from "./secret-references.mjs";
 
 /** @typedef {{actual: number|string|null, apparent?: number|string|null}} Population */
 /** @typedef {{actual: number|null, apparent: number|null}} ProjectedPopulation */
@@ -113,14 +117,16 @@ function publicSocialTies(ties, affiliations, contentPackage) {
  *
  * @param {any} fm
  * @param {PopulationAudience} [audience]
- * @param {{contentPackage?: string}} [options]
+ * @param {{contentPackage?: string, system?: string, authoredItems?: unknown}} [options] - The
+ *   package that qualifies bare social-tie Addresses, the system, and captured authored item entries.
  * @returns {any}
  */
 export function projectPopulationFrontmatter(fm, audience = "public", options = {}) {
     populationForAudience(undefined, audience);
     if (!fm || typeof fm !== "object") return fm;
+    const visible = audience === "public" ? publicSystemSkillReferences(fm, options) : { ...fm };
     const data = fm.data;
-    if (data === undefined) return { ...fm };
+    if (data === undefined) return visible;
     if (
         !data ||
         typeof data !== "object" ||
@@ -128,10 +134,14 @@ export function projectPopulationFrontmatter(fm, audience = "public", options = 
         ![Object.prototype, null].includes(Object.getPrototypeOf(data))
     )
         throw new TypeError("Frontmatter data must be a plain map");
-    const projected = { ...data };
+    const projected = audience === "public" ? publicLocationReferences(data) : { ...data };
+    if (audience === "public" && Object.hasOwn(data, "items")) {
+        if (Array.isArray(data.items)) projected.items = visible.data.items;
+        else delete projected.items;
+    }
     if (audience === "public")
         for (const key of ["government", "seat"])
-            if (isSecretReference(data[key])) delete projected[key];
+            if (hasPrivateMarker(data[key])) delete projected[key];
     for (const key of ["population", "territorial_population"]) {
         if (Object.hasOwn(data, key)) projected[key] = projectPopulation(data[key], audience);
     }
@@ -146,7 +156,7 @@ export function projectPopulationFrontmatter(fm, audience = "public", options = 
     }
     for (const key of ["settlements", "sites"])
         if (Array.isArray(data[key]))
-            projected[key] = data[key].map((row) => {
+            projected[key] = projected[key].map((row) => {
                 if (
                     !row ||
                     typeof row !== "object" ||
@@ -156,5 +166,18 @@ export function projectPopulationFrontmatter(fm, audience = "public", options = 
                     return row;
                 return { ...row, population: projectPopulation(row.population, audience) };
             });
-    return { ...fm, data: projected };
+    return { ...visible, data: projected };
+}
+
+/**
+ * Project an index record, including its captured authored item entries.
+ * @param {object} record - A captured index record.
+ * @param {PopulationAudience} [audience] - The intended audience.
+ * @returns {object} The projected index record.
+ */
+export function projectPopulationRecord(record, audience = "public") {
+    const { authoredItems, ...frontmatter } = record;
+    const projected = projectPopulationFrontmatter(frontmatter, audience, { authoredItems });
+    if (audience === "all" && authoredItems !== undefined) projected.authoredItems = authoredItems;
+    return projected;
 }

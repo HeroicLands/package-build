@@ -39,6 +39,7 @@
 import { placeShortcodes } from "./map-places.mjs";
 import { resolveInfoboxRef } from "./site-index.mjs";
 import { nameFormsOf } from "./name-forms.mjs";
+import { isSecretReference } from "./secret-references.mjs";
 
 /** The filters a note's page carries, in the order a reader is offered them. */
 export const SEARCH_FILTERS = Object.freeze([
@@ -117,7 +118,11 @@ export function placeGeography(places) {
 export function notePlaces(fm) {
     if (fm?.type === "place") return [String(fm.shortcode ?? "").toLowerCase()].filter(Boolean);
     const data = isMapping(fm?.data) ? fm.data : {};
-    return [...placeShortcodes(data.homes), ...placeShortcodes(data.locations)];
+    const homes =
+        Array.isArray(data.homes) ?
+            data.homes.filter((home) => !isSecretReference(home))
+        :   data.homes;
+    return [...placeShortcodes(homes), ...placeShortcodes(data.locations)];
 }
 
 /**

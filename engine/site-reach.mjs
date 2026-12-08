@@ -172,7 +172,7 @@ export function pruneGenerated(html, outside) {
     const holdsDead = (fragment) => [...fragment.matchAll(ANCHOR)].some((match) => dead(match[0]));
 
     // Each section runs from its heading to the next one.
-    const parts = String(html ?? "").split(/(?=<h1\b)/);
+    const parts = String(html ?? "").split(/(?=<h[12]\b)/);
     const kept = parts.map((part) => {
         if (!holdsDead(part)) return part;
         let out = part
@@ -206,10 +206,31 @@ export function pruneGenerated(html, outside) {
             .replace(/<table\b[^>]*>(?:(?!<tr\b)[\s\S])*<\/table>\s*/g, (table) =>
                 /<tr\b/.test(table) ? table : "",
             );
-        const rest = out.replace(/^<h1\b[^>]*>[\s\S]*?<\/h1>/, "").replace(/<!--[\s\S]*?-->/g, "");
+        const rest = out
+            .replace(/^<h([12])\b[^>]*>[\s\S]*?<\/h\1>/, "")
+            .replace(/<!--[\s\S]*?-->/g, "");
         return rest.trim() === "" ? "" : out;
     });
-    return kept.join("");
+    let result = kept.join("");
+    let previous;
+    do {
+        previous = result;
+        const headings = [...result.matchAll(/<h([1-6])\b[^>]*>[\s\S]*?<\/h\1>/g)];
+        for (let i = headings.length - 1; i >= 0; i--) {
+            const current = headings[i];
+            const next = headings
+                .slice(i + 1)
+                .find((heading) => Number(heading[1]) <= Number(current[1]));
+            const start = current.index + current[0].length;
+            const end = next?.index ?? result.length;
+            const body = result
+                .slice(start, end)
+                .replace(/<h([1-6])\b[^>]*>[\s\S]*?<\/h\1>/g, "")
+                .replace(/<!--[\s\S]*?-->/g, "");
+            if (!body.trim()) result = result.slice(0, current.index) + result.slice(start);
+        }
+    } while (result !== previous);
+    return result;
 }
 
 /**

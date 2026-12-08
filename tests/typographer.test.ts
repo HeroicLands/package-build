@@ -28,6 +28,10 @@ describe("punctuation on a web page", () => {
         );
     });
 
+    it("curls an apostrophe at the end of a text run", () => {
+        expect(text("The Keepers' ".trim())).toBe("The Keepers’");
+    });
+
     it("sets dashes, an ellipsis and guillemets", () => {
         expect(text("A dash -- and another --- and dots... and <<these>>.")).toBe(
             "A dash – and another — and dots… and «these».",

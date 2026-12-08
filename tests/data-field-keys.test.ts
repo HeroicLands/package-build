@@ -631,3 +631,39 @@ describe("the format reference documents every data field", () => {
         expect(text.split("\n").filter((line) => line === SYSTEM_BLOCK_HEADING)).toHaveLength(1);
     });
 });
+
+it("validates a declared secret reference inside a list", () => {
+    const field = {
+        name: "homes",
+        kind: "list",
+        entries: {
+            kind: "address",
+            secretReference: true,
+            fields: [
+                { name: "ref", kind: "address", required: true, shape: "an Address" },
+                { name: "secret", kind: "boolean", required: true, allowed: [true], shape: "true" },
+            ],
+        },
+    };
+    const note = (home: unknown) => ({
+        file: "being.md",
+        raw: "---\ndata:\n  homes: []\n---\n",
+        fm: { data: { homes: [home] } },
+    });
+    expect(checkDataKeys(note({ ref: "place-secret", secret: true }), [field])).toEqual([]);
+    expect(
+        checkDataKeys(note({ ref: "place-secret", secret: false }), [field])
+            .map((finding) => finding.message)
+            .join(" "),
+    ).toContain("secret");
+    expect(
+        checkDataKeys(note({ ref: "place-secret", secret: true, extra: 1 }), [field])
+            .map((finding) => finding.message)
+            .join(" "),
+    ).toContain("extra");
+    expect(
+        checkDataKeys(note({ secret: true }), [field])
+            .map((finding) => finding.message)
+            .join(" "),
+    ).toContain("ref");
+});
