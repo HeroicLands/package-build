@@ -61,7 +61,7 @@ const DOC_FIELDS = Object.freeze([]);
  * A `macro` note — a script compiled into a Foundry Macro.
  *
  * Neither field is required: the compiler defaults `macroType` to `script` and
- * `macroScope` to `global`, and both reject an unrecognised value outright, so
+ * `macroScope` to `global`, and both reject an unrecognized value outright, so
  * the value check here is about shape and the compiler's is about membership.
  *
  * @type {readonly import("../engine/field-spec.mjs").FieldSpec[]}
@@ -98,7 +98,7 @@ const VEHICLE_FIELDS = Object.freeze([
  * goes with it are `sohl.system.body`, `sohl.system.currentMoveMedium` and
  * `sohl.system.movementProfiles`, written together — so this declaration states
  * none of them. **Attributes and skills are embedded items**, each named by the
- * catalogue entry it copies, so both are `sohl.items` entries with the score or
+ * catalog entry it copies, so both are `sohl.items` entries with the score or
  * the mastery level as that entry's own `system` overlay.
  *
  * What is left is the two keys the pass reads off the block itself.
@@ -143,7 +143,7 @@ const PRESENTATION_FIELDS = Object.freeze({
         {
             name: "armorType",
             ...STRING,
-            describe: "Armour class, for knowledgebase grouping.",
+            describe: "Armor class, for knowledgebase grouping.",
         },
         {
             name: "detailMaterial",

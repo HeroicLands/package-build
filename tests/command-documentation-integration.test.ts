@@ -178,7 +178,7 @@ describe("command documentation integration", () => {
                 'contentPackage: example\npackageKind: documentation\nauthors: [{name: Writer}]\npackageBuild:\n  documentationExemptions:\n    files:\n      tools/check.mjs: "A reason"\n',
             );
             expect(() => checkCommandDocumentation({ config: readPackConfig(file) })).toThrow(
-                new RegExp(`${file}:5:3: error:.*documentationExemptions.*is not a recognised key`),
+                new RegExp(`${file}:5:3: error:.*documentationExemptions.*is not a recognized key`),
             );
         },
     );

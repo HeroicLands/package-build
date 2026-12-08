@@ -29,7 +29,7 @@
  * - `facial_hair_genders` lists the genders eligible for a facial-hair draw;
  *   it is required with facial-hair weights.
  * - `height` maps a gender word to a `{min, max}` range, each a height in
- *   metres or feet and inches. `female` and `male` are required; a gender with
+ *   meters or feet and inches. `female` and `male` are required; a gender with
  *   no range of its own draws from the span of every range stated.
  *
  * Weight is not in the profile. It follows from the height drawn and the frame
@@ -335,7 +335,7 @@ export function profileProblems(profile, lookVocabulary) {
             if (inches === null) {
                 meaning(
                     ["height", gender, end],
-                    `\`${label(["height", gender, end])}\` needs metres or feet and inches, ` +
+                    `\`${label(["height", gender, end])}\` needs meters or feet and inches, ` +
                         `such as 1.75m or 5' 9", but reads ${JSON.stringify(value)}`,
                 );
                 continue;

@@ -78,7 +78,7 @@ const HELPERS = Object.freeze({
     abs: (v) => Math.abs(Number(v)),
 });
 
-/** Binary operators the evaluator honours. */
+/** Binary operators the evaluator honors. */
 const BINARY = Object.freeze({
     "+": (a, b) => a + b,
     "-": (a, b) => a - b,

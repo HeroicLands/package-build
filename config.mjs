@@ -188,7 +188,7 @@ function rejectUnknownKeys(object, allowed, prefix) {
         if (!allowed.includes(key)) {
             fail(
                 `${prefix}${key}`,
-                `is not a recognised key (expected one of: ${allowed.join(", ")})`,
+                `is not a recognized key (expected one of: ${allowed.join(", ")})`,
                 "config.unknown-key",
             );
         }

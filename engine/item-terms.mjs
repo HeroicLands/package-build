@@ -171,7 +171,7 @@ export const ITEM_NOTE_FIELDS = Object.freeze([
     Object.freeze({
         ...KIND_FIELD,
         describe:
-            "What sort of thing the item is, one of the item kinds. Required; it categorises " +
+            "What sort of thing the item is, one of the item kinds. Required; it categorizes " +
             "the item for the setting and reaches no game system.",
     }),
     Object.freeze({ ...NAME_FIELD, describe: "The item's name as a list entry reads it." }),

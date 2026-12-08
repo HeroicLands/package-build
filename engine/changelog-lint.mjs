@@ -662,7 +662,7 @@ function checkShape(text, codeLines, scaffoldLines, labels) {
                 rule: "changelog.empty-block",
                 severity: "error",
                 message:
-                    `changelog-check/empty-block the block labelled "${open.label}" has no ` +
+                    `changelog-check/empty-block the block labeled "${open.label}" has no ` +
                     "bullets — a block is a label line, then bullets",
             });
         open = null;
@@ -733,7 +733,7 @@ function checkShape(text, codeLines, scaffoldLines, labels) {
                     rule: "changelog.lead-paragraph",
                     severity: "error",
                     message:
-                        "changelog-check/lead-paragraph a changeset is labelled blocks of " +
+                        "changelog-check/lead-paragraph a changeset is labeled blocks of " +
                         "bullets; a paragraph before the first `**Label**` has no place",
                 });
             reportedLead = true;

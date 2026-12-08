@@ -118,7 +118,7 @@ export const REMAINING_DIAGNOSTIC_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "config.settlement-population-key",
         stages: ["configuration"],
-        description: "The settlement population policy uses only recognised keys.",
+        description: "The settlement population policy uses only recognized keys.",
     },
     {
         code: "config.settlement-population-mode",

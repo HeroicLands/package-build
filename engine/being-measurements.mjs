@@ -78,7 +78,7 @@ export function checkBeingMeasurement(note, key, parse) {
                 "data." +
                 key +
                 (key === "height" ?
-                    " needs metres or feet and inches, such as 1.91m or 6' 3\""
+                    " needs meters or feet and inches, such as 1.91m or 6' 3\""
                 :   " needs kilograms or pounds, such as 85kg or 187 lbs"),
         },
     ];

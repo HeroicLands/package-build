@@ -2785,7 +2785,7 @@ packageBuild:
 | [`packageBuild.texinfo`](#packagebuildtexinfo)                                             | array of objects                            | no       | `[]`                                                       |
 | `packageBuild.texinfoSource`                                                               | string                                      | no       | `docs`                                                     |
 
-> ``package-build config: `packageBuild.<key>` is not a recognised key (expected one of: stageDir, assets, assetTransform, shippingLicenses, baseStyles, manifest, manifestFlags, converterData, schema, clean, lang, deploy, release, bundle, container, e2e, proseLint, proseScore, settlementPopulation, texinfo, texinfoSource).``
+> ``package-build config: `packageBuild.<key>` is not a recognized key (expected one of: stageDir, assets, assetTransform, shippingLicenses, baseStyles, manifest, manifestFlags, converterData, schema, clean, lang, deploy, release, bundle, container, e2e, proseLint, proseScore, settlementPopulation, texinfo, texinfoSource).``
 
 ### `packageBuild.proseLint`
 
@@ -2818,7 +2818,7 @@ packageBuild:
 `packageBuild.proseLint.minWords` is refused with the same "must be a positive
 integer" text as `age`. Any other key is refused:
 
-> ``package-build config: `packageBuild.proseLint.<key>` is not a recognised key (expected one of: age, threshold, minWords, rules).``
+> ``package-build config: `packageBuild.proseLint.<key>` is not a recognized key (expected one of: age, threshold, minWords, rules).``
 
 ### `packageBuild.proseScore`
 
@@ -2884,11 +2884,11 @@ and `min` does not exceed `max`.
 `max` is refused with the same "must be a finite number" text as `min`. Any
 other key is refused:
 
-> ``package-build config: `packageBuild.proseScore.<key>` is not a recognised key (expected one of: minWords, bands).``
+> ``package-build config: `packageBuild.proseScore.<key>` is not a recognized key (expected one of: minWords, bands).``
 
-> ``package-build config: `packageBuild.proseScore.bands.<key>` is not a recognised key (expected one of: flesch, syllablesPerWord, meanSentenceWords, longestSentenceWords, unfamiliarWordPercent, nominalizationsPer1000Words).``
+> ``package-build config: `packageBuild.proseScore.bands.<key>` is not a recognized key (expected one of: flesch, syllablesPerWord, meanSentenceWords, longestSentenceWords, unfamiliarWordPercent, nominalizationsPer1000Words).``
 
-> ``package-build config: `packageBuild.proseScore.bands.<metric>.<key>` is not a recognised key (expected one of: min, max).``
+> ``package-build config: `packageBuild.proseScore.bands.<metric>.<key>` is not a recognized key (expected one of: min, max).``
 
 ### `packageBuild.stageDir` and `packageBuild.assets`
 
@@ -2929,7 +2929,7 @@ file the row staged stays as it is:
 
 > ``package-build config: `packageBuild.assets[<index>].from` must be a non-empty string.``
 
-> ``package-build config: `packageBuild.assets[<index>].<key>` is not a recognised key (expected one of: from, to, bindsTo).``
+> ``package-build config: `packageBuild.assets[<index>].<key>` is not a recognized key (expected one of: from, to, bindsTo).``
 
 `bindsTo` says that every file under this copy's `from` directory uses its
 filename, without the extension, as a foreign Address shortcode. `package`
@@ -2963,7 +2963,7 @@ packageBuild:
   shippingLicenses: [CC-BY-NC-SA-4.0]
 ```
 
-> ``package-build config: `packageBuild.shippingLicenses` must be a list of licence identifiers.``
+> ``package-build config: `packageBuild.shippingLicenses` must be a list of license identifiers.``
 
 > ``package-build config: `packageBuild.shippingLicenses` entry <index> must be a non-empty string.``
 
@@ -3105,7 +3105,7 @@ prose, are waived through [`exceptions`](#diagnostic-exceptions): a
 `lang.hardcoded-text` entry names the literal. Any other key under
 `packageBuild.lang` is refused:
 
-> ``package-build config: `packageBuild.lang.<key>` is not a recognised key (expected one of: sources, help, primary, scripts, templates, keyRoots, references).``
+> ``package-build config: `packageBuild.lang.<key>` is not a recognized key (expected one of: sources, help, primary, scripts, templates, keyRoots, references).``
 
 ### `packageBuild.deploy`
 
@@ -3533,7 +3533,7 @@ reported at the entry's `page` key in `package-build.config.yaml`:
 
 > ``package-build config: `packageBuild.texinfo[<index>]` must be a mapping.``
 
-> ``package-build config: `packageBuild.texinfo[<index>].<key>` is not a recognised key (expected one of: page, out, title).``
+> ``package-build config: `packageBuild.texinfo[<index>].<key>` is not a recognized key (expected one of: page, out, title).``
 
 > ``package-build config: `packageBuild.texinfo[<index>].page` must be a Markdown page path relative to the documentation tree, such as `index.md`.``
 
@@ -3614,7 +3614,7 @@ The other refusals:
 
 > ``package-build config: `packageBuild.settlementPopulation.urbanShare` is not allowed in complete mode.``
 
-> ``package-build config: `packageBuild.settlementPopulation.<key>` is not a recognised key.``
+> ``package-build config: `packageBuild.settlementPopulation.<key>` is not a recognized key.``
 
 ---
 

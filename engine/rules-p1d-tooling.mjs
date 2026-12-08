@@ -160,7 +160,7 @@ export const TOOLING_DIAGNOSTIC_RULES = ownedBy(
         },
         {
             code: "changelog.empty-block",
-            description: "A labelled changelog block holds at least one bullet.",
+            description: "A labeled changelog block holds at least one bullet.",
         },
         {
             code: "changelog.label-line",

@@ -74,17 +74,15 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
     },
     {
         code: "appearance.feature-hair-colour",
-        description:
-            "An extra feature leaves the hair colour to the appearance's hair colour field.",
+        description: "An extra feature leaves the hair color to the appearance's hair color field.",
     },
     {
         code: "appearance.feature-eye-colour",
-        description: "An extra feature leaves the eye colour to the appearance's eye colour field.",
+        description: "An extra feature leaves the eye color to the appearance's eye color field.",
     },
     {
         code: "appearance.feature-skin-colour",
-        description:
-            "An extra feature leaves the skin colour to the appearance's skin colour field.",
+        description: "An extra feature leaves the skin color to the appearance's skin color field.",
     },
     {
         code: "appearance.feature-complexion",
@@ -108,7 +106,7 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "appearance.feature-behaviour",
         description:
-            "An extra feature describes a physical mark and not behaviour, manner or temperament.",
+            "An extra feature describes a physical mark and not behavior, manner or temperament.",
     },
     {
         code: "appearance.feature-impression",

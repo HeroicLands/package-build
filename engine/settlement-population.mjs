@@ -24,7 +24,7 @@ export function normalizeSettlementPopulation(value, fail) {
         fail(where, "must be a mapping", "config.settlement-population-shape");
     for (const key of Object.keys(value))
         if (!["mode", "urbanShare"].includes(key))
-            fail(`${where}.${key}`, "is not a recognised key", "config.settlement-population-key");
+            fail(`${where}.${key}`, "is not a recognized key", "config.settlement-population-key");
     const mode = value.mode === undefined ? "ceiling" : value.mode;
     if (mode !== "ceiling" && mode !== "complete")
         fail(`${where}.mode`, "must be ceiling or complete", "config.settlement-population-mode");

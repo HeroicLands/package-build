@@ -78,7 +78,7 @@ describe("packageBuild.texinfo", () => {
         [
             "an unknown index role",
             [{ page: "a.md", indices: { options: "a" } }],
-            /indices\.options` is not a recognised key/,
+            /indices\.options` is not a recognized key/,
         ],
         [
             "an empty list of pages",
@@ -100,7 +100,7 @@ describe("packageBuild.texinfo", () => {
         [
             "an unknown key",
             [{ page: "a.md", base: "x" }],
-            /texinfo\[0\]\.base` is not a recognised key/,
+            /texinfo\[0\]\.base` is not a recognized key/,
         ],
         ["no page", [{ out: "a" }], /texinfo\[0\]\.page` must be a non-empty string/],
         [

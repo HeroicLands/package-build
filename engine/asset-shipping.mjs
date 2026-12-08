@@ -159,8 +159,8 @@ export function exclusionReason(record, additions = []) {
         !additions.includes(/** @type {string} */ (license))
     ) {
         return license ?
-                `its licence \`${license}\` is not one a package ships`
-            :   "its provenance states no licence";
+                `its license \`${license}\` is not one a package ships`
+            :   "its provenance states no license";
     }
     return "";
 }

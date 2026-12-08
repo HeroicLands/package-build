@@ -312,7 +312,7 @@ export const INVARIANT_FIELDS = Object.freeze([
         name: "world.equatorialCircumferenceKm",
         shape: "number",
         kind: "number",
-        describe: "The distance round the body at its equator, in kilometres.",
+        describe: "The distance round the body at its equator, in kilometers.",
     },
     {
         name: "world.surfaceGravityG",
@@ -354,13 +354,13 @@ export const INVARIANT_FIELDS = Object.freeze([
         name: "body.diameterKm",
         shape: "number",
         kind: "number",
-        describe: "The body's diameter, in kilometres.",
+        describe: "The body's diameter, in kilometers.",
     },
     {
         name: "body.orbitalRadiusKm",
         shape: "number",
         kind: "number",
-        describe: "How far the body orbits from the one it circles, in kilometres.",
+        describe: "How far the body orbits from the one it circles, in kilometers.",
     },
     {
         name: "body.orbit",

@@ -316,7 +316,7 @@ describe("a culture's appearance profile", () => {
             ].join("\n");
         const unreadable = lint(culture(profileLines({ height: range("male", "tall", "6' 3\"") })));
         expect(unreadable.map((f: any) => f.message)).toEqual([
-            expect.stringMatching(/data\.appearanceProfile\.height\.male\.min.*metres or feet/),
+            expect.stringMatching(/data\.appearanceProfile\.height\.male\.min.*meters or feet/),
         ]);
         const reversed = lint(culture(profileLines({ height: range("male", "6' 3\"", "5' 4\"") })));
         expect(reversed.map((f: any) => f.message)).toEqual([

@@ -211,7 +211,7 @@ export function deployedSuffix(suffix, pkg) {
  */
 export function shippingLicensesProblem(value) {
     if (value === undefined) return "";
-    if (!Array.isArray(value)) return "must be a list of licence identifiers";
+    if (!Array.isArray(value)) return "must be a list of license identifiers";
     for (const [index, entry] of value.entries()) {
         if (typeof entry !== "string" || entry.trim() === "") {
             return `entry ${index} must be a non-empty string`;

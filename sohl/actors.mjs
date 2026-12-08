@@ -221,7 +221,7 @@ export class Actors extends SystemActorCompiler {
      * silently dropped membership: the note says the being belongs somewhere,
      * and a sheet that shows nothing says it does not.
      *
-     * @param {Map<string, object>} itemsMap - The predefined-item catalogue.
+     * @param {Map<string, object>} itemsMap - The predefined-item catalog.
      * @param {string} actorId - The owning actor's id.
      * @param {object} fm - The note's frontmatter.
      * @param {string} ctx - Diagnostic context.
@@ -265,7 +265,7 @@ export class Actors extends SystemActorCompiler {
      * Bake each unopened skill's opening mastery level into the document.
      *
      * A skill whose `masteryLevelBase` is still null once the note's frontmatter
-     * has been merged onto the catalogue entry is *not yet opened*, and the
+     * has been merged onto the catalog entry is *not yet opened*, and the
      * client fills it in on import — `Skill Base × initSkillMult`, in
      * `SkillLogic.initialize`. Computing it here instead leaves the compiled
      * pack self-describing: what a being's skills open at is visible in the
@@ -274,7 +274,7 @@ export class Actors extends SystemActorCompiler {
      * This runs last because the Skill Base formula reads the actor's
      * attributes, so every attribute item has to exist first. It only ever
      * fills nulls — a skill that states a `masteryLevelBase`, whether from the
-     * catalogue or the note, keeps it untouched.
+     * catalog or the note, keeps it untouched.
      *
      * **The scores used are the ones just written.** `SkillLogic` resolves
      * `attr.<code>` to an attribute's *effective* score, after active effects;

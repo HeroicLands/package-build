@@ -207,7 +207,7 @@ export const ASSET_RECORD_FIELDS = Object.freeze([
         name: "license",
         from: "provenance",
         required: true,
-        describe: "The licence it is used under — an SPDX identifier, or terms.",
+        describe: "The license it is used under — an SPDX identifier, or terms.",
     }),
     Object.freeze({
         name: "notes",
@@ -299,7 +299,7 @@ const PROVENANCE_FIELD_BY_KEY = new Map(
  */
 const MISSING_KEY_CONSEQUENCE = Object.freeze({
     attribution: "no attribution",
-    license: "no licence",
+    license: "no license",
     ai: "no statement of whether it is machine-generated — and an unstated `ai` is never read as `false`, so none of them ships",
 });
 
@@ -664,7 +664,7 @@ export function collectAssetRecords(
                     `no provenance record covers this file — add \`${path.basename(absPath)}` +
                         `${PROVENANCE_SIDECAR_SUFFIX}\` beside it, or a \`${PROVENANCE_FILE}\` ` +
                         `in its directory or one above it up to ${root}/. Every asset states ` +
-                        "its attribution, its licence and whether it is machine-generated, " +
+                        "its attribution, its license and whether it is machine-generated, " +
                         "and the stage ships a file only on those answers",
                 );
             }

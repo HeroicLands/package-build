@@ -134,7 +134,7 @@ describe("the five failure classes", () => {
             {
                 name: "parentSkillCode",
                 code: "skill",
-                describe: "The skill this one specialises.",
+                describe: "The skill this one specializes.",
             },
         ],
     } as any;

@@ -84,7 +84,7 @@ const VALUE_DESC = Object.freeze({
     read: (raw) => parseValueDesc(raw),
 });
 
-/** Armour facings, each naming a body location and the side it covers. */
+/** Armor facings, each naming a body location and the side it covers. */
 const FACING = Object.freeze({
     shape: "list of `{location, side}`",
     read: (raw) =>
@@ -95,7 +95,7 @@ const FACING = Object.freeze({
 });
 
 /**
- * Name the note in an error the way its author will recognise it — by title,
+ * Name the note in an error the way its author will recognize it — by title,
  * falling back to the shortcode.
  *
  * @param {object} fm - The note's frontmatter.
@@ -522,7 +522,7 @@ export const ITEM_FIELDS = Object.freeze({
             describe: "How this society regards others: aligned, unaligned, rival or nemesis.",
         },
         {
-            // The organisational relation: which bodies this one answers to.
+            // The organizational relation: which bodies this one answers to.
             // A list, because an affiliation may sit under more than one at
             // once — an arcane tradition within an order, say.
             name: "data.parents",
@@ -693,7 +693,7 @@ export const ITEM_FIELDS = Object.freeze({
         // `…DurationBase` records what that rolled to; the date records *when
         // it happened*, and only play can know that. All four are
         // `worldTimeDateField()`s in SoHL's schema — nullable rather than
-        // sentinelled precisely because `0` is itself a valid world time — so
+        // sentineled precisely because `0` is itself a valid world time — so
         // there is no blank an author could honestly write either.
         //
         // Declaring them does two things at once: the key is left out of the
@@ -840,7 +840,7 @@ export const ITEM_FIELDS = Object.freeze({
             to: "impairedByRoles",
             ...AS_AUTHORED,
             default: [],
-            describe: "Body-part roles whose impairment penalises tests against this attribute.",
+            describe: "Body-part roles whose impairment penalizes tests against this attribute.",
         },
     ]),
 
@@ -1080,7 +1080,7 @@ export const ITEM_FIELDS = Object.freeze({
             code: "skill",
             ...AS_AUTHORED,
             default: "",
-            describe: "Shortcode of the skill this one specialises, for a specialisation.",
+            describe: "Shortcode of the skill this one specializes, for a specialization.",
         },
         {
             name: "adoptParentMasteryLevel",
@@ -1101,7 +1101,7 @@ export const ITEM_FIELDS = Object.freeze({
             to: "impairedByRoles",
             ...AS_AUTHORED,
             default: [],
-            describe: "Body-part roles whose impairment penalises tests against this skill.",
+            describe: "Body-part roles whose impairment penalizes tests against this skill.",
         },
         COMBAT_TECHNIQUE_STRIKE_MODE,
     ]),

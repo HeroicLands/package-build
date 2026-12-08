@@ -32,8 +32,8 @@
  * - a **being**, whose attributes, skills, mystical abilities and carried gear
  *   are one flat `sohl.items` list that has to be sorted before it can be
  *   shown;
- * - **armour**, whose protection is shown as a full set of four aspects, with
- *   an unstated one rendered `0` rather than dropped — armour that stops
+ * - **armor**, whose protection is shown as a full set of four aspects, with
+ *   an unstated one rendered `0` rather than dropped — armor that stops
  *   nothing edged is a fact, not a gap;
  * - a **weapon**, whose strike modes are shown one per line, with an unstated
  *   value rendered `—` for the same reason;
@@ -89,10 +89,10 @@ export const UNSTATED = "—";
 const PROTECTION_PREFIX = "protection.";
 
 /**
- * The declarations of the four aspects armour is rated against, in the order a
+ * The declarations of the four aspects armor is rated against, in the order a
  * sheet shows them.
  *
- * Taken from the armour field declaration rather than listed: the declaration
+ * Taken from the armor field declaration rather than listed: the declaration
  * names `protection.blunt`, `protection.edged` and the rest, so the set, its
  * order **and where each is authored** come from the same place the compiler
  * reads them. Carrying the whole declaration rather than the aspect's word is
@@ -108,7 +108,7 @@ export const PROTECTION_FIELDS = Object.freeze(
     ),
 );
 
-/** A skill family whose humanised name reads wrong. */
+/** A skill family whose humanized name reads wrong. */
 const SKILL_GROUP_LABELS = Object.freeze({ combattechnique: "Combat Techniques" });
 
 /**
@@ -117,7 +117,7 @@ const SKILL_GROUP_LABELS = Object.freeze({ combattechnique: "Combat Techniques" 
  *
  * **Not a second field list.** The fields come from {@link NOTE_SCHEMAS}, and
  * a field this overlay does not mention still gets a row under its own
- * humanised name — so a field added to a type reaches the box with no edit
+ * humanized name — so a field added to a type reaches the box with no edit
  * here. What the overlay adds is the two things a compiler's field list cannot
  * say, because they are about a page rather than about a document:
  *
@@ -166,7 +166,7 @@ export const SOHL_FIELD_PRESENTATION = Object.freeze({
     initSkillMult: Object.freeze({ label: "Init multiplier" }),
     initDiceFormula: Object.freeze({ label: "Initiative dice" }),
     valueDesc: Object.freeze({ label: "Scale" }),
-    parentSkillCode: Object.freeze({ label: "Specialises" }),
+    parentSkillCode: Object.freeze({ label: "Specializes" }),
     assocSkillCode: Object.freeze({ label: "Associated skill" }),
     assocAffiliationCode: Object.freeze({ label: "Associated affiliation" }),
     bodyLocationCode: Object.freeze({ label: "Body location" }),
@@ -191,7 +191,7 @@ const MODEL_TYPES = new Set(Object.keys(NOTE_SCHEMAS));
  *
  * `model` is an Address, read by the same grammar every wikilink is —
  * `type-shortcode` within this package, `package-system-type-shortcode` to
- * name a dependency's catalogue. This decode answers neither of the two
+ * name a dependency's catalog. This decode answers neither of the two
  * questions {@link module:engine/address} asks about the package: a runtime
  * lookup among one actor's embedded items resolves by `(type, shortcode)`
  * alone, where packages do not exist, so a fully qualified `model` is read for
@@ -390,10 +390,10 @@ export function beingSections(fm, { block, resolve }) {
 }
 
 /**
- * Armour's box: whatever the note states, then the protection it gives.
+ * Armor's box: whatever the note states, then the protection it gives.
  *
- * Protection is shown whole, with an aspect nobody stated rendered `0`. Armour
- * that stops nothing edged is a fact about the armour, and dropping the row
+ * Protection is shown whole, with an aspect nobody stated rendered `0`. Armor
+ * that stops nothing edged is a fact about the armor, and dropping the row
  * would leave a reader to guess whether it was unstated or nil.
  *
  * @param {object} fm - The note's frontmatter.
@@ -421,7 +421,7 @@ export function armorSections(fm, ctx) {
  * A mode that states no attack modifier, no impact or no length is shown with
  * {@link UNSTATED} in that place rather than with the clause missing: the
  * modes are read against each other, and a line that is shorter than its
- * neighbour for no visible reason reads as a fault.
+ * neighbor for no visible reason reads as a fault.
  *
  * @param {object} fm - The note's frontmatter.
  * @param {object} ctx - The section context.

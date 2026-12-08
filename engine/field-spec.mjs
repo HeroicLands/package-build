@@ -210,7 +210,7 @@ export { setPath };
  *   at, crystallized when the phase runs. World time does not exist while
  *   content is compiled, so there is no authoring-time value — and `0` is
  *   itself a valid world time, which is why such a field is nullable rather
- *   than sentinelled and why a default cannot stand in for one.
+ *   than sentineled and why a default cannot stand in for one.
  *
  *   Nothing else stops a note writing one. The three checks that might have
  *   each declined for its own correct reason —

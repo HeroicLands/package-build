@@ -194,7 +194,7 @@ export function buildMaps({
                 rule: "map.border-unresolved",
                 file: unresolvedFile(world, place),
                 severity: "warning",
-                message: `place "${place}" names "${to}" in a border or a route, and no place declares that shortcode; the map centred on "${centre}" leaves it out`,
+                message: `place "${place}" names "${to}" in a border or a route, and no place declares that shortcode; the map centered on "${centre}" leaves it out`,
             });
         }
         emit(`from-${centre}`, fromDot(layout, places, { scale }), "neato", 2);
@@ -208,7 +208,7 @@ export function buildMaps({
                 rule: "map.chart-border-unresolved",
                 file: unresolvedFile(world, place),
                 severity: "warning",
-                message: `place "${place}" names "${to}" in a border or a route, and no place declares that shortcode; the chart centred on "${centre}" leaves it out`,
+                message: `place "${place}" names "${to}" in a border or a route, and no place declares that shortcode; the chart centered on "${centre}" leaves it out`,
             });
         }
         emit(`chart-${centre}`, fromDot(layout, places, { scale }), "neato", 2);

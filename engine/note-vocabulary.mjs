@@ -480,19 +480,19 @@ export const BEING_LOOK_VOCABULARY = Object.freeze({
         ["ebony", "Ebony", "The darkest skin, near-black."],
     ]),
     "appearance.complexion": lookWords([
-        ["ashen", "Ashen", "Grey and drained; the skin of serious illness, shock or terror."],
-        ["blotchy", "Blotchy", "Uneven in colour, patched red or pale."],
+        ["ashen", "Ashen", "Gray and drained; the skin of serious illness, shock or terror."],
+        ["blotchy", "Blotchy", "Uneven in color, patched red or pale."],
         ["chapped", "Chapped", "Reddened and cracked by cold and wind."],
         ["clear", "Clear", "Free of blemish, mark or broken vessel."],
         ["freckled", "Freckled", "Freckled, in patches or across the whole face."],
-        ["jaundiced", "Jaundiced", "Yellowed, the colour a failing liver gives."],
+        ["jaundiced", "Jaundiced", "Yellowed, the color a failing liver gives."],
         ["leathery", "Leathery", "Thickened and toughened by years of exposure."],
         ["oily", "Oily", "Carrying a greasy sheen."],
         ["pasty", "Pasty", "Pale and doughy; the skin of indoor work and poor feeding."],
         ["pimpled", "Pimpled", "Presently broken out, with pimples at brow, cheek or jaw."],
         ["pockmarked", "Pockmarked", "Pitted by pox, or by deep pimples long since healed."],
         ["rough", "Rough", "Coarse in texture, without the wear of outdoor work."],
-        ["ruddy", "Ruddy", "High colour at cheek and nose, from weather, drink or constitution."],
+        ["ruddy", "Ruddy", "High color at cheek and nose, from weather, drink or constitution."],
         ["sallow", "Sallow", "Yellowish and bloodless."],
         [
             "scabrous",
@@ -511,7 +511,7 @@ export const BEING_LOOK_VOCABULARY = Object.freeze({
         [
             "vitiligo",
             "Vitiligo",
-            "Patched with white where the skin has lost its colour, most often at face, hands and mouth. The tone it has lost is still what `skin_color` states.",
+            "Patched with white where the skin has lost its color, most often at face, hands and mouth. The tone it has lost is still what `skin_color` states.",
         ],
         ["wan", "Wan", "Pale and drained; the skin of exhaustion or convalescence."],
         ["weathered", "Weathered", "Worn and lined by sun and wind; the skin of outdoor work."],
@@ -688,14 +688,14 @@ const APPEARANCE_PROFILE_FIELD = Object.freeze({
                         name: "min",
                         kind: "string",
                         required: true,
-                        shape: "a height in metres or feet and inches",
+                        shape: "a height in meters or feet and inches",
                         describe: "The shortest height drawn.",
                     }),
                     Object.freeze({
                         name: "max",
                         kind: "string",
                         required: true,
-                        shape: "a height in metres or feet and inches",
+                        shape: "a height in meters or feet and inches",
                         describe: "The tallest height drawn.",
                     }),
                 ]),
@@ -1839,7 +1839,7 @@ export const NOTE_VOCABULARY = Object.freeze({
             TOKEN_ICON,
             TEMPLATE_PRIORITY,
             MOVEMENT_PROFILE_FIELD,
-            { name: "archetypes", ...TEXT_LIST, describe: "Archetypal behaviours the being fits." },
+            { name: "archetypes", ...TEXT_LIST, describe: "Archetypal behaviors the being fits." },
             { name: "occupation", ...TEXT, describe: "What the being does for a living." },
             {
                 name: "occupationNote",
@@ -1957,10 +1957,10 @@ export const NOTE_VOCABULARY = Object.freeze({
             },
             {
                 name: "height",
-                shape: "metres or feet and inches",
+                shape: "meters or feet and inches",
                 kind: "string",
                 check: (note) => checkBeingMeasurement(note, "height", parseBeingHeight),
-                describe: "Height in metres or feet and inches.",
+                describe: "Height in meters or feet and inches.",
             },
             {
                 name: "weight",
@@ -1977,9 +1977,9 @@ export const NOTE_VOCABULARY = Object.freeze({
                     `Relative frame — one of ${wordList(BEING_FRAMES)}. ` +
                     "See [a being's look](format-details.md#a-beings-look) for what each word means.",
             },
-            lookField("appearance.eye_color", "Eye colour"),
-            lookField("appearance.hair_color", "Hair colour"),
-            lookField("appearance.skin_color", "Skin colour"),
+            lookField("appearance.eye_color", "Eye color"),
+            lookField("appearance.hair_color", "Hair color"),
+            lookField("appearance.skin_color", "Skin color"),
             lookField("appearance.hair_texture", "Hair texture"),
             lookField("appearance.hair_style", "How the hair is worn"),
             lookField("appearance.facial_hair", "Facial hair, where the being has any"),
@@ -2045,8 +2045,8 @@ export const NOTE_VOCABULARY = Object.freeze({
                 describe:
                     "The visible physical marks no word covers, each a short plain description " +
                     "of one: `a burn scar on the left forearm`, `a missing finger`. An entry " +
-                    "stating a hair, eye or skin colour or a skin condition, gear or clothing, a " +
-                    "voice, behaviour or manner, an impression, handedness, sterility or an " +
+                    "stating a hair, eye or skin color or a skin condition, gear or clothing, a " +
+                    "voice, behavior or manner, an impression, handedness, sterility or an " +
                     "apparent age is an error, as is any punctuation but a hyphen or apostrophe " +
                     "inside a word. See [a being's look](format-details.md#a-beings-look).",
             },
@@ -2503,7 +2503,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ...LINK,
                 ref: "skill",
                 accepts: ["skill"],
-                describe: "The skill this one specialises.",
+                describe: "The skill this one specializes.",
             },
             NAMES_FIELD,
             FAMILY_FIELD,
@@ -2756,7 +2756,7 @@ export const NOTE_VOCABULARY = Object.freeze({
             {
                 name: "color",
                 ...TEXT,
-                describe: "The folder's colour, as a CSS hex code. Unset for Foundry's default.",
+                describe: "The folder's color, as a CSS hex code. Unset for Foundry's default.",
             },
         ]),
     }),
@@ -3067,8 +3067,8 @@ export const NOTE_VOCABULARY = Object.freeze({
                 }),
                 check: checkRoutes,
                 describe:
-                    "Journeys from this place's centre — where the destination lies, how " +
-                    "it is travelled, and about how many days it takes.",
+                    "Journeys from this place's center — where the destination lies, how " +
+                    "it is traveled, and about how many days it takes.",
             },
             // What a body states about itself: its size, its year, its moon.
             // Legal on a `world` or a `celestial` and nowhere else, which the

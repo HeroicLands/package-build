@@ -94,7 +94,7 @@ it.each([
     ["self", source, null, /itself/],
     ["cycle", target, { ai: true, nonAiAlternative: source }, /non-AI/],
     ["unknown", target, {}, /non-AI/],
-    ["license", target, { ai: false, license: "unlisted" }, /licence/],
+    ["license", target, { ai: false, license: "unlisted" }, /license/],
 ] as const)(
     "refuses %s targets after collecting the full index",
     (_label, alternative, targetFields, message) => {
@@ -328,7 +328,7 @@ for (const ai of [false, undefined]) {
         ["undeclared", "library-none-icon-drawing", null, /undeclared/],
         ["unknown target", target, {}, /explicitly non-AI/],
         ["AI target", target, { ai: true, nonAiAlternative: source }, /explicitly non-AI/],
-        ["license", target, { ai: false, license: "unlisted" }, /licence/],
+        ["license", target, { ai: false, license: "unlisted" }, /license/],
     ] as const)(
         `refuses %s declarations with source AI status ${ai ?? "unknown"}`,
         (_label, alternative, targetFields, message) => {

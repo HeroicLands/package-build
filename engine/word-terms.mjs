@@ -237,7 +237,7 @@ export const WORD_FIELDS = Object.freeze([
         shape: "a respelling such as `sol-MEH-reh`",
         describe:
             "A respelling in hyphen-separated syllables, the stressed one in capitals: letters, " +
-            "apostrophes and hyphens only, and at most one capitalised syllable.",
+            "apostrophes and hyphens only, and at most one capitalized syllable.",
     }),
     Object.freeze({
         name: "tones",

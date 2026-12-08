@@ -143,7 +143,7 @@ export const ROUTE_FIELDS = Object.freeze([
         kind: "string",
         required: true,
         shape: `one of ${ROUTE_MODES.join(", ")}`,
-        describe: "How the journey is travelled.",
+        describe: "How the journey is traveled.",
     }),
     Object.freeze({
         name: "days",

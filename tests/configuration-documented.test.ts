@@ -295,7 +295,7 @@ describe("the `packageBuild` section is documented", () => {
                     sharedMinimal({ settlementPopulation: { __unrecognised__: 1 } }),
                 ),
             ),
-        ).toContain("is not a recognised key");
+        ).toContain("is not a recognized key");
         assertDocuments("packageBuild.settlementPopulation", keys);
         const mode = thrown(() =>
             resolvePackageBuildConfig(

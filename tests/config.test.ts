@@ -291,12 +291,12 @@ describe("the localization guards", () => {
                     lang: { retained: [{ prefix: "SOHL.a.", reason: "Built at run time." }] },
                 }),
             ),
-        ).toThrow(/packageBuild\.lang\.retained.*is not a recognised key/);
+        ).toThrow(/packageBuild\.lang\.retained.*is not a recognized key/);
         expect(() =>
             resolvePackageBuildConfig(
                 shared({ lang: { allow: [{ literal: "x", reason: "Not prose." }] } }),
             ),
-        ).toThrow(/packageBuild\.lang\.allow.*is not a recognised key/);
+        ).toThrow(/packageBuild\.lang\.allow.*is not a recognized key/);
     });
 
     it("rejects an unknown key in the section", () => {

@@ -18,6 +18,13 @@ import { renderItemFieldReference } from "../engine/field-reference.mjs";
 import { readMatter } from "../engine/note-matter.mjs";
 import { authoredFields } from "../engine/field-spec.mjs";
 import { compareFields } from "../engine/schema-check.mjs";
+import { NOTE_FIELD_PRESENTATION } from "../engine/infobox.mjs";
+import { SOHL_FIELD_PRESENTATION } from "../sohl/infobox.mjs";
+import { BEING_ARCHETYPES, BEING_LOOK_VOCABULARY } from "../engine/note-vocabulary.mjs";
+import { EXPRESSION_HELPERS } from "../engine/markdown-expressions.mjs";
+import { PAGE_LIST_ATTRIBUTES } from "../engine/page-lists.mjs";
+import { ASSET_RECORD_FIELDS } from "../engine/asset-index.mjs";
+import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
 import schema from "./fixtures/content-format/schema-sohl.json";
 
 /** Build one type's `system` block from a bare `sohl:` block. */
@@ -82,6 +89,293 @@ describe("ITEM_FIELDS is the one list", () => {
                 expect((field as any).shape, `${type}.${(field as any).name}`).toBeTruthy();
             }
         }
+    });
+});
+
+// The descriptions, shapes and labels render into the generated reference
+// pages and the infoboxes, which read in American English. A backticked span is
+// a key or an identifier and keeps its own spelling, so it is not checked.
+// `metre` alone is verse terminology, the name the `data.metres` field declares,
+// and is not flagged; a metre or metres measuring a length — after a number,
+// after "in" or "of", or beside feet, yards or inches — is.
+describe("the rendered field and rule text uses American spelling", () => {
+    const BRITISH_WORDS = new RegExp(
+        "\\b(?:" +
+            [
+                "[a-z]*(?:colour|honour|humour|neighbour|favour|behaviour|armour|labour|flavour|rumour|vigour|harbour|odour|vapour|endeavour|rigour|parlour|savour|splendour|valour|clamour|candour|ardour|fervour|saviour|tumour|succour)[a-z]*",
+                "[a-z]*(?:centre|theatre|litre|fibre|calibre|lustre|sabre|spectre|sombre|meagre|sceptre|mitre|manoeuvre|kilometre|centimetre|millimetre)(?:s|d)?",
+                "centring",
+                "analogues?",
+                "(?:un)?(?:level|travel|cancel|label|model|fuel|signal|marshal|channel|counsel|dial|total|quarrel|tunnel|rival|equal|jewel|pencil|shovel|swivel|bevel|panel|parcel|grovel|revel|unravel)l(?:ed|ing|ers?)",
+                "[a-z]*(?:anaesth|paediatr|haemo|haema|orthopaed|encyclopaed|oesoph|oestr|foet|diarrhoe|anaem|aetiolog|mediaev|palaeo)[a-z]*",
+                "grey(?:s|ed|ing|ish|ness)?",
+                "judgements?",
+                "defences?",
+                "offences?",
+                "licences?",
+                "programmes?",
+                "ageing",
+                "whilst",
+                "amongst",
+                "aluminium",
+                "cheques?",
+                "tyres?",
+                "ploughs?",
+                "storeys?",
+                "draughts?",
+                "sceptic(?:s|al|ism)?",
+            ].join("|") +
+            ")\\b",
+        "gi",
+    );
+
+    // Every word with an -ise, -isation or -yse ending. Each is then reduced to
+    // its -ise base and kept only when that base is American as well.
+    const SUFFIXED = /\b[a-z]+(?:is(?:e|es|ed|ing)|isations?|ys(?:e|ed|ing))\b/gi;
+
+    // Endings no British -ize word shares: an -ise base ending in one of these
+    // is American spelling.
+    const AMERICAN_ENDINGS = [
+        "wise",
+        "cise",
+        "vise",
+        "guise",
+        "chise",
+        "uise",
+        "oise",
+        "aise",
+        "prise",
+    ];
+
+    // American -ise bases whose ending a British -ize word also has (rise and
+    // categorise, premise and minimise, expertise and dramatise), so they are
+    // listed whole.
+    const AMERICAN_BASES = new Set([
+        "rise",
+        "arise",
+        "sunrise",
+        "moonrise",
+        "uprise",
+        "premise",
+        "promise",
+        "demise",
+        "compromise",
+        "surmise",
+        "chemise",
+        "merchandise",
+        "paradise",
+        "expertise",
+        "advertise",
+        "chastise",
+        "treatise",
+        "mortise",
+        "despise",
+        "anise",
+        "valise",
+    ]);
+
+    // Words the suffix match catches that are no -ise verb at all: plurals of
+    // -is nouns and the noun of improvise.
+    const AMERICAN_WORDS = new Set([
+        "metropolises",
+        "irises",
+        "trellises",
+        "improvisation",
+        "improvisations",
+    ]);
+
+    const americanSuffixed = (word: string): boolean => {
+        if (AMERICAN_WORDS.has(word)) return true;
+        if (/isations?$/.test(word) || /ys(?:e|ed|ing)$/.test(word)) return false;
+        const base = word.replace(/is(?:e|es|ed|ing)$/, "ise");
+        return (
+            AMERICAN_BASES.has(base) ||
+            AMERICAN_BASES.has(base.replace(/^un/, "")) ||
+            AMERICAN_ENDINGS.some((ending) => base.endsWith(ending))
+        );
+    };
+
+    // `metre` or `metres` as a length rather than a verse measure.
+    const METRIC_LENGTH =
+        /(?:\b\d+(?:\.\d+)?\s*|\b(?:in|of|decimal|whole|square|cubic)\s+)metres?\b|\bmetres?\s+(?:or|and)\s+(?:feet|foot|yards?|inches)\b/gi;
+
+    const britishForms = (text: string): string[] => {
+        const prose = text.replace(/`[^`]*`/g, " ");
+        const found = [...prose.matchAll(BRITISH_WORDS)].map(([word]) => word.toLowerCase());
+        for (const [match] of prose.matchAll(METRIC_LENGTH)) {
+            found.push((/metres?/i.exec(match) as RegExpExecArray)[0].toLowerCase());
+        }
+        for (const [match] of prose.matchAll(SUFFIXED)) {
+            const word = match.toLowerCase();
+            if (!americanSuffixed(word)) found.push(word);
+        }
+        return found;
+    };
+
+    const RENDERED_KEYS = new Set(["describe", "description", "label", "shape", "summary"]);
+
+    /** Every rendered string under `root`, each with the path it sits at. */
+    const renderedText = (
+        root: unknown,
+        where: string,
+        out: Array<[string, string]>,
+        seen = new WeakSet<object>(),
+    ): Array<[string, string]> => {
+        if (!root || typeof root !== "object" || seen.has(root)) return out;
+        const proto = Object.getPrototypeOf(root);
+        if (!Array.isArray(root) && proto !== Object.prototype && proto !== null) return out;
+        seen.add(root);
+        for (const [key, value] of Object.entries(root)) {
+            const at = Array.isArray(root) ? `${where}[${key}]` : `${where}.${key}`;
+            if (typeof value === "string") {
+                if (RENDERED_KEYS.has(key)) out.push([at, value]);
+            } else {
+                renderedText(value, at, out, seen);
+            }
+        }
+        return out;
+    };
+
+    it("flags British spellings", () => {
+        for (const word of [
+            "specialises",
+            "specialised",
+            "specialising",
+            "recognise",
+            "categorise",
+            "memorise",
+            "minimise",
+            "emphasise",
+            "theorised",
+            "practise",
+            "organisation",
+            "analyse",
+            "analysed",
+            "paralysing",
+            "colour",
+            "honourable",
+            "neighbours",
+            "behavioural",
+            "favourite",
+            "humour",
+            "armour",
+            "labour",
+            "flavour",
+            "centre",
+            "centred",
+            "theatre",
+            "litres",
+            "fibre",
+            "kilometres",
+            "analogue",
+            "levelled",
+            "travelled",
+            "travellers",
+            "cancelled",
+            "unlabelled",
+            "modelling",
+            "judgement",
+            "defence",
+            "licence",
+            "grey",
+            "anaemia",
+            "manoeuvre",
+        ]) {
+            expect(britishForms(`It is ${word} here.`), word).toEqual([word]);
+        }
+        for (const [text, word] of [
+            ["Height in metres or feet and inches.", "metres"],
+            ["It needs metres or feet and inches.", "metres"],
+            ["It stands 1.91 metres tall.", "metres"],
+            ["A wall of 3metres.", "metres"],
+            ["Cloth is sold by the metre and yard.", "metre"],
+        ]) {
+            expect(britishForms(text), text).toEqual([word]);
+        }
+    });
+
+    it("passes American words that share a British ending", () => {
+        for (const word of [
+            "raising",
+            "rising",
+            "arising",
+            "promising",
+            "uncompromising",
+            "surprising",
+            "comprising",
+            "noise",
+            "noises",
+            "poised",
+            "cruise",
+            "analyses",
+            "advise",
+            "otherwise",
+            "exercise",
+            "promise",
+            "raise",
+            "rise",
+            "surprise",
+            "precise",
+            "revise",
+            "supervise",
+            "enterprise",
+            "expertise",
+            "franchise",
+            "merchandise",
+            "premise",
+            "treatise",
+            "paradise",
+            "demise",
+            "compromise",
+            "disguise",
+            "appraises",
+            "metropolises",
+            "dialogue",
+            "catalogue",
+            "metres",
+            "respelling",
+            "installed",
+            "color",
+            "center",
+            "traveled",
+            "labeled",
+            "gray",
+        ]) {
+            expect(britishForms(`It is ${word} here.`), word).toEqual([]);
+        }
+        expect(britishForms("One of `grey`, `colour` or `centre`.")).toEqual([]);
+        for (const text of [
+            "The metres a verse div's scan names.",
+            "What a verse div names the metre by.",
+            "A metre of three beats.",
+            "Height in meters or feet and inches.",
+        ]) {
+            expect(britishForms(text), text).toEqual([]);
+        }
+    });
+
+    it("writes every description, shape and label in American spelling", () => {
+        const texts: Array<[string, string]> = [];
+        const seen = new WeakSet<object>();
+        renderedText(ITEM_FIELDS, "ITEM_FIELDS", texts, seen);
+        renderedText(NOTE_SCHEMAS, "NOTE_SCHEMAS", texts, seen);
+        renderedText(BEING_LOOK_VOCABULARY, "BEING_LOOK_VOCABULARY", texts, seen);
+        renderedText(NOTE_FIELD_PRESENTATION, "NOTE_FIELD_PRESENTATION", texts, seen);
+        renderedText(SOHL_FIELD_PRESENTATION, "SOHL_FIELD_PRESENTATION", texts, seen);
+        renderedText(EXPRESSION_HELPERS, "EXPRESSION_HELPERS", texts, seen);
+        renderedText(PAGE_LIST_ATTRIBUTES, "PAGE_LIST_ATTRIBUTES", texts, seen);
+        renderedText(ASSET_RECORD_FIELDS, "ASSET_RECORD_FIELDS", texts, seen);
+        for (const [name, meaning] of Object.entries(BEING_ARCHETYPES)) {
+            texts.push([`BEING_ARCHETYPES.${name}`, String(meaning)]);
+        }
+        for (const rule of createPackageDiagnosticRuleRegistry().list() as any[]) {
+            texts.push([`rule ${rule.code}`, String(rule.description ?? "")]);
+        }
+        expect(texts.length).toBeGreaterThan(100);
+        const found = texts.flatMap(([where, text]) =>
+            britishForms(text).map((word) => `${where}: ${word}`),
+        );
+        expect(found).toEqual([]);
     });
 });
 
@@ -549,13 +843,13 @@ describe.each(GEAR_TYPES)("%s crafting fields", (type) => {
     }
 
     it("declares every crafting output in the schema and author vocabulary", () => {
-        const fields = ITEM_FIELDS[type];
+        const fields = ITEM_FIELDS[type] as readonly any[];
         for (const target of CRAFT_TARGETS) {
             expect(fields.filter((field) => field.to === target)).toHaveLength(1);
-            expect(schema.documents.Item[type].inherited).toContain(target);
+            expect((schema as any).documents.Item[type].inherited).toContain(target);
             expect(NOTE_SCHEMAS[type]).toContain(fields.find((field) => field.to === target));
         }
-        const findings = lintNote(
+        const findings: any[] = lintNote(
             {
                 file: "Gear.md",
                 type,
@@ -574,7 +868,7 @@ describe.each(GEAR_TYPES)("%s crafting fields", (type) => {
                 schemas: NOTE_SCHEMAS,
                 index: {
                     notes: [],
-                    shortcodeHit: (kind, code) =>
+                    shortcodeHit: (kind: string, code: string) =>
                         kind === "skill" && ["wpnc", "mtlc", "mnrl"].includes(code) ?
                             { shortcode: code }
                         :   null,
@@ -599,7 +893,7 @@ describe("crafting validation shared by lint and compilation", () => {
             to: "craftCost",
             default: null,
             describe: "Expense.",
-            validate: (value, context) => {
+            validate: (value: unknown, context: object) => {
                 expect(value).toBeNull();
                 contexts.push(context);
             },
@@ -612,7 +906,7 @@ describe("crafting validation shared by lint and compilation", () => {
             data: { kind: "miscgear" },
             sohl: { system: { craftCost: null } },
         };
-        const findings = lintNote({ file: "Gear.md", type: "miscgear", raw: "", fm }, {
+        const findings: any[] = lintNote({ file: "Gear.md", type: "miscgear", raw: "", fm }, {
             schemas: { miscgear: [field] },
         } as any);
         expect(findings.filter((finding) => /craft/.test(finding.message))).toEqual([]);
@@ -633,13 +927,13 @@ describe("crafting validation shared by lint and compilation", () => {
             "---",
         ].join("\n");
         const fm = readMatter(raw).data;
-        const findings = lintNote(
+        const findings: any[] = lintNote(
             { file: "Gear.md", type, raw, fm } as any,
             {
                 schemas: NOTE_SCHEMAS,
                 index: {
                     notes: [],
-                    shortcodeHit: (kind, code) =>
+                    shortcodeHit: (kind: string, code: string) =>
                         kind === "skill" && ["wpnc", "mtlc", "mnrl"].includes(code) ?
                             { shortcode: code }
                         :   null,
@@ -664,7 +958,7 @@ describe("crafting validation shared by lint and compilation", () => {
             "      hoursPerDay: 10",
             "---",
         ].join("\n");
-        const findings = lintNote(
+        const findings: any[] = lintNote(
             { file: "Skill.md", type: "skill", raw, fm: readMatter(raw).data } as any,
             { schemas: NOTE_SCHEMAS } as any,
         );

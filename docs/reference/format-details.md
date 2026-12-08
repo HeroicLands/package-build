@@ -2419,7 +2419,7 @@ renders as:
 
 Inside a face's run, the element keeps the face's Regular: `font-synthesis:
 none`, with no slant and no added weight. The two classes and the rubric's
-colour are described in [the theme](theme-pages.md#emphasis-in-a-script).
+color are described in [the theme](theme-pages.md#emphasis-in-a-script).
 
 Each of these is an error at the key or the entry at fault:
 
@@ -2550,7 +2550,7 @@ is never split into names. Creator lists preserve order and repeated entries.
 | `subject`          | provenance  | The required author-declared subject of an image or icon, chosen from the closed list below.                                                                                                                                         |
 | `kind`             | provenance  | An optional plain-text kind for an image or icon.                                                                                                                                                                                    |
 | `nonAiAlternative` | master only | The canonical Address of a non-AI image or icon alternative, or `null` when absent. Provenance sidecars cannot declare it.                                                                                                           |
-| `license`          | provenance  | The licence it is used under — an SPDX identifier, or terms.                                                                                                                                                                         |
+| `license`          | provenance  | The license it is used under — an SPDX identifier, or terms.                                                                                                                                                                         |
 | `notes`            | provenance  | Anything else a person reading the attribution needs.                                                                                                                                                                                |
 | `role`             | provenance  | What the picture is for — `portrait`, `emblem`, `banner`, `plate` or `map`. Absent for an ordinary picture; a value outside that set is a finding. The `image` type only — a value on an `icon` address is a finding and is dropped. |
 | `width`            | the walk    | The file's pixel width, read from its own header. Blank for an SVG, which has no pixel dimensions.                                                                                                                                   |
@@ -3544,13 +3544,13 @@ changes the other's behavior.
 
 ##### Position is `float`
 
-| `float` value  | book                 | website and Foundry journal     |
-| -------------- | -------------------- | ------------------------------- |
-| `top-left`     | top of the column    | floated left, text wraps        |
-| `bottom-left`  | bottom of the column | floated left, text wraps        |
-| `top-right`    | top of the column    | floated right, text wraps       |
-| `bottom-right` | bottom of the column | floated right, text wraps       |
-| `center`       | top of the column    | centred, with no text beside it |
+| `float` value  | book                 | website and Foundry journal      |
+| -------------- | -------------------- | -------------------------------- |
+| `top-left`     | top of the column    | floated left, text wraps         |
+| `bottom-left`  | bottom of the column | floated left, text wraps         |
+| `top-right`    | top of the column    | floated right, text wraps        |
+| `bottom-right` | bottom of the column | floated right, text wraps        |
+| `center`       | top of the column    | centered, with no text beside it |
 
 **Print cannot wrap text around an arbitrary shape.** A Typst float occupies
 the column measure, so in the book only the vertical half of a position has an
@@ -4938,12 +4938,12 @@ Being and vehicle notes may declare `data.movementProfiles` as a list of closed 
 | `died`                               | `date \| unknown`                              | When the being died; absent, it is alive                                                                                                              |
 | `age`                                | `34 \| ~34`                                    | Age in years, stated only to override what `born` says; `~` marks an estimate                                                                         |
 | `ageYears`                           | `number`                                       | Written by the compiler beside an `age` estimate — the `~` stripped; a note never authors this                                                        |
-| `height`                             | `1.91m \| 6' 3"`                               | Height in metres or feet and inches                                                                                                                   |
+| `height`                             | `1.91m \| 6' 3"`                               | Height in meters or feet and inches                                                                                                                   |
 | `weight`                             | `85kg \| 187 lbs`                              | Body weight in kilograms or pounds                                                                                                                    |
 | `frame`                              | `scant \| light \| medium \| heavy \| massive` | Relative frame — see [a being's look](#a-beings-look)                                                                                                 |
-| `appearance.eye_color`               | a word                                         | Eye colour — see [a being's look](#a-beings-look)                                                                                                     |
-| `appearance.hair_color`              | a word                                         | Hair colour — see [a being's look](#a-beings-look)                                                                                                    |
-| `appearance.skin_color`              | a word                                         | Skin colour — see [a being's look](#a-beings-look)                                                                                                    |
+| `appearance.eye_color`               | a word                                         | Eye color — see [a being's look](#a-beings-look)                                                                                                      |
+| `appearance.hair_color`              | a word                                         | Hair color — see [a being's look](#a-beings-look)                                                                                                     |
+| `appearance.skin_color`              | a word                                         | Skin color — see [a being's look](#a-beings-look)                                                                                                     |
 | `appearance.complexion`              | `word[]`, required with `appearance`           | The skin's condition, a list of words — see [a being's look](#a-beings-look)                                                                          |
 | `appearance.hair_texture`            | a word                                         | How the hair lies — see [a being's look](#a-beings-look)                                                                                              |
 | `appearance.hair_style`              | a word                                         | How the hair is worn — see [a being's look](#a-beings-look)                                                                                           |
@@ -4960,12 +4960,12 @@ Being and vehicle notes may declare `data.movementProfiles` as a list of closed 
 | `portraitSettings.ageBand`           | `string`                                       | `youth`, `adult`, `middle`, or `elder`                                                                                                                |
 | `appearance.extra_features`          | `string[]`                                     | The visible physical marks no word covers — see [a being's look](#a-beings-look)                                                                      |
 
-Author `data.height` as a string of decimal metres (`1.91m` or `1.91 m`) or
+Author `data.height` as a string of decimal meters (`1.91m` or `1.91 m`) or
 whole feet with optional inches (`6'`, `6'3"`, or `6' 3"`). Inches must be
 between 0 and 11. Author `data.weight` as a string of decimal kilograms (`85kg`
 or `85 kg`) or whole pounds (`187lbs` or `187 lbs`). The infobox prints both in
 feet and inches and whole pounds, rounding metric input to the nearest inch or
-pound. Numeric values are also accepted as metres and kilograms during content
+pound. Numeric values are also accepted as meters and kilograms during content
 conversion; explicit units make an authored value unambiguous. These fields
 describe a being's body. Item gear weight remains a numeric `data.weight`.
 
@@ -5014,7 +5014,7 @@ covers** — a scar and where it is, a missing finger, a tattoo, a limp. Each
 entry is a short plain description of one mark. The closed fields above carry
 everything else, so an entry is an error at that entry when it:
 
-- states a hair, eye or skin colour or a skin condition, which belong in
+- states a hair, eye or skin color or a skin condition, which belong in
   `hair_color`, `eye_color`, `skin_color` and `complexion` — `auburn hair`,
   `red eyes`, `milky white eyes`, `brown and black hair`, `pale skin`,
   `weathered complexion`, `freckled`;
@@ -5168,32 +5168,32 @@ The words, and what each means:
 
 **`data.appearance.complexion`**
 
-| Word          | Label       | Meaning                                                                                                                                             |
-| ------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ashen`       | Ashen       | Grey and drained; the skin of serious illness, shock or terror.                                                                                     |
-| `blotchy`     | Blotchy     | Uneven in colour, patched red or pale.                                                                                                              |
-| `chapped`     | Chapped     | Reddened and cracked by cold and wind.                                                                                                              |
-| `clear`       | Clear       | Free of blemish, mark or broken vessel.                                                                                                             |
-| `freckled`    | Freckled    | Freckled, in patches or across the whole face.                                                                                                      |
-| `jaundiced`   | Jaundiced   | Yellowed, the colour a failing liver gives.                                                                                                         |
-| `leathery`    | Leathery    | Thickened and toughened by years of exposure.                                                                                                       |
-| `oily`        | Oily        | Carrying a greasy sheen.                                                                                                                            |
-| `pasty`       | Pasty       | Pale and doughy; the skin of indoor work and poor feeding.                                                                                          |
-| `pimpled`     | Pimpled     | Presently broken out, with pimples at brow, cheek or jaw.                                                                                           |
-| `pockmarked`  | Pockmarked  | Pitted by pox, or by deep pimples long since healed.                                                                                                |
-| `rough`       | Rough       | Coarse in texture, without the wear of outdoor work.                                                                                                |
-| `ruddy`       | Ruddy       | High colour at cheek and nose, from weather, drink or constitution.                                                                                 |
-| `sallow`      | Sallow      | Yellowish and bloodless.                                                                                                                            |
-| `scabrous`    | Scabrous    | Rough and scaling, the skin of a lasting complaint such as eczema.                                                                                  |
-| `scarred`     | Scarred     | Marked by healed wounds. `extra_features` says where and from what.                                                                                 |
-| `smooth`      | Smooth      | Even in texture, whatever marks it carries.                                                                                                         |
-| `sun_kissed`  | Sun-Kissed  | Browned by sun on skin not naturally that dark.                                                                                                     |
-| `sunburnt`    | Sunburnt    | Presently burned, red and peeling.                                                                                                                  |
-| `translucent` | Translucent | So pale the vessels show through.                                                                                                                   |
-| `vitiligo`    | Vitiligo    | Patched with white where the skin has lost its colour, most often at face, hands and mouth. The tone it has lost is still what `skin_color` states. |
-| `wan`         | Wan         | Pale and drained; the skin of exhaustion or convalescence.                                                                                          |
-| `weathered`   | Weathered   | Worn and lined by sun and wind; the skin of outdoor work.                                                                                           |
-| `wrinkled`    | Wrinkled    | Deeply lined by age.                                                                                                                                |
+| Word          | Label       | Meaning                                                                                                                                            |
+| ------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ashen`       | Ashen       | Gray and drained; the skin of serious illness, shock or terror.                                                                                    |
+| `blotchy`     | Blotchy     | Uneven in color, patched red or pale.                                                                                                              |
+| `chapped`     | Chapped     | Reddened and cracked by cold and wind.                                                                                                             |
+| `clear`       | Clear       | Free of blemish, mark or broken vessel.                                                                                                            |
+| `freckled`    | Freckled    | Freckled, in patches or across the whole face.                                                                                                     |
+| `jaundiced`   | Jaundiced   | Yellowed, the color a failing liver gives.                                                                                                         |
+| `leathery`    | Leathery    | Thickened and toughened by years of exposure.                                                                                                      |
+| `oily`        | Oily        | Carrying a greasy sheen.                                                                                                                           |
+| `pasty`       | Pasty       | Pale and doughy; the skin of indoor work and poor feeding.                                                                                         |
+| `pimpled`     | Pimpled     | Presently broken out, with pimples at brow, cheek or jaw.                                                                                          |
+| `pockmarked`  | Pockmarked  | Pitted by pox, or by deep pimples long since healed.                                                                                               |
+| `rough`       | Rough       | Coarse in texture, without the wear of outdoor work.                                                                                               |
+| `ruddy`       | Ruddy       | High color at cheek and nose, from weather, drink or constitution.                                                                                 |
+| `sallow`      | Sallow      | Yellowish and bloodless.                                                                                                                           |
+| `scabrous`    | Scabrous    | Rough and scaling, the skin of a lasting complaint such as eczema.                                                                                 |
+| `scarred`     | Scarred     | Marked by healed wounds. `extra_features` says where and from what.                                                                                |
+| `smooth`      | Smooth      | Even in texture, whatever marks it carries.                                                                                                        |
+| `sun_kissed`  | Sun-Kissed  | Browned by sun on skin not naturally that dark.                                                                                                    |
+| `sunburnt`    | Sunburnt    | Presently burned, red and peeling.                                                                                                                 |
+| `translucent` | Translucent | So pale the vessels show through.                                                                                                                  |
+| `vitiligo`    | Vitiligo    | Patched with white where the skin has lost its color, most often at face, hands and mouth. The tone it has lost is still what `skin_color` states. |
+| `wan`         | Wan         | Pale and drained; the skin of exhaustion or convalescence.                                                                                         |
+| `weathered`   | Weathered   | Worn and lined by sun and wind; the skin of outdoor work.                                                                                          |
+| `wrinkled`    | Wrinkled    | Deeply lined by age.                                                                                                                               |
 
 **`data.appearance.hair_texture`**
 
@@ -5346,7 +5346,7 @@ The profile has required and optional keys:
   weights. A character's authored facial-hair value, including `none`, takes
   precedence; an excluded gender has no generated facial-hair property.
 - `height` maps a `gender` word to a range, `{min, max}`, each a height in
-  metres or feet and inches as `data.height` takes it. `female` and `male` are
+  meters or feet and inches as `data.height` takes it. `female` and `male` are
   required. A gender with no range of its own draws from the span of every
   range the profile states.
 
@@ -8363,7 +8363,7 @@ not a different cultural identity. See
 | `english.plural`                             | `string`                                                                      | The plural; unstated, the demonym with `s` added                                                                                                             |
 | `english.land`                               | `string`                                                                      | The English name of the people's land                                                                                                                        |
 | `appearanceProfile.frame`                    | map of `frame` words to positive weights, required                            | How often each frame is drawn                                                                                                                                |
-| `appearanceProfile.eye_color`                | map of `eye_color` words to positive weights, required                        | How often each eye colour is drawn                                                                                                                           |
+| `appearanceProfile.eye_color`                | map of `eye_color` words to positive weights, required                        | How often each eye color is drawn                                                                                                                            |
 | `appearanceProfile.hair_color`               | map of `hair_color` words to positive weights, required                       | How often each hair colour is drawn                                                                                                                          |
 | `appearanceProfile.skin_color`               | map of `skin_color` words to positive weights, required                       | How often each skin colour is drawn                                                                                                                          |
 | `appearanceProfile.complexion`               | map of `complexion` words to positive weights, required                       | How often each complexion is drawn                                                                                                                           |
@@ -8376,8 +8376,8 @@ not a different cultural identity. See
 | `appearanceProfile.brow`                     | map of `brow` words to positive weights, optional                             | How often each brow word is drawn; a culture that omits it draws none                                                                                        |
 | `appearanceProfile.mouth`                    | map of `mouth` words to positive weights, optional                            | How often each mouth word is drawn; a culture that omits it draws none                                                                                       |
 | `appearanceProfile.height`                   | map of `gender` words to `{ min, max }`, required                             | Height ranges by gender; `female` and `male` are required                                                                                                    |
-| `appearanceProfile.height.<name>.min`        | height in metres or feet and inches, required                                 | The shortest height drawn for that gender                                                                                                                    |
-| `appearanceProfile.height.<name>.max`        | height in metres or feet and inches, required                                 | The tallest height drawn for that gender                                                                                                                     |
+| `appearanceProfile.height.<name>.min`        | height in meters or feet and inches, required                                 | The shortest height drawn for that gender                                                                                                                    |
+| `appearanceProfile.height.<name>.max`        | height in meters or feet and inches, required                                 | The tallest height drawn for that gender                                                                                                                     |
 | `glossary`                                   | `{ name, name_sort?, common?, definition?, pronunciation?, language? }[]`     | `culture` only: the culture's own glossary terms — see [glossary terms](#glossary-terms)                                                                     |
 | `glossary[].name`                            | `string`, required                                                            | The headword                                                                                                                                                 |
 | `glossary[].name_sort`                       | `string`                                                                      | Its sort key; the matching word's, else the name, when unstated                                                                                              |
