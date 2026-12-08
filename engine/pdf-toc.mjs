@@ -183,6 +183,7 @@ export function parseDocumentTree(raw, { text, at = [] } = {}) {
     const nodes = [];
     if (!raw || typeof raw !== "object" || !Array.isArray(raw.contents)) {
         findings.push({
+            rule: "pdf.tree-invalid",
             severity: "error",
             message: "the document tree must be a mapping with a `contents:` list",
             ...(at.length ? position(text, at) : {}),
@@ -357,7 +358,12 @@ function id(trail, index) {
  * @returns {object} The finding.
  */
 function finding(ctx, keyPath, message, opts) {
-    return { severity: "error", message, ...position(ctx.text, keyPath, opts) };
+    return {
+        rule: "pdf.tree-invalid",
+        severity: "error",
+        message,
+        ...position(ctx.text, keyPath, opts),
+    };
 }
 
 /**
@@ -395,6 +401,7 @@ export async function runTreeFilters(nodes, db, { keep = () => true, text } = {}
                 selections.set(item.id, rows.filter(keep));
             } catch (err) {
                 findings.push({
+                    rule: "pdf.filter-failed",
                     severity: "error",
                     message:
                         `${where}: the filter did not run — ` + String(err.message).split("\n")[0],

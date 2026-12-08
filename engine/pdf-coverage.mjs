@@ -125,6 +125,7 @@ export function coverage({ books, corpus, unprinted = [], mode = "warning", loca
         mode === "off" ?
             []
         :   uncovered.map((record) => ({
+                rule: "pdf.coverage-uncovered",
                 ...locate(record),
                 severity: mode,
                 message: UNCOVERED_MESSAGE,

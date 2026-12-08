@@ -179,6 +179,17 @@ function tongueLanguages(index) {
 }
 
 /**
+ * A finding constructor that stamps the rule of the check it is handed to.
+ *
+ * @param {(...args: any[]) => object} finding - The constructor to wrap.
+ * @param {string} rule - The rule the wrapped findings carry.
+ * @returns {(...args: any[]) => object} The constructor.
+ */
+const coded =
+    (finding, rule) =>
+    (...args) => ({ ...finding(...args), rule });
+
+/**
  * The findings on a register's rows tagged `other:<tongue>` or
  * `exonym:<tongue>`, each checked against the register of the tongue's own
  * language note.
@@ -540,7 +551,7 @@ function resolvers(index, finding) {
  * @returns {object[]} The findings, each at its value.
  */
 function letterTongueFindings(letters, { declared, index, finding }) {
-    const { resolve, language } = resolvers(index, finding);
+    const { resolve, language } = resolvers(index, coded(finding, "language.reference-unresolved"));
     const out = [];
     listOf(letters).forEach((row, i) => {
         if (!isMap(row) || row.tongue === undefined || row.tongue === null) return;
@@ -593,12 +604,17 @@ export function checkGuideSounds(note, { index } = {}) {
     if (!isMap(sounds)) return [];
     const raw = note.raw ?? "";
     const finding = (path, severity, message, key = false) => ({
+        rule: "language.guide-sound-invalid",
         file: note.file,
         ...positionOfFrontmatterPath(raw, path, { key }),
         severity,
         message,
     });
-    return letterTongueFindings(sounds.letters, { declared: undefined, index, finding });
+    return letterTongueFindings(sounds.letters, {
+        declared: undefined,
+        index,
+        finding: coded(finding, "language.letter-tongue-invalid"),
+    });
 }
 
 /**
@@ -616,6 +632,7 @@ export function checkLanguageData(note, { index, types } = {}) {
     const data = isMap(fm.data) ? fm.data : {};
     const raw = note.raw ?? "";
     const finding = (path, severity, message, key = false) => ({
+        rule: "language.data-invalid",
         file: note.file,
         ...positionOfFrontmatterPath(raw, path, { key }),
         severity,
@@ -748,12 +765,16 @@ export function checkLanguageData(note, { index, types } = {}) {
     }
 
     findings.push(
-        ...checkAgreement(grammar.agreement, finding),
-        ...checkParticiples(grammar.participles, data.affixes, finding),
-        ...checkAffixClasses(data.affixes, finding),
+        ...checkAgreement(grammar.agreement, coded(finding, "language.agreement-invalid")),
+        ...checkParticiples(
+            grammar.participles,
+            data.affixes,
+            coded(finding, "language.participle-invalid"),
+        ),
+        ...checkAffixClasses(data.affixes, coded(finding, "language.affix-class-invalid")),
     );
 
-    const { resolve, language } = resolvers(index, finding);
+    const { resolve, language } = resolvers(index, coded(finding, "language.reference-unresolved"));
 
     // ── Tongues ──────────────────────────────────────────────────────────────
     const declared = new Set();
@@ -822,11 +843,23 @@ export function checkLanguageData(note, { index, types } = {}) {
         if (typeof row.name === "string" && tongueDeclared(row.tongue, declared))
             foreignRows.push({ row, i });
     });
-    findings.push(...foreignRowFindings(foreignRows, index, finding));
+    findings.push(
+        ...foreignRowFindings(
+            foreignRows,
+            index,
+            coded(finding, "language.register-tongue-unmatched"),
+        ),
+    );
 
     // ── Sounds ───────────────────────────────────────────────────────────────
     const sounds = isMap(data.sounds) ? data.sounds : {};
-    findings.push(...letterTongueFindings(sounds.letters, { declared, index, finding }));
+    findings.push(
+        ...letterTongueFindings(sounds.letters, {
+            declared,
+            index,
+            finding: coded(finding, "language.letter-tongue-invalid"),
+        }),
+    );
     const checkVowel = (value, path, single = true) => {
         if (typeof value !== "string" || guideVowels(value, single)) return;
         findings.push(

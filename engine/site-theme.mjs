@@ -494,6 +494,7 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
         if (!key) {
             emit(
                 {
+                    rule: "site.infobox-layout-unknown",
                     severity: "warning",
                     page: page.url,
                     message:
@@ -766,6 +767,7 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
             if (!home) {
                 emit(
                     {
+                        rule: "site.home-page-missing",
                         severity: "warning",
                         page: page.url,
                         message:
@@ -893,6 +895,7 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
                 const url = siteUrl(site, link.url);
                 if (internal && site.pageExists && !site.pageExists(url)) {
                     emit({
+                        rule: "site.notfound-link-unpublished",
                         severity: "warning",
                         page: relUrl(site, "404.html"),
                         param: ["notfound", "links", links.length + skipped, "url"],

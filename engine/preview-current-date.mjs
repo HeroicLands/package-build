@@ -49,6 +49,7 @@ export async function readPreviewCurrentDate(root) {
     } catch (error) {
         throw new Error(
             formatDiagnostic({
+                rule: "preview.current-date-invalid",
                 file,
                 ...(source ? positionOfYamlPath(source, ["currentDate"]) : {}),
                 severity: "error",

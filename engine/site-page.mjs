@@ -370,12 +370,19 @@ export function renderSitePage(
         seenImages.set(src, occurrence);
         const problem = pathnameProblem(src);
         if (problem) {
-            imageErrors.push({ file: page.file, src, occurrence, message: problem });
+            imageErrors.push({
+                rule: "site.image-pathname-invalid",
+                file: page.file,
+                src,
+                occurrence,
+                message: problem,
+            });
             return src;
         }
         const forms = resolvePathname(src, config);
         if (!forms || forms.web !== null) return forms?.web ?? src;
         imageErrors.push({
+            rule: "site.image-asset-host-missing",
             file: page.file,
             src,
             occurrence,
@@ -493,6 +500,7 @@ export function renderSitePage(
     );
     for (const error of footnoteFindings(page.body))
         footnoteErrors.push({
+            rule: error.rule ?? "site.footnote-invalid",
             file: error.file ?? page.file,
             line: error.file ? error.line : (page.bodyLine ?? 1) + error.line - 1,
             column: error.column,
@@ -692,6 +700,7 @@ export function pageDiagnostics(result, rawOf) {
     // was handed.
     for (const e of result.imageErrors)
         out.push({
+            rule: e.rule,
             file: e.file,
             ...positionOfLiteral(rawOf(e.file), e.src, e.occurrence),
             severity: "error",
@@ -709,6 +718,7 @@ export function pageDiagnostics(result, rawOf) {
  */
 export function frontmatterLinkDiagnostic(finding) {
     return {
+        rule: "site.frontmatter-wikilink",
         file: finding.file,
         severity: "error",
         message:
@@ -727,6 +737,7 @@ export function frontmatterLinkDiagnostic(finding) {
  */
 export function addressDiagnostic(finding) {
     return {
+        rule: "site.address-underivable",
         file: finding.file,
         severity: "error",
         message: `cannot derive a URL: ${finding.reason}`,

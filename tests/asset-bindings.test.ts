@@ -36,6 +36,7 @@ describe("foreign asset bindings", () => {
         const foreignIndex = new Map([["thalorna-note-being-known", {}]]);
         expect(checkForeignAssetBindings(config, { foreignIndex })).toEqual([
             {
+                rule: "asset.binding-unresolved",
                 file: path.join("art", "portraits", "missing.webp"),
                 severity: "error",
                 message:

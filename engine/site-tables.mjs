@@ -169,6 +169,7 @@ const hasFigure = (value) => {
     );
 };
 const issue = (note, path, message) => ({
+    rule: "site.table-in-frontmatter",
     file: note.file,
     ...positionOfFrontmatterPath(note.raw ?? "", path, { key: true }),
     severity: "error",
@@ -279,6 +280,7 @@ export function checkSiteTables(note, { index, settlementPopulation } = {}) {
     if (data.sites !== undefined)
         for (const line of siteBodyTables(note.raw))
             findings.push({
+                rule: "site.table-in-body",
                 file: note.file,
                 line,
                 severity: "error",

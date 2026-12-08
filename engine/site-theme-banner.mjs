@@ -137,6 +137,7 @@ export function bannerUrl(site, fields, { data = shippedBannerData(), report, re
                 if (!reported?.has(name)) {
                     reported?.add(name);
                     report?.({
+                        rule: "site.banner-missing",
                         severity: "warning",
                         page: fields.context || undefined,
                         message:

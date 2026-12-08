@@ -316,6 +316,7 @@ export function loadItemsMap(itemsSourceDirs, foreignSourceDirs = [], system = n
                 doc = JSON.parse(fs.readFileSync(full, "utf8"));
             } catch (err) {
                 emitDiagnostic({
+                    rule: "actor.item-json-unparseable",
                     file: full,
                     severity: "warning",
                     message: `unparseable item JSON, skipping: ${err.message}`,
@@ -358,6 +359,7 @@ export function loadItemsMap(itemsSourceDirs, foreignSourceDirs = [], system = n
                 doc = JSON.parse(fs.readFileSync(full, "utf8"));
             } catch (err) {
                 emitDiagnostic({
+                    rule: "actor.item-json-unparseable",
                     file: full,
                     severity: "warning",
                     message: `unparseable item JSON, skipping: ${err.message}`,

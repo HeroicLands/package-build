@@ -295,6 +295,7 @@ export function checkScriptFonts(config, session) {
     return [...wanted]
         .filter((file) => !fs.existsSync(path.join(installed.root, file)))
         .map((file) => ({
+            rule: "script-font.file-missing",
             file: manifest,
             severity: /** @type {const} */ ("error"),
             message:

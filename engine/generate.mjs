@@ -901,6 +901,7 @@ export async function generatePacksJson({
         );
     } catch (err) {
         emitDiagnostic({
+            rule: "generate.content-unreadable",
             file: err.absPath ?? contentBase,
             severity: "error",
             message: err.message,
@@ -930,7 +931,11 @@ export async function generatePacksJson({
     const unsatisfied = unsatisfiedPassDependencies(ordered, config);
     if (unsatisfied.length) {
         for (const message of unsatisfied) {
-            emitDiagnostic({ severity: "error", message });
+            emitDiagnostic({
+                rule: "generate.pass-dependency-unsatisfied",
+                severity: "error",
+                message,
+            });
         }
         return unsatisfied.length + unclaimed.length;
     }

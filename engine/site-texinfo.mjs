@@ -126,8 +126,8 @@ export function buildTexinfo({ config, out, base, run = spawnSync }) {
     const findings = [];
     if (!manuals.length) return { manuals: [], findings };
 
-    const fail = (file, message, line = 1) =>
-        findings.push({ file, line, column: 1, severity: "error", message });
+    const fail = (rule, file, message, line = 1) =>
+        findings.push({ rule, file, line, column: 1, severity: "error", message });
     const shown = (file) => path.relative(process.cwd(), file) || file;
 
     const seen = new Map();
@@ -135,11 +135,13 @@ export function buildTexinfo({ config, out, base, run = spawnSync }) {
         const folded = manual.name.toLowerCase();
         if (!MANUAL_NAME.test(manual.name) || RESERVED_NAMES.has(folded))
             fail(
+                "site.texinfo-manual-name-invalid",
                 shown(manual.file),
                 `the manual name \`${manual.name}\` is not usable: a name begins with a letter or digit, holds only letters, digits, dots, underscores and hyphens, and is not \`js\`, which holds the Info scripts`,
             );
         else if (seen.has(folded))
             fail(
+                "site.texinfo-manual-name-duplicate",
                 shown(manual.file),
                 `the manual \`${manual.name}\` has the same name as ${shown(seen.get(folded))} apart from case; manuals are named by file and each name is used once`,
             );
@@ -171,6 +173,7 @@ export function buildTexinfo({ config, out, base, run = spawnSync }) {
         );
         if (result.error?.code === "ENOENT") {
             fail(
+                "site.texinfo-converter-missing",
                 shown(manual.file),
                 "`texi2any` is not installed, and this package has Texinfo files to convert; install the texinfo package",
             );
@@ -178,6 +181,7 @@ export function buildTexinfo({ config, out, base, run = spawnSync }) {
         }
         if (result.error?.code === "ETIMEDOUT" || (result.signal && !result.error)) {
             fail(
+                "site.texinfo-converter-stopped",
                 shown(manual.file),
                 result.error?.code === "ETIMEDOUT" ?
                     `\`texi2any\` was stopped after ${TEXINFO_TIMEOUT / 1000} seconds without finishing this manual`
@@ -186,7 +190,11 @@ export function buildTexinfo({ config, out, base, run = spawnSync }) {
             continue;
         }
         if (result.error) {
-            fail(shown(manual.file), `\`texi2any\` could not run: ${result.error.message}`);
+            fail(
+                "site.texinfo-converter-failed",
+                shown(manual.file),
+                `\`texi2any\` could not run: ${result.error.message}`,
+            );
             continue;
         }
         const reported = converterFindings(`${result.stderr ?? ""}`, manual.file, shown);
@@ -194,6 +202,7 @@ export function buildTexinfo({ config, out, base, run = spawnSync }) {
         if (result.status !== 0) {
             if (!reported.findings.some((finding) => finding.severity === "error"))
                 fail(
+                    "site.texinfo-converter-failed",
                     shown(manual.file),
                     `\`texi2any\` exited with status ${result.status}${reported.other ? `: ${reported.other}` : ""}`,
                 );
@@ -224,6 +233,7 @@ function converterFindings(text, manual, shown) {
     const base = path.dirname(manual);
     const add = (file, line, column, severity, message) =>
         findings.push({
+            rule: "site.texinfo-converter-message",
             file: shown(path.isAbsolute(file) ? file : path.resolve(base, file)),
             line,
             column,

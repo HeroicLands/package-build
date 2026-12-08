@@ -1123,6 +1123,7 @@ export class BasePackCompiler {
      */
     noteWarn(message, position) {
         emitDiagnostic({
+            rule: position?.rule ?? "compile.note-warning",
             file: position?.file ?? this.currentNote?.absPath,
             line: position?.line,
             column: position?.column,
@@ -1263,7 +1264,12 @@ export class BasePackCompiler {
         this.emittedFindings = new Map();
         for (const finding of found.values()) {
             this.errorCount++;
-            emitDiagnostic({ file: finding.file, severity: "error", message: finding.message });
+            emitDiagnostic({
+                rule: "compile.emitted-key-undeclared",
+                file: finding.file,
+                severity: "error",
+                message: finding.message,
+            });
         }
         return found.size;
     }
@@ -1439,6 +1445,7 @@ export class BasePackCompiler {
                 // the file from `currentNote` — the loop has not started, so
                 // there is no current note and the problem carries its own.
                 emitDiagnostic({
+                    rule: problem.rule ?? "compile.corpus-problem",
                     file: problem.file,
                     line: problem.line,
                     column: problem.column,

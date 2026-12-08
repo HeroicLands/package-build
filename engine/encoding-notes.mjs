@@ -224,6 +224,7 @@ export function encodingsFromRecords(records, config = {}, fonts) {
                         ?.split(".")
                         .map((part) => (/^\d+$/.test(part) ? Number(part) : part)) ?? []);
             findings.push({
+                rule: "encoding.definition-invalid",
                 file: error.file ?? file,
                 ...(own ?
                     codePointPosition(raw, positionOfFrontmatterPath(raw, ["data", ...key]))

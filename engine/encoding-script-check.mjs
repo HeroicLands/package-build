@@ -31,6 +31,7 @@ export function checkEncodingScript(note, { index, addressContext } = {}) {
     if (target.type === "skill" && target.subType === "script") return [];
     return [
         {
+            rule: "encoding.script-not-skill",
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", ["data", "script"]),
             severity: "error",

@@ -586,6 +586,7 @@ export function containmentFindings(analysis, places, { contentBase, config }) {
     for (const sc of anomalies.noParent) {
         const place = /** @type {MapPlace} */ (places.get(sc));
         findings.push({
+            rule: "map.place-parent-missing",
             ...locate(place, ["data"]),
             severity: "error",
             message: `place "${sc}" has no parent, so the containment tree cannot reach it; state what it is within in \`data.parents\``,
@@ -594,6 +595,7 @@ export function containmentFindings(analysis, places, { contentBase, config }) {
     for (const { place: sc, parent, index } of anomalies.unresolved) {
         const place = /** @type {MapPlace} */ (places.get(sc));
         findings.push({
+            rule: "map.place-parent-unresolved",
             ...locate(place, ["data", "parents", index]),
             severity: "error",
             message: `place "${sc}" names parent "${parent}", which does not resolve to any place in this package or a fetched index`,
@@ -603,6 +605,7 @@ export function containmentFindings(analysis, places, { contentBase, config }) {
         const first = /** @type {MapPlace} */ (places.get(cycle[0]));
         const index = Math.max(0, first.parents.indexOf(cycle[1]));
         findings.push({
+            rule: "map.parent-cycle",
             ...locate(first, ["data", "parents", index]),
             severity: "error",
             message: `\`parents\` form a cycle: ${cycle.join(" → ")}; a place is never its own ancestor`,
@@ -611,6 +614,7 @@ export function containmentFindings(analysis, places, { contentBase, config }) {
     for (const sc of anomalies.multiParent) {
         const place = /** @type {MapPlace} */ (places.get(sc));
         findings.push({
+            rule: "map.place-multiple-parents",
             ...locate(place, ["data", "parents"]),
             severity: "warning",
             message: `place "${sc}" has more than one parent (${place.parents.join(", ")}), which is legal for a sea between continents or a region split between two, and worth a look otherwise`,
@@ -619,6 +623,7 @@ export function containmentFindings(analysis, places, { contentBase, config }) {
     for (const sc of anomalies.regionNoPackFolder) {
         const place = /** @type {MapPlace} */ (places.get(sc));
         findings.push({
+            rule: "map.region-pack-folder-missing",
             ...locate(place, undefined),
             severity: "warning",
             message: `region "${sc}" declares no \`packFolder\`, so its documents are filed by address rather than in a folder of their own`,
@@ -627,6 +632,7 @@ export function containmentFindings(analysis, places, { contentBase, config }) {
     for (const sc of anomalies.polityNoRegion) {
         const polity = analysis.polities.find((p) => p.shortcode === sc);
         findings.push({
+            rule: "map.polity-region-missing",
             file: polity ? noteFile(contentBase, { file: { path: polity.file } }) : contentBase,
             severity: "warning",
             message: `polity "${sc}" sits in a directory holding no region note, so the containment tree has no region to draw it beside`,

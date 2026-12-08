@@ -306,6 +306,7 @@ export function stageBanners(
         const within = path.relative(config.rootDir, from);
         if (within.startsWith("..") || path.isAbsolute(within)) {
             findings.push({
+                rule: "pdf.banner-outside-package",
                 file: treeFile,
                 ...at,
                 severity: "warning",
@@ -327,6 +328,7 @@ export function stageBanners(
         } catch (err) {
             if (screen) throw err;
             findings.push({
+                rule: "pdf.banner-unreadable",
                 file: treeFile,
                 ...at,
                 severity: "warning",
@@ -378,6 +380,7 @@ function readDocumentTree(file, field) {
             text: "",
             findings: [
                 {
+                    rule: "pdf.tree-unreadable",
                     file,
                     severity: "error",
                     message: `the document tree named by \`${field}\` cannot be read`,
@@ -393,6 +396,7 @@ function readDocumentTree(file, field) {
             text,
             findings: [
                 {
+                    rule: "pdf.tree-yaml-invalid",
                     file,
                     severity: "error",
                     message: `the document tree is not readable YAML: ${err.message}`,
@@ -572,6 +576,7 @@ export async function buildPdf({
         book === undefined ? declared : declared.filter((entry) => entry.book.id === book);
     if (!requested.length) {
         findings.push({
+            rule: "pdf.book-unknown",
             ...atKey("pdf.books"),
             severity: "error",
             message:
@@ -665,6 +670,7 @@ export async function buildPdf({
             );
             for (const [field, file, what] of missing) {
                 findings.push({
+                    rule: "pdf.book-file-missing",
                     ...atKey(field),
                     severity: "error",
                     message:
@@ -700,6 +706,7 @@ export async function buildPdf({
             } catch (err) {
                 unprintedKnown = false;
                 findings.push({
+                    rule: "pdf.coverage-query-failed",
                     ...atKey("pdf.unprinted"),
                     severity: "error",
                     message:
@@ -768,6 +775,7 @@ export async function buildPdf({
                     // A tree that failed to read already has its findings.
                     if (!selection.broken) {
                         findings.push({
+                            rule: "pdf.book-selection-empty",
                             ...atKey(`pdf.books[${index}].id`),
                             severity: "error",
                             message:
@@ -873,6 +881,7 @@ export async function buildPdf({
         if (compile) {
             const unread = (message) => {
                 findings.push({
+                    rule: "pdf.page-unread",
                     file: configFile,
                     severity: "error",
                     message: `the page of each entry could not be read: ${message}`,
@@ -901,6 +910,7 @@ export async function buildPdf({
                             for (const moved of movedPages(printed, measure.table)) {
                                 const home = homed.find((h) => h.key === moved.key);
                                 findings.push({
+                                    rule: "pdf.entry-page-moved",
                                     file: noteFile(contentBase, home.record),
                                     severity: "warning",
                                     message:
@@ -1099,6 +1109,7 @@ async function companionWorld(world, selection, resolved, contentBase, findings)
     if (missing.length) {
         for (const file of missing)
             findings.push({
+                rule: "pdf.gm-note-unpaged",
                 file,
                 severity: "error",
                 message: "the selected GM note has no page to print",
@@ -1136,7 +1147,12 @@ async function companionWorld(world, selection, resolved, contentBase, findings)
         for (const [name, list] of Object.entries(gates)) {
             if (!Array.isArray(list)) continue;
             for (const finding of list)
-                findings.push({ ...finding, severity: "error", message: finding.message ?? name });
+                findings.push({
+                    rule: "pdf.site-gate-failed",
+                    ...finding,
+                    severity: "error",
+                    message: finding.message ?? name,
+                });
         }
         return null;
     }
@@ -1311,6 +1327,7 @@ async function prepareWorld(
         const site = typeof resolved.homepage === "string" ? resolved.homepage : "";
         if (!site) {
             findings.push({
+                rule: "pdf.homepage-undeclared",
                 file: "package.json",
                 severity: "error",
                 message:
@@ -1365,6 +1382,7 @@ async function prepareWorld(
                 if (!Array.isArray(list)) continue;
                 for (const f of list) {
                     findings.push({
+                        rule: f.rule ?? "pdf.site-gate-failed",
                         file: f.file ?? contentBase,
                         severity: "error",
                         message: f.message ?? `${name}: ${JSON.stringify(f)}`,
@@ -1664,6 +1682,7 @@ async function buildBook(book, shared) {
             const problem = pathnameProblem(src);
             if (problem) {
                 findings.push({
+                    rule: "pdf.image-pathname-invalid",
                     file,
                     ...where(image.locate ?? src, occurrence),
                     severity: "error",
@@ -1676,6 +1695,7 @@ async function buildBook(book, shared) {
                 staged = stage(src);
             } catch (err) {
                 findings.push({
+                    rule: "pdf.image-stage-failed",
                     file,
                     ...where(image.locate ?? src, occurrence),
                     severity: "error",
@@ -1685,6 +1705,7 @@ async function buildBook(book, shared) {
             }
             if (!staged) {
                 findings.push({
+                    rule: "pdf.image-unshipped",
                     file,
                     ...where(image.locate ?? src, occurrence),
                     severity: "warning",
@@ -1700,6 +1721,7 @@ async function buildBook(book, shared) {
                 assertStagedInside(staged, dest, resolved.rootDir, outDir);
             } catch (err) {
                 findings.push({
+                    rule: "pdf.image-stage-failed",
                     file,
                     ...where(image.locate ?? src, occurrence),
                     severity: "error",
@@ -1714,6 +1736,7 @@ async function buildBook(book, shared) {
             } catch (err) {
                 if (staged.screen) throw err;
                 findings.push({
+                    rule: "pdf.image-unreadable",
                     file,
                     ...where(image.locate ?? src, occurrence),
                     severity: "warning",
@@ -2044,6 +2067,7 @@ async function buildBook(book, shared) {
                 text = fs.readFileSync(file, "utf8");
             } catch {
                 findings.push({
+                    rule: "pdf.prose-unreadable",
                     file: treeFile,
                     severity: "error",
                     message: `the prose file \`${entry.file}\` cannot be read`,
@@ -2077,6 +2101,7 @@ async function buildBook(book, shared) {
     }
     if (missing) {
         findings.push({
+            rule: "pdf.page-uncollected",
             file: contentBase,
             severity: "warning",
             message:
@@ -2109,6 +2134,7 @@ async function buildBook(book, shared) {
             });
         } catch {
             findings.push({
+                rule: "pdf.front-unreadable",
                 file,
                 severity: "error",
                 message: `the front-matter file named by \`pdf.books[${index}].front\` cannot be read`,
@@ -2170,11 +2196,18 @@ async function buildBook(book, shared) {
         try {
             staged = stage(found.pathname ?? value);
         } catch (err) {
-            findings.push({ file, ...where(), severity: "error", message: err.message });
+            findings.push({
+                rule: "pdf.map-background-failed",
+                file,
+                ...where(),
+                severity: "error",
+                message: err.message,
+            });
             return;
         }
         if (!staged || (!staged.master && !staged.screen && !fs.existsSync(staged.from))) {
             findings.push({
+                rule: "pdf.map-background-unresolved",
                 file,
                 ...where(),
                 severity: "warning",
@@ -2186,7 +2219,13 @@ async function buildBook(book, shared) {
         try {
             assertStagedInside(staged, target, resolved.rootDir, outDir);
         } catch (err) {
-            findings.push({ file, ...where(), severity: "error", message: err.message });
+            findings.push({
+                rule: "pdf.map-background-failed",
+                file,
+                ...where(),
+                severity: "error",
+                message: err.message,
+            });
             return;
         }
         fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -2275,6 +2314,7 @@ async function buildBook(book, shared) {
             if (screen) throw err;
             cover = "";
             findings.push({
+                rule: "pdf.cover-unreadable",
                 file: treeFile,
                 severity: "warning",
                 message: `the cover image \`${book.coverImage}\` cannot be read, so the book opens on its title page: ${err.message}`,
@@ -2340,7 +2380,12 @@ function compileBook(written, pdf, findings, config) {
     const compiled = compileTypst(written.typ, written.pdf, pdf, config);
     findings.push(...compiled.findings);
     if (!compiled.ok) {
-        findings.push({ file: written.typ, severity: "error", message: compiled.message });
+        findings.push({
+            rule: "pdf.typst-failed",
+            file: written.typ,
+            severity: "error",
+            message: compiled.message,
+        });
         return false;
     }
     return true;
@@ -2434,7 +2479,12 @@ export function typstWarnings(output) {
     for (let i = 0; i < lines.length; i += 1) {
         const warned = /^warning: (.+)$/.exec(lines[i]);
         if (!warned) continue;
-        const finding = { file: "", severity: "warning", message: warned[1].trim() };
+        const finding = {
+            rule: "pdf.typst-warning",
+            file: "",
+            severity: "warning",
+            message: warned[1].trim(),
+        };
         const at = /^\s*┌─ (.+):(\d+):(\d+)\s*$/.exec(lines[i + 1] ?? "");
         if (at) {
             // The compiler writes the path relative to its own working

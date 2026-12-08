@@ -375,6 +375,7 @@ export function resolveIconGlyphs(registry, iconFonts = {}, findings = []) {
             });
         } catch (err) {
             findings.push({
+                rule: "pdf.icon-font-unreadable",
                 file,
                 severity: "warning",
                 message:
@@ -396,6 +397,7 @@ export function resolveIconGlyphs(registry, iconFonts = {}, findings = []) {
         const codepoint = font.table.get(glyphName);
         if (codepoint === undefined) {
             findings.push({
+                rule: "pdf.icon-glyph-missing",
                 file: font.file,
                 severity: "warning",
                 message:

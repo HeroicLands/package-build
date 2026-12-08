@@ -317,6 +317,7 @@ function readProvenanceFile(file, findings) {
         text = fs.readFileSync(file, "utf8");
     } catch (err) {
         findings.push({
+            rule: "asset.provenance-unreadable",
             file,
             severity: "error",
             message: `provenance file cannot be read: ${err.message}`,
@@ -329,6 +330,7 @@ function readProvenanceFile(file, findings) {
         parsed = YAML.parse(text);
     } catch (err) {
         findings.push({
+            rule: "asset.provenance-yaml-invalid",
             file,
             severity: "error",
             message: `provenance file is not valid YAML: ${err.message}`,
@@ -340,6 +342,7 @@ function readProvenanceFile(file, findings) {
     if (parsed == null) parsed = {};
     if (typeof parsed !== "object" || Array.isArray(parsed)) {
         findings.push({
+            rule: "asset.provenance-not-map",
             file,
             severity: "error",
             message:
@@ -353,6 +356,7 @@ function readProvenanceFile(file, findings) {
     for (const [key, value] of Object.entries(parsed)) {
         if (!PROVENANCE_KEYS.has(key)) {
             findings.push({
+                rule: "asset.provenance-key-unknown",
                 file,
                 ...positionOfYamlPath(text, [key], { key: true }),
                 severity: "error",
@@ -366,6 +370,7 @@ function readProvenanceFile(file, findings) {
         const field = PROVENANCE_FIELD_BY_KEY.get(key);
         if (["attribution", "kind", "description"].includes(key) && typeof value !== "string") {
             findings.push({
+                rule: "asset.provenance-text-invalid",
                 file,
                 ...positionOfYamlPath(text, [key], { key: true }),
                 severity: "error",
@@ -382,6 +387,7 @@ function readProvenanceFile(file, findings) {
                 // quoted `"false"` or a YAML `yes`/`1` would otherwise be
                 // stringified and read as truthy regardless of which it was.
                 findings.push({
+                    rule: "asset.provenance-boolean-invalid",
                     file,
                     ...positionOfYamlPath(text, [key], { key: true }),
                     severity: "error",
@@ -400,6 +406,7 @@ function readProvenanceFile(file, findings) {
                 // recognised, and the problem is that its value is not one of
                 // the closed set it accepts.
                 findings.push({
+                    rule: "asset.provenance-value-invalid",
                     file,
                     ...positionOfYamlPath(text, [key], { key: true }),
                     severity: "error",
@@ -434,6 +441,7 @@ function readProvenanceFile(file, findings) {
             :   Boolean(out[key]);
         if (stated) continue;
         findings.push({
+            rule: "asset.provenance-key-missing",
             file,
             severity: "error",
             message:
@@ -594,7 +602,8 @@ export function collectAssetRecords(
     // a reader see the same set: the emitter throws on the first of them below,
     // while a reader gets every one at once instead of losing the rest to the
     // first bad filename.
-    const report = (file, message) => findings.push({ file, severity: "error", message });
+    const report = (rule, file, message) =>
+        findings.push({ rule, file, severity: "error", message });
     const subjectReports = new Set();
 
     for (const { type, root, extensions } of ASSET_TYPES) {
@@ -607,6 +616,7 @@ export function collectAssetRecords(
         for (const { absPath, relPath, shortcode } of walkAssetRoot(rootDir, extensions)) {
             if (!isAssetShortcode(shortcode)) {
                 report(
+                    "asset.shortcode-invalid",
                     absPath,
                     `"${shortcode}" is not a shortcode — an asset is addressed ` +
                         `\`${contentPackage}-${ASSET_SYSTEM}-${type}-<shortcode>\`, and a ` +
@@ -618,6 +628,7 @@ export function collectAssetRecords(
             const address = canonicalKey(contentPackage, ASSET_SYSTEM, type, shortcode);
             if (masterAddresses.has(address)) {
                 warnings?.push({
+                    rule: "asset.public-superseded-by-master",
                     file: absPath,
                     severity: "warning",
                     message: `public asset ${address} is superseded by a private master`,
@@ -627,6 +638,7 @@ export function collectAssetRecords(
             const already = claimed.get(shortcode);
             if (already) {
                 report(
+                    "asset.shortcode-duplicate",
                     absPath,
                     `two files under ${root}/ are named "${shortcode}", so both ` +
                         `claim \`${contentPackage}-${ASSET_SYSTEM}-${type}-${shortcode}\` — ` +
@@ -647,6 +659,7 @@ export function collectAssetRecords(
 
             if (provenance === null) {
                 report(
+                    "asset.provenance-uncovered",
                     absPath,
                     `no provenance record covers this file — add \`${path.basename(absPath)}` +
                         `${PROVENANCE_SIDECAR_SUFFIX}\` beside it, or a \`${PROVENANCE_FILE}\` ` +
@@ -685,13 +698,20 @@ export function collectAssetRecords(
                                 key: true,
                             })
                         :   {};
-                    findings.push({ file: source, ...location, severity: "error", message });
+                    findings.push({
+                        rule: "asset.provenance-subject-invalid",
+                        file: source,
+                        ...location,
+                        severity: "error",
+                        message,
+                    });
                 }
             }
 
             for (const field of ASSET_RECORD_FIELDS) {
                 if (field.onlyType && field.onlyType !== type && provenance?.[field.name]) {
                     report(
+                        "asset.field-type-mismatch",
                         absPath,
                         `\`${field.name}\` only applies to the \`${field.onlyType}\` type, ` +
                             `and this address is \`${type}\` — the declaration is dropped`,

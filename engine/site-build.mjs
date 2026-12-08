@@ -258,6 +258,7 @@ function unmatchedSectionPages(sections, pages) {
     return Object.entries(sections)
         .filter(([, address]) => !addresses.has(address))
         .map(([name, address]) => ({
+            rule: "site.section-address-missing",
             param: ["sections", name],
             severity: "error",
             message:
@@ -864,6 +865,7 @@ export function buildSite({
     const homepageFindings =
         counted.length ? counted : (
             collected.addressFindings.map((f) => ({
+                rule: "site.homepage-unaddressable",
                 file: f.file,
                 severity: "error",
                 message: `${f.reason}, so there is no page to publish at \`${base}\``,

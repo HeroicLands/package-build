@@ -13,6 +13,7 @@ The rule code identifies a diagnostic independently of its wording.
 
 | Rule                                        | Meaning                                                                                     |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `actor.item-json-unparseable`               | An actor's embedded item file parses as JSON.                                               |
 | `affiliation.office-holder-address`         | An office holder names a being address.                                                     |
 | `affiliation.office-holder-date-day`        | A holder date has a day that can be ordered.                                                |
 | `affiliation.office-holder-date-order`      | A holder's term ends no earlier than it starts.                                             |
@@ -161,6 +162,23 @@ The rule code identifies a diagnostic independently of its wording.
 | `art.xml-character-invalid`                 | Text uses characters XML can represent.                                                     |
 | `art.xmp-field-missing`                     | XMP contains the field declared in standard text.                                           |
 | `art.xmp-packet-missing`                    | An image contains its required XMP metadata.                                                |
+| `asset.binding-index-unavailable`           | An asset binding has the index of the package it binds to.                                  |
+| `asset.binding-unresolved`                  | An asset binding resolves to an asset of its bound package.                                 |
+| `asset.field-type-mismatch`                 | A provenance field applies only to the asset type that declares it.                         |
+| `asset.provenance-boolean-invalid`          | A boolean provenance key is the YAML boolean true or false.                                 |
+| `asset.provenance-key-missing`              | A provenance record states every key a record must carry.                                   |
+| `asset.provenance-key-unknown`              | A provenance record states only keys it recognizes.                                         |
+| `asset.provenance-not-map`                  | A provenance file is a map of provenance keys.                                              |
+| `asset.provenance-subject-invalid`          | A provenance record states a valid subject and describes it when the subject is other.      |
+| `asset.provenance-text-invalid`             | A text provenance key is a single string.                                                   |
+| `asset.provenance-uncovered`                | Every asset file is covered by a provenance record.                                         |
+| `asset.provenance-unreadable`               | A provenance file can be read.                                                              |
+| `asset.provenance-value-invalid`            | A provenance key states one of its allowed values.                                          |
+| `asset.provenance-yaml-invalid`             | A provenance file is valid YAML.                                                            |
+| `asset.public-superseded-by-master`         | A public asset has no private master that supersedes it.                                    |
+| `asset.shortcode-duplicate`                 | Each asset shortcode within an asset root names one file.                                   |
+| `asset.shortcode-invalid`                   | An asset file is named by a lowercase letter and digit shortcode.                           |
+| `asset.stage-conflict`                      | A picture does not overwrite a different file already in the stage.                         |
 | `calendar.calendar-field-placement`         | Calendar calendar field placement.                                                          |
 | `calendar.date-outside`                     | A canonical date falls within the requested calendar.                                       |
 | `calendar.date-outside-era`                 | A date falls within the requested calendar era.                                             |
@@ -215,6 +233,9 @@ The rule code identifies a diagnostic independently of its wording.
 | `calendar.season-range`                     | Season starts fall within the year.                                                         |
 | `calendar.world-fact-placement`             | Calendar world fact placement.                                                              |
 | `calendar.year-duplicate`                   | A package states one year.                                                                  |
+| `compile.corpus-problem`                    | The corpus is free of problems that stop a note compiling.                                  |
+| `compile.emitted-key-undeclared`            | A compile emits only the keys its schema declares.                                          |
+| `compile.note-warning`                      | A note compiles without a warning.                                                          |
 | `config.boolean`                            | A configured switch is a boolean.                                                           |
 | `config.build-target`                       | A build target names a script or is a mapping.                                              |
 | `config.command-list`                       | A suite command names a program and its arguments.                                          |
@@ -451,6 +472,21 @@ The rule code identifies a diagnostic independently of its wording.
 | `date.unknown-disallowed`                   | Unknown dates occur only in fields that admit them.                                         |
 | `date.world-year-required`                  | A named date has a declared world year length.                                              |
 | `date.year-zero`                            | A dated event does not use year zero unless its field admits it.                            |
+| `encoding.capital-unwritable`               | The encoding can capitalize the native writing of a capitalized word.                       |
+| `encoding.definition-invalid`               | An encoding definition declares a valid mapping.                                            |
+| `encoding.language-note-roman-missing`      | A language note named by the configuration declares its Roman spelling.                     |
+| `encoding.language-note-unresolved`         | A configured language names a language note in the package.                                 |
+| `encoding.roman-spelling-invalid`           | A native writing's Roman form is valid spelling for its encoding.                           |
+| `encoding.script-not-skill`                 | A script address names a script skill note.                                                 |
+| `encoding.selection-invalid`                | A sense selection in encoded text names a sense the lexicon declares.                       |
+| `encoding.selection-unwritten`              | A selected sense has a writing under the encoding.                                          |
+| `encoding.signs-unknown`                    | Signs being decoded form a word of the language's lexicon.                                  |
+| `encoding.source-unencodable`               | Text to encode uses only letters the encoding accepts.                                      |
+| `encoding.word-ambiguous`                   | A word has one writing in the language's lexicon, or a sense selects among several.         |
+| `encoding.word-not-in-lexicon`              | A decoded word is in the language's lexicon.                                                |
+| `encoding.word-unwritten`                   | A word has a writing in the language's lexicon for the encoding.                            |
+| `encoding.writing-invalid`                  | A native writing names a resolvable encoding and a face that draws it.                      |
+| `encoding.writing-undecodable`              | Native signs decode to letters the encoding defines.                                        |
 | `expression.comparison-operands`            | A comparison uses finite numeric operands.                                                  |
 | `expression.date-arguments`                 | Date formatting receives valid arguments.                                                   |
 | `expression.date-calendar`                  | The selected calendar prints the date.                                                      |
@@ -554,6 +590,8 @@ The rule code identifies a diagnostic independently of its wording.
 | `frontmatter.top-level-key`                 | A note uses declared top-level keys.                                                        |
 | `frontmatter.type-charset`                  | A note type uses the address character set.                                                 |
 | `frontmatter.type-schema`                   | A note type has a declared schema.                                                          |
+| `generate.content-unreadable`               | The content tree can be read for a build.                                                   |
+| `generate.pass-dependency-unsatisfied`      | Every pass dependency is satisfied by a pass in the run.                                    |
 | `glossary.definition-redundant`             | A glossary definition adds to the sense it replaces.                                        |
 | `glossary.duplicate-name`                   | A glossary states each term once.                                                           |
 | `glossary.language-address`                 | A glossary language uses an address.                                                        |
@@ -568,6 +606,19 @@ The rule code identifies a diagnostic independently of its wording.
 | `homepage.landing-forbidden`                | A homepage has no landing card block.                                                       |
 | `homepage.required`                         | A content tree contains a homepage.                                                         |
 | `homepage.shortcode-required`               | A homepage declares a shortcode.                                                            |
+| `language.abbreviation-invalid`             | A language's abbreviation is a nonblank tag on a language note.                             |
+| `language.affix-class-invalid`              | An affix attaches to word classes the language declares.                                    |
+| `language.agreement-invalid`                | A language's agreement declares word classes and endings it defines.                        |
+| `language.data-invalid`                     | A language note's data is shaped as language data requires.                                 |
+| `language.family-invalid`                   | A language's family names a language skill and forms no cycle.                              |
+| `language.guide-sound-invalid`              | A guide's sounds are shaped as language data requires.                                      |
+| `language.letter-tongue-invalid`            | A sound letter names a tongue its language declares.                                        |
+| `language.names-invalid`                    | A language's name lists are shaped as name lists require.                                   |
+| `language.names-subtype`                    | Name lists appear only on a note of the language subtype that holds them.                   |
+| `language.participle-invalid`               | A participle names the endings and suffixes its language declares.                          |
+| `language.reference-unresolved`             | A language reference names a language skill that resolves.                                  |
+| `language.register-tongue-unmatched`        | A registered name matches a language note that lists it.                                    |
+| `language.word-data-invalid`                | A language's words are shaped as language data requires.                                    |
 | `link.ambiguous`                            | A link identifies one published target.                                                     |
 | `link.embed-documentation-package`          | A Foundry embed does not name documentation-only assets.                                    |
 | `link.embed-missing-relationship`           | A Foundry embed names a declared package relationship.                                      |
@@ -591,6 +642,16 @@ The rule code identifies a diagnostic independently of its wording.
 | `link.unknown-type`                         | A link names a known content type.                                                          |
 | `link.unlabelled`                           | A wikilink carries a label.                                                                 |
 | `link.unresolved`                           | A link target resolves to a published note.                                                 |
+| `map.border-unresolved`                     | Every border and route of a mapped place names a declared place.                            |
+| `map.chart-border-unresolved`               | Every border and route of a charted place names a declared place.                           |
+| `map.layout-warning`                        | The map renderer lays out a map without warnings.                                           |
+| `map.parent-cycle`                          | A place's parents never form a cycle.                                                       |
+| `map.place-multiple-parents`                | A place has a single parent unless it spans several.                                        |
+| `map.place-parent-missing`                  | A place states what it lies within.                                                         |
+| `map.place-parent-unresolved`               | A place's parent resolves to a place.                                                       |
+| `map.polity-region-missing`                 | A polity sits in a directory holding a region note.                                         |
+| `map.region-pack-folder-missing`            | A region declares the pack folder that files its documents.                                 |
+| `map.route-unresolved`                      | Every place a route graph names is declared.                                                |
 | `outline.forbidden-slot`                    | A note omits slots forbidden for its kind.                                                  |
 | `outline.misplaced-level`                   | An outline anchor uses its required level.                                                  |
 | `outline.missing-required`                  | A note has its required outline anchor.                                                     |
@@ -606,6 +667,45 @@ The rule code identifies a diagnostic independently of its wording.
 | `page-list.sort-invalid`                    | A page-list sort order is recognized.                                                       |
 | `page-list.tag-required`                    | A page list declares a tag.                                                                 |
 | `page-list.type-invalid`                    | A page-list type names a note type.                                                         |
+| `pdf.banner-outside-package`                | A section banner is a file this package ships.                                              |
+| `pdf.banner-unreadable`                     | A section banner can be read.                                                               |
+| `pdf.book-file-missing`                     | A file a book names exists.                                                                 |
+| `pdf.book-selection-empty`                  | A book selects at least one note.                                                           |
+| `pdf.book-unknown`                          | A requested book is one the configuration declares.                                         |
+| `pdf.cover-unreadable`                      | A book's cover image can be read.                                                           |
+| `pdf.coverage-query-failed`                 | A coverage query runs.                                                                      |
+| `pdf.coverage-uncovered`                    | Every note is carried by a book.                                                            |
+| `pdf.embed-unresolved`                      | An embed is resolved to a picture before a book is set.                                     |
+| `pdf.entry-page-moved`                      | An entry starts on the page the references to it cite.                                      |
+| `pdf.expression-unresolved`                 | An expression is evaluated before a book is set.                                            |
+| `pdf.filter-failed`                         | A book filter runs.                                                                         |
+| `pdf.front-unreadable`                      | A book's front-matter file can be read.                                                     |
+| `pdf.gm-note-unpaged`                       | A selected GM note has a page to print.                                                     |
+| `pdf.homepage-undeclared`                   | A package that cites pages in a book declares its homepage.                                 |
+| `pdf.html-comment-unclosed`                 | An HTML comment in book text is closed.                                                     |
+| `pdf.html-tag-unsupported`                  | Book text uses no HTML tag a book cannot set.                                               |
+| `pdf.icon-font-unreadable`                  | An icon font a book names can be read.                                                      |
+| `pdf.icon-glyph-missing`                    | An icon names a glyph its font carries.                                                     |
+| `pdf.image-pathname-invalid`                | A book image pathname resolves.                                                             |
+| `pdf.image-stage-failed`                    | A book image stages without error.                                                          |
+| `pdf.image-unreadable`                      | A staged book image can be read.                                                            |
+| `pdf.image-unshipped`                       | A book image is a file this package ships.                                                  |
+| `pdf.link-section-redirected`               | A link in a book finds the section it names.                                                |
+| `pdf.link-unresolved`                       | A link in a book finds the destination it names.                                            |
+| `pdf.map-background-failed`                 | A map background stages without error.                                                      |
+| `pdf.map-background-unresolved`             | A map background resolves to a file.                                                        |
+| `pdf.page-uncollected`                      | Every selected note has a collected page.                                                   |
+| `pdf.page-unread`                           | The page of each entry can be read.                                                         |
+| `pdf.prose-unreadable`                      | A prose file a document tree names can be read.                                             |
+| `pdf.site-gate-failed`                      | A book passes the same gates as the site.                                                   |
+| `pdf.tree-invalid`                          | A document tree is shaped as a document tree requires.                                      |
+| `pdf.tree-unreadable`                       | A document tree named by a book can be read.                                                |
+| `pdf.tree-yaml-invalid`                     | A document tree is valid YAML.                                                              |
+| `pdf.typst-failed`                          | The Typst compiler sets a book without error.                                               |
+| `pdf.typst-warning`                         | The Typst compiler sets a book without warnings.                                            |
+| `pdf.wikilink-unresolved`                   | A wikilink is resolved to an address before a book is set.                                  |
+| `preview.current-date-invalid`              | The preview's current date is a valid date.                                                 |
+| `script-font.file-missing`                  | The installed fonts package ships every file the package's fonts depend on.                 |
 | `settlement.body-table`                     | Settlement facts are declared in frontmatter.                                               |
 | `settlement.complete-population`            | Settlements account for the territorial population in complete mode.                        |
 | `settlement.declaration-shape`              | Only a polity declares a settlement list.                                                   |
@@ -648,6 +748,27 @@ The rule code identifies a diagnostic independently of its wording.
 | `settlement.territorial-shape`              | Territorial population is a map with an actual figure.                                      |
 | `settlement.type`                           | The settlement type has an accepted value.                                                  |
 | `settlement.urban-share`                    | Urban settlement population stays within the configured share.                              |
+| `site.address-underivable`                  | A page has an address the site can derive a URL from.                                       |
+| `site.banner-missing`                       | A hero banner names a banner in the shared artwork set.                                     |
+| `site.footnote-invalid`                     | A page's footnotes are defined, referenced and placed correctly.                            |
+| `site.frontmatter-unparseable`              | A page's frontmatter parses.                                                                |
+| `site.frontmatter-wikilink`                 | Frontmatter holds data and carries no authored wikilink.                                    |
+| `site.home-page-missing`                    | The site has a homepage note or a configured home to draw.                                  |
+| `site.homepage-unaddressable`               | A homepage has an address the site can publish at.                                          |
+| `site.image-asset-host-missing`             | The site configures an asset host for the package files a page cites.                       |
+| `site.image-pathname-invalid`               | An image pathname on a page resolves to a published address.                                |
+| `site.infobox-layout-unknown`               | An infobox section uses a layout the theme draws.                                           |
+| `site.notfound-link-unpublished`            | The not-found page links only to pages the site publishes.                                  |
+| `site.search-index-failed`                  | The site's search index builds.                                                             |
+| `site.section-address-missing`              | Each configured site section names a note that has an address.                              |
+| `site.table-in-body`                        | A site table is declared in frontmatter, and the build supplies it.                         |
+| `site.table-in-frontmatter`                 | A site table in frontmatter is shaped as the table requires.                                |
+| `site.texinfo-converter-failed`             | The Texinfo converter runs and exits cleanly.                                               |
+| `site.texinfo-converter-message`            | The Texinfo converter reports no error or warning.                                          |
+| `site.texinfo-converter-missing`            | The Texinfo converter is installed when a package has Texinfo files.                        |
+| `site.texinfo-converter-stopped`            | The Texinfo converter finishes a manual before it is stopped.                               |
+| `site.texinfo-manual-name-duplicate`        | Each Texinfo manual name is used once, apart from case.                                     |
+| `site.texinfo-manual-name-invalid`          | A Texinfo manual has a name the site can publish.                                           |
 | `table.sql-allow-empty-boolean`             | SQL allow-empty uses a Boolean.                                                             |
 | `table.sql-attribute-unknown`               | SQL fence attributes are recognized.                                                        |
 | `table.sql-cell-object`                     | An SQL table cell does not contain an object.                                               |
