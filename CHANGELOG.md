@@ -1,5 +1,36 @@
 # @heroiclands/package-build
 
+## 25.13.5
+
+**Languages and scripts**
+
+- A sense-selected word with no `native` or `built` writing is written by the encoding's rows, so homographs the rows already spell need no `native`.
+
+**Content and notes**
+
+- The English word for a people is declared in `data.english`, and the people's own word through its name forms and the language register; the documentation tells a note to leave `data.demonym` out.
+
+**Rendering and sites**
+
+- Names and words of a package's tongues in body text carry the `rmn` class on the site and in journals, and `book-romandon` in the book.
+- An unmarked name span, a name or span in a configured language and an italic lexicon citation carry the class.
+- Declared names in prose carry the class where written with a capital; a possessive `'s` stays outside.
+- English words declared in `data.english` never carry the class, also inside a name span or a link.
+- Verse, code, URLs, email addresses, Foundry enrichers, image text, script runs and IPA never carry the class.
+- A new `romandon` configuration section, checked at load, states the face, Andika by default, and its sizes; no target applies them.
+
+**Builds and commands**
+
+- Diagnostic lines end with their rule code from the rule reference; runs print suppression counts, and auditing runs fail on unmatched or unused exceptions.
+
+**Upgrading**
+
+- A `packageBuild` key `settlementExemptions`, `documentationExemptions`, `lang.retained` or `lang.allow` fails to load; move each entry into the top-level `exceptions` list.
+- Each old entry becomes one exception per rule it waives; a `prefix` becomes an address ending in `*`, and a literal becomes the address itself.
+- An address selects notes such as `place-*rgn`, or an npm script, file path, localization key or template text for those checks.
+- A `guards` section declares an outside check's rules; the check calls `createExceptionGuard` to honor and audit their exceptions.
+- `locatedFinding` takes a required `rule` argument before `severity`.
+
 ## 25.13.4
 
 **Content and notes**
