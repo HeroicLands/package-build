@@ -20,6 +20,7 @@ import {
     assertSettlementRecords,
     settlementMarkdown,
     settlementExceptionTracker,
+    settlementNoteAddress,
     SETTLEMENT_ROW_FIELDS,
 } from "../engine/settlement-tables.mjs";
 import { indexRecordsFor, serializeContentIndex } from "../engine/content-index.mjs";
@@ -115,7 +116,7 @@ function fixture(change: (notes: any[]) => void = () => {}, body = "") {
             `---\n${YAML.stringify(fm)}---\n${fm.shortcode === "crown" ? body || "A described polity." : "A described subject."}\n`,
         );
     const index = buildLinkIndex(root, { skipDirectories: [] });
-    const findings = index.notes.flatMap((note) =>
+    const findings: any[] = index.notes.flatMap((note: any) =>
         checkSettlementTables(note, { index, settlementPopulation: { mode: "complete" } }),
     );
     return {
@@ -903,6 +904,7 @@ describe("polity settlement guards", () => {
                 delete n[2].data.territorial_population;
                 delete n[2].data.settlements;
                 delete n[2].data.seat;
+                n[4].data.government = "affiliation-crown";
             },
             (f) =>
                 expect(
@@ -913,6 +915,87 @@ describe("polity settlement guards", () => {
                     ),
                 ).toBe(false),
         ));
+    const councilNeedsTotal = (f: ReturnType<typeof fixture>) =>
+        f.findings.some(
+            (x: any) =>
+                x.file.endsWith("council.md") &&
+                x.rule === "settlement.territorial-required" &&
+                x.message.includes("requires a territorial population"),
+        );
+    const landless = (n: any[]) => {
+        delete n[2].data.territorial_population;
+        delete n[2].data.settlements;
+        n[2].data.seat = null;
+        n[4].data.government = "affiliation-crown";
+    };
+    it("asks no territorial total of a polity with a null seat that governs nothing", () =>
+        checked(landless, (f) => expect(councilNeedsTotal(f)).toBe(false)));
+    it("treats an empty settlement list under a null seat as governing nothing", () =>
+        checked(
+            (n) => {
+                landless(n);
+                n[2].data.settlements = [];
+            },
+            (f) => expect(councilNeedsTotal(f)).toBe(false),
+        ));
+    it("treats an empty settlement list without a seat key as governing nothing", () =>
+        checked(
+            (n) => {
+                landless(n);
+                delete n[2].data.seat;
+                n[2].data.settlements = [];
+            },
+            (f) => expect(councilNeedsTotal(f)).toBe(false),
+        ));
+    it("asks no territorial total of a seatless militia whose territorial figure is null", () =>
+        checked(
+            (n) => {
+                landless(n);
+                n[2].data.territorial_population = { actual: null };
+            },
+            (f) => expect(councilNeedsTotal(f)).toBe(false),
+        ));
+    it.each(["listed", "noted", "subordinate"])(
+        "requires a territorial total under a null seat for a %s settlement or polity",
+        (holding) =>
+            checked(
+                (n) => {
+                    landless(n);
+                    if (holding === "listed") n[2].data.settlements = [row("West Farm", 300)];
+                    if (holding === "noted") n[4].data.government = "affiliation-council";
+                    if (holding === "subordinate")
+                        n.push({
+                            type: "affiliation",
+                            subType: "polity",
+                            shortcode: "ward",
+                            name: { full: "The Ward" },
+                            data: { parents: ["affiliation-council"] },
+                        });
+                },
+                (f) => expect(councilNeedsTotal(f)).toBe(true),
+            ),
+    );
+    it("requires a territorial total of a polity without a seat key that governs a noted settlement", () =>
+        checked(
+            (n) => {
+                landless(n);
+                delete n[2].data.seat;
+                n[4].data.government = "affiliation-council";
+            },
+            (f) => expect(councilNeedsTotal(f)).toBe(true),
+        ));
+    it.each(["null", "absent"])(
+        "requires a territorial total of a polity with a seat whose figure is %s",
+        (figure) =>
+            checked(
+                (n) => {
+                    landless(n);
+                    n[2].data.seat = "place-town";
+                    if (figure === "null") n[2].data.territorial_population = { actual: null };
+                },
+                (f) => expect(councilNeedsTotal(f)).toBe(true),
+            ),
+    );
     it("rejects unrelated immediate superiors", () =>
         checked(
             (n) => {
@@ -1692,6 +1775,62 @@ describe("settlement exceptions", () => {
         expect(rules).toContain("settlement.generator-source-id");
         expect(rules).not.toContain("settlement.generator-source-map-id");
     });
+    const territorialException = (
+        change: (notes: any[]) => void,
+        check: (findings: any[], audit: { index: number; kind: string }[]) => void,
+    ) =>
+        checked(change, ({ index }) => {
+            const exceptions = [entry("settlement.territorial-required", "affiliation-council")];
+            const tracker = createExceptionTracker({
+                rules: createDiagnosticRuleRegistry(SETTLEMENT_RULES),
+                entries: exceptions,
+                contentPackage: index.contentPackage,
+            });
+            const settlementExceptions = settlementExceptionTracker(
+                exceptions,
+                index.contentPackage,
+                { tracker },
+            );
+            settlementExceptions.registerNotes(
+                index.notes.flatMap((note: any) => {
+                    const address = settlementNoteAddress(note, index.contentPackage);
+                    return address ? [address] : [];
+                }),
+            );
+            const findings = index.notes.flatMap((note: any) =>
+                checkSettlementTables(note, {
+                    index,
+                    settlementExceptions,
+                    settlementPopulation: { mode: "complete" },
+                }),
+            );
+            check(findings, tracker.audit());
+        });
+    const withoutTotal = (n: any[]) => {
+        delete n[2].data.territorial_population;
+        n[2].data.seat = null;
+    };
+    it("waives the territorial total of a seatless polity that governs settlements", () =>
+        territorialException(withoutTotal, (findings, audit) => {
+            expect(
+                findings.some((finding) => finding.rule === "settlement.territorial-required"),
+            ).toBe(false);
+            expect(audit).toEqual([]);
+        }));
+    it("reports a territorial exception unused for a seatless polity that governs nothing", () =>
+        territorialException(
+            (n) => {
+                withoutTotal(n);
+                delete n[2].data.settlements;
+                n[4].data.government = "affiliation-crown";
+            },
+            (findings, audit) => {
+                expect(
+                    findings.some((finding) => finding.rule === "settlement.territorial-required"),
+                ).toBe(false);
+                expect(audit).toEqual([{ index: 0, kind: "unused-exception" }]);
+            },
+        ));
     it("defers auditing a shared tracker until another check consumes its entry", () =>
         checked(
             () => {},

@@ -159,7 +159,7 @@ export const SETTLEMENT_RULES = ownedBy(
         {
             code: "settlement.territorial-required",
             description:
-                "A polity with settlements, a seat, or subordinate polities declares territorial population.",
+                "A polity with a seat, a governed settlement, or subordinate polities declares territorial population.",
         },
         {
             code: "settlement.territorial-apparent",

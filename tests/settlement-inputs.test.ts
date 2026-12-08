@@ -1328,6 +1328,64 @@ describe("settlement input assembly", () => {
             f.session.dispose();
         }
     });
+    it("gives a subordinate polity that holds no land no share and no cell binding", async () => {
+        const f = await assemblyFixture(false, false, true);
+        try {
+            const clan = "sessionproof-note-affiliation-clan";
+            write(
+                path.join(f.session.contentBase, "Clan.md"),
+                note({
+                    type: "affiliation",
+                    subType: "polity",
+                    shortcode: "clan",
+                    name: { full: "Clan" },
+                    data: { parents: ["affiliation-crown"], seat: null },
+                }),
+            );
+            const session = await createContentSession({ config: f.session.config });
+            try {
+                const result = prepareSettlementInputs({ ...f, session });
+                expect(
+                    result.missing.filter((item: { message: string }) =>
+                        item.message.includes(clan),
+                    ),
+                ).toEqual([]);
+                expect(result.ruralInput).toBeDefined();
+                expect(result.subpolities.map((item: { address: string }) => item.address)).toEqual(
+                    ["sessionproof-note-affiliation-child"],
+                );
+                expect(result.urbanTargets[clan]).toBeUndefined();
+                expect(proposeSettlements(result.ruralInput)).toMatchObject({
+                    reservedPopulation: 75,
+                    unallocatedPopulation: 225,
+                });
+                const bound = prepareSettlementInputs({
+                    ...f,
+                    session,
+                    bindings: {
+                        ...f.bindings,
+                        subpolities: [
+                            { address: "sessionproof-note-affiliation-child", cellIds: [8] },
+                            { address: clan, cellIds: [] },
+                        ],
+                    },
+                });
+                expect(bound.ruralInput).toBeUndefined();
+                expect(bound.missing).toEqual(
+                    expect.arrayContaining([
+                        expect.objectContaining({
+                            field: "bindings.subpolities",
+                            message: `binding ${clan} names a subordinate polity that holds no land`,
+                        }),
+                    ]),
+                );
+            } finally {
+                session.dispose();
+            }
+        } finally {
+            f.session.dispose();
+        }
+    });
     it("refuses duplicate and unrelated subordinate bindings", async () => {
         const f = await assemblyFixture(false, false, true);
         try {

@@ -468,6 +468,20 @@ export function prepareSettlementInputs(
         else subBindingByAddress.set(address, { binding, count: 1 });
     }
     const directChildAddresses = new Set(member.polities.map((item) => item.address));
+    // A subordinate with no seat, no settlement and no subordinate of its own
+    // holds no land; without a stated total it takes no share of the territory.
+    const holdsNoLand = (record, membership) => {
+        const data = object(record.data) ? record.data : {};
+        const total = actualOf(data.territorial_population);
+        return (
+            (data.seat === undefined || data.seat === null) &&
+            (data.settlements === undefined ||
+                (Array.isArray(data.settlements) && data.settlements.length === 0)) &&
+            membership.settlements.length === 0 &&
+            membership.polities.length === 0 &&
+            (total === undefined || total === null)
+        );
+    };
     const tree = new Map();
     const active = new Set();
     const postorder = [];
@@ -508,7 +522,14 @@ export function prepareSettlementInputs(
                 "parents",
             ]);
         const membership = membershipOf(record);
-        const node = { address, record, parent, membership, children: [] };
+        const node = {
+            address,
+            record,
+            parent,
+            membership,
+            children: [],
+            landless: address !== selected && holdsNoLand(record, membership),
+        };
         tree.set(address, node);
         active.add(address);
         charge(membership.settlements.length + membership.polities.length);
@@ -762,6 +783,10 @@ export function prepareSettlementInputs(
         if (ranges.has(address)) return ranges.get(address);
         if (!tree.has(address)) return undefined;
         const node = tree.get(address);
+        if (node.landless) {
+            ranges.set(address, undefined);
+            return undefined;
+        }
         const { record } = node;
         const file = locationOf(record);
         let urbanFloor = 0,
@@ -838,6 +863,7 @@ export function prepareSettlementInputs(
         const children = [];
         for (const child of node.children) {
             charge(1);
+            if (tree.get(child)?.landless) continue;
             const value = ranges.get(child);
             if (!value) {
                 complete = false;
@@ -975,7 +1001,8 @@ export function prepareSettlementInputs(
     if (root) select(root, clamp(root.original, root.minimum, root.maximum));
     const total = computed.get(selected) ?? {};
     charge(member.polities.length + indexedSubBindings.length);
-    const subpolities = member.polities.map((item) => {
+    const landed = member.polities.filter((item) => !tree.get(item.address)?.landless);
+    const subpolities = landed.map((item) => {
         const found = subBindingByAddress.get(item.address);
         if (found?.count !== 1 || !Array.isArray(found.binding.cellIds))
             inputMissing(
@@ -993,6 +1020,11 @@ export function prepareSettlementInputs(
             inputMissing(
                 "bindings.subpolities",
                 `binding ${binding.address} is not a direct subordinate polity`,
+            );
+        else if (tree.get(address)?.landless)
+            inputMissing(
+                "bindings.subpolities",
+                `binding ${binding.address} names a subordinate polity that holds no land`,
             );
     let resolvedPlacements;
     const cellAreaConversions = {};

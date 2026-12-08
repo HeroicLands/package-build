@@ -212,7 +212,7 @@ and examples.
 `data.population` on an affiliation counts its members. A polity's separate
 `data.territorial_population` counts inhabitants: listed and noted settlements
 throughout its subordinate chain must not exceed that total. Towns and cities must not exceed the configured urban share, ten percent by default. Complete-table mode instead requires the listed total to be within five percent of the territorial total.
-A polity with settlements, a seat, or subordinate polities requires this total.
+A polity requires this total when it has a seat, governs a settlement (a row in its own `data.settlements` or a settlement note naming it as `data.government`), or has subordinate polities. A polity whose `data.seat` is null and which governs no settlement and has no subordinate polities holds no land of its own, such as a clan, a guild or a militia under a kingdom, and needs no territorial total; an empty `data.settlements` list governs nothing.
 Each polity declares at most one superior in `data.parents`.
 Seats count once, and subordinate territorial totals are never added to the
 settlement sum. Settlement populations use at most two significant digits. A settlement note states short `data.notes`; a populated settlement note also requires `data.type`,

@@ -942,14 +942,20 @@ export function checkSettlementTables(
         fm.data?.territorial_population === undefined ?
             undefined
         :   actualOf(fm.data.territorial_population);
-    const totalRequired =
-        declaration !== undefined || fm.data?.seat !== undefined || corpus.children.has(self.key);
+    // A null seat states that the polity has none, so it holds land only by
+    // listing settlements, being named as a settlement's government, or
+    // having subordinate polities; an empty list holds nothing.
+    const governs =
+        (Array.isArray(declaration) ? declaration.length > 0 : declaration !== undefined) ||
+        corpus.notedByOwner.has(self.key) ||
+        corpus.children.has(self.key);
+    const totalRequired = (fm.data?.seat !== undefined && fm.data?.seat !== null) || governs;
     if ((total === undefined || total === null) && totalRequired)
         report(
             "settlement.territorial-required",
             "territorial population",
             ["data", "territorial_population"],
-            "a polity with settlements, a seat, or subordinate polities requires a territorial population",
+            "a polity with a seat, a governed settlement, or subordinate polities requires a territorial population",
         );
     const territorial = fm.data?.territorial_population;
     if (

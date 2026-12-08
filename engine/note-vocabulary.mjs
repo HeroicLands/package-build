@@ -2241,7 +2241,7 @@ export const NOTE_VOCABULARY = Object.freeze({
             {
                 ...populationField("territorial_population"),
                 describe:
-                    "A polity's territorial population, separate from its membership; required with settlements, a seat, or subordinate polities. Listed settlements must not exceed it, and towns, cities, and metropolises must meet the configured urban-share limit. Complete mode instead requires the listed total within five percent.",
+                    "A polity's territorial population, separate from its membership; required with a seat, a governed settlement, or subordinate polities, and not with a null seat alone. Listed settlements must not exceed it, and towns, cities, and metropolises must meet the configured urban-share limit. Complete mode instead requires the listed total within five percent.",
             },
             SETTLEMENTS_FIELD,
             {
