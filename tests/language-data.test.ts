@@ -23,7 +23,13 @@ import { collectContentIndex } from "../engine/content-index.mjs";
 import { buildLinkIndex } from "../engine/content-links.mjs";
 import { lintFrontmatter } from "../engine/frontmatter-lint.mjs";
 import { NOTE_VOCABULARY, dataFields } from "../engine/note-vocabulary.mjs";
-import { EDGE_KINDS, ELEMENT_POSITIONS, LANGUAGE_DATA_KEYS } from "../engine/language-terms.mjs";
+import {
+    EDGE_KINDS,
+    ELEMENT_POSITIONS,
+    LANGUAGE_DATA_KEYS,
+    NAME_KINDS,
+    REGISTER_KINDS,
+} from "../engine/language-terms.mjs";
 import { tongueDeclared } from "../engine/language-data.mjs";
 import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
 
@@ -389,9 +395,62 @@ describe("the register", () => {
     it("refuses a kind outside the closed list, at the value", () => {
         one(
             edit("kind: given,", "kind: clan,"),
-            /`data\.register\[2\]\.kind` should be `byname` or `given` or `place`/,
+            /`data\.register\[2\]\.kind` should be `byname` or `given` or `place` or `body` or `deity` or `people` or `work`, but reads "clan"/,
             "clan",
         );
+    });
+
+    it("sorts a name as a person's, a place's, a body's, a deity's, a people's or a work's", () => {
+        expect(NAME_KINDS).toEqual(["byname", "given", "place"]);
+        expect(REGISTER_KINDS).toEqual([
+            "byname",
+            "given",
+            "place",
+            "body",
+            "deity",
+            "people",
+            "work",
+        ]);
+    });
+
+    it.each(["byname", "given", "place", "body", "deity", "people", "work"])(
+        "accepts a row of kind `%s`, with or without a tongue",
+        (kind) => {
+            expect(dunhari(edit("kind: given,", `kind: ${kind},`))).toEqual([]);
+            expect(
+                dunhari(
+                    edit(
+                        "{name: Belgogâr, tongue: dunhari, built: [belg-, -ogâr]}",
+                        `{name: Belgogâr, tongue: dunhari, kind: ${kind}, built: [belg-, -ogâr]}`,
+                    ),
+                ),
+            ).toEqual([]);
+        },
+    );
+
+    it("keeps each row's kind on the index record's `data.register`", () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "language-data-"));
+        roots.push(root);
+        const rows = REGISTER_KINDS.map(
+            (kind, i) => `    - {name: Name${i}, tongue: dunhari, kind: ${kind}}`,
+        );
+        const text = DUNHARI.replace("  register:\n", `  register:\n${rows.join("\n")}\n`);
+        for (const [rel, body] of Object.entries({ ...SUPPORT, "Skills/Dunhari.md": text })) {
+            const file = path.join(root, rel);
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, body);
+        }
+        const records = collectContentIndex(root, {
+            contentPackage: "sohl",
+            skipDirectories: [],
+            problems: [],
+        });
+        const record = records.find((entry: any) => entry.shortcode === "dunharlng");
+        const register = record?.data?.register as Array<{ name: string; kind?: string }>;
+        expect(
+            register.slice(0, REGISTER_KINDS.length).map(({ name, kind }) => [name, kind]),
+        ).toEqual(REGISTER_KINDS.map((kind, i) => [`Name${i}`, kind]));
+        expect(register.find((row) => row.name === "Bondsman")?.kind).toBeUndefined();
     });
 
     it("refuses built pieces that are not a list, at the value", () => {

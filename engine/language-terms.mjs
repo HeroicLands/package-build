@@ -97,10 +97,16 @@ export const ANY_SOUND = "any";
 export const ELEMENT_POSITIONS = Object.freeze(["opening", "closing", "either", "link"]);
 
 /**
- * What a register name is, where a language sorts its names by kind, and the
- * kind of name an element builds.
+ * The kind of name an element builds and a naming draw holds for: a person's
+ * `byname` or `given` name, or a `place`.
  */
-export const REGISTER_KINDS = Object.freeze(["byname", "given", "place"]);
+export const NAME_KINDS = Object.freeze(["byname", "given", "place"]);
+
+/**
+ * What a register name is: one of {@link NAME_KINDS}, or the name of a `body`
+ * of people, a `deity` or spirit, a `people`, tongue or script, or a `work`.
+ */
+export const REGISTER_KINDS = Object.freeze([...NAME_KINDS, "body", "deity", "people", "work"]);
 
 /**
  * The class of name a naming shape or edge holds for: every name, a given or a
@@ -214,7 +220,9 @@ export const REGISTER_FIELDS = Object.freeze([
         kind: "string",
         allowed: REGISTER_KINDS,
         shape: `one of ${REGISTER_KINDS.join(", ")}`,
-        describe: "What kind of name it is, in a language that sorts its names by kind.",
+        describe:
+            "What kind of name it is: a `byname` or `given` name, a `place`, a `body` of people, " +
+            "a `deity` or spirit, a `people`, tongue or script, or a `work`.",
     }),
     Object.freeze({
         name: "built",
@@ -1086,8 +1094,8 @@ export const ELEMENT_FIELDS = Object.freeze([
     Object.freeze({
         name: "kind",
         kind: "string",
-        allowed: REGISTER_KINDS,
-        shape: `one of ${REGISTER_KINDS.join(", ")}`,
+        allowed: NAME_KINDS,
+        shape: `one of ${NAME_KINDS.join(", ")}`,
         describe:
             "The kind of name the element builds, in a language that keeps one set of elements " +
             "per kind; every kind where absent.",
@@ -1395,8 +1403,8 @@ export const NAME_DRAW_FIELDS = Object.freeze([
         name: "kind",
         kind: "string",
         required: true,
-        allowed: REGISTER_KINDS,
-        shape: `one of ${REGISTER_KINDS.join(", ")}`,
+        allowed: NAME_KINDS,
+        shape: `one of ${NAME_KINDS.join(", ")}`,
         describe: "The kind of name; once per kind.",
     }),
     Object.freeze({
@@ -1406,8 +1414,8 @@ export const NAME_DRAW_FIELDS = Object.freeze([
         shape: "a list of element kinds",
         entries: Object.freeze({
             kind: "string",
-            allowed: REGISTER_KINDS,
-            shape: `one of ${REGISTER_KINDS.join(", ")}`,
+            allowed: NAME_KINDS,
+            shape: `one of ${NAME_KINDS.join(", ")}`,
         }),
         describe: "The kinds of element, as `data.elements` states them, the name is built from.",
     }),

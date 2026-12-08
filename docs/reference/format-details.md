@@ -7134,7 +7134,7 @@ SoHL sets `system.quantity` to `1` for each compendium item.
 | `register`                                 | `{ name, tongue?, kind?, built?, why? }[]`                                                                          | `language` only: every name the setting gives in the language's reach; the notes carrying each are derived                                                                                     |
 | `register[].name`                          | `string`, required                                                                                                  | The name, as the setting writes it                                                                                                                                                             |
 | `register[].tongue`                        | `string`                                                                                                            | A tag `tongues` declares, or `translation`; a row states a `tongue`, a `kind`, or both                                                                                                         |
-| `register[].kind`                          | `byname`, `given` or `place`                                                                                        | What kind of name it is, in a language that sorts its names by kind                                                                                                                            |
+| `register[].kind`                          | `byname`, `given`, `place`, `body`, `deity`, `people` or `work`                                                     | What kind of name it is, as the paragraph below lists the kinds                                                                                                                                |
 | `register[].built`                         | `string[]`                                                                                                          | The pieces the name is built from, as a word's `built` writes them                                                                                                                             |
 | `register[].gloss`                         | `string`                                                                                                            | What the name means, where the pages give its sense                                                                                                                                            |
 | `register[].why`                           | `string`                                                                                                            | Why the name stands outside the pattern the language's names are built by                                                                                                                      |
@@ -7804,8 +7804,7 @@ them. `translation`, a name given in the language of the pages, is accepted
 everywhere without being declared.
 
 **`register` lists every name the setting gives in the language's reach**,
-with its tongue, its kind (`byname`, `given` or `place`) in a language that
-sorts its names so, or both, and, for a name built from the language's words
+with its tongue, its kind, or both, and, for a name built from the language's words
 and affixes, its pieces as a word's `built` writes them; `gloss` says what the
 name means where the pages give its sense, and `why` says why a name stands
 outside the pattern. Which notes carry a name is not
@@ -7814,6 +7813,34 @@ written: the `register` relation derives it from the index — every note in
 affiliation in `scope` having it as a rank or office title, and every anchor of
 a note in `scope` having it as its name. A folder note carries no name, and a
 language that states no `scope` reads every note of the package.
+
+**A row's `kind` says what kind of proper name it is.** `given` and `byname`
+are a person's given name and byname, and `place` is a place's name; these
+three are also the kinds an element builds and a naming draw holds for. The
+other four sort the names that are neither a person nor a place:
+
+| Kind     | The name of                                     |
+| -------- | ----------------------------------------------- |
+| `body`   | a body of people: an order, a polity, a lineage |
+| `deity`  | a deity or a spirit                             |
+| `people` | a people, a tongue or a script                  |
+| `work`   | a work: a book, a song, a code of law           |
+
+A name states its kind beside its tongue:
+
+```yaml
+data:
+  register:
+    - { name: Belgogâr, tongue: dunhari, kind: place }
+    - { name: The Well Mother, tongue: translation, kind: deity }
+    - { name: The Sand Wardens, tongue: translation, kind: body }
+```
+
+The index record keeps every row as written, `kind` included, so a check that
+reads the register reads a row's kind from `data.register`. A kind outside the
+list is an error at the value:
+
+> `` `data.register[2].kind` should be `byname` or `given` or `place` or `body` or `deity` or `people` or `work`, but reads "clan" ``
 
 **A row tagged `other:<tongue>` or `exonym:<tongue>` names a name of that
 tongue's own register.** The tongue names the language note that a

@@ -366,8 +366,16 @@ describe("elements", () => {
     it("refuse a kind outside the closed list, at the value", () => {
         one(
             edit("kind: place, joining", "kind: clan, joining"),
-            /`data\.elements\[1\]\.kind` should be `byname` or `given` or `place`/,
+            /`data\.elements\[1\]\.kind` should be `byname` or `given` or `place`, but reads "clan"/,
             "clan",
+        );
+    });
+
+    it("refuse a kind only a register row takes, at the value", () => {
+        one(
+            edit("kind: place, joining", "kind: deity, joining"),
+            /`data\.elements\[1\]\.kind` should be `byname` or `given` or `place`, but reads "deity"/,
+            "deity",
         );
     });
 });
@@ -530,6 +538,25 @@ describe("naming", () => {
             edit("elements: [byname, place]}", "elements: [byname, river]}"),
             /`data\.naming\.draws\[0\]\.elements\[1\]` should be/,
             "river",
+        );
+    });
+
+    it("refuses a kind of name only a register row takes, at the value", () => {
+        one(
+            edit(
+                "{kind: byname, elements: [byname, place]}",
+                "{kind: work, elements: [byname, place]}",
+            ),
+            /`data\.naming\.draws\[0\]\.kind` should be `byname` or `given` or `place`, but reads "work"/,
+            "work",
+        );
+    });
+
+    it("refuses an element kind only a register row takes, at the value", () => {
+        one(
+            edit("elements: [byname, place]}", "elements: [byname, people]}"),
+            /`data\.naming\.draws\[0\]\.elements\[1\]` should be `byname` or `given` or `place`, but reads "people"/,
+            "people",
         );
     });
 
