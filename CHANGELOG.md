@@ -1,5 +1,19 @@
 # @heroiclands/package-build
 
+## 25.13.6
+
+**Languages and scripts**
+
+- A language note's `data.register` row takes four more kinds: `body`, `deity`, `people` and `work`, beside `byname`, `given` and `place`.
+- `body` names an order, polity or lineage; `deity` a deity or spirit; `people` a people, tongue or script; `work` a book, song or code.
+- A register row of any other kind is refused at its value, and the message names the seven kinds.
+- An element's `kind` and a naming draw's kinds take only `byname`, `given` and `place`, and refuse the four register-only kinds.
+
+**Content and notes**
+
+- Note, item and asset field descriptions, infobox labels, rule descriptions and diagnostic messages use American spelling, so generated reference pages and findings print no British forms.
+- A polity needs a territorial population only when it has a seat, governs a settlement or has subordinate polities: a null seat alone needs none, settlement inputs give a subordinate polity that holds no land and states no total no share and refuse a cell binding for it, and a polity with no seat key that a settlement note names as its government now needs a total.
+
 ## 25.13.5
 
 **Languages and scripts**
