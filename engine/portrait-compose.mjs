@@ -46,7 +46,7 @@ export const STYLE_KEYS = Object.freeze(Object.keys(STYLES));
 const AGE_WORDS = Object.freeze({
     youth: ["freckles", "a few blemishes", "acne scars"],
     adult: ["ordinary skin with small marks", "fine lines at the eyes"],
-    middle: ["lines across the brow", "lines around the mouth", "weathered skin", "some grey hair"],
+    middle: ["lines across the brow", "lines around the mouth", "weathered skin", "some gray hair"],
     elder: ["deep wrinkles", "weathered skin", "age spots", "coarse thinning hair"],
 });
 const STYLE_EXCLUDED =

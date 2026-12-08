@@ -2702,7 +2702,7 @@ function linksCommand() {
                     process.exitCode = 1;
                 } else {
                     log.info(
-                        `${index.notes.length} notes: every link is a labelled ` +
+                        `${index.notes.length} notes: every link is a labeled ` +
                             `address, every embed names a file, every anchor ` +
                             `link lands and every address resolves ` +
                             `(${usedManifest.size} ` +

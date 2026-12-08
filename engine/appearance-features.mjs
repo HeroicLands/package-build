@@ -171,7 +171,7 @@ export const NON_PHYSICAL_FEATURES = Object.freeze([
     },
     {
         rule: "behaviour",
-        category: "behaviour, manner or temperament",
+        category: "behavior, manner or temperament",
         pattern: anyOf([
             "moves?",
             "moving",
@@ -348,17 +348,17 @@ export function featureProblems(entry, look) {
     if (has(/\bhair\b/iu) && has(p.colour))
         problems.push({
             rule: "hair-colour",
-            message: "states a hair colour, which belongs in `appearance.hair_color`",
+            message: "states a hair color, which belongs in `appearance.hair_color`",
         });
     if (has(/\beyes?\b/iu) && has(p.colour))
         problems.push({
             rule: "eye-colour",
-            message: "states an eye colour, which belongs in `appearance.eye_color`",
+            message: "states an eye color, which belongs in `appearance.eye_color`",
         });
     if (has(SKIN) && has(p.skin))
         problems.push({
             rule: "skin-colour",
-            message: "states a skin colour, which belongs in `appearance.skin_color`",
+            message: "states a skin color, which belongs in `appearance.skin_color`",
         });
     if (
         has(p.condition) ||

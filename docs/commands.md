@@ -3017,7 +3017,7 @@ found. Otherwise 0.
 
 ```
 $ package-build links
-[…] 2 notes: every link is a labelled address, every anchor link lands and every address resolves (0 cross-package reference(s) via manifest), no wikilink in frontmatter, every homepage address resolvable.
+[…] 2 notes: every link is a labeled address, every anchor link lands and every address resolves (0 cross-package reference(s) via manifest), no wikilink in frontmatter, every homepage address resolvable.
 ```
 
 **SEE ALSO**

@@ -5021,7 +5021,7 @@ everything else, so an entry is an error at that entry when it:
 - names gear, clothing or a weapon — `a mail shirt kept oiled`,
   `carries a heavy battleaxe`;
 - describes a voice or speech — `speaks with a lisp`;
-- describes behaviour, manner or temperament — `fidgets constantly`,
+- describes behavior, manner or temperament — `fidgets constantly`,
   `an infectious grin`, `hyperactive`;
 - gives an impression of looks or presence — `startlingly beautiful`,
   `a commanding presence`, and `a beautiful tattoo of a crane` too, mark or not;

@@ -425,7 +425,7 @@ $ npx package-build lint
 [INFO]: Addresses and frontmatter are well-formed (2 address(es) across 2 note(s)).
 
 $ npx package-build links
-[INFO]: 2 notes: every link is a labelled address, every anchor link lands and every address resolves (0 cross-package reference(s) via manifest), no wikilink in frontmatter, every homepage address resolvable.
+[INFO]: 2 notes: every link is a labeled address, every anchor link lands and every address resolves (0 cross-package reference(s) via manifest), no wikilink in frontmatter, every homepage address resolvable.
 
 $ npx package-build markdown
 [INFO]: Markdown is clean.
@@ -571,7 +571,7 @@ water fear the [[lore-fenadder|fen adder]] more.
 
 ```console
 $ npx package-build links
-[INFO]: 3 notes: every link is a labelled address, every anchor link lands and every address resolves (0 cross-package reference(s) via manifest), no wikilink in frontmatter, every homepage address resolvable.
+[INFO]: 3 notes: every link is a labeled address, every anchor link lands and every address resolves (0 cross-package reference(s) via manifest), no wikilink in frontmatter, every homepage address resolvable.
 
 $ npx package-build package compile
 [INFO]: Compiled 2 journal entries (0 documentation entries)

@@ -87,7 +87,7 @@ describe("portrait prompt composition", () => {
         }
     });
     it.each([
-        ["middle", "some grey"],
+        ["middle", "some gray"],
         ["elder", "coarse thinning hair"],
     ])("offers the %s hair detail only on hair-bearing heads", (ageBand, detail) => {
         const prompts = (hair_style: string) =>
