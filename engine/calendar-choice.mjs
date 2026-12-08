@@ -37,6 +37,7 @@ export function checkCalendarChoice(note, { index } = {}) {
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", ["data", "calendar"]),
             severity: "error",
+            rule: "calendar.choice-subtype",
             message: `data.calendar ${isAddressTuple(value) ? renderAddress(value) : value} names lore whose subType is not calendar`,
         },
     ];

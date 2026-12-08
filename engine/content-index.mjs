@@ -88,9 +88,10 @@
 import { isSecretReference, referenceValue } from "./secret-references.mjs";
 import { sourceReferenceNames, splitPages } from "./journals.mjs";
 import { separateFootnotes } from "./content-footnotes.mjs";
-import { assertSettlementRecords } from "./settlement-tables.mjs";
+import { assertSettlementRecords, settlementNoteAddress } from "./settlement-tables.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { projectPopulationFrontmatter, projectPopulationRecord } from "./population-values.mjs";
+import { assertPublicOfficePrivacy } from "./office-privacy.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import { configFileIn, resolveNoteCalendars } from "./note-calendars.mjs";
@@ -274,6 +275,13 @@ export function noteAddress(frontmatter, contentPackage) {
     };
 }
 
+/** A malformed authored shortcode cannot identify a note for an exception. */
+function diagnosticAddress(frontmatter, contentPackage) {
+    if (!contentPackage || !isAddressSegment(String(frontmatter?.shortcode ?? "")))
+        return undefined;
+    return noteAddress(frontmatter, contentPackage)?.canonical;
+}
+
 /**
  * A note's listed name forms reduced to printable 7-bit ASCII, by language.
  *
@@ -443,6 +451,9 @@ function assertNoDerivedKeys(frontmatter, relPath, absPath, contentPackage, raw)
                 `authored — rename the frontmatter field`,
         );
         err.file = relPath;
+        err.rule = "content.derived-field";
+        const address = diagnosticAddress(frontmatter, contentPackage);
+        if (address) err.address = address;
         const position =
             absPath ? locateFrontmatterKey(absPath, key, undefined, { raw }) : undefined;
         if (position) err.position = position;
@@ -536,6 +547,9 @@ export function buildIndexRecord({
     if (marked.findings.length) {
         const findings = marked.findings.map(({ line, column, ...finding }) => ({
             ...finding,
+            ...(diagnosticAddress(frontmatter, contentPackage) ?
+                { address: diagnosticAddress(frontmatter, contentPackage) }
+            :   {}),
             position: {
                 ...(line === undefined ? {} : { line }),
                 ...(column === undefined ? {} : { column }),
@@ -554,6 +568,11 @@ export function buildIndexRecord({
         decodeNoteAddresses(frontmatter, addressContext ?? { package: contentPackage });
     } catch (error) {
         error.file = absPath ?? relPath;
+        const address = diagnosticAddress(frontmatter, contentPackage);
+        if (address) {
+            error.address ??= address;
+            for (const found of error.findings ?? []) found.address ??= address;
+        }
         if (absPath && error.keyPath) {
             const yamlText = (raw ?? rawNote(absPath)).match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1];
             const locate = (/** @type {any} */ found) => {
@@ -1014,6 +1033,10 @@ export function resolveCultures(
             file,
             ...position,
             severity: "error",
+            rule: "content.culture-conflict",
+            ...(diagnosticAddress(record, contentPackage) ?
+                { address: diagnosticAddress(record, contentPackage) }
+            :   {}),
             message:
                 `${subject} resolve to different cultures (${named.join(", ")}); ` +
                 `state data.culture`,
@@ -1258,6 +1281,7 @@ export function collectContentIndex(
             ...(note.parseError.line === undefined ? {} : { line: note.parseError.line }),
             ...(note.parseError.column === undefined ? {} : { column: note.parseError.column }),
             severity: "error",
+            rule: "content.frontmatter-parse",
             message: note.parseError.message,
         };
         if (!problems) {
@@ -1268,6 +1292,7 @@ export function collectContentIndex(
                 ...(problem.column === undefined ? {} : { column: problem.column }),
             };
             error.keyPath = [];
+            error.rule = problem.rule;
             throw error;
         }
         problems.push(problem);
@@ -1387,12 +1412,33 @@ export function collectContentIndex(
             bodies.push({ record: made[0], body });
         } catch (err) {
             if (fm.shortcode && !isAddressSegment(fm.shortcode) && err.keyPath) {
-                err.identity = { type: fm.type, shortcode: fm.shortcode };
-                err.keyPath = ["shortcode"];
-                err.message = `shortcode "${fm.shortcode}" is not strictly alphanumeric — lowercase letters and digits only`;
                 const yamlText = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1];
-                err.position = positionOfYamlPath(yamlText, err.keyPath);
-                if (err.position.line) err.position.line++;
+                const position = positionOfYamlPath(yamlText, ["shortcode"]);
+                if (position.line) position.line++;
+                const shortcodeError = Object.assign(
+                    new Error(
+                        `shortcode "${fm.shortcode}" is not strictly alphanumeric — lowercase letters and digits only`,
+                    ),
+                    {
+                        file: absPath,
+                        keyPath: ["shortcode"],
+                        position,
+                        rule: "content.note-shortcode",
+                        identity: { type: fm.type, shortcode: fm.shortcode },
+                    },
+                );
+                const independent = (err.findings ?? [err]).filter(
+                    (finding) =>
+                        !(
+                            (finding.keyPath?.length === 1 &&
+                                ["documentation", "documents"].includes(finding.keyPath[0])) ||
+                            (finding.keyPath?.length === 2 &&
+                                finding.keyPath[0] === "address" &&
+                                finding.keyPath[1] === "canonical")
+                        ),
+                );
+                shortcodeError.findings = [shortcodeError, ...independent];
+                err = shortcodeError;
             }
             err.file = absPath;
             // No `problems` array means the caller wants the old contract: a
@@ -1408,16 +1454,27 @@ export function collectContentIndex(
                 for (const found of err.findings)
                     problems.push({
                         file: absPath,
+                        recordMissing: true,
                         ...(found.position ?? {}),
                         severity: "error",
+                        ...(found.rule ? { rule: found.rule } : {}),
+                        ...(found.identity ? { identity: found.identity } : {}),
+                        ...(diagnosticAddress(fm, contentPackage) ?
+                            { address: diagnosticAddress(fm, contentPackage) }
+                        :   {}),
                         message: String(found.message),
                     });
                 continue;
             }
             problems.push({
                 file: absPath,
+                recordMissing: true,
                 ...(err.position ?? {}),
                 severity: "error",
+                ...(err.rule ? { rule: err.rule } : {}),
+                ...(diagnosticAddress(fm, contentPackage) ?
+                    { address: err.address ?? diagnosticAddress(fm, contentPackage) }
+                :   {}),
                 message: String(err.message),
                 ...(err.identity ? { identity: err.identity } : {}),
             });
@@ -1633,6 +1690,7 @@ export function collectContentIndex(
  *   the file is exactly the lines it holds.
  */
 export function serializeContentIndex(records, foreign) {
+    assertPublicOfficePrivacy(records);
     if (records.length === 0) return "";
     const lines = mergeSitePopulations(records, foreign).map((record) => {
         const published = publishAddresses(projectPopulationRecord(record));
@@ -2097,6 +2155,7 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
         expandedBodies,
         foundryBodies,
         syntax: session?.syntax,
+        exceptionTracker: session?.indexExceptionStage,
     };
     preparedPublications.add(publication);
     return publication;
@@ -2116,6 +2175,7 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
  * @param {Function} [options.prepareAudience] - Cached SQL preparation by audience.
  * @param {boolean} [options.deferReferences=false] - Return note-local reference findings for the compiler to report; SQL and other failures remain fatal.
  * @param {boolean} [options.deferPageLists=false] - Return page-list findings for native per-note reporting; SQL and other table failures remain fatal.
+ * @param {import("./exception-run.mjs").ExceptionStage} [options.exceptionTracker] - Shared index exception participant.
  * @returns {Promise<{referenceFindings: object[], pageListFindings: object[], expandedBodies: Map<string, object>, foundryBodies: Map<string, {markdown: string, source: string, lineMap: object[], generatedFrom?: number, file: string, bodyLine?: number, publicAnchors: Map<string,number>, publicBody: object}>}>} Expanded bodies and native source provenance, without output writes.
  */
 export async function preparePublicationBodies({
@@ -2127,11 +2187,13 @@ export async function preparePublicationBodies({
     router,
     syntax,
     prepareAudience,
+    exceptionTracker,
     deferReferences = false,
     deferPageLists = false,
 }) {
     const referenceFindings = [];
     const pageListFindings = [];
+    const tableVerdicts = new Map();
     const expandedBodies = new Map();
     const foundryBodies = new Map();
     const restrictedBodies = new Map();
@@ -2145,6 +2207,7 @@ export async function preparePublicationBodies({
         foreign.stale.map((entry) => ({
             file: tree,
             severity: "error",
+            rule: "content.dependency-index-unusable",
             message: `unusable ${entry.package} content index: ${entry.reason}`,
         })),
     );
@@ -2154,6 +2217,7 @@ export async function preparePublicationBodies({
         foreignIndex: foreign.index,
         foreignStubs: foreign.stubs,
         config: resolved,
+        exceptionTracker,
     });
     // Dynamic import keeps SQL preparation out of the synchronous reader's import cycle.
     const { prepareTreeSqlTables } = await import("./sql-tables.mjs");
@@ -2190,6 +2254,7 @@ export async function preparePublicationBodies({
                     foreignIndex: foreign.index,
                     foreignStubs: foreign.stubs,
                     syntax,
+                    exceptionTracker,
                 });
         const usesProjection = (record) =>
             (audience === "all" && populationAudience === "public") ||
@@ -2210,21 +2275,73 @@ export async function preparePublicationBodies({
                 pageLists: prepared?.pageLists?.get(file),
             });
             const usedProjection = usesProjection(record);
+            const owner =
+                (
+                    record.address?.canonical != null &&
+                    record.package === resolved.contentPackage &&
+                    authored.frontmatter?.type === record.type &&
+                    authored.frontmatter?.shortcode === record.shortcode
+                ) ?
+                    settlementNoteAddress(
+                        { fm: authored.frontmatter, address: record.address.canonical },
+                        resolved.contentPackage,
+                    )
+                :   undefined;
             publicationProblems(
-                (usedProjection ? expanded.errors : []).flatMap((problem) => {
-                    const finding = {
-                        file,
-                        line: (authored.bodyLine ?? 1) + problem.line,
-                        column: problem.column,
-                        severity: "error",
-                        message: problem.reason,
-                    };
-                    if (deferPageLists && problem.code === "page-list") {
-                        pageListFindings.push(finding);
-                        return [];
-                    }
-                    return [finding];
-                }),
+                (usedProjection ? expanded.errors : [])
+                    .flatMap((problem) => {
+                        const finding = {
+                            file,
+                            line: (authored.bodyLine ?? 1) + problem.line,
+                            column: problem.column,
+                            severity: "error",
+                            message: problem.reason,
+                            ...(problem.rule ? { rule: problem.rule } : {}),
+                            ...(owner ? { address: owner } : {}),
+                        };
+                        if (exceptionTracker && owner && problem.rule) {
+                            const key = JSON.stringify([
+                                file,
+                                finding.line,
+                                finding.column,
+                                finding.rule,
+                                finding.message,
+                                owner,
+                            ]);
+                            if (!tableVerdicts.has(key))
+                                tableVerdicts.set(
+                                    key,
+                                    exceptionTracker.suppress({
+                                        rule: finding.rule,
+                                        address: owner,
+                                    }),
+                                );
+                            if (tableVerdicts.get(key)) return [];
+                        }
+                        if (deferPageLists && problem.code === "page-list") {
+                            pageListFindings.push(finding);
+                            return [];
+                        }
+                        return [finding];
+                    })
+                    .concat(
+                        (usedProjection ? expanded.unsafe : []).flatMap((problem) => {
+                            const finding = {
+                                file,
+                                line: (authored.bodyLine ?? 1) + problem.line,
+                                column: problem.column,
+                                severity: "error",
+                                rule: "content.table-incomplete",
+                                message: "content table has no safe prepared output",
+                                ...(owner ? { address: owner } : {}),
+                            };
+                            if (deferPageLists && problem.kind === "page-list") {
+                                pageListFindings.push(finding);
+                                return [];
+                            }
+                            return [finding];
+                        }),
+                    ),
             );
             bodies.set(file, expanded);
             const byId = new Map(
@@ -2388,6 +2505,7 @@ export async function preparePublicationBodies({
 /**
  * A captured source context, consumed without mutation by the synchronous emitter.
  * @typedef {object} PreparedContentIndex
+ * @property {import("./exception-run.mjs").ExceptionStage} [exceptionTracker] - Shared index exception participant.
  * @property {object} config - The exact resolved configuration for preparation.
  * @property {string} contentBase - The absolute captured source root.
  * @property {object[]} records - Complete index records, including hidden providers.
@@ -2556,6 +2674,7 @@ export function emitContentIndex({ contentBase, outDir, config, publication } = 
         foreignIndex: loadForeignIndexes(resolved, [contentPackage]).index,
         foreignStubs: loadForeignIndexes(resolved, [contentPackage]).stubs,
         config: resolved,
+        exceptionTracker: publication?.exceptionTracker,
     });
     const notes = records.filter(isNoteRecord);
     const needsPreparation =

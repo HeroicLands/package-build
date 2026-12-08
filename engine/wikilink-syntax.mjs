@@ -11,7 +11,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { parseExtensionAttributes, refusedAttributes } from "./extension-attributes.mjs";
+import { parseExtensionAttributes, refusedAttributeFindings } from "./extension-attributes.mjs";
 
 import { parseAddress, isAddressTuple, splitAnchor } from "./address.mjs";
 
@@ -88,9 +88,15 @@ export function parseWikilink(rawInner, literal = "") {
     const suffix = literal.slice(literal.indexOf("]]") + 2);
     const attributes =
         suffix.startsWith("{") ? parseExtensionAttributes(suffix.slice(1, -1)) : null;
-    if (attributes) attributes.problems.push(...refusedAttributes(attributes.values));
-    if (attributes && Object.hasOwn(attributes.values, "ref"))
+    if (attributes)
+        for (const finding of refusedAttributeFindings(attributes.values)) {
+            attributes.problems.push(finding.message);
+            attributes.problemRules.push(finding.rule);
+        }
+    if (attributes && Object.hasOwn(attributes.values, "ref")) {
         attributes.problems.push("a wikilink never takes ref; its address is its ref");
+        attributes.problemRules.push("link.ref-attribute");
+    }
     return {
         inner: inner.trim(),
         target,

@@ -116,13 +116,20 @@ export function validateLangSource(raw) {
     } catch (err) {
         // Nothing further can be said about a file that does not parse, and
         // guessing at its intended shape would only bury this finding.
-        return [{ severity: "error", message: `not valid JSON: ${err.message}` }];
+        return [
+            {
+                severity: "error",
+                rule: "lang.json-invalid",
+                message: `not valid JSON: ${err.message}`,
+            },
+        ];
     }
 
     if (!isRecord(json)) {
         const shape = Array.isArray(json) ? "an array" : `a ${typeof json}`;
         return [
             {
+                rule: "lang.shape",
                 severity: "error",
                 message:
                     `top level is ${shape}; a localization file must be a JSON ` +
@@ -146,6 +153,7 @@ export function validateLangSource(raw) {
         if (/\{\{|\}\}/.test(value)) {
             findings.push({
                 ...at(key),
+                rule: "lang.handlebars-braces",
                 severity: "error",
                 message:
                     `"${key}" uses Handlebars double braces; Foundry ` +
@@ -164,6 +172,7 @@ export function validateLangSource(raw) {
         if (braces !== 0) {
             findings.push({
                 ...at(key),
+                rule: "lang.unbalanced-brace",
                 severity: "error",
                 message: `"${key}" has an unbalanced brace`,
             });
@@ -175,6 +184,7 @@ export function validateLangSource(raw) {
         if (bad.length) {
             findings.push({
                 ...at(key),
+                rule: "lang.key-segment",
                 severity: "error",
                 message:
                     `"${key}" has a segment outside [A-Za-z0-9_-]: ` +
@@ -186,6 +196,7 @@ export function validateLangSource(raw) {
     for (const [prefix, leaf] of findPrefixCollisions(json)) {
         findings.push({
             ...at(prefix),
+            rule: "lang.key-prefix-collision",
             severity: "error",
             message: `"${prefix}" is a leaf but also a prefix of "${leaf}"`,
         });

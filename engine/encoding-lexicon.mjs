@@ -319,6 +319,7 @@ export function languageNoteFindings(config, records) {
         if (record) {
             if (typeof record.data?.roman !== "string")
                 findings.push({
+                    rule: "encoding.language-note-roman-missing",
                     file: configFile ?? CONFIG,
                     ...(text ?
                         positionOfYamlPath(text, ["languages", name, "note"], { key: true })
@@ -329,6 +330,7 @@ export function languageNoteFindings(config, records) {
             continue;
         }
         findings.push({
+            rule: "encoding.language-note-unresolved",
             file: configFile ?? CONFIG,
             ...(text ? positionOfYamlPath(text, ["languages", name, "note"], { key: true }) : {}),
             severity: "error",
@@ -562,6 +564,7 @@ export function checkLexiconNatives(note, ctx) {
         encodings = ctx.encodings ?? new Map();
     const report = (keys, message) =>
         findings.push({
+            rule: "encoding.writing-invalid",
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", ["data", ...keys]),
             severity: "error",
@@ -762,6 +765,7 @@ export function checkEncodingLexicon(note, ctx) {
                             ),
                         ].length + 1;
                 findings.push({
+                    rule: "encoding.roman-spelling-invalid",
                     file: note.file,
                     ...position,
                     severity: "error",

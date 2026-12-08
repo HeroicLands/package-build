@@ -174,8 +174,10 @@ describe("layout=dictionary and layout=glossary", () => {
             fence("SELECT name, senses FROM dictionary", "layout=dictionary"),
         );
         expect(dictionary.reason).toMatch(/layout=dictionary needs the column "usage"/);
+        expect(dictionary.rule).toBe("table.sql-layout-column-required");
         const [glossary] = await render(fence("SELECT name, usage FROM terms", "layout=glossary"));
         expect(glossary.reason).toMatch(/layout=glossary needs the column "senses"/);
+        expect(glossary.rule).toBe("table.sql-layout-column-required");
     });
 
     it("are not the default, and a layout nobody declares is refused", () => {

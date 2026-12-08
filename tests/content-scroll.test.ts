@@ -136,6 +136,29 @@ const located = (findings: Array<{ line: number; column: number; message: string
     findings.map((finding) => `${finding.line}:${finding.column}: ${finding.message}`);
 
 describe("the fence's own findings", () => {
+    it("identifies independent scroll and shared attribute rules", () => {
+        const cases = [
+            [
+                "```scroll {rows=0 cols=0}\ntext\n```",
+                ["content.scroll-rows", "content.scroll-cols"],
+            ],
+            ["```scroll rows=2\ntext\n```", ["content.scroll-attributes-braces"]],
+            ["```scroll {#seal}\ntext\n```", ["content.scroll-id"]],
+            ["```scroll {width=2}\ntext\n```", ["content.scroll-attribute-unknown"]],
+            ["```scroll\n\n```", ["content.scroll-empty"]],
+            ["```scroll\ntext", ["content.scroll-unclosed"]],
+            [
+                "```scroll {onclick=bad}\ntext\n```",
+                ["content.attribute-event-handler", "content.scroll-attribute-unknown"],
+            ],
+        ] as const;
+        for (const [source, rules] of cases) {
+            const findings = scanScrolls(source).errors;
+            expect(findings.map((finding) => finding.rule)).toEqual(rules);
+            expect(findings.every((finding) => finding.line > 0 && finding.column > 0)).toBe(true);
+        }
+    });
+
     it("reads rows and cols as whole numbers above zero, each finding at its value", () => {
         const { blocks, errors } = scanScrolls(
             "```scroll {rows=12 cols=4 lang=tsu enc=teng-chou}\nchen\n```\n",
@@ -225,6 +248,7 @@ describe("verse is opaque to scroll fences", () => {
                         {
                             line: verse.length + 1,
                             column: 17,
+                            rule: "content.scroll-rows",
                             message: expect.stringContaining("`rows=0`"),
                         },
                     ]);

@@ -76,7 +76,12 @@ describe("standard Roman handoff through actual language runs", () => {
         [`Before\n😀 [! a/b]{.verse ${semaron}}`, 2, 4],
     ])("locates a bare opening exclamation in %s", (source, line, column) => {
         expect(scanRuns(source, ctx).errors).toEqual([
-            { line, column, message: "terminal `!` has no sentence text before it" },
+            {
+                line,
+                column,
+                message: "terminal `!` has no sentence text before it",
+                rule: "content.roman-terminal-empty",
+            },
         ]);
     });
     it.each(["\n", "\r\n"])(
@@ -253,6 +258,7 @@ describe("standard Roman handoff through actual language runs", () => {
                     line: 1,
                     column: source.indexOf("—") + 1,
                     message: expect.stringContaining("terminal"),
+                    rule: "content.roman-pause-terminal",
                 },
             ]),
         );
@@ -371,6 +377,7 @@ describe("a sentence across adjacent runs of one language", () => {
             line: 1,
             column: [...source.slice(0, source.lastIndexOf(`[${terminal}`) + 1)].length + 1,
             message: `terminal \`${terminal}\` has no sentence text before it`,
+            rule: "content.roman-terminal-empty",
         },
     ];
     it("continues a sentence through spans and links of that language", () => {
@@ -409,6 +416,7 @@ describe("a sentence across adjacent runs of one language", () => {
                 line: 1,
                 column: source.indexOf("|") + 2,
                 message: "terminal `.` has no sentence text before it",
+                rule: "content.roman-terminal-empty",
             },
         ]);
         expect(scanRuns("[Ab ce]{lang=vyl}[[pb|. Ushber]]{lang=vyl}", two).errors).toEqual([]);
@@ -438,24 +446,71 @@ describe("a sentence across adjacent runs of one language", () => {
             expect(scanRuns(source, two).errors, source).toEqual([]);
         expect(
             scanRuns("[«Ab]{lang=vyl}[[pb|Ushber]]{lang=vyl}[ Tim.]{lang=vyl}", two).errors,
-        ).toEqual([{ line: 1, column: 2, message: "quotation `«` needs its closing `»`" }]);
+        ).toEqual([
+            {
+                line: 1,
+                column: 2,
+                message: "quotation `«` needs its closing `»`",
+                rule: "content.roman-quotation-unclosed",
+            },
+        ]);
         expect(scanRuns("[«Ab]{lang=vyl}[[pb|Ushber]]{lang=vyl}", two).errors).toEqual([
-            { line: 1, column: 2, message: "quotation `«` needs its closing `»`" },
+            {
+                line: 1,
+                column: 2,
+                message: "quotation `«` needs its closing `»`",
+                rule: "content.roman-quotation-unclosed",
+            },
         ]);
         expect(scanRuns("[«Ab]{lang=vyl} and [.»]{lang=vyl}", two).errors).toEqual([
-            { line: 1, column: 2, message: "quotation `«` needs its closing `»`" },
-            { line: 1, column: 22, message: "terminal `.` has no sentence text before it" },
-            { line: 1, column: 23, message: "quotation closer `»` has no opening quotation" },
+            {
+                line: 1,
+                column: 2,
+                message: "quotation `«` needs its closing `»`",
+                rule: "content.roman-quotation-unclosed",
+            },
+            {
+                line: 1,
+                column: 22,
+                message: "terminal `.` has no sentence text before it",
+                rule: "content.roman-terminal-empty",
+            },
+            {
+                line: 1,
+                column: 23,
+                message: "quotation closer `»` has no opening quotation",
+                rule: "content.roman-quotation-unopened",
+            },
         ]);
         expect(scanRuns("[«Ab]{lang=vyl}[Tim]{lang=oth}[.»]{lang=vyl}", two).errors).toEqual([
-            { line: 1, column: 2, message: "quotation `«` needs its closing `»`" },
-            { line: 1, column: 32, message: "terminal `.` has no sentence text before it" },
-            { line: 1, column: 33, message: "quotation closer `»` has no opening quotation" },
+            {
+                line: 1,
+                column: 2,
+                message: "quotation `«` needs its closing `»`",
+                rule: "content.roman-quotation-unclosed",
+            },
+            {
+                line: 1,
+                column: 32,
+                message: "terminal `.` has no sentence text before it",
+                rule: "content.roman-terminal-empty",
+            },
+            {
+                line: 1,
+                column: 33,
+                message: "quotation closer `»` has no opening quotation",
+                rule: "content.roman-quotation-unopened",
+            },
         ]);
     });
     it("measures blocks and spans on one position scale", () => {
         const opens = (line: number, column = 1) => [
-            { line, column, message: "terminal `.` has no sentence text before it" },
+            {
+                line,
+                column,
+                message: "terminal `.` has no sentence text before it",
+                rule: "content.roman-terminal-empty",
+            },
         ];
         const rosa =
             "[Ab]{lang=vyl}" + "\n".repeat(20) + "English prose\n\n::: {lang=vyl}\n. Tim\n:::\n";
@@ -466,7 +521,12 @@ describe("a sentence across adjacent runs of one language", () => {
     });
     it("keeps a block a stream of its own beside a span", () => {
         const opens = (line: number, column = 1) => [
-            { line, column, message: "terminal `.` has no sentence text before it" },
+            {
+                line,
+                column,
+                message: "terminal `.` has no sentence text before it",
+                rule: "content.roman-terminal-empty",
+            },
         ];
         expect(scanRuns("[Ab]{lang=vyl}\n\n::: {lang=vyl}\n. Tim\n:::\n", two).errors).toEqual(
             opens(4),

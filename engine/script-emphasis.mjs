@@ -134,6 +134,7 @@ export function checkLanguageEmphasis(note) {
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", ["data", "emphasis"], { key: true }),
             severity: "error",
+            rule: "script.emphasis-subtype",
             message:
                 "`data.emphasis` states how a language marks emphasis, and this note's " +
                 `\`subType\` is not \`${LANGUAGE_SUBTYPE}\``,
@@ -185,19 +186,22 @@ export function checkScriptField(note, { index } = {}) {
     if (value === undefined || value === null) return [];
     const raw = note.raw ?? "";
     /**
+     * @param {string} rule - The finding's rule code.
      * @param {Array<string|number>} keyPath - Where the fault is.
      * @param {string} message - What is wrong.
      * @param {boolean} [key] - Locate the key rather than its value.
      */
-    const finding = (keyPath, message, key = false) => ({
+    const finding = (rule, keyPath, message, key = false) => ({
         file: note.file,
         ...positionOfFrontmatterPath(raw, ["data", "script", ...keyPath], { key }),
         severity: "error",
+        rule,
         message,
     });
     if (String(note.fm?.subType ?? "").toLowerCase() !== SCRIPT_SUBTYPE)
         return [
             finding(
+                "script.data-subtype",
                 [],
                 "`data.script` states a script's faces and emphasis, and this note's " +
                     `\`subType\` is not \`${SCRIPT_SUBTYPE}\``,
@@ -209,6 +213,7 @@ export function checkScriptField(note, { index } = {}) {
     if (!fonts.length)
         return [
             finding(
+                "script.fonts-empty",
                 ["fonts"],
                 "`data.script.fonts` is empty; a script lists each face it is written in",
             ),
@@ -220,6 +225,7 @@ export function checkScriptField(note, { index } = {}) {
         if (GENERIC_FAMILIES.includes(slug)) {
             findings.push(
                 finding(
+                    "script.font-generic",
                     ["fonts", at],
                     `\`data.script.fonts[${at}]\` is \`${slug}\`, a generic family; a script lists the faces it is written in`,
                 ),
@@ -229,6 +235,7 @@ export function checkScriptField(note, { index } = {}) {
         if (first.has(slug)) {
             findings.push(
                 finding(
+                    "script.font-duplicate",
                     ["fonts", at],
                     `\`data.script.fonts[${at}]\` lists the font \`${slug}\` a second time; the first is ` +
                         `\`data.script.fonts[${first.get(slug)}]\``,
@@ -242,6 +249,7 @@ export function checkScriptField(note, { index } = {}) {
         if (others.length)
             findings.push(
                 finding(
+                    "script.font-shared",
                     ["fonts", at],
                     `\`data.script.fonts[${at}]\` is \`${slug}\`, which ${others.join(", ")} also lists; a face belongs to one script`,
                 ),
@@ -276,6 +284,7 @@ export function checkScriptNoteFonts(note, ctx) {
             file: note.file,
             ...positionOfFrontmatterPath(raw, ["data", "script", "fonts", at]),
             severity: "error",
+            rule: "script.font-uninstalled",
             message:
                 `\`${slug}\` is not a font: \`data.script.fonts[${at}]\` names ` +
                 (faces.size ? "an installed face" : (

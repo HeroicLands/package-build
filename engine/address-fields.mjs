@@ -120,6 +120,7 @@ export const ADDRESS_FIELD_SHAPES = Object.freeze(["value", "items", "keys"]);
  * @property {string} written - The authored value, so the caller can locate the
  *   finding at the line carrying it rather than at the key.
  * @property {string} message - One sentence, naming the fix.
+ * @property {string} rule - The finding's rule code.
  */
 
 /**
@@ -231,15 +232,15 @@ function readOne(written, field, defaults, seen, findings, shape, vocabulary) {
         isAddressTuple(written) ? renderAddress(written)
         : typeof written === "string" ? written
         : String(written ?? "");
-    const report = (message) => void findings.push({ key, written: value, message });
+    const report = (message, rule) => void findings.push({ key, written: value, message, rule });
 
     const tuple = parseAddress(written, defaults);
     if (tuple.reason) {
-        report(unreadableMessage(key, value, tuple, defaults));
+        report(unreadableMessage(key, value, tuple, defaults), "compile.address-field-unreadable");
         return undefined;
     }
     if (!acceptsType(tuple, defaults.accepts)) {
-        report(unacceptedMessage(key, value, defaults.accepts));
+        report(unacceptedMessage(key, value, defaults.accepts), "compile.address-field-unaccepted");
         return undefined;
     }
 
@@ -253,6 +254,7 @@ function readOne(written, field, defaults, seen, findings, shape, vocabulary) {
         if (!uuid || !/^Compendium\.[^.]+\.[^.]+\.Item\.[^.]+$/.test(uuid)) {
             report(
                 `\`${key}\` names \`${address}\`, but its exact native Item has no published Item UUID`,
+                "compile.address-field-uuid-missing",
             );
             return undefined;
         }
@@ -261,11 +263,17 @@ function readOne(written, field, defaults, seen, findings, shape, vocabulary) {
     const code = tuple.shortcode;
     const first = seen.get(code);
     if (first && first.address !== address) {
-        report(collidingMessage(key, first.address, address, code));
+        report(
+            collidingMessage(key, first.address, address, code),
+            "compile.address-field-shortcode-collision",
+        );
         return undefined;
     }
     if (first && shape === "keys") {
-        report(repeatedMessage(key, address, first.written, value));
+        report(
+            repeatedMessage(key, address, first.written, value),
+            "compile.address-field-repeated",
+        );
         return undefined;
     }
     if (!first) seen.set(code, { address, written: value });

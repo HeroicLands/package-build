@@ -91,6 +91,7 @@ export function checkLanguageWords(note, { index } = {}) {
     const data = isMap(fm.data) ? fm.data : {};
     const raw = note.raw ?? "";
     const finding = (path, severity, message, key = false) => ({
+        rule: "language.word-data-invalid",
         file: note.file,
         ...positionOfFrontmatterPath(raw, path, { key }),
         severity,
@@ -439,6 +440,7 @@ export function checkLanguageAbbreviation(note) {
     const value = isMap(fm.data) ? fm.data.abbreviation : undefined;
     if (value === undefined || value === null) return [];
     const finding = (message, key = false) => ({
+        rule: "language.abbreviation-invalid",
         file: note.file,
         ...positionOfFrontmatterPath(note.raw ?? "", ["data", "abbreviation"], { key }),
         severity: "error",
@@ -476,6 +478,7 @@ export function checkLanguageFamily(note, { index } = {}) {
     if (value === undefined || value === null) return [];
     const raw = note.raw ?? "";
     const finding = (message, key = false) => ({
+        rule: "language.family-invalid",
         file: note.file,
         ...positionOfFrontmatterPath(raw, ["data", "family"], { key }),
         severity: "error",

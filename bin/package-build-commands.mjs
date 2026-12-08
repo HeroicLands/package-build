@@ -56,11 +56,16 @@ import { assertPrivateArtRoots, shippingAssetRecords } from "../engine/art-maste
 import { artSource } from "../engine/art-source.mjs";
 import { artPackageNames } from "../engine/art-packages.mjs";
 import { renderArtMasters } from "../engine/art-master-render.mjs";
-import { emitDiagnostic, formatDiagnostic } from "../engine/diagnostics.mjs";
+import {
+    emitDiagnostic,
+    formatDiagnostic,
+    ruleLessDiagnosticCount,
+} from "../engine/diagnostics.mjs";
 import { writeSiteRoot } from "../engine/site-root.mjs";
 import { DEPLOY_ROOT } from "../engine/site-config.mjs";
 import { compilesFoundryDocuments, siteBase } from "../content-config.mjs";
 import { loadPackConfig, packConfigPath } from "../engine/pack-config.mjs";
+import { createRepositoryExceptionStage } from "../engine/exception-run.mjs";
 import { BUILD_ARTIFACT_DIRS, cleanBuildArtifacts, resetStage } from "../stage.mjs";
 import {
     CDN_ENV,
@@ -118,6 +123,11 @@ import {
 } from "../engine/project-init.mjs";
 import { registerEncodingCommands } from "./encoding-commands.mjs";
 import { registerContentCommands } from "./content-commands.mjs";
+
+// A diagnostic with no rule is reported as an error; the exit status says so too.
+process.once("exit", () => {
+    if (ruleLessDiagnosticCount() > 0 && !process.exitCode) process.exitCode = 1;
+});
 
 /**
  * How many unreferenced keys a run prints before it summarizes the rest.
@@ -203,13 +213,14 @@ function initCommand() {
             const root = path.resolve(args.directory ?? process.cwd());
             if (args.check) {
                 const findings = checkProject(root);
-                for (const { file, line, column, message } of findings) {
+                for (const { file, line, column, message, rule } of findings) {
                     console.error(
                         formatDiagnostic({
                             file: path.join(root, file),
                             line,
                             column,
                             severity: "error",
+                            rule,
                             message,
                         }),
                     );
@@ -847,6 +858,12 @@ function langCheck(config) {
  * way a key is reached and a guard that fails over one teaches people to switch
  * it off.
  *
+ * The command is the `lang-coverage` exception stage: a
+ * `coverage.key-unreferenced` exception names the key, or a pattern such as
+ * `SOHL.Gear.Action.*`, that is reached in a way no scan can see. Every key the
+ * file declares is registered with the stage, and the command prints the run
+ * summary and audits those exceptions once the comparison ran.
+ *
  * A repository that *generates* keys by a convention of its own names a module
  * in `packageBuild.lang.references`, exporting
  * `references(context) -> ReferenceSet`. That is the same shape as
@@ -868,16 +885,28 @@ async function langCoverage(config, args) {
         );
     }
     const langSource = fs.readFileSync(langPath, "utf8");
+    const exceptions = createRepositoryExceptionStage({
+        name: "lang-coverage",
+        config: loadPackConfig(),
+    });
 
     /**
      * Report and exit, so the two exits — nothing to compare against, and a
      * comparison that failed — read the same way.
      *
      * @param {object} analysis - What {@link analyzeCoverage} returned.
+     * @param {boolean} [complete] - Whether the comparison covered every
+     *   declared key, which finishes the exception stage.
      * @returns {void}
      */
-    const finish = ({ findings, unreferenced, stats }) => {
-        const errors = reportFindings(findings, {});
+    const finish = ({ findings, unreferenced: found, stats }, complete = false) => {
+        const unreferenced = found.filter(
+            (finding) =>
+                !exceptions.stage.suppress({ rule: finding.rule, address: finding.address }),
+        );
+        if (complete) exceptions.stage.finish();
+        const report = exceptions.report();
+        const errors = reportFindings(findings, {}) + reportFindings(report.findings, {});
         // Capped by default: the advisory half of a large package is pages
         // long, and pages of warnings on every build is how a guard stops being
         // read at all. The count is always stated, so nothing is hidden.
@@ -896,8 +925,9 @@ async function langCoverage(config, args) {
                 `${stats.namespaces} namespace(s) · ` +
                 `${stats.patterns} dynamic shape(s) · ` +
                 `${stats.missing} missing · ` +
-                `${stats.unreferenced} unreferenced`,
+                `${unreferenced.length} unreferenced`,
         );
+        for (const line of report.summary) console.log(line);
         if (errors) process.exit(1);
     };
 
@@ -970,14 +1000,18 @@ async function langCoverage(config, args) {
         );
     }
 
+    exceptions.stage.registerSubjects(
+        "lang-key",
+        declaredKeys.filter((key) => key.trim()),
+    );
     finish(
         analyzeCoverage({
             langSource,
             langFile,
             references: mergeReferences(sets),
-            retained: config.langRetained,
             roots,
         }),
+        true,
     );
 }
 
@@ -987,6 +1021,11 @@ async function langCoverage(config, args) {
  *
  * The reverse of `lang coverage`, which walks key → file and is blind to a
  * template that mentions no key at all.
+ *
+ * The command is the `lang-hardcoded` exception stage: a `lang.hardcoded-text`
+ * exception names a literal that is deliberately not a localization key. Every
+ * user-visible literal the templates hold is registered with the stage, and the
+ * command prints the run summary and audits those exceptions.
  *
  * @param {Readonly<import("../config.mjs").PackageBuildConfig>} config
  * @returns {void}
@@ -1001,23 +1040,40 @@ function langHardcoded(config) {
         );
     }
 
+    const exceptions = createRepositoryExceptionStage({
+        name: "lang-hardcoded",
+        config: loadPackConfig(),
+    });
     let literals = 0;
     let broken = 0;
     for (const file of templates) {
-        literals += reportFindings(findHardcodedText(file.text, { allow: config.langAllow }), {
-            file: file.path,
-        });
+        const found = findHardcodedText(file.text);
+        exceptions.stage.registerSubjects(
+            "template-text",
+            found.map((finding) => finding.address),
+        );
+        literals += reportFindings(
+            found.filter(
+                (finding) =>
+                    !exceptions.stage.suppress({ rule: finding.rule, address: finding.address }),
+            ),
+            { file: file.path },
+        );
         broken += reportFindings(findTemplateSyntaxErrors(file.text), {
             file: file.path,
         });
     }
+    exceptions.stage.finish();
+    const report = exceptions.report();
+    for (const line of report.summary) console.log(line);
+    const audited = reportFindings(report.findings, {});
 
-    if (literals || broken) {
+    if (literals || broken || audited) {
         if (literals) {
             console.error(
                 `\npackage-build: ${literals} user-visible literal(s) are not ` +
                     `localized. Replace each with a {{localize}} call and add ` +
-                    `the key, or record it in \`packageBuild.lang.allow\` with ` +
+                    `the key, or add a \`lang.hardcoded-text\` exception with ` +
                     `the reason it is not prose.`,
             );
         }
@@ -1438,6 +1494,7 @@ function deployCommand() {
                 emitDiagnostic({
                     file: leftover.path,
                     severity: "warning",
+                    rule: "container.tree-leftover",
                     message:
                         `the new package is installed, but its previous tree could ` +
                         `not be removed (${leftover.reason}); ${remedy}`,
@@ -1597,6 +1654,7 @@ function cdnPublishCommand() {
                         artSource(upload.record, packConfig.paths.assets),
                     ),
                     severity: "error",
+                    rule: "art.upload-failed",
                     message: `${upload.key} did not upload: ${message}`,
                 }));
                 const failedCount = reportFindings(

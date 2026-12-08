@@ -364,6 +364,7 @@ export function stagePackageAssets({
             : fs.readFileSync(from);
         if (Buffer.from(fs.readFileSync(to)).equals(Buffer.from(bytes))) continue;
         findings.push({
+            rule: "asset.stage-conflict",
             file: to,
             severity: "error",
             message:

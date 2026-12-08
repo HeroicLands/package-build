@@ -103,6 +103,7 @@ export function lintPathCharset({ contentBase, assetsBase, skipDirectories = [],
                 findings.push({
                     file: path.relative(process.cwd(), entry.file),
                     severity: "error",
+                    rule: "path.non-ascii",
                     message: pathMessage(bad),
                 });
         }
@@ -127,6 +128,7 @@ export function lintPathCharset({ contentBase, assetsBase, skipDirectories = [],
                 findings.push({
                     file: path.relative(process.cwd(), full),
                     severity: /** @type {const} */ ("error"),
+                    rule: "path.non-ascii",
                     message: pathMessage(bad),
                 });
             }

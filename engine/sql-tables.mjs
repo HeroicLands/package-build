@@ -27,6 +27,7 @@
  */
 
 import { projectPopulationFrontmatter, projectPopulationRecord } from "./population-values.mjs";
+import { assertPublicOfficePrivacy } from "./office-privacy.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
 import { referenceValue } from "./secret-references.mjs";
 import { publicContentRecords } from "./publication-records.mjs";
@@ -155,7 +156,9 @@ const escapeCell = (text) =>
  *
  * @param {string} markdown - The note body, frontmatter already stripped.
  * @returns {Array<{line: number, close: number, indent: string, query: string,
- *   allowEmpty: boolean, sectionLevel: number, showKey: boolean|"only", layout: string, block: string}>} One entry per
+ *   allowEmpty: boolean, sectionLevel: number, showKey: boolean|"only", layout: string,
+ *   problems: string[], findings: Array<{rule: string, message: string}>,
+ *   args: Record<string, string>, block: string}>} One entry per
  *   fence, in document order.
  */
 export function findSqlBlocks(markdown) {
@@ -168,7 +171,7 @@ export function findSqlBlocks(markdown) {
         const closer = new RegExp(`^[ \\t]*${marker[0]}{${marker.length},}[ \\t]*$`);
         let close = i + 1;
         while (close < lines.length && !closer.test(lines[close])) close += 1;
-        const { language, args, problems } = parseHeaderArgs(info);
+        const { language, args, problems, problemRules } = parseHeaderArgs(info);
         if (language !== "sql") {
             // Not ours, but still a fence: skip its body so a `sql` line inside
             // some other block is never read as a directive.
@@ -178,16 +181,21 @@ export function findSqlBlocks(markdown) {
         if (close >= lines.length) continue;
         const level = Number(args["section-level"] ?? 2);
         const errors = [...problems];
+        const findings = problems.map((message, index) => ({ rule: problemRules[index], message }));
+        const addProblem = (rule, message) => {
+            errors.push(message);
+            findings.push({ rule, message });
+        };
         for (const key of Object.keys(args)) {
             if (!Object.hasOwn(SQL_FENCE_ATTRIBUTES, key))
-                errors.push(`${key} is not an SQL fence attribute`);
+                addProblem("table.sql-attribute-unknown", `${key} is not an SQL fence attribute`);
         }
         let allowEmpty = false;
         if (Object.hasOwn(args, "allow-empty")) {
             try {
                 allowEmpty = booleanAttribute(args["allow-empty"], "allow-empty");
             } catch (error) {
-                errors.push(error.message);
+                addProblem("table.sql-allow-empty-boolean", error.message);
             }
         }
         /** @type {boolean|"only"} */
@@ -195,15 +203,26 @@ export function findSqlBlocks(markdown) {
         if (Object.hasOwn(args, "key")) {
             if (args.key === "only") showKey = "only";
             else if (args.key === "true" || args.key === "false") showKey = args.key === "true";
-            else errors.push("key needs the literal value true, false or only");
+            else
+                addProblem(
+                    "table.sql-key-invalid",
+                    "key needs the literal value true, false or only",
+                );
         }
         if (!Number.isInteger(level) || level < 1 || level > 6)
-            errors.push("section-level needs an integer from 1 through 6");
+            addProblem(
+                "table.sql-section-level-invalid",
+                "section-level needs an integer from 1 through 6",
+            );
         const layout = String(args.layout ?? "table");
         if (!SQL_LAYOUTS.includes(layout))
-            errors.push(`layout is \`table\`, \`dictionary\` or \`glossary\`, not \`${layout}\``);
+            addProblem(
+                "table.sql-layout-invalid",
+                `layout is \`table\`, \`dictionary\` or \`glossary\`, not \`${layout}\``,
+            );
         else if (Object.hasOwn(args, "key") && layout === "table")
-            errors.push(
+            addProblem(
+                "table.sql-key-table-layout",
                 "key sets a dictionary's or a glossary's key, and this fence's layout is `table`",
             );
         blocks.push({
@@ -216,6 +235,7 @@ export function findSqlBlocks(markdown) {
             showKey,
             layout,
             problems: errors,
+            findings,
             args,
             block: lines.slice(i, close + 1).join("\n"),
         });
@@ -430,6 +450,20 @@ async function openDatabase(
     shared,
 ) {
     const { DuckDBInstance } = await import("@duckdb/node-api");
+    const dependencyRecords = dependencies
+        .filter((dep) => dep?.id && dep?.file && fs.existsSync(dep.file))
+        .map((dep) => ({
+            dep,
+            records: (dep.text ?? fs.readFileSync(dep.file, "utf8"))
+                .split("\n")
+                .filter((line) => line.trim())
+                .map((line) => flattenPublishedAddresses(JSON.parse(line))),
+        }));
+    if (populationAudience === "public")
+        assertPublicOfficePrivacy([
+            ...records,
+            ...dependencyRecords.flatMap((entry) => entry.records),
+        ]);
     const complete = mergeSitePopulations(records, foreign).map((record) =>
         sqlRecord(encodeAddresses(projectPopulationRecord(record, populationAudience))),
     );
@@ -516,8 +550,7 @@ async function openDatabase(
         // that package published. Quoted, because a package id may carry a hyphen
         // (`sohl-thalorna`) and an unquoted identifier may not. Both views are
         // created, so `FROM sohl.entries` reads a dependency's stubs the same way.
-        for (const dep of dependencies) {
-            if (!dep?.id || !dep?.file || !fs.existsSync(dep.file)) continue;
+        for (const { dep, records: dependency } of dependencyRecords) {
             load = `dependency ${dep.id} relations`;
             const schema = `"${String(dep.id).replace(/"/g, '""')}"`;
             await connection.run(`CREATE SCHEMA IF NOT EXISTS ${schema}`);
@@ -527,17 +560,9 @@ async function openDatabase(
                 base,
                 `dependency-${String(dep.id).replace(/[^a-z0-9]/gi, "_")}.jsonl`,
             );
-            const depComplete = (dep.text ?? fs.readFileSync(dep.file, "utf8"))
-                .split("\n")
-                .filter((line) => line.trim())
-                .map((line) =>
-                    sqlRecord(
-                        projectPopulationRecord(
-                            flattenPublishedAddresses(JSON.parse(line)),
-                            populationAudience,
-                        ),
-                    ),
-                );
+            const depComplete = dependency.map((record) =>
+                sqlRecord(projectPopulationRecord(record, populationAudience)),
+            );
             const depRecords =
                 audience === "public" ? publicContentRecords(depComplete) : depComplete;
             await createRelations(connection, flat, depRecords, `${schema}.`, audience, shared);
@@ -715,7 +740,14 @@ async function openDatabase(
                 (err.sqlLoad ? ` (${err.sqlLoad})` : "") +
                 "; raise `sql.memoryLimit` in the package configuration.";
             throw Object.assign(new Error(message, { cause: err }), {
-                findings: [{ code: "sql-memory-limit", severity: "error", message }],
+                findings: [
+                    {
+                        code: "sql-memory-limit",
+                        rule: "sql.memory-exhausted",
+                        severity: "error",
+                        message,
+                    },
+                ],
             });
         }
         throw err;
@@ -1430,7 +1462,10 @@ export async function runSqlQuery(db, sql) {
             const value = row[RENDER_ALIASES.ref];
             if (!value) continue;
             const tuple = parseAddress(value, db.addressContext, { declared: true });
-            if (tuple.reason) throw new Error(`SQL _ref is not an Address: ${value}`);
+            if (tuple.reason)
+                throw Object.assign(new Error(`SQL _ref is not an Address: ${value}`), {
+                    rule: "table.sql-reference-invalid",
+                });
             row[RENDER_ALIASES.ref] = tuple;
         }
     }
@@ -1485,12 +1520,16 @@ function cellText(value, column) {
     if (value == null || value === "") return EMPTY_CELL;
     if (Array.isArray(value)) {
         if (value.some((entry) => entry != null && typeof entry === "object")) {
-            throw new Error(`column "${column}" resolves to a list of objects`);
+            throw Object.assign(new Error(`column "${column}" resolves to a list of objects`), {
+                rule: "table.sql-cell-object-list",
+            });
         }
         return value.length ? escapeCell(value.join(", ")) : EMPTY_CELL;
     }
     if (typeof value === "object" && !(value instanceof Date)) {
-        throw new Error(`column "${column}" resolves to an object`);
+        throw Object.assign(new Error(`column "${column}" resolves to an object`), {
+            rule: "table.sql-cell-object",
+        });
     }
     if (typeof value === "boolean") return value ? "yes" : "no";
     if (typeof value === "bigint") return escapeCell(value.toString());
@@ -1526,7 +1565,10 @@ export function renderSqlTable(
     { linkable = () => true, sectionLevel = 2, addressContext } = {},
 ) {
     const { columns, rows } = result;
-    if (!columns.length) throw new Error("query selects no rendered column");
+    if (!columns.length)
+        throw Object.assign(new Error("query selects no rendered column"), {
+            rule: "table.sql-render-column-required",
+        });
 
     // One group with no rows, so the header and the alignment rule are emitted
     // for a result that selects nothing.
@@ -1556,7 +1598,10 @@ export function renderSqlTable(
                         parseAddress(written, addressContext ?? {}, { declared: true })
                     );
                 if (ref.reason)
-                    throw new Error(`SQL _ref needs a complete Address context: ${written}`);
+                    throw Object.assign(
+                        new Error(`SQL _ref needs a complete Address context: ${written}`),
+                        { rule: "table.sql-reference-context" },
+                    );
                 if (!linkable(ref)) return text;
                 // A wikilink's own separator is a literal `|`, written `\|`
                 // inside a table cell, so the label must not carry one.
@@ -1619,8 +1664,10 @@ export function renderSqlTable(
  * that followed, so the same directive sits on different lines in each. Its
  * position in the sequence of fences is the same in both.
  *
- * @returns {Promise<Map<string, object[]>>} Note to results, in document order,
- *   each carrying either a rendered `markdown` and its `rows`, or a `reason`.
+ * @returns {Promise<Map<string, Array<{markdown?: string, rows?: number, emptyRule?: string,
+ *   stubsExcluded?: number, allowEmpty: boolean, reason?: string, rule?: string,
+ *   line?: number, column?: number, findings?: Array<{rule: string, message: string}>}>>>}
+ *   Note to results, in document order.
  */
 export async function prepareSqlTables(
     db,
@@ -1659,11 +1706,19 @@ export async function prepareSqlTables(
         prepared.set(source, forNote);
         for (const [ordinal, block] of blocks.entries()) {
             try {
-                if (block.problems.length) throw new Error(block.problems.join("; "));
+                if (block.problems.length) {
+                    forNote.push({
+                        reason: block.problems.join("; "),
+                        findings: block.findings,
+                        allowEmpty: block.allowEmpty,
+                    });
+                    continue;
+                }
                 const reference = findFileReference(block.query);
                 if (reference) {
                     forNote.push({
                         reason: `\`${reference.text}\` is not available to a query; a query selects notes by property, tag or address`,
+                        rule: "table.sql-file-reference",
                         line: block.line + 1 + reference.line,
                         column: reference.column,
                         allowEmpty: block.allowEmpty,
@@ -1736,12 +1791,14 @@ export async function prepareSqlTables(
                 forNote.push({
                     markdown,
                     rows: result.rows.length,
+                    emptyRule: "table.sql-empty",
                     stubsExcluded,
                     allowEmpty: block.allowEmpty,
                 });
             } catch (err) {
                 forNote.push({
                     reason: String(err?.message ?? err).split("\n")[0],
+                    ...(err?.rule ? { rule: err.rule } : {}),
                     allowEmpty: block.allowEmpty,
                 });
             }
@@ -1838,21 +1895,34 @@ export async function prepareInlineSqlExpressions(db, sources) {
             if (!cache.has(query)) {
                 try {
                     const result = await db.query(query);
-                    if (result.columnNames.length !== 1 || result.rows.length !== 1)
-                        throw new RangeError("scalar SQL needs exactly one column and one row");
-                    const value = result.rows[0][result.columnNames[0]];
-                    if (value === null || value === undefined || value === "") {
-                        // Private metadata can distinguish unavailable values from query faults.
-                        cache.set(query, { error: "scalar SQL result is empty", empty: true });
+                    if (result.columnNames.length !== 1 || result.rows.length !== 1) {
+                        cache.set(query, {
+                            error: "scalar SQL needs exactly one column and one row",
+                            rule: "expression.sql-result-shape",
+                        });
                     } else {
-                        if (!["string", "number", "boolean", "bigint"].includes(typeof value))
-                            throw new TypeError(
-                                "scalar SQL result must be a number, string, Boolean, or null",
-                            );
-                        cache.set(query, { value });
+                        const value = result.rows[0][result.columnNames[0]];
+                        if (value === null || value === undefined || value === "") {
+                            // Private metadata can distinguish unavailable values from query faults.
+                            cache.set(query, {
+                                error: "scalar SQL result is empty",
+                                rule: "expression.sql-result-empty",
+                                empty: true,
+                            });
+                        } else {
+                            if (!["string", "number", "boolean", "bigint"].includes(typeof value))
+                                cache.set(query, {
+                                    error: "scalar SQL result must be a number, string, Boolean, or null",
+                                    rule: "expression.sql-result-type",
+                                });
+                            else cache.set(query, { value });
+                        }
                     }
                 } catch (error) {
-                    cache.set(query, { error: String(error?.message ?? error).split("\n")[0] });
+                    cache.set(query, {
+                        error: String(error?.message ?? error).split("\n")[0],
+                        rule: "expression.sql-query-failed",
+                    });
                 }
             }
             values.set(query, cache.get(query));
@@ -1885,6 +1955,7 @@ export async function prepareInlineSqlExpressions(db, sources) {
  * @param {boolean} [opts.includeGm=false] - Include GM-tagged notes with public field visibility.
  * @param {object[]} [opts.all=records] - Complete records for lexical lineage
  *   traversal through providers outside the surface's audience.
+ * @param {import("./diagnostic-rules.mjs").ExceptionTracker | import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] - Shared run-scoped exception participant for the derived sections' findings.
  * @returns {Promise<{sections: Map<string, string>, views: Set<string>,
  *   derived: Map<string, Map<string, string>>,
  *   lexical: Map<string, import("./lexical-sections.mjs").LexicalSection[]>,
@@ -1907,6 +1978,7 @@ export async function generatedSectionsFor(
         parsed,
         audience = "public",
         includeGm = false,
+        exceptionTracker,
     } = {},
 ) {
     const notes = records.filter((record) => isNoteRecord(record));
@@ -1925,6 +1997,7 @@ export async function generatedSectionsFor(
             rawOf: (file) => parsed?.get(file)?.raw,
             audience,
             includeGm,
+            exceptionTracker,
         });
     const answers = new Map();
     const views = db ? await eventViewSections(db, notes, fileOf, only, answers) : new Map();
@@ -2212,6 +2285,7 @@ export async function cachedDependencies(config) {
  *   answer their directives and give them their generated sections, and no
  *   other note's. The queries still read the whole corpus.
  * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [opts.sqlTimings] - Per-query SQL accounting.
+ * @param {import("./diagnostic-rules.mjs").ExceptionTracker | import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] - Shared run-scoped exception participant for the generated sections' findings.
  * @returns {Promise<Map<string, object[]>|undefined>} Results by note path,
  *   carrying `inline` and `pageLists` beside them, or nothing when the tree
  *   holds no such directive and no note is given a generated section. Private generated
@@ -2232,6 +2306,7 @@ export async function prepareTreeSqlTables(
         syntax,
         only,
         sqlTimings,
+        exceptionTracker,
     } = {},
 ) {
     // Imported here rather than at module scope: the index reaches the pack
@@ -2304,6 +2379,7 @@ export async function prepareTreeSqlTables(
         audience: populationAudience,
         includeGm: audience === "all" && populationAudience === "public",
         only,
+        exceptionTracker,
     });
     if (
         !sources.length &&

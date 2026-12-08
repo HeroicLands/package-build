@@ -88,6 +88,7 @@ export class PackRoutingError extends Error {
     constructor(message) {
         super(message);
         this.name = "PackRoutingError";
+        this.rule = "compile.pack-routing-invalid";
     }
 }
 

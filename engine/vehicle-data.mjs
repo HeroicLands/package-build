@@ -42,7 +42,9 @@ export function checkVehicleData(note, { index } = {}) {
     const d = fm.data ?? {};
     const out = [];
     const report = (path, message) =>
-        out.push(locatedFinding(note, path, `${pathLabel(path)}: ${message}`));
+        out.push(
+            locatedFinding(note, path, `${pathLabel(path)}: ${message}`, "vehicle.data-invalid"),
+        );
     const map = (v) =>
         v !== null && typeof v === "object" && !Array.isArray(v) && !isAddressTuple(v);
     const num = (v, min = 0, integer = false, positive = false) =>

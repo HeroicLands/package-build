@@ -214,30 +214,44 @@ function convertedSpelling(s) {
 /**
  * What is wrong with an authored pathname, or `""` when nothing is.
  *
- * Config-free, and a sentence rather than a code, so the lint that has a line
- * and a column to attach it to and the resolver that has only a file say the
- * same thing about the same value.
+ * The finding carries a rule code and the sentence shared by the lint and
+ * resolver.
  *
  * @param {string|null|undefined} raw - The pathname, as authored.
- * @returns {string} The problem, as a finding's sentence, or `""`.
+ * @returns {{rule: string, message: string}|null} The problem, or null.
+ */
+export function pathnameFinding(raw) {
+    if (raw == null) return null;
+    const s = String(raw);
+    if (!s)
+        return {
+            rule: "link.pathname-empty",
+            message: "an empty pathname names no file — remove the key, or name an image",
+        };
+    if (isExternal(s)) return null;
+    const root = s.split("/")[0];
+    if (!FOUNDRY_ROOTS.includes(root)) return null;
+    return {
+        rule: "link.pathname-foundry-root",
+        message:
+            `\`${s}\` is a Foundry address — write \`${convertedSpelling(s)}\`. A pathname ` +
+            "names the package that owns the file and the path inside that package's " +
+            "`assets/`, and each surface derives its own address from it: Foundry gets " +
+            "the path inside the install, the website gets one on the asset host, and " +
+            "the book gets a staged copy. A `" +
+            `${root}/` +
+            "` path is only one of those three, so the other two serve a file that " +
+            "is not there",
+    };
+}
+
+/**
+ * The pathname problem as a sentence, or an empty string.
+ * @param {string|null|undefined} raw - The authored pathname.
+ * @returns {string} The problem sentence, or an empty string.
  */
 export function pathnameProblem(raw) {
-    if (raw == null) return "";
-    const s = String(raw);
-    if (!s) return "an empty pathname names no file — remove the key, or name an image";
-    if (isExternal(s)) return "";
-    const root = s.split("/")[0];
-    if (!FOUNDRY_ROOTS.includes(root)) return "";
-    return (
-        `\`${s}\` is a Foundry address — write \`${convertedSpelling(s)}\`. A pathname ` +
-        "names the package that owns the file and the path inside that package's " +
-        "`assets/`, and each surface derives its own address from it: Foundry gets " +
-        "the path inside the install, the website gets one on the asset host, and " +
-        "the book gets a staged copy. A `" +
-        `${root}/` +
-        "` path is only one of those three, so the other two serve a file that " +
-        "is not there"
-    );
+    return pathnameFinding(raw)?.message ?? "";
 }
 
 /**
@@ -282,34 +296,50 @@ export function servesFoundry(config) {
  *
  * @param {string|null|undefined} raw - The pathname, as authored.
  * @param {object} config - The resolved build configuration.
- * @returns {string} The problem, as a finding's sentence, or `""`.
+ * @returns {{rule: string, message: string}|null} The problem, or null.
  */
-export function foundryAddressProblem(raw, config) {
-    if (pathnameProblem(raw)) return "";
+export function foundryAddressFinding(raw, config) {
+    if (pathnameProblem(raw)) return null;
     const forms = resolvePathname(raw, config);
-    if (forms === null || forms.foundry !== null) return "";
+    if (forms === null || forms.foundry !== null) return null;
     if (forms.package === PACKAGEBUILD_PACKAGE) {
-        return (
-            `\`${forms.authored}\` names a file the \`${PACKAGEBUILD_PACKAGE}\` package ` +
-            "ships, and Foundry installs no package of that name — package-build is an " +
-            "npm dependency of a package rather than a package of its own, so its files " +
-            "reach the website and the book and never a Foundry document. Address a " +
-            "`/`-rooted path or a URL"
-        );
+        return {
+            rule: "link.embed-packagebuild",
+            message:
+                `\`${forms.authored}\` names a file the \`${PACKAGEBUILD_PACKAGE}\` package ` +
+                "ships, and Foundry installs no package of that name — package-build is an " +
+                "npm dependency of a package rather than a package of its own, so its files " +
+                "reach the website and the book and never a Foundry document. Address a " +
+                "`/`-rooted path or a URL",
+        };
     }
     if (forms.own || forms.served) {
-        return (
-            `\`${forms.authored}\` names a file this package serves, and a ` +
-            "`documentation` package has no asset root to serve it from — Foundry " +
-            "installs no such package. Address a `/`-rooted path or a URL"
-        );
+        return {
+            rule: "link.embed-documentation-package",
+            message:
+                `\`${forms.authored}\` names a file this package serves, and a ` +
+                "`documentation` package has no asset root to serve it from — Foundry " +
+                "installs no such package. Address a `/`-rooted path or a URL",
+        };
     }
-    return (
-        `\`${forms.authored}\` names a file the \`${forms.package}\` package ships, and ` +
-        "this build declares no relationship with a package of that name, so there is " +
-        "no Foundry address to derive. Declare it under `relationships`, or address " +
-        "the file by a `/`-rooted path"
-    );
+    return {
+        rule: "link.embed-missing-relationship",
+        message:
+            `\`${forms.authored}\` names a file the \`${forms.package}\` package ships, and ` +
+            "this build declares no relationship with a package of that name, so there is " +
+            "no Foundry address to derive. Declare it under `relationships`, or address " +
+            "the file by a `/`-rooted path",
+    };
+}
+
+/**
+ * The Foundry pathname problem as a sentence, or an empty string.
+ * @param {string|null|undefined} raw - The pathname, as authored.
+ * @param {object} config - The resolved build configuration.
+ * @returns {string} The problem sentence, or an empty string.
+ */
+export function foundryAddressProblem(raw, config) {
+    return foundryAddressFinding(raw, config)?.message ?? "";
 }
 
 /**

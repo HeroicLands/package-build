@@ -125,14 +125,16 @@ export function collectArtMasters(
     const findings = [];
     const paths = [];
     const reported = new Set();
-    const add = (file, message) => {
+    /** A refusal of one master, carrying its rule to the finding. */
+    const refusal = (rule, message) => Object.assign(new Error(message), { rule });
+    const add = (file, message, rule) => {
         let position = {};
         if (message.includes("hl:subject")) {
             try {
                 position = artSubjectPosition(fs.readFileSync(file));
             } catch {}
         }
-        findings.push({ file, ...position, severity: "error", message });
+        findings.push({ file, ...position, severity: "error", rule, message });
     };
     const visit = (dir, publication) => {
         paths.push(dir);
@@ -142,13 +144,21 @@ export function collectArtMasters(
                 .readdirSync(dir, { withFileTypes: true })
                 .sort((a, b) => a.name.localeCompare(b.name));
         } catch (error) {
-            add(dir, `cannot read master directory: ${error.message}`);
+            add(
+                dir,
+                `cannot read master directory: ${error.message}`,
+                "art.master-directory-unreadable",
+            );
             return;
         }
         for (const entry of entries) {
             const file = path.join(dir, entry.name);
             if (entry.isSymbolicLink()) {
-                add(file, "symbolic links are not supported inside private master roots");
+                add(
+                    file,
+                    "symbolic links are not supported inside private master roots",
+                    "art.master-symbolic-link",
+                );
                 continue;
             }
             if (entry.isDirectory()) {
@@ -166,17 +176,27 @@ export function collectArtMasters(
                 const format = sniffFormat(bytes);
                 const expected = path.extname(entry.name).slice(1).toLowerCase();
                 if (format !== expected)
-                    throw new Error(`expected ${expected.toUpperCase()} input`);
+                    throw refusal(
+                        "art.master-format-mismatch",
+                        `expected ${expected.toUpperCase()} input`,
+                    );
                 const { record, xmp, standard, packet } =
                     format === "png" ? readProvenance(bytes) : readSvgProvenance(bytes);
                 assertPublicCreators(packet);
                 validateArtSubject(record);
                 if (xmp.derived !== undefined)
-                    throw new Error("a master must not carry hl:derived");
+                    throw refusal(
+                        "art.master-derived-marker",
+                        "a master must not carry hl:derived",
+                    );
                 if (xmp.address && xmp.identifier && xmp.address !== xmp.identifier)
-                    throw new Error("hl:address and dc:identifier differ");
+                    throw refusal(
+                        "art.master-address-identifier-mismatch",
+                        "hl:address and dc:identifier differ",
+                    );
                 const address = xmp.address ?? xmp.identifier ?? standard.address;
-                if (!address) throw new Error("master address is missing");
+                if (!address)
+                    throw refusal("art.master-address-missing", "master address is missing");
                 const tuple = readCanonicalKey(address);
                 if (
                     !tuple ||
@@ -184,10 +204,14 @@ export function collectArtMasters(
                     tuple.system !== "none" ||
                     !["image", "icon"].includes(tuple.type)
                 )
-                    throw new Error("master address must name an image or icon in this package");
+                    throw refusal(
+                        "art.master-address-invalid",
+                        "master address must name an image or icon in this package",
+                    );
                 const dependency = tuple.package !== contentPackage;
                 if (dependency && !declared.includes(tuple.package))
-                    throw new Error(
+                    throw refusal(
+                        "art.master-package-undeclared",
                         `master address ${address} names package \`${tuple.package}\`, which is ` +
                             `neither this package nor a picture package declared under ` +
                             `\`art.packages\` (declared: ${declared.join(", ") || "none"})`,
@@ -198,11 +222,18 @@ export function collectArtMasters(
                         !record.creator.length ||
                         record.creator.some((entry) => typeof entry !== "string" || !entry.length)
                     )
-                        throw new Error("private component creator is missing");
+                        throw refusal(
+                            "art.component-creator-missing",
+                            "private component creator is missing",
+                        );
                     if (typeof record.rights !== "string" || !record.rights.trim())
-                        throw new Error("private component rights is missing");
+                        throw refusal(
+                            "art.component-rights-missing",
+                            "private component rights is missing",
+                        );
                     if (record.composition !== undefined)
-                        throw new Error(
+                        throw refusal(
+                            "art.component-recipe",
                             "private component must be a source image without a recipe",
                         );
                 }
@@ -211,7 +242,7 @@ export function collectArtMasters(
                     provenanceAi(record) === true &&
                     record.nonAiAlternative === undefined
                 )
-                    add(file, MISSING_ALTERNATIVE);
+                    add(file, MISSING_ALTERNATIVE, "art.alternative-required");
                 const screenFormat =
                     format === "png" && publication === "master" ?
                         screenRasterFormat(bytes)
@@ -228,13 +259,17 @@ export function collectArtMasters(
                 all.set(address, [...(all.get(address) ?? []), master]);
                 if (previous) {
                     if (!reported.has(address)) {
-                        add(previous.file, "duplicate master address");
+                        add(
+                            previous.file,
+                            "duplicate master address",
+                            "art.master-address-duplicate",
+                        );
                         reported.add(address);
                     }
-                    add(file, "duplicate master address");
+                    add(file, "duplicate master address", "art.master-address-duplicate");
                 } else (publication === "component" ? components : masters).set(address, master);
             } catch (error) {
-                add(file, error.message);
+                add(file, error.message, error.rule ?? "art.master-unreadable");
             }
         }
     };

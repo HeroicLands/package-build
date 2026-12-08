@@ -475,7 +475,7 @@ function positionInConfig(configPath, field, explicitPath) {
  */
 export function locateConfigError(err, configPath) {
     const failure =
-        /** @type {{field?: unknown, keyPath?: Array<string|number>, located?: boolean, message?: string, file?: string, line?: number, column?: number}} */ (
+        /** @type {{field?: unknown, keyPath?: Array<string|number>, rule?: string, located?: boolean, message?: string, file?: string, line?: number, column?: number}} */ (
             err
         );
     if (!(err instanceof Error)) return err;
@@ -493,6 +493,7 @@ export function locateConfigError(err, configPath) {
         ...at,
         severity: "error",
         message: /** @type {string} */ (failure.message),
+        ...(failure.rule ? { rule: failure.rule } : {}),
     });
     return err;
 }
@@ -527,9 +528,17 @@ export function locateConfigError(err, configPath) {
  */
 export function configFromData(data, configPath) {
     if (data === null || typeof data !== "object" || Array.isArray(data)) {
-        throw new Error(
-            `package-build: ${configPath} does not parse to a mapping. A ` +
-                `configuration is a block of top-level keys — see the README.`,
+        const rule = "config.document-mapping";
+        throw Object.assign(
+            new Error(
+                formatDiagnostic({
+                    file: configPath,
+                    severity: "error",
+                    rule,
+                    message: "A configuration is a mapping of top-level keys.",
+                }),
+            ),
+            { rule, file: configPath, located: true },
         );
     }
     const input = /** @type {Record<string, unknown>} */ ({ ...data });
@@ -743,6 +752,7 @@ export function loadPackConfig() {
     if (warnsOfIgnoredConfig(found)) {
         emitDiagnostic({
             severity: "warning",
+            rule: "config.shadowed-configuration",
             message:
                 `package-build: reading ${found.fromCwd}, the configuration ` +
                 `above this working directory. The installed ` +
@@ -787,9 +797,187 @@ export function warnsOfIgnoredConfig(found, moduleDir = import.meta.dirname) {
  * @throws {Error} As {@link loadPackConfig}, when the file cannot be loaded.
  */
 export function readPackConfig(configPath) {
-    return configPath.endsWith(".mjs") ?
-            loadCodeConfig(configPath)
-        :   configFromData(YAML.parse(fs.readFileSync(configPath, "utf8")), configPath);
+    if (configPath.endsWith(".mjs")) return loadCodeConfig(configPath);
+    let text;
+    try {
+        text = fs.readFileSync(configPath, "utf8");
+    } catch (cause) {
+        const rule = "config.file-unreadable";
+        const systemError = /** @type {NodeJS.ErrnoException} */ (cause);
+        const detail =
+            typeof systemError?.message === "string" ? systemError.message : String(cause);
+        throw Object.assign(
+            new Error(
+                formatDiagnostic({
+                    file: configPath,
+                    severity: "error",
+                    rule,
+                    message: `The configuration file cannot be read: ${detail}`,
+                }),
+                { cause },
+            ),
+            { rule, file: configPath, located: true, code: systemError?.code },
+        );
+    }
+    const lineCounter = new YAML.LineCounter();
+    const document = YAML.parseDocument(text, { lineCounter, prettyErrors: false });
+    /** @param {number} offset */
+    const position = (offset) => {
+        if (!Number.isInteger(offset)) return {};
+        const at = lineCounter.linePos(offset);
+        return { line: at.line, column: at.col };
+    };
+    const warningRules = {
+        TAG_RESOLVE_FAILED: "config.yaml-tag",
+        BAD_INDENT: "config.yaml-flow-indentation",
+        BAD_DIRECTIVE: "config.yaml-directive",
+        BAD_ALIAS: "config.yaml-ambiguous-alias",
+        BAD_COLLECTION_TYPE: "config.yaml-collection-tag",
+    };
+    for (const warning of document.warnings) {
+        emitDiagnostic({
+            file: configPath,
+            ...position(warning.pos?.[0]),
+            severity: "warning",
+            rule: warningRules[warning.code],
+            message: warning.message,
+        });
+    }
+    if (document.errors.length) {
+        const findings = document.errors.map((error) => ({
+            file: configPath,
+            ...position(error.pos?.[0]),
+            severity: /** @type {const} */ ("error"),
+            rule:
+                error.code === "DUPLICATE_KEY" ? "config.yaml-duplicate-key" : "config.yaml-syntax",
+            message: error.message,
+        }));
+        const first = findings[0];
+        const { message: _message, ...metadata } = first;
+        throw Object.assign(new Error(formatDiagnostic(first)), metadata, {
+            located: true,
+            findings,
+        });
+    }
+    /** @type {Array<{file: string, line?: number, column?: number, severity: "error", rule: string, message: string}>} */
+    const unresolved = [];
+    const anchors = new Map();
+    const aliasTargets = new WeakMap();
+    YAML.visit(document, (_key, node) => {
+        if (YAML.isAlias(node)) {
+            const target = anchors.get(node.source);
+            if (target) {
+                aliasTargets.set(node, target);
+                return;
+            }
+            unresolved.push({
+                file: configPath,
+                ...position(node.range?.[0]),
+                severity: "error",
+                rule: "config.yaml-unresolved-alias",
+                message: `The alias *${node.source} has no preceding anchor.`,
+            });
+        } else if (YAML.isNode(node) && node.anchor) {
+            anchors.set(node.anchor, node);
+        }
+    });
+    if (unresolved.length) {
+        const first = unresolved[0];
+        const { message: _message, ...metadata } = first;
+        throw Object.assign(new Error(formatDiagnostic(first)), metadata, {
+            located: true,
+            findings: unresolved,
+        });
+    }
+    // The YAML converter stringifies object keys when producing objects.
+    // Report them from the syntax tree so each warning has an authored location.
+    YAML.visit(document, {
+        Pair(_key, pair, path) {
+            const parent = path.at(-1);
+            const keepsObjectKeys =
+                parent?.tag === "tag:yaml.org,2002:set" || parent?.tag === "tag:yaml.org,2002:omap";
+            const key = YAML.isAlias(pair.key) ? aliasTargets.get(pair.key) : pair.key;
+            if (!keepsObjectKeys && YAML.isCollection(key)) {
+                emitDiagnostic({
+                    file: configPath,
+                    ...position(pair.key?.range?.[0]),
+                    severity: "warning",
+                    rule: "config.yaml-collection-key",
+                    message: "A collection used as a mapping key is converted to a string.",
+                });
+            }
+            if (
+                !keepsObjectKeys &&
+                YAML.isScalar(key) &&
+                key.value !== null &&
+                typeof key.value === "object"
+            ) {
+                emitDiagnostic({
+                    file: configPath,
+                    ...position(pair.key?.range?.[0]),
+                    severity: "warning",
+                    rule: "config.yaml-object-key",
+                    message: "An object-valued mapping key is converted to a string.",
+                });
+            }
+            const merges = document.schema.tags.some(
+                (tag) => tag.tag === "tag:yaml.org,2002:merge" && tag.default,
+            );
+            if (
+                !merges ||
+                parent?.tag === "tag:yaml.org,2002:omap" ||
+                !YAML.isScalar(pair.key) ||
+                !(
+                    (pair.key.value === "<<" && (!pair.key.type || pair.key.type === "PLAIN")) ||
+                    (typeof pair.key.value === "symbol" && pair.key.value.description === "<<")
+                )
+            )
+                return;
+            const resolve = (node) => (YAML.isAlias(node) ? aliasTargets.get(node) : node);
+            const source = resolve(pair.value);
+            const values = YAML.isSeq(source) ? source.items : [source];
+            const invalidIndex = values.findIndex((value) => !YAML.isMap(resolve(value)));
+            if (invalidIndex !== -1) {
+                const invalid = values[invalidIndex];
+                const rule = "config.yaml-merge-source";
+                const finding = {
+                    file: configPath,
+                    ...position(invalid?.range?.[0] ?? pair.key.range?.[0]),
+                    severity: /** @type {const} */ ("error"),
+                    rule,
+                    message: "A YAML merge source must be a mapping or an alias to one.",
+                };
+                const { message: _message, ...metadata } = finding;
+                throw Object.assign(new Error(formatDiagnostic(finding)), metadata, {
+                    located: true,
+                });
+            }
+        },
+    });
+    document.options.logLevel = "silent";
+    let data;
+    try {
+        data = document.toJS();
+    } catch (cause) {
+        if (!(cause instanceof Error)) throw cause;
+        const rule =
+            cause instanceof ReferenceError ? "config.yaml-alias-limit" : "config.yaml-conversion";
+        throw Object.assign(
+            new Error(
+                formatDiagnostic({
+                    file: configPath,
+                    severity: "error",
+                    rule,
+                    message: cause.message,
+                }),
+                {
+                    cause,
+                },
+            ),
+            { file: configPath, rule, located: true },
+        );
+    }
+    return configFromData(data, configPath);
 }
 
 /**

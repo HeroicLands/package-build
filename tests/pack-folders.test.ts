@@ -240,7 +240,7 @@ describe("writeManifest reporting", () => {
         expect(warnings[0]).toBe(
             `${configFile}:4:13: warning: packFolders: pack "journals" is ` +
                 "named by no folder, so it ships outside every folder this " +
-                "package declares",
+                "package declares [manifest.pack-folder-unnamed-pack]",
         );
         expect(fs.existsSync(path.join(dir, "system.json"))).toBe(true);
     });

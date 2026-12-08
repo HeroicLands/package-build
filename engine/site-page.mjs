@@ -37,12 +37,13 @@ import { runContext, scanRuns } from "./content-scripts.mjs";
 import { scanBlocks } from "./content-blocks.mjs";
 import { scanHeadingAttributes, withheldSections } from "./heading-attributes.mjs";
 import { footnoteFindings } from "./content-footnotes.mjs";
-import { markupAnchorFindings } from "./anchors.mjs";
+import { markupAnchorFindings, noteAnchorFindings } from "./anchors.mjs";
 import { IMAGE_PATTERN, checkImages, renderImageFigures } from "./content-images.mjs";
 import { isAddressTuple } from "./address.mjs";
 import { assetPathnameKey, pathnameProblem, resolvePathname } from "./pathnames.mjs";
 import { resolveInfoboxRef } from "./site-index.mjs";
 import { frontmatterWikilinks } from "./wikilinks.mjs";
+import { settlementNoteAddress } from "./settlement-tables.mjs";
 import { linkFindingMessage } from "./wikilink-syntax.mjs";
 import { noteInfoboxes } from "./infobox-registry.mjs";
 import { routerFor } from "./pack-router.mjs";
@@ -82,6 +83,7 @@ export function parseNote(source, file, ctx) {
     try {
         return {
             fm: decodeNoteAddresses(parsed.data, context),
+            raw: source,
             body: parsed.content,
             bodyLine: source.slice(0, source.length - parsed.content.length).split("\n").length,
         };
@@ -181,6 +183,7 @@ export function contentPage(note, ctx) {
                 `${ctx.base}${ctx.sectionPages.get(slug)}/`
             :   `${ctx.base}${slug}/`,
     };
+    Object.defineProperty(page, "raw", { value: note.raw });
     return { page, fmLinks };
 }
 
@@ -234,7 +237,7 @@ export function inlineDrawingFigure(svg, alt) {
  */
 export function pageFrontmatter(page, { decorate, webSrc, artSrc }) {
     const { slug } = page;
-    const fm = projectPopulationFrontmatter(page.fm);
+    const fm = projectPopulationFrontmatter(page.fm, "public", { contentPackage: page.pkg });
     const data = {
         ...fm,
         ...(isPlainObject(fm.data) ? { data: { ...fm.data } } : {}),
@@ -339,13 +342,20 @@ export function renderSitePage(
         artIndex,
         figuresByAddress = new Map(),
         events,
+        exceptionTracker,
         drawing = () => undefined,
         runs = runContext(config, undefined, {
             referenceName: (target) => resolveInfoboxRef(index, target)?.name,
         }),
     },
 ) {
-    page = { ...page, fm: projectPopulationFrontmatter(page.fm) };
+    const rawSource = page.raw;
+    page = {
+        ...page,
+        fm: projectPopulationFrontmatter(page.fm, "public", {
+            contentPackage: page.pkg ?? config?.contentPackage,
+        }),
+    };
     const secretErrors = [];
     const captionErrors = [];
     const headingErrors = [];
@@ -360,12 +370,19 @@ export function renderSitePage(
         seenImages.set(src, occurrence);
         const problem = pathnameProblem(src);
         if (problem) {
-            imageErrors.push({ file: page.file, src, occurrence, message: problem });
+            imageErrors.push({
+                rule: "site.image-pathname-invalid",
+                file: page.file,
+                src,
+                occurrence,
+                message: problem,
+            });
             return src;
         }
         const forms = resolvePathname(src, config);
         if (!forms || forms.web !== null) return forms?.web ?? src;
         imageErrors.push({
+            rule: "site.image-asset-host-missing",
             file: page.file,
             src,
             occurrence,
@@ -427,7 +444,14 @@ export function renderSitePage(
     const { lineMap } = expanded;
     const tableErrors = expanded.findings.tables;
     const expressionErrors = expanded.findings.expressions;
-    const wikiErrors = expanded.findings.links;
+    const owner =
+        typeof page.ownerAddress === "string" ?
+            settlementNoteAddress({ fm: page.fm, address: page.ownerAddress }, page.pkg)
+        :   null;
+    const wikiErrors = expanded.findings.links.map((finding) => ({
+        ...finding,
+        ...(owner && finding.file === page.file ? { address: owner } : {}),
+    }));
     // The author's text and the sections the build generated after it are
     // told apart by a comment, so the site writer can leave the generated
     // links out of what makes a page reachable.
@@ -448,6 +472,8 @@ export function renderSitePage(
             line: (page.bodyLine ?? 1) + (lineMap[error.line - 1]?.line ?? error.line - 1),
             column: error.column,
             message: error.message,
+            ...(error.rule ? { rule: error.rule } : {}),
+            ...(error.address ? { address: error.address } : {}),
         });
     for (const error of [
         ...scanBlocks(page.body).errors,
@@ -462,13 +488,19 @@ export function renderSitePage(
             line: error.file ? error.line : (page.bodyLine ?? 1) + error.line - 1,
             column: error.column,
             message: error.message,
+            ...(error.rule ? { rule: error.rule } : {}),
+            ...(error.address ? { address: error.address } : {}),
         });
     for (const error of scanHeadingAttributes(page.body, page.bodyLine ?? 1).errors)
         headingErrors.push({ file: page.file, ...error });
     for (const error of withheldSections(page.body, page.bodyLine ?? 1).errors)
         headingErrors.push({ file: page.file, ...error });
+    secretErrors.push(
+        ...noteAnchorFindings({ file: page.file, fm: page.fm, raw: rawSource, body: page.body }),
+    );
     for (const error of footnoteFindings(page.body))
         footnoteErrors.push({
+            rule: error.rule,
             file: error.file ?? page.file,
             line: error.file ? error.line : (page.bodyLine ?? 1) + error.line - 1,
             column: error.column,
@@ -480,6 +512,31 @@ export function renderSitePage(
     // though the directive were absent.
     for (const error of checkImages(page.body, page.file, { bodyLine: page.bodyLine ?? 1 }))
         embedErrors.push(error);
+    const ownFinding = (finding) => {
+        const source = finding.file ?? finding.source;
+        if (!owner || (source !== page.file && source !== src)) return finding;
+        if (finding.address !== undefined && finding.address !== owner) return finding;
+        const copy = Object.create(
+            Object.getPrototypeOf(finding),
+            Object.getOwnPropertyDescriptors(finding),
+        );
+        copy.address = owner;
+        return copy;
+    };
+    const retain = (findings) =>
+        exceptionTracker ?
+            findings.map(ownFinding).filter((finding) => {
+                const source = finding.file ?? finding.source;
+                if (
+                    typeof finding.rule !== "string" ||
+                    !owner ||
+                    finding.address !== owner ||
+                    (source !== page.file && source !== src)
+                )
+                    return true;
+                return !exceptionTracker.suppress({ rule: finding.rule, address: finding.address });
+            })
+        :   findings;
     return {
         page,
         // The expanded body and its numbered figures, for the renderer that
@@ -491,15 +548,22 @@ export function renderSitePage(
         // that card is what the authors link, and the sections already list
         // what they derive.
         resolved: expanded.resolved.slice(0, expanded.authoredLinks),
-        tableErrors,
-        expressionErrors,
-        secretErrors,
-        captionErrors,
-        headingErrors,
-        footnoteErrors,
-        wikiErrors,
-        imageErrors,
-        embedErrors,
+        tableErrors: [
+            ...retain(tableErrors),
+            ...expanded.findings.unsafeTables.map((table) => ({
+                ...table,
+                rule: "content.table-incomplete",
+                reason: "content table has no safe prepared output",
+            })),
+        ],
+        expressionErrors: retain(expressionErrors),
+        secretErrors: retain(secretErrors),
+        captionErrors: retain(captionErrors),
+        headingErrors: retain(headingErrors),
+        footnoteErrors: retain(footnoteErrors),
+        wikiErrors: retain(wikiErrors),
+        imageErrors: retain(imageErrors),
+        embedErrors: retain(embedErrors),
     };
 }
 
@@ -606,6 +670,8 @@ export function pageDiagnostics(result, rawOf) {
             column: e.column,
             severity: "error",
             message: e.reason,
+            ...(e.rule ? { rule: e.rule } : {}),
+            ...(e.address ? { address: e.address } : {}),
         });
     for (const e of result.expressionErrors) out.push(e);
     for (const list of [
@@ -626,12 +692,15 @@ export function pageDiagnostics(result, rawOf) {
             ...positionOfLiteral(rawOf(e.file), e.link, e.occurrence),
             severity: "error",
             message: e.message ?? linkFindingMessage(e),
+            ...(e.rule ? { rule: e.rule } : {}),
+            ...(e.address ? { address: e.address } : {}),
         });
     // An image whose pathname the site cannot resolve, located the way a
     // wikilink finding is: by searching the note for the literal the resolver
     // was handed.
     for (const e of result.imageErrors)
         out.push({
+            rule: e.rule,
             file: e.file,
             ...positionOfLiteral(rawOf(e.file), e.src, e.occurrence),
             severity: "error",
@@ -649,6 +718,7 @@ export function pageDiagnostics(result, rawOf) {
  */
 export function frontmatterLinkDiagnostic(finding) {
     return {
+        rule: "site.frontmatter-wikilink",
         file: finding.file,
         severity: "error",
         message:
@@ -667,6 +737,7 @@ export function frontmatterLinkDiagnostic(finding) {
  */
 export function addressDiagnostic(finding) {
     return {
+        rule: "site.address-underivable",
         file: finding.file,
         severity: "error",
         message: `cannot derive a URL: ${finding.reason}`,

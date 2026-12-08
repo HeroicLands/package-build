@@ -3,7 +3,12 @@
 import { describe, expect, it } from "vitest";
 import { parseBeingHeight, parseBeingWeight } from "../engine/being-measurements.mjs";
 import { noteInfobox } from "../engine/infobox.mjs";
-import { lintNote } from "../engine/frontmatter-lint.mjs";
+import { lintNote, lintFrontmatter } from "../engine/frontmatter-lint.mjs";
+import {
+    createDiagnosticRuleRegistry,
+    createExceptionTracker,
+} from "../engine/diagnostic-rules.mjs";
+import { FRONTMATTER_PEOPLE_DIAGNOSTIC_RULES } from "../engine/rules-frontmatter-people.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
 
@@ -81,4 +86,132 @@ describe("being measurements", () => {
         expect(invalid.map((finding) => finding.message).join(" ")).toContain("data.weight");
         expect(invalid.map((finding) => finding.line)).toEqual([4, 5]);
     });
+});
+
+it("assigns distinct measurement rules only to the verified owning note", () => {
+    const note = {
+        file: "Being.md",
+        address: "sample-sohl-being-hero",
+        raw: "---\ntype: being\nshortcode: hero\ndata:\n  height: bad\n  weight: bad\n---\n",
+        fm: { type: "being", shortcode: "hero", data: { height: "bad", weight: "bad" } },
+    };
+    const options = {
+        schemas: NOTE_SCHEMAS,
+        vocabulary: NOTE_VOCABULARY,
+        addressContext: { package: "sample" },
+    };
+    const own = lintNote(note, options).filter((finding) =>
+        finding.rule?.startsWith("frontmatter.being-"),
+    );
+    expect(own).toMatchObject([
+        { rule: "frontmatter.being-height-invalid", address: note.address, line: 5 },
+        { rule: "frontmatter.being-weight-invalid", address: note.address, line: 6 },
+    ]);
+    const forged = lintNote({ ...note, address: "sample-sohl-being-someoneelse" }, options).filter(
+        (finding) => finding.rule?.startsWith("frontmatter.being-"),
+    );
+    expect(forged).toHaveLength(2);
+    expect(forged.every((finding) => finding.address === undefined)).toBe(true);
+});
+
+it("suppresses only the selected measurement on the verified note", () => {
+    const address = "sample-sohl-being-hero";
+    const note = {
+        file: "Being.md",
+        address,
+        raw: "---\ntype: being\nshortcode: hero\ndata:\n  height: bad\n  weight: bad\n---\n",
+        fm: { type: "being", shortcode: "hero", data: { height: "bad", weight: "bad" } },
+    };
+    const tracker = createExceptionTracker({
+        rules: createDiagnosticRuleRegistry(FRONTMATTER_PEOPLE_DIAGNOSTIC_RULES),
+        contentPackage: "sample",
+        entries: [
+            {
+                rule: "frontmatter.being-height-invalid",
+                address: "being-hero",
+                reason: "Documented",
+            },
+        ],
+    });
+    const index = {
+        notes: [note],
+        contentPackage: "sample",
+        types: new Set(["being"]),
+        packages: new Set(["sample"]),
+    };
+    const result = lintFrontmatter(index, {
+        schemas: NOTE_SCHEMAS,
+        vocabulary: NOTE_VOCABULARY,
+        exceptionTracker: tracker,
+    });
+    expect(result.findings.map((finding) => finding.rule)).not.toContain(
+        "frontmatter.being-height-invalid",
+    );
+    expect(result.findings.map((finding) => finding.rule)).toContain(
+        "frontmatter.being-weight-invalid",
+    );
+});
+
+it("does not waive a tie that reveals a secret membership", () => {
+    const address = "sample-sohl-being-hero";
+    const note = {
+        file: "Being.md",
+        address,
+        raw: "---\ntype: being\nshortcode: hero\ndata:\n  affiliations:\n    guild: {secret: true}\n  socialTies:\n    affiliation-guild: friend\n---\n",
+        fm: {
+            type: "being",
+            shortcode: "hero",
+            data: {
+                affiliations: { guild: { secret: true } },
+                socialTies: { "affiliation-guild": "friend" },
+            },
+        },
+    };
+    const tracker = createExceptionTracker({
+        rules: createDiagnosticRuleRegistry(FRONTMATTER_PEOPLE_DIAGNOSTIC_RULES),
+        contentPackage: "sample",
+        entries: [
+            {
+                rule: "frontmatter.social-tie-secret-membership",
+                address: "being-hero",
+                reason: "Documented",
+            },
+        ],
+    });
+    const index = {
+        notes: [note],
+        contentPackage: "sample",
+        types: new Set(["being", "affiliation"]),
+        packages: new Set(["sample"]),
+        addressHit: () => true,
+    };
+    const result = lintFrontmatter(index, {
+        schemas: NOTE_SCHEMAS,
+        vocabulary: NOTE_VOCABULARY,
+        exceptionTracker: tracker,
+        references: true,
+    });
+    expect(result.findings).toContainEqual(
+        expect.objectContaining({
+            rule: "frontmatter.social-tie-secret-membership",
+            address,
+            severity: "error",
+        }),
+    );
+    expect(tracker.audit()).toContainEqual({ index: 0, kind: "unused-exception" });
+    const permissive = {
+        supportsRule: () => true,
+        registerNotes: () => {},
+        suppress: () => true,
+    };
+    expect(
+        lintFrontmatter(index, {
+            schemas: NOTE_SCHEMAS,
+            vocabulary: NOTE_VOCABULARY,
+            exceptionTracker: permissive,
+            references: true,
+        }).findings,
+    ).toContainEqual(
+        expect.objectContaining({ rule: "frontmatter.social-tie-secret-membership", address }),
+    );
 });

@@ -16,12 +16,27 @@ import path from "node:path";
 import { resolvePackageBuildConfig } from "../config.mjs";
 import { configSourcePath, locateConfigError } from "./pack-config.mjs";
 import { parse } from "acorn";
-import { formatDiagnostic, positionOfYamlPath } from "./diagnostics.mjs";
+import { formatDiagnostic } from "./diagnostics.mjs";
+import { createRepositoryExceptionStage } from "./exception-run.mjs";
 import { readDocumentationCommands } from "./documentation-commands.mjs";
 import { checkRunnableDocumentation, isTest } from "./runnable-documentation.mjs";
 
-/** Check declared commands and runnable sources without executing them. */
-export function checkCommandDocumentation({ config }) {
+/**
+ * Check declared commands and runnable sources without executing them.
+ *
+ * The check is the `docs-commands` exception stage: it consults the
+ * configuration's `exceptions`, and audits the entries for the rules it owns.
+ * The returned findings include those audit diagnostics.
+ *
+ * @param {object} options
+ * @param {object} options.config - The resolved content configuration.
+ * @param {(lines: string[]) => void} [options.summary] - Receives the run
+ *   summary of exception use, no lines when the configuration declares no
+ *   exceptions.
+ * @returns {Array<{file?: string, line?: number, column?: number, severity: string, rule: string, message: string}>}
+ *   The sorted findings.
+ */
+export function checkCommandDocumentation({ config, summary = () => {} }) {
     const root = config.rootDir;
     const configFile = configSourcePath(config);
     const file = configFile ?? path.join(root, "package-build.config.yaml");
@@ -66,9 +81,8 @@ export function checkCommandDocumentation({ config }) {
         const at = visit(moduleTree, 0);
         return at ? { line: at.line, column: at.column + 1 } : {};
     }
-    let settings;
     try {
-        settings = resolvePackageBuildConfig(config);
+        resolvePackageBuildConfig(config);
     } catch (error) {
         if (moduleText && typeof error.field === "string") {
             const parts = error.field.split(".");
@@ -82,6 +96,7 @@ export function checkCommandDocumentation({ config }) {
                     file,
                     ...at,
                     severity: "error",
+                    rule: error.rule,
                     message: error.message,
                 });
             }
@@ -133,37 +148,24 @@ export function checkCommandDocumentation({ config }) {
         }
     }
     walk(root);
-    const exemptionSource = { file, scripts: {}, files: {} };
-    const yaml =
-        /\.ya?ml$/i.test(file) && fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
-    for (const kind of ["scripts", "files"]) {
-        for (const key of Object.keys(settings.documentationExemptions[kind])) {
-            exemptionSource[kind][key] = {
-                file,
-                ...(yaml ?
-                    positionOfYamlPath(
-                        yaml,
-                        ["packageBuild", "documentationExemptions", kind, key],
-                        { key: true },
-                    )
-                :   modulePosition(["packageBuild", "documentationExemptions", kind, key])),
-            };
-        }
-    }
+    const exceptions = createRepositoryExceptionStage({ name: "docs-commands", config });
     findings.push(
         ...checkRunnableDocumentation({
             root,
             packageJson,
             commands,
-            exemptions: settings.documentationExemptions,
-            exemptionSource,
+            exceptions: exceptions.stage,
         }),
     );
-    return findings.sort(
+    const report = exceptions.report();
+    summary(report.summary);
+    findings.push(...report.findings);
+    findings.sort(
         (a, b) =>
-            Buffer.compare(Buffer.from(a.file), Buffer.from(b.file)) ||
+            Buffer.compare(Buffer.from(a.file ?? ""), Buffer.from(b.file ?? "")) ||
             (a.line ?? 0) - (b.line ?? 0) ||
             (a.column ?? 0) - (b.column ?? 0) ||
             Buffer.compare(Buffer.from(a.message), Buffer.from(b.message)),
     );
+    return findings;
 }

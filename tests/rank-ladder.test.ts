@@ -399,6 +399,7 @@ describe("an affiliation's minimum standing", () => {
                 line: 6,
                 column: 9,
                 severity: "error",
+                rule: "affiliation.rank-excluded-missing",
                 message:
                     "data.governance.ranks must have a level-0 rung naming those the body " +
                     "excludes, beside its level-1 members",

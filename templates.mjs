@@ -53,6 +53,8 @@ import { positionOfLiteral } from "./engine/diagnostics.mjs";
  *   established honestly.
  * @property {number} [column] - 1-based column, omitted likewise.
  * @property {"error"|"warning"} severity - How the finding should be treated.
+ * @property {string} rule - The rule code.
+ * @property {string} [address] - The literal a hardcoded-text finding names.
  * @property {string} message - What is wrong, in one sentence.
  */
 
@@ -103,27 +105,24 @@ function stripNonProse(source) {
  * the threshold: it admits "OK" and excludes every unit, separator and numeral.
  *
  * @param {string} text - The candidate, whitespace already normalized.
- * @param {Set<string>} allowed - Literals the repository has justified.
  * @returns {boolean} Whether it should have been localized.
  */
-function isProse(text, allowed) {
-    return /[A-Za-z]{2}/.test(text.replace(/&[a-zA-Z]+;|&#\d+;/g, " ")) && !allowed.has(text);
+function isProse(text) {
+    return /[A-Za-z]{2}/.test(text.replace(/&[a-zA-Z]+;|&#\d+;/g, " "));
 }
 
 /**
  * Every user-visible literal a template leaves untranslated.
  *
+ * Each finding carries the literal, whitespace normalized, as its `address`:
+ * the subject a `lang.hardcoded-text` exception names when the text is
+ * deliberately not a localization key, such as a code sample shown as a
+ * placeholder.
+ *
  * @param {string} source - The template source.
- * @param {object} [options]
- * @param {Iterable<string>} [options.allow] - Literals that are deliberately
- *   not localization keys — a code sample shown as a placeholder, say. This is
- *   the escape hatch, not the rule: anything that is ordinary UI prose belongs
- *   in the localization file, and a repository states each entry with the
- *   reason it cannot be one.
  * @returns {TemplateFinding[]} The findings, in the order they appear.
  */
-export function findHardcodedText(source, { allow = [] } = {}) {
-    const allowed = new Set(allow);
+export function findHardcodedText(source) {
     const stripped = stripNonProse(source);
     const found = [];
 
@@ -149,10 +148,12 @@ export function findHardcodedText(source, { allow = [] } = {}) {
 
     for (const match of stripped.matchAll(/>([^<>]+)</g)) {
         const text = match[1].replace(/\s+/g, " ").trim();
-        if (!isProse(text, allowed)) continue;
+        if (!isProse(text)) continue;
         found.push({
             ...at(match[1]),
             severity: "error",
+            rule: "lang.hardcoded-text",
+            address: text,
             message: `hardcoded user-visible string: ${text}`,
         });
     }
@@ -164,10 +165,12 @@ export function findHardcodedText(source, { allow = [] } = {}) {
         const pattern = new RegExp(`(?<![\\w-])${attr}="([^"]*)"`, "g");
         for (const match of stripped.matchAll(pattern)) {
             const text = match[1].replace(/\s+/g, " ").trim();
-            if (!isProse(text, allowed)) continue;
+            if (!isProse(text)) continue;
             found.push({
                 ...at(match[0]),
                 severity: "error",
+                rule: "lang.hardcoded-text",
+                address: text,
                 message: `hardcoded user-visible string: ${attr}="${text}"`,
             });
         }
@@ -206,6 +209,7 @@ export function findTemplateSyntaxErrors(source) {
                     { column: loc.first_column + 1 }
                 :   {}),
                 severity: "error",
+                rule: "lang.template-unparseable",
                 message: `template does not compile: ${String(err).split("\n")[0]}`,
             },
         ];

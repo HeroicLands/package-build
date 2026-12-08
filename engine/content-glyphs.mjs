@@ -106,65 +106,89 @@ export function humanizeSlug(slug) {
  * @param {{id: string, classes: string[], values: Record<string, string>}} parsed - The parsed attributes.
  * @param {string} noun - `glyph` or `cartouche`.
  * @param {readonly string[]} keys - The keys the construct takes.
- * @returns {string[]} One message per problem.
+ * @returns {{rule: string, message: string}[]} One finding per problem.
  */
-function sharedProblems({ id, classes, values }, noun, keys) {
+function sharedProblemFindings({ id, classes, values }, noun, keys) {
     const problems = [];
-    if (id) problems.push(`a ${noun} takes no #id`);
+    const rules =
+        noun === "glyph" ?
+            {
+                "id-refused": "content.glyph-id-refused",
+                "class-refused": "content.glyph-class-refused",
+                "alt-label": "content.glyph-alt-label",
+                "attribute-refused": "content.glyph-attribute-refused",
+                "slug-required": "content.glyph-slug-required",
+                "slug-invalid": "content.glyph-slug-invalid",
+            }
+        :   {
+                "id-refused": "content.cartouche-id-refused",
+                "class-refused": "content.cartouche-class-refused",
+                "alt-label": "content.cartouche-alt-label",
+                "attribute-refused": "content.cartouche-attribute-refused",
+                "slug-required": "content.cartouche-slug-required",
+                "slug-invalid": "content.cartouche-slug-invalid",
+            };
+    const add = (rule, message) => problems.push({ rule: rules[rule], message });
+    if (id) add("id-refused", `a ${noun} takes no #id`);
     for (const name of classes.filter((name) => name !== noun))
-        problems.push(`a ${noun} takes no class besides .${noun}; .${name} is not one`);
+        add("class-refused", `a ${noun} takes no class besides .${noun}; .${name} is not one`);
     for (const key of Object.keys(values))
         if (!keys.includes(key) && !/^on/i.test(key) && !["id", "class"].includes(key))
-            problems.push(`a ${noun} takes ${keys.join(", ")}; \`${key}\` is not one of them`);
+            add(
+                key === "alt" ? "alt-label" : "attribute-refused",
+                key === "alt" ?
+                    `write a ${noun}'s alt text as its label: [alt text]{.${noun} slug=…}`
+                :   `a ${noun} takes ${keys.join(", ")}; \`${key}\` is not one of them`,
+            );
     if (!Object.hasOwn(values, "slug"))
-        problems.push(`a ${noun} needs slug="…" naming its picture`);
+        add("slug-required", `a ${noun} needs slug="…" naming its picture`);
     else if (!SLUG.test(values.slug))
-        problems.push(`slug \`${values.slug}\` must be letters, digits, \`-\` and \`_\``);
+        add("slug-invalid", `slug \`${values.slug}\` must be letters, digits, \`-\` and \`_\``);
     return problems;
 }
 
-/**
- * What is wrong with a glyph's attributes.
- * @param {{id: string, classes: string[], values: Record<string, string>}} parsed - The parsed attributes.
- * @returns {string[]} One message per problem.
- */
-export function glyphProblems(parsed) {
-    const problems = sharedProblems(parsed, "glyph", GLYPH_KEYS);
+/** Return glyph validation findings with stable rule identities. */
+export function glyphProblemFindings(parsed) {
+    const problems = sharedProblemFindings(parsed, "glyph", GLYPH_KEYS);
     const { values } = parsed;
-    if (Object.hasOwn(values, "alt"))
-        problems.splice(
-            problems.findIndex((message) => message.includes("`alt`")),
-            1,
-            "write a glyph's alt text as its label: [alt text]{.glyph slug=…}",
-        );
     if (Object.hasOwn(values, "frame") && !GLYPH_FRAMES.includes(values.frame))
-        problems.push(`frame \`${values.frame}\` is not one of ${GLYPH_FRAMES.join(", ")}`);
+        problems.push({
+            rule: "content.glyph-frame",
+            message: `frame \`${values.frame}\` is not one of ${GLYPH_FRAMES.join(", ")}`,
+        });
     if (Object.hasOwn(values, "size") && !GLYPH_SIZES.includes(values.size))
-        problems.push(`size \`${values.size}\` is not one of ${GLYPH_SIZES.join(", ")}`);
+        problems.push({
+            rule: "content.glyph-size",
+            message: `size \`${values.size}\` is not one of ${GLYPH_SIZES.join(", ")}`,
+        });
     return problems;
 }
 
-/**
- * What is wrong with a cartouche's attributes.
- * @param {{id: string, classes: string[], values: Record<string, string>}} parsed - The parsed attributes.
- * @returns {string[]} One message per problem.
- */
-export function cartoucheProblems(parsed) {
+/** Return glyph validation messages. */
+export function glyphProblems(parsed) {
+    return glyphProblemFindings(parsed).map(({ message }) => message);
+}
+
+/** Return cartouche validation findings with stable rule identities. */
+export function cartoucheProblemFindings(parsed) {
     const { values } = parsed;
-    const problems = sharedProblems(parsed, "cartouche", CARTOUCHE_KEYS);
-    if (Object.hasOwn(values, "alt"))
-        problems.splice(
-            problems.findIndex((message) => message.includes("`alt`")),
-            1,
-            "write a cartouche's alt text as its label: [alt text]{.cartouche slug=…}",
-        );
+    const problems = sharedProblemFindings(parsed, "cartouche", CARTOUCHE_KEYS);
     if (Object.hasOwn(values, "align") && !CARTOUCHE_ALIGNS.includes(values.align))
-        problems.push(`align \`${values.align}\` is not one of ${CARTOUCHE_ALIGNS.join(", ")}`);
+        problems.push({
+            rule: "content.cartouche-align",
+            message: `align \`${values.align}\` is not one of ${CARTOUCHE_ALIGNS.join(", ")}`,
+        });
     if (Object.hasOwn(values, "height") && !HEIGHT.test(values.height))
-        problems.push(
-            `height \`${values.height}\` must be a number in ${HEIGHT_UNITS.join(", ")}, such as 10rem`,
-        );
+        problems.push({
+            rule: "content.cartouche-height",
+            message: `height \`${values.height}\` must be a number in ${HEIGHT_UNITS.join(", ")}, such as 10rem`,
+        });
     return problems;
+}
+
+/** Return cartouche validation messages. */
+export function cartoucheProblems(parsed) {
+    return cartoucheProblemFindings(parsed).map(({ message }) => message);
 }
 
 /**

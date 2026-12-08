@@ -6,13 +6,101 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { afterAll, expect, it } from "vitest";
 import { cacheNavigation, fixtureConfig } from "./helpers/parity";
-import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
+import { SUBPROCESS_TEST_TIMEOUT, subprocessTimeout } from "./subprocess-timeout.js";
 
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "site-progress-")));
 fs.cpSync(new URL("./fixtures/site-search/", import.meta.url), root, { recursive: true });
 cacheNavigation(fixtureConfig(root));
 const cli = new URL("../bin/package-build.mjs", import.meta.url).pathname;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+it(
+    "reuses the validated index when a culture conflict is excepted",
+    () => {
+        const tree = fs.realpathSync(
+            fs.mkdtempSync(path.join(os.tmpdir(), "site-culture-exception-")),
+        );
+        try {
+            fs.cpSync(new URL("./fixtures/site-search/", import.meta.url), tree, {
+                recursive: true,
+            });
+            const config = path.join(tree, "package-build.config.yaml");
+            fs.appendFileSync(
+                config,
+                "\nexceptions:\n  - rule: content.culture-conflict\n    address: place-pass\n    reason: Known conflict\n",
+            );
+            cacheNavigation(fixtureConfig(tree));
+            const content = path.join(tree, "assets/content");
+            for (const [code, type, data] of [
+                ["northfolk", "lore", "lang: en"],
+                ["southfolk", "lore", "lang: en"],
+                ["north", "place", "culture: lore-northfolk"],
+                ["south", "place", "culture: lore-southfolk"],
+                ["pass", "place", "parents: [north, south]"],
+            ])
+                fs.writeFileSync(
+                    path.join(content, `${code}.md`),
+                    `---\ntype: ${type}\n${type === "lore" ? "subType: culture\n" : ""}shortcode: ${code}\nname: { full: ${code} }\ndata: { ${data} }\n---\n\nA note with enough content to publish.\n`,
+                );
+            const result = spawnSync(process.execPath, [cli, "site", "build"], {
+                cwd: tree,
+                encoding: "utf8",
+                timeout: SUBPROCESS_TEST_TIMEOUT,
+                env: { ...process.env, PACKAGE_BUILD_CONFIG: config },
+            });
+            expect(result.status, result.stderr).toBe(0);
+            expect(result.stderr).not.toContain("[content.culture-conflict]");
+        } finally {
+            fs.rmSync(tree, { recursive: true, force: true });
+        }
+    },
+    SUBPROCESS_TEST_TIMEOUT,
+);
+
+it(
+    "applies configured exceptions in the site build command without hiding sibling errors",
+    () => {
+        const tree = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "site-cli-exception-")));
+        try {
+            fs.cpSync(new URL("./fixtures/site-search/", import.meta.url), tree, {
+                recursive: true,
+            });
+            const config = path.join(tree, "package-build.config.yaml");
+            fs.appendFileSync(
+                config,
+                "\nexceptions:\n  - rule: link.unresolved\n    address: place-portlow\n    reason: Known link\n",
+            );
+            cacheNavigation(fixtureConfig(tree));
+            const file = path.join(tree, "assets/content/Places/portlow.md");
+            fs.appendFileSync(file, "\n[[place-missing|Missing]].\n");
+            const run = () =>
+                spawnSync(process.execPath, [cli, "site", "build"], {
+                    cwd: tree,
+                    encoding: "utf8",
+                    timeout: SUBPROCESS_TEST_TIMEOUT,
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: config },
+                });
+            const waived = run();
+            expect(waived.status, waived.stderr).toBe(0);
+            expect(waived.stderr).not.toContain("[link.unresolved]");
+            const sibling = path.join(tree, "assets/content/Places", "sibling.md");
+            fs.copyFileSync(file, sibling);
+            fs.writeFileSync(
+                sibling,
+                fs
+                    .readFileSync(sibling, "utf8")
+                    .replace(/shortcode:\s*portlow/, "shortcode: sibling"),
+            );
+            const rejected = run();
+            expect(rejected.status).toBe(1);
+            expect(rejected.stderr).toContain("[link.unresolved]");
+            expect(rejected.stderr).toContain("sibling.md");
+        } finally {
+            fs.rmSync(tree, { recursive: true, force: true });
+        }
+    },
+    subprocessTimeout(2),
+);
 
 it(
     "reports the full build's phases and cheap counts on stdout",

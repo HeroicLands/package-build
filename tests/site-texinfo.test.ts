@@ -425,15 +425,37 @@ describe("reportSiteFindings", () => {
         for (const spy of spies) spy.mockImplementation((text: string) => void lines.push(text));
         try {
             reportSiteFindings([
-                { file: "texinfo/g.texi", line: 6, severity: "error", message: "bad" },
-                { file: "texinfo/g.texi", line: 9, column: 4, severity: "warning", message: "odd" },
+                {
+                    file: "texinfo/g.texi",
+                    line: 6,
+                    severity: "error",
+                    rule: "site.texinfo-converter-message",
+                    message: "bad",
+                },
+                {
+                    file: "texinfo/g.texi",
+                    line: 9,
+                    column: 4,
+                    severity: "warning",
+                    rule: "site.texinfo-converter-message",
+                    message: "odd",
+                },
+                {
+                    file: "note.md",
+                    line: 3,
+                    severity: "error",
+                    message: "bad link",
+                    rule: "link.unresolved",
+                    address: "demo-note-doc-guide",
+                },
             ]);
         } finally {
             for (const spy of spies) spy.mockRestore();
         }
         expect(lines).toEqual([
-            "texinfo/g.texi:6:1: error: bad",
-            "texinfo/g.texi:9:4: warning: odd",
+            "texinfo/g.texi:6:1: error: bad [site.texinfo-converter-message]",
+            "texinfo/g.texi:9:4: warning: odd [site.texinfo-converter-message]",
+            "note.md:3:1: error: bad link [link.unresolved]",
         ]);
     });
 });

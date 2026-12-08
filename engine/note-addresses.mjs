@@ -377,6 +377,7 @@ function shortcodeCaseError(problem, path, position, context) {
     );
     error.keyPath = path;
     error.addressKey = position.shape === "keys";
+    error.rule = "content.address-shortcode-case";
     return /** @type {any} */ (error);
 }
 
@@ -436,12 +437,13 @@ function decodePositions(fm, context, refused) {
             system: position.system ?? context.system ?? "note",
             type: position.type,
         };
-        const fail = (value, path, description) => {
+        const fail = (value, path, description, rule) => {
             const error = new Error(
                 `\`${path.join(".")}\` ${description}: ${JSON.stringify(value)}`,
             );
             error.keyPath = path;
             error.addressKey = position.shape === "keys";
+            error.rule = rule;
             throw error;
         };
         const read = (value, path, referenceDefaults = defaults) => {
@@ -462,6 +464,7 @@ function decodePositions(fm, context, refused) {
                         value,
                         path,
                         "takes no anchor — it names a whole note, so write the Address without `#…`",
+                        "content.address-anchor",
                     );
                 return value;
             }
@@ -474,6 +477,7 @@ function decodePositions(fm, context, refused) {
                     value,
                     path,
                     "takes no anchor — it names a whole note, so write the Address without `#…`",
+                    "content.address-anchor",
                 );
             const { address: written, anchor } = anchored ? splitAnchor(value) : { address: value };
             const tuple = parseAddress(written, referenceDefaults, { declared: true });
@@ -481,12 +485,14 @@ function decodePositions(fm, context, refused) {
                 refused.push(shortcodeCaseError(tuple, path, position, context));
                 return value;
             }
-            if (tuple.reason) fail(value, path, "is not an accepted Address");
+            if (tuple.reason)
+                fail(value, path, "is not an accepted Address", "content.address-invalid");
             if (position.accepts && !acceptsType(tuple, position.accepts))
                 fail(
                     value,
                     path,
                     `must name a ${position.accepts.join(" or ")} Address, but names ${tuple.type}`,
+                    "content.address-type",
                 );
             if (position.noteOnly && tuple.system !== NOTE_SYSTEM) {
                 const error = Object.assign(
@@ -495,7 +501,11 @@ function decodePositions(fm, context, refused) {
                             `\`${canonicalKey(tuple.package, NOTE_SYSTEM, tuple.type, tuple.shortcode)}\` ` +
                             `instead of the \`${tuple.system}\` document Address`,
                     ),
-                    { keyPath: path, addressKey: position.shape === "keys" },
+                    {
+                        keyPath: path,
+                        addressKey: position.shape === "keys",
+                        rule: "content.address-note-system",
+                    },
                 );
                 // A lenient position may retain malformed input for its own
                 // check, but cannot absorb a refused language-note identity.
@@ -518,10 +528,22 @@ function decodePositions(fm, context, refused) {
                         value[key],
                         [...path, key],
                         "is not a secret-reference key; use ref and secret",
+                        "content.secret-reference-key",
                     );
-            if (value.secret !== true) fail(value.secret, [...path, "secret"], "must be true");
+            if (value.secret !== true)
+                fail(
+                    value.secret,
+                    [...path, "secret"],
+                    "must be true",
+                    "content.secret-reference-flag",
+                );
             if (value.ref == null || (typeof value.ref === "string" && value.ref.trim() === ""))
-                fail(value.ref, [...path, "ref"], "must state an Address");
+                fail(
+                    value.ref,
+                    [...path, "ref"],
+                    "must state an Address",
+                    "content.secret-reference-target",
+                );
             const ref = read(value.ref, [...path, "ref"], {
                 ...defaults,
                 type:
@@ -534,6 +556,7 @@ function decodePositions(fm, context, refused) {
                     value.ref,
                     [...path, "ref"],
                     `must name a ${position.secretAccepts.join(" or ")} Address`,
+                    "content.secret-reference-type",
                 );
             return { ref, secret: true };
         };
@@ -546,7 +569,7 @@ function decodePositions(fm, context, refused) {
                 if (value instanceof AddressEntries) return value;
                 if (Array.isArray(value) && value.length === 0) return value;
                 if (typeof value !== "object" || Array.isArray(value))
-                    fail(value, path, "must be an Address-keyed map");
+                    fail(value, path, "must be an Address-keyed map", "content.address-map");
                 return new AddressEntries(
                     Object.entries(value).map(([key, v]) => ({
                         target: read(key, [...path, key]),
@@ -556,13 +579,14 @@ function decodePositions(fm, context, refused) {
                 );
             }
             if (shape === "list") {
-                if (!Array.isArray(value)) fail(value, path, "must be a list of Addresses");
+                if (!Array.isArray(value))
+                    fail(value, path, "must be a list of Addresses", "content.address-list");
                 return value.map((v, i) => readReference(v, [...path, i]));
             }
             if (shape === "scalar-or-map" && typeof value === "object" && !isAddressTuple(value)) {
                 if (Array.isArray(value)) {
                     if (!value.length) return value;
-                    fail(value, path, "must be an Address or pack map");
+                    fail(value, path, "must be an Address or pack map", "content.address-pack-map");
                 }
                 return Object.fromEntries(
                     Object.entries(value).map(([key, v]) => [key, read(v, [...path, key])]),
@@ -586,7 +610,7 @@ function decodePositions(fm, context, refused) {
             if (key === "*") {
                 if (!Array.isArray(owner)) {
                     if (position.lenient) return owner;
-                    fail(owner, actual, "must be a list of entries");
+                    fail(owner, actual, "must be a list of entries", "content.address-entry-list");
                 }
                 return owner.map((value, i) => visit(value, path, offset + 1, [...actual, i]));
             }
@@ -670,6 +694,7 @@ export function decodeIndexAddresses(record, context, source) {
                 file: source.file,
                 ...(Number.isInteger(source.line) ? { line: source.line } : {}),
                 severity: "error",
+                rule: "content.dependency-index-record",
                 message:
                     `${source.package} published an index this package-build does not read` +
                     (named ? ` (record ${named}` : " (record") +
@@ -680,6 +705,7 @@ export function decodeIndexAddresses(record, context, source) {
             { cause: error },
         );
         error_.located = true;
+        error_.rule = "content.dependency-index-record";
         throw error_;
     }
 }

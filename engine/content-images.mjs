@@ -86,7 +86,7 @@ import { matchAllOutsideCode } from "./code-fences.mjs";
 import { parseExtensionAttributes } from "./extension-attributes.mjs";
 import { positionInBody, splitFrontmatter } from "./diagnostics.mjs";
 import { FOOTNOTE_REFERENCE } from "./content-footnotes.mjs";
-import { foundryAddressProblem, pathnameProblem, servesFoundry } from "./pathnames.mjs";
+import { foundryAddressFinding, pathnameFinding, servesFoundry } from "./pathnames.mjs";
 import { ASSET_ROLES } from "./asset-index.mjs";
 import { generatedDirectoryProblem } from "./generated-sections.mjs";
 
@@ -239,7 +239,8 @@ export function imageSourceProblem(src) {
  *
  * @param {string} [raw] - The text between the braces, braces included or not.
  * @returns {{classes: string[], size: string, float: string, problems: string[]}} What was
- *   written, and what cannot be honoured.
+ *   written, and what cannot be honoured. A non-enumerable `problemRules` holds
+ *   the rule code of each problem at the same index.
  */
 export function parseImageDirective(raw) {
     /** @type {string[]} */
@@ -248,37 +249,49 @@ export function parseImageDirective(raw) {
     let float = "";
     /** @type {string[]} */
     const problems = [];
+    /** @type {string[]} */
+    const problemRules = [];
+    const problem = (rule, message) => {
+        problems.push(message);
+        problemRules.push(rule);
+    };
+    const result = (value) =>
+        Object.defineProperty(value, "problemRules", { value: problemRules, enumerable: false });
 
     const inner = String(raw ?? "")
         .replace(/^\{/, "")
         .replace(/\}$/, "");
-    if (!inner.trim()) return { classes, size, float, problems };
+    if (!inner.trim()) return result({ classes, size, float, problems });
 
     const parsed = parseExtensionAttributes(inner);
-    problems.push(...parsed.problems);
-    if (parsed.id) problems.push("an image does not accept an id");
+    parsed.problems.forEach((message, index) => problem(parsed.problemRules[index], message));
+    if (parsed.id) problem("content.image-id", "an image does not accept an id");
     for (const name of parsed.classes) {
-        if (!Object.hasOwn(IMAGE_CLASSES, name)) problems.push(`.${name} is not an image width`);
+        if (!Object.hasOwn(IMAGE_CLASSES, name))
+            problem("content.image-width-unknown", `.${name} is not an image width`);
         else classes.push(name);
     }
     for (const [key, value] of Object.entries(parsed.values)) {
         if (key === "size") {
             if (!IMAGE_SIZES.includes(value))
-                problems.push(`size=${value} is not a named image size`);
+                problem("content.image-size-unknown", `size=${value} is not a named image size`);
             else size = value;
         } else if (key === "float") {
             if (!Object.hasOwn(IMAGE_FLOATS, value))
-                problems.push(`float=${value} is not an image position`);
+                problem("content.image-float-unknown", `float=${value} is not an image position`);
             else float = value;
-        } else problems.push(`${key} is not an image attribute`);
+        } else problem("content.image-attribute-unknown", `${key} is not an image attribute`);
     }
 
     if (classes.length > 1) {
-        problems.push("an image states one width, and this states more than one");
+        problem(
+            "content.image-width-repeated",
+            "an image states one width, and this states more than one",
+        );
     }
     // Nothing partial: a directive with a problem in it is not honoured at all.
-    if (problems.length) return { classes: [], size: "auto", float: "", problems };
-    return { classes, size, float, problems };
+    if (problems.length) return result({ classes: [], size: "auto", float: "", problems });
+    return result({ classes, size, float, problems });
 }
 
 /**
@@ -516,7 +529,7 @@ export function imageSourcesIn(body) {
  *   sections, which name the build's own drawings under `generated/`; an
  *   author's text may not.
  * @returns {Array<{file: string, line: number, column: number|undefined,
- *   severity: "error", message: string}>} One finding per defect, in source
+ *   severity: "error", message: string, rule?: string}>} One finding per defect, in source
  *   order.
  */
 export function checkImages(
@@ -527,15 +540,23 @@ export function checkImages(
     const text = String(body ?? "");
     if (!text) return [];
 
-    /** @type {Array<{file: string, line: number, column: number|undefined, severity: "error", message: string}>} */
+    /** @type {Array<{file: string, line: number, column: number|undefined, severity: "error", message: string, rule?: string}>} */
     const findings = [];
     /**
      * @param {number} offset - Where in the body the finding is.
      * @param {string} message - What is wrong.
+     * @param {string} rule - The diagnostic rule.
      */
-    const report = (offset, message) => {
+    const report = (offset, message, rule) => {
         const { line, column } = positionInBody(text, offset, { bodyLine, bodyColumn, lineMap });
-        findings.push({ file, line, column, severity: /** @type {"error"} */ ("error"), message });
+        findings.push({
+            file,
+            line,
+            column,
+            severity: /** @type {"error"} */ ("error"),
+            message,
+            rule,
+        });
     };
 
     // The Foundry address is the one form a pathname can lack while every other
@@ -545,17 +566,22 @@ export function checkImages(
     // is not asked.
     const foundry = config && servesFoundry(config);
     for (const image of imagesIn(text)) {
-        const problem =
-            imageSourceProblem(image.src) ||
-            pathnameProblem(image.src) ||
-            (generated ? "" : generatedDirectoryProblem(image.src)) ||
-            (foundry ? foundryAddressProblem(image.src, config) : "");
-        if (problem) report(image.index, problem);
+        const sourceProblem = imageSourceProblem(image.src);
+        const pathname = sourceProblem && image.src.trim() ? null : pathnameFinding(image.src);
+        const generatedProblem = generated ? "" : generatedDirectoryProblem(image.src);
+        const foundryFinding = foundry ? foundryAddressFinding(image.src, config) : null;
+        if (sourceProblem) report(image.index, sourceProblem, "content.image-source-invalid");
+        else if (pathname?.message) report(image.index, pathname.message, pathname.rule);
+        else if (generatedProblem)
+            report(image.index, generatedProblem, "content.image-generated-directory");
+        else if (foundryFinding?.message)
+            report(image.index, foundryFinding.message, foundryFinding.rule);
         if (image.title) {
             report(
                 image.index,
                 `\`"${image.title}"\` is a title on an image, and no surface here draws ` +
                     "one — write a leading caption before the image",
+                "content.image-title",
             );
         }
         if (!image.block) {
@@ -565,15 +591,16 @@ export function checkImages(
                     "is a block, standing alone with a blank line either side of it, " +
                     "because a width and a position mean nothing applied to a word in a " +
                     "sentence",
+                "content.image-paragraph",
             );
         }
         if (!image.directive) continue;
-        const { problems } = parseImageDirective(image.directive);
+        const { problems, problemRules } = parseImageDirective(image.directive);
         // Located on the brace rather than the image: the brace is what the
         // author has to edit, and an image with two problems in one directive
         // should not send them to the same column twice.
         const at = image.index + image.length - image.directive.length;
-        for (const message of problems) report(at, message);
+        problems.forEach((message, index) => report(at, message, problemRules[index]));
     }
     return findings;
 }

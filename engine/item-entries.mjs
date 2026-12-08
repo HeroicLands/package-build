@@ -51,11 +51,12 @@ export { ITEM_KINDS, ITEM_NOTE_TYPES, ITEM_ENTRY, ITEM_NOTE_FIELDS } from "./ite
 export { resolveItemDefaults } from "./system-item-entries.mjs";
 
 /** Where the path of one frontmatter value sits, as a located finding. */
-function finding(note, path, message, key = false) {
+function finding(rule, note, path, message, key = false) {
     return {
         file: note.file,
         ...positionOfFrontmatterPath(note.raw ?? "", path, { key }),
         severity: "error",
+        rule,
         message,
     };
 }
@@ -142,7 +143,7 @@ function fetchedItemNote(index, tuple) {
  */
 function checkModel(note, model, path, index) {
     const where = `\`${path.join(".").replace(/\.(\d+)/g, "[$1]")}\``;
-    const fail = (message) => [finding(note, path, `${where} ${message}`)];
+    const fail = (rule, message) => [finding(rule, note, path, `${where} ${message}`)];
     const tuple =
         isAddressTuple(model) ? model
         : typeof model === "string" ?
@@ -150,12 +151,14 @@ function checkModel(note, model, path, index) {
         :   undefined;
     if (!tuple || tuple.reason || !isAddressTuple(tuple))
         return fail(
+            "item.model-address-invalid",
             `is ${JSON.stringify(model)}, which is not an accepted Address; ` +
                 "write the Address of an item note, such as `weapongear-sword`",
         );
     const written = canonicalKey(tuple.package, NOTE_SYSTEM, tuple.type, tuple.shortcode);
     if (tuple.system !== NOTE_SYSTEM)
         return fail(
+            "item.model-document",
             `names the \`${tuple.system}\` document of \`${tuple.package}\`; write the note ` +
                 `Address \`${written}\`, because an entry names the item note and each ` +
                 "system's block of it is read from the note",
@@ -164,6 +167,7 @@ function checkModel(note, model, path, index) {
     const systems = systemPackages(config);
     if (systems.has(tuple.package))
         return fail(
+            "item.model-system-owned",
             `names \`${written}\`, which \`${tuple.package}\` — a game system — defines. ` +
                 "Items a note lists belong to a setting and never to a system; name an item " +
                 "note of this package or of a module it requires, or state the entry in the " +
@@ -172,6 +176,7 @@ function checkModel(note, model, path, index) {
     const reachable = itemPackages(config, index.foreign?.requires);
     if (!reachable.has(tuple.package))
         return fail(
+            "item.model-module-missing",
             `names \`${written}\`, but this package does not require \`${tuple.package}\` as a ` +
                 "module, directly or through a module it requires. Add it under " +
                 "`relationships.requires` with `type: module`, or name an item note of this " +
@@ -179,11 +184,13 @@ function checkModel(note, model, path, index) {
         );
     if (!ITEM_NOTE_TYPES.includes(tuple.type))
         return fail(
+            "item.model-not-item-note",
             `names a \`${tuple.type}\` note, which is not an item note; \`model\` names a note ` +
                 `of type ${ITEM_NOTE_TYPES.map((type) => `\`${type}\``).join(", ")}`,
         );
     if (!index.addressHit(written) && !fetchedItemNote(index, tuple))
         return fail(
+            "item.model-unresolved",
             `names \`${written}\`, which resolves to no note; correct the Address, add the ` +
                 `item note to \`${tuple.package}\`, or run \`package-build deps fetch\` when ` +
                 `\`${tuple.package}\` is a module whose index has not been fetched`,
@@ -215,6 +222,7 @@ export function checkItems(note, { index } = {}) {
             if (entry.name == null || entry.name === "")
                 findings.push(
                     finding(
+                        "item.inline-name-missing",
                         note,
                         path,
                         `\`${label}\` defines an item inline but states no \`name\`; add \`name\`, ` +
@@ -224,6 +232,7 @@ export function checkItems(note, { index } = {}) {
             if (entry.kind == null || entry.kind === "")
                 findings.push(
                     finding(
+                        "item.inline-kind-missing",
                         note,
                         path,
                         `\`${label}\` defines an item inline but states no \`kind\`; add \`kind\`, ` +
@@ -241,6 +250,7 @@ export function checkItems(note, { index } = {}) {
         )
             findings.push(
                 finding(
+                    "item.chance-range",
                     note,
                     [...path, "chance"],
                     `\`${label}.chance\` is ${chance}, outside 0 to 100; write the percent chance ` +
@@ -253,6 +263,7 @@ export function checkItems(note, { index } = {}) {
             else
                 findings.push(
                     finding(
+                        "item.key-duplicate",
                         note,
                         [...path, "key"],
                         `\`${label}.key\` "${entry.key}" is already the key of \`data.items[${first}]\`; ` +
@@ -285,6 +296,7 @@ export function checkSystemItemKeys(note, blockName) {
         }
         findings.push(
             finding(
+                "frontmatter.system-item-key-duplicate",
                 note,
                 [blockName, "items", at, "key"],
                 `\`${blockName}.items[${at}].key\` "${entry.key}" is already the key of ` +
@@ -308,6 +320,7 @@ export function checkItemNote(note) {
     if (kind != null && kind !== "") return [];
     return [
         finding(
+            "item.kind-missing",
             note,
             note.fm?.data == null ? ["type"] : ["data"],
             `a \`${note.fm.type}\` note states what sort of item it is; add \`data.kind\`, one ` +
@@ -328,6 +341,7 @@ export function checkCultureItems(note) {
     if (note.fm?.data?.items === undefined) return [];
     return [
         finding(
+            "item.culture-items-subtype",
             note,
             ["data", "items"],
             "`data.items` on a lore note states what a culture's people carry; set `subType: " +

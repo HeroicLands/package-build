@@ -357,7 +357,7 @@ Each polity declares at most one superior in `data.parents`.
 Seats count once, and subordinate territorial totals are never added to the
 settlement sum. Each settlement declares a population: use `actual: null` when unknown and `actual: 0` for an abandoned settlement. An omitted population produces a warning and is treated as unknown. Positive populations use at most two significant digits. Complete-table totals must not exceed the upper allowance, and must also meet the lower allowance when every settlement population is known. A settlement note states short `data.notes`; a populated settlement note also requires `data.type`,
 a declared `data.market` label (such as `local`), and a `data.government` that resolves to a polity or lineage. A settlement note with a null or omitted actual figure does not require those three fields.
-For an aggregate population finding, declare a reasoned settlement exemption for that polity in the [configuration](configuration.md#settlement-exemptions).
+To waive an aggregate population finding for a polity, add an entry to the [`exceptions` list](configuration.md#diagnostic-exceptions) that names the polity's address, the finding's rule code (such as `settlement.urban-share` or `settlement.territorial-required`) and the reason.
 
 ```yaml
 type: affiliation

@@ -26,7 +26,7 @@
  */
 
 import { addressSlug } from "./content-address.mjs";
-import { expandContent } from "./content-expand.mjs";
+import { expandContent, expandTables } from "./content-expand.mjs";
 import { embedRole } from "./content-embeds.mjs";
 import { renderImageFigures } from "./content-images.mjs";
 import { runContext } from "./content-scripts.mjs";
@@ -156,12 +156,16 @@ export function previewIndex({ config, records, foreign }) {
         lookupAsset,
         resolveSrc: webSrc,
         expand: (markdown, { fm, file }) => {
+            const source = file || "<buffer>";
+            // A preview runs no query, so a directive shows its own source.
+            const tables = expandTables(markdown, { source, resolveRole, keepUnprepared: true });
             const expanded = expandContent(markdown, {
                 target: "web",
                 index: site,
-                note: { fm, file, source: file || "<buffer>" },
+                note: { fm, file, source },
                 events,
                 resolveRole,
+                tables,
                 links: {
                     foreign: foreign?.index,
                     assets,

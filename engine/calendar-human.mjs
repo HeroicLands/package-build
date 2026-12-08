@@ -56,7 +56,15 @@ export function addressedCalendarDate(text, eras) {
                     ),
                 );
         if (named && named.length !== 1)
-            throw new RangeError(`date names unknown or ambiguous era ${fields.eraLabel}`);
+            throw Object.assign(
+                new RangeError(`date names unknown or ambiguous era ${fields.eraLabel}`),
+                {
+                    rule:
+                        named.length === 0 ?
+                            "calendar.human-era-unknown"
+                        :   "calendar.human-era-ambiguous",
+                },
+            );
         const selected =
             named?.[0] ??
             (fields.calendarYear === undefined ?
@@ -64,20 +72,27 @@ export function addressedCalendarDate(text, eras) {
             :   [...eras]
                     .sort((a, b) => (b.startYear ?? -Infinity) - (a.startYear ?? -Infinity))
                     .find((era) => era.startYear === null || fields.calendarYear >= era.startYear));
-        if (!selected) throw new RangeError("date needs an era in this calendar");
+        if (!selected)
+            throw Object.assign(new RangeError("date needs an era in this calendar"), {
+                rule: "calendar.human-era-required",
+            });
         const year =
             fields.eraYear ??
             (selected.beforeEra ?
                 fields.calendarYear
             :   fields.calendarYear - selected.startYear + 1);
         if (!Number.isSafeInteger(year) || year < 1)
-            throw new RangeError("date names a year outside its era");
+            throw Object.assign(new RangeError("date names a year outside its era"), {
+                rule: "calendar.human-year-range",
+            });
         if (
             fields.calendarYear !== undefined &&
             fields.eraYear !== undefined &&
             (selected.beforeEra ? year : selected.startYear + year - 1) !== fields.calendarYear
         )
-            throw new RangeError("calendar year and era year disagree");
+            throw Object.assign(new RangeError("calendar year and era year disagree"), {
+                rule: "calendar.human-year-conflict",
+            });
         const clock =
             fields.hour === undefined ?
                 ""
@@ -108,7 +123,9 @@ export function addressedCalendarDate(text, eras) {
             .map((name) => ({ name, number: index + 1 })),
     );
     if (day !== null && matchingMonths.length === 0)
-        throw new RangeError("date names no month in this calendar");
+        throw Object.assign(new RangeError("date names no month in this calendar"), {
+            rule: "calendar.human-month-missing",
+        });
     const longest = Math.max(0, ...matchingMonths.map((month) => month.name.length));
     const choices = [
         ...new Set(
@@ -117,7 +134,10 @@ export function addressedCalendarDate(text, eras) {
                 .map((month) => month.number),
         ),
     ];
-    if (choices.length > 1) throw new RangeError("date names an ambiguous month");
+    if (choices.length > 1)
+        throw Object.assign(new RangeError("date names an ambiguous month"), {
+            rule: "calendar.human-month-ambiguous",
+        });
     const monthName = matchingMonths.find((month) => month.name.length === longest)?.name;
     const afterMonth = monthName ? rest.slice(monthName.length).replace(/^,?\s+/, "") : rest;
     const match = /^(~?-?\d+)(?:\s+(.+?))?(?:\s+(\d{2}:\d{2}:\d{2}))?$/.exec(afterMonth);
@@ -130,14 +150,25 @@ export function addressedCalendarDate(text, eras) {
                 const found = eras.filter((era) =>
                     eraNames(era).some((name) => name.toLowerCase() === eraName.toLowerCase()),
                 );
-                if (found.length > 1) throw new RangeError(`date names ambiguous era ${eraName}`);
+                if (found.length > 1)
+                    throw Object.assign(new RangeError(`date names ambiguous era ${eraName}`), {
+                        rule: "calendar.human-era-ambiguous",
+                    });
                 return found[0] ?? null;
             })();
     if (!selected)
-        throw new RangeError(
-            eraName === undefined ?
-                "date needs an era in this calendar"
-            :   `date names unknown era ${eraName}`,
+        throw Object.assign(
+            new RangeError(
+                eraName === undefined ?
+                    "date needs an era in this calendar"
+                :   `date names unknown era ${eraName}`,
+            ),
+            {
+                rule:
+                    eraName === undefined ?
+                        "calendar.human-era-required"
+                    :   "calendar.human-era-unknown",
+            },
         );
     const time = clock ? `:${clock.replaceAll(":", "")}` : "";
     return `${year}${choices.length ? `/${choices[0]}` : ""}${day === null ? "" : `/${day}${time}`} ${selected.qualifier}`;

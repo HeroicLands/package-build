@@ -113,6 +113,7 @@ export const FRAME_MASS_INDEX = Object.freeze({
  * @property {boolean} [shape] - The frontmatter lint's inner-key walk reports
  *   this too, from the field's declaration.
  * @property {string} message - What is wrong, naming the full `data.` path.
+ * @property {string} rule - The diagnostic rule the problem belongs to.
  */
 
 /** `data.appearanceProfile.<path>`, as a reader writes it. */
@@ -150,9 +151,15 @@ export function profileLookKeys(lookVocabulary) {
 export function profileProblems(profile, lookVocabulary) {
     const problems = [];
     const shape = (path, message, key = false) =>
-        problems.push({ path, message, shape: true, ...(key ? { key } : {}) });
+        problems.push({
+            path,
+            message,
+            rule: "appearance.profile-shape",
+            shape: true,
+            ...(key ? { key } : {}),
+        });
     const meaning = (path, message, key = false) =>
-        problems.push({ path, message, ...(key ? { key } : {}) });
+        problems.push({ path, message, rule: "appearance.profile-value", ...(key ? { key } : {}) });
 
     if (!isPlainMap(profile)) {
         shape([], `\`${label([])}\` should be a map, but reads ${JSON.stringify(profile)}`);
@@ -365,10 +372,11 @@ export function checkAppearanceProfile(note, lookVocabulary) {
     const profile = data.appearanceProfile;
     if (profile === undefined || profile === null) return [];
     const raw = note.raw ?? "";
-    const finding = (path, message, key) => ({
+    const finding = (path, message, key, rule = "appearance.profile-value") => ({
         file: note.file,
         ...positionOfFrontmatterPath(raw, ["data", "appearanceProfile", ...path], { key }),
         severity: "error",
+        rule,
         message,
     });
     const subType = String(note.fm?.subType ?? "").toLowerCase();
@@ -379,11 +387,14 @@ export function checkAppearanceProfile(note, lookVocabulary) {
                 "`data.appearanceProfile` describes a culture's people, and this note's " +
                     `\`subType\` is not \`${PROFILE_SUBTYPE}\``,
                 true,
+                "appearance.profile-subtype",
             ),
         ];
     return profileProblems(profile, lookVocabulary)
         .filter((problem) => !problem.shape)
-        .map((problem) => finding(problem.path, problem.message, Boolean(problem.key)));
+        .map((problem) =>
+            finding(problem.path, problem.message, Boolean(problem.key), problem.rule),
+        );
 }
 
 /**
@@ -403,6 +414,7 @@ export function profileFindings(note, lookVocabulary) {
             key: Boolean(problem.key),
         }),
         severity: "error",
+        rule: problem.rule,
         message: problem.message,
     }));
 }

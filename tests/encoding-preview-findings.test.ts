@@ -71,6 +71,7 @@ describe("indexed preview preserves external encoding finding positions", () => 
                         line: 9,
                         column: 20,
                         message: loaded.findings[0].message,
+                        rule: loaded.findings[0].rule,
                     },
                 ]);
             } finally {

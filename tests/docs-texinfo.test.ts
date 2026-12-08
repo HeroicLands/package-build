@@ -188,7 +188,7 @@ describe("the manual's header and metadata", () => {
         expect(result.manual.texinfo).not.toContain("@dircategory");
         expect(result.manual.texinfo).not.toContain("@direntry");
         expect(result.lines).toContain(
-            "package.json: warning: package.json has no texinfo.dircategory; the manual has no dircategory and no direntry",
+            "package.json: warning: package.json has no texinfo.dircategory; the manual has no dircategory and no direntry [texinfo.dircategory]",
         );
         expect(result.dir).not.toContain("(p)");
     });
@@ -198,7 +198,9 @@ describe("the manual's header and metadata", () => {
         files["package.json"] = JSON.stringify({ name: "p" });
         const result = run(files);
         expect(result.manuals).toEqual([]);
-        expect(result.lines).toEqual(["package.json: error: package.json has no `version`"]);
+        expect(result.lines).toEqual([
+            "package.json: error: package.json has no `version` [texinfo.package]",
+        ]);
     });
 
     it("dates the manual by SOURCE_DATE_EPOCH, never by the clock", () => {
@@ -223,7 +225,7 @@ describe("structure comes from the texinfo front matter", () => {
         const result = run(files);
         expect(result.manuals).toEqual([]);
         expect(result.lines).toEqual([
-            "docs/index.md:4:11: error: the top page must declare `parent: null`",
+            "docs/index.md:4:11: error: the top page must declare `parent: null` [texinfo.structure]",
         ]);
     });
 
@@ -231,7 +233,7 @@ describe("structure comes from the texinfo front matter", () => {
         const files = small({});
         files["docs/index.md"] = "# Manual\n";
         expect(run(files).lines).toEqual([
-            "docs/index.md: error: the top page has no texinfo front matter",
+            "docs/index.md: error: the top page has no texinfo front matter [texinfo.structure]",
         ]);
     });
 
@@ -265,17 +267,17 @@ describe("structure comes from the texinfo front matter", () => {
             }),
         );
         expect(result.lines.filter((line) => /is excluded/.test(line)).sort()).toEqual([
-            "docs/loop-a.md:6:11: warning: the page is excluded: its parent chain does not lead to the top page",
-            "docs/loop-b.md:6:11: warning: the page is excluded: its parent chain does not lead to the top page",
-            "docs/none.md:6:3: warning: the page is excluded: texinfo has no parent",
-            'docs/orphan.md:6:11: warning: the page is excluded: parent "nowhere" does not resolve to a page',
-            "docs/top2.md:6:11: warning: the page is excluded: it declares `parent: null`, and the manual has one top page",
+            "docs/loop-a.md:6:11: warning: the page is excluded: its parent chain does not lead to the top page [texinfo.excluded]",
+            "docs/loop-b.md:6:11: warning: the page is excluded: its parent chain does not lead to the top page [texinfo.excluded]",
+            "docs/none.md:6:3: warning: the page is excluded: texinfo has no parent [texinfo.excluded]",
+            'docs/orphan.md:6:11: warning: the page is excluded: parent "nowhere" does not resolve to a page [texinfo.excluded]',
+            "docs/top2.md:6:11: warning: the page is excluded: it declares `parent: null`, and the manual has one top page [texinfo.excluded]",
         ]);
         expect(result.manual.texinfo).not.toMatch(/Orphan|Loop A|Top Two|None/);
         expect(result.lines).toEqual(
             expect.arrayContaining([
                 expect.stringMatching(
-                    /^docs\/index\.md:\d+:\d+: warning: the crawl stops at docs\/plain\.md, which has no texinfo front matter$/,
+                    /^docs\/index\.md:\d+:\d+: warning: the crawl stops at docs\/plain\.md, which has no texinfo front matter \[texinfo\.non-participating\]$/,
                 ),
             ]),
         );
@@ -293,7 +295,7 @@ describe("structure comes from the texinfo front matter", () => {
         expect(result.manual.chapters).toEqual([]);
         expect(result.lines).toEqual(
             expect.arrayContaining([
-                "docs/hidden.md:1:1: error: the page has texinfo front matter but no chain of links through participating pages includes it in a configured manual",
+                "docs/hidden.md:1:1: error: the page has texinfo front matter but no chain of links through participating pages includes it in a configured manual [texinfo.unreached]",
             ]),
         );
     });
@@ -311,12 +313,12 @@ describe("structure comes from the texinfo front matter", () => {
             }),
         );
         expect(result.lines.filter((line) => /hint|texinfo\.after/.test(line))).toEqual([
-            "docs/a.md:8:10: error: texinfo.after must be a list of page Addresses",
-            'docs/a.md:7:12: warning: the before hint "ghost" is ignored: it does not resolve to a page',
-            'docs/a.md:7:19: warning: the before hint "plain" is ignored: it is not part of the manual',
-            'docs/a.md:7:26: warning: the before hint "kid" is ignored: it is not a sibling',
-            'docs/a.md:7:31: warning: the before hint "a" is ignored: it names the page itself',
-            "docs/a.md:8:10: warning: texinfo.after must be a list; the hints are ignored",
+            "docs/a.md:8:10: error: texinfo.after must be a list of page Addresses [frontmatter.texinfo-after]",
+            'docs/a.md:7:12: warning: the before hint "ghost" is ignored: it does not resolve to a page [texinfo.hint]',
+            'docs/a.md:7:19: warning: the before hint "plain" is ignored: it is not part of the manual [texinfo.hint]',
+            'docs/a.md:7:26: warning: the before hint "kid" is ignored: it is not a sibling [texinfo.hint]',
+            'docs/a.md:7:31: warning: the before hint "a" is ignored: it names the page itself [texinfo.hint]',
+            "docs/a.md:8:10: warning: texinfo.after must be a list; the hints are ignored [texinfo.hint]",
         ]);
     });
 
@@ -328,7 +330,7 @@ describe("structure comes from the texinfo front matter", () => {
             }),
         );
         expect(result.lines).toContain(
-            "docs/x.md:6:3: warning: the ordering hints among the children of Manual contradict each other; the group is ordered by title",
+            "docs/x.md:6:3: warning: the ordering hints among the children of Manual contradict each other; the group is ordered by title [texinfo.hint-cycle]",
         );
         const order = [...result.manual.texinfo.matchAll(/^@include .*\/(.+)\.texi$/gm)].map(
             (m) => m[1],
@@ -383,7 +385,7 @@ describe("depth", () => {
         expect(text).toContain("@anchor{P6}\n@subsubheading P6\n");
         expect(text).not.toContain("@node P5");
         expect(result.lines).toContain(
-            "docs/p5.md:1:1: warning: the page is 5 levels deep and folds into P4 as a subsubheading",
+            "docs/p5.md:1:1: warning: the page is 5 levels deep and folds into P4 as a subsubheading [texinfo.fold]",
         );
         expect(text).toContain("@ref{P5,,next}");
     });
@@ -418,7 +420,7 @@ describe("node names", () => {
         expect(text).toContain("@node Configuration - Server\n@section Configuration\n");
         expect(text).toContain("@node Configuration - Client\n@section Configuration\n");
         expect(result.lines).toContain(
-            "docs/sc.md:1:1: warning: the node name Configuration collides with another name and becomes Configuration - Server",
+            "docs/sc.md:1:1: warning: the node name Configuration collides with another name and becomes Configuration - Server [texinfo.rename]",
         );
     });
 
@@ -966,7 +968,7 @@ describe("tables", () => {
         );
         expect(manual.chapters[0].texinfo).toContain("@table @asis\n@item xxxx");
         expect(lines).toContain(
-            "docs/a.md:11:1: warning: the table is too wide for its columns and is restructured as a list keyed on its first column",
+            "docs/a.md:11:1: warning: the table is too wide for its columns and is restructured as a list keyed on its first column [texinfo.restructured]",
         );
     });
 });
@@ -1086,4 +1088,46 @@ describe("the fixture manual", () => {
             }
         }, 300_000);
     });
+});
+
+it("retains documentation command rules in Texinfo findings", () => {
+    const files = small({
+        "docs/commands.md": note(
+            "Commands",
+            "  parent: pkg-none-doc-index",
+            "# Commands",
+            "commands: [{name: missing, script: absent}]\n",
+        ),
+    });
+    const result = run(files);
+    expect(result.findings).toContainEqual(
+        expect.objectContaining({ rule: "frontmatter.command-script-missing", kind: "commands" }),
+    );
+});
+
+it("formats command and malformed YAML findings with their rule and location", () => {
+    const files = small({
+        "docs/commands.md": note(
+            "Commands",
+            "  parent: pkg-none-doc-index",
+            "# Commands",
+            "commands: [{name: missing, script: absent}]\n",
+        ),
+        "docs/broken.md": "---\nname: [\n---\n# Broken\n",
+    });
+    const result = run(files);
+    const command = result.findings.find(
+        (finding: any) => finding.rule === "frontmatter.command-script-missing",
+    );
+    const yaml = result.findings.find(
+        (finding: any) => finding.rule === "frontmatter.documentation-yaml-syntax",
+    );
+    expect(command).toMatchObject({ file: "docs/docs/commands.md", line: 5 });
+    expect(yaml).toMatchObject({ file: "docs/docs/broken.md", line: 2 });
+    for (const finding of [command, yaml]) {
+        expect(formatFinding(finding)).toContain(
+            `${finding.file}:${finding.line}:${finding.column}: error:`,
+        );
+        expect(formatFinding(finding)).toContain(`[${finding.rule}]`);
+    }
 });

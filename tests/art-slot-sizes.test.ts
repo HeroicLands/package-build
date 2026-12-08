@@ -20,6 +20,12 @@ import path from "node:path";
 import { describe, it, expect } from "vitest";
 
 import { ART_SLOTS } from "../engine/art-slots.mjs";
+import { readCanonicalKey } from "../engine/address.mjs";
+import {
+    createDiagnosticRuleRegistry,
+    createExceptionTracker,
+} from "../engine/diagnostic-rules.mjs";
+import { ART_DIAGNOSTIC_RULES } from "../engine/rules-art.mjs";
 import { checkArtSlotSizes } from "../engine/art-fields.mjs";
 import { PROVENANCE_FILE, collectAssetRecords } from "../engine/asset-index.mjs";
 
@@ -75,10 +81,45 @@ describe("the size a hero image is cut to", () => {
 
         expect(findings).toHaveLength(1);
         expect(findings[0].severity).toBe("error");
+        expect(findings[0].rule).toBe("art.slot-size");
         expect(findings[0].file).toMatch(/dawn\.png$/);
         expect(findings[0].message).toMatch(/1024×1024/);
         expect(findings[0].message).toMatch(/1792×768/);
         expect(findings[0].message).toMatch(/banner/);
+    });
+
+    it("keeps the owning note address for each note sharing an undersized picture", () => {
+        const base = treeWith("dawn", 1024, 1024);
+        const records = corpus(base, {
+            ...noteNaming("banner", "image-dawn"),
+            address: { canonical: readCanonicalKey("sohl-note-place-first") },
+        });
+        records.push({
+            ...noteNaming("banner", "image-dawn"),
+            address: { canonical: "sohl-note-place-second" },
+        });
+        const findings = checkArtSlotSizes(records, { config: { contentPackage: "sohl" } });
+        expect(findings.map((finding) => finding.address)).toEqual([
+            "sohl-note-place-first",
+            "sohl-note-place-second",
+        ]);
+        expect(findings[0].file).toBe(findings[1].file);
+        expect(findings.every((finding) => finding.rule === "art.slot-size")).toBe(true);
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(ART_DIAGNOSTIC_RULES),
+            entries: [
+                {
+                    rule: "art.slot-size",
+                    address: "place-first",
+                    reason: "A specific banner exception",
+                },
+            ],
+            contentPackage: "sohl",
+        });
+        tracker.registerNotes(["sohl-note-place-first", "sohl-note-place-second"]);
+        expect(findings.map((finding) => tracker.suppress(finding))).toEqual([true, false]);
+        expect(tracker.counts()).toEqual([1]);
+        expect(tracker.audit()).toEqual([]);
     });
 
     it("accepts a hero image at that size", () => {

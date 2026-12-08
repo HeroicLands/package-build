@@ -36,6 +36,7 @@ describe("emphasis follows a span's effective language", () => {
                     line: 1,
                     column: 2,
                     message: `a span in non-English language \`${lang}\` holds no bold or italic markup`,
+                    rule: "content.span-emphasis-non-english",
                 },
             ]);
     });
@@ -57,6 +58,7 @@ describe("emphasis follows a span's effective language", () => {
                 line: 2,
                 column: 5,
                 message: "a span in non-English language `fr` holds no bold or italic markup",
+                rule: "content.span-emphasis-non-english",
             },
         ]);
     });
@@ -68,6 +70,7 @@ describe("emphasis follows a span's effective language", () => {
                 line: 1,
                 column: source.indexOf("*mot*") + 1,
                 message: "a span in non-English language `fr` holds no bold or italic markup",
+                rule: "content.span-emphasis-non-english",
             },
         ]);
     });
@@ -83,6 +86,7 @@ describe("emphasis follows a span's effective language", () => {
                 line: 2,
                 column: 27,
                 message: "a span in non-English language `fr` holds no bold or italic markup",
+                rule: "content.span-emphasis-non-english",
             },
         ]);
     });
@@ -147,6 +151,7 @@ describe("emphasis follows a span's effective language", () => {
                     line: 1,
                     column: 2,
                     message: "a span in non-English language `fr` holds no bold or italic markup",
+                    rule: "content.span-emphasis-non-english",
                 },
             ]);
         }

@@ -21,7 +21,14 @@ export function checkMovementProfiles(note) {
     if (!Object.hasOwn(data, "movementProfiles")) return [];
     const out = [];
     const report = (path, message) =>
-        out.push(locatedFinding(note, path, `${pathLabel(path)}: ${message}`));
+        out.push(
+            locatedFinding(
+                note,
+                path,
+                `${pathLabel(path)}: ${message}`,
+                "movement.profiles-invalid",
+            ),
+        );
     const path = ["data", "movementProfiles"];
     if (data.movementProfiles === null) report(path, "must be a list");
     if (!Array.isArray(data.movementProfiles)) return out;

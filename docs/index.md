@@ -40,6 +40,7 @@ Build a Foundry system or module, author its content once, and publish it to Fou
 - [Test a package in Foundry](guides/e2e.md)
 - [Release and deploy a package](guides/release-and-deploy.md)
 - [Write in invented languages and scripts](guides/writing-in-invented-scripts.md)
+- [Declare diagnostic exceptions](guides/diagnostic-exceptions.md)
 - [Rómandon text in body prose](guides/romandon.md)
 - [Encoding text](encoding-core.md)
 - [Source preview and Gitea renderer](source-preview.md)

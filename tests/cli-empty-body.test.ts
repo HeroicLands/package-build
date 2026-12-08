@@ -64,6 +64,27 @@ function run(root: string, args: string[]) {
 }
 
 describe("empty bodies fail author commands", () => {
+    it(
+        "reports all located address findings from the ordinary site preflight",
+        () => {
+            const root = fixture("A written body.\n");
+            try {
+                fs.writeFileSync(
+                    path.join(root, "assets/content/Empty.md"),
+                    "---\ntype: place\nshortcode: vale\nname: {full: Vale}\ndata:\n  parents: [North, South]\n---\nA vale.\n",
+                );
+                const result = run(root, ["site", "build"]);
+                expect(result.status).not.toBe(0);
+                expect(result.output).toContain("shortcode `North` must be lowercase");
+                expect(result.output).toContain("shortcode `South` must be lowercase");
+                expect(result.output.match(/\[content\.address-shortcode-case\]/g)).toHaveLength(2);
+            } finally {
+                fs.rmSync(root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
     it.each([
         ["lint"],
         ["content-index"],

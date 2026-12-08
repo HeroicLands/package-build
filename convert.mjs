@@ -183,6 +183,7 @@ function conversion(data, language, text, options, direction) {
             text: "",
             findings: [
                 {
+                    rule: "convert.encoding-error",
                     severity: "error",
                     message: error.message,
                     offset: error.offset ?? 0,
@@ -235,6 +236,7 @@ export function checkRoman(data, language, text, options = {}) {
             const offset = marked ? (projection.offsets[logical] ?? text.length) : logical;
             return {
                 kind: /** @type {const} */ ("unknown-word"),
+                rule: "convert.unknown-word",
                 severity: /** @type {const} */ ("warning"),
                 word,
                 message: unknownWordMessage(word, selected.language),

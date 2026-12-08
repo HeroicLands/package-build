@@ -410,7 +410,7 @@ export async function initializeProject(rootDir, answers) {
 export function checkProject(rootDir) {
     const root = path.resolve(rootDir);
     const findings = [];
-    const add = (file, message) => findings.push({ file, message });
+    const add = (file, message) => findings.push({ file, message, rule: "init.project-not-ready" });
     const required = [
         "package.json",
         ".gitignore",
@@ -483,6 +483,7 @@ export function checkProject(rootDir) {
                                 key: true,
                             }),
                             message: `book \`${book.id}\`: the ${what} \`${file}\` does not exist`,
+                            rule: "init.project-not-ready",
                         });
                     }
                 }

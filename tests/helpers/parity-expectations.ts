@@ -1085,7 +1085,7 @@ export const CONSTRUCTS: Record<string, Construct> = {
         probeIn: "lost",
         foundry: {
             sees: [
-                /lore-lost\.md:9:13: error: journal failed to compile: address \[\[place-nowhere\]\] resolves to no note/,
+                /lore-lost\.md:9:13: error: address \[\[place-nowhere\]\] resolves to no note.* \[link\.unresolved\]$/m,
             ],
             absent: [/<!-- page/],
             of: "lost",

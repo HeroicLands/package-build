@@ -272,7 +272,12 @@ describe("what a target reports", () => {
         const body = ":@\n\nProse.";
         for (const expanded of [foundry(body), web(body)])
             expect(expanded.findings.captions).toEqual([
-                { line: 1, column: 1, message: "a caption needs text" },
+                {
+                    line: 1,
+                    column: 1,
+                    message: "a caption needs text",
+                    rule: "content.caption-text-required",
+                },
             ]);
     });
 

@@ -27,19 +27,25 @@ import { insertLexicalSections } from "./lexical-sections.mjs";
  * looked up by the ordinal of its own kind of fence within the body.
  *
  * @param {string} markdown - The authored body.
- * @param {{source?: string, sqlTables?: object[], pageLists?: object[]}} [context] -
- *   Prepared results.
+ * @param {{source?: string, sqlTables?: object[], pageLists?: object[], keepUnprepared?: boolean}} [context] -
+ *   Prepared results. `keepUnprepared` keeps a directive without prepared
+ *   output as its source, where a surface shows the author their own text, in
+ *   place of withholding it.
  * A note's generated sections — see {@link module:engine/generated-sections} —
  * are appended to the body first, from the `generated` text the preparation
  * set on its results, and expanded with it. Automatic lexical lists, carried
  * on `lexical`, then fill their authored sections or append a new section.
  *
- * @returns {{markdown: string, errors: object[], warnings: object[], lineMap: object[],
+ * @returns {{markdown: string, errors: object[], unsafe: object[], warnings: object[], lineMap: object[],
  *   generatedFrom?: number}} `generatedFrom` is the 0-based line of the
  *   expanded body the generated sections start on, where there are any — what
- *   a surface reads to tell them from the author's text.
+ *   a surface reads to tell them from the author's text. `unsafe` identifies
+ *   directives without prepared output.
  */
-export function expandContentTables(markdown, { source = "", sqlTables, pageLists } = {}) {
+export function expandContentTables(
+    markdown,
+    { source = "", sqlTables, pageLists, keepUnprepared = false } = {},
+) {
     // A note's generated sections follow its own text, joined exactly as the
     // pass that answered their fences joined them.
     const authored = String(markdown ?? "");
@@ -50,12 +56,18 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
     const out = [];
     const lineMap = [];
     const errors = [];
+    const unsafe = [];
     const warnings = [];
     let sqlOrdinal = 0;
     let pageListOrdinal = 0;
     const emit = (value, line, generated = false) => {
         out.push(value);
         lineMap.push({ line, generated });
+    };
+    /** Record a directive without prepared output, keeping its source when asked. */
+    const withhold = (block, line, entry) => {
+        unsafe.push(entry);
+        if (keepUnprepared) block.forEach((value, offset) => emit(value, line + offset));
     };
     for (let i = 0; i < lines.length; i++) {
         if (i === sectionsStart) generatedFrom = out.length;
@@ -75,9 +87,13 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                 source,
                 directive: block.join("\n"),
                 reason: "this table query language is unsupported; use a SQL fence",
+                rule: "content.table-language-unsupported",
                 line: i,
                 column: indent.length + 1,
             });
+            withhold(block, i, { source, line: i, column: indent.length + 1 });
+            i = close;
+            continue;
         }
         if (language === PAGE_LIST_LANGUAGE) {
             // The ordinal is consumed whether or not the fence was closed, so
@@ -90,18 +106,41 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
                 : prepared.pages === 0 && !prepared.allowEmpty ? prepared.empty
                 : undefined;
             if (failure) {
-                const finding = {
-                    source,
-                    directive: block.join("\n"),
-                    reason: failure,
-                    line: i,
-                    column: indent.length + 1,
-                };
-                Object.defineProperty(finding, "code", { value: "page-list" });
-                errors.push(finding);
-                block.forEach((value, offset) => emit(value, i + offset));
-                i = close;
-                continue;
+                const problems =
+                    prepared?.findings?.length ?
+                        prepared.findings
+                    :   [
+                            {
+                                message: failure,
+                                ...(!prepared ? { rule: "content.page-list-unprepared" }
+                                : prepared.rule ? { rule: prepared.rule }
+                                : !prepared.reason && prepared.pages === 0 && !prepared.allowEmpty ?
+                                    { rule: prepared.emptyRule ?? "page-list.empty" }
+                                :   {}),
+                            },
+                        ];
+                for (const problem of problems) {
+                    const finding = {
+                        source,
+                        directive: block.join("\n"),
+                        reason: problem.message,
+                        ...(problem.rule ? { rule: problem.rule } : {}),
+                        line: problem.line ?? prepared?.line ?? i,
+                        column: problem.column ?? prepared?.column ?? indent.length + 1,
+                    };
+                    Object.defineProperty(finding, "code", { value: "page-list" });
+                    errors.push(finding);
+                }
+                if (!prepared || prepared.reason) {
+                    withhold(block, i, {
+                        source,
+                        line: i,
+                        column: indent.length + 1,
+                        kind: "page-list",
+                    });
+                    i = close;
+                    continue;
+                }
             }
             // A list the directive permitted to be empty leaves nothing
             // behind, rather than a blank line where a list would have been.
@@ -113,37 +152,67 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
             i = close;
             continue;
         }
-        if (language !== "sql" || close >= lines.length) {
+        if (language !== "sql") {
             block.forEach((value, offset) => emit(value, i + offset));
             i = close;
             continue;
         }
         const prepared = sqlTables?.[sqlOrdinal++];
         const failure =
-            !prepared ? "SQL content table was not prepared"
+            close >= lines.length ? "SQL content table has no closing fence"
+            : !prepared ? "SQL content table was not prepared"
             : prepared.reason ? prepared.reason
             : prepared.rows === 0 && !prepared.allowEmpty ?
                 prepared.stubsExcluded > 0 ?
                     `SQL query selects no notes; ${prepared.stubsExcluded} matching stubs are excluded by FROM notes. Use FROM entries or {allow-empty=true}`
                 :   "SQL query selects no notes; use {allow-empty=true} if this is intended"
-            :   undefined;
+            : typeof prepared.markdown !== "string" ? "SQL content table was not prepared"
+            : undefined;
         if (failure) {
-            errors.push({
-                source,
-                directive: block.join("\n"),
-                reason: failure,
-                line: prepared?.line ?? i,
-                column: prepared?.column ?? indent.length + 1,
-            });
-            block.forEach((value, offset) => emit(value, i + offset));
-            i = close;
-            continue;
+            const problems =
+                close < lines.length && prepared?.reason && prepared.findings?.length ?
+                    prepared.findings
+                :   [
+                        {
+                            message: failure,
+                            ...(close >= lines.length ? { rule: "content.table-sql-fence-unclosed" }
+                            : !prepared ? { rule: "content.table-sql-unprepared" }
+                            : prepared.rule ? { rule: prepared.rule }
+                            : !prepared.reason && prepared.rows === 0 && !prepared.allowEmpty ?
+                                { rule: prepared.emptyRule ?? "table.sql-empty" }
+                            : prepared.reason ? {}
+                            : { rule: "content.table-sql-unprepared" }),
+                        },
+                    ];
+            for (const problem of problems)
+                errors.push({
+                    source,
+                    directive: block.join("\n"),
+                    reason: problem.message,
+                    ...(problem.rule ? { rule: problem.rule } : {}),
+                    line: close >= lines.length ? i : (problem.line ?? prepared?.line ?? i),
+                    column:
+                        close >= lines.length ?
+                            indent.length + 1
+                        :   (problem.column ?? prepared?.column ?? indent.length + 1),
+                });
+            if (
+                !prepared ||
+                prepared.reason ||
+                close >= lines.length ||
+                typeof prepared.markdown !== "string"
+            ) {
+                withhold(block, i, { source, line: i, column: indent.length + 1 });
+                i = close;
+                continue;
+            }
         }
         if (prepared.stubsExcluded > 0) {
             warnings.push({
                 source,
                 line: i,
                 column: indent.length + 1,
+                rule: "content.table-sql-stubs-excluded",
                 reason: `this table selects FROM notes; ${prepared.stubsExcluded} matching stubs require FROM entries`,
             });
         }
@@ -166,6 +235,7 @@ export function expandContentTables(markdown, { source = "", sqlTables, pageList
             syntax: sqlTables?.syntax,
         }),
         errors,
+        unsafe,
         warnings,
     };
 }

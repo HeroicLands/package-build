@@ -57,7 +57,9 @@ describe("coverage: a note in no book", () => {
         ["error", "Gear/none.md:2:1: error: "],
     ])("is a finding at the type line when pdf.coverage is %s", (mode, prefix) => {
         const { findings } = run([A, B, C], mode);
-        expect(findings.map(formatDiagnostic)).toEqual([`${prefix}${MESSAGE}`]);
+        expect(findings.map(formatDiagnostic)).toEqual([
+            `${prefix}${MESSAGE} [pdf.coverage-uncovered]`,
+        ]);
     });
 
     it("emits nothing when pdf.coverage is off", () => {
@@ -72,7 +74,9 @@ describe("coverage: a note in no book", () => {
             mode: "warning",
             locate: (record: any) => ({ file: record.file.path }),
         });
-        expect(findings.map(formatDiagnostic)).toEqual([`Gear/none.md: warning: ${MESSAGE}`]);
+        expect(findings.map(formatDiagnostic)).toEqual([
+            `Gear/none.md: warning: ${MESSAGE} [pdf.coverage-uncovered]`,
+        ]);
     });
 
     it("does not report a note matched by unprinted, a gm note or a stub", () => {

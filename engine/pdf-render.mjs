@@ -322,9 +322,10 @@ function reportUnrenderable(source, definitions, opts, original) {
      * @param {{file?: string, line: number, column?: number}} position - Where it is.
      * @param {"warning"|"error"} severity - Which level.
      * @param {string} message - What is wrong.
+     * @param {{rule?: string, address?: string}} [identity] - The diagnostic rule and note.
      * @returns {void}
      */
-    const report = (position, severity, message) => {
+    const report = (position, severity, message, identity) => {
         if (
             position.file &&
             position.file !== opts.file &&
@@ -337,12 +338,19 @@ function reportUnrenderable(source, definitions, opts, original) {
             )
         )
             return;
-        findings.push({ ...file, ...position, severity, message });
+        findings.push({
+            ...file,
+            ...position,
+            severity,
+            message,
+            ...(identity?.rule ? { rule: identity.rule } : {}),
+            ...(identity?.address ? { address: identity.address } : {}),
+        });
     };
 
     const blocks = scanBlocks(source);
     for (const error of [...blocks.errors, ...scanAlerts(source).errors])
-        report(linePosition(error.line, error.column, opts), "error", error.message);
+        report(linePosition(error.line, error.column, opts), "error", error.message, error);
     // A container's body, read for faults of its own — an empty box, an
     // attribute that does not parse — which the scan above passes over, because
     // there an inner opener is a counted line rather than a block.
@@ -362,6 +370,7 @@ function reportUnrenderable(source, definitions, opts, original) {
                     linePosition(block.start + 1 + error.line, error.column, opts),
                     "error",
                     error.message,
+                    error,
                 );
         }
     }
@@ -377,20 +386,21 @@ function reportUnrenderable(source, definitions, opts, original) {
             :   linePosition(error.line, error.column, opts),
             "error",
             error.message,
+            error,
         );
     for (const error of scanFigures(source).errors)
-        report(linePosition(error.line, error.column, opts), "error", error.message);
+        report(linePosition(error.line, error.column, opts), "error", error.message, error);
     // An image sharing its paragraph with other text, or an address or title
     // the website's own lint already refuses — asked here too, so the book
     // fails on the same input rather than typesetting the directive as
     // though it were absent. `checkImages` resolves `opts.bodyLine` and
     // `opts.bodyColumn` itself.
     for (const error of checkImages(source, opts.file ?? "", opts))
-        report({ line: error.line, column: error.column }, error.severity, error.message);
+        report({ line: error.line, column: error.column }, error.severity, error.message, error);
     for (const error of scanHeadingAttributes(source).errors)
-        report(linePosition(error.line, error.column, opts), "error", error.message);
+        report(linePosition(error.line, error.column, opts), "error", error.message, error);
     for (const error of withheldSections(source).errors)
-        report(linePosition(error.line, error.column, opts), "error", error.message);
+        report(linePosition(error.line, error.column, opts), "error", error.message, error);
 
     // Every closed comment is gone by the time this runs, so an opener still
     // here is one that was never closed — on the website that swallows the rest
@@ -400,9 +410,12 @@ function reportUnrenderable(source, definitions, opts, original) {
             offsetPosition(source, match.index, opts),
             "error",
             "an HTML comment is opened and never closed — close it with `-->`",
+            { rule: "pdf.html-comment-unclosed" },
         );
     for (const match of matchAllOutsideCode(source, HTML_TAG))
-        report(offsetPosition(source, match.index, opts), "warning", htmlMessage(match[0]));
+        report(offsetPosition(source, match.index, opts), "warning", htmlMessage(match[0]), {
+            rule: "pdf.html-tag-unsupported",
+        });
     if (!opts.prepared) {
         for (const match of matchAllOutsideCode(source, EMBED_PATTERN))
             report(
@@ -410,6 +423,7 @@ function reportUnrenderable(source, definitions, opts, original) {
                 "error",
                 `\`${match[0]}\` reaches the book as written — an embed is resolved to a ` +
                     "picture before the book is set, and nothing resolved this one",
+                { rule: "pdf.embed-unresolved" },
             );
         for (const match of matchAllOutsideCode(source, WIKILINK))
             report(
@@ -417,6 +431,7 @@ function reportUnrenderable(source, definitions, opts, original) {
                 "error",
                 `\`${match[0]}\` reaches the book as written — a link is resolved to an ` +
                     "address before the book is set, and nothing resolved this one",
+                { rule: "pdf.wikilink-unresolved" },
             );
         for (const match of matchAllOutsideCode(source, EXPRESSION))
             report(
@@ -424,6 +439,7 @@ function reportUnrenderable(source, definitions, opts, original) {
                 "error",
                 `\`${match[0]}\` reaches the book as written — an expression is evaluated ` +
                     "before the book is set, and nothing evaluated this one",
+                { rule: "pdf.expression-unresolved" },
             );
     }
     // Derived from the one place that already finds definitions, rather than
@@ -431,11 +447,11 @@ function reportUnrenderable(source, definitions, opts, original) {
     // web and Foundry report the identical three findings from the identical
     // functions.
     for (const error of misplacedFootnoteDefinitions(source))
-        report(linePosition(error.line, error.column, opts), "error", error.message);
+        report(linePosition(error.line, error.column, opts), "error", error.message, error);
     for (const error of unresolvedFootnoteReferences(source, definitions))
-        report(linePosition(error.line, error.column, opts), "error", error.message);
+        report(linePosition(error.line, error.column, opts), "error", error.message, error);
     for (const error of unusedFootnoteDefinitions(original))
-        report(linePosition(error.line, error.column, opts), "error", error.message);
+        report(linePosition(error.line, error.column, opts), "error", error.message, error);
 }
 
 /**
@@ -2899,6 +2915,7 @@ export function resolveDanglingLabels(source, findings = []) {
         const entry = label.includes("--") ? label.slice(0, label.indexOf("--")) : "";
         if (entry && declared.has(entry)) {
             findings.push({
+                rule: "pdf.link-section-redirected",
                 severity: "warning",
                 message:
                     `a link to \`${label}\` found no such section in the book, ` +
@@ -2907,6 +2924,7 @@ export function resolveDanglingLabels(source, findings = []) {
             return `#link(<${entry}>)`;
         }
         findings.push({
+            rule: "pdf.link-unresolved",
             severity: "warning",
             message: `a link to \`${label}\` found no such destination in the book, so it is set as plain text`,
         });

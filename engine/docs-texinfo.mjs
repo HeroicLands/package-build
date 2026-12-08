@@ -464,7 +464,7 @@ function convertManual({
         : [],
     );
     const findingKeys = new Set();
-    const problem = (file, position, severity, kind, message) => {
+    const problem = (file, position, severity, kind, message, rule) => {
         const key = JSON.stringify([
             file,
             position?.line,
@@ -472,6 +472,7 @@ function convertManual({
             severity,
             kind,
             message,
+            rule,
         ]);
         if (findingKeys.has(key)) return;
         findingKeys.add(key);
@@ -482,6 +483,7 @@ function convertManual({
             :   {}),
             severity,
             kind,
+            rule: rule ?? `texinfo.${kind}`,
             message,
         });
     };
@@ -525,7 +527,17 @@ function convertManual({
                 const parsed = YAML.parse(yamlNode.value);
                 doc.front = parsed && typeof parsed === "object" ? parsed : {};
             } catch (error) {
-                fatal(doc, yamlNode, `front matter is not YAML: ${error.message}`, "frontmatter");
+                const at = error.linePos?.[0];
+                problem(
+                    doc.file,
+                    at ?
+                        { line: yamlNode.position.start.line + at.line, column: at.col }
+                    :   yamlNode.position.start,
+                    "error",
+                    "frontmatter",
+                    `front matter is not YAML: ${error.message}`,
+                    "frontmatter.documentation-yaml-syntax",
+                );
             }
         }
         // Native references are prose nodes; code and literal HTML stay intact.
@@ -2318,7 +2330,13 @@ export function convertDocs({
         findings.push(finding);
     };
     const packageError = (message) =>
-        note({ file: "package.json", severity: "error", kind: "package", message });
+        note({
+            file: "package.json",
+            severity: "error",
+            rule: "texinfo.package",
+            kind: "package",
+            message,
+        });
 
     let pkg;
     try {
@@ -2364,6 +2382,7 @@ export function convertDocs({
             }
         :   { file: path.posix.join(docsDir, manual.page) }),
         severity: "error",
+        rule: "texinfo.configuration",
         kind: "configuration",
         message,
     });
@@ -2436,6 +2455,7 @@ export function convertDocs({
             line: marked.line,
             column: marked.column,
             severity: "error",
+            rule: "texinfo.unreached",
             kind: "unreached",
             message:
                 "the page has texinfo front matter but no chain of links through participating pages includes it in a configured manual",

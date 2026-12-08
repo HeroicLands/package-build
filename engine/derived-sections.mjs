@@ -292,6 +292,7 @@ export function drawMapsFrom(records, { outDir, foreignIndex = new Map(), config
  * @param {boolean} [opts.includeGm=false] - Include GM-tagged notes with public field visibility.
  * @param {string|Set<string>} [opts.only] - The note file, or files, to give
  *   sections to; absent, every note.
+ * @param {import("./diagnostic-rules.mjs").ExceptionTracker} [opts.exceptionTracker] - Shared run-scoped exception participant for the settlement findings.
  * @returns {Map<string, Map<string, string>>} Note file to its sections, each
  *   keyed by its slug, for every note given at least one.
  */
@@ -307,9 +308,17 @@ export function derivedSections(
         all = records,
         audience = "public",
         includeGm = false,
+        exceptionTracker,
     },
 ) {
-    assertSettlementRecords(all, { fileOf, foreignIndex, foreignStubs, rawOf, config });
+    assertSettlementRecords(all, {
+        fileOf,
+        foreignIndex,
+        foreignStubs,
+        rawOf,
+        config,
+        exceptionTracker,
+    });
     const effectiveRecords = mergeSitePopulations(records, {
         index: foreignIndex,
         stubs: foreignStubs,

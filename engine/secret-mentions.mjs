@@ -76,6 +76,7 @@ export function checkSecretMentions(note, { index } = {}) {
                 line: bodyLine + line,
                 column: match.index + 1,
                 severity: "error",
+                rule: "content.secret-membership-mention",
                 message:
                     `the link ${match[0]} names ${renderAddress(tuple)}, a body this being's ` +
                     "`data.affiliations` marks `secret: true`; state the membership only " +

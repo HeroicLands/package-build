@@ -97,10 +97,11 @@ export function checkConceptList(note, { index } = {}) {
     const concepts = note?.fm?.data?.concepts;
     if (!Array.isArray(concepts)) return [];
     const raw = note.raw ?? "";
-    const finding = (path, message) => ({
+    const finding = (rule, path, message) => ({
         file: note.file,
         ...positionOfFrontmatterPath(raw, path),
         severity: "error",
+        rule,
         message,
     });
     const others = index ? listsIn(index).filter((list) => list.file !== note.file) : [];
@@ -113,6 +114,7 @@ export function checkConceptList(note, { index } = {}) {
             if (!CONCEPT_ID.test(entry.id))
                 findings.push(
                     finding(
+                        "concept.id-charset",
                         where("id"),
                         `\`${label(where("id"))}\` is \`${entry.id}\`; a concept's id is lowercase letters, digits and \`-\``,
                     ),
@@ -120,6 +122,7 @@ export function checkConceptList(note, { index } = {}) {
             else if (seen.has(entry.id))
                 findings.push(
                     finding(
+                        "concept.id-duplicate",
                         where("id"),
                         `\`${entry.id}\` is stated twice in this list; a concept's id is unique`,
                     ),
@@ -129,6 +132,7 @@ export function checkConceptList(note, { index } = {}) {
                 if (also)
                     findings.push(
                         finding(
+                            "concept.id-duplicate",
                             where("id"),
                             `\`${entry.id}\` is also stated by ${also.file}; a concept's id is unique`,
                         ),
@@ -139,7 +143,11 @@ export function checkConceptList(note, { index } = {}) {
         for (const key of ["gloss", "group"])
             if (typeof entry[key] === "string" && entry[key].trim() === "")
                 findings.push(
-                    finding(where(key), `\`${label(where(key))}\` is blank; state the ${key}`),
+                    finding(
+                        "concept.field-blank",
+                        where(key),
+                        `\`${label(where(key))}\` is blank; state the ${key}`,
+                    ),
                 );
     });
     return findings;
@@ -160,6 +168,7 @@ export function checkCoreFlag(note) {
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", ["data", "core"], { key: true }),
             severity: "error",
+            rule: "concept.core-flag-subtype",
             message:
                 "`data.core` says a language must cover the core vocabulary, and this note's " +
                 `\`subType\` is not \`${LANGUAGE_SUBTYPE}\``,

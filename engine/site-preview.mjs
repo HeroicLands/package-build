@@ -98,7 +98,12 @@ export function renderPreview(
         bodyLine = body.slice(0, body.length - parsed.content.length).split("\n").length;
         body = parsed.content;
     } catch (error) {
-        findings.push({ file, severity: "warning", message: String(error.message) });
+        findings.push({
+            rule: "site.frontmatter-unparseable",
+            file,
+            severity: "warning",
+            message: String(error.message),
+        });
     }
     for (const error of scanPageBreaks(body).errors)
         findings.push({ file, severity: "error", ...error, line: bodyLine + error.line - 1 });

@@ -75,6 +75,7 @@ it.each([{ ai: true }, { digitalSourceType: "trainedAlgorithmicMedia" }])(
             {
                 file,
                 severity: "error",
+                rule: "art.alternative-required",
                 message: expect.stringMatching(/nonAiAlternative.*declare/),
             },
         ]);

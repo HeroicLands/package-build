@@ -12,7 +12,9 @@
  */
 
 import { fitsKind } from "./data-keys.mjs";
-import { publicStandings } from "./standings.mjs";
+import { publicStandings, secretBodies, readStandings, isSecretStanding } from "./standings.mjs";
+import { AddressEntries } from "./address-values.mjs";
+import { isAddressTuple, parseAddress, renderAddress, readCanonicalKey } from "./address.mjs";
 import {
     hasPrivateMarker,
     publicLocationReferences,
@@ -69,13 +71,54 @@ export function projectPopulation(value, audience = "public") {
         apparent,
     };
 }
+/** Omit public ties that name a body whose membership is secret. */
+function publicSocialTies(ties, affiliations, contentPackage) {
+    const context = {
+        package: contentPackage ?? "local",
+        system: "note",
+        types: new Set(["being", "affiliation"]),
+    };
+    const hidden = secretBodies(affiliations, context);
+    if (!hidden.size) return ties;
+    const hiddenShortcodes = new Set(
+        [...hidden].map((address) => readCanonicalKey(address)?.shortcode),
+    );
+    const ambiguousShortcodes = new Set();
+    if (!contentPackage) {
+        for (const { body, standing } of readStandings(affiliations).entries) {
+            if (!isSecretStanding(standing) || isAddressTuple(body) || readCanonicalKey(body))
+                continue;
+            const tuple = parseAddress(
+                body,
+                { ...context, type: "affiliation" },
+                { declared: true },
+            );
+            if (isAddressTuple(tuple)) ambiguousShortcodes.add(tuple.shortcode);
+        }
+    }
+    const visible = (target) => {
+        const tuple =
+            isAddressTuple(target) ? target : parseAddress(target, context, { declared: true });
+        if (!isAddressTuple(tuple) || tuple.type !== "affiliation") return true;
+        if (hidden.has(renderAddress(tuple))) return false;
+        if (contentPackage) return true;
+        const fullyQualified = isAddressTuple(target) || Boolean(readCanonicalKey(target));
+        return !(fullyQualified ? ambiguousShortcodes : hiddenShortcodes).has(tuple.shortcode);
+    };
+    if (ties instanceof AddressEntries)
+        return new AddressEntries(ties.entries.filter(({ target }) => visible(target)));
+    if (!ties || typeof ties !== "object" || Array.isArray(ties)) return ties;
+    return Object.fromEntries(Object.entries(ties).filter(([target]) => visible(target)));
+}
+
 /**
  * Frontmatter as an audience sees it: the population figures it may read and,
  * for the public, none of the memberships, governments or seats marked secret.
  *
  * @param {any} fm
  * @param {PopulationAudience} [audience]
- * @param {{system?: string, authoredItems?: unknown}} [options] - System and captured authored item entries.
+ * @param {{contentPackage?: string, system?: string, authoredItems?: unknown}} [options] - The
+ *   package that qualifies bare social-tie Addresses, the system, and captured authored item entries.
  * @returns {any}
  */
 export function projectPopulationFrontmatter(fm, audience = "public", options = {}) {
@@ -102,8 +145,15 @@ export function projectPopulationFrontmatter(fm, audience = "public", options = 
     for (const key of ["population", "territorial_population"]) {
         if (Object.hasOwn(data, key)) projected[key] = projectPopulation(data[key], audience);
     }
-    if (audience === "public" && Object.hasOwn(data, "affiliations"))
+    if (audience === "public" && Object.hasOwn(data, "affiliations")) {
+        if (Object.hasOwn(data, "socialTies"))
+            projected.socialTies = publicSocialTies(
+                data.socialTies,
+                data.affiliations,
+                options.contentPackage ?? fm.package,
+            );
         projected.affiliations = publicStandings(data.affiliations);
+    }
     for (const key of ["settlements", "sites"])
         if (Array.isArray(data[key]))
             projected[key] = projected[key].map((row) => {

@@ -183,6 +183,7 @@ export function checkSchemaTargets({ format, schemas }) {
             line: claim.line,
             ...(claim.column === undefined ? {} : { column: claim.column }),
             severity: "error",
+            rule: "format.schema-target-undeclared",
             message: undeclaredTargetMessage({
                 ...claim,
                 systemVersion: schemas[claim.system]?.systemVersion ?? "(unversioned)",
@@ -362,6 +363,7 @@ export function checkDeclaredFields({ format, itemFields, system, severity = "er
                 ...(claim.column === undefined ? {} : { column: claim.column }),
                 severity,
                 class: "field-drift",
+                rule: "format.field-drift",
                 message: fieldDriftMessage({
                     noteType,
                     source: claim.source,

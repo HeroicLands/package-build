@@ -122,11 +122,12 @@ export function buildInfo({
         throw new Error("the Texinfo output must be a directory beneath build/");
     const infoOut = path.join(root, INFO_BUILD);
     const findings = [];
-    const fail = (file, message) =>
+    const fail = (file, message, rule) =>
         findings.push({
             file: path.relative(root, file),
             severity: "error",
             kind: "tool",
+            rule,
             message,
         });
     const generatedDirectories = [output, ...(!texinfoOnly ? [infoOut] : [])];
@@ -148,6 +149,7 @@ export function buildInfo({
                     file: path.relative(root, file),
                     severity: "error",
                     kind: "output",
+                    rule: "info.input-overlaps-output",
                     message: `authored input overlaps generated manual directory ${path.relative(root, generated)}`,
                 });
         }
@@ -164,6 +166,7 @@ export function buildInfo({
                 fail(
                     sourcePath ?? path.join(root, "package.json"),
                     `${tool} requires GNU Texinfo 7.0 or later on PATH${probe.error ? `: ${probe.error.message}` : ""}`,
+                    "info.tool-unavailable",
                 );
         }
         if (findings.length) return { manuals: [], files: [], infoFiles: [], findings };
@@ -240,6 +243,7 @@ export function buildInfo({
             fail(
                 file,
                 `${tool} failed${invocation.error ? `: ${invocation.error.message}` : ` with status ${invocation.status}`}${stderr ? `: ${stderr.replace(/\r?\n/g, "; ")}` : ""}`,
+                "info.tool-failed",
             );
             return false;
         }
@@ -250,7 +254,7 @@ export function buildInfo({
         const info = path.join(infoOut, `${manual.out}.info`);
         if (!execute("makeinfo", ["--no-split", "-I", output, "-o", info, input], input)) continue;
         if (!fs.existsSync(info)) {
-            fail(input, "makeinfo produced no Info file");
+            fail(input, "makeinfo produced no Info file", "info.output-missing");
             continue;
         }
         if (!execute("install-info", [info, directory], info)) continue;

@@ -289,6 +289,7 @@ export function checkEnglishNames(note) {
                 file: note.file,
                 ...positionOfFrontmatterPath(raw, ["data", "english"], { key: true }),
                 severity: "error",
+                rule: "frontmatter.english-name-subtype",
                 message:
                     "`data.english` is for a lore note of subType culture or folk, or an " +
                     `affiliation of subType polity; this note is ${type} of subType ` +
@@ -302,6 +303,7 @@ export function checkEnglishNames(note) {
                 file: note.file,
                 ...positionOfFrontmatterPath(raw, ["data", "english"], { key: true }),
                 severity: "error",
+                rule: "frontmatter.english-name-missing",
                 message:
                     "`data.english` should be a map — `{ demonym, reading, adjective?, plural?, " +
                     "land? }` — and has no value",
@@ -318,6 +320,7 @@ export function checkEnglishNames(note) {
                 file: note.file,
                 ...positionOfFrontmatterPath(raw, ["data", "english", key], { key: true }),
                 severity: "error",
+                rule: "frontmatter.english-name-empty",
                 message:
                     `\`data.english.${key}\` is empty: ` +
                     (required ? `state the ${key}` : "leave the key out, or state the form"),
@@ -330,6 +333,7 @@ export function checkEnglishNames(note) {
             file: note.file,
             ...positionOfCharacter(raw, ["data", "english", key], value, found),
             severity: "error",
+            rule: "frontmatter.english-name-form",
             message: `\`data.english.${key}\` ${JSON.stringify(value)} ${found.problem}`,
         });
     }

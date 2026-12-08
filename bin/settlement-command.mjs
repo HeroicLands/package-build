@@ -27,7 +27,7 @@ import {
     preflightNamedSettlements,
 } from "../engine/settlement-authoring.mjs";
 import { commitSettlementEdit } from "../engine/settlement-source.mjs";
-import { formatDiagnostic } from "../engine/diagnostics.mjs";
+import { emitDiagnostic } from "../engine/diagnostics.mjs";
 
 function locatedError(file, message, line, column) {
     const position =
@@ -54,10 +54,18 @@ export function settlementErrorFindings(error, fallback) {
                 ...(match[2] ? { line: Number(match[2]) } : {}),
                 ...(match[3] ? { column: Number(match[3]) } : {}),
                 severity: "error",
+                rule: "settlement.input-error",
                 message: match[4],
             },
         ];
-    return [{ file: error?.path ?? error?.file ?? fallback, severity: "error", message: raw }];
+    return [
+        {
+            file: error?.path ?? error?.file ?? fallback,
+            severity: "error",
+            rule: "settlement.input-error",
+            message: raw,
+        },
+    ];
 }
 
 /** Read at most limit plus one byte from one open file.
@@ -352,13 +360,15 @@ export function settlementCommand() {
                         },
                         inputs.selection,
                     );
-                    let authoring, resourceInputs;
+                    let authoring, resourceInputs, missingRule;
                     const selectionMissing = result.missing.filter(
                         (item) => item.field !== "naming",
                     );
                     if (selectionMissing.length) {
+                        missingRule = "settlement.selection-problem";
                         authoring = { missing: selectionMissing };
                     } else if (!argv.checksModule) {
+                        missingRule = "settlement.checks-module-missing";
                         authoring = {
                             missing: [
                                 ...result.missing.filter((item) => item.field !== "naming"),
@@ -455,6 +465,7 @@ export function settlementCommand() {
                                         problem?.file ?? source ?? origin ?? modulePath,
                                     ),
                                     severity: problem?.severity ?? "error",
+                                    rule: problem?.rule ?? "settlement.loader-problem",
                                     message: restorePath(raw),
                                 };
                             });
@@ -471,6 +482,10 @@ export function settlementCommand() {
                         } finally {
                             snapshot.cleanup();
                         }
+                        missingRule =
+                            loaderProblems.length ?
+                                "settlement.loader-problem"
+                            :   "settlement.authoring-problem";
                         authoring =
                             loaderProblems.length ?
                                 { missing: loaderProblems }
@@ -486,7 +501,10 @@ export function settlementCommand() {
                                     bands: inputs.bands,
                                 });
                     }
-                    const missing = authoring.missing;
+                    const missing = authoring.missing.map((item) => ({
+                        ...item,
+                        rule: item.rule ?? missingRule,
+                    }));
                     let write;
                     if (argv.write && !missing.length) {
                         session.assertUnchanged();
@@ -507,23 +525,26 @@ export function settlementCommand() {
                             2,
                         ),
                     );
-                    for (const item of missing) {
-                        const file =
-                            item.file && item.file !== "settlement-inputs" ?
-                                item.file
-                            :   argv.inputs;
-                        console.error(
-                            locatedError(
-                                file,
-                                `${item.field ? `${item.field}: ` : ""}${item.message}`,
-                                item.line,
-                                item.column,
-                            ).message,
-                        );
-                    }
+                    for (const item of missing)
+                        emitDiagnostic({
+                            file:
+                                item.file && item.file !== "settlement-inputs" ?
+                                    item.file
+                                :   argv.inputs,
+                            line: item.line,
+                            column: item.column,
+                            severity: "error",
+                            message: `${item.field ? `${item.field}: ` : ""}${item.message}`,
+                            rule: item.rule,
+                        });
                     if (write?.cleanupErrors?.length) {
                         for (const message of write.cleanupErrors)
-                            console.error(locatedError(authoring.edit.sourcePath, message).message);
+                            emitDiagnostic({
+                                file: authoring.edit.sourcePath,
+                                severity: "error",
+                                message,
+                                rule: "settlement.write-cleanup",
+                            });
                         process.exitCode = 1;
                     }
                     if (missing.length) process.exitCode = 1;
@@ -534,9 +555,7 @@ export function settlementCommand() {
                 const findings = settlementErrorFindings(error, argv.inputs);
                 console.log(JSON.stringify({ missing: findings }, null, 2));
                 for (const finding of findings)
-                    console.error(
-                        formatDiagnostic({ ...finding, severity: finding.severity ?? "error" }),
-                    );
+                    emitDiagnostic({ ...finding, severity: finding.severity ?? "error" });
                 process.exitCode = 1;
             }
         },

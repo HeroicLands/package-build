@@ -334,13 +334,15 @@ describe("analyzeCoverage", () => {
         expect(unreferenced[0].severity).toBe("warning");
     });
 
-    it("keeps a key the repository has justified retaining", () => {
-        const { findings, unreferenced } = analyze(
-            { "SOHL.Gear.Action.drop": "Drop" },
-            {},
-            { retained: ["SOHL.Gear.Action."] },
-        );
-        expect([...findings, ...unreferenced]).toEqual([]);
+    it("names the unreferenced key as the address an exception selects", () => {
+        const { findings, unreferenced } = analyze({ "SOHL.Gear.Action.drop": "Drop" });
+        expect(findings).toEqual([]);
+        expect(unreferenced).toEqual([
+            expect.objectContaining({
+                rule: "coverage.key-unreferenced",
+                address: "SOHL.Gear.Action.drop",
+            }),
+        ]);
     });
 
     it("ignores a declared key under no known root", () => {

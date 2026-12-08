@@ -72,27 +72,71 @@ describe("romandon", () => {
     });
 
     it.each([
-        ["a string", "Andika", /`romandon` must be a mapping/],
-        ["a list", ["Andika"], /`romandon` must be a mapping/],
-        ["an unknown key", { weight: 700 }, /`romandon\.weight` is not a recognized option/],
-        ["a blank face", { face: "  " }, /`romandon\.face` must be a non-empty string/],
-        ["an empty face", { face: "" }, /`romandon\.face` must be a non-empty string/],
-        ["a face that is not a string", { face: 7 }, /`romandon\.face` must be a non-empty string/],
-        ["sizes as a list", { sizes: [1] }, /`romandon\.sizes` must be a mapping/],
-        ["a blank family", { sizes: { " ": 1 } }, /names a body font family that is blank/],
-        ["a factor as text", { sizes: { Lora: "1" } }, /`romandon\.sizes\.Lora` must be a number/],
-        ["a factor that is not finite", { sizes: { Lora: Infinity } }, /must be a number/],
+        ["a string", "Andika", /`romandon` must be a mapping/, "config.mapping"],
+        ["a list", ["Andika"], /`romandon` must be a mapping/, "config.mapping"],
+        [
+            "an unknown key",
+            { weight: 700 },
+            /`romandon\.weight` is not a recognized option/,
+            "config.unknown-key",
+        ],
+        [
+            "a blank face",
+            { face: "  " },
+            /`romandon\.face` must be a non-empty string/,
+            "config.nonempty-string",
+        ],
+        [
+            "an empty face",
+            { face: "" },
+            /`romandon\.face` must be a non-empty string/,
+            "config.nonempty-string",
+        ],
+        [
+            "a face that is not a string",
+            { face: 7 },
+            /`romandon\.face` must be a non-empty string/,
+            "config.nonempty-string",
+        ],
+        [
+            "sizes as a list",
+            { sizes: [1] },
+            /`romandon\.sizes` must be a mapping/,
+            "config.mapping",
+        ],
+        [
+            "a blank family",
+            { sizes: { " ": 1 } },
+            /names a body font family that is blank/,
+            "config.romandon-family-blank",
+        ],
+        [
+            "a factor as text",
+            { sizes: { Lora: "1" } },
+            /`romandon\.sizes\.Lora` must be a number/,
+            "config.romandon-size-number",
+        ],
+        [
+            "a factor that is not finite",
+            { sizes: { Lora: Infinity } },
+            /must be a number/,
+            "config.romandon-size-number",
+        ],
         [
             "a factor below 0.5",
             { sizes: { Lora: 0.49 } },
             /`romandon\.sizes\.Lora` must be from 0\.5 to 2/,
+            "config.romandon-size-range",
         ],
         [
             "a factor above 2",
             { sizes: { Lora: 2.01 } },
             /`romandon\.sizes\.Lora` must be from 0\.5 to 2/,
+            "config.romandon-size-range",
         ],
-    ])("refuses %s at load", (_label, value, message) => {
-        expect(() => defineConfig(minimal({ romandon: value }))).toThrow(message);
+    ])("refuses %s at load with its rule", (_label, value, message, rule) => {
+        const load = () => defineConfig(minimal({ romandon: value }));
+        expect(load).toThrow(message);
+        expect(load).toThrow(expect.objectContaining({ rule }));
     });
 });

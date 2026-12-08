@@ -160,6 +160,7 @@ function ambientConfig() {
         if (present)
             warnOnce({
                 severity: "warning",
+                rule: "user-agent.config-unloadable",
                 message:
                     "the package-build configuration could not be loaded, so outbound requests carry no configured contact",
             });
@@ -193,6 +194,7 @@ export function userAgentDiagnostic(config, env = process.env) {
         file: settings.emailFromEnv ? undefined : file,
         ...position,
         severity: "warning",
+        rule: "user-agent.email-hosts-empty",
         message,
     };
 }
@@ -216,7 +218,8 @@ export function userAgentDiagnostic(config, env = process.env) {
 export function buildUserAgent(url, { config, rootDir, env = process.env } = {}) {
     const resolved = config ?? ambientConfig();
     const settings = userAgentSettings(resolved, env);
-    for (const message of settings.problems) warnOnce({ severity: "warning", message });
+    for (const message of settings.problems)
+        warnOnce({ severity: "warning", rule: "user-agent.contact-ignored", message });
     const diagnostic = userAgentDiagnostic(resolved, env);
     if (diagnostic) warnOnce(diagnostic);
     const host = new URL(url).hostname;

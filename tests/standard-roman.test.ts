@@ -38,6 +38,7 @@ describe("the shared Roman punctuation standard", () => {
                 {
                     offset: prefix.length,
                     message: expect.stringContaining("no sentence text"),
+                    rule: "content.roman-terminal-empty",
                 },
             ]);
         }
@@ -74,6 +75,7 @@ describe("the shared Roman punctuation standard", () => {
             ).toContainEqual({
                 offset: prefix.length,
                 message: expect.stringContaining("no sentence text"),
+                rule: "content.roman-terminal-empty",
             });
         expect(problems("a «»! «a. ‹›»!")).toEqual([]);
     });
@@ -81,7 +83,11 @@ describe("the shared Roman punctuation standard", () => {
         const text = "😀. !";
         const extended = { ...inventory, characters: new Set([...inventory.characters, "😀"]) };
         expect(romanTextProblems(text, extended)).toEqual([
-            { offset: 4, message: expect.stringContaining("no sentence text") },
+            {
+                offset: 4,
+                message: expect.stringContaining("no sentence text"),
+                rule: "content.roman-terminal-empty",
+            },
         ]);
     });
     it.each([",", ";", ":", '"', "“", "”", "«", "⟦"])(
@@ -98,22 +104,42 @@ describe("the shared Roman punctuation standard", () => {
     });
     it.each([";", ":"])("explains the replacement for %s", (char) => {
         expect(problems("a" + char + "b")).toEqual([
-            { offset: 1, message: expect.stringMatching(/`,`.*`\.`/) },
+            {
+                offset: 1,
+                message: expect.stringMatching(/`,`.*`\.`/),
+                rule: "content.roman-punctuation-nonstandard",
+            },
         ]);
     });
     it.each(['"', "“", "”"])("uses standard quotation instead of %s", (char) => {
-        expect(problems(char)).toEqual([{ offset: 0, message: expect.stringContaining("«") }]);
+        expect(problems(char)).toEqual([
+            {
+                offset: 0,
+                message: expect.stringContaining("«"),
+                rule: "content.roman-quotation-mark",
+            },
+        ]);
     });
     it.each([
         ["<<", "«"],
         [">>", "»"],
     ])("refuses %s once at its first character", (text, replacement) => {
         expect(problems(text)).toEqual([
-            { offset: 0, message: expect.stringContaining(replacement) },
+            {
+                offset: 0,
+                message: expect.stringContaining(replacement),
+                rule: "content.roman-quotation-doubled-angle",
+            },
         ]);
     });
     it("uses the ellipsis character rather than three periods", () => {
-        expect(problems("a...b")).toEqual([{ offset: 1, message: expect.stringContaining("…") }]);
+        expect(problems("a...b")).toEqual([
+            {
+                offset: 1,
+                message: expect.stringContaining("…"),
+                rule: "content.roman-ellipsis-periods",
+            },
+        ]);
     });
     it("balances alternating quotations at every depth", () => {
         expect(problems("a «b ‹c «d»› e»")).toEqual([]);
@@ -129,20 +155,36 @@ describe("the shared Roman punctuation standard", () => {
             expect(problems(text)).toEqual([]);
         for (const text of ["a—b", "a— b", "a— ."])
             expect(problems(text)).toEqual([
-                { offset: 1, message: expect.stringContaining("terminal") },
+                {
+                    offset: 1,
+                    message: expect.stringContaining("terminal"),
+                    rule: "content.roman-pause-terminal",
+                },
             ]);
     });
     it("distinguishes resuming and abandoning ellipses without requiring sentence endings", () => {
         for (const text of ["hello", "…resume", "a. …resume", "a…", "a…. next", "«…resume»"])
             expect(problems(text)).toEqual([]);
         expect(problems("a…next")).toEqual([
-            { offset: 1, message: expect.stringContaining("terminal") },
+            {
+                offset: 1,
+                message: expect.stringContaining("terminal"),
+                rule: "content.roman-pause-terminal",
+            },
         ]);
         expect(problems("«a.»…next")).toEqual([
-            { offset: 4, message: expect.stringContaining("terminal") },
+            {
+                offset: 4,
+                message: expect.stringContaining("terminal"),
+                rule: "content.roman-pause-terminal",
+            },
         ]);
         expect(problems("a «b.» …next")).toEqual([
-            { offset: 7, message: expect.stringContaining("terminal") },
+            {
+                offset: 7,
+                message: expect.stringContaining("terminal"),
+                rule: "content.roman-pause-terminal",
+            },
         ]);
     });
     it("leaves codage contents to the chosen encoding", () => {
@@ -150,16 +192,25 @@ describe("the shared Roman punctuation standard", () => {
     });
     it("refuses directly typed setting signs even when a face draws them", () => {
         expect(romanTextProblems("a\u{F0200}", inventory)).toEqual([
-            { offset: 1, message: expect.stringContaining("⟦U+F0200⟧") },
+            {
+                offset: 1,
+                message: expect.stringContaining("⟦U+F0200⟧"),
+                rule: "content.roman-setting-script-character",
+            },
         ]);
     });
     it("keeps source offsets in UTF-16 units and refuses nonstandard whitespace", () => {
         expect(problems("a\u2028b")).toEqual([
-            { offset: 1, message: expect.stringContaining("U+2028") },
+            {
+                offset: 1,
+                message: expect.stringContaining("U+2028"),
+                rule: "content.roman-character-undeclared",
+            },
         ]);
         expect(problems("😀a;").at(-1)).toEqual({
             offset: 3,
             message: expect.stringContaining("`,`"),
+            rule: "content.roman-punctuation-nonstandard",
         });
     });
 });

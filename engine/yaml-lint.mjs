@@ -277,6 +277,7 @@ function toDiagnostic(directory, result, message) {
         file: path.resolve(directory, result.filePath),
         line: message.line,
         column: Math.max(1, message.column ?? 1),
+        rule: "yaml.lint-violation",
         severity: message.severity === 1 ? "warning" : "error",
         message: `${rule}${message.message}`,
     };

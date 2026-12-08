@@ -47,6 +47,7 @@ function pictureRootRowFindings(rows, { rootDir, assetsBase }) {
         file,
         ...(text ? positionOfYamlPath(text, ["packageBuild", "assets", index, "from"]) : {}),
         severity: "error",
+        rule: "config.asset-row-picture-root",
         message:
             `\`packageBuild.assets[${index}]\` copies \`${from}\`, which reaches ${root}/ — ` +
             "the stage copies the icon and image roots itself, flat and filtered by " +

@@ -142,6 +142,7 @@ export async function analyzeProse(file, source, options = {}) {
             file,
             line: position?.line,
             column: position?.column,
+            rule: "readability.sentence",
             severity: "warning",
             message: `${message.source}/${message.ruleId}: confidence=${confidence}; sentence=${JSON.stringify(offending.trim())}; expected=${JSON.stringify(message.expected ?? [])}; ${message.reason}`,
         };

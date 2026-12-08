@@ -72,17 +72,17 @@ describe("package-build markdown findings", () => {
 
             expect(r.status).toBe(1);
             expect(r.diagnostics).toEqual([
-                "a.md:3: error: MD001/heading-increment Heading levels should only increment by one level at a time [Expected: h2; Actual: h3]",
-                'a.md:5:41: error: MD034/no-bare-urls Bare URL used [Context: "http://bare.example"]',
-                "a.md:5:6: error: MD049/emphasis-style Emphasis style [Expected: underscore; Actual: asterisk]",
-                "a.md:5:11: error: MD049/emphasis-style Emphasis style [Expected: underscore; Actual: asterisk]",
-                "a.md:7:1: error: MD011/no-reversed-links Reversed link syntax [(text)[http://a.b]]",
-                'a.md:9:2: error: MD039/no-space-in-links Spaces inside link text [Context: "[ Spaced ]"]',
-                'a.md:9:9: error: MD039/no-space-in-links Spaces inside link text [Context: "[ Spaced ]"]',
-                "a.md:13:5: error: MD056/table-column-count Table column count [Expected: 2; Actual: 1; Too few cells, row will be missing data]",
-                "sub/b.md:6:3: error: MD049/emphasis-style Emphasis style [Expected: underscore; Actual: asterisk]",
-                "sub/b.md:6:5: error: MD049/emphasis-style Emphasis style [Expected: underscore; Actual: asterisk]",
-                'sub/b.md:8:1: error: MD052/reference-links-images Reference links and images should use a label that is defined [Missing link or image reference definition: "missing"] [Context: "[ref][missing]"]',
+                "a.md:3: error: MD001/heading-increment Heading levels should only increment by one level at a time [Expected: h2; Actual: h3] [prose.markdownlint]",
+                'a.md:5:41: error: MD034/no-bare-urls Bare URL used [Context: "http://bare.example"] [prose.markdownlint]',
+                "a.md:5:6: error: MD049/emphasis-style Emphasis style [Expected: underscore; Actual: asterisk] [prose.markdownlint]",
+                "a.md:5:11: error: MD049/emphasis-style Emphasis style [Expected: underscore; Actual: asterisk] [prose.markdownlint]",
+                "a.md:7:1: error: MD011/no-reversed-links Reversed link syntax [(text)[http://a.b]] [prose.markdownlint]",
+                'a.md:9:2: error: MD039/no-space-in-links Spaces inside link text [Context: "[ Spaced ]"] [prose.markdownlint]',
+                'a.md:9:9: error: MD039/no-space-in-links Spaces inside link text [Context: "[ Spaced ]"] [prose.markdownlint]',
+                "a.md:13:5: error: MD056/table-column-count Table column count [Expected: 2; Actual: 1; Too few cells, row will be missing data] [prose.markdownlint]",
+                "sub/b.md:6:3: error: MD049/emphasis-style Emphasis style [Expected: underscore; Actual: asterisk] [prose.markdownlint]",
+                "sub/b.md:6:5: error: MD049/emphasis-style Emphasis style [Expected: underscore; Actual: asterisk] [prose.markdownlint]",
+                'sub/b.md:8:1: error: MD052/reference-links-images Reference links and images should use a label that is defined [Missing link or image reference definition: "missing"] [Context: "[ref][missing]"] [prose.markdownlint]',
             ]);
         },
         SUBPROCESS_TEST_TIMEOUT,
@@ -98,9 +98,9 @@ describe("package-build markdown findings", () => {
 
             expect(r.status).toBe(1);
             expect(r.diagnostics).toEqual([
-                "a.md:3: error: MD001/heading-increment Heading levels should only increment by one level at a time [Expected: h2; Actual: h3]",
-                "a.md:13:5: error: MD056/table-column-count Table column count [Expected: 2; Actual: 1; Too few cells, row will be missing data]",
-                'sub/b.md:8:1: error: MD052/reference-links-images Reference links and images should use a label that is defined [Missing link or image reference definition: "missing"] [Context: "[ref][missing]"]',
+                "a.md:3: error: MD001/heading-increment Heading levels should only increment by one level at a time [Expected: h2; Actual: h3] [prose.markdownlint]",
+                "a.md:13:5: error: MD056/table-column-count Table column count [Expected: 2; Actual: 1; Too few cells, row will be missing data] [prose.markdownlint]",
+                'sub/b.md:8:1: error: MD052/reference-links-images Reference links and images should use a label that is defined [Missing link or image reference definition: "missing"] [Context: "[ref][missing]"] [prose.markdownlint]',
             ]);
             const a = fs.readFileSync(path.join(root, "a.md"), "utf8");
             expect(a).toContain("Some _emph_ and **s** and <https://x.y> <http://bare.example>");

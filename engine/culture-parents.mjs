@@ -75,12 +75,13 @@ function graph(index) {
 }
 
 /** A located hierarchy finding with the Address of the culture it concerns. */
-function finding(note, index, path, message) {
+function finding(rule, note, index, path, message) {
     const fm = payload(note);
     return {
         file: note.file,
         ...positionOfFrontmatterPath(note.raw ?? "", ["data", "parents", ...path]),
         severity: "error",
+        rule,
         code: "culture-parents",
         cultureAddress: canonicalKey(index.contentPackage, "note", "lore", fm.shortcode),
         parentIndex: path[0],
@@ -93,7 +94,15 @@ function parentFindings(note, index, analysis, unresolved) {
     const data = dataOf(note);
     if (data.parents === undefined || data.parents === null) return [];
     if (!culture(note))
-        return [finding(note, index, [], "data.parents is stated by only culture lore notes")];
+        return [
+            finding(
+                "culture.parents-note-type",
+                note,
+                index,
+                [],
+                "data.parents is stated by only culture lore notes",
+            ),
+        ];
     const findings = [];
     parentsOf(note).forEach((value, position) => {
         const tuple = address(value, index);
@@ -104,6 +113,7 @@ function parentFindings(note, index, analysis, unresolved) {
             if (unresolved)
                 findings.push(
                     finding(
+                        "culture.parents-target-type",
                         note,
                         index,
                         [position],
@@ -114,6 +124,7 @@ function parentFindings(note, index, analysis, unresolved) {
             if (unresolved)
                 findings.push(
                     finding(
+                        "culture.parents-unresolved",
                         note,
                         index,
                         [position],
@@ -123,6 +134,7 @@ function parentFindings(note, index, analysis, unresolved) {
         } else if (!culture(target))
             findings.push(
                 finding(
+                    "culture.parents-target-subtype",
                     note,
                     index,
                     [position],
@@ -132,6 +144,7 @@ function parentFindings(note, index, analysis, unresolved) {
         else if (analysis.cyclic.get(note)?.has(position))
             findings.push(
                 finding(
+                    "culture.parents-cycle",
                     note,
                     index,
                     [position],
@@ -252,6 +265,7 @@ export function cultureInheritance(index) {
             if (conflicting)
                 findings.push(
                     finding(
+                        "culture.parents-field-conflict",
                         note,
                         index,
                         [conflicting.via],

@@ -413,6 +413,88 @@ describe("rendering a result", () => {
 describe("preparing directives ahead of expansion", () => {
     const body = "```sql\nSELECT name.full AS \"Name\" FROM notes WHERE type = 'skill'\n```\n";
 
+    it("retains individually addressable header findings and the legacy reason", async () => {
+        const markdown = "```sql {allow-empty=yes section-level=9}\nSELECT 1\n```";
+        const result = (await prepareSqlTables(db, [{ source: "N.md", markdown }])).get(
+            "N.md",
+        )?.[0];
+        expect(result.findings.map((finding: { rule: string }) => finding.rule)).toEqual([
+            "table.sql-allow-empty-boolean",
+            "table.sql-section-level-invalid",
+        ]);
+        expect(result.reason).toBe(
+            result.findings.map((finding: { message: string }) => finding.message).join("; "),
+        );
+        const expanded = expandContentTables(markdown, { source: "N.md", sqlTables: [result] });
+        expect(expanded.errors.map((finding) => finding.rule)).toEqual([
+            "table.sql-allow-empty-boolean",
+            "table.sql-section-level-invalid",
+        ]);
+        expect(expanded.errors.every((finding) => finding.line === 0 && finding.column === 1)).toBe(
+            true,
+        );
+        expect(expanded.unsafe).toHaveLength(1);
+        expect(
+            result.findings.filter(
+                (finding: { rule: string }) => finding.rule !== "table.sql-allow-empty-boolean",
+            ),
+        ).toHaveLength(1);
+    });
+
+    it("reports actual empty SQL results unless the directive allows them", async () => {
+        for (const allow of [false, true]) {
+            const markdown = `\`\`\`sql${allow ? " {allow-empty=true}" : ""}\nSELECT name.full AS "Name" FROM notes WHERE type = 'absent'\n\`\`\``;
+            const prepared = await prepareSqlTables(db, [{ source: "N.md", markdown }]);
+            const result = prepared.get("N.md")![0];
+            expect(result.rows).toBe(0);
+            const expanded = expandContentTables(markdown, { source: "N.md", sqlTables: [result] });
+            expect(expanded.errors.map((finding) => finding.rule)).toEqual(
+                allow ? [] : ["table.sql-empty"],
+            );
+            expect(expanded.unsafe).toEqual([]);
+            expect(expanded.markdown).not.toContain("SELECT");
+        }
+    });
+
+    it("does not assign a broad waiver to parse, bind, resource or clone failures", async () => {
+        const cases = ["SELECT FROM", "SELECT missing_column FROM notes"];
+        for (const query of cases) {
+            const prepared = await prepareSqlTables(db, [
+                { source: "N.md", markdown: `\`\`\`sql\n${query}\n\`\`\`` },
+            ]);
+            expect(prepared.get("N.md")?.[0]?.reason).toBeTruthy();
+            expect(prepared.get("N.md")?.[0]?.rule).toBeUndefined();
+        }
+        for (const faulty of [
+            {
+                query: async () => {
+                    throw new Error("resource exhausted");
+                },
+            },
+            { query: async () => ({ columnNames: ["x"], rows: [{ x: () => 1 }] }) },
+        ]) {
+            const prepared = await prepareSqlTables(faulty, [
+                { source: "N.md", markdown: "```sql\nSELECT 1\n```" },
+            ]);
+            expect(prepared.get("N.md")?.[0]?.reason).toBeTruthy();
+            expect(prepared.get("N.md")?.[0]?.rule).toBeUndefined();
+        }
+    });
+
+    it("preserves a rule already attached by a query producer", async () => {
+        const error = Object.assign(new Error("producer failure"), { rule: "producer.specific" });
+        const failing = {
+            query: async () => {
+                throw error;
+            },
+        };
+        await expect(runSqlQuery(failing, "SELECT 1")).rejects.toBe(error);
+        const prepared = await prepareSqlTables(failing, [
+            { source: "N.md", markdown: "```sql\nSELECT 1\n```" },
+        ]);
+        expect(prepared.get("N.md")?.[0]?.rule).toBe("producer.specific");
+    });
+
     it("keys each result by its note, then by the directive's ordinal", async () => {
         const prepared = await prepareSqlTables(db, [{ source: "N.md", markdown: body }]);
 
@@ -540,11 +622,11 @@ describe("preparing directives ahead of expansion", () => {
     });
 
     it("reports a directive this pass was given no results for", () => {
-        const { errors, markdown } = expandContentTables(body, { source: "N.md" });
+        const { errors, markdown, unsafe } = expandContentTables(body, { source: "N.md" });
 
         expect(errors[0].reason).toMatch(/was not prepared/);
-        // Left verbatim, so the failure is visible in the output too.
-        expect(markdown).toContain("```sql");
+        expect(unsafe).toHaveLength(1);
+        expect(markdown).not.toContain("```sql");
     });
 });
 

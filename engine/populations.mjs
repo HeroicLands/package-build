@@ -360,7 +360,7 @@ function nearestRegions(corpus, shortcode) {
  * A finding on the note's own `data.population`.
  *
  * @param {object} note - The note.
- * @param {string} rule - The rule's name.
+ * @param {string} rule - The rule's name, whose words join with hyphens into its diagnostic code.
  * @param {string} message - What it found, after the name.
  * @returns {object} The finding.
  */
@@ -369,6 +369,7 @@ function atFigure(note, rule, message) {
         file: note.file,
         ...positionOfFrontmatterPath(note.raw ?? "", ["data", "population"]),
         severity: "warning",
+        rule: `population.${rule.replaceAll(" ", "-")}`,
         message: `${rule}: ${message}`,
     };
 }
@@ -515,6 +516,7 @@ export function checkCitedPopulations(note, { index } = {}) {
             file: note.file,
             ...positionOfLiteral(raw, needle, occurrence),
             severity: "warning",
+            rule: "population.disputed-figure",
             message:
                 `disputed figure: ${target.title} is carried at ${counted(claimed)} here and ` +
                 `${counted(target.apparentPopulation ?? target.actualCitation)} on its own note`,

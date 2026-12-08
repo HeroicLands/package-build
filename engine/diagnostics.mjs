@@ -24,10 +24,10 @@
  * compiler, `tsc` and ESLint already use:
  *
  * ```text
- * assets/content/Nomes/Capital.md:42:17: warning: unresolved wikilink [[Kenbet_Pat]] (unknown)
+ * assets/content/Nomes/Capital.md:42:17: warning: unresolved wikilink [[Kenbet_Pat]] (unknown) [link.unresolved]
  * ```
  *
- * `file:line:column: severity: message`. Nothing here is invented, which is
+ * `file:line:column: severity: message [rule]`. Nothing here is invented, which is
  * the point: an editor, a CI annotator or a `grep` already parses it, with no
  * knowledge of this build and nothing extra for it to emit.
  *
@@ -94,12 +94,13 @@ export function formatLocator({ file, line, column } = {}) {
  * @param {number} [d.column] - 1-based column.
  * @param {"warning"|"error"} d.severity - Which of the two levels this is.
  * @param {string} d.message - What is wrong, in one sentence.
- * @returns {string} `file:line:column: severity: message`, with any unknown
- *   leading field omitted.
+ * @param {string} [d.rule] - Stable rule code.
+ * @returns {string} `file:line:column: severity: message [rule]`, with any
+ *   unknown leading field omitted.
  */
-export function formatDiagnostic({ file, line, column, severity, message }) {
+export function formatDiagnostic({ file, line, column, severity, message, rule }) {
     const locator = formatLocator({ file, line, column });
-    return `${locator ? `${locator}: ` : ""}${severity}: ${message}`;
+    return `${locator ? `${locator}: ` : ""}${severity}: ${message}${rule === undefined ? "" : ` [${rule}]`}`;
 }
 
 /**
@@ -123,9 +124,52 @@ export function formatDiagnostic({ file, line, column, severity, message }) {
  * @returns {void}
  */
 export function emitDiagnostic(d) {
-    const line = formatDiagnostic(d);
-    if (d.severity === "error") console.error(line);
+    const checked = requireRule(d);
+    const line = formatDiagnostic(checked);
+    if (checked.severity === "error") console.error(line);
     else console.warn(line);
+}
+
+/** Code of the finding that reports a diagnostic which carried no rule. */
+export const MISSING_RULE_CODE = "diagnostic.missing-rule";
+
+let ruleLessCount = 0;
+
+/**
+ * How many diagnostics reached {@link requireRule} with no rule since the
+ * process began. A command entry point turns a nonzero count into a failing
+ * exit status, so a missing rule is never counted as success.
+ *
+ * @returns {number} The count.
+ */
+export function ruleLessDiagnosticCount() {
+    return ruleLessCount;
+}
+
+/**
+ * A diagnostic with a rule, or the located error that reports its absence.
+ *
+ * Every diagnostic carries the stable code that exceptions and the generated
+ * reference are keyed on. One without it cannot be suppressed by an
+ * exception, so it is never passed on as it came: it becomes an error at the
+ * same location, coded {@link MISSING_RULE_CODE}, that quotes the original
+ * message and severity. The error severity makes a command that counts errors
+ * fail, and the count behind {@link ruleLessDiagnosticCount} fails the process.
+ *
+ * @param {object} d - As {@link formatDiagnostic}.
+ * @returns {object} `d` itself when it has a rule, otherwise the replacement.
+ */
+export function requireRule(d) {
+    if (typeof d?.rule === "string" && d.rule !== "") return d;
+    ruleLessCount += 1;
+    return {
+        ...(d?.file === undefined ? {} : { file: d.file }),
+        ...(d?.line === undefined ? {} : { line: d.line }),
+        ...(d?.column === undefined ? {} : { column: d.column }),
+        severity: "error",
+        message: `a ${d?.severity ?? "error"} carries no rule: ${d?.message}`,
+        rule: MISSING_RULE_CODE,
+    };
 }
 
 /**
@@ -500,14 +544,15 @@ export function positionOfFrontmatterPath(raw, keyPath, { key = false } = {}) {
  * @param {{file?: string, raw?: string}} note - Indexed note source.
  * @param {Array<string|number>} keyPath - The field's path.
  * @param {string} message - The diagnostic message.
+ * @param {string} rule - The finding's rule code.
  * @param {"error"|"warning"} [severity="error"] - Diagnostic severity.
- * @returns {{file?: string, line?: number, column?: number, severity: "error"|"warning", message: string, keyPath: Array<string|number>}} Located finding.
+ * @returns {{file?: string, line?: number, column?: number, severity: "error"|"warning", message: string, rule: string, keyPath: Array<string|number>}} Located finding.
  */
-export function locatedFinding(note, keyPath, message, severity = "error") {
+export function locatedFinding(note, keyPath, message, rule, severity = "error") {
     let position = {};
     for (let n = keyPath.length; n; n--) {
         position = positionOfFrontmatterPath(note.raw ?? "", keyPath.slice(0, n), { key: true });
         if (position.line) break;
     }
-    return { file: note.file, ...position, severity, message, keyPath };
+    return { file: note.file, ...position, severity, message, rule, keyPath };
 }

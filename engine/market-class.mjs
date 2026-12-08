@@ -45,6 +45,7 @@ export function checkMarket(note) {
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", ["data", "market"]),
             severity: "error",
+            rule: "place.market-class",
             message: `\`data.market\` must be ${MARKET_CLASSES.map((c) => c.value).join(", ")}; got ${JSON.stringify(value)}`,
         },
     ];

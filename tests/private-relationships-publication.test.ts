@@ -692,3 +692,110 @@ it("withholds a same-key system override that names the private skill", () => {
     const text = serializeContentIndex(publishedIndexRecords([fm], "demo"));
     expect(text).not.toContain("skill-hidden");
 });
+
+it.each([false, true])(
+    "withholds secret social ties in projected HTML and index (typed: %s)",
+    async (typed) => {
+        const { decodeNoteAddresses } = await import("../engine/note-addresses.mjs");
+        const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
+        const { infoboxesToHtml } = await import("../engine/infobox-render.mjs");
+        const fm = {
+            package: "demo",
+            type: "being",
+            shortcode: "hero",
+            name: { full: "Hero" },
+            data: {
+                affiliations: {
+                    "affiliation-council": { secret: true },
+                    "affiliation-public": { rank: 1 },
+                },
+                socialTies: {
+                    "demo-note-affiliation-council": "friend",
+                    "affiliation-public": "patron",
+                    "being-ally": "friend",
+                },
+            },
+        };
+        const source =
+            typed ?
+                decodeNoteAddresses(fm, {
+                    package: "demo",
+                    types: new Set(["being", "affiliation"]),
+                })
+            :   fm;
+        const before = JSON.stringify(source);
+        const projected = projectPopulationFrontmatter(source, "public");
+        const html = infoboxesToHtml([
+            noteInfobox(projected, {
+                contentPackage: "demo",
+                resolve: (target) => ({
+                    name: typeof target === "string" ? target : target.shortcode,
+                    url: `/notes/${typeof target === "string" ? target : target.shortcode}`,
+                }),
+            }),
+        ]);
+        expect(html).not.toContain("council");
+        expect(html).toContain("public");
+        expect(html).toContain("ally");
+        const index = serializeContentIndex(publishedIndexRecords([source], "demo"));
+        expect(index).not.toContain("council");
+        expect(index).toContain("public");
+        expect(index).toContain("ally");
+        expect(JSON.stringify(projectPopulationFrontmatter(source, "all"))).toContain("council");
+        expect(JSON.stringify(source)).toBe(before);
+    },
+);
+
+it.each([false, true])(
+    "keeps a foreign tie with the same shortcode as a secret local membership (typed: %s)",
+    async (typed) => {
+        const { decodeNoteAddresses } = await import("../engine/note-addresses.mjs");
+        const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
+        const { noteInfoboxes } = await import("../engine/infobox-registry.mjs");
+        const fm = {
+            type: "being",
+            name: { full: "Hero" },
+            data: {
+                affiliations: { guild: { secret: true } },
+                socialTies: {
+                    "affiliation-guild": "friend",
+                    "other-note-affiliation-guild": "patron",
+                },
+            },
+        };
+        const input =
+            typed ?
+                decodeNoteAddresses(fm, {
+                    package: "demo",
+                    types: new Set(["being", "affiliation"]),
+                    packages: new Set(["demo", "other"]),
+                })
+            :   fm;
+        const resolve = (target: unknown) => ({
+            name: typeof target === "string" ? target : `${target.package}-${target.shortcode}`,
+            url: "/target",
+        });
+        for (const boxes of [
+            [noteInfobox(input, { contentPackage: "demo", resolve })],
+            noteInfoboxes(input, { contentPackage: "demo", resolve }),
+        ]) {
+            const text = JSON.stringify(boxes);
+            expect(text).toContain(typed ? "other-guild" : "other-note-affiliation-guild");
+            expect(text).not.toContain('"label":"Friend"');
+        }
+        const allExplicit = {
+            ...fm,
+            data: {
+                affiliations: { "demo-note-affiliation-guild": { secret: true } },
+                socialTies: {
+                    "demo-note-affiliation-guild": "friend",
+                    "other-note-affiliation-guild": "patron",
+                },
+            },
+        };
+        const withoutContext = projectPopulationFrontmatter(allExplicit);
+        expect(withoutContext.data.socialTies).toEqual({
+            "other-note-affiliation-guild": "patron",
+        });
+    },
+);

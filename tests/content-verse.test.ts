@@ -168,8 +168,18 @@ describe("verse blocks", () => {
     it("reports tabs anywhere in a verse body with their source location", () => {
         const source = "::: {.verse}\n  A\tline\n\tSecond line\n:::";
         expect(scanBlocks(source).errors).toEqual([
-            { line: 2, column: 4, message: "tabs are not allowed in verse" },
-            { line: 3, column: 1, message: "tabs are not allowed in verse" },
+            {
+                line: 2,
+                column: 4,
+                message: "tabs are not allowed in verse",
+                rule: "content.verse-tab",
+            },
+            {
+                line: 3,
+                column: 1,
+                message: "tabs are not allowed in verse",
+                rule: "content.verse-tab",
+            },
         ]);
     });
 });

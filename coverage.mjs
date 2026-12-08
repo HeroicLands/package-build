@@ -93,6 +93,9 @@ import { positionOfLiteral } from "./engine/diagnostics.mjs";
  * @property {number} [line] - 1-based line, when known.
  * @property {number} [column] - 1-based column, when known.
  * @property {"error"|"warning"} severity - How it should be treated.
+ * @property {string} [rule] - The rule code.
+ * @property {string} [address] - The key an unreferenced-key finding names,
+ *   which a `coverage.key-unreferenced` exception selects.
  * @property {string} message - What is wrong, in one sentence.
  */
 
@@ -242,6 +245,7 @@ export function collectScriptReferences(source, { file, roots }) {
         result.findings.push({
             file,
             ...positionAt(source, first.start ?? 0),
+            rule: "coverage.source-unparseable",
             severity: "error",
             message:
                 "does not parse, so its localization keys cannot be read: " +
@@ -461,10 +465,6 @@ function matcherFor(pattern) {
  * @param {string} options.langSource - The reference localization file's text.
  * @param {string} options.langFile - Its path, for the findings about it.
  * @param {ReferenceSet} options.references - Everything that references it.
- * @param {readonly string[]} [options.retained] - Key prefixes to leave out of
- *   the advisory half. Each is a repository's statement that the keys under it
- *   are reached in a way no scan can see; the honest fix for an unreferenced
- *   key is still to delete it.
  * @param {readonly string[]} [options.roots] - The key roots. Derived from the
  *   declared keys when absent.
  * @returns {{findings: CoverageFinding[], unreferenced: CoverageFinding[],
@@ -473,7 +473,7 @@ function matcherFor(pattern) {
  *   questions: one says the package is broken, the other that it carries
  *   something nobody could see a use for.
  */
-export function analyzeCoverage({ langSource, langFile, references, retained = [], roots }) {
+export function analyzeCoverage({ langSource, langFile, references, roots }) {
     let declared;
     try {
         declared = JSON.parse(langSource);
@@ -484,6 +484,7 @@ export function analyzeCoverage({ langSource, langFile, references, retained = [
             findings: [
                 {
                     file: langFile,
+                    rule: "coverage.lang-json-invalid",
                     severity: "error",
                     message: `not valid JSON: ${err.message}`,
                 },
@@ -536,6 +537,7 @@ export function analyzeCoverage({ langSource, langFile, references, retained = [
             ...(reference.line !== undefined && reference.column !== undefined ?
                 { column: reference.column }
             :   {}),
+            rule: "coverage.key-undeclared",
             severity: "error",
             message:
                 `${reference.origin ?? "references"} "${key}", which ` +
@@ -558,14 +560,14 @@ export function analyzeCoverage({ langSource, langFile, references, retained = [
         referenced.has(key) ||
         shapes.some((shape) => shape.test(key)) ||
         fieldShapes.some((shape) => shape.test(key));
-    const isRetained = (key) => retained.some((prefix) => key === prefix || key.startsWith(prefix));
-
     const unreferenced = declaredKeys
         .filter((key) => known.some((root) => key === root || key.startsWith(`${root}.`)))
-        .filter((key) => !isReferenced(key) && !isRetained(key))
+        .filter((key) => !isReferenced(key))
         .map((key) => ({
             file: langFile,
             ...positionOfLiteral(langSource, `"${key}"`),
+            rule: "coverage.key-unreferenced",
+            address: key,
             severity: "warning",
             message: `key "${key}" is unreferenced`,
         }));

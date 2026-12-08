@@ -132,7 +132,14 @@ describe("a footnote definition below the top level is a finding", () => {
 describe("a footnote reference no top-level definition resolves is a finding", () => {
     it("at the reference's own line and column, for a never-defined label", () => {
         const errors = unresolvedFootnoteReferences("Body.[^z]");
-        expect(errors).toEqual([{ line: 1, column: 6, message: expect.stringContaining("[^z]") }]);
+        expect(errors).toEqual([
+            {
+                line: 1,
+                column: 6,
+                message: expect.stringContaining("[^z]"),
+                rule: "content.footnote-undefined",
+            },
+        ]);
     });
 
     it("for a label defined only inside a table cell", () => {
@@ -173,7 +180,12 @@ describe("a footnote definition no reference uses is a finding", () => {
             "[^orphan]: A definition nobody points at.\n";
         const errors = unusedFootnoteDefinitions(source);
         expect(errors).toEqual([
-            { line: 3, column: 1, message: expect.stringContaining("[^orphan]") },
+            {
+                line: 3,
+                column: 1,
+                message: expect.stringContaining("[^orphan]"),
+                rule: "content.footnote-unused",
+            },
         ]);
         expect(footnoteFindings(source)).toHaveLength(1);
 
@@ -258,6 +270,7 @@ describe("verse is opaque to block footnote definitions", () => {
                                 line: context.length + 4,
                                 column: prefix.length + 7,
                                 message: expect.stringContaining("[^one] has no definition"),
+                                rule: "content.footnote-undefined",
                             },
                         ]);
                     }
@@ -287,6 +300,7 @@ describe("verse is opaque to block footnote definitions", () => {
                             column: 3,
                             label: "bad",
                             message: expect.stringContaining("top level"),
+                            rule: "content.footnote-definition-nested",
                         },
                     ]);
                     expect(unresolvedFootnoteReferences(source)).toEqual([
@@ -294,6 +308,7 @@ describe("verse is opaque to block footnote definitions", () => {
                             line: verse.length + 3,
                             column: 6,
                             message: expect.stringContaining("[^one] has no definition"),
+                            rule: "content.footnote-undefined",
                         },
                     ]);
                     expect(unusedFootnoteDefinitions(source)).toEqual([]);
@@ -317,6 +332,7 @@ describe("verse is opaque to block footnote definitions", () => {
                 column: 5,
                 label: "bad",
                 message: expect.stringContaining("top level"),
+                rule: "content.footnote-definition-nested",
             },
         ]);
     });

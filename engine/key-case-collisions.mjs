@@ -127,6 +127,7 @@ export function keyCaseCollisionDiagnostics(records, { contentBase } = {}) {
         return formatDiagnostic({
             ...here,
             severity: "error",
+            rule: "content.key-case-collision",
             message:
                 `\`${key}\` and \`${other}\` name one key: the content index reads keys ` +
                 `without regard to case, so \`${other}\` in ${where.join(":")} must be spelled ` +

@@ -18,6 +18,28 @@ import {
 } from "../engine/diagnostics.mjs";
 
 describe("formatDiagnostic — the compiler-style locator", () => {
+    it("appends the explicit rule code while preserving the locator and severity", () => {
+        expect(
+            formatDiagnostic({
+                file: "notes/Vale.md",
+                line: 12,
+                column: 5,
+                severity: "warning",
+                message: "urban share exceeds the limit",
+                rule: "settlement.urban-share",
+            }),
+        ).toBe(
+            "notes/Vale.md:12:5: warning: urban share exceeds the limit [settlement.urban-share]",
+        );
+        expect(
+            formatDiagnostic({
+                severity: "error",
+                message: "missing",
+                rule: "coverage.homed-being",
+            }),
+        ).toBe("error: missing [coverage.homed-being]");
+    });
+
     // The whole point of the format: a line a tool can parse without being
     // told anything about this build. `file:line:column: severity: message` is
     // what every C-family compiler, ESLint and tsc emit, so an editor's error
@@ -89,14 +111,15 @@ describe("emitDiagnostic", () => {
             column: 3,
             severity: "warning",
             message: "hi",
+            rule: "sample.rule",
         });
-        expect(warn).toHaveBeenCalledWith("a.md:2:3: warning: hi");
+        expect(warn).toHaveBeenCalledWith("a.md:2:3: warning: hi [sample.rule]");
         expect(error).not.toHaveBeenCalled();
     });
 
     it("routes an error to stderr", () => {
-        emitDiagnostic({ file: "a.md", severity: "error", message: "bad" });
-        expect(error).toHaveBeenCalledWith("a.md: error: bad");
+        emitDiagnostic({ file: "a.md", severity: "error", message: "bad", rule: "sample.rule" });
+        expect(error).toHaveBeenCalledWith("a.md: error: bad [sample.rule]");
     });
 });
 

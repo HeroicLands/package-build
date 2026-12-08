@@ -21,7 +21,7 @@ import { plainRomanRun } from "./roman-run.mjs";
  * indentation do not reach the encoder as letters.
  * @param {string} source - Complete authored source.
  * @param {Parameters<typeof plainRomanRun>[1] & {model?: ReturnType<typeof parseVerse>, modelOffset?: number}} [options] - Run bounds, spans and layout projection.
- * @returns {ReturnType<typeof plainRomanRun> & {boundaries: Array<{kind: "line"|"stanza"|"canto", at: number, sourceOffset: number}>, errors: Array<{offset: number, message: string}>}} Visible text, positions and structural events.
+ * @returns {ReturnType<typeof plainRomanRun> & {boundaries: Array<{kind: "line"|"stanza"|"canto", at: number, sourceOffset: number}>, errors: Array<{offset: number, message: string, rule: string}>}} Visible text, positions and structural events.
  */
 export function plainRomanVerse(source, options = {}) {
     const {
@@ -106,7 +106,7 @@ export function plainRomanVerse(source, options = {}) {
             at: logicalAt(sourceOffset),
         })),
         errors: model.errors
-            .map(({ offset, message }) => ({ offset: base + offset, message }))
+            .map(({ offset, message, rule }) => ({ offset: base + offset, message, rule }))
             .filter((error) => error.offset >= from && error.offset < to),
     };
 }

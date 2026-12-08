@@ -148,7 +148,12 @@ export function buildMaps({
         const { warnings } = renderDot(dotPath, svgPath, { engine: engineName, nop });
         written.push(svgPath);
         if (warnings) {
-            findings.push({ file: dotPath, severity: "warning", message: warnings });
+            findings.push({
+                rule: "map.layout-warning",
+                file: dotPath,
+                severity: "warning",
+                message: warnings,
+            });
         }
     };
 
@@ -186,6 +191,7 @@ export function buildMaps({
         const layout = layoutFrom(places, centre);
         for (const { from: place, to } of layout.unresolved) {
             findings.push({
+                rule: "map.border-unresolved",
                 file: unresolvedFile(world, place),
                 severity: "warning",
                 message: `place "${place}" names "${to}" in a border or a route, and no place declares that shortcode; the map centred on "${centre}" leaves it out`,
@@ -199,6 +205,7 @@ export function buildMaps({
         const layout = layoutChart(places, centre, { horizon });
         for (const { from: place, to } of layout.unresolved) {
             findings.push({
+                rule: "map.chart-border-unresolved",
                 file: unresolvedFile(world, place),
                 severity: "warning",
                 message: `place "${place}" names "${to}" in a border or a route, and no place declares that shortcode; the chart centred on "${centre}" leaves it out`,
@@ -211,6 +218,7 @@ export function buildMaps({
         const graph = travelGraph(places);
         for (const { from: place, to } of graph.unresolved) {
             findings.push({
+                rule: "map.route-unresolved",
                 file: unresolvedFile(world, place),
                 severity: "warning",
                 message: `place "${place}" names "${to}" in a border or a route, and no place declares that shortcode; the route graph leaves it out`,

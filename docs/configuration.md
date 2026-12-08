@@ -65,6 +65,8 @@ authoring.
 
 | Key                                          | Type                                                                       | Required                                                                                           | Default                                                             |
 | -------------------------------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| [`exceptions`](#diagnostic-exceptions)       | array of rule, address and reason mappings                                 | no                                                                                                 | `[]`                                                                |
+| [`guards`](#guards)                          | mapping of guard names to lists of code and description mappings           | no                                                                                                 | `{}`                                                                |
 | [`currentDate`](#currentdate)                | quoted neutral date string                                                 | no                                                                                                 | `"720.1"`                                                           |
 | [`defaultCalendar`](#defaultcalendar)        | calendar note shortcode                                                    | no                                                                                                 | —                                                                   |
 | [`contentPackage`](#contentpackage)          | string                                                                     | yes                                                                                                | —                                                                   |
@@ -357,7 +359,7 @@ build error located at `defaultCalendar`:
 
 The address namespace every note in this repository is published under —
 the first segment of every canonical address (`contentPackage-system-type-shortcode`,
-so `sohl-none-doc-gear`). Read wherever an address is built or parsed
+so `sohl-note-doc-gear`). Read wherever an address is built or parsed
 (`engine/content-address.mjs` and everything downstream of it).
 
 Two rules apply, both enforced here rather than assumed, because an address
@@ -2372,6 +2374,316 @@ Any other key under `sql` is refused:
 
 ---
 
+### Diagnostic exceptions
+
+The top-level `exceptions` list contains one mapping for each rule and address
+pattern, and it is the only way to waive a diagnostic. Each mapping has exactly
+three nonempty fields: `rule`, `address`, and `reason`. The rule is a published
+diagnostic code. For most rules the address is a typed note address or an
+address pattern that matches the end of a note's canonical address, as
+[Addresses](#addresses) describes; `*` matches any sequence of characters
+within that end. A pattern of `*` covers notes throughout the package. The
+rules of the command documentation and localization checks select an npm
+script, a repository file, a localization key or template text instead.
+
+```yaml
+exceptions:
+  - rule: settlement.urban-share
+    address: affiliation-towncouncil
+    reason: The territory consists of its seat and the seat's districts.
+  - rule: settlement.notes
+    address: place-north*
+    reason: The notes are recorded in the regional gazetteer.
+```
+
+The [exceptions guide](guides/diagnostic-exceptions.md) walks through writing
+entries, reading rule codes and the audit findings, and declaring guards.
+
+An exception for `settlement.urban-share` does not suppress a separate
+`settlement.territorial-ceiling` finding on the same polity. Each exception
+names the particular rule whose finding it covers.
+
+Some rules cannot be waived: the rules that keep a secret out of published
+output, such as `see-also.address-secret` and `content.secret-heading-no-page`,
+or keep incomplete output from publishing, the rules that check the
+exceptions themselves, and the rules raised only while loading the
+configuration or by commands outside the content stages and the repository
+checks. The [rule reference](reference/diagnostic-rules.md)
+marks them `no` under Waivable. An exception that names one is refused while the
+configuration loads with `config.exception-unwaivable`, and no exception
+suppresses their findings.
+
+| Key                    | Type   | Required | Meaning                                                  |
+| ---------------------- | ------ | -------- | -------------------------------------------------------- |
+| `exceptions[].rule`    | string | yes      | The registered rule code whose finding the entry covers. |
+| `exceptions[].address` | string | yes      | The pattern that selects what the rule is waived for.    |
+| `exceptions[].reason`  | string | yes      | Why the rule does not apply to what the address selects. |
+
+#### Addresses
+
+An exception's `address` is a pattern of one to four hyphen-separated segments
+of lowercase letters, digits and `*`. It is matched against the final segments
+of a note's canonical address, `<package>-<system>-<type>-<name>`, in this
+package. `place-khazarturn` matches the note
+`thalorna-note-place-khazarturn`, `place-*rgn` matches every place note whose
+name ends in `rgn`, and `*` matches every note. A note in another package never
+matches. Every check that consults the exceptions, package-build's stages and a
+guard alike, identifies a note by its canonical address.
+
+The rules of three repository checks have a subject that is not a note, and
+their address names that subject. The [rule reference](reference/diagnostic-rules.md)
+gives each rule's subject in its Address column:
+
+| Subject          | Rules                                                      | Checked by       | Address                                        |
+| ---------------- | ---------------------------------------------------------- | ---------------- | ---------------------------------------------- |
+| npm script       | `commands.script-undeclared`, `commands.script-unresolved` | `docs commands`  | The script's name in `package.json`.           |
+| repository file  | `commands.program-*`                                       | `docs commands`  | The file's path from the repository root.      |
+| localization key | `coverage.key-unreferenced`                                | `lang coverage`  | The key in the primary localization file.      |
+| template text    | `lang.hardcoded-text`                                      | `lang hardcoded` | The literal, with its whitespace run together. |
+
+Such an address is matched against the whole subject, and `*` matches any run
+of characters, the separators included: `release:*` matches every script whose
+name begins with `release:`, and `SOHL.Gear.Action.*` matches every key under
+`SOHL.Gear.Action`. A note address is matched from its end because its package
+segment is implied; a script, a file path, a key and a literal carry no implied
+prefix, so the whole of each is compared. A file path uses `/`, does not begin
+with `/`, and has no empty, `.` or `..` segment; a script name and a key have no
+whitespace; template text has single spaces and no leading or trailing space.
+
+```yaml
+exceptions:
+  - rule: commands.script-undeclared
+    address: release:*
+    reason: The release scripts are run by the maintainer, not documented for contributors.
+  - rule: commands.program-unresolved
+    address: tools/dispatch.mjs
+    reason: The operator selects the executable at run time.
+  - rule: coverage.key-unreferenced
+    address: SOHL.Gear.Action.*
+    reason: Action titles are built from a prefix passed at run time.
+  - rule: lang.hardcoded-text
+    address: item.system.code === 'pyrn'
+    reason: A placeholder showing an expression, which is code and not prose.
+```
+
+#### Auditing and the run summary
+
+Every rule in the [rule reference](reference/diagnostic-rules.md) has owner
+stages: the stages whose complete runs together raise every finding of the rule
+that an exception can suppress. The stages that consult exceptions are `index`
+(reading the content tree and preparing the published bodies), `sql` (the `sql`
+tables), `lint`, `links`, `compile`, `site` (`site build`), `preview`
+(`site serve`), `pdf`, `docs-commands` (`docs commands`), `lang-coverage`
+(`lang coverage`) and `lang-hardcoded` (`lang hardcoded`), and each guard is the
+only owner of its own rules.
+`configuration` and `tooling` own the rules raised while loading the
+configuration and by the other commands outside the content stages; no exception
+suppresses a finding of theirs. A rule owned only by these two stages is marked
+`no` under Waivable, and an exception that names it is refused at load with
+`config.exception-unwaivable`.
+
+A command audits an exception when every owner stage of its rule ran over the
+whole content tree, or for a repository check over the whole repository, in that
+command. It reports `config.exception-unmatched` for an audited entry whose
+address matches no subject of its rule: no note, or for a repository check's
+rule no npm script, repository file, localization key or template text. It
+reports
+`config.exception-unused` for an audited entry that suppressed nothing. An
+entry whose rule has an owner stage that did not run is neither reported nor
+dropped: the command still applies it, and a command that runs all of its
+owners audits it.
+
+| Command                                | Stages that finish                                       |
+| -------------------------------------- | -------------------------------------------------------- |
+| `content run index lint links compile` | `index`, `sql`, `lint`, `links`, `compile`               |
+| `content build`                        | `index`, `sql`, `lint`, `links`, `compile`               |
+| `content run` with fewer targets       | each target given, and `sql` with any target but `index` |
+| `lint`                                 | `sql`, `lint`                                            |
+| `links`                                | `sql`, `links`                                           |
+| `content-index`                        | `index`                                                  |
+| `package compile`                      | `index`, `sql`, `compile`                                |
+| `site build`                           | `site`                                                   |
+| `pdf`                                  | `pdf`                                                    |
+| `site serve`                           | none                                                     |
+| `docs commands`                        | `docs-commands`                                          |
+| `lang coverage`                        | `lang-coverage`                                          |
+| `lang hardcoded`                       | `lang-hardcoded`                                         |
+| a guard on its own                     | the guard                                                |
+
+A full `content run index lint links compile` or `content build` therefore
+audits every entry whose rule package-build owns, except the rules owned by
+`site`, `preview` or `pdf`, which only `site build` or `pdf` audits, the rules
+of the repository checks, which only their own command audits, and the rules of
+a guard, which only that guard audits. An audit finding is an error,
+positioned on the entry's `address` in `package-build.config.yaml`:
+
+```text
+package-build.config.yaml:3:5: error: exception "affiliation-towncouncil" matches no note [config.exception-unmatched]
+package-build.config.yaml:6:5: error: unused exception for settlement.notes at "place-north*" [config.exception-unused]
+```
+
+A stage does not finish when the command stops early. `lint` does not finish
+under `--no-references`, `lint`, `links` and `content-index` do not finish when
+given a `root`, `compile` does not finish when `--pack` selects one pack, and
+`pdf` does not finish when it builds one `--book` or runs with `--no-compile`.
+`docs-commands` does not finish when the repository root or its `package.json`
+cannot be read, and `lang-coverage` does not finish when the primary
+localization file is not valid JSON.
+
+Every command that consults the exceptions ends with a summary of their use: one
+line per entry, in the order of the `exceptions` list, then the total. The
+format is fixed:
+
+```text
+Exception <rule> at <address> suppressed <count> finding(s).
+Exceptions suppressed <total> finding(s) in total.
+```
+
+For example:
+
+```text
+Exception settlement.urban-share at affiliation-towncouncil suppressed 1 finding(s).
+Exception settlement.notes at place-north* suppressed 0 finding(s).
+Exceptions suppressed 1 finding(s) in total.
+```
+
+A count includes each finding a stage suppressed, so a finding that two stages
+of one command raise counts twice.
+
+#### Guards
+
+A guard is a check that runs outside package-build, such as an outline,
+coverage, spelling or glossary test, and honors the same `exceptions` section.
+Each guard owns the rule codes it reports, and only it can suppress a finding of
+those rules or audit their exceptions. Two guards are built in: `outline` owns
+the `outline.*` codes and `coverage` owns the `coverage.*` codes in the
+[rule reference](reference/diagnostic-rules.md).
+
+The top-level `guards` mapping declares the rules of any other guard, and new
+rules for `outline` or `coverage`. Each key is a guard name and each value is a
+list of the rules that guard owns, each with exactly a `code` and a
+`description`:
+
+```yaml
+guards:
+  spelling:
+    - code: spelling.unknown-word
+      description: A word appears in the spelling word list.
+  coverage:
+    - code: coverage.smithy
+      description: A settlement has a smithy.
+
+exceptions:
+  - rule: spelling.unknown-word
+    address: lore-khazarturnchronicle
+    reason: The chronicle quotes the period spelling.
+```
+
+A guard name uses lowercase letters, digits and hyphens, and cannot be a stage
+or the coordinated content command: `index`, `sql`, `lint`, `links`, `compile`,
+`site`, `preview`, `pdf`, `docs-commands`, `lang-coverage`, `lang-hardcoded`,
+`configuration`, `tooling` or `content`. A code
+is a dotted rule code that no package-build rule and no other guard declares.
+An exception may name a package-build rule or a declared guard rule; any other
+rule is refused with `config.exception-unknown-rule`.
+
+A guard uses `createExceptionGuard` from
+`@heroiclands/package-build/engine/exception-run`, described in
+[the API reference](api.md#engineexception-run). It registers the canonical
+address of every note it inspects, asks `suppress({rule, address})` before
+reporting each finding, and awaits `finish()`.
+
+**Run on its own**, for example `node scripts/spelling.mjs`, a guard audits
+the exceptions for the rules it owns: `finish()` returns
+`config.exception-unmatched` for an entry whose address matches none of the
+notes the guard registered, and `config.exception-unused` for an entry that
+suppressed nothing. Entries for other rules are not audited.
+
+**Run with the content stages**, the guard joins the complete audit:
+
+```bash
+package-build content run index lint links compile --guard spelling=scripts/spelling.mjs
+package-build content build --calendaria-version 1.4.2 --guard outline=scripts/outline.mjs --guard coverage=scripts/coverage.mjs
+```
+
+Each `--guard <name>=<module>` runs the module as guard `<name>` in its own
+process. The content command and every guard run one after another, and once
+all of them finish, the run prints the summary and audits every entry whose
+owner stages all ran. An exception for the rule of a guard that is not given
+is applied by nothing and audited by nothing in that run.
+
+The same coordination is available from code through `runCoordinatedExceptions`.
+The caller supplies the loaded `contentPackage` and `exceptions`, the
+configuration's guard rules (`configuredGuardRules(config)`), the consumer
+working directory, and the guard modules, and receives the combined counts,
+audit findings and exit code. A missing or invalid participant result,
+including a finding from a guard that does not own its rule, makes the
+coordinator fail.
+
+The `content` option selects `{kind: "run"}` for the complete multi-target
+command, or `{kind: "build", calendariaVersion: "1.4.2"}` for the content
+build, including calendar and asset staging. The default is the multi-target
+command. The build option also accepts `sqlTimings` (a boolean) and
+`sqlTimingsFile` (a path under `build/`) for the same SQL timing report as the
+corresponding command-line options. A content stage that aborts without finishing does not contribute an
+audit result; ordinary reported findings do not prevent a completed stage from
+contributing its result.
+
+> ``package-build config: `exceptions` must be a list.``
+
+> ``package-build config: `exceptions[<index>]` must be a mapping.``
+
+> ``package-build config: `exceptions[<index>].scope` is not a recognized option (expected one of: rule, address, reason).``
+
+> ``package-build config: `exceptions[<index>].rule` must be a non-empty string.``
+
+> ``package-build config: `exceptions[<index>].address` must be a note address pattern.``
+
+> ``package-build config: `exceptions[<index>].address` must be an npm script name pattern.``
+
+> ``package-build config: `exceptions[<index>].address` must be a repository-relative file path pattern.``
+
+> ``package-build config: `exceptions[<index>].address` must be a localization key pattern.``
+
+> ``package-build config: `exceptions[<index>].address` must be template text with single spaces and no surrounding space.``
+
+Each of these is reported as `config.exception-address`; which one applies
+depends on the subject of the entry's rule.
+
+> ``package-build config: `exceptions[<index>].address` must be a non-empty string.``
+
+> ``package-build config: `exceptions[<index>].reason` must be a non-empty string.``
+
+> ``package-build config: `exceptions[<index>].rule` must be a dotted rule code.``
+
+> ``package-build config: `exceptions[<index>].rule` names unknown rule <rule>.``
+
+> ``package-build config: `exceptions[<index>].rule` names <rule>, which no exception can waive.``
+
+> ``package-build config: `exceptions[<index>].rule` urban-share is not allowed in complete mode.``
+
+The last is reported when `packageBuild.settlementPopulation.mode` is
+`complete`, which has no urban-share check for a `settlement.urban-share`
+exception to waive.
+
+> ``package-build config: `guards` must be a mapping of guard names to rule lists.``
+
+> ``package-build config: `guards.<name>` must be named with lowercase letters, digits and hyphens.``
+
+> ``package-build config: `guards.<name>` names a content stage (reserved: index, sql, lint, links, compile, site, preview, pdf, docs-commands, lang-coverage, lang-hardcoded, configuration, tooling, content).``
+
+> ``package-build config: `guards.<name>` must be a non-empty list of rules.``
+
+> ``package-build config: `guards.<name>[<index>]` must be a mapping.``
+
+> ``package-build config: `guards.<name>[<index>].code` must be a dotted rule code.``
+
+> ``package-build config: `guards.<name>[<index>].code` is a package-build rule (<code>).``
+
+> ``package-build config: `guards.<name>[<index>].code` is declared by more than one guard (<code>).``
+
+---
+
 ### `romandon`
 
 **Type:** object · **Optional** · default `{face: Andika, sizes: {Lora: 1, Libertinus Serif: 0.9, Noto Serif: 1.05}}`.
@@ -2469,13 +2781,11 @@ packageBuild:
 | [`packageBuild.e2e`](#packagebuilde2e)                                                     | object                                      | no       | see below                                                  |
 | [`packageBuild.proseLint`](#packagebuildproselint)                                         | object                                      | no       | `{age: 21, threshold: 5, minWords: 8, rules: readability}` |
 | [`packageBuild.settlementPopulation`](#settlement-population)                              | mapping                                     | no       | ceiling mode, urban share 0.1                              |
-| [`packageBuild.settlementExemptions`](#settlement-exemptions)                              | array                                       | no       | `[]`                                                       |
 | [`packageBuild.proseScore`](#packagebuildprosescore)                                       | object                                      | no       | `{minWords: 80, bands: {}}`                                |
 | [`packageBuild.texinfo`](#packagebuildtexinfo)                                             | array of objects                            | no       | `[]`                                                       |
 | `packageBuild.texinfoSource`                                                               | string                                      | no       | `docs`                                                     |
-| `packageBuild.documentationExemptions`                                                     | mapping                                     | no       | empty maps                                                 |
 
-> ``package-build config: `packageBuild.<key>` is not a recognised key (expected one of: stageDir, assets, assetTransform, shippingLicenses, baseStyles, manifest, manifestFlags, converterData, schema, clean, lang, deploy, release, bundle, container, e2e, proseLint, proseScore, settlementExemptions, settlementPopulation, texinfo, texinfoSource, documentationExemptions).``
+> ``package-build config: `packageBuild.<key>` is not a recognised key (expected one of: stageDir, assets, assetTransform, shippingLicenses, baseStyles, manifest, manifestFlags, converterData, schema, clean, lang, deploy, release, bundle, container, e2e, proseLint, proseScore, settlementPopulation, texinfo, texinfoSource).``
 
 ### `packageBuild.proseLint`
 
@@ -2777,28 +3087,25 @@ Directories to remove beyond the conventional build artifacts.
 
 Localization coverage settings, read by the `lang` checks.
 
-| Key                            | Type                         | Required | Default                                                                                                               |
-| ------------------------------ | ---------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------- |
-| `packageBuild.lang.sources`    | string or string[] (glob)    | no       | `lang/*.json`                                                                                                         |
-| `packageBuild.lang.help`       | string                       | no       | `null` — extra guidance printed after a failure                                                                       |
-| `packageBuild.lang.primary`    | string                       | no       | `lang/en.json` — the file coverage is measured against                                                                |
-| `packageBuild.lang.scripts`    | string or string[] (glob)    | no       | `src/**/*.{ts,mjs}`                                                                                                   |
-| `packageBuild.lang.templates`  | string or string[] (glob)    | no       | `templates/**/*.hbs`                                                                                                  |
-| `packageBuild.lang.keyRoots`   | string or string[] (glob)    | no       | `null` — derived from the primary file's own keys unless a repository references a root the file does not yet declare |
-| `packageBuild.lang.references` | string (path to a module)    | no       | `null` — a module exporting a `references` function                                                                   |
-| `packageBuild.lang.retained`   | array of `{prefix, reason}`  | no       | `[]` — key prefixes exempt from the unreferenced advisory                                                             |
-| `packageBuild.lang.allow`      | array of `{literal, reason}` | no       | `[]` — template literals that are deliberately not localization keys                                                  |
+| Key                            | Type                      | Required | Default                                                                                                               |
+| ------------------------------ | ------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------- |
+| `packageBuild.lang.sources`    | string or string[] (glob) | no       | `lang/*.json`                                                                                                         |
+| `packageBuild.lang.help`       | string                    | no       | `null` — extra guidance printed after a failure                                                                       |
+| `packageBuild.lang.primary`    | string                    | no       | `lang/en.json` — the file coverage is measured against                                                                |
+| `packageBuild.lang.scripts`    | string or string[] (glob) | no       | `src/**/*.{ts,mjs}`                                                                                                   |
+| `packageBuild.lang.templates`  | string or string[] (glob) | no       | `templates/**/*.hbs`                                                                                                  |
+| `packageBuild.lang.keyRoots`   | string or string[] (glob) | no       | `null` — derived from the primary file's own keys unless a repository references a root the file does not yet declare |
+| `packageBuild.lang.references` | string (path to a module) | no       | `null` — a module exporting a `references` function                                                                   |
 
 > ``package-build config: `packageBuild.lang` must be a mapping.``
 
-Each `retained` / `allow` entry states its own reason, which is what keeps
-the escape hatch from becoming a place unexplained exceptions accumulate:
+A key reached in a way no scan can see, and a template literal that is not
+prose, are waived through [`exceptions`](#diagnostic-exceptions): a
+`coverage.key-unreferenced` entry names the key or a key pattern, and a
+`lang.hardcoded-text` entry names the literal. Any other key under
+`packageBuild.lang` is refused:
 
-> ``package-build config: `packageBuild.lang.retained[<index>]` must be a mapping.``
-
-> ``package-build config: `packageBuild.lang.retained[<index>].reason` must be a non-empty string.``
-
-> ``package-build config: `packageBuild.lang.retained[<index>].<key>` is not a recognised key (expected one of: prefix, reason).``
+> ``package-build config: `packageBuild.lang.<key>` is not a recognised key (expected one of: sources, help, primary, scripts, templates, keyRoots, references).``
 
 ### `packageBuild.deploy`
 
@@ -3260,92 +3567,6 @@ ships with that stage in the release archive. See the
 
 > ``package-build config: `packageBuild.converterData` must name a JSON artifact within the build stage, such as data/converter.json.``
 
-### Settlement exemptions
-
-`packageBuild.settlementExemptions` is a list of mappings with a nonempty
-`reason` and exactly one selector: `address` for a typed note address, or
-`prefix` for the start of a local `type-shortcode` address. Prefixes may end
-at the hyphen, such as `place-`. Exact addresses may include the package and
-`note` system. Selectors use lowercase letters and digits, never paths.
-An optional `scope` is `all` or `urban-share`; omission means `all`.
-
-| Key (under `packageBuild.settlementExemptions[]`) | Type                        | Required                           |
-| ------------------------------------------------- | --------------------------- | ---------------------------------- |
-| `packageBuild.settlementExemptions[].address`     | string (typed note address) | exactly one of `address`, `prefix` |
-| `packageBuild.settlementExemptions[].prefix`      | string (address prefix)     | exactly one of `address`, `prefix` |
-| `packageBuild.settlementExemptions[].reason`      | non-empty string            | yes                                |
-| `packageBuild.settlementExemptions[].scope`       | `all` or `urban-share`      | no (`all`)                         |
-
-```yaml
-packageBuild:
-  settlementExemptions:
-    - address: affiliation-council
-      reason: The territorial total includes dispersed households.
-    - prefix: place-north
-      reason: The northern settlement tables are being completed.
-```
-
-An entry with `scope: all`, or no scope, suppresses settlement notes, type, market, territorial population requirement,
-and aggregate territorial population findings for matching notes in this package. Other checks still run, and settlement facts remain available to other
-notes' checks. Lint reports the number of affected notes and reports an entry
-that matches no settlement violation as an error. An identical written `address` selector or identical `prefix` selector is rejected.
-Distinct overlapping selectors each receive credit for matching eligible findings;
-a note is counted once. Use an exact polity address
-for an owner exception to the aggregate population rules.
-
-A municipality whose territory is one town can exempt only its urban share:
-
-```yaml
-packageBuild:
-  settlementExemptions:
-    - address: affiliation-towncouncil
-      scope: urban-share
-      reason: The territory consists of its seat and the seat's districts.
-```
-
-For example, a town council with a territorial population of 4,000 and a
-single town of 4,000 passes with this entry. If its settlements total 5,000,
-the territorial ceiling still fails. An unexcepted region with a territorial
-population of 10,000 and a town of 4,000 still fails the default urban-share
-limit, including when the town belongs to an exempt subordinate council.
-Town, city and metropolis populations all contribute to the superior's check;
-sub-settlements remain in the indexed settlement inventory.
-
-`scope: urban-share` suppresses only the ceiling-mode urban-share finding. It
-retains total ceilings, population precision, required facts, references and
-hierarchy checks. This scope is refused in complete mode. A scoped selector
-that matches a note but suppresses no finding is stale; overlapping selectors
-receive credit only for findings within their scope.
-
-The list and each entry are checked as configuration is read:
-
-> ``package-build config: `packageBuild.settlementExemptions` must be a list.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>]` must be a mapping.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].scope` must be all or urban-share.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].scope` urban-share is not allowed in complete mode.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].reason` must be a non-empty string.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>]` must declare exactly one of address or prefix.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].address` must be a non-empty string.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].address` must be a lowercase typed note address or prefix.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].prefix` must be a non-empty string.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].prefix` must be a lowercase typed note address or prefix.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].address` duplicates a settlement exemption selector.``
-
-> ``package-build config: `packageBuild.settlementExemptions[<index>].<key>` is not a recognised key (expected one of: address, prefix, reason, scope).``
-
-A `prefix` selector is refused with the same two texts under
-`packageBuild.settlementExemptions[<index>].prefix`.
-
 ### Settlement population
 
 Omitting `packageBuild.settlementPopulation` selects `mode: ceiling` with an
@@ -3412,7 +3633,7 @@ The other refusals:
 | `publish.site` (any value)                                                                                                                      | Refused — publication follows the authored content tree.                                                                                               |
 | `packs`, `itemBuilders`, `docs`, `compatibility`, `relationships`, `systems`, `requiresSystem`, `stats`, `foundryPackage`                       | Forbidden in a `documentation` package — each describes a Foundry package this kind is not; see the key's own section for its located refusal message. |
 
-### Command documentation exemptions
+### Command documentation check
 
 `package-build docs commands` checks explicitly declared commands in authored
 Markdown pages, and inspects runnable sources. It returns a nonzero status for
@@ -3421,29 +3642,34 @@ errors. Add a `commands` frontmatter list with `name` and exactly one of `script
 `anchor` names a heading in the page. The same declarations supply the Info
 command index when the page belongs to a manual.
 
-`packageBuild.documentationExemptions` contains optional
-`packageBuild.documentationExemptions.scripts` and
-`packageBuild.documentationExemptions.files` maps. Each key names an existing
-eligible target and each value explains the exception. Unknown keys, empty
-reasons and nonexistent or ineligible targets are errors. A script exemption
-covers its documentation requirement and unresolved dynamic targets. A file
-exemption covers its unreferenced-program requirement and unsupported or dynamic
-syntax. Both retain every resolvable reference, including errors for missing
-targets.
+A script or program that is deliberately left undocumented is waived through
+[`exceptions`](#diagnostic-exceptions). The check is the `docs-commands` stage:
+its `commands.script-*` rules take an npm script name as the address and its
+`commands.program-*` rules take a repository-relative file path. Each entry
+covers one rule, so a script that is both undeclared and runs an unresolved
+target needs an entry for `commands.script-undeclared` and one for
+`commands.script-unresolved`. A script whose `commands.script-undeclared`
+finding an entry waives counts as a root, so the scripts it runs count as
+reached. No exception covers a reference to a script or program that does not
+exist.
 
 For example, a maintainer-only script and a dispatcher with an operator-selected
 executable can declare their reasons:
 
 ```yaml
-packageBuild:
-  documentationExemptions:
-    scripts:
-      repair-local-cache: Repairs a maintainer's disposable local cache.
-    files:
-      tools/dispatch.mjs: The operator supplies the executable at runtime.
+exceptions:
+  - rule: commands.script-undeclared
+    address: repair-local-cache
+    reason: Repairs a maintainer's disposable local cache.
+  - rule: commands.program-unresolved
+    address: tools/dispatch.mjs
+    reason: The operator supplies the executable at runtime.
 ```
 
-Both targets must exist. A documented npm script needs no exemption for a
+The command audits these entries, as [Auditing and the run summary](#auditing-and-the-run-summary)
+describes: an entry whose address names no npm script or repository file is
+`config.exception-unmatched`, and one that suppressed nothing is
+`config.exception-unused`. A documented npm script needs no exception for a
 dynamic executable. Dynamic calls do not establish references to other scripts
 or programs; declare those commands separately when they are part of the
 package's supported command surface.
@@ -3459,14 +3685,14 @@ language; a library outside those folders is not a program candidate.
 
 Document commands intended for contributors in this package's own command
 reference. Keep one-off utilities too small to document under `contrib/`, with a
-README explaining their purpose and use. Programs there are exempt; every
+README explaining their purpose and use. Programs there are not checked; every
 populated `contrib/` directory needs its own README. A script with no intended
 use does not belong in the repository.
 
 The check follows literal shell commands, npm invocations and supported static
 JavaScript and Python imports and process calls. Files outside the program
 folders, including libraries, hooks and workflows, supply resolvable references
-without requiring exemptions for dynamic code or unsupported syntax. Unsupported
+without requiring exceptions for dynamic code or unsupported syntax. Unsupported
 workflow shells supply no references. A supporting source's missing target is
 an error when it names a program under `scripts/`, `utils/` or `tools/`.
 References from npm commands and scoped programs validate their known targets;
@@ -3476,6 +3702,6 @@ The analysis respects literal working directories and shell options. Bash
 `[[ ... ]]` operands, including regular expressions, are data; commands in the
 surrounding branches still supply references. Executable substitutions inside
 these conditions, dynamic working directories, opaque process options and
-unsupported syntax require a reasoned exemption only for scoped programs.
+unsupported syntax require an exception only for scoped programs.
 Inline language programs and general shell evaluation are outside the analysis.
 An unresolved expression never creates an assumed reference.

@@ -83,6 +83,14 @@ describe("slugify (KB heading/anchor slug)", () => {
 });
 
 describe("resolveWebWikilinks", () => {
+    it("locates each attribute finding at the same authored link", () => {
+        const ctx = makeCtx();
+        resolveWebWikilinks("[[doc-shock|Shock]]{bad key=one key=two}", ctx);
+        expect(ctx.errors).toMatchObject([
+            { rule: "content.attribute-assignment-invalid", occurrence: 1 },
+            { rule: "content.attribute-key-duplicate", occurrence: 1 },
+        ]);
+    });
     it("uses readable cues in book Markdown without HTML spans", () => {
         const draft = { url: "/rules/sohl-shock/", name: "Shock", draft: true };
         const ctx = makeCtx({

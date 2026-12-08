@@ -301,7 +301,18 @@ describe("SQL memory projection", () => {
             const connectionClose = vi.spyOn(DuckDBConnection.prototype, "closeSync");
             const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sql-cleanup-"));
             const file = path.join(dir, "broken.jsonl");
-            fs.writeFileSync(file, "{broken");
+            fs.writeFileSync(file, "{}\n");
+            if (stage === "dependency") {
+                const run = DuckDBConnection.prototype.run;
+                vi.spyOn(DuckDBConnection.prototype, "run").mockImplementation(function (
+                    this: unknown,
+                    ...args: Parameters<typeof run>
+                ) {
+                    if (String(args[0]).includes("broken.jsonl"))
+                        return Promise.reject(new Error("dependency load failed"));
+                    return run.apply(this as never, args);
+                });
+            }
             if (stage === "connect")
                 vi.spyOn(DuckDBInstance.prototype, "connect").mockRejectedValueOnce(
                     new Error("connect failed"),

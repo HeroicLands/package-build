@@ -84,7 +84,7 @@ export function taskListMessage(marker) {
  * @param {number} [opts.bodyLine=1] - The 1-based file line the body starts on.
  * @param {number} [opts.bodyColumn=1] - The 1-based file column it starts at.
  * @returns {Array<{file: string, line: number, column: number,
- *   severity: "warning", message: string}>} One finding per item, in source
+ *   severity: "warning", rule: string, message: string}>} One finding per item, in source
  *   order.
  */
 export function checkTaskLists(body, file, { bodyLine = 1, bodyColumn = 1 } = {}) {
@@ -95,6 +95,7 @@ export function checkTaskLists(body, file, { bodyLine = 1, bodyColumn = 1 } = {}
         file,
         ...positionInBody(text, /** @type {number} */ (match.index), { bodyLine, bodyColumn }),
         severity: /** @type {"warning"} */ ("warning"),
+        rule: "content.task-list-marker",
         message: taskListMessage(match[0]),
     }));
 }

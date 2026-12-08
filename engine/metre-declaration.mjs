@@ -81,10 +81,11 @@ export function checkMetresField(note, { index } = {}) {
     const list = note?.fm?.data?.metres;
     if (!Array.isArray(list)) return [];
     const raw = note.raw ?? "";
-    const finding = (keyPath, message) => ({
+    const finding = (rule, keyPath, message) => ({
         file: note.file,
         ...positionOfFrontmatterPath(raw, ["data", "metres", ...keyPath]),
         severity: "error",
+        rule,
         message,
     });
     const findings = [];
@@ -97,6 +98,7 @@ export function checkMetresField(note, { index } = {}) {
             if (!METRE_NAME.test(name))
                 findings.push(
                     finding(
+                        "metre.name-charset",
                         [at, "name"],
                         `\`${label}\` is \`${name}\`; a metre's name is lowercase letters, digits and \`-\``,
                     ),
@@ -104,6 +106,7 @@ export function checkMetresField(note, { index } = {}) {
             else if (seen.has(name))
                 findings.push(
                     finding(
+                        "metre.name-duplicate",
                         [at, "name"],
                         `\`${label}\` is \`${name}\`, which this note declares twice; a metre's name is unique`,
                     ),
@@ -115,6 +118,7 @@ export function checkMetresField(note, { index } = {}) {
                 if (others.length)
                     findings.push(
                         finding(
+                            "metre.name-duplicate",
                             [at, "name"],
                             `\`${label}\` is \`${name}\`, which ${others.join(", ")} also declares; a metre's name is unique`,
                         ),
@@ -125,6 +129,7 @@ export function checkMetresField(note, { index } = {}) {
         if (beats !== undefined && Number.isFinite(Number(beats)) && !(Number(beats) >= 1))
             findings.push(
                 finding(
+                    "metre.beats-invalid",
                     [at, "beats"],
                     `\`data.metres[${at}].beats\` is \`${String(beats)}\`; a metre has one or more beats`,
                 ),

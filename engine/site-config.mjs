@@ -267,6 +267,7 @@ export function siteSettings({ config }) {
         fail(
             "site.description",
             'is not declared, and the site\'s `<meta name="description">` reads from it',
+            "config.site-description-required",
         );
     }
     if (!config.site.assets) {
@@ -275,6 +276,7 @@ export function siteSettings({ config }) {
             "is not declared, and a site build needs one — it is the host every " +
                 "package's imagery is served from, and the theme resolves every " +
                 "relative asset against it",
+            "config.site-assets-required",
         );
     }
 

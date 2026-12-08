@@ -3,6 +3,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import { describe, it, expect, vi } from "vitest";
+import {
+    createDiagnosticRuleRegistry,
+    createExceptionTracker,
+} from "../engine/diagnostic-rules.mjs";
+import { SETTLEMENT_RULES } from "../engine/settlement-rules.mjs";
+import { normalizeDiagnosticExceptions } from "../content-config.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -13,7 +19,7 @@ import {
     settlementMembership,
     assertSettlementRecords,
     settlementMarkdown,
-    settlementExemptionTracker,
+    settlementExceptionTracker,
     SETTLEMENT_ROW_FIELDS,
 } from "../engine/settlement-tables.mjs";
 import { indexRecordsFor, serializeContentIndex } from "../engine/content-index.mjs";
@@ -352,7 +358,7 @@ describe("polity settlement guards", () => {
         expect(
             findings.some((finding) =>
                 finding.message.includes(
-                    "list the settlements or declare a reasoned packageBuild.settlementExemptions entry for that polity",
+                    "list the settlements or declare a reasoned exceptions entry for that polity",
                 ),
             ),
         ).toBe(true);
@@ -782,7 +788,7 @@ describe("polity settlement guards", () => {
                 expect(
                     f.findings.some((x) =>
                         x.message.includes(
-                            "list the settlements or declare a reasoned packageBuild.settlementExemptions entry for that polity",
+                            "list the settlements or declare a reasoned exceptions entry for that polity",
                         ),
                     ),
                 ).toBe(true),
@@ -1358,9 +1364,410 @@ describe("settlement graph reuse", () => {
     });
 });
 
-describe("settlement exemptions", () => {
+describe("settlement exceptions", () => {
+    it("keeps a bodyless settlement finding in both lint and publication", () =>
+        checked(
+            (notes) => {
+                delete notes[3].data.notes;
+            },
+            ({ root }) => {
+                const file = path.join(root, "capital.md");
+                const fm = subjects()[3];
+                delete fm.data.notes;
+                fs.writeFileSync(file, `---\n${YAML.stringify(fm)}---\n`);
+                const records = indexRecordsFor({ contentBase: root, skipDirectories: [] });
+                const capital = records.find(
+                    (record: any) =>
+                        record.type === "place" &&
+                        record.shortcode === "capital" &&
+                        !record.documents,
+                )!;
+                expect(capital.address).toBeNull();
+                const index = buildLinkIndex(root, { records, skipDirectories: [] });
+                const note = index.notes.find(
+                    (candidate: any) => candidate.fm.shortcode === "capital",
+                )!;
+                expect(note.address).toBeNull();
+                const exceptions = [entry("settlement.notes", "place-capital")];
+                const lint = lintFrontmatter(index, {
+                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                    vocabulary: NOTE_VOCABULARY,
+                    exceptions,
+                });
+                expect(lint.findings).toEqual(
+                    expect.arrayContaining([
+                        expect.objectContaining({ rule: "settlement.notes", file }),
+                    ]),
+                );
+                let caught: any;
+                try {
+                    assertSettlementRecords(records, {
+                        fileOf: (record: any) => path.join(root, `${record.shortcode}.md`),
+                        config: {
+                            exceptions,
+                            packageBuild: { settlementPopulation: { mode: "complete" } },
+                        },
+                    });
+                } catch (error) {
+                    caught = error;
+                }
+                expect(caught?.findings).toEqual(
+                    expect.arrayContaining([
+                        expect.objectContaining({ rule: "settlement.notes", file }),
+                    ]),
+                );
+            },
+        ));
+    it("does not suppress a publishing finding for an indexed record with a mismatched canonical address", () =>
+        checked(
+            (notes) => {
+                delete notes[3].data.notes;
+            },
+            ({ root, records }) => {
+                const all = records();
+                const capital = all.find(
+                    (record: any) =>
+                        record.type === "place" &&
+                        record.shortcode === "capital" &&
+                        !record.documents,
+                )!;
+                const exceptions = [entry("settlement.notes", "place-capital")];
+                for (const address of [
+                    { ...capital.address, canonical: `${capital.package}-note-place-town` },
+                    { ...capital.address, canonical: `${capital.package}-note-place-CAPITAL` },
+                    { ...capital.address, canonical: `${capital.package}-bogus-place-capital` },
+                    { ...capital.address, canonical: null },
+                    null,
+                ]) {
+                    const altered = all.map((record: any) =>
+                        record === capital ? { ...record, address } : record,
+                    );
+                    let caught: any;
+                    try {
+                        assertSettlementRecords(altered, {
+                            fileOf: (record: any) => path.join(root, `${record.shortcode}.md`),
+                            config: {
+                                exceptions,
+                                packageBuild: { settlementPopulation: { mode: "complete" } },
+                            },
+                        });
+                    } catch (error) {
+                        caught = error;
+                    }
+                    expect(caught?.findings).toEqual(
+                        expect.arrayContaining([
+                            expect.objectContaining({
+                                rule: "settlement.notes",
+                                file: path.join(root, "capital.md"),
+                            }),
+                        ]),
+                    );
+                }
+                const { address: _absent, ...withoutAddress } = capital;
+                const absent = all.map((record: any) =>
+                    record === capital ? withoutAddress : record,
+                );
+                expect(() =>
+                    assertSettlementRecords(absent, {
+                        fileOf: (record: any) => path.join(root, `${record.shortcode}.md`),
+                        config: {
+                            exceptions,
+                            packageBuild: { settlementPopulation: { mode: "complete" } },
+                        },
+                    }),
+                ).not.toThrow();
+            },
+        ));
+    it("does not suppress a finding using a malformed or mismatched note identity", () => {
+        const finding = { rule: "settlement.notes", message: "missing notes" };
+        const entries = [entry("settlement.notes", "place-town")];
+        for (const note of [
+            { fm: { type: "place", shortcode: "TOWN" } },
+            { fm: { type: "place", shortcode: "village" }, address: "local-note-place-town" },
+            { fm: { type: "place", shortcode: "town" }, address: "other-note-place-town" },
+            { fm: { type: "place", shortcode: "town" }, address: "local-sohl-place-town" },
+            { fm: { type: "place", shortcode: "town" }, address: "local-bogus-place-town" },
+            { fm: { type: "place", shortcode: "town" }, address: "local-note-place-TOWN" },
+            { fm: { type: "place", shortcode: "town" }, address: null },
+        ]) {
+            const tracker = settlementExceptionTracker(entries, "local");
+            expect(tracker.filter(note, [finding])).toEqual([finding]);
+        }
+    });
+    it("uses the same exact-path rules for nested lint and publication findings", () =>
+        checked(
+            (notes) => {
+                notes[2].data.territorial_population = { actual: 700 };
+                notes[2].data.population = { actual: 10, territorial_population: 2 };
+                notes[2].data.settlements[0].generatorSource = {
+                    mapId: "map",
+                    kind: "cell",
+                    id: 1,
+                    generatorSource: "extra",
+                };
+            },
+            ({ index, root, records }) => {
+                const note = index.notes.find(
+                    (candidate: any) => candidate.fm.shortcode === "council",
+                )!;
+                const lint = lintNote(note, {
+                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                    vocabulary: NOTE_VOCABULARY,
+                    index,
+                } as any);
+                const lintRules = lint.map((finding: any) => finding.rule);
+                expect(lintRules).toContain("settlement.population-extra-key");
+                expect(lintRules).toContain("settlement.generator-source-extra-key");
+                expect(lintRules).not.toContain("settlement.territorial-extra-key");
+                expect(lintRules).not.toContain("settlement.generator-source-map");
+                let error: any;
+                try {
+                    assertSettlementRecords(records(), {
+                        fileOf: (record: any) => path.join(root, `${record.shortcode}.md`),
+                    });
+                } catch (caught) {
+                    error = caught;
+                }
+                const rules = error.findings.map((finding: any) => finding.rule);
+                expect(rules).toContain("settlement.population-extra-key");
+                expect(rules).not.toContain("settlement.territorial-extra-key");
+                const exceptions = [
+                    entry("settlement.population-extra-key", "affiliation-council"),
+                ];
+                const tracker = settlementExceptionTracker(exceptions, index.contentPackage);
+                const afterLint = lintNote(note, {
+                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                    vocabulary: NOTE_VOCABULARY,
+                    index,
+                    settlementExceptions: tracker,
+                } as any).map((finding: any) => finding.rule);
+                expect(afterLint).not.toContain("settlement.population-extra-key");
+                expect(afterLint).toContain("settlement.generator-source-extra-key");
+                try {
+                    assertSettlementRecords(records(), {
+                        fileOf: (record: any) => path.join(root, `${record.shortcode}.md`),
+                        config: { exceptions },
+                    });
+                } catch (caught) {
+                    error = caught;
+                }
+                const afterPublishing = error.findings.map((finding: any) => finding.rule);
+                expect(afterPublishing).not.toContain("settlement.population-extra-key");
+                expect(afterPublishing).toContain("settlement.generator-source-extra-key");
+                expect(afterPublishing).not.toContain("settlement.generator-source-map");
+            },
+        ));
+    it.each([
+        [{ actual: 5, typo: 7 }, "settlement.population-extra-key"],
+        [5, "settlement.population-shape"],
+    ])("uses the same population rule in lint and publication for a lineage", (population, rule) =>
+        checked(
+            (notes) => {
+                notes.push({
+                    type: "affiliation",
+                    subType: "lineage",
+                    shortcode: "family",
+                    name: { full: "Family" },
+                    data: { population },
+                });
+            },
+            ({ index, root, records }) => {
+                const note = index.notes.find(
+                    (candidate: any) => candidate.fm.shortcode === "family",
+                )!;
+                const lint = lintNote(note, {
+                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                    vocabulary: NOTE_VOCABULARY,
+                    index,
+                } as any);
+                expect(lint.map((finding: any) => finding.rule)).toContain(rule);
+                let error: any;
+                try {
+                    assertSettlementRecords(records(), {
+                        fileOf: (record: any) => path.join(root, `${record.shortcode}.md`),
+                    });
+                } catch (caught) {
+                    error = caught;
+                }
+                expect(error.findings.map((finding: any) => finding.rule)).toContain(rule);
+                const exceptions = [entry(rule, "affiliation-family")];
+                const tracker = settlementExceptionTracker(exceptions, index.contentPackage);
+                const afterLint = lintNote(note, {
+                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                    vocabulary: NOTE_VOCABULARY,
+                    index,
+                    settlementExceptions: tracker,
+                } as any);
+                expect(afterLint.map((finding: any) => finding.rule)).not.toContain(rule);
+                error = undefined;
+                try {
+                    assertSettlementRecords(records(), {
+                        fileOf: (record: any) => path.join(root, `${record.shortcode}.md`),
+                        config: { exceptions },
+                    });
+                } catch (caught) {
+                    error = caught;
+                }
+                expect(error?.findings?.map((finding: any) => finding.rule) ?? []).not.toContain(
+                    rule,
+                );
+            },
+        ),
+    );
+    it("does not report settlement exceptions unused when reference checks are disabled", () =>
+        checked(
+            (notes) => {
+                delete notes[3].data.notes;
+            },
+            ({ index }) => {
+                const result = lintFrontmatter(index, {
+                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                    vocabulary: NOTE_VOCABULARY,
+                    references: false,
+                    exceptions: [entry("settlement.notes", "place-capital")],
+                });
+                expect(
+                    result.findings.some((finding: any) =>
+                        /unused exception/.test(finding.message),
+                    ),
+                ).toBe(false);
+            },
+        ));
+    it("filters population and generator-source shape findings separately in publication", () => {
+        const record = {
+            package: "local",
+            type: "affiliation",
+            subType: "polity",
+            shortcode: "council",
+            name: { full: "Council" },
+            data: {
+                territorial_population: "wrong",
+                settlements: [{ generatorSource: { kind: "wrong" } }],
+            },
+        };
+        const options = {
+            fileOf: () => "council.md",
+            rawOf: () => "",
+            config: { exceptions: [entry("settlement.territorial-shape", "affiliation-council")] },
+        };
+        let caught: any;
+        try {
+            assertSettlementRecords([record], options);
+        } catch (error) {
+            caught = error;
+        }
+        expect(caught?.findings).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ rule: "settlement.generator-source-kind" }),
+            ]),
+        );
+        expect(
+            caught.findings.some((finding: any) => finding.rule === "settlement.territorial-shape"),
+        ).toBe(false);
+    });
+    it("identifies missing generator-source fields by the field rather than its parent location", () => {
+        const record = {
+            package: "local",
+            type: "affiliation",
+            subType: "polity",
+            shortcode: "council",
+            name: { full: "Council" },
+            data: { settlements: [{ generatorSource: { kind: "cell" } }] },
+        };
+        let caught: any;
+        try {
+            assertSettlementRecords([record], {
+                fileOf: () => "council.md",
+                rawOf: () => "",
+                config: {
+                    exceptions: [
+                        entry("settlement.generator-source-map-id", "affiliation-council"),
+                    ],
+                },
+            });
+        } catch (error) {
+            caught = error;
+        }
+        const rules = caught.findings.map((finding: any) => finding.rule);
+        expect(rules).toContain("settlement.generator-source-id");
+        expect(rules).not.toContain("settlement.generator-source-map-id");
+    });
+    it("defers auditing a shared tracker until another check consumes its entry", () =>
+        checked(
+            () => {},
+            ({ index }) => {
+                const exceptions = [entry("settlement.notes", "place-town")];
+                const tracker = createExceptionTracker({
+                    rules: createDiagnosticRuleRegistry(SETTLEMENT_RULES),
+                    entries: exceptions,
+                    contentPackage: index.contentPackage,
+                });
+                const result = lintFrontmatter(index, {
+                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                    vocabulary: NOTE_VOCABULARY,
+                    exceptions,
+                    exceptionTracker: tracker,
+                });
+                expect(
+                    result.findings.some((finding: any) =>
+                        /unused exception/.test(finding.message),
+                    ),
+                ).toBe(false);
+                expect(tracker.audit()).toEqual([{ index: 0, kind: "unused-exception" }]);
+                expect(
+                    tracker.suppress({
+                        rule: "settlement.notes",
+                        address: `${index.contentPackage}-note-place-town`,
+                    }),
+                ).toBe(true);
+                expect(tracker.audit()).toEqual([]);
+            },
+        ));
+    const entry = (rule: string, address: string) => ({
+        rule,
+        address,
+        reason: "Documented exception",
+    });
+    it("requires precisely rule, address and reason", () => {
+        const good = entry("settlement.urban-share", "place-*");
+        expect(normalizeDiagnosticExceptions([good])).toEqual([good]);
+        for (const bad of [
+            { address: "place-*", reason: "reason" },
+            { rule: good.rule, reason: "reason" },
+            { rule: good.rule, address: good.address },
+            { ...good, reason: " " },
+            { ...good, scope: "all" },
+            { ...good, address: "path/to/file" },
+            { ...good, address: "place--town" },
+            { ...good, address: "Place_town" },
+            { ...good, address: "one-two-three-four-five" },
+        ])
+            expect(() => normalizeDiagnosticExceptions([bad])).toThrow();
+    });
+    it("suppresses only the named rule on a matching note", () =>
+        checked(
+            (notes) => {
+                notes[2].data.territorial_population = { actual: 100 };
+            },
+            ({ index }) => {
+                const council = index.notes.find((n: any) => n.fm.shortcode === "council")!;
+                const tracker = settlementExceptionTracker(
+                    [entry("settlement.urban-share", "affiliation-coun*")],
+                    index.contentPackage,
+                );
+                const findings = checkSettlementTables(council, {
+                    index,
+                    settlementExceptions: tracker,
+                });
+                expect(findings.map((f: any) => f.rule)).toContain(
+                    "settlement.territorial-ceiling",
+                );
+                expect(findings.map((f: any) => f.rule)).not.toContain("settlement.urban-share");
+                expect(tracker.count).toBe(1);
+            },
+        ));
     it.each(["town", "city", "metropolis"])(
-        "keeps %s populations and seat districts subject to the superior's limit",
+        "keeps %s and its district subject to a superior's separate urban-share check",
         (urbanType) =>
             checked(
                 (notes) => {
@@ -1383,442 +1790,141 @@ describe("settlement exemptions", () => {
                     });
                 },
                 ({ index }) => {
-                    const tracker = settlementExemptionTracker(
-                        [
-                            {
-                                address: "affiliation-council",
-                                scope: "urban-share",
-                                reason: "Municipal territory",
-                            },
-                        ],
+                    const tracker = settlementExceptionTracker(
+                        [entry("settlement.urban-share", "affiliation-council")],
                         index.contentPackage,
                     );
                     const council = index.notes.find((n: any) => n.fm.shortcode === "council")!;
                     const crown = index.notes.find((n: any) => n.fm.shortcode === "crown")!;
                     expect(
-                        checkSettlementTables(council, { index, settlementExemptions: tracker }),
+                        checkSettlementTables(council, { index, settlementExceptions: tracker }),
                     ).toEqual([]);
                     expect(
-                        checkSettlementTables(crown, { index, settlementExemptions: tracker }),
-                    ).toEqual(
-                        expect.arrayContaining([
-                            expect.objectContaining({ settlementScope: "urban-share" }),
-                        ]),
-                    );
-                    expect(tracker.stale("config.yaml")).toEqual([]);
-                    expect(tracker.count).toBe(1);
+                        checkSettlementTables(crown, { index, settlementExceptions: tracker }).map(
+                            (f: any) => f.rule,
+                        ),
+                    ).toContain("settlement.urban-share");
                 },
             ),
     );
-    it("retains over-total findings and credits only scopes that suppress a finding", () =>
-        checked(
-            (notes) => {
-                notes[2].data.territorial_population = { actual: 100 };
-            },
-            ({ index }) => {
-                const tracker = settlementExemptionTracker(
-                    [
-                        {
-                            address: "affiliation-council",
-                            scope: "urban-share",
-                            reason: "Municipal territory",
-                        },
-                        { prefix: "affiliation-coun", reason: "Population reconciliation" },
-                    ],
-                    index.contentPackage,
-                );
-                const council = index.notes.find((n: any) => n.fm.shortcode === "council")!;
-                const narrow = settlementExemptionTracker(
-                    [
-                        {
-                            address: "affiliation-council",
-                            scope: "urban-share",
-                            reason: "Municipal territory",
-                        },
-                    ],
-                    index.contentPackage,
-                );
-                const findings = checkSettlementTables(council, {
-                    index,
-                    settlementExemptions: narrow,
-                });
-                expect(findings).toHaveLength(1);
-                expect(findings[0].message).toMatch(/exceed the territorial ceiling/);
-                expect(
-                    checkSettlementTables(council, { index, settlementExemptions: tracker }),
-                ).toEqual([]);
-                expect(
-                    checkSettlementTables(council, { index, settlementExemptions: tracker }),
-                ).toEqual([]);
-                expect(tracker.count).toBe(1);
-                expect(tracker.stale("config.yaml")).toEqual([]);
-            },
-        ));
-    it("leaves an urban-share selector stale when only the total ceiling fails", () =>
-        checked(
-            (notes) => {
-                notes[4].data.type = "village";
-                notes[2].data.territorial_population = { actual: 100 };
-            },
-            ({ index }) => {
-                const tracker = settlementExemptionTracker(
-                    [
-                        {
-                            address: "affiliation-council",
-                            scope: "urban-share",
-                            reason: "Municipal territory",
-                        },
-                    ],
-                    index.contentPackage,
-                );
-                const council = index.notes.find((n: any) => n.fm.shortcode === "council")!;
-                expect(
-                    checkSettlementTables(council, { index, settlementExemptions: tracker }),
-                ).toHaveLength(1);
-                expect(tracker.count).toBe(0);
-                expect(tracker.stale("missing.yaml")).toEqual([
-                    expect.objectContaining({ file: "missing.yaml", severity: "error" }),
-                ]);
-            },
-        ));
-    it("refuses urban-only scopes in complete mode through public entrypoints", () => {
-        const entries = [
-            { address: "affiliation-council", scope: "urban-share", reason: "Municipal territory" },
-        ];
-        const tracker = settlementExemptionTracker(entries);
+    it("preserves complete mode's refusal of an urban-share exception", () => {
+        const exceptions = [entry("settlement.urban-share", "affiliation-council")];
         expect(() =>
-            checkSettlementTables(
-                {},
-                { settlementExemptions: tracker, settlementPopulation: { mode: "complete" } },
-            ),
-        ).toThrow(/scope.*complete/);
-        expect(() =>
-            lintFrontmatter({ notes: [] }, {
-                settlementExemptions: entries,
+            lintFrontmatter({ contentPackage: "local", notes: [] }, {
+                exceptions,
                 settlementPopulation: { mode: "complete" },
             } as any),
-        ).toThrow(/scope.*complete/);
+        ).toThrow(/urban.share.*complete/i);
         expect(() =>
             assertSettlementRecords([], {
                 config: {
+                    exceptions,
                     packageBuild: {
-                        settlementExemptions: entries,
                         settlementPopulation: { mode: "complete" },
                     },
                 },
             }),
-        ).toThrow(/scope.*complete/);
+        ).toThrow(/urban.share.*complete/i);
     });
-
-    it("locates each unused selector in its authored YAML and falls back for unavailable sources", () =>
+    it("does not allow a different canonical system to match an affiliation", () => {
+        const note = {
+            fm: { type: "affiliation", shortcode: "council" },
+            address: "local-sohl-affiliation-council",
+        };
+        const finding = { rule: "settlement.urban-share", message: "urban share" };
+        const right = settlementExceptionTracker(
+            [entry(finding.rule, "local-sohl-affiliation-council")],
+            "local",
+        );
+        const wrong = settlementExceptionTracker(
+            [entry(finding.rule, "local-note-affiliation-council")],
+            "local",
+        );
+        expect(right.filter(note, [finding])).toEqual([]);
+        expect(wrong.filter(note, [finding])).toEqual([finding]);
+    });
+    it("uses an indexed affiliation's native system for canonical exceptions", () =>
         checked(
             (notes) => {
-                delete notes[3].data.notes;
+                notes[2].data.territorial_population = { actual: 500 };
             },
-            ({ index, root }) => {
-                const configFile = path.join(root, "package-build.config.yaml");
-                fs.writeFileSync(
-                    configFile,
-                    `packageBuild:
-  settlementExemptions:
-    - address: place-capital
-      reason: pending
-    - address: place-town
-      reason: pending
-    - prefix: place-other
-      reason: pending
-`,
+            ({ index }) => {
+                const note = index.notes.find(
+                    (candidate: any) => candidate.fm.shortcode === "council",
+                )!;
+                const rule = "settlement.urban-share";
+                const right = settlementExceptionTracker(
+                    [entry(rule, `${index.contentPackage}-sohl-affiliation-council`)],
+                    index.contentPackage,
                 );
-                const entries = [
-                    { address: "place-capital", reason: "pending" },
-                    { address: "place-town", reason: "pending" },
-                    { prefix: "place-other", reason: "pending" },
-                ];
-                const lint = (file: string) =>
-                    lintFrontmatter(index, {
-                        schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
-                        vocabulary: NOTE_VOCABULARY,
-                        settlementExemptions: entries,
-                        configFile: file,
-                    }).findings.filter((f: any) =>
-                        f.message.includes("matches no settlement violation"),
-                    );
-                expect(lint(configFile).map((f: any) => [f.file, f.line, f.column])).toEqual([
-                    [configFile, 5, 7],
-                    [configFile, 7, 7],
-                ]);
+                const wrong = settlementExceptionTracker(
+                    [entry(rule, `${index.contentPackage}-note-affiliation-council`)],
+                    index.contentPackage,
+                );
                 expect(
-                    lint(path.join(root, "missing.yaml")).map((f: any) => [f.line, f.column]),
-                ).toEqual([
-                    [undefined, undefined],
-                    [undefined, undefined],
-                ]);
-                fs.writeFileSync(
-                    configFile,
-                    `packageBuild:
-  settlementExemptions:
-    - address: place-capital
-    - address: place-different
-    - prefix: place-other
-`,
-                );
-                expect(lint(configFile).map((f: any) => [f.line, f.column])).toEqual([
-                    [undefined, undefined],
-                    [5, 7],
-                ]);
-                fs.writeFileSync(configFile, "packageBuild: {}\n");
-                expect(lint(configFile).map((f: any) => [f.line, f.column])).toEqual([
-                    [undefined, undefined],
-                    [undefined, undefined],
-                ]);
+                    checkSettlementTables(note, { index, settlementExceptions: right }).some(
+                        (finding: any) => finding.rule === rule,
+                    ),
+                ).toBe(false);
+                expect(
+                    checkSettlementTables(note, { index, settlementExceptions: wrong }).some(
+                        (finding: any) => finding.rule === rule,
+                    ),
+                ).toBe(true);
             },
         ));
-    it("counts affected notes once and credits overlapping entries", () =>
+    it("defers unused and unmatched exception audits to the full run", () =>
         checked(
             (notes) => {
                 delete notes[3].data.notes;
             },
             ({ index }) => {
-                const report = lintFrontmatter(index, {
+                const result = lintFrontmatter(index, {
                     schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
                     vocabulary: NOTE_VOCABULARY,
-                    settlementExemptions: [
-                        { address: "place-capital", reason: "Tables pending" },
-                        { prefix: "place-cap", reason: "Tables pending" },
-                        { address: "place-town", reason: "Tables pending" },
+                    exceptions: [
+                        entry("settlement.notes", "place-capital"),
+                        entry("settlement.notes", "place-town"),
+                        entry("settlement.notes", "place-missing"),
                     ],
-                    configFile: "package-build.config.yaml",
                 });
-                expect(report.settlementExemptNotes).toBe(1);
-                expect(
-                    report.findings.filter((f: any) => f.message.includes("settlement exemption")),
-                ).toHaveLength(1);
-                expect(
-                    report.findings.some((f: any) => f.message.includes("notes is nonempty")),
-                ).toBe(false);
+                expect(result.settlementExceptionNotes).toBe(1);
+                expect(result.findings.some((f: any) => /unused/i.test(f.message))).toBe(false);
+                expect(result.findings.some((f: any) => /match.*no.*note/i.test(f.message))).toBe(
+                    false,
+                );
             },
         ));
-});
-
-describe("exempt settlement publication", () => {
-    it("keeps non-settlement findings and applies the exception to publication", () =>
+    it("applies rule-specific exceptions to publication while retaining unrelated errors", () =>
         checked(
             (notes) => {
                 delete notes[3].data.notes;
                 notes[3].data.unrecognized = "bad";
             },
             ({ index, root, records }) => {
-                const exemption = [{ address: "place-capital", reason: "Tables pending" }];
-                const result = lintFrontmatter(index, {
+                const exceptions = [entry("settlement.notes", "place-cap*")];
+                const lint = lintFrontmatter(index, {
                     schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
                     vocabulary: NOTE_VOCABULARY,
-                    settlementExemptions: exemption,
+                    exceptions,
                 });
-                expect(result.settlementExemptNotes).toBe(1);
+                expect(lint.findings.some((f: any) => f.message.includes("unrecognized"))).toBe(
+                    true,
+                );
                 expect(
-                    result.findings.some(
-                        (f: any) =>
-                            f.file.endsWith("capital.md") && f.message.includes("unrecognized"),
-                    ),
-                ).toBe(true);
-                const localRecords = records();
-                expect(() =>
-                    derivedSections(localRecords, {
-                        fileOf: (r: any) => path.join(root, `${r.shortcode}.md`),
-                        config: {
-                            packageBuild: {
-                                settlementExemptions: exemption,
-                                settlementPopulation: { mode: "complete" },
-                            },
-                        },
-                    }),
-                ).not.toThrow();
-            },
-        ));
-    it("rejects a stale selector and preserves other notes' settlement findings", () =>
-        checked(
-            (notes) => {
-                delete notes[3].data.notes;
-                delete notes[4].data.notes;
-            },
-            ({ index }) => {
-                const result = lintFrontmatter(index, {
-                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
-                    vocabulary: NOTE_VOCABULARY,
-                    settlementExemptions: [
-                        { address: "place-capital", reason: "pending" },
-                        { prefix: "place-unknown", reason: "pending" },
-                    ],
-                });
-                expect(result.settlementExemptNotes).toBe(1);
-                expect(
-                    result.findings.some(
-                        (f: any) =>
-                            f.file.endsWith("town.md") && f.message.includes("settlement field"),
-                    ),
-                ).toBe(true);
-                expect(
-                    result.findings.some((f: any) =>
-                        f.message.includes("matches no settlement violation"),
-                    ),
-                ).toBe(true);
-            },
-        ));
-});
-
-describe("settlement exemption scope", () => {
-    it("matches hyphenated shortcodes by typed, full and prefix selectors", () => {
-        const note = { fm: { type: "place", shortcode: "north-harbor" } };
-        for (const entry of [
-            { address: "place-north-harbor", reason: "pending" },
-            { address: "thalorna-note-place-north-harbor", reason: "pending" },
-            { prefix: "place-north-", reason: "pending" },
-        ]) {
-            const tracker = settlementExemptionTracker([entry], "thalorna");
-            expect(tracker.filter(note, [{ settlementExemptible: true }])).toEqual([]);
-            expect(tracker.count).toBe(1);
-            expect(tracker.stale("config.yaml")).toEqual([]);
-        }
-    });
-    it("retains precision and government findings without crediting a selector", () =>
-        checked(
-            (notes) => {
-                notes[3].data.population = { actual: 123 };
-                notes[3].data.government = "affiliation-missing";
-            },
-            ({ index }) => {
-                const result = lintFrontmatter(index, {
-                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
-                    vocabulary: NOTE_VOCABULARY,
-                    settlementExemptions: [{ address: "place-capital", reason: "pending" }],
-                    configFile: "config.yaml",
-                });
-                expect(result.settlementExemptNotes).toBe(0);
-                expect(
-                    result.findings.some((f: any) => f.message.startsWith("people figure")),
-                ).toBe(true);
-                expect(
-                    result.findings.some((f: any) =>
-                        f.message.startsWith("unresolved settlement reference"),
-                    ),
-                ).toBe(true);
-                expect(
-                    result.findings.some(
-                        (f: any) =>
-                            f.message.includes("matches no settlement violation") &&
-                            f.line === undefined &&
-                            f.column === undefined,
-                    ),
-                ).toBe(true);
-            },
-        ));
-
-    it("preserves polity superior findings alongside eligible findings", () =>
-        checked(
-            (notes) => {
-                notes[2].data.parents = ["affiliation-crown", "affiliation-crown"];
-                delete notes[2].data.territorial_population;
-            },
-            ({ index }) => {
-                const result = lintFrontmatter(index, {
-                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
-                    vocabulary: NOTE_VOCABULARY,
-                    settlementExemptions: [{ address: "affiliation-council", reason: "pending" }],
-                });
-                expect(result.settlementExemptNotes).toBe(1);
-                expect(
-                    result.findings.some((f: any) => f.message.startsWith("polity superior")),
-                ).toBe(true);
-                expect(
-                    result.findings.some((f: any) =>
-                        f.message.includes("requires a territorial population"),
+                    lint.findings.some(
+                        (f: any) => f.rule === "settlement.notes" && f.file.endsWith("capital.md"),
                     ),
                 ).toBe(false);
-            },
-        ));
-    it("does not exempt publication for a nonmatching selector", () =>
-        checked(
-            (notes) => {
-                delete notes[3].data.notes;
-            },
-            ({ root, records }) => {
                 expect(() =>
                     derivedSections(records(), {
                         fileOf: (r: any) => path.join(root, `${r.shortcode}.md`),
                         config: {
-                            packageBuild: {
-                                settlementExemptions: [
-                                    { prefix: "place-other", reason: "pending" },
-                                ],
-                            },
+                            exceptions,
+                            packageBuild: { settlementPopulation: { mode: "complete" } },
                         },
                     }),
-                ).toThrow();
-            },
-        ));
-});
-
-describe("settlement exemptions on actual violations", () => {
-    it.each([
-        [
-            "settlement field",
-            (n: any[]) => {
-                delete n[3].data.notes;
-            },
-        ],
-        [
-            "settlement field",
-            (n: any[]) => {
-                n[3].data.type = "wrong";
-                n[3].data.market = "wrong";
-            },
-        ],
-    ])("suppresses %s while retaining its corpus", (code, change) =>
-        checked(change, ({ index }) => {
-            const note = index.notes.find((n: any) => n.fm.shortcode === "capital");
-            expect(
-                checkSettlementTables(note, { index }).some((f: any) => f.message.startsWith(code)),
-            ).toBe(true);
-            const result = lintFrontmatter(index, {
-                schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
-                vocabulary: NOTE_VOCABULARY,
-                settlementExemptions: [{ prefix: "place-cap", reason: "pending" }],
-            });
-            expect(result.settlementExemptNotes).toBe(1);
-            expect(
-                result.findings.some(
-                    (f: any) => f.file.endsWith("capital.md") && f.message.startsWith(code),
-                ),
-            ).toBe(false);
-        }),
-    );
-    it("supports a territorial-sum owner exception", () =>
-        checked(
-            (notes) => {
-                notes[1].data.territorial_population = { actual: 2000 };
-            },
-            ({ index }) => {
-                const note = index.notes.find((n: any) => n.fm.shortcode === "crown");
-                expect(
-                    checkSettlementTables(note, { index }).some((f: any) =>
-                        f.message.startsWith("territorial population"),
-                    ),
-                ).toBe(true);
-                const result = lintFrontmatter(index, {
-                    schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
-                    vocabulary: NOTE_VOCABULARY,
-                    settlementExemptions: [
-                        { address: "affiliation-crown", reason: "Dispersed population" },
-                    ],
-                });
-                expect(result.settlementExemptNotes).toBe(1);
-                expect(
-                    result.findings.some(
-                        (f: any) =>
-                            f.file.endsWith("crown.md") &&
-                            f.message.startsWith("territorial population"),
-                    ),
-                ).toBe(false);
+                ).not.toThrow();
             },
         ));
 });
@@ -1879,17 +1985,24 @@ describe("settlement population boundaries", () => {
             },
             (f) => {
                 const crown = f.index.notes.find((n: any) => n.fm.shortcode === "crown");
-                const tracker = settlementExemptionTracker(
-                    [{ address: "affiliation-crown", reason: "Pending" }],
+                const tracker = settlementExceptionTracker(
+                    [
+                        {
+                            rule: "settlement.territorial-ceiling",
+                            address: "affiliation-crown",
+                            reason: "Pending",
+                        },
+                    ],
                     f.index.contentPackage,
                 );
                 const findings = checkSettlementTables(crown, {
                     index: f.index,
-                    settlementExemptions: tracker,
+                    settlementExceptions: tracker,
                 });
-                expect(
-                    findings.some((x: any) => x.message.startsWith("territorial population:")),
-                ).toBe(false);
+                expect(findings.some((x: any) => x.rule === "settlement.territorial-ceiling")).toBe(
+                    false,
+                );
+                expect(findings.some((x: any) => x.rule === "settlement.urban-share")).toBe(true);
                 expect(findings.some((x: any) => x.message.startsWith("people figure:"))).toBe(
                     true,
                 );
@@ -2064,7 +2177,7 @@ describe("metropolis population policy", () => {
             expect(() => publish(policy)).not.toThrow();
         }
     });
-    it("credits ceiling exemptions and identifies unused selectors", () =>
+    it("credits ceiling exemptions and defers selector audits", () =>
         checked(
             (notes) => {
                 notes[1].data.territorial_population = { actual: 900 };
@@ -2079,17 +2192,23 @@ describe("metropolis population policy", () => {
                 const result = lintFrontmatter(index, {
                     schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
                     vocabulary: NOTE_VOCABULARY,
-                    settlementExemptions: [
-                        { address: "affiliation-crown", reason: "pending" },
-                        { prefix: "affiliation-unknown", reason: "pending" },
+                    exceptions: [
+                        {
+                            rule: "settlement.territorial-ceiling",
+                            address: "affiliation-crown",
+                            reason: "pending",
+                        },
+                        {
+                            rule: "settlement.territorial-ceiling",
+                            address: "affiliation-unknown*",
+                            reason: "pending",
+                        },
                     ],
                 });
-                expect(result.settlementExemptNotes).toBe(1);
+                expect(result.settlementExceptionNotes).toBe(1);
                 expect(
-                    result.findings.filter((f: any) =>
-                        f.message.includes("matches no settlement violation"),
-                    ),
-                ).toHaveLength(1);
+                    result.findings.filter((f: any) => /match.*no.*note/i.test(f.message)),
+                ).toHaveLength(0);
                 expect(
                     result.findings.some((f: any) =>
                         f.message.includes("exceed the territorial ceiling"),

@@ -97,14 +97,19 @@ describe("findHardcodedText", () => {
         expect(findHardcodedText("{{!-- an explanatory note --}}<p>{{x}}</p>")).toEqual([]);
     });
 
-    it("accepts a literal the repository has justified", () => {
-        const source = "<input placeholder=\"item.system.code === 'pyrn'\">";
-        expect(findHardcodedText(source)).toHaveLength(1);
-        expect(
-            findHardcodedText(source, {
-                allow: ["item.system.code === 'pyrn'"],
+    it("names the literal, whitespace normalized, as the address an exception selects", () => {
+        const source =
+            "<input placeholder=\"item.system.code ===   'pyrn'\">\n<p>\n  Two\n  lines\n</p>";
+        expect(findHardcodedText(source)).toEqual([
+            expect.objectContaining({
+                rule: "lang.hardcoded-text",
+                address: "Two lines",
             }),
-        ).toEqual([]);
+            expect.objectContaining({
+                rule: "lang.hardcoded-text",
+                address: "item.system.code === 'pyrn'",
+            }),
+        ]);
     });
 });
 

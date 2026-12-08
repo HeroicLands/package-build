@@ -31,6 +31,12 @@ import { lintContentImages } from "@heroiclands/package-build/engine/content-ima
 import { lintContentTaskLists } from "@heroiclands/package-build/engine/content-tasklists";
 import { lintPathCharset } from "@heroiclands/package-build/engine/path-charset";
 import { lintNoteStates } from "@heroiclands/package-build/engine/stub-lint";
+import { renderFigureBlocks, scanFigures } from "@heroiclands/package-build/engine/content-figures";
+
+const captionRule: string = scanFigures(":").errors[0].rule;
+const renderedCaptionRule: string = renderFigureBlocks(":").errors[0].rule;
+void captionRule;
+void renderedCaptionRule;
 import {
     prepareTreeSqlTables,
     prepareLinkSqlTables,
@@ -61,6 +67,18 @@ import {
     type ParsedNameSpan,
 } from "@heroiclands/package-build/engine/names";
 import { NOTE_VOCABULARY } from "@heroiclands/package-build/engine/note-vocabulary";
+import { assertSettlementRecords } from "@heroiclands/package-build/engine/settlement-tables";
+import {
+    createExceptionTracker,
+    createDiagnosticRuleRegistry,
+} from "@heroiclands/package-build/engine/diagnostic-rules";
+
+const settlementTracker = createExceptionTracker({
+    rules: createDiagnosticRuleRegistry([]),
+    entries: [],
+    contentPackage: "example",
+});
+assertSettlementRecords([], { exceptionTracker: settlementTracker });
 
 type IsAny<T> = 0 extends 1 & T ? true : false;
 type RequireFalse<T extends false> = T;
@@ -227,3 +245,24 @@ parseMarkdownFile("note.md", { raw: 42 });
 // @ts-expect-error Additional name kinds must be an iterable of type strings.
 indexRecordsFor({ nameTypes: 42 });
 await session.dispose();
+
+// A refusal may identify the diagnostic rule that rejected a master.
+import { planRenames } from "@heroiclands/package-build/engine/art-provenance";
+const renamePlan = planRenames([
+    { path: "art.png", address: "demo-none-image-art", width: 1, height: 1 },
+]);
+const refusalRule: string | undefined = renamePlan.refused[0]?.rule;
+// @ts-expect-error A collision refusal may not have a rule code.
+const requiredRefusalRule: string = renamePlan.refused[0].rule;
+void refusalRule;
+void requiredRefusalRule;
+
+// Glossary findings expose their diagnostic code and optional owner address.
+import { checkGlossary } from "@heroiclands/package-build/engine/glossary-entries";
+const glossaryFinding = checkGlossary({ fm: { data: {} } })[0];
+const glossaryRule: string = glossaryFinding.rule;
+const glossaryOwner: string | undefined = glossaryFinding.address;
+const glossarySeverity: "error" | "warning" = glossaryFinding.severity;
+// @ts-expect-error A finding may have no verified owner.
+const requiredGlossaryOwner: string = glossaryFinding.address;
+void [glossaryRule, glossaryOwner, glossarySeverity, requiredGlossaryOwner];

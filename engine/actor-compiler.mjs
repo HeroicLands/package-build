@@ -316,6 +316,7 @@ export function loadItemsMap(itemsSourceDirs, foreignSourceDirs = [], system = n
                 doc = JSON.parse(fs.readFileSync(full, "utf8"));
             } catch (err) {
                 emitDiagnostic({
+                    rule: "actor.item-json-unparseable",
                     file: full,
                     severity: "warning",
                     message: `unparseable item JSON, skipping: ${err.message}`,
@@ -358,6 +359,7 @@ export function loadItemsMap(itemsSourceDirs, foreignSourceDirs = [], system = n
                 doc = JSON.parse(fs.readFileSync(full, "utf8"));
             } catch (err) {
                 emitDiagnostic({
+                    rule: "actor.item-json-unparseable",
                     file: full,
                     severity: "warning",
                     message: `unparseable item JSON, skipping: ${err.message}`,
@@ -469,7 +471,7 @@ export class SystemActorCompiler extends BasePackCompiler {
             `${ctx}: {#${anchorId}} sits on a heading below the top level, and only ` +
                 `an H1 feeds the ${anchorId} field — move the heading to the top level ` +
                 "or drop the anchor",
-            { line: misplaced.line },
+            { line: misplaced.line, rule: "actor.anchor-section-misplaced" },
         );
         this.errorCount++;
     }
@@ -691,7 +693,10 @@ export class SystemActorCompiler extends BasePackCompiler {
                     );
                     const modelAddress =
                         isAddressTuple(address) ? renderAddress(address) : String(address);
-                    this.noteError(`${ctx}: model "${modelAddress}": ${error.message}`, position);
+                    this.noteError(`${ctx}: model "${modelAddress}": ${error.message}`, {
+                        ...position,
+                        rule: "actor.item-model-unresolved",
+                    });
                     this.errorCount++;
                 }
                 return undefined;
@@ -750,10 +755,10 @@ export class SystemActorCompiler extends BasePackCompiler {
                         row?.document === "Item" && row.subTypes ?
                             "write one of those subtypes"
                         :   "write a declared item type";
-                    this.noteError(
-                        `${ctx}: ${this.system}.items type: ${problem}; ${remedy}`,
-                        position,
-                    );
+                    this.noteError(`${ctx}: ${this.system}.items type: ${problem}; ${remedy}`, {
+                        ...position,
+                        rule: "actor.item-type-invalid",
+                    });
                     this.errorCount++;
                     continue;
                 }
@@ -805,12 +810,15 @@ export class SystemActorCompiler extends BasePackCompiler {
                         this.noteError(
                             `${ctx}: data.items[${sourceIndex}] model's documentation has no published page; ` +
                                 "publish its documentation with a page or correct the model address and fetch the updated index",
-                            positionOfFrontmatterPath(
-                                this.currentNote?.absPath ?
-                                    fs.readFileSync(this.currentNote.absPath, "utf8")
-                                :   "",
-                                ["data", "items", sourceIndex, "model"],
-                            ),
+                            {
+                                ...positionOfFrontmatterPath(
+                                    this.currentNote?.absPath ?
+                                        fs.readFileSync(this.currentNote.absPath, "utf8")
+                                    :   "",
+                                    ["data", "items", sourceIndex, "model"],
+                                ),
+                                rule: "actor.item-model-documentation-unpublished",
+                            },
                         );
                         this.errorCount++;
                         continue;
@@ -922,7 +930,10 @@ export class SystemActorCompiler extends BasePackCompiler {
         const where = () =>
             locateFrontmatterKey(this.currentNote?.absPath, "items", String(model ?? ""));
         if (!isAddressTuple(model) && (typeof model !== "string" || !model.trim())) {
-            this.noteError(`${ctx}: ${key}[${index}] \`model\` must be an address`, where());
+            this.noteError(`${ctx}: ${key}[${index}] \`model\` must be an address`, {
+                ...where(),
+                rule: "actor.item-model-required",
+            });
             this.errorCount++;
             return null;
         }
@@ -944,14 +955,17 @@ export class SystemActorCompiler extends BasePackCompiler {
                 : read?.reason === "unknown-type" ? "names no known content type"
                 : "is not an address — write `type-shortcode`, or " +
                     "`package-system-type-shortcode` for another package's item";
-            this.noteError(`${ctx}: ${key}[${index}] \`model: ${model}\` ${why}`, where());
+            this.noteError(`${ctx}: ${key}[${index}] \`model: ${model}\` ${why}`, {
+                ...where(),
+                rule: "actor.item-model-invalid",
+            });
             this.errorCount++;
             return null;
         }
         if (read.system !== this.system || !types.has(read.type)) {
             this.noteError(
                 `${ctx}: ${key}[${index}] model must name a ${this.system} item, but names ${renderAddress(read)}`,
-                where(),
+                { ...where(), rule: "actor.item-model-system" },
             );
             this.errorCount++;
             return null;
@@ -1016,7 +1030,10 @@ export class SystemActorCompiler extends BasePackCompiler {
 
         const { subType, problem } = systemTypes ? { subType: type } : this.embeddedSubtype(type);
         if (problem) {
-            this.noteError(`${ctx}: ${indexKey}: ${problem}`, where());
+            this.noteError(`${ctx}: ${indexKey}: ${problem}`, {
+                ...where(),
+                rule: "actor.item-subtype-invalid",
+            });
             this.errorCount++;
             return null;
         }
@@ -1048,7 +1065,7 @@ export class SystemActorCompiler extends BasePackCompiler {
             this.noteError(
                 `${ctx}: ${indexKey}: ` +
                     `${runtimeOnlyMessage(`${indexKey}.system.${runtimeOnly.to}`, runtimeOnly)}.`,
-                where(),
+                { ...where(), rule: "actor.item-runtime-only-field" },
             );
             this.errorCount++;
             return null;
@@ -1068,7 +1085,7 @@ export class SystemActorCompiler extends BasePackCompiler {
                     );
                 this.noteError(
                     `${ctx}: no predefined item for "${type}:${shortcode}"${translated}`,
-                    where(),
+                    { ...where(), rule: "actor.item-predefined-missing" },
                 );
                 this.errorCount++;
                 return null;
@@ -1079,7 +1096,7 @@ export class SystemActorCompiler extends BasePackCompiler {
         } else {
             this.noteError(
                 `${ctx}: embedded item missing shortcode and not enough fields to stand alone`,
-                where(),
+                { ...where(), rule: "actor.item-shortcode-missing" },
             );
             this.errorCount++;
             return null;
@@ -1118,7 +1135,7 @@ export class SystemActorCompiler extends BasePackCompiler {
                         `this entry is written from and never reaches the document`
                     :   "") +
                     `, or delete it if it is a duplicate.`,
-                where(),
+                { ...where(), rule: "actor.item-identity-duplicate" },
             );
             this.errorCount++;
             return null;

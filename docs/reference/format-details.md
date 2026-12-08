@@ -1373,7 +1373,7 @@ needs to write one:
 ```yaml
 type: miscgear
 shortcode: bowlcer
-# no `id:` — the document is filed under makeId("document", "sohl-none-miscgear-bowlcer")
+# no `id:` — the document is filed under makeId("document", "sohl-sohl-miscgear-bowlcer")
 ```
 
 The derivation is exactly:
@@ -1789,8 +1789,8 @@ in a `seat` field:
 ```yaml
 seat: tashal
 seat: place-tashal
-seat: none-place-tashal
-seat: kethira-none-place-tashal
+seat: note-place-tashal
+seat: kethira-note-place-tashal
 ```
 
 Each is a **suffix** of the canonical address, which is why the third one names
@@ -9096,7 +9096,7 @@ data:
 
 - `to` — required; an `Address` naming the other place. Its type segment defaults
   to `place` and `place` is the whole of its accepted set, so `vylar`,
-  `place-vylar` and `thalorna-none-place-vylar` name one place and a `to` naming
+  `place-vylar` and `thalorna-note-place-vylar` name one place and a `to` naming
   anything else is an error. **A bare shortcode names a place in this package**,
   which is what the fully qualified form is for: naming a place in a declared
   dependency's index, so two packages using one shortcode never answer for each
@@ -9365,7 +9365,7 @@ Seats count once, and subordinate territorial totals are never added to the
 settlement sum. Each settlement declares a population: use `actual: null` when unknown and `actual: 0` for an abandoned settlement. An omitted population produces a warning and is treated as unknown. Positive populations use at most two significant digits. Complete-table totals must not exceed the upper allowance, and must also meet the lower allowance when every settlement population is known. Each settlement note
 has short `data.notes`; a populated settlement note also requires `data.type`,
 a declared `data.market` label (such as `local`), and a `data.government` that resolves to a polity or lineage. A settlement note with a null or omitted actual figure does not require those three fields.
-For an aggregate population finding, declare a reasoned settlement exemption for that polity in the [configuration](../configuration.md#settlement-exemptions). A municipality may use `scope: urban-share` to waive only its ceiling-mode urban-share check; total ceilings and its superior polity's check still apply. A list containing only the seat does not itself declare municipal territory.
+To waive an aggregate population finding for a polity, add an entry to the [`exceptions` list](../configuration.md#diagnostic-exceptions) that names the polity's address, the finding's rule code (such as `settlement.urban-share` or `settlement.territorial-required`) and the reason. An entry for `settlement.urban-share` waives only the polity's ceiling-mode urban-share check; its territorial ceiling and its superior polity's checks still apply. A list containing only the seat does not itself declare municipal territory.
 
 ```yaml
 type: affiliation

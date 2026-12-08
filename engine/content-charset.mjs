@@ -469,6 +469,7 @@ export function checkText(text, file) {
                 line: i + 1,
                 column,
                 severity: /** @type {const} */ ("warning"),
+                rule: "content.charset-refused",
                 // A Private Use character draws as nothing, so quoting it leaves an empty span.
                 message: `${/\p{Co}/u.test(ch) ? "" : `\`${ch}\` `}${hex(cp)} is ${isPhonetic && lacksPhoneticGlyph(cp) ? "not covered by the bundled Libertinus Sans Regular phonetic face" : refusalFor(cp)}`,
             });
@@ -487,6 +488,7 @@ export function checkText(text, file) {
             line,
             column,
             severity: /** @type {const} */ ("warning"),
+            rule: "content.charset-decomposed",
             message:
                 `\`${run.sequence}\` is written decomposed as ${points}; write the ` +
                 `precomposed \`${run.composed}\` (${[...run.composed]

@@ -28,10 +28,12 @@ import { flattenPublishedAddresses } from "./address-values.mjs";
 // reproducible from its source rather than stamping the build machine's clock.
 const EXPORT_EPOCH = "1970-01-01T00:00:00.000Z";
 
-/** @param {string} file @param {string} message @param {string} raw @param {string[]} keyPath */
-function failAt(file, message, raw, keyPath) {
+/** @param {string} file @param {string} message @param {string} raw @param {string[]} keyPath @param {string} rule */
+function failAt(file, message, raw, keyPath, rule) {
     const position = positionOfFrontmatterPath(raw, keyPath, { key: true });
-    const error = new Error(formatDiagnostic({ file, ...position, severity: "error", message }));
+    const error = new Error(
+        formatDiagnostic({ file, ...position, severity: "error", rule, message }),
+    );
     error.located = true;
     throw error;
 }
@@ -123,6 +125,7 @@ export function emitCalendarArtifacts({ config, calendariaVersion, sources } = {
                 "calendar shortcode must contain lowercase ASCII letters and digits",
                 raw,
                 ["shortcode"],
+                "calendar.shortcode-charset",
             );
         }
         if (names.has(shortcode)) {
@@ -131,6 +134,7 @@ export function emitCalendarArtifacts({ config, calendariaVersion, sources } = {
                 `calendar shortcode ${shortcode} also occurs in ${names.get(shortcode)}`,
                 raw,
                 ["shortcode"],
+                "calendar.shortcode-duplicate",
             );
         }
         names.set(shortcode, note.file);
@@ -144,6 +148,7 @@ export function emitCalendarArtifacts({ config, calendariaVersion, sources } = {
             "calendar notes require a world note declaring data.year",
             rawSource(note.file),
             ["subType"],
+            "calendar.world-year-required",
         );
     }
     const outputs = [];

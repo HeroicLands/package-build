@@ -207,17 +207,18 @@ export function embedRole(index, address) {
  * Collapsing them would put a sentence where a `reason` belongs.
  *
  * @param {ParsedEmbed} embed - The embed.
- * @returns {Array<{link: string, offset: number, message: string}>} One entry
+ * @returns {Array<{link: string, offset: number, message: string, rule: string}>} One entry
  *   per defect. `link` is the embed exactly as authored, which is what lets a
  *   caller with no offsets locate it by searching the note for the literal.
  */
 export function embedProblems(embed) {
-    /** @type {Array<{link: string, offset: number, message: string}>} */
+    /** @type {Array<{link: string, offset: number, message: string, rule: string}>} */
     const problems = [];
     if (!embed.block) {
         problems.push({
             link: embed.all,
             offset: embed.index,
+            rule: "content.image-paragraph",
             message:
                 `\`![[${embed.inner}]]\` shares its paragraph with other text — an ` +
                 "embedded image is a block, standing alone with a blank line either " +
@@ -230,9 +231,10 @@ export function embedProblems(embed) {
     // author edits, and two problems in one directive should not report at the
     // same column twice.
     const offset = embed.index + embed.length - embed.directive.length;
-    for (const message of parseImageDirective(embed.directive).problems) {
-        problems.push({ link: embed.all, offset, message });
-    }
+    const directive = parseImageDirective(embed.directive);
+    directive.problems.forEach((message, index) => {
+        problems.push({ link: embed.all, offset, message, rule: directive.problemRules[index] });
+    });
     return problems;
 }
 
@@ -253,10 +255,12 @@ export function embedProblems(embed) {
  * @param {string} body - The note's markdown, tables already expanded.
  * @param {object} ctx
  * @param {object} ctx.index - The address index assets resolve through.
+ * @param {Function} [ctx.unresolvedFallback] - Render an unresolved embed as readable markup.
  * @returns {{markdown: string, unresolved: Array<{link: string, target: string,
  *   offset: number, reason: string, type?: string}>,
  *   problems: Array<{link: string, offset: number, message: string}>,
- *   images: Array<{link: string, offset: number, pathname: string}>}} The body,
+ *   images: Array<{link: string, offset: number, pathname: string}>,
+ *   replacements: Array<{sourceStart: number, sourceEnd: number, outputStart: number, outputEnd: number}>}} The body,
  *   the embeds that named nothing, the directives that could not be honoured,
  *   and the pathname each embed that did resolve now names. Every `offset` is
  *   0-based in `body`, which is what lets a caller report a line and a column
@@ -268,7 +272,7 @@ export function embedProblems(embed) {
  *   the pathname while it still knows which embed produced it, rather than
  *   searching a rewritten body for a literal the note never wrote.
  */
-export function resolveEmbeds(body, { index }) {
+export function resolveEmbeds(body, { index, unresolvedFallback }) {
     const text = String(body ?? "");
     /** @type {Array<{link: string, target: string, offset: number, reason: string, type?: string}>} */
     const unresolved = [];
@@ -276,6 +280,8 @@ export function resolveEmbeds(body, { index }) {
     const problems = [];
     /** @type {Array<{link: string, offset: number, pathname: string}>} */
     const images = [];
+    /** @type {Array<{sourceStart: number, sourceEnd: number, outputStart: number, outputEnd: number}>} */
+    const replacements = [];
     let out = "";
     let last = 0;
 
@@ -297,6 +303,18 @@ export function resolveEmbeds(body, { index }) {
                 ...(resolved.shortcode ? { shortcode: resolved.shortcode } : {}),
                 ...(resolved.declared ? { declared: resolved.declared } : {}),
             });
+            if (unresolvedFallback) {
+                out += text.slice(last, embed.index);
+                const outputStart = out.length;
+                out += unresolvedFallback(embed);
+                replacements.push({
+                    sourceStart: embed.index,
+                    sourceEnd: embed.index + embed.length,
+                    outputStart,
+                    outputEnd: out.length,
+                });
+                last = embed.index + embed.length;
+            }
             continue;
         }
         if (parseImageDirective(embed.directive).problems.length) continue;
@@ -305,11 +323,18 @@ export function resolveEmbeds(body, { index }) {
         // The label is the alt text, and an empty one is deliberately
         // decorative — {@link authoredLabel} is where that reading lives, so an
         // embed and a link cannot draw the line in two places.
+        const outputStart = out.length;
         out += `![${authoredLabel(embed) ?? ""}](${resolved.pathname})${embed.directive}`;
+        replacements.push({
+            sourceStart: embed.index,
+            sourceEnd: embed.index + embed.length,
+            outputStart,
+            outputEnd: out.length,
+        });
         images.push({ link: embed.all, offset: embed.index, pathname: resolved.pathname });
         last = embed.index + embed.length;
     }
-    return { markdown: out + text.slice(last), unresolved, problems, images };
+    return { markdown: out + text.slice(last), unresolved, problems, images, replacements };
 }
 
 /**
@@ -338,7 +363,11 @@ export function checkEmbeds(body, file, { bodyLine = 1, bodyColumn = 1, index } 
 
     const { unresolved, problems } = resolveEmbeds(text, { index });
     return [
-        ...unresolved.map((u) => ({ offset: u.offset, message: linkFindingMessage(u) })),
+        ...unresolved.map((u) => ({
+            offset: u.offset,
+            message: linkFindingMessage(u),
+            rule: "link.embed-invalid",
+        })),
         ...problems,
     ]
         .sort((a, b) => a.offset - b.offset)
@@ -349,6 +378,7 @@ export function checkEmbeds(body, file, { bodyLine = 1, bodyColumn = 1, index } 
                 line,
                 column,
                 severity: /** @type {"error"} */ ("error"),
+                rule: "link.embed-invalid",
                 message,
             };
         });

@@ -34,8 +34,9 @@ const list = (value) => (Array.isArray(value) ? value : []);
 const letter = /\p{L}/u;
 const cp = (text, at) => String.fromCodePoint(text.codePointAt(at));
 const lexical = (text) => /^[\p{L}\p{M}\p{N}’'–-]+$/u.test(text);
-function finding(text, offset, message) {
+function finding(rule, text, offset, message) {
     return {
+        rule,
         severity: "error",
         offset,
         line: text.slice(0, offset).split("\n").length,
@@ -220,6 +221,7 @@ export function encodeWithLanguage(enc, text, options = {}) {
         ...result,
         findings: result.findings.map((problem) =>
             finding(
+                problem.rule,
                 text,
                 problem.sourceOffset ?? projection.offsets[problem.offset] ?? text.length,
                 problem.message,
@@ -236,7 +238,7 @@ function encodeProjected(enc, text, options) {
     const selectionProblems = selected
         .filter((entry) => entry.message)
         .map(({ selection, message }) => ({
-            ...finding(text, selection.from, message),
+            ...finding("encoding.selection-invalid", text, selection.from, message),
             sourceOffset: selection.sourceOffset,
         }));
     if (selectionProblems.length) return { text: "", pieces: [], findings: selectionProblems };
@@ -249,7 +251,9 @@ function encodeProjected(enc, text, options) {
             return {
                 text: "",
                 pieces: [],
-                findings: [finding(text, error.offset ?? 0, error.message)],
+                findings: [
+                    finding("encoding.source-unencodable", text, error.offset ?? 0, error.message),
+                ],
             };
         }
     }
@@ -265,7 +269,9 @@ function encodeProjected(enc, text, options) {
             return {
                 text: "",
                 pieces,
-                findings: [finding(text, error.offset ?? 0, error.message)],
+                findings: [
+                    finding("encoding.source-unencodable", text, error.offset ?? 0, error.message),
+                ],
             };
         }
     }
@@ -287,7 +293,7 @@ function encodeProjected(enc, text, options) {
             } catch (error) {
                 if (!(error instanceof EncodingError)) throw error;
                 const offset = error.offset ?? cursor;
-                findings.push(finding(text, offset, error.message));
+                findings.push(finding("encoding.source-unencodable", text, offset, error.message));
                 if (offset > cursor) {
                     try {
                         pieces.push(
@@ -364,6 +370,7 @@ function encodeProjected(enc, text, options) {
             }
             findings.push({
                 ...finding(
+                    "encoding.selection-unwritten",
                     text,
                     start,
                     `sense=${selection.selection.sense} has no writing for \`${match[0]}\` under \`${enc.name}\``,
@@ -377,6 +384,7 @@ function encodeProjected(enc, text, options) {
             appendRows(at, start);
             findings.push(
                 finding(
+                    "encoding.word-ambiguous",
                     text,
                     start,
                     `\`${match[0]}\` has ambiguous writings in the \`${options.lexicon.language}\` lexicon: ${own.ambiguous.glosses.join("; ")}`,
@@ -400,6 +408,7 @@ function encodeProjected(enc, text, options) {
                 if (capital === undefined) {
                     findings.push(
                         finding(
+                            "encoding.capital-unwritable",
                             text,
                             start,
                             `The encoding cannot capitalize the native writing of \`${match[0].toLowerCase()}\`; author \`${match[0]}\` with its own native entry`,
@@ -424,6 +433,7 @@ function encodeProjected(enc, text, options) {
             appendRows(at, start);
             findings.push(
                 finding(
+                    "encoding.word-unwritten",
                     text,
                     start,
                     `\`${match[0]}\` has no writing in the \`${options.lexicon?.language ?? "unspecified language"}\` lexicon for \`${enc.name}\`; write it from the lexicon or as ⟦codage⟧`,
@@ -450,7 +460,12 @@ export function decodeWithLanguage(enc, text, options = {}) {
             return { text: decodeText(enc, text, options), findings: [] };
         } catch (error) {
             if (!(error instanceof EncodingError)) throw error;
-            return { text: "", findings: [finding(text, error.offset ?? 0, error.message)] };
+            return {
+                text: "",
+                findings: [
+                    finding("encoding.writing-undecodable", text, error.offset ?? 0, error.message),
+                ],
+            };
         }
     }
     const findings = [],
@@ -528,7 +543,14 @@ export function decodeWithLanguage(enc, text, options = {}) {
             return decodeText(enc, raw, options);
         } catch (error) {
             if (!(error instanceof EncodingError)) throw error;
-            findings.push(finding(text, offset + (error.offset ?? 0), error.message));
+            findings.push(
+                finding(
+                    "encoding.writing-undecodable",
+                    text,
+                    offset + (error.offset ?? 0),
+                    error.message,
+                ),
+            );
             return "";
         }
     }
@@ -663,6 +685,7 @@ export function decodeWithLanguage(enc, text, options = {}) {
             appendWord(decodeText(enc, encodeText(enc, roman, options), options));
             findings.push(
                 finding(
+                    "encoding.signs-unknown",
                     text,
                     start,
                     `These signs are not a word of the \`${options.lexicon.language}\` lexicon`,
@@ -689,6 +712,7 @@ export function decodeWithLanguage(enc, text, options = {}) {
             out += decoded;
             findings.push(
                 finding(
+                    "encoding.word-not-in-lexicon",
                     text,
                     start,
                     `\`${decoded}\` is not in the \`${options.lexicon.language}\` lexicon`,

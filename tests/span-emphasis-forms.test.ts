@@ -65,6 +65,7 @@ describe("span forms of emphasis", () => {
                 line: 1,
                 column: 6,
                 message: "a span in non-English language `vyl` holds no `.strong` emphasis",
+                rule: "content.span-strong-non-english",
             },
         ]);
     });
@@ -78,13 +79,19 @@ describe("span forms of emphasis", () => {
                 line: 1,
                 column: 6,
                 message: "`vyl` marks emphasis with a word, not a mark; write the word",
+                rule: "content.run-emphasis-word",
             },
         ]);
     });
 
     it("reports incompatible emphasis classes at the span", () => {
         expect(scanRuns("[one]{.emph .strong}", ctx).errors).toEqual([
-            { line: 1, column: 1, message: "a span takes `.emph` or `.strong`, not both" },
+            {
+                line: 1,
+                column: 1,
+                message: "a span takes `.emph` or `.strong`, not both",
+                rule: "content.span-emphasis-classes",
+            },
         ]);
     });
 });

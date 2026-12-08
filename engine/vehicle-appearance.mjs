@@ -48,7 +48,14 @@ const reporter = (note) => {
     return {
         findings,
         add(path, message) {
-            findings.push(locatedFinding(note, path, `${pathLabel(path)}: ${message}`));
+            findings.push(
+                locatedFinding(
+                    note,
+                    path,
+                    `${pathLabel(path)}: ${message}`,
+                    "vehicle.appearance-invalid",
+                ),
+            );
         },
     };
 };

@@ -138,7 +138,7 @@ describe("`site.search`", () => {
             thrown = err as Error;
         }
         expect(thrown?.message).toBe(
-            `${file}:4:5: error: package-build config: \`site.search\` must be a boolean.`,
+            `${file}:4:5: error: package-build config: \`site.search\` must be a boolean. [config.boolean]`,
         );
     });
 });
@@ -204,7 +204,9 @@ describe("writeSiteRoot and the indexer", () => {
 
         // The site is a directory, so the locator is the file field alone —
         // never a guessed `1:1`.
-        expect(thrown?.message).toBe(`${site}: error: search index: the indexer said no`);
+        expect(thrown?.message).toBe(
+            `${site}: error: search index: the indexer said no [site.search-index-failed]`,
+        );
         expect(thrown?.located).toBe(true);
         expect(thrown?.file).toBe(site);
     });

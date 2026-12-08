@@ -39,6 +39,7 @@ import { parseMarkdownFile } from "./helpers.mjs";
 import { bodyWordCount, placeholderBody } from "./note-state.mjs";
 import { isDraftNote } from "./note-vocabulary.mjs";
 import { hasLexicalEntries } from "./lexical-sections.mjs";
+import { settlementNoteAddress } from "./settlement-tables.mjs";
 
 /**
  * The word count below which an unmarked body is asked whether it is a draft.
@@ -70,6 +71,7 @@ function checkNote({ fm, body, file, raw }) {
             file,
             ...at("type", fm.type),
             severity: "error",
+            rule: "content.note-body-empty",
             message:
                 "this note has no body — write a nonempty body, even when it is tagged `draft`",
         });
@@ -87,6 +89,7 @@ function checkNote({ fm, body, file, raw }) {
             file,
             ...positionOfLiteral(raw, phrase),
             severity: "error",
+            rule: "content.note-body-placeholder",
             message:
                 `this note's body says only "${phrase}", so it publishes a page ` +
                 `that tells a reader nothing — replace the placeholder with content`,
@@ -101,6 +104,7 @@ function checkNote({ fm, body, file, raw }) {
                 file,
                 ...at("type", fm.type),
                 severity: "warning",
+                rule: "content.note-body-short",
                 message:
                     `this note's body is ${words} word(s) and carries no \`draft\` ` +
                     `tag — tag it if it is a beginning, and leave it alone if it ` +
@@ -173,7 +177,21 @@ export function lintNoteStates(contentBase, { records, contentPackage, parsed } 
         // Held to the rules only where there is a note to hold: a file that
         // declares no type declares nothing for them to read; requiring its
         // body would report vault scaffolding as content.
-        if (record.type) findings.push(...checkNote({ fm, body, file, raw }));
+        if (record.type) {
+            const owner =
+                record.address?.canonical == null ?
+                    null
+                :   settlementNoteAddress(
+                        { fm, address: record.address.canonical },
+                        contentPackage,
+                    );
+            findings.push(
+                ...checkNote({ fm, body, file, raw }).map((finding) => ({
+                    ...finding,
+                    ...(owner ? { address: owner } : {}),
+                })),
+            );
+        }
     }
 
     const oldestDrafts = drafts

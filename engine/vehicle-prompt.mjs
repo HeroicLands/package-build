@@ -131,7 +131,15 @@ export function checkVehiclePortrait(note, { index } = {}) {
     if (portrait === undefined && settings === undefined) return [];
     const findings = [],
         add = (path, message, severity = "error") => {
-            findings.push(locatedFinding(note, path, `${pathLabel(path)}: ${message}`, severity));
+            findings.push(
+                locatedFinding(
+                    note,
+                    path,
+                    `${pathLabel(path)}: ${message}`,
+                    "vehicle.portrait-invalid",
+                    severity,
+                ),
+            );
         };
     if (!isPlainMap(portrait)) add(["data", "portrait"], "portrait record is required");
     if (!isPlainMap(settings)) add(["data", "portraitSettings"], "portrait settings are required");

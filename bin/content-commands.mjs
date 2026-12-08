@@ -132,11 +132,7 @@ import {
 } from "../engine/encoding-lexicon.mjs";
 import { checkFormatting, checkPrettierConventions, lintMarkdown } from "../engine/prose-lint.mjs";
 import { lintProse, scoreProseTree } from "../engine/readability-lint.mjs";
-import {
-    checkHomepage,
-    loadPackageBuildConfig,
-    normalizeSettlementExemptions,
-} from "../config.mjs";
+import { checkHomepage, loadPackageBuildConfig } from "../config.mjs";
 import {
     emitContentIndex,
     prepareContentIndex,
@@ -169,7 +165,22 @@ import {
 import { emitCalendarArtifacts } from "../engine/calendar-artifacts.mjs";
 import { stagePackageBuildAssets } from "../engine/build-assets.mjs";
 import { DEPLOYED_ASSET_TYPES } from "../engine/asset-types.mjs";
-import { createContentSession, CONTENT_TARGETS } from "../engine/content-session.mjs";
+import {
+    createContentSession,
+    CONTENT_TARGETS,
+    registerExceptionNotes,
+} from "../engine/content-session.mjs";
+import {
+    configuredGuardRules,
+    createExceptionRun,
+    createExceptionRunId,
+    exceptionAuditFindings,
+    exceptionSummaryLines,
+    runCoordinatedExceptions,
+    sendExceptionSnapshot,
+} from "../engine/exception-run.mjs";
+import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
+import { PIPELINE_STAGES } from "../engine/diagnostic-rules.mjs";
 import { createFirstUseChecker } from "../engine/first-use.mjs";
 import { createNameRefChecker } from "../engine/name-refs.mjs";
 import { createNameCatalog, createNamesReport, namesReportFinding } from "../engine/names.mjs";
@@ -247,6 +258,40 @@ prefix.apply(log, {
 });
 
 const CONTENT_SESSION = Symbol("content session");
+const EXCEPTION_LINT_STAGE = Symbol("exception lint stage");
+const EXCEPTION_LINK_STAGE = Symbol("exception link stage");
+const EXCEPTION_ABORTS = Symbol("aborted exception stages");
+const EXCEPTION_SITE_STAGE = Symbol("exception site stage");
+
+/**
+ * Summarize a command's exception use and report its audit: the suppression
+ * count of every exception, then the unmatched and unused exceptions among
+ * those whose rules' owner stages all finished in the run.
+ *
+ * @param {import("../engine/exception-run.mjs").ExceptionRun} run - The command's exception run.
+ * @param {object} config - Resolved configuration.
+ * @returns {void}
+ */
+function reportExceptionRun(run, config) {
+    const { counts, findings } = run.finalize();
+    for (const line of exceptionSummaryLines(config.exceptions ?? [], counts)) log.info(line);
+    const file = configSourcePath(config) ?? packConfigPath();
+    for (const diagnostic of exceptionAuditFindings(findings, config, file))
+        emitDiagnostic(diagnostic);
+    if (findings.length) process.exitCode = 1;
+}
+
+/**
+ * Finish the participants of the stages a command ran over the whole content
+ * tree.
+ *
+ * @param {import("../engine/exception-run.mjs").ExceptionRun} run - The command's exception run.
+ * @param {readonly string[]} stages - The completed stages.
+ * @returns {void}
+ */
+function finishExceptionStages(run, stages) {
+    for (const stage of stages) run.stage(stage).finish();
+}
 const CONTENT_CONFIG = Symbol("content configuration");
 const PREPARATION_REPORTED = Symbol("preparation reported");
 const REPORTED_FAILURES = Symbol("reported preparation failures");
@@ -265,14 +310,45 @@ const REPORTED_FAILURES = Symbol("reported preparation failures");
  */
 function reportFailure(err) {
     const message = err instanceof Error ? err.message : String(err);
+    if (Array.isArray(err?.findings) && err.findings.length) {
+        for (const finding of err.findings) {
+            emitDiagnostic({
+                file: finding.file ?? err.file,
+                ...(finding.line === undefined ? {} : { line: finding.line }),
+                ...(finding.column === undefined ? {} : { column: finding.column }),
+                ...(finding.position ?? {}),
+                severity: finding.severity ?? "error",
+                message: String(finding.message),
+                rule: finding.rule || "command.failure",
+                ...(finding.address ? { address: finding.address } : {}),
+            });
+        }
+        return;
+    }
     if (err?.file && err?.keyPath)
-        emitDiagnostic({ file: err.file, ...(err.position ?? {}), severity: "error", message });
+        emitDiagnostic({
+            file: err.file,
+            ...(err.position ?? {}),
+            severity: "error",
+            message,
+            rule: err.rule || "command.failure",
+            ...(err.address ? { address: err.address } : {}),
+        });
+    else if (err?.file && err?.rule && !err?.located)
+        emitDiagnostic({
+            file: err.file,
+            ...(err.position ?? {}),
+            severity: "error",
+            message,
+            rule: err.rule,
+        });
     else if (/** @type {{located?: boolean}} */ (err)?.located) console.error(message);
     else log.error(message);
 }
 
 /** Report one shared preparation failure once in a combined invocation. */
 function reportContentFailure(err, argv) {
+    argv[EXCEPTION_ABORTS]?.add(true);
     const reported = argv[REPORTED_FAILURES];
     if (reported?.has(err)) return;
     reported?.add(err);
@@ -331,6 +407,10 @@ export function registerContentCommands(cli) {
                     (_config, argv) => argv.action === "compile",
                     undefined,
                     true,
+                    (_config, argv) =>
+                        argv.action === "compile" && argv.pack === undefined ?
+                            ["index", "sql", "compile"]
+                        :   [],
                 ),
                 (_config, argv) => argv.action === "compile",
             ),
@@ -352,12 +432,16 @@ export function registerContentCommands(cli) {
                 () => true,
                 (config, argv) => argv.root || config.paths.content,
                 true,
+                (_config, argv) => (argv.root ? [] : ["index"]),
             ),
         )
         .command(withIndexPreflight(withBodyPreflight(siteCommand()), publishesContentPages))
         .command(
             withIndexPreflight(
-                withBodyPreflight(pdfCommand(), (config) => Boolean(config.pdf)),
+                withSiteExceptions(
+                    withBodyPreflight(pdfCommand(), (config) => Boolean(config.pdf)),
+                    "pdf",
+                ),
                 (config) => config.pdf && publishesContentPages(config),
             ),
         )
@@ -455,6 +539,7 @@ function proseCommand() {
                             emitDiagnostic({
                                 file: displayFile(note.file),
                                 severity: "warning",
+                                rule: "prose.score-band",
                                 message: `prose-score/band: ${detail}; ${note.violations.join(", ")}`,
                             });
                         } else {
@@ -507,32 +592,72 @@ function proseCommand() {
     };
 }
 
-/** Refuse invalid note bodies before emitting metadata, packs, pages or a book. */
+/**
+ * Refuse invalid note bodies before emitting metadata, packs, pages or a book.
+ *
+ * With `shareCapture`, the command shares the preflight's content capture and,
+ * run on its own, its exception run; `completeStages` names the stages the
+ * command runs over the whole content tree for the given arguments, which
+ * finish when the command completes.
+ */
 function withBodyPreflight(
     command,
     shouldCheck = () => true,
     contentRoot = (config) => config.paths.content,
     shareCapture = false,
+    completeStages = () => [],
 ) {
     const handler = command.handler;
     return {
         ...command,
         handler: async (argv) => {
             let owned;
+            let localRun;
+            let config;
             try {
-                const config = argv[CONTENT_CONFIG] ?? loadPackConfig();
+                config = argv[CONTENT_CONFIG] ?? loadPackConfig();
                 let next = argv;
                 if (shouldCheck(config, argv)) {
                     const contentBase = contentRoot(config, argv);
                     if (!fs.existsSync(contentBase)) return handler(argv);
-                    const session =
-                        shareCapture || config.art?.archives?.length ?
-                            (argv[CONTENT_SESSION] ??
-                            (owned = await createContentSession({ config, contentBase })))
+                    localRun =
+                        shareCapture && config.exceptions?.length && !argv[CONTENT_SESSION] ?
+                            createExceptionRun({
+                                runId: createExceptionRunId(),
+                                contentPackage: config.contentPackage,
+                                entries: config.exceptions,
+                                stages: ["index", "sql", "compile"],
+                                externalRules: configuredGuardRules(config),
+                            })
                         :   undefined;
-                    const records = session?.records ?? indexRecordsFor({ config, contentBase });
-                    if (session?.problems.length) {
-                        for (const problem of session.problems) emitDiagnostic(problem);
+                    const session =
+                        shareCapture || argv[EXCEPTION_SITE_STAGE] || config.art?.archives?.length ?
+                            (argv[CONTENT_SESSION] ??
+                            (owned = await createContentSession({
+                                config,
+                                contentBase,
+                                indexExceptionStage:
+                                    argv[EXCEPTION_SITE_STAGE] ?? localRun?.stage("index"),
+                                sqlExceptionStage: localRun?.stage("sql"),
+                                exceptionStage: localRun?.stage("compile"),
+                            })))
+                        :   undefined;
+                    const problems = [];
+                    const records =
+                        session?.records ?? indexRecordsFor({ config, contentBase, problems });
+                    const stage = argv[EXCEPTION_SITE_STAGE];
+                    if (stage) registerExceptionNotes(stage, records);
+                    const retain = (finding) =>
+                        !(
+                            stage &&
+                            !finding.recordMissing &&
+                            typeof finding.rule === "string" &&
+                            typeof finding.address === "string" &&
+                            stage.suppress({ rule: finding.rule, address: finding.address })
+                        );
+                    const failures = (session?.problems ?? problems).filter(retain);
+                    if (failures.length) {
+                        for (const problem of failures) emitDiagnostic(problem);
                         process.exitCode = 1;
                         return;
                     }
@@ -541,21 +666,60 @@ function withBodyPreflight(
                         parsed: session?.parsed,
                         contentPackage: config.contentPackage,
                     });
-                    const errors = findings.filter((finding) => finding.severity === "error");
+                    const errors = findings.filter(
+                        (finding) => finding.severity === "error" && retain(finding),
+                    );
                     if (errors.length) {
                         for (const finding of errors) emitDiagnostic(finding);
                         process.exitCode = 1;
                         return;
                     }
                     if (session) next = { ...argv, [CONTENT_SESSION]: session };
+                    if (localRun) next = { ...next, [EXCEPTION_ABORTS]: new Set() };
                 }
-                return await handler(next);
+                const result = await handler(next);
+                if (localRun && !next[EXCEPTION_ABORTS].size && !process.exitCode)
+                    finishExceptionStages(localRun, completeStages(config, argv));
+                return result;
             } catch (err) {
                 reportFailure(err);
                 process.exitCode = 1;
                 return;
             } finally {
                 await owned?.dispose();
+                if (localRun) reportExceptionRun(localRun, config);
+            }
+        },
+    };
+}
+
+/**
+ * Share one exception participant across a publishing command's preflight and
+ * renderer. The command finishes the participant once it has rendered the
+ * whole content tree, and the run is then summarized and audited.
+ *
+ * @param {object} command - The yargs command module.
+ * @param {"site"|"preview"|"pdf"} stage - The command's stage.
+ * @returns {object} The wrapped command module.
+ */
+function withSiteExceptions(command, stage) {
+    const handler = command.handler;
+    return {
+        ...command,
+        handler: async (argv) => {
+            const config = argv[CONTENT_CONFIG] ?? loadPackConfig();
+            if (!config.exceptions?.length || argv[EXCEPTION_SITE_STAGE]) return handler(argv);
+            const run = createExceptionRun({
+                runId: createExceptionRunId(),
+                contentPackage: config.contentPackage,
+                entries: config.exceptions,
+                stages: [stage],
+                externalRules: configuredGuardRules(config),
+            });
+            try {
+                return await handler({ ...argv, [EXCEPTION_SITE_STAGE]: run.stage(stage) });
+            } finally {
+                reportExceptionRun(run, config);
             }
         },
     };
@@ -576,6 +740,7 @@ function withIndexPreflight(command, shouldCheck = () => true) {
                     emitDiagnostic({
                         file: packConfigPath(),
                         severity: "error",
+                        rule: "config.load-failed",
                         message: err instanceof Error ? err.message : String(err),
                     });
                 } else reportFailure(err);
@@ -678,11 +843,20 @@ function docsCommand() {
                         check
                     )
                         throw new Error("docs commands accepts no options");
-                    const findings = checkCommandDocumentation({ config: loadPackConfig() });
+                    const findings = checkCommandDocumentation({
+                        config: loadPackConfig(),
+                        summary: (lines) => {
+                            for (const line of lines) log.info(line);
+                        },
+                    });
                     for (const finding of findings)
                         emitDiagnostic({
                             ...finding,
-                            file: path.relative(process.cwd(), path.resolve(finding.file)),
+                            ...(finding.file ?
+                                {
+                                    file: path.relative(process.cwd(), path.resolve(finding.file)),
+                                }
+                            :   {}),
                         });
                     if (findings.some((finding) => finding.severity === "error"))
                         process.exitCode = 1;
@@ -799,6 +973,7 @@ function docsCommand() {
                         emitDiagnostic({
                             file: relative,
                             severity: "error",
+                            rule: "content.item-fields-stale",
                             message:
                                 "out of date with the item-field declarations " +
                                 "— run `package-build docs item-fields` and " +
@@ -1080,7 +1255,7 @@ function lintCommand() {
     return {
         command: "lint [root]",
         describe:
-            "Check a content tree's addresses and frontmatter, including reasoned settlement exemptions",
+            "Check a content tree's addresses and frontmatter, applying the configured exceptions; only a full content run or content build audits settlement exceptions",
         builder: (yargs) => {
             yargs.positional("root", {
                 describe: "Content tree to lint. Defaults to the configured contentBase.",
@@ -1095,9 +1270,10 @@ function lintCommand() {
         },
         handler: async (argv) => {
             let session;
+            let localRun;
+            let config;
             try {
-                const config =
-                    argv[CONTENT_SESSION]?.config ?? argv[CONTENT_CONFIG] ?? loadPackConfig();
+                config = argv[CONTENT_SESSION]?.config ?? argv[CONTENT_CONFIG] ?? loadPackConfig();
                 const manual = buildInfo({ config, check: true });
                 for (const finding of manual.findings)
                     emitDiagnostic({
@@ -1110,9 +1286,20 @@ function lintCommand() {
                 if (manual.findings.some((finding) => finding.severity === "error"))
                     process.exitCode = 1;
                 const root = argv.root ?? config.paths.content;
-                const settlementExemptions = normalizeSettlementExemptions(
-                    config.packageBuild?.settlementExemptions,
-                );
+                const exceptions = config.exceptions ?? [];
+                localRun =
+                    exceptions.length && !argv[EXCEPTION_LINT_STAGE] ?
+                        createExceptionRun({
+                            runId: createExceptionRunId(),
+                            contentPackage: config.contentPackage,
+                            entries: exceptions,
+                            stages: ["index", "sql", "lint"],
+                            externalRules: configuredGuardRules(config),
+                        })
+                    :   undefined;
+                const lintExceptionStage = argv[EXCEPTION_LINT_STAGE] ?? localRun?.stage("lint");
+                const indexExceptionStage = localRun?.stage("index");
+                const sqlExceptionStage = localRun?.stage("sql");
 
                 // The corpus, enumerated once for this command and handed to
                 // every pass below, rather than derived again by each.
@@ -1128,7 +1315,12 @@ function lintCommand() {
                 const indexStarted = performance.now();
                 session =
                     argv[CONTENT_SESSION] ??
-                    (await createContentSession({ config, contentBase: root }));
+                    (await createContentSession({
+                        config,
+                        contentBase: root,
+                        indexExceptionStage,
+                        sqlExceptionStage,
+                    }));
                 session.assertContext({ config, contentBase: root });
                 const { problems: corpusProblems, parsed, records } = session;
                 const indexMs = performance.now() - indexStarted;
@@ -1151,7 +1343,16 @@ function lintCommand() {
                     skipDirectories: config.skipDirectories,
                     config,
                     records,
+                    problems: [...corpusProblems],
                 });
+                const reportedShortcodes = new Set(
+                    corpusProblems
+                        .filter(
+                            (problem) =>
+                                problem.identity && problem.rule === "content.note-shortcode",
+                        )
+                        .map((problem) => path.resolve(problem.file)),
+                );
                 // One index, built once, for the reference check. It is the
                 // same resolver the wikilink audit uses, so a frontmatter
                 // reference and a body link answer the same way.
@@ -1206,7 +1407,8 @@ function lintCommand() {
                     );
                 }
                 const frontmatter = lintFrontmatter(index, {
-                    settlementExemptions,
+                    exceptions,
+                    exceptionTracker: lintExceptionStage,
                     settlementPopulation: config.packageBuild?.settlementPopulation,
                     configFile: packConfigPath(),
                     currentDate: config.currentDate,
@@ -1298,6 +1500,7 @@ function lintCommand() {
                         schemaFindings.push({
                             file: schema.source,
                             severity: "error",
+                            rule: "schema.field-undeclared",
                             message: undeclaredMessage(f),
                         });
                     }
@@ -1308,6 +1511,7 @@ function lintCommand() {
                         emitDiagnostic({
                             file: schema.source,
                             severity: "warning",
+                            rule: "schema.field-unemitted",
                             message: unemittedMessage(f),
                         });
                     }
@@ -1401,6 +1605,7 @@ function lintCommand() {
                             .map((record) => ({
                                 file: artSource(record, config.paths.assets),
                                 severity: "error",
+                                rule: "art.generated-art-forbidden",
                                 message:
                                     `\`${encodeAddresses(record.address.canonical)}\` is ` +
                                     "machine-generated art (`ai: true`), and " +
@@ -1430,9 +1635,18 @@ function lintCommand() {
                     ),
                 );
                 const reportedLoaders = new Set();
+                const diagnosticRules = createPackageDiagnosticRuleRegistry();
+                const frontmatterFindings = new Set(frontmatter.findings);
                 const findings = [
                     ...index.notes.flatMap((note) =>
-                        markupFindings(note.raw, note.file, session.syntax, runs),
+                        markupFindings(note.raw, note.file, session.syntax, runs, {
+                            includeAnchors: true,
+                        }).map((finding) => ({
+                            ...finding,
+                            ...(typeof note.address === "string" && finding.file === note.file ?
+                                { address: note.address }
+                            :   {}),
+                        })),
                     ),
                     // Each mapping note's faces, each language's native forms
                     // and each language's `note`, against the faces and maps.
@@ -1444,7 +1658,11 @@ function lintCommand() {
                     ...index.notes.flatMap(firstUseChecker),
                     ...index.notes.flatMap(nameRefChecker),
                     ...(names ? [names] : []),
-                    ...addresses.findings,
+                    ...addresses.findings.filter(
+                        (finding) =>
+                            finding.rule !== "content.note-shortcode" ||
+                            !reportedShortcodes.has(path.resolve(finding.file)),
+                    ),
                     ...frontmatter.findings,
                     ...schemaFindings,
                     ...charset.findings,
@@ -1457,6 +1675,16 @@ function lintCommand() {
                     ...generatedArt,
                     ...artSizes,
                 ].filter((one) => {
+                    const stage = lintExceptionStage;
+                    if (
+                        stage &&
+                        !frontmatterFindings.has(one) &&
+                        typeof one.rule === "string" &&
+                        typeof one.address === "string" &&
+                        diagnosticRules.has(one.rule) &&
+                        stage.suppress({ rule: one.rule, address: one.address })
+                    )
+                        return false;
                     const key = JSON.stringify([one.file, one.line, one.column, one.message]);
                     if (!loaderLocations.has(key)) return true;
                     if (reportedLoaders.has(key)) return false;
@@ -1467,10 +1695,10 @@ function lintCommand() {
                 // line, so the rule is the shared one rather than a second
                 // copy here. Each finding names its own file.
                 const validationMs = performance.now() - validationStarted;
-                if (settlementExemptions.length)
-                    log.info(
-                        `Settlement exemptions cover ${frontmatter.settlementExemptNotes} note(s).`,
-                    );
+                // The whole tree is checked, references included: the `sql`
+                // tables and the lint are complete.
+                if (localRun && argv.root === undefined && argv.references !== false)
+                    finishExceptionStages(localRun, ["sql", "lint"]);
                 const errors = reportFindings(findings, {});
                 if (errors) {
                     log.error(`${findings.length} finding(s) across ${addresses.notes} note(s).`);
@@ -1496,6 +1724,7 @@ function lintCommand() {
                 process.exitCode = 1;
             } finally {
                 if (!argv[CONTENT_SESSION]) await session?.dispose();
+                if (localRun) reportExceptionRun(localRun, config);
             }
         },
     };
@@ -1741,7 +1970,9 @@ function contentBuildOutputs(config, packaging, { sqlTimingsFile } = {}) {
     const report = path.resolve(sqlTimingsFile);
     const refuse = (message) => {
         throw Object.assign(new Error(message), {
-            findings: [{ file: report, severity: "error", message }],
+            findings: [
+                { file: report, severity: "error", rule: "report.destination-refused", message },
+            ],
         });
     };
     const buildDir = path.join(config.rootDir, "build");
@@ -1831,12 +2062,77 @@ function writeSqlTimingsReport(file, report) {
         const refusal = reportDestinationRefusal(file);
         if (refusal)
             throw Object.assign(new Error(refusal), {
-                findings: [{ file, severity: "error", message: refusal }],
+                findings: [
+                    {
+                        file,
+                        severity: "error",
+                        rule: "report.destination-refused",
+                        message: refusal,
+                    },
+                ],
             });
         fs.renameSync(temporary, file);
         renamed = true;
     } finally {
         if (!renamed) fs.rmSync(temporary, { force: true });
+    }
+}
+
+const GUARD_OPTION = Object.freeze({
+    type: "string",
+    array: true,
+    describe:
+        "Run the guard module <module> as exception guard <name> and audit its exceptions with the content stages; repeatable",
+});
+
+/**
+ * The guard programs `--guard <name>=<module>` names, each module resolved
+ * against the working directory.
+ *
+ * @param {unknown} values - The option's values.
+ * @returns {{name: string, module: string}[]} Guard programs for the coordinator.
+ */
+function guardPrograms(values) {
+    return (Array.isArray(values) ? values : []).map((value) => {
+        const at = typeof value === "string" ? value.indexOf("=") : -1;
+        if (at < 1 || at === value.length - 1)
+            throw new Error(`--guard requires <name>=<module>, not ${JSON.stringify(value)}`);
+        return { name: value.slice(0, at), module: path.resolve(value.slice(at + 1)) };
+    });
+}
+
+/**
+ * Run the content command and the `--guard` modules as separate processes
+ * under one exception audit, and report the audit's findings.
+ *
+ * @param {{guard?: string[]}} argv - Parsed command arguments.
+ * @param {{kind: "run"} | {kind: "build", calendariaVersion: string, sqlTimings?: boolean, sqlTimingsFile?: string}} content - The content operation to coordinate.
+ * @returns {Promise<void>}
+ */
+async function coordinateGuards(argv, content) {
+    try {
+        if (process.env.PACKAGE_BUILD_EXCEPTION_STAGE)
+            throw new Error("--guard cannot be used inside a coordinated exception run");
+        const config = loadPackConfig();
+        const result = await runCoordinatedExceptions({
+            contentPackage: config.contentPackage,
+            entries: [...config.exceptions],
+            externalRules: configuredGuardRules(config),
+            cwd: process.cwd(),
+            guards: guardPrograms(argv.guard),
+            content,
+        });
+        for (const line of exceptionSummaryLines(config.exceptions, result.counts)) log.info(line);
+        for (const diagnostic of exceptionAuditFindings(
+            result.findings,
+            config,
+            configSourcePath(config) ?? packConfigPath(),
+        ))
+            emitDiagnostic(diagnostic);
+        if (result.exitCode) process.exitCode = result.exitCode;
+    } catch (error) {
+        reportFailure(error);
+        process.exitCode = 1;
     }
 }
 
@@ -1863,7 +2159,9 @@ function contentBuildCommand() {
                     describe:
                         "Write the SQL timing report to this file under build/ instead of stderr",
                 })
+                .option("guard", GUARD_OPTION)
                 .check((argv) => {
+                    guardPrograms(argv.guard);
                     if (
                         argv.sqlTimingsFile !== undefined &&
                         (typeof argv.sqlTimingsFile !== "string" ||
@@ -1876,6 +2174,17 @@ function contentBuildCommand() {
                     return true;
                 }),
         handler: async (argv) => {
+            if (argv.guard?.length)
+                return coordinateGuards(argv, {
+                    kind: "build",
+                    calendariaVersion: argv.calendariaVersion,
+                    ...(typeof argv.sqlTimings === "boolean" ?
+                        { sqlTimings: argv.sqlTimings }
+                    :   {}),
+                    ...(argv.sqlTimingsFile === undefined ?
+                        {}
+                    :   { sqlTimingsFile: argv.sqlTimingsFile }),
+                });
             const timings = createContentTimings();
             const sqlTimings = sqlTimingsRequested(argv) ? createSqlTimings() : undefined;
             let sqlTimingsDestination;
@@ -1885,6 +2194,7 @@ function contentBuildCommand() {
                 references: true,
                 [PREPARATION_REPORTED]: true,
                 [REPORTED_FAILURES]: new Set(),
+                [EXCEPTION_ABORTS]: new Set(),
             };
             const fail = (error) => {
                 reportContentFailure(error, shared);
@@ -1892,6 +2202,29 @@ function contentBuildCommand() {
             };
             try {
                 const config = loadPackConfig();
+                const coordinated = process.env.PACKAGE_BUILD_EXCEPTION_STAGE === "content";
+                if (coordinated && typeof process.send !== "function")
+                    throw new Error("coordinated content requires an IPC channel");
+                const exceptionRun =
+                    config.exceptions?.length || coordinated ?
+                        createExceptionRun({
+                            runId:
+                                coordinated ?
+                                    process.env.PACKAGE_BUILD_EXCEPTION_RUN_ID
+                                :   createExceptionRunId(),
+                            contentPackage: config.contentPackage,
+                            entries: config.exceptions ?? [],
+                            stages: [...PIPELINE_STAGES],
+                            externalRules: configuredGuardRules(config),
+                        })
+                    :   undefined;
+                const lintExceptionStage = exceptionRun?.stage("lint");
+                const compileExceptionStage = exceptionRun?.stage("compile");
+                const indexExceptionStage = exceptionRun?.stage("index");
+                const sqlExceptionStage = exceptionRun?.stage("sql");
+                const linkExceptionStage = exceptionRun?.stage("links");
+                if (lintExceptionStage) shared[EXCEPTION_LINT_STAGE] = lintExceptionStage;
+                if (linkExceptionStage) shared[EXCEPTION_LINK_STAGE] = linkExceptionStage;
                 const marker = path.join(config.paths.contentIndex, ".publication-ready");
                 const packaging = loadPackageBuildConfig();
                 const checked = contentBuildOutputs(config, packaging, {
@@ -1904,6 +2237,9 @@ function contentBuildCommand() {
                     timings,
                     trackChanges: true,
                     sqlTimings,
+                    exceptionStage: compileExceptionStage,
+                    indexExceptionStage,
+                    sqlExceptionStage,
                 });
                 if (config.art?.archives?.length && session.problems.length)
                     throw Object.assign(new Error("Content preparation failed"), {
@@ -1977,6 +2313,14 @@ function contentBuildCommand() {
                     await timings.measure("compile", () =>
                         packageCommand().handler({ ...shared, action: "compile" }),
                     );
+                if (exceptionRun) {
+                    const complete = staged && !shared[EXCEPTION_ABORTS].size;
+                    if (complete) finishExceptionStages(exceptionRun, PIPELINE_STAGES);
+                    if (!coordinated) reportExceptionRun(exceptionRun, config);
+                    else if (complete)
+                        for (const name of PIPELINE_STAGES)
+                            await sendExceptionSnapshot(exceptionRun.snapshot(name));
+                }
             } catch (error) {
                 if (Array.isArray(error.findings) && error.findings.length) {
                     for (const finding of error.findings) emitDiagnostic(finding);
@@ -2037,17 +2381,75 @@ function contentRunCommand() {
                 .option("out", {
                     type: "string",
                     describe: "Output directory for the index target",
+                })
+                .option("guard", GUARD_OPTION)
+                .check((argv) => {
+                    if (!guardPrograms(argv.guard).length) return true;
+                    if (
+                        !CONTENT_TARGETS.every((target) => argv.targets.includes(target)) ||
+                        argv.references === false ||
+                        argv.pack !== undefined ||
+                        argv.out !== undefined
+                    )
+                        throw new Error(
+                            `--guard requires every target (${CONTENT_TARGETS.join(" ")}) and no --pack, --out or --no-references`,
+                        );
+                    return true;
                 }),
         handler: async (argv) => {
+            if (argv.guard?.length) return coordinateGuards(argv, { kind: "run" });
             let session;
             const failures = new Set();
             const problems = new Set();
-            const shared = { ...argv, [PREPARATION_REPORTED]: true, [REPORTED_FAILURES]: failures };
+            const shared = {
+                ...argv,
+                [PREPARATION_REPORTED]: true,
+                [REPORTED_FAILURES]: failures,
+                [EXCEPTION_ABORTS]: new Set(),
+            };
             try {
                 const config = argv[CONTENT_CONFIG] ?? loadPackConfig();
-                session = await createContentSession({ config });
-                shared[CONTENT_SESSION] = session;
                 const targets = CONTENT_TARGETS.filter((target) => argv.targets.includes(target));
+                const coordinated = process.env.PACKAGE_BUILD_EXCEPTION_STAGE === "content";
+                if (
+                    coordinated &&
+                    (typeof process.send !== "function" ||
+                        targets.length !== CONTENT_TARGETS.length ||
+                        argv.references === false)
+                )
+                    throw new Error(
+                        "coordinated content requires an IPC channel and every content stage",
+                    );
+                const fullExceptionRun =
+                    config.exceptions?.length || coordinated ?
+                        createExceptionRun({
+                            runId:
+                                coordinated ?
+                                    process.env.PACKAGE_BUILD_EXCEPTION_RUN_ID
+                                :   createExceptionRunId(),
+                            contentPackage: config.contentPackage,
+                            entries: config.exceptions ?? [],
+                            stages: [...PIPELINE_STAGES],
+                            externalRules: configuredGuardRules(config),
+                        })
+                    :   undefined;
+                const lintExceptionStage =
+                    targets.includes("lint") ? fullExceptionRun?.stage("lint") : undefined;
+                const compileExceptionStage =
+                    targets.includes("compile") ? fullExceptionRun?.stage("compile") : undefined;
+                const indexExceptionStage = fullExceptionRun?.stage("index");
+                const sqlExceptionStage = fullExceptionRun?.stage("sql");
+                const linkExceptionStage =
+                    targets.includes("links") ? fullExceptionRun?.stage("links") : undefined;
+                session = await createContentSession({
+                    config,
+                    exceptionStage: compileExceptionStage,
+                    indexExceptionStage,
+                    sqlExceptionStage,
+                });
+                shared[CONTENT_SESSION] = session;
+                if (lintExceptionStage) shared[EXCEPTION_LINT_STAGE] = lintExceptionStage;
+                if (linkExceptionStage) shared[EXCEPTION_LINK_STAGE] = linkExceptionStage;
                 let preparationFailed = false;
                 try {
                     if (targets.includes("compile")) assertCompendiumOperation(config, "compile");
@@ -2074,6 +2476,26 @@ function contentRunCommand() {
                     else if (target === "links") await linksCommand().handler(shared);
                     else await packageCommand().handler({ ...shared, action: "compile" });
                 }
+                if (fullExceptionRun) {
+                    // Each target that ran over the whole tree finishes; the
+                    // `sql` tables are complete once a target prepared them.
+                    const complete =
+                        !preparationFailed && !shared[EXCEPTION_ABORTS].size ?
+                            [
+                                ...targets.filter(
+                                    (target) =>
+                                        (target !== "lint" || argv.references !== false) &&
+                                        (target !== "compile" || argv.pack === undefined),
+                                ),
+                                ...(targets.some((target) => target !== "index") ? ["sql"] : []),
+                            ]
+                        :   [];
+                    finishExceptionStages(fullExceptionRun, complete);
+                    if (!coordinated) reportExceptionRun(fullExceptionRun, config);
+                    else if (complete.length === PIPELINE_STAGES.length)
+                        for (const name of PIPELINE_STAGES)
+                            await sendExceptionSnapshot(fullExceptionRun.snapshot(name));
+                }
             } catch (error) {
                 reportContentFailure(error, shared);
                 process.exitCode = 1;
@@ -2096,16 +2518,35 @@ function linksCommand() {
         },
         handler: async (argv) => {
             let session;
+            let localRun;
+            let config;
             try {
-                const config =
-                    argv[CONTENT_SESSION]?.config ?? argv[CONTENT_CONFIG] ?? loadPackConfig();
+                config = argv[CONTENT_SESSION]?.config ?? argv[CONTENT_CONFIG] ?? loadPackConfig();
                 const contentBase = argv.root ?? config.paths.content;
+
+                localRun =
+                    config.exceptions?.length && !argv[CONTENT_SESSION] ?
+                        createExceptionRun({
+                            runId: createExceptionRunId(),
+                            contentPackage: config.contentPackage,
+                            entries: config.exceptions,
+                            stages: ["index", "sql", "links"],
+                            externalRules: configuredGuardRules(config),
+                        })
+                    :   undefined;
+                const localLinkStage = argv[EXCEPTION_LINK_STAGE] ?? localRun?.stage("links");
 
                 const scope = { skipDirectories: config.skipDirectories };
                 // Enumerated once and shared, as in `lint`, and a note
                 // it cannot record is reported rather than thrown.
                 session =
-                    argv[CONTENT_SESSION] ?? (await createContentSession({ config, contentBase }));
+                    argv[CONTENT_SESSION] ??
+                    (await createContentSession({
+                        config,
+                        contentBase,
+                        indexExceptionStage: localRun?.stage("index"),
+                        sqlExceptionStage: localRun?.stage("sql"),
+                    }));
                 session.assertContext({ config, contentBase });
                 const { problems: corpusProblems } = session;
                 if (!argv[PREPARATION_REPORTED])
@@ -2121,11 +2562,13 @@ function linksCommand() {
                         emitDiagnostic({
                             file: cachedIndexPath(config, s.package),
                             severity: "error",
+                            rule: "content.index-unusable",
                             message: `unusable content index: ${s.reason}`,
                         });
                     }
                     log.error("Re-run `package-build deps fetch`.");
                     process.exitCode = 1;
+                    argv[EXCEPTION_ABORTS]?.add(true);
                     return;
                 }
 
@@ -2138,9 +2581,19 @@ function linksCommand() {
                         console.error(formatUnaddressableFinding(f, config));
                     }
                     process.exitCode = 1;
+                    argv[EXCEPTION_ABORTS]?.add(true);
                     return;
                 }
 
+                const audited = auditLinks(index);
+                const retain = (finding) =>
+                    !(
+                        localLinkStage &&
+                        typeof finding.rule === "string" &&
+                        typeof finding.address === "string" &&
+                        config.exceptions?.some((entry) => entry.rule === finding.rule) &&
+                        localLinkStage.suppress({ rule: finding.rule, address: finding.address })
+                    );
                 const {
                     deadAnchors,
                     deadAddresses,
@@ -2149,14 +2602,24 @@ function linksCommand() {
                     frontmatterLinks,
                     homepageLinks,
                     usedManifest,
-                } = auditLinks(index);
-                const systemReferences = index.notes.flatMap((note) =>
-                    systemAddressFindings(note, {
-                        index,
-                        schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
-                        systems: systemBlocksFor(config, { schemaSystem: "sohl" }),
-                    }),
-                );
+                } = {
+                    ...audited,
+                    deadAnchors: audited.deadAnchors.filter(retain),
+                    deadAddresses: audited.deadAddresses.filter(retain),
+                    deadEmbeds: audited.deadEmbeds.filter(retain),
+                    unlabelledLinks: audited.unlabelledLinks.filter(retain),
+                    frontmatterLinks: audited.frontmatterLinks.filter(retain),
+                    homepageLinks: audited.homepageLinks.filter(retain),
+                };
+                const systemReferences = index.notes
+                    .flatMap((note) =>
+                        systemAddressFindings(note, {
+                            index,
+                            schemas: { ...ENGINE_NOTE_SCHEMAS, ...NOTE_SCHEMAS },
+                            systems: systemBlocksFor(config, { schemaSystem: "sohl" }),
+                        }),
+                    )
+                    .filter(retain);
 
                 // Worded by the shared table, like every finding below it: a
                 // sentence written here is free to describe the same defect
@@ -2167,6 +2630,8 @@ function linksCommand() {
                         file: d.note.file,
                         ...positionOfLiteral(d.note.raw, d.text, d.occurrence),
                         severity: "error",
+                        ...(d.rule ? { rule: d.rule } : {}),
+                        ...(d.address ? { address: d.address } : {}),
                         message: linkFindingMessage({
                             reason: d.reason,
                             target: d.target,
@@ -2184,6 +2649,8 @@ function linksCommand() {
                         file: d.note.file,
                         ...positionOfLiteral(d.note.raw, d.text, d.occurrence),
                         severity: "error",
+                        ...(d.rule ? { rule: d.rule } : {}),
+                        ...(d.address ? { address: d.address } : {}),
                         // An embed's directive speaks the image vocabulary and
                         // carries its own sentence; everything else is worded
                         // by the shared table.
@@ -2195,12 +2662,17 @@ function linksCommand() {
                         file: f.note.file,
                         ...positionOfLiteral(f.note.raw, f.link),
                         severity: "error",
+                        ...(f.rule ? { rule: f.rule } : {}),
+                        ...(f.address ? { address: f.address } : {}),
                         message:
                             `wikilink ${f.link} authored in frontmatter at ` +
                             `${f.path} — frontmatter is data and is never resolved`,
                     });
                 }
                 for (const finding of systemReferences) emitDiagnostic(finding);
+                // Every link of the whole tree is checked.
+                if (localRun && argv.root === undefined)
+                    finishExceptionStages(localRun, ["sql", "links"]);
 
                 // The package homepage. Its addresses are markdown links and
                 // `landing:` url/href fields rather than wikilinks — it is
@@ -2211,6 +2683,8 @@ function linksCommand() {
                         file: h.note.file,
                         ...positionOfLiteral(h.note.raw, h.text, h.occurrence),
                         severity: "error",
+                        ...(h.rule ? { rule: h.rule } : {}),
+                        ...(h.address ? { address: h.address } : {}),
                         message: `${h.field}: ${h.message}`,
                     });
                 }
@@ -2242,6 +2716,7 @@ function linksCommand() {
                 process.exitCode = 1;
             } finally {
                 if (!argv[CONTENT_SESSION]) await session?.dispose();
+                if (localRun) reportExceptionRun(localRun, config);
             }
         },
     };
@@ -2319,8 +2794,23 @@ function contentIndexCommand() {
                 const config =
                     argv[CONTENT_SESSION]?.config ?? argv[CONTENT_CONFIG] ?? loadPackConfig();
                 const contentBase = argv.root ?? config.paths.content;
+                const localRun =
+                    config.exceptions?.length && !argv[CONTENT_SESSION] ?
+                        createExceptionRun({
+                            runId: createExceptionRunId(),
+                            contentPackage: config.contentPackage,
+                            entries: config.exceptions,
+                            stages: ["index"],
+                            externalRules: configuredGuardRules(config),
+                        })
+                    :   undefined;
                 session =
-                    argv[CONTENT_SESSION] ?? (await createContentSession({ config, contentBase }));
+                    argv[CONTENT_SESSION] ??
+                    (await createContentSession({
+                        config,
+                        contentBase,
+                        indexExceptionStage: localRun?.stage("index"),
+                    }));
                 session.assertContext({ config, contentBase });
                 const publication = await session.publication();
                 const { file, notes, bytes, full, draft, stub, dictionary, terms } =
@@ -2421,6 +2911,9 @@ function pdfCommand() {
                     return;
                 }
                 const result = await buildPdf({
+                    config: argv[CONTENT_CONFIG],
+                    session: argv[CONTENT_SESSION],
+                    exceptionTracker: argv[EXCEPTION_SITE_STAGE],
                     edition: argv.edition,
                     ...(argv.book !== undefined ? { book: String(argv.book) } : {}),
                     ...(argv.out ? { out: argv.out } : {}),
@@ -2435,6 +2928,9 @@ function pdfCommand() {
                 // resolve is an error, because the same statement is wrong in
                 // Foundry and on the website too.
                 const errors = reportFindings(result.findings, {});
+                // Every declared book, compiled, renders the whole selection.
+                if (argv.book === undefined && argv.compile !== false && !result.reason)
+                    argv[EXCEPTION_SITE_STAGE]?.finish();
                 for (const report of result.imageReports ?? []) {
                     log.info(`${report.file}: ${report.message}`);
                 }
@@ -2449,6 +2945,10 @@ function pdfCommand() {
 
                 for (const book of result.books) {
                     const { stats } = book;
+                    if (!stats) {
+                        log.info(`${book.id}: book was not written`);
+                        continue;
+                    }
                     log.info(
                         `${book.id}: ${stats.notes} entr(ies) and ${stats.prose} prose ` +
                             `file(s) across ${stats.sections} section(s)` +
@@ -2496,6 +2996,7 @@ function reportSiteBuild(result) {
         emitDiagnostic({
             file: cachedIndexPath(loadPackConfig(), s.package),
             severity: "error",
+            rule: "content.index-unusable",
             message: `unusable content index: ${s.reason}`,
         });
     }
@@ -2537,14 +3038,14 @@ function siteCommand() {
                 .command(
                     withSiteBuildConfig(
                         withIndexPreflight(
-                            withBodyPreflight(siteBuildCommand()),
+                            withSiteExceptions(withBodyPreflight(siteBuildCommand()), "site"),
                             publishesContentPages,
                         ),
                     ),
                 )
                 .command(
                     withIndexPreflight(
-                        withBodyPreflight(siteServeCommand()),
+                        withSiteExceptions(withBodyPreflight(siteServeCommand()), "preview"),
                         publishesContentPages,
                     ),
                 )
@@ -2560,7 +3061,33 @@ function withSiteBuildConfig(command) {
         handler: async (argv) => {
             try {
                 const authored = argv[CONTENT_CONFIG] ?? loadPackConfig();
-                checkHomepage(authored.homepage, authored.contentPackage, authored.site.base);
+                try {
+                    checkHomepage(authored.homepage, authored.contentPackage, authored.site.base);
+                } catch (error) {
+                    const failure = /** @type {{field?: string, rule?: string}} */ (error);
+                    if (error instanceof Error && failure.field === "homepage" && failure.rule) {
+                        const source = configSourcePath(authored) ?? packConfigPath();
+                        const file =
+                            source?.endsWith(".mjs") ? source : (
+                                path.join(authored.rootDir, "package.json")
+                            );
+                        let position = {};
+                        try {
+                            if (!file.endsWith(".mjs"))
+                                position = positionOfYamlPath(
+                                    fs.readFileSync(file, "utf8"),
+                                    ["homepage"],
+                                    {
+                                        key: true,
+                                    },
+                                );
+                        } catch {
+                            // A missing package manifest has no recoverable key position.
+                        }
+                        Object.assign(error, { file, position });
+                    }
+                    throw error;
+                }
                 const config = siteBuildConfig(authored, {
                     root: argv.root,
                     baseUrl: argv.baseUrl,
@@ -2594,6 +3121,8 @@ export function reportSiteFindings(findings) {
                 ...positionOfYamlPath(configText, ["site", ...finding.param]),
                 severity: finding.severity,
                 message: finding.message,
+                ...(finding.rule ? { rule: finding.rule } : {}),
+                ...(finding.address ? { address: finding.address } : {}),
             });
         } else {
             emitDiagnostic({
@@ -2602,6 +3131,8 @@ export function reportSiteFindings(findings) {
                 column: finding.line === undefined ? undefined : (finding.column ?? 1),
                 severity: finding.severity,
                 message: finding.message,
+                ...(finding.rule ? { rule: finding.rule } : {}),
+                ...(finding.address ? { address: finding.address } : {}),
             });
         }
     }
@@ -2657,8 +3188,11 @@ function siteBuildCommand() {
                     config,
                     out,
                     session: argv[CONTENT_SESSION],
+                    exceptionTracker: argv[EXCEPTION_SITE_STAGE],
                     progress: (message) => log.info(message),
                 });
+                // Every page is rendered, a page in error included.
+                argv[EXCEPTION_SITE_STAGE]?.finish();
                 // A note in error is written as its page shows it, and the
                 // build fails without indexing a site that is not to be
                 // deployed.
@@ -2751,6 +3285,8 @@ function siteServeCommand() {
                     out: siteDirectory(config, root),
                     host: argv.host,
                     port: argv.port,
+                    exceptionTracker: argv[EXCEPTION_SITE_STAGE],
+                    session: argv[CONTENT_SESSION],
                     report: (event) => {
                         if (event.kind === "progress") log.info(event.message);
                         else if (event.kind === "error") {
@@ -2914,6 +3450,7 @@ function mapCommand() {
                     emitDiagnostic({
                         file: cachedIndexPath(config, s.package),
                         severity: "error",
+                        rule: "content.index-unusable",
                         message: `unusable content index: ${s.reason}`,
                     });
                 }
@@ -3000,12 +3537,23 @@ function reportEncoding(config, found) {
             file,
             ...(text ? positionOfYamlPath(text, ["languages"], { key: true }) : {}),
             severity: "error",
+            rule: "encoding.language-unknown",
             message: found.problem,
         });
     } else if (found.about === "word")
         // A word of the passage given, which sits in no file.
-        emitDiagnostic({ severity: "error", message: found.problem });
-    else emitDiagnostic({ file: config.paths.content, severity: "error", message: found.problem });
+        emitDiagnostic({
+            severity: "error",
+            rule: "encoding.word-unmappable",
+            message: found.problem,
+        });
+    else
+        emitDiagnostic({
+            file: config.paths.content,
+            severity: "error",
+            rule: "encoding.note-unknown",
+            message: found.problem,
+        });
     process.exitCode = 1;
 }
 
@@ -3135,6 +3683,7 @@ function coreCommand() {
                     emitDiagnostic({
                         file: config.paths.content,
                         severity: "error",
+                        rule: "content.core-report-problem",
                         message: report.problem,
                     });
                     process.exitCode = 1;
@@ -3241,6 +3790,7 @@ function reachabilityCommand() {
                     emitDiagnostic({
                         file: o.file,
                         severity: "error",
+                        rule: "content.note-unreachable",
                         message:
                             `unreachable from ${dir}/${argv.file} — nothing ` +
                             `in ${dir} links to it`,
@@ -3504,6 +4054,10 @@ async function diffAddresses(config, argv) {
         emitDiagnostic({
             ...locateAddressFinding(finding, noteFiles),
             severity,
+            rule:
+                finding.kind === "renamed" ?
+                    "content.address-changed"
+                :   "content.address-withdrawn",
             message: addressFindingMessage(finding),
         });
     }
@@ -4233,6 +4787,7 @@ function itemsCommand() {
                             formatDiagnostic({
                                 ...item,
                                 severity: "info",
+                                rule: "content.item-block-missing",
                                 message: `${group.kind} (${group.count} missing; ${report.total} total): ${item.name}${item.address ? ` (${item.address})` : ""} has no ${report.system} block`,
                             }) + "\n",
                         );
@@ -4253,6 +4808,7 @@ function itemsCommand() {
                             file: path.relative(process.cwd(), file),
                             ...position,
                             severity: "info",
+                            rule: "content.item-block-complete",
                             message: `0 items lack a ${report.system} block`,
                         }) + "\n",
                     );

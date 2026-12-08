@@ -127,6 +127,56 @@ describe("currentDate locator", () => {
     });
 });
 
+describe("diagnostic exception locator", () => {
+    it("locates the bad address of a later exception at its authored field", () => {
+        const source = `${MINIMAL}\nexceptions:\n  - rule: settlement.notes\n    address: place-valid\n    reason: First\n  - rule: settlement.notes\n    address: place--bad\n    reason: Second\n`;
+        const { err } = failureFor(source);
+        expect(err.message).toContain("`exceptions[1].address` must be a note address pattern");
+        const at = locatorOf(err.message);
+        expect(textAt(source, at.line, at.column)).toContain("place--bad");
+        expect(err.message).toContain("[config.exception-address]");
+    });
+
+    it("locates an unknown exception rule at its authored field", () => {
+        const source = `${MINIMAL}\nexceptions:\n  - rule: settlement.misspelled\n    address: place-valid\n    reason: Example\n`;
+        const { err } = failureFor(source);
+        expect(err.message).toContain("[config.exception-unknown-rule]");
+        const at = locatorOf(err.message);
+        expect(textAt(source, at.line, at.column)).toContain("settlement.misspelled");
+    });
+
+    it("locates an unwaivable exception rule at its authored field", () => {
+        const source = `${MINIMAL}\nexceptions:\n  - rule: content.table-incomplete\n    address: place-valid\n    reason: Example\n`;
+        const { err } = failureFor(source);
+        expect(err.message).toContain(
+            "`exceptions[0].rule` names content.table-incomplete, which no exception can waive",
+        );
+        expect(err.message).toContain("[config.exception-unwaivable]");
+        const at = locatorOf(err.message);
+        expect(textAt(source, at.line, at.column)).toContain("content.table-incomplete");
+    });
+
+    it("refuses an exception for a rule only the configuration stage owns at load", () => {
+        const source = `${MINIMAL}\nexceptions:\n  - rule: config.list\n    address: place-valid\n    reason: Example\n`;
+        const { err } = failureFor(source);
+        expect(err.message).toContain(
+            "`exceptions[0].rule` names config.list, which no exception can waive",
+        );
+        expect(err.message).toContain("[config.exception-unwaivable]");
+    });
+
+    it("refuses an urban-share exception under the complete population policy at load", () => {
+        const source = `${MINIMAL}\npackageBuild:\n  settlementPopulation:\n    mode: complete\nexceptions:\n  - rule: settlement.urban-share\n    address: place-valid\n    reason: Example\n`;
+        const { err } = failureFor(source);
+        expect(err.message).toContain(
+            "`exceptions[0].rule` urban-share is not allowed in complete mode",
+        );
+        expect(err.message).toContain("[config.exception-urban-share-complete]");
+        const at = locatorOf(err.message);
+        expect(textAt(source, at.line, at.column)).toContain("settlement.urban-share");
+    });
+});
+
 describe("yamlKeyPath", () => {
     it("splits a dotted path into map keys", () => {
         expect(yamlKeyPath("site.sections.affliction.title")).toEqual([
@@ -189,7 +239,7 @@ describe("a configuration error carries the position of its key", () => {
         expect(err.message).toBe(
             `${file}:11:42: error: package-build config: ` +
                 "`site.notfound.sitenown` is not a recognized option " +
-                "(expected one of: tagline, sitenoun, heroimage, links).",
+                "(expected one of: tagline, sitenoun, heroimage, links). [config.unknown-key]",
         );
         const { line, column } = locatorOf(err.message);
         expect(textAt(text, line, column)).toMatch(/^sitenown/);
@@ -236,7 +286,7 @@ describe("a configuration error carries the position of its key", () => {
         const { err, file } = failureFor(text);
 
         expect(err.message).toBe(
-            `${file}: error: package-build config: \`packs\` must be an array.`,
+            `${file}: error: package-build config: \`packs\` must be an array. [config.list]`,
         );
     });
 
@@ -247,7 +297,7 @@ describe("a configuration error carries the position of its key", () => {
 
         expect(err.message).toBe(
             `${file}:13:19: error: package-build config: ` +
-                "`packageBuild.container.stages.qa.port` must be a number.",
+                "`packageBuild.container.stages.qa.port` must be a number. [config.number]",
         );
         const { line, column } = locatorOf(err.message);
         expect(textAt(text, line, column)).toMatch(/^port/);
@@ -259,7 +309,8 @@ describe("a configuration error carries the position of its key", () => {
         const err = await loadFresh(file);
 
         expect(err.message).toBe(
-            `${file}:10:1: error: package-build config: ` + "`skipDirectories` must be an array.",
+            `${file}:10:1: error: package-build config: ` +
+                "`skipDirectories` must be an array. [config.list]",
         );
     });
 });
@@ -270,7 +321,7 @@ describe("what cannot be located", () => {
         const { err, file } = failureFor(text);
         expect(err.message).toBe(
             `${file}: error: package-build config: ` +
-                "`compatibility.minimum` is required for a Foundry package.",
+                "`compatibility.minimum` is required for a Foundry package. [config.compatibility-minimum-required]",
         );
     });
 
@@ -295,7 +346,7 @@ describe("what cannot be located", () => {
         const err = await loadFresh(file);
 
         expect(err.message).toBe(
-            `${file}: error: package-build config: \`packs\` must be an array.`,
+            `${file}: error: package-build config: \`packs\` must be an array. [config.list]`,
         );
         // A dropped field must not leave an empty one behind: `file::` is a
         // malformed locator that no parser resolves.

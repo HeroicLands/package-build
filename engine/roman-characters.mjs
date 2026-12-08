@@ -114,7 +114,7 @@ export function romanInventoriesOf(records, languages = {}) {
  *   the state the text closes in. Its unclosed quotations are left for
  *   {@link romanUnclosedQuotations} at the end of the stream. Without it the
  *   text is a stream of its own and its unclosed quotations are reported.
- * @returns {Array<{offset: number, message: string}>}
+ * @returns {Array<{offset: number, message: string, rule: string}>}
  */
 export function romanTextProblems(text, inventory, stream) {
     const out = [];
@@ -131,7 +131,7 @@ export function romanTextProblems(text, inventory, stream) {
         sentenceStart = false;
         if (quotes.length) quotes.at(-1).hasText = true;
     };
-    const report = (offset, message) => out.push({ offset, message });
+    const report = (offset, message, rule) => out.push({ offset, message, rule });
     for (let offset = 0; offset < text.length;) {
         const char = String.fromCodePoint(text.codePointAt(offset));
         // Verse retains this escape so the encoder can distinguish a literal
@@ -153,6 +153,7 @@ export function romanTextProblems(text, inventory, stream) {
             report(
                 offset,
                 `\`${cluster}\` is not NFC spelling in \`${inventory.language}\`; write \`${cluster.normalize("NFC")}\``,
+                "content.roman-not-nfc",
             );
             offset += cluster.length;
             sentenceText();
@@ -185,12 +186,17 @@ export function romanTextProblems(text, inventory, stream) {
             report(
                 offset,
                 `write \`${char === "<" ? "«" : "»"}\` for a quotation, not \`${char}${char}\``,
+                "content.roman-quotation-doubled-angle",
             );
             offset += 2;
             continue;
         }
         if (text.startsWith("...", offset)) {
-            report(offset, "write the ellipsis `…`, not three periods `...`");
+            report(
+                offset,
+                "write the ellipsis `…`, not three periods `...`",
+                "content.roman-ellipsis-periods",
+            );
             offset += 3;
             continue;
         }
@@ -198,41 +204,59 @@ export function romanTextProblems(text, inventory, stream) {
             report(
                 offset,
                 `\`${char}\` (${codeName(char)}) is not standard Roman punctuation; write \`,\` for a pause within a sentence or \`.\` between complete sentences`,
+                "content.roman-punctuation-nonstandard",
             );
         } else if (/^["“”]$/u.test(char)) {
             report(
                 offset,
                 "write `«…»` for an outer quotation and `‹…›` for a quotation inside it",
+                "content.roman-quotation-mark",
             );
         } else if (isSettingScriptCodePoint(char.codePointAt(0))) {
             report(
                 offset,
                 `write the setting-script character ${codeName(char)} as \`⟦${codeName(char)}⟧\` or by its encoding's codage name`,
+                "content.roman-setting-script-character",
             );
         } else if (char === "^" && !inventory.characters.has(char)) {
             report(
                 offset,
                 "`^` is line-start indentation; elsewhere it must be a declared language addition in `data.roman`",
+                "content.roman-caret",
             );
         } else if (!STANDARD.has(char) && !inventory.characters.has(char)) {
             report(
                 offset,
                 `\`${char}\` (${codeName(char)}) is not in \`${inventory.language}\`'s \`data.roman\` inventory`,
+                "content.roman-character-undeclared",
             );
         }
         if (char === "«" || char === "‹") {
             const expected = quotes.length % 2 === 0 ? "«" : "‹";
             if (char !== expected)
-                report(offset, `a quotation at this depth opens with \`${expected}\``);
+                report(
+                    offset,
+                    `a quotation at this depth opens with \`${expected}\``,
+                    "content.roman-quotation-depth",
+                );
             quotes.push({ char, offset, sentenceStart, hasText: false });
             sentenceStart = true;
         } else if (char === "»" || char === "›") {
             const opening = quotes.at(-1);
             const expected = opening?.char === "«" ? "»" : "›";
-            if (!opening) report(offset, `quotation closer \`${char}\` has no opening quotation`);
+            if (!opening)
+                report(
+                    offset,
+                    `quotation closer \`${char}\` has no opening quotation`,
+                    "content.roman-quotation-unopened",
+                );
             else {
                 if (char !== expected)
-                    report(offset, `this quotation closes with \`${expected}\`, not \`${char}\``);
+                    report(
+                        offset,
+                        `this quotation closes with \`${expected}\`, not \`${char}\``,
+                        "content.roman-quotation-mismatched",
+                    );
                 quotes.pop();
                 sentenceStart = opening.sentenceStart && !opening.hasText;
                 if (opening.hasText) sentenceText();
@@ -243,10 +267,15 @@ export function romanTextProblems(text, inventory, stream) {
                 report(
                     offset,
                     `\`${char}\` is immediately followed by a terminal (\`.\`, \`?\`, \`‼\` or \`!\`) except at the end of a run`,
+                    "content.roman-pause-terminal",
                 );
         } else if (TERMINALS.has(char)) {
             if (sentenceStart)
-                report(offset, `terminal \`${char}\` has no sentence text before it`);
+                report(
+                    offset,
+                    `terminal \`${char}\` has no sentence text before it`,
+                    "content.roman-terminal-empty",
+                );
             sentenceStart = true;
         } else sentenceText();
         offset += char.length;
@@ -281,11 +310,12 @@ export function romanPunctuationState() {
 /**
  * Findings for quotations still open at the end of a stream.
  * @param {ReadonlyArray<RomanQuotation>} quotes - The open quotations.
- * @returns {Array<{offset: number, message: string}>} At each opening's `offset`.
+ * @returns {Array<{offset: number, message: string, rule: string}>} At each opening's `offset`.
  */
 export function romanUnclosedQuotations(quotes) {
     return quotes.map((opening) => ({
         offset: opening.offset,
         message: `quotation \`${opening.char}\` needs its closing \`${opening.char === "«" ? "»" : "›"}\``,
+        rule: "content.roman-quotation-unclosed",
     }));
 }

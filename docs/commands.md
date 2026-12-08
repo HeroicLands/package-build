@@ -828,7 +828,10 @@ reached. Reads `packageBuild.lang.primary`, and every file matching
 `packageBuild.lang.scripts` and `packageBuild.lang.templates`. A repository
 that generates keys by a convention of its own names a module in
 `packageBuild.lang.references`, exporting `references(context) ->
-ReferenceSet`. Writes nothing.
+ReferenceSet`. A key reached in a way no scan can see is waived by a
+`coverage.key-unreferenced` entry in `exceptions` that names the key or a key
+pattern; the command prints the summary of exception use and audits those
+entries. Writes nothing.
 
 **OPTIONS**
 
@@ -839,8 +842,9 @@ ReferenceSet`. Writes nothing.
 **EXIT STATUS**
 
 1 if any reference is missing (an unreferenced key alone does not fail it).
-1 if the configured source globs match nothing at all. 1 on any other thrown
-error. Otherwise 0.
+1 if a `coverage.key-unreferenced` exception matches no declared key or
+suppresses nothing. 1 if the configured source globs match nothing at all. 1 on
+any other thrown error. Otherwise 0.
 
 **EXAMPLES**
 
@@ -870,8 +874,11 @@ package-build lang hardcoded
 
 Does the markup's user-visible text go through localization, and does each
 template still compile? The reverse of `coverage`, which is blind to a
-template that mentions no key at all. Reads every file matching
-`packageBuild.lang.templates`; writes nothing.
+template that mentions no key at all. A literal that is deliberately not prose,
+such as an expression shown as a placeholder, is waived by a
+`lang.hardcoded-text` entry in `exceptions` that names the literal; the command
+prints the summary of exception use and audits those entries. Reads every file
+matching `packageBuild.lang.templates`; writes nothing.
 
 **OPTIONS**
 
@@ -880,7 +887,8 @@ None.
 **EXIT STATUS**
 
 1 if any user-visible literal is unlocalized or any template fails to
-compile. 1 if `packageBuild.lang.templates` matches nothing. 1 on any other
+compile. 1 if a `lang.hardcoded-text` exception matches no literal or
+suppresses nothing. 1 if `packageBuild.lang.templates` matches nothing. 1 on any other
 thrown error. Otherwise 0.
 
 **EXAMPLES**
@@ -1755,7 +1763,7 @@ Build indexes, calendars, assets and packs from one captured content tree.
 **SYNOPSIS**
 
 ```text
-package-build content build --calendaria-version <version> [--sql-timings] [--sql-timings-file <path>]
+package-build content build --calendaria-version <version> [--sql-timings] [--sql-timings-file <path>] [--guard <name>=<module>]...
 ```
 
 **DESCRIPTION**
@@ -1824,6 +1832,20 @@ compilation. Stage times are exclusive: a nested SQL preparation is charged to
 SQL rather than its calling stage. Counts, preparation reuse and peak process
 RSS accompany the timings; importing the CLI and validating its arguments happen
 before the measured build interval.
+
+**Guards**
+
+Each `--guard <name>=<module>` runs a guard module that uses
+`createExceptionGuard` as exception guard `<name>`, so that its exceptions are
+audited with the build's. The build then runs in a process of its own,
+followed by each guard in turn, and the command reports
+`config.exception-unmatched` and `config.exception-unused` once all of them
+finish. The module path is resolved against the working directory. See
+[Guards](configuration.md#guards).
+
+```bash
+package-build content build --calendaria-version 1.4.2 --guard outline=scripts/outline.mjs --guard coverage=scripts/coverage.mjs
+```
 
 **SQL timing report**
 
@@ -1940,6 +1962,7 @@ package-build content build --calendaria-version 1.4.2 --sql-timings-file build/
 | `--calendaria-version` | string  | required | Calendaria import version, e.g. 1.4.2.                                            |
 | `--sql-timings`        | boolean | false    | Report the SQL work and its wall time; also `PACKAGE_BUILD_SQL_TIMINGS=1`.        |
 | `--sql-timings-file`   | string  | stderr   | Write the SQL timing report to this file under `build/`; implies `--sql-timings`. |
+| `--guard`              | string  | none     | Run `<name>=<module>` as an exception guard audited with the build; repeatable.   |
 
 **EXIT STATUS**
 
@@ -1967,7 +1990,7 @@ Run selected content checks and outputs from one captured source tree.
 **SYNOPSIS**
 
 ```text
-package-build content run <targets..> [--no-references] [--pack <name>] [--out <dir>]
+package-build content run <targets..> [--no-references] [--pack <name>] [--out <dir>] [--guard <name>=<module>]...
 ```
 
 **DESCRIPTION**
@@ -1996,13 +2019,23 @@ Selecting `compile` applies the package command's existing package-kind rule
 before any writer. A documentation package can select `index` alone; selecting
 `index compile` reports the compile refusal and leaves its index untouched.
 
+Each `--guard <name>=<module>` runs a guard module that uses
+`createExceptionGuard` as exception guard `<name>`, so that its exceptions are
+audited with the content stages'. It requires every target and no `--pack`,
+`--out` or `--no-references`. The content run then runs in a process of its
+own, followed by each guard in turn, and the command reports
+`config.exception-unmatched` and `config.exception-unused` once all of them
+finish. The module path is resolved against the working directory. See
+[Guards](configuration.md#guards).
+
 **OPTIONS**
 
-| Option            | Type    | Default                  | Description                                 |
-| ----------------- | ------- | ------------------------ | ------------------------------------------- |
-| `--references`    | boolean | true                     | Check frontmatter references during `lint`. |
-| `--pack` `<name>` | string  | all configured packs     | Restrict `compile` to this pack.            |
-| `--out` `<dir>`   | string  | configured content index | Set the `index` output directory.           |
+| Option                      | Type    | Default                  | Description                                              |
+| --------------------------- | ------- | ------------------------ | -------------------------------------------------------- |
+| `--references`              | boolean | true                     | Check frontmatter references during `lint`.              |
+| `--pack` `<name>`           | string  | all configured packs     | Restrict `compile` to this pack.                         |
+| `--out` `<dir>`             | string  | configured content index | Set the `index` output directory.                        |
+| `--guard` `<name>=<module>` | string  | none                     | Run an exception guard audited with the run; repeatable. |
 
 **EXIT STATUS**
 
@@ -2015,6 +2048,7 @@ arguments or preparation fail, or any selected target reports an error.
 package-build content run lint links
 package-build content run index compile
 package-build content run index lint links compile
+package-build content run index lint links compile --guard spelling=scripts/spelling.mjs
 ```
 
 **SEE ALSO**
@@ -2366,15 +2400,20 @@ Check command declarations in authored Markdown and references to runnable
 programs. Public npm scripts require documentation; runnable programs under
 `scripts/`, `utils/` and `tools/` require a declared reference or documentation.
 Supporting libraries, hooks and workflows contribute known references; dynamic
-code outside the program folders needs no exemption. Documented npm scripts
-also need no exemption for dynamic executables. Known references to missing
+code outside the program folders needs no exception. Documented npm scripts
+also need no exception for dynamic executables. Known references to missing
 scoped programs and invalid command declarations remain errors.
+
+A script or program deliberately left undocumented is waived by an entry in
+`exceptions`: the `commands.script-*` rules take the npm script name as the
+address, and the `commands.program-*` rules take the repository-relative file
+path. The command prints the summary of exception use and audits those entries.
 
 Keep one-off utilities under `contrib/`, with a README explaining their purpose
 and use. Every populated `contrib/` directory requires its own README. Programs
-there are exempt from the check. The
-[configuration reference](configuration.md#command-documentation-exemptions)
-gives the full policy and a reasoned-exemption example.
+there are not checked. The
+[configuration reference](configuration.md#command-documentation-check)
+gives the full policy and an example of the exceptions.
 
 **OPTIONS**
 
@@ -2384,7 +2423,8 @@ declarations from the repository.
 **EXIT STATUS**
 
 0 when command documentation is valid. 1 when a declaration, reference or
-configuration fails validation. Findings name the source file and its available
+configuration fails validation, or an exception for the check's rules matches
+nothing or suppresses nothing. Findings name the source file and its available
 line and column.
 
 **EXAMPLES**
@@ -2395,7 +2435,7 @@ package-build docs commands
 
 **SEE ALSO**
 
-`package-build docs info`, [Command documentation exemptions](configuration.md#command-documentation-exemptions).
+`package-build docs info`, [Command documentation check](configuration.md#command-documentation-check).
 
 ### `package-build docs info`
 
@@ -2697,9 +2737,15 @@ dependencies; exact Item UUID validation remains part of compilation. Reads
 the content tree named by `root`, defaulting to
 `paths.content`; writes nothing.
 
-Lint and publication apply the configured [settlement population policy](configuration.md#settlement-population). Lint reports the number of notes with suppressed settlement violations. Each configured
-settlement exemption that matches no eligible violation is an error. Publication applies
-the selectors without reporting stale entries.
+Lint and publication apply the configured [settlement population policy](configuration.md#settlement-population)
+and the [`exceptions` list](configuration.md#diagnostic-exceptions). When
+exceptions are configured, lint ends with the number of findings each one
+suppressed. Lint audits only the exceptions whose rules are owned by `sql` and
+`lint` alone, and only when it runs over the whole content tree with references
+checked. A settlement rule is also owned by `index` and `compile`, so only a
+full `content run index lint links compile` or `content build` reports an
+unmatched or unused settlement exception; see
+[auditing and the run summary](configuration.md#auditing-and-the-run-summary).
 
 Every configured language note declares `data.roman`, the NFC Roman characters
 the language adds to the shared standard: letters in accepted cases, accents,

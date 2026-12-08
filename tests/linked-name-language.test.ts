@@ -157,6 +157,7 @@ describe("language-marked references", () => {
                     column: resolved.indexOf("Stranger") + 1,
                     message:
                         "`Stranger` is not a word of the `vyl` lexicon, a registered name, or a regular form of one; coin it in the lexicon (or register the name) first",
+                    rule: "content.run-word-unknown",
                 },
             ]);
         },

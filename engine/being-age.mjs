@@ -163,6 +163,7 @@ export function checkBeingAge(note, { index, currentDate = DEFAULT_CURRENT_DATE 
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", ["data", "age"], { key: true }),
             severity: "warning",
+            rule: "being.age-disagrees-with-born",
             message:
                 `\`data.age: ${JSON.stringify(ageRaw)}\` disagrees with ` +
                 `\`data.born: ${JSON.stringify(bornRaw)}\`, which computes to ${computed}`,

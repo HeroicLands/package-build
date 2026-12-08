@@ -72,6 +72,7 @@ describe("explicit native presentation", () => {
                 line: 1,
                 column: 15,
                 message: "`.nativefont` is not an accepted class; select an encoding with `enc=`",
+                rule: "content.run-nativefont-class",
             },
         ]);
     });
@@ -121,6 +122,7 @@ describe("explicit native presentation", () => {
             {
                 line: 2,
                 message: "`.nativefont` is not an accepted class; select an encoding with `enc=`",
+                rule: "content.run-nativefont-class",
             },
         ]);
     });

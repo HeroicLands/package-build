@@ -506,6 +506,7 @@ export function checkLanguageNames(note, lookVocabulary) {
     if (subType !== NAMES_SUBTYPE)
         return [
             {
+                rule: "language.names-subtype",
                 file: note.file,
                 ...positionOfFrontmatterPath(note.raw ?? "", ["data", "names"], { key: true }),
                 severity: "error",
@@ -518,6 +519,7 @@ export function checkLanguageNames(note, lookVocabulary) {
     return namesProblems(data.names, lookVocabulary)
         .filter((problem) => !problem.shape)
         .map((problem) => ({
+            rule: "language.names-invalid",
             file: note.file,
             ...positionOfFrontmatterPath(raw, ["data", "names", ...problem.path], {
                 key: Boolean(problem.key),
@@ -539,6 +541,7 @@ export function checkLanguageNames(note, lookVocabulary) {
 export function namesFindings(note, lookVocabulary) {
     const raw = note?.raw ?? "";
     return namesProblems(note?.fm?.data?.names, lookVocabulary).map((problem) => ({
+        rule: "language.names-invalid",
         ...(note?.file ? { file: note.file } : {}),
         ...positionOfFrontmatterPath(raw, ["data", "names", ...problem.path], {
             key: Boolean(problem.key),

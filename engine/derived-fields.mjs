@@ -162,7 +162,9 @@ export function assertNoDerivedFields(fm, keys, { block, file, absPath } = {}) {
     if (!entry) return;
 
     const wrote = `${block}.${SYSTEM_DATA_KEY}.${entry.key}`;
-    const err = new Error(`${derivedMessage(wrote, entry.from, file)}.`);
+    const err = Object.assign(new Error(`${derivedMessage(wrote, entry.from, file)}.`), {
+        rule: "compile.derived-field-authored",
+    });
     // The **leaf** of the key, which is how the note writes it: a locator
     // handed a dotted path would find nothing. Deliberately not anchored at
     // column 1 — the key lives two levels in, under `<block>.system`.

@@ -330,9 +330,12 @@ state a nonnegative slot number for the settlement within it. The
 [settlement table reference](../reference/format-details.md#a-politys-settlements-table)
 describes the identity fields and unknown household counts.
 
-Settlement-table exceptions are declared by address with a reason in the
-[package configuration](../configuration.md#settlement-exemptions). The same
-mechanism records an aggregate population exception for a polity.
+A settlement-table finding, including an aggregate population finding for a
+polity, is waived by an entry in the
+[`exceptions` list](../configuration.md#diagnostic-exceptions) of the package
+configuration. The entry names the finding's rule code, such as
+`settlement.urban-share`, the note's address and the reason; the
+[exceptions guide](../guides/diagnostic-exceptions.md) shows worked entries.
 
 ## Vehicles
 

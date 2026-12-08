@@ -51,6 +51,7 @@ export function checkSeeAlso(note, { index, addressContext } = {}) {
                 file: note.file,
                 ...positionOfFrontmatterPath(note.raw ?? "", ["data", "seeAlso", i]),
                 severity: "error",
+                rule: "see-also.entry-shape",
                 message: `\`data.seeAlso.${i}\` should be a map with an address`,
             });
             return;
@@ -66,22 +67,31 @@ export function checkSeeAlso(note, { index, addressContext } = {}) {
                 tuple.type === own.type &&
                 tuple.shortcode === own.shortcode) ||
             (target?.file && target.file === note.file);
-        const reason =
-            hasAnchor(entry.address) ? "takes no anchor — it names a whole note"
-            : tuple.reason || ASSET_TYPE_NAMES.has(tuple.type) ? "should be a note Address"
+        const [reason, rule] =
+            hasAnchor(entry.address) ?
+                ["takes no anchor — it names a whole note", "see-also.address-anchor"]
+            : tuple.reason || ASSET_TYPE_NAMES.has(tuple.type) ?
+                ["should be a note Address", "see-also.address-invalid"]
             : index?.addressHit && !target ?
-                "does not resolve in this package or its declared dependencies"
-            : self ? "names the note itself"
-            : seen.has(destination) ? "is a duplicate destination"
+                [
+                    "does not resolve in this package or its declared dependencies",
+                    "see-also.address-unresolved",
+                ]
+            : self ? ["names the note itself", "see-also.address-self"]
+            : seen.has(destination) ? ["is a duplicate destination", "see-also.address-duplicate"]
             : key && secret.has(key) ?
-                "names a body this note's `data.affiliations` marks `secret: true`"
-            :   undefined;
+                [
+                    "names a body this note's `data.affiliations` marks `secret: true`",
+                    "see-also.address-secret",
+                ]
+            :   [];
         seen.add(destination);
         if (reason)
             findings.push({
                 file: note.file,
                 ...positionOfFrontmatterPath(note.raw ?? "", ["data", "seeAlso", i, "address"]),
                 severity: "error",
+                rule,
                 message: `\`data.seeAlso.${i}.address\` ${reason}`,
             });
     });

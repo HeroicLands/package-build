@@ -41,6 +41,7 @@ describe("a language's literal Roman characters", () => {
                 column: source.indexOf(";") + 1,
                 message:
                     "`;` (U+003B) is not standard Roman punctuation; write `,` for a pause within a sentence or `.` between complete sentences",
+                rule: "content.roman-punctuation-nonstandard",
             },
         ]);
     });

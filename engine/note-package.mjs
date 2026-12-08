@@ -66,7 +66,8 @@ export function searchableFrontmatter(fm, configured) {
  * @param {string} [options.configured] - The package this build compiles.
  *   Defaults to the configured `contentPackage`.
  * @returns {void}
- * @throws {Error} When the note declares the field.
+ * @throws {Error} When the note declares the field. The error carries the
+ *   rule `frontmatter.package-forbidden` as `rule`.
  */
 export function assertNoDeclaredPackage(fm, { file, absPath, configured, raw } = {}) {
     if (!fm || typeof fm !== "object" || !Object.hasOwn(fm, "package")) return;
@@ -85,6 +86,7 @@ export function assertNoDeclaredPackage(fm, { file, absPath, configured, raw } =
             `\`contentPackage\` ("${target}", in package-build.config.yaml), ` +
             `and every note in the tree belongs to it.`,
     );
+    err.rule = "frontmatter.package-forbidden";
     const position = locateFrontmatterKey(absPath, "package", undefined, { raw });
     if (position) err.position = position;
     throw err;

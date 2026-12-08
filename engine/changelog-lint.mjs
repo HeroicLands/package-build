@@ -166,6 +166,7 @@ function checkCodeFences(text) {
         if (!/^[ \t]*(`{3,}|~{3,})/.test(lines[line - 1])) continue; // an indented block, not a fence
         findings.push({
             line,
+            rule: "changelog.code-fence",
             severity: "error",
             message:
                 "changelog-check/code-fence a fenced code block reads like a pull-request " +
@@ -353,6 +354,7 @@ function checkCommitHash(text, codeLines, scaffoldLines) {
         findings.push({
             line: lineNo,
             column: lines[i].indexOf(m[1]) + 1,
+            rule: "changelog.commit-hash",
             severity: "error",
             message:
                 "changelog-check/commit-hash a commit hash is a commit-log artefact; the " +
@@ -379,6 +381,7 @@ function checkIssueReferences(text, maskedRegions) {
         findings.push({
             line,
             column,
+            rule: "changelog.issue-reference",
             severity: "error",
             message:
                 `changelog-check/issue-reference "${m[0]}" is an issue or pull-request ` +
@@ -410,6 +413,7 @@ function checkVerificationParagraphs(text, codeLines) {
         findings.push({
             line: lineNo,
             column: lines[i].length - trimmed.length + 1,
+            rule: "changelog.verification-paragraph",
             severity: "error",
             message:
                 `changelog-check/verification-paragraph "${m[1]}" is how the change was ` +
@@ -438,6 +442,7 @@ function checkScoreboardPhrases(text, maskedRegions) {
             findings.push({
                 line,
                 column,
+                rule: "changelog.scoreboard-phrase",
                 severity: "error",
                 message:
                     `changelog-check/scoreboard-phrase "${m[0]}" is ${phrase} — a scoreboard ` +
@@ -464,6 +469,7 @@ function checkLongBullets(bullets) {
         findings.push({
             line: bullet.startLine,
             column: 1,
+            rule: "changelog.long-bullet",
             severity: "error",
             message:
                 `changelog-check/long-bullet this bullet runs to ${words} words — a ` +
@@ -498,6 +504,7 @@ function checkNestedLists(text, codeLines) {
             findings.push({
                 line: lineNo,
                 column: marker.length + 1,
+                rule: "changelog.nested-list",
                 severity: "error",
                 message:
                     "changelog-check/nested-list a nested list reads like a pull-request " +
@@ -529,6 +536,7 @@ function checkHeadings(text, codeLines, scaffoldLines) {
         findings.push({
             line: lineNo,
             column: 1,
+            rule: "changelog.heading",
             severity: "error",
             message:
                 "changelog-check/heading a `#` heading inside a changelog entry outranks the " +
@@ -550,6 +558,7 @@ function checkTooManyBullets(bullets) {
     return [
         {
             line: bullets[MAX_TOP_BULLETS].startLine,
+            rule: "changelog.too-many-bullets",
             severity: "error",
             message:
                 `changelog-check/too-many-bullets ${bullets.length} top-level bullets is an ` +
@@ -571,6 +580,7 @@ function checkTooManyLines(text) {
     return [
         {
             line: MAX_SECTION_LINES + 1,
+            rule: "changelog.too-many-lines",
             severity: "error",
             message:
                 `changelog-check/too-many-lines ${lines.length} lines in one release section ` +
@@ -597,6 +607,7 @@ function checkCodeLikeTokens(text, maskedRegions) {
         findings.push({
             line,
             column,
+            rule: "changelog.code-like-token",
             severity: "warning",
             message:
                 `changelog-check/code-like-token "${m[0]}" looks like code outside a code ` +
@@ -648,6 +659,7 @@ function checkShape(text, codeLines, scaffoldLines, labels) {
             findings.push({
                 line: open.line,
                 column: 1,
+                rule: "changelog.empty-block",
                 severity: "error",
                 message:
                     `changelog-check/empty-block the block labelled "${open.label}" has no ` +
@@ -676,6 +688,7 @@ function checkShape(text, codeLines, scaffoldLines, labels) {
                 findings.push({
                     line: lineNo,
                     column: 1,
+                    rule: "changelog.label-line",
                     severity: "error",
                     message:
                         "changelog-check/label-line the label stands on a line of its own, " +
@@ -685,6 +698,7 @@ function checkShape(text, codeLines, scaffoldLines, labels) {
                 findings.push({
                     line: lineNo,
                     column: 3, // right after the opening `**`
+                    rule: "changelog.unknown-label",
                     severity: "error",
                     message:
                         `changelog-check/unknown-label "${label}" is not a declared label — ` +
@@ -702,6 +716,7 @@ function checkShape(text, codeLines, scaffoldLines, labels) {
                 findings.push({
                     line: lineNo,
                     column: 1,
+                    rule: "changelog.unlabelled",
                     severity: "error",
                     message:
                         "changelog-check/unlabelled a bullet belongs under a `**Label**` line — " +
@@ -715,6 +730,7 @@ function checkShape(text, codeLines, scaffoldLines, labels) {
                 findings.push({
                     line: lineNo,
                     column: 1,
+                    rule: "changelog.lead-paragraph",
                     severity: "error",
                     message:
                         "changelog-check/lead-paragraph a changeset is labelled blocks of " +
@@ -726,6 +742,7 @@ function checkShape(text, codeLines, scaffoldLines, labels) {
         findings.push({
             line: lineNo,
             column: 1,
+            rule: "changelog.stray-prose",
             severity: "error",
             message:
                 "changelog-check/stray-prose only bullets sit under a label — move this " +
@@ -767,6 +784,7 @@ function checkChangesHeadings(text, codeLines) {
         findings.push({
             line: i + 1,
             column: 1,
+            rule: "changelog.changes-heading",
             severity: "error",
             message:
                 "changelog-check/changes-heading a `### … Changes` heading survives in the " +
@@ -894,6 +912,7 @@ export function lintReleaseText(text, { labels = null } = {}) {
         return {
             findings: [
                 {
+                    rule: "changelog.no-release-section",
                     severity: "error",
                     message: "changelog-check/no-release-section no `## <version>` heading found",
                 },

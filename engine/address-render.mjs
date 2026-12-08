@@ -35,3 +35,22 @@ export function addressSuffixes(tuple) {
         full,
     ];
 }
+
+/**
+ * Split a written Address, or an address pattern, into its hyphen-separated
+ * segments, as written and unchecked.
+ * @param {string} written - The written value.
+ * @returns {string[]} The segments in order.
+ */
+export function splitAddress(written) {
+    return written.split("-");
+}
+
+/**
+ * Join Address segments with the separator.
+ * @param {readonly string[]} segments - The segments in order.
+ * @returns {string} The written value.
+ */
+export function joinAddress(segments) {
+    return segments.join("-");
+}

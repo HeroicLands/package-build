@@ -29,9 +29,15 @@ export function normalizeCurrentDate(value = undefined) {
         throw new TypeError('currentDate must be a quoted neutral date: "<year>[.<day>[:HHMMSS]]"');
     const text = value.trim();
     const parsed = parseNoteDate(text, { allowUnknown: false });
-    if (!parsed.date || parsed.findings.some((finding) => finding.severity === "error"))
-        throw new TypeError(
-            `currentDate: ${parsed.findings[0]?.message ?? "invalid neutral date"}`,
+    if (!parsed.date || parsed.findings.some((finding) => finding.severity === "error")) {
+        const finding = parsed.findings[0];
+        throw Object.assign(
+            new TypeError(`currentDate: ${finding?.message ?? "invalid neutral date"}`),
+            finding?.rule ? { rule: finding.rule } : {},
+            finding?.file ? { file: finding.file } : {},
+            finding?.line === undefined ? {} : { line: finding.line },
+            finding?.column === undefined ? {} : { column: finding.column },
         );
+    }
     return text;
 }

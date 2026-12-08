@@ -105,10 +105,11 @@ export function checkPostFields(note) {
         !Array.isArray(data) &&
         data[key] !== undefined &&
         data[key] !== null;
-    const finding = (keyPath, message, key = false) => ({
+    const finding = (rule, keyPath, message, key = false) => ({
         file: note.file,
         ...positionOfFrontmatterPath(raw, keyPath, { key }),
         severity: "error",
+        rule,
         message,
     });
 
@@ -117,6 +118,7 @@ export function checkPostFields(note) {
             .filter(has)
             .map((key) =>
                 finding(
+                    "post.field-subtype",
                     ["data", key],
                     `\`data.${key}\` is stated by a post, and this note's \`subType\` is not ` +
                         `\`${POST_SUBTYPE}\``,
@@ -131,6 +133,7 @@ export function checkPostFields(note) {
             file: note.file,
             ...positionInFrontmatter(raw, "subType", undefined, { topLevel: true }),
             severity: "error",
+            rule: "post.date-required",
             message:
                 "a post is listed and fed by the day it was published, so it must state " +
                 "`data.date`, as `YYYY-MM-DD`",
@@ -138,6 +141,7 @@ export function checkPostFields(note) {
     } else if (typeof data.date === "string" && !isCalendarDay(data.date)) {
         findings.push(
             finding(
+                "post.date-invalid",
                 ["data", "date"],
                 `\`data.date\` is \`${String(data.date)}\`, which is not a calendar day written ` +
                     "`YYYY-MM-DD`",
@@ -147,6 +151,7 @@ export function checkPostFields(note) {
     if (has("author") && typeof data.author === "string" && !data.author.trim()) {
         findings.push(
             finding(
+                "post.author-blank",
                 ["data", "author"],
                 "`data.author` names who wrote the post; leave it out for the site's byline " +
                     "rather than writing it blank",

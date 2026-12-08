@@ -22,14 +22,11 @@ import {
 } from "./population-values.mjs";
 import fs from "node:fs";
 import { normalizeSettlementPopulation } from "./settlement-population.mjs";
-import { fail, normalizeSettlementExemptions } from "../config.mjs";
+import { fail } from "../config.mjs";
+import { createDiagnosticRuleRegistry, createExceptionTracker } from "./diagnostic-rules.mjs";
+import { SETTLEMENT_RULES } from "./settlement-rules.mjs";
 import { declaredHeadings } from "./declared-sections.mjs";
-import {
-    positionOfFrontmatterPath,
-    positionOfYamlPath,
-    formatDiagnostic,
-    emitDiagnostic,
-} from "./diagnostics.mjs";
+import { positionOfFrontmatterPath, formatDiagnostic, emitDiagnostic } from "./diagnostics.mjs";
 import { FENCE_LINE } from "./code-fences.mjs";
 import { nameFormsOf } from "./name-forms.mjs";
 import { checkDataKeys, fitsKind, isPlainMap, pathLabel } from "./data-keys.mjs";
@@ -39,8 +36,11 @@ import {
     parseAddress,
     readQualifier,
     splitAnchor,
+    ownDocumentSystem,
+    canonicalKey,
 } from "./address.mjs";
-import { addressSuffixes } from "./address-render.mjs";
+import { isAddressSegment } from "./address-charset.mjs";
+import { encodeAddresses } from "./address-values.mjs";
 import { isNoteRecord } from "./index-records.mjs";
 import { isGmNote, NOTE_VOCABULARY } from "./note-vocabulary.mjs";
 import {
@@ -456,95 +456,158 @@ export function createSettlementMembership(
 }
 
 /**
- * Track settlement exceptions against actual findings in local notes.
- * @param {readonly {address?: string, prefix?: string, reason: string, scope?: "all"|"urban-share"}[]} entries - Reasoned selectors.
- * @param {string} contentPackage - The local package.
- * @param {{mode?: "ceiling"|"complete", urbanShare?: number}} [population] - Population policy.
- * @returns {object} Finding filter, count and stale-entry reporter.
+ * Resolve a note's own address for exception matching.
+ * @param {any} note The indexed note.
+ * @param {string} contentPackage Local package.
+ * @returns {string|null} The canonical address, if the note is local.
  */
-export function settlementExemptionTracker(
-    entries = [],
-    contentPackage = "local",
-    population = {},
-) {
-    entries = normalizeSettlementExemptions(entries, population);
-    const used = new Set();
+export function settlementNoteAddress(note, contentPackage) {
+    const fm = fmOf(note);
+    if (
+        !isAddressSegment(contentPackage) ||
+        !isAddressSegment(fm.type) ||
+        !isAddressSegment(fm.shortcode) ||
+        (fm.package && fm.package !== contentPackage)
+    )
+        return null;
+    const system = ownDocumentSystem(fm.type);
+    if (!isAddressSegment(system)) return null;
+    const expected = canonicalKey(contentPackage, system, fm.type, fm.shortcode);
+    if (note.address !== undefined) {
+        if (typeof note.address === "string") return note.address === expected ? expected : null;
+        if (isAddressTuple(note.address)) {
+            const supplied = note.address;
+            return (
+                    supplied.package === contentPackage &&
+                        supplied.system === system &&
+                        supplied.type === fm.type &&
+                        supplied.shortcode === fm.shortcode
+                ) ?
+                    expected
+                :   null;
+        }
+        return null;
+    }
+    return expected;
+}
+
+/**
+ * Classify settlement field checks from their exact authored schema path.
+ * @param {any} note The indexed note.
+ * @param {unknown} path The structured authored field path.
+ * @returns {string|null} The corresponding settlement rule, if applicable.
+ */
+export function settlementFieldRule(note, path) {
+    if (!Array.isArray(path) || path[0] !== "data") return null;
+    let kind;
+    let tail;
+    if (path[1] === "population") {
+        kind = "population";
+        tail = path.slice(2);
+    } else if (path[1] === "territorial_population") {
+        kind = "territorial";
+        tail = path.slice(2);
+    } else if (
+        path[1] === "settlements" &&
+        typeof path[2] === "number" &&
+        path[3] === "population"
+    ) {
+        kind = "population";
+        tail = path.slice(4);
+    } else if (
+        path[1] === "settlements" &&
+        typeof path[2] === "number" &&
+        path[3] === "generatorSource"
+    ) {
+        const tail = path.slice(4);
+        if (!tail.length) return "settlement.generator-source-map";
+        const known = /** @type {Record<string, string>} */ ({
+            kind: "settlement.generator-source-kind",
+            mapId: "settlement.generator-source-map-id",
+            id: "settlement.generator-source-id",
+            slot: "settlement.generator-source-slot",
+        });
+        return tail.length === 1 && typeof tail[0] === "string" && Object.hasOwn(known, tail[0]) ?
+                known[tail[0]]
+            :   "settlement.generator-source-extra-key";
+    } else return null;
+    if (!tail.length) return `settlement.${kind}-shape`;
+    if (
+        tail.length === 1 &&
+        typeof tail[0] === "string" &&
+        ["actual", "apparent"].includes(tail[0])
+    )
+        return `settlement.${kind}-${tail[0]}`;
+    return `settlement.${kind}-extra-key`;
+}
+
+/**
+ * Refuse urban-share exceptions when the population policy has no urban-share rule.
+ * @param {readonly {rule:string,address:string,reason:string}[]} entries Configured exceptions.
+ * @param {{mode?: string}} population Population policy.
+ * @returns {void}
+ */
+export function validateSettlementExceptions(entries, population) {
+    if (population.mode !== "complete") return;
+    const index = entries.findIndex((entry) => entry.rule === "settlement.urban-share");
+    if (index !== -1)
+        fail(
+            `exceptions[${index}].rule`,
+            "urban-share is not allowed in complete mode",
+            "config.exception-urban-share-complete",
+        );
+}
+
+const settlementExceptionOccurrences = new WeakMap();
+
+/**
+ * Adapt a run-scoped exception tracker to settlement validation.
+ * @param {readonly {rule:string,address:string,reason:string}[]} entries Configured exceptions.
+ * @param {string} contentPackage Local package.
+ * @param {object} [options] Shared registry or tracker context.
+ * @returns {object} Finding filter and usage information.
+ */
+export function settlementExceptionTracker(entries = [], contentPackage = "local", options = {}) {
+    const rules = options.rules ?? createDiagnosticRuleRegistry(SETTLEMENT_RULES);
+    const tracker = options.tracker ?? createExceptionTracker({ rules, entries, contentPackage });
     const affected = new Set();
     return {
-        filter(note, findings, policy = population) {
-            const normalizedPolicy = normalizeSettlementPopulation(policy, fail);
-            if (normalizedPolicy.mode === "complete")
-                normalizeSettlementExemptions(entries, normalizedPolicy);
-            if (!findings.some((finding) => finding.settlementExemptible)) return findings;
-            const fm = fmOf(note);
-            if (!fm.type || !fm.shortcode || (fm.package && fm.package !== contentPackage))
-                return findings;
-            const typed = addressSuffixes({
-                package: contentPackage,
-                system: "note",
-                type: fm.type,
-                shortcode: fm.shortcode,
-            })[1];
-            const matched = [];
-            for (const [i, entry] of entries.entries()) {
-                let matches = false;
-                if (entry.prefix) matches = typed.startsWith(entry.prefix);
-                else
-                    matches = addressSuffixes({
-                        package: contentPackage,
-                        system: "note",
-                        type: fm.type,
-                        shortcode: fm.shortcode,
-                    })
-                        .slice(1)
-                        .includes(entry.address);
-                if (matches) matched.push(i);
-            }
-            if (!matched.length) return findings;
+        tracker,
+        registerNotes(addresses) {
+            tracker.registerNotes(addresses);
+        },
+        filter(note, findings) {
+            const address = settlementNoteAddress(note, contentPackage);
+            if (!address) return findings;
+            const occurrences = new Map();
             const retained = findings.filter((finding) => {
-                if (!finding.settlementExemptible) return true;
-                const covering = matched.filter(
-                    (i) =>
-                        entries[i].scope !== "urban-share" ||
-                        finding.settlementScope === "urban-share",
-                );
-                for (const i of covering) used.add(i);
-                return covering.length === 0;
+                if (!finding.rule) return true;
+                if (!finding.file || !Number.isInteger(finding.line))
+                    return !tracker.suppress({ rule: finding.rule, address });
+                const key = JSON.stringify([
+                    finding.file,
+                    finding.line,
+                    finding.column,
+                    finding.rule,
+                    address,
+                    finding.message,
+                ]);
+                const ordinal = occurrences.get(key) ?? 0;
+                occurrences.set(key, ordinal + 1);
+                let cached = settlementExceptionOccurrences.get(tracker);
+                if (!cached) settlementExceptionOccurrences.set(tracker, (cached = new Map()));
+                const verdicts = cached.get(key) ?? [];
+                if (!(ordinal in verdicts)) {
+                    verdicts[ordinal] = tracker.suppress({ rule: finding.rule, address });
+                    cached.set(key, verdicts);
+                }
+                return !verdicts[ordinal];
             });
-            if (retained.length < findings.length) affected.add(typed);
+            if (retained.length < findings.length) affected.add(address);
             return retained;
         },
         get count() {
             return affected.size;
-        },
-        stale(file) {
-            let text = "";
-            try {
-                if (/\.ya?ml$/i.test(file)) text = fs.readFileSync(file, "utf8");
-            } catch {
-                // A missing configuration has no authored position.
-            }
-            return entries.flatMap((entry, i) =>
-                used.has(i) ?
-                    []
-                :   [
-                        {
-                            file,
-                            ...positionOfYamlPath(
-                                text,
-                                [
-                                    "packageBuild",
-                                    "settlementExemptions",
-                                    i,
-                                    entry.address ? "address" : "prefix",
-                                ],
-                                { key: true, expectedValue: entry.address ?? entry.prefix },
-                            ),
-                            severity: "error",
-                            message: `settlement exemption ${JSON.stringify(entry.address ?? entry.prefix)} matches no settlement violation`,
-                        },
-                    ],
-            );
         },
     };
 }
@@ -552,21 +615,21 @@ export function settlementExemptionTracker(
 /**
  * Check settlement facts and political hierarchy at their authored positions.
  * @param {object} note - The indexed note and its source.
- * @param {{index?: any, settlementExemptions?: any, settlementPopulation?: {mode?: "ceiling"|"complete", urbanShare?: number}, publishing?: boolean}} [options] - The address index, optional exemption tracker and publication mode.
+ * @param {{index?: any, settlementExceptions?: any, settlementPopulation?: {mode?: "ceiling"|"complete", urbanShare?: number}, publishing?: boolean}} [options] - The address index, optional exception tracker and publication mode.
  * @returns {object[]} Findings at known positions.
  */
 export function checkSettlementTables(
     note,
     {
         index,
-        settlementExemptions,
+        settlementExceptions,
         settlementPopulation: authoredPopulation,
         publishing = false,
     } = {},
 ) {
     const settlementPopulation = normalizeSettlementPopulation(authoredPopulation, fail);
-    if (settlementExemptions)
-        return settlementExemptions.filter(
+    if (settlementExceptions)
+        return settlementExceptions.filter(
             note,
             checkSettlementTables(note, { index, settlementPopulation, publishing }),
             settlementPopulation,
@@ -574,14 +637,8 @@ export function checkSettlementTables(
     if (!index) return [];
     const fm = fmOf(note);
     const findings = [];
-    const report = (
-        rule,
-        path,
-        message,
-        settlementExemptible = false,
-        severity = "error",
-        settlementScope = undefined,
-    ) => {
+    const noteAddress = settlementNoteAddress(note, index.contentPackage);
+    const report = (rule, label, path, message, severity = "error") => {
         let at = Array.isArray(path) ? {} : path;
         if (Array.isArray(path))
             for (let length = path.length; length; length--) {
@@ -594,15 +651,16 @@ export function checkSettlementTables(
             file: note.file,
             ...at,
             severity,
-            ...(settlementExemptible ? { settlementExemptible: true } : {}),
-            ...(settlementScope ? { settlementScope } : {}),
-            message: `${rule}: ${message}`,
+            rule,
+            ...(noteAddress ? { address: noteAddress } : {}),
+            message: `${label}: ${message}`,
         });
     };
     const base = ["data", "settlements"];
     const declaration = fm.data?.settlements;
     for (const line of bodyTables(note.raw))
         report(
+            "settlement.body-table",
             "body settlements table",
             { line },
             "declare settlement facts in frontmatter; the build supplies the table",
@@ -630,6 +688,7 @@ export function checkSettlementTables(
             (government && !["polity", "lineage"].includes(hit.fm.subType))
         )
             report(
+                `settlement.reference-${typeof at.at(-1) === "number" || at.at(-1) === "ref" ? at.at(-2) : at.at(-1)}`,
                 "unresolved settlement reference",
                 secret ? [...at, "ref"] : at,
                 `${at.at(-1)} must resolve to ${
@@ -655,6 +714,7 @@ export function checkSettlementTables(
                     Number.isFinite(Number(row.households))))
         )
             report(
+                "settlement.households",
                 "settlement field",
                 [...at, "households"],
                 "households is a nonnegative whole number or null",
@@ -663,9 +723,15 @@ export function checkSettlementTables(
             row.economicFocus !== undefined &&
             (typeof row.economicFocus !== "string" || !row.economicFocus.trim())
         )
-            report("settlement field", [...at, "economicFocus"], "economicFocus is nonempty text");
+            report(
+                "settlement.economic-focus",
+                "settlement field",
+                [...at, "economicFocus"],
+                "economicFocus is nonempty text",
+            );
         if (listed && row.generatorSource !== undefined && !map(row.generatorSource))
             report(
+                "settlement.generator-source-map",
                 "settlement field",
                 [...at, "generatorSource"],
                 "generatorSource is a map identity",
@@ -683,12 +749,14 @@ export function checkSettlementTables(
                     !nonnegativeInteger(source[key])
                 )
                     report(
+                        `settlement.generator-source-${key}`,
                         "settlement field",
                         [...at, "generatorSource", key],
                         `generatorSource.${key} is a nonnegative whole number`,
                     );
             if (source.kind === "burg" && source.slot !== undefined)
                 report(
+                    "settlement.generator-burg-slot",
                     "settlement field",
                     [...at, "generatorSource", "slot"],
                     "generatorSource for a burg has no slot",
@@ -715,16 +783,17 @@ export function checkSettlementTables(
                     !population(apparentOf(value))
                 )
                     report(
+                        "settlement.population-apparent",
                         "people figure",
                         [...at, key, "apparent"],
                         "apparent population is zero, null, or a positive whole number with at most two significant digits",
                     );
                 if (value === undefined) {
                     report(
+                        "settlement.population-required",
                         "people figure",
                         [...at, key],
                         "population must be provided; use actual: null when unknown",
-                        false,
                         "warning",
                     );
                     continue;
@@ -741,6 +810,7 @@ export function checkSettlementTables(
             if (key === "population") {
                 if (!value || typeof value !== "object" || !population(actualOf(value)))
                     report(
+                        "settlement.population-actual",
                         "people figure",
                         [...at, key, "actual"],
                         "population is a positive whole number with at most two significant digits",
@@ -748,31 +818,41 @@ export function checkSettlementTables(
             } else if (field.allowed) {
                 if (!field.allowed.includes(value))
                     report(
+                        `settlement.${key}`,
                         "settlement field",
                         [...at, key],
                         `${key} must be ${field.allowed.join(", ")}${field.nullable ? ", or null" : ""}`,
-                        key === "type" || key === "market",
                     );
             } else if (key === "location") checkRef(value, ["place"], [...at, key]);
             else if (key === "polity") checkRef(value, ["affiliation"], [...at, key], true, true);
             else if (key === "holder") checkRef(value, field.accepts, [...at, key], false, true);
             else if (!text(value))
                 report(
+                    `settlement.${key}`,
                     "settlement field",
                     [...at, key],
                     `${key} is nonempty short text`,
-                    key === "notes",
                 );
         }
     };
     if (declaration !== undefined) {
         if (!polity(fm) || !Array.isArray(declaration)) {
-            report("settlements shape", base, "data.settlements is a list on a polity");
+            report(
+                "settlement.declaration-shape",
+                "settlements shape",
+                base,
+                "data.settlements is a list on a polity",
+            );
         } else
             for (const [i, row] of declaration.entries()) {
                 const at = [...base, i];
                 if (!map(row)) {
-                    report("settlements shape", at, "a settlement row is a map");
+                    report(
+                        "settlement.row-shape",
+                        "settlements shape",
+                        at,
+                        "a settlement row is a map",
+                    );
                     continue;
                 }
                 if (
@@ -781,6 +861,7 @@ export function checkSettlementTables(
                     )
                 )
                     report(
+                        "settlement.row-keys",
                         "settlements shape",
                         at,
                         `a row carries only ${SETTLEMENT_ROW_FIELDS.map((f) => f.name).join(", ")}`,
@@ -791,6 +872,7 @@ export function checkSettlementTables(
                 const context = corpus.context(row, fm.package);
                 if (corpus.explicit(row.settlement))
                     report(
+                        "settlement.settlement-name",
                         "settlement field",
                         [...at, "settlement"],
                         "settlement is a name without a note; noted settlements are derived from government",
@@ -809,6 +891,7 @@ export function checkSettlementTables(
                     ).length > 1;
                 if (name && (noted || listed))
                     report(
+                        "settlement.duplicate-entry",
                         "duplicate settlement",
                         [...at, "settlement"],
                         `${row.settlement} is already listed or noted; each settlement has one source`,
@@ -820,6 +903,7 @@ export function checkSettlementTables(
     );
     if (headings.length > 1 || headings.some((h) => h.id && h.id !== "settlements"))
         report(
+            "settlement.heading",
             "settlements shape",
             { line: headings.at(-1).line },
             "use one Settlements heading with the #settlements anchor",
@@ -841,9 +925,19 @@ export function checkSettlementTables(
     for (const [i, parent] of (Array.isArray(fm.data?.parents) ? fm.data.parents : []).entries())
         checkRef(parent, ["affiliation"], ["data", "parents", i], true);
     if (corpus.ancestors(self.key).has(self.key))
-        report("polity cycle", ["data", "parents"], "the subordinate chain returns to this polity");
+        report(
+            "settlement.polity-cycle",
+            "polity cycle",
+            ["data", "parents"],
+            "the subordinate chain returns to this polity",
+        );
     if (Array.isArray(fm.data?.parents) && fm.data.parents.length > 1)
-        report("polity superior", ["data", "parents"], "a polity declares at most one superior");
+        report(
+            "settlement.polity-superior",
+            "polity superior",
+            ["data", "parents"],
+            "a polity declares at most one superior",
+        );
     const total =
         fm.data?.territorial_population === undefined ?
             undefined
@@ -852,10 +946,10 @@ export function checkSettlementTables(
         declaration !== undefined || fm.data?.seat !== undefined || corpus.children.has(self.key);
     if ((total === undefined || total === null) && totalRequired)
         report(
+            "settlement.territorial-required",
             "territorial population",
             ["data", "territorial_population"],
             "a polity with settlements, a seat, or subordinate polities requires a territorial population",
-            true,
         );
     const territorial = fm.data?.territorial_population;
     if (
@@ -867,6 +961,7 @@ export function checkSettlementTables(
         !population(apparentOf(territorial))
     )
         report(
+            "settlement.territorial-apparent",
             "territorial population",
             ["data", "territorial_population", "apparent"],
             "apparent territorial population is zero, null, or a positive whole number with at most two significant digits",
@@ -874,6 +969,7 @@ export function checkSettlementTables(
     if (total !== undefined && total !== null) {
         if (!population(total))
             report(
+                "settlement.territorial-actual",
                 "territorial population",
                 ["data", "territorial_population", "actual"],
                 "territorial population is a positive whole number with at most two significant digits",
@@ -908,28 +1004,26 @@ export function checkSettlementTables(
                         total - sum > total * 0.05)
                 )
                     report(
+                        "settlement.complete-population",
                         "territorial population",
                         ["data", "territorial_population"],
-                        `${name}: settlements account for ${format(sum)} people against territorial population ${format(total)}; the allowed difference is five percent; list the settlements or declare a reasoned packageBuild.settlementExemptions entry for that polity.`,
-                        true,
+                        `${name}: settlements account for ${format(sum)} people against territorial population ${format(total)}; the allowed difference is five percent; list the settlements or declare a reasoned exceptions entry for that polity.`,
                     );
             } else {
                 const share = settlementPopulation.urbanShare ?? 0.1;
                 if (sum > total)
                     report(
+                        "settlement.territorial-ceiling",
                         "territorial population",
                         ["data", "territorial_population"],
                         `${name}: listed settlements total ${format(sum)} people and exceed the territorial ceiling of ${format(total)}; urban settlements total ${format(urban)} (${format((urban / total) * 100)} percent) with an allowed share of ${format(share * 100)} percent.`,
-                        true,
                     );
                 if (urban / total > share)
                     report(
+                        "settlement.urban-share",
                         "territorial population",
                         ["data", "territorial_population"],
                         `${name}: listed settlements total ${format(sum)} people against territorial population ${format(total)}; urban settlements total ${format(urban)} (${format((urban / total) * 100)} percent) and exceed the allowed share of ${format(share * 100)} percent.`,
-                        true,
-                        "error",
-                        "urban-share",
                     );
             }
         }
@@ -940,27 +1034,64 @@ export function checkSettlementTables(
 /**
  * Fail publishing before invalid settlement facts become output.
  * @param {object[]} records - Indexed notes.
- * @param {{fileOf?: Function, foreignIndex?: Map<string, object>, foreignStubs?: Map<string, object>, rawOf?: Function, config?: object}} [options] - Source, configuration and dependency access.
+ * @param {{fileOf?: Function, foreignIndex?: Map<string, object>, foreignStubs?: Map<string, object>, rawOf?: Function, config?: object, exceptionTracker?: import("./diagnostic-rules.mjs").ExceptionTracker}} [options] - Source, configuration, dependency and exception access.
  * @returns {void}
  */
 export function assertSettlementRecords(
     records,
-    { fileOf, foreignIndex = new Map(), foreignStubs = new Map(), rawOf, config } = {},
+    {
+        fileOf,
+        foreignIndex = new Map(),
+        foreignStubs = new Map(),
+        rawOf,
+        config,
+        exceptionTracker,
+    } = {},
 ) {
     assertSiteRecords(records, {
         fileOf,
         rawOf,
         foreignIndex: new Map([...foreignStubs, ...foreignIndex]),
         config,
+        exceptionTracker,
     });
-    const notes = records.filter(isNoteRecord).map((fm) => {
-        const file = fileOf(fm);
+    // The index record's derived address, which no note authors.
+    const notes = records.filter(isNoteRecord).map((record) => {
+        const file = fileOf(record);
         return {
-            fm,
+            fm: record,
             file,
             raw: rawOf?.(file) ?? (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : ""),
+            ...(record.address !== undefined ?
+                {
+                    address:
+                        record.address?.canonical == null ?
+                            null
+                        :   encodeAddresses(record.address.canonical),
+                }
+            :   {}),
         };
     });
+    const index = {
+        notes: [...notes, ...new Set([...foreignIndex.values()].map((record) => fmOf(record)))],
+        contentPackage: records.find((r) => r.package)?.package,
+    };
+    const settlementPopulation = normalizeSettlementPopulation(
+        config?.packageBuild?.settlementPopulation,
+        fail,
+    );
+    validateSettlementExceptions(config?.exceptions ?? [], settlementPopulation);
+    const tracker = settlementExceptionTracker(
+        (config?.exceptions ?? []).filter((entry) => entry.rule.startsWith("settlement.")),
+        index.contentPackage,
+        { tracker: exceptionTracker },
+    );
+    tracker.registerNotes(
+        notes.flatMap((note) => {
+            const address = settlementNoteAddress(note, index.contentPackage);
+            return address ? [address] : [];
+        }),
+    );
     const populationSpec = populationField("population");
     const populationFields = [
         populationSpec,
@@ -972,12 +1103,18 @@ export function assertSettlementRecords(
         if (!isPlainMap(source)) return [];
         const data = {};
         const findings = [];
+        const noteAddress = settlementNoteAddress(note, index.contentPackage);
         const checkOuter = (value, at) => {
             if (isPlainMap(value)) return true;
             findings.push({
                 file: note.file,
                 ...positionOfFrontmatterPath(note.raw, ["data", ...at]),
                 severity: "error",
+                rule:
+                    at[0] === "territorial_population" ?
+                        "settlement.territorial-shape"
+                    :   "settlement.population-shape",
+                ...(noteAddress ? { address: noteAddress } : {}),
                 message: `\`${pathLabel(["data", ...at])}\` must be a population map with an actual figure`,
             });
             return false;
@@ -993,26 +1130,23 @@ export function assertSettlementRecords(
                         { population: row.population }
                     :   {};
             });
-        return [...findings, ...checkDataKeys({ ...note, fm: { data } }, populationFields)];
+        const populationFindings = checkDataKeys({ ...note, fm: { data } }, populationFields, {
+            includePath: true,
+        }).map((finding) => {
+            const rule = settlementFieldRule(note, finding.fieldPath);
+            return {
+                ...finding,
+                ...(rule ? { rule } : {}),
+                ...(noteAddress ? { address: noteAddress } : {}),
+            };
+        });
+        return tracker.filter(note, [...findings, ...populationFindings]);
     });
     if (shapeFindings.length)
         throw Object.assign(new Error(shapeFindings.map(formatDiagnostic).join("\n")), {
             located: true,
             findings: shapeFindings,
         });
-    const index = {
-        notes: [...notes, ...new Set([...foreignIndex.values()].map((record) => fmOf(record)))],
-        contentPackage: records.find((r) => r.package)?.package,
-    };
-    const settlementPopulation = normalizeSettlementPopulation(
-        config?.packageBuild?.settlementPopulation,
-        fail,
-    );
-    const tracker = settlementExemptionTracker(
-        config?.packageBuild?.settlementExemptions,
-        index.contentPackage,
-        settlementPopulation,
-    );
     const sourceField = {
         name: "settlements",
         kind: "list",
@@ -1020,6 +1154,7 @@ export function assertSettlementRecords(
     };
     const findings = notes.flatMap((note) => {
         const settlements = note.fm.data?.settlements;
+        const noteAddress = settlementNoteAddress(note, index.contentPackage);
         const sourceNote = {
             ...note,
             fm: {
@@ -1038,11 +1173,21 @@ export function assertSettlementRecords(
         return [
             ...checkSettlementTables(note, {
                 index,
-                settlementExemptions: tracker,
+                settlementExceptions: tracker,
                 settlementPopulation,
                 publishing: true,
             }),
-            ...checkDataKeys(sourceNote, [sourceField]),
+            ...tracker.filter(
+                note,
+                checkDataKeys(sourceNote, [sourceField], { includePath: true }).map((finding) => {
+                    const rule = settlementFieldRule(note, finding.fieldPath);
+                    return {
+                        ...finding,
+                        ...(rule ? { rule } : {}),
+                        ...(noteAddress ? { address: noteAddress } : {}),
+                    };
+                }),
+            ),
         ];
     });
     for (const finding of findings) if (finding.severity === "warning") emitDiagnostic(finding);

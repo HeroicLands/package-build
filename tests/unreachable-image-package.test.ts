@@ -37,7 +37,11 @@ import { describe, it, expect } from "vitest";
 import { checkImages } from "../engine/content-images.mjs";
 import { resolveEmbeds } from "../engine/content-embeds.mjs";
 import { convertNoteWikilinks, resolveImg } from "../engine/helpers.mjs";
-import { foundryAddressProblem, servesFoundry } from "../engine/pathnames.mjs";
+import {
+    foundryAddressFinding,
+    foundryAddressProblem,
+    servesFoundry,
+} from "../engine/pathnames.mjs";
 import { ASSET_TYPE_NAMES } from "../engine/asset-types.mjs";
 import { defineConfig } from "../index.mjs";
 
@@ -106,6 +110,15 @@ function compile(body: string, config: unknown = thalorna) {
 }
 
 describe("the pathname a Foundry install cannot serve", () => {
+    it("distinguishes the three independently actionable path problems", () => {
+        expect(foundryAddressFinding(BANNER, thalorna)?.rule).toBe("link.embed-packagebuild");
+        expect(foundryAddressFinding("dnd5e/assets/icons/spell.webp", thalorna)?.rule).toBe(
+            "link.embed-missing-relationship",
+        );
+        expect(foundryAddressFinding("images/map.webp", docsOnly)?.rule).toBe(
+            "link.embed-documentation-package",
+        );
+    });
     it("names package-build and says why it can never be declared", () => {
         const problem = foundryAddressProblem(BANNER, thalorna);
         expect(problem).toContain(BANNER);
@@ -230,5 +243,22 @@ describe("one construct, one behaviour", () => {
         }
         expect(err.file).toBe("Beings/Thorn.md");
         expect(err.position).toMatchObject({ line: 9, column: 1 });
+    });
+
+    it("preserves the documentation-package rule on its image refusal", () => {
+        let err: any;
+        try {
+            compile("![A map](images/map.webp)\n", docsOnly);
+        } catch (e) {
+            err = e;
+        }
+        expect(err.findings).toEqual([
+            expect.objectContaining({
+                file: "Beings/Thorn.md",
+                line: 7,
+                column: 1,
+                rule: "link.embed-documentation-package",
+            }),
+        ]);
     });
 });

@@ -94,11 +94,13 @@ for (const newline of ["\n", "\r\n"]) {
                     {
                         line: before.length + 3,
                         column: prefix.length + 4,
+                        rule: "content.verse-tab",
                         message: "tabs are not allowed in verse",
                     },
                     {
                         line: before.length + 4,
                         column: prefix.length + 1,
+                        rule: "content.verse-canto-blank-line",
                         message: "a canto break needs a blank line before it",
                     },
                 ]);
@@ -137,7 +139,12 @@ for (const newline of ["\n", "\r\n"]) {
         });
         it("reports a quoted empty body at its opener", () => {
             expect(scanVerse(["> ::: {.verse}", ">", "> :::"].join(newline)).errors).toEqual([
-                { line: 1, column: 3, message: "verse div is empty" },
+                {
+                    line: 1,
+                    column: 3,
+                    rule: "content.verse-div-empty",
+                    message: "verse div is empty",
+                },
             ]);
         });
         it("leaves quoted fenced examples literal", () => {

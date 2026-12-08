@@ -348,6 +348,7 @@ describe("the class", () => {
                 line: 1,
                 column: 13,
                 message: ".verse-vertical is set from the script note's direction, not written",
+                rule: "content.verse-vertical-class",
             },
         ]);
     });

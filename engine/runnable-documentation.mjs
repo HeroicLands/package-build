@@ -19,6 +19,16 @@ import { findNodeAtLocation, parseTree } from "jsonc-parser";
 import YAML from "yaml";
 import { minimatch } from "minimatch";
 
+/** The exception participant of a check run with no exceptions: it suppresses nothing. */
+const NO_EXCEPTIONS = Object.freeze({
+    supportsRule: () => false,
+    registerNotes: () => {},
+    registerSubjects: () => {},
+    matches: () => false,
+    suppress: () => false,
+    finish: () => {},
+});
+
 const candidateRoots = new Set(["scripts", "utils", "tools"]);
 const excludedDirectories = new Set([
     ".git",
@@ -447,28 +457,39 @@ function jsEntry(ast) {
  * A script with no incoming npm edge, or with multiple outgoing npm edges, is a
  * public root. Other scripts are internal only when reachable from a public,
  * documented, lifecycle, CI, hook, or source invocation root. An isolated cycle
- * therefore cannot exempt itself. CI/hook/lifecycle roots may be aggregates.
+ * therefore cannot make itself reachable. CI/hook/lifecycle roots may be aggregates.
+ *
+ * The `docs-commands` exception stage waives the findings of the
+ * `commands.script-*` rules by npm script name and of the `commands.program-*`
+ * rules by repository-relative file path. A script whose
+ * `commands.script-undeclared` finding an exception waives counts as a root,
+ * so the scripts it runs count as reached. The check registers every npm
+ * script and repository file with the stage, and finishes the stage once it
+ * has inspected the whole repository.
  *
  * @param {object} options
  * @param {string} options.root - Repository root.
  * @param {{scripts?: Record<string,string>}} [options.packageJson] - Parsed root package.json.
  * @param {ReadonlyArray<{name: string, script?: string, file?: string, source?: {file: string, line?: number, column?: number}}>} [options.commands]
- * @param {{scripts?: Record<string,string>, files?: Record<string,string>}} [options.exemptions]
- * @param {{file: string, scripts?: Record<string,{file: string, line?: number, column?: number}>, files?: Record<string,{file: string, line?: number, column?: number}>}} [options.exemptionSource]
- * @returns {Array<{file: string, line?: number, column?: number, severity: "error", message: string}>}
+ * @param {import("./exception-run.mjs").ExceptionStage} [options.exceptions] - The `docs-commands` exception participant; none suppresses nothing.
+ * @returns {Array<{file: string, line?: number, column?: number, severity: "error", rule: string, message: string}>}
  */
 export function checkRunnableDocumentation({
     root,
     packageJson,
     commands = [],
-    exemptions = {},
-    exemptionSource,
+    exceptions = NO_EXCEPTIONS,
 }) {
     root = path.resolve(root);
     const findings = [];
-    const add = (at, message) => findings.push({ ...at, severity: "error", message });
+    const add = (at, rule, message) => findings.push({ ...at, severity: "error", rule, message });
+    /** Report a finding of a waivable rule unless an exception for its subject covers it. */
+    const addUnlessExcepted = (at, rule, address, message) => {
+        if (!exceptions.suppress({ rule, ...(address === undefined ? {} : { address }) }))
+            add(at, rule, message);
+    };
     if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
-        add({ file: root }, "repository root does not exist");
+        add({ file: root }, "commands.root-missing", "repository root does not exist");
         return findings;
     }
     const { files, contribs } = inventory(root);
@@ -489,19 +510,27 @@ export function checkRunnableDocumentation({
         });
         if (errors.length) {
             for (const error of errors)
-                add(position(packageFile, source, error.offset), "package.json is not valid JSON");
+                add(
+                    position(packageFile, source, error.offset),
+                    "commands.package-json-invalid",
+                    "package.json is not valid JSON",
+                );
             return findings;
         }
         packageJson ??= JSON.parse(source);
     } else if (!packageJson) {
-        add({ file: packageFile }, "package.json does not exist");
+        add({ file: packageFile }, "commands.package-json-missing", "package.json does not exist");
         return findings;
     }
     if (
         !mapping(packageJson) ||
         (packageJson.scripts !== undefined && !mapping(packageJson.scripts))
     ) {
-        add({ file: packageFile }, "package.json must contain an object with a scripts mapping");
+        add(
+            { file: packageFile },
+            "commands.package-json-shape",
+            "package.json must contain an object with a scripts mapping",
+        );
         return findings;
     }
     const scripts = packageJson.scripts ?? {};
@@ -513,67 +542,8 @@ export function checkRunnableDocumentation({
             node?.parent?.children?.[0]?.offset,
         );
     };
-    const exempt = { scripts: new Set(), files: new Set() };
-    const configAt = (kind, name) =>
-        exemptionSource?.[kind]?.[name] ?? {
-            file: exemptionSource?.file ?? path.join(root, "package-build.config.yaml"),
-        };
-    if (!mapping(exemptions))
-        add(configAt(), "runnable documentation exemptions must be a mapping");
-    else {
-        for (const key of Object.keys(exemptions))
-            if (!["scripts", "files"].includes(key))
-                add(
-                    configAt(),
-                    `unknown runnable documentation exemption key ${JSON.stringify(key)}`,
-                );
-        for (const kind of ["scripts", "files"]) {
-            if (exemptions[kind] === undefined) continue;
-            if (!mapping(exemptions[kind])) {
-                add(configAt(kind), `${kind} exemptions must be a mapping of targets to reasons`);
-                continue;
-            }
-            for (const [name, reason] of Object.entries(exemptions[kind])) {
-                const at = configAt(kind, name);
-                if (typeof reason !== "string" || !reason.trim()) {
-                    add(at, `exemption ${JSON.stringify(name)} needs a nonblank reason`);
-                    continue;
-                }
-                if (kind === "scripts" && !Object.hasOwn(scripts, name)) {
-                    add(at, `script exemption ${JSON.stringify(name)} does not name an npm script`);
-                    continue;
-                }
-                if (kind === "files" && (!portable(name) || !files.has(name))) {
-                    add(
-                        at,
-                        `file exemption ${JSON.stringify(name)} does not name an existing repository file`,
-                    );
-                    continue;
-                }
-                if (
-                    kind === "files" &&
-                    !isReferenceSource(name) &&
-                    !(
-                        candidate(name) &&
-                        (unknownExtensions.has(path.extname(name)) ||
-                            !path.extname(name) ||
-                            fs.statSync(files.get(name)).mode & 0o111)
-                    )
-                ) {
-                    add(
-                        at,
-                        `file exemption ${JSON.stringify(name)} does not name a runnable candidate or reference source`,
-                    );
-                    continue;
-                }
-                if (kind === "files" && (inContrib(name) || isTest(name))) {
-                    add(at, `file exemption ${JSON.stringify(name)} names an already exempt file`);
-                    continue;
-                }
-                exempt[kind].add(name);
-            }
-        }
-    }
+    exceptions.registerSubjects("script", Object.keys(scripts));
+    exceptions.registerSubjects("file", [...files.keys()]);
     const documentedScripts = new Set(),
         referencedFiles = new Set(),
         externalScripts = new Set();
@@ -582,12 +552,20 @@ export function checkRunnableDocumentation({
         const at = command.source ?? { file: packageFile };
         if (command.script !== undefined) {
             if (!Object.hasOwn(scripts, command.script))
-                add(at, `documented npm script ${JSON.stringify(command.script)} does not exist`);
+                add(
+                    at,
+                    "commands.documented-script-missing",
+                    `documented npm script ${JSON.stringify(command.script)} does not exist`,
+                );
             else documentedScripts.add(command.script);
         }
         if (command.file !== undefined) {
             if (!portable(command.file) || !files.has(command.file))
-                add(at, `documented program ${JSON.stringify(command.file)} does not exist`);
+                add(
+                    at,
+                    "commands.documented-program-missing",
+                    `documented program ${JSON.stringify(command.file)} does not exist`,
+                );
             else referencedFiles.add(command.file);
         }
     }
@@ -605,7 +583,11 @@ export function checkRunnableDocumentation({
             required &&
             (sourceFile === undefined || candidate(sourceFile) || candidate(resolved))
         )
-            add(at, `referenced program ${JSON.stringify(resolved)} does not exist`);
+            add(
+                at,
+                "commands.referenced-program-missing",
+                `referenced program ${JSON.stringify(resolved)} does not exist`,
+            );
     }
     function npmReference(name, owner, at, pattern = false) {
         const matches =
@@ -613,12 +595,20 @@ export function checkRunnableDocumentation({
                 Object.keys(scripts).filter((item) => minimatch(item, name, { nonegate: true }))
             :   [name];
         if (pattern && !matches.length) {
-            add(at, `npm script pattern ${JSON.stringify(name)} matches no npm script`);
+            add(
+                at,
+                "commands.script-pattern-unmatched",
+                `npm script pattern ${JSON.stringify(name)} matches no npm script`,
+            );
             return;
         }
         for (const target of matches) {
             if (!Object.hasOwn(scripts, target)) {
-                add(at, `referenced npm script ${JSON.stringify(target)} does not exist`);
+                add(
+                    at,
+                    "commands.referenced-script-missing",
+                    `referenced npm script ${JSON.stringify(target)} does not exist`,
+                );
                 continue;
             }
             if (owner !== undefined) edges.get(owner).add(target);
@@ -653,15 +643,12 @@ export function checkRunnableDocumentation({
         const name = path.basename(first.value);
         const unresolved = (what) => {
             if (context.reportUnknown === false) return;
-            if (
-                owner === undefined ?
-                    exempt.files.has(sourceFile)
-                :   exempt.scripts.has(owner) || documentedScripts.has(owner)
-            )
-                return;
-            add(
+            if (owner !== undefined && documentedScripts.has(owner)) return;
+            addUnlessExcepted(
                 at,
-                `cannot resolve ${what}; declare a reasoned ${owner === undefined ? "file" : "script"} exemption`,
+                owner === undefined ? "commands.program-unresolved" : "commands.script-unresolved",
+                owner ?? sourceFile,
+                `cannot resolve ${what}; ${owner === undefined ? "add an exception" : "document the script or add an exception"}`,
             );
         };
         if (first.condition) {
@@ -856,7 +843,11 @@ export function checkRunnableDocumentation({
     }
     for (const [name, source] of Object.entries(scripts)) {
         if (typeof source !== "string") {
-            add(scriptAt(name), `npm script ${JSON.stringify(name)} must be a string`);
+            add(
+                scriptAt(name),
+                "commands.script-not-string",
+                `npm script ${JSON.stringify(name)} must be a string`,
+            );
             continue;
         }
         shell(source, { owner: name, at: scriptAt(name), cwd: root });
@@ -877,7 +868,11 @@ export function checkRunnableDocumentation({
                     /^readme(?:\.(?:md|txt|rst))?$/i.test(path.posix.basename(file)),
             )
         )
-            add({ file: path.join(root, directory) }, "populated contrib directory needs a README");
+            add(
+                { file: path.join(root, directory) },
+                "commands.contrib-readme-missing",
+                "populated contrib directory needs a README",
+            );
     }
     const entries = new Map();
     for (const [file, absolute] of files) {
@@ -950,16 +945,18 @@ export function checkRunnableDocumentation({
                     allowHashBang: true,
                 });
             } catch (error) {
-                if (candidate(file) && !exempt.files.has(file))
-                    add(
+                if (candidate(file))
+                    addUnlessExcepted(
                         at(error.pos),
-                        `cannot inspect JavaScript: ${error.message}; declare a reasoned file exemption for unsupported syntax`,
+                        "commands.program-unparseable",
+                        file,
+                        `cannot inspect JavaScript: ${error.message}; add an exception for unsupported syntax`,
                     );
                 continue;
             }
             const entry = shebang ? 0 : jsEntry(ast);
             if (candidate(file) && entry !== undefined) entries.set(file, at(entry));
-            const reportUnknown = candidate(file) && entry !== undefined && !exempt.files.has(file);
+            const reportUnknown = candidate(file) && entry !== undefined;
             const children = new Map();
             walk(ast, (node) => {
                 if (
@@ -1019,9 +1016,11 @@ export function checkRunnableDocumentation({
                             node.type === "CallExpression",
                         );
                     else if (target === undefined && reportUnknown)
-                        add(
+                        addUnlessExcepted(
                             at(imported.start),
-                            "cannot resolve module reference; declare a reasoned file exemption",
+                            "commands.program-unresolved",
+                            file,
+                            "cannot resolve module reference; add an exception",
                         );
                 }
                 if (node.type !== "CallExpression") return;
@@ -1043,17 +1042,21 @@ export function checkRunnableDocumentation({
                 const location = at(node.start);
                 if (typeof target !== "string") {
                     if (reportUnknown)
-                        add(
+                        addUnlessExcepted(
                             location,
-                            "cannot resolve child-process target; declare a reasoned file exemption",
+                            "commands.program-unresolved",
+                            file,
+                            "cannot resolve child-process target; add an exception",
                         );
                     return;
                 }
                 const unresolved = (what) => {
                     if (reportUnknown)
-                        add(
+                        addUnlessExcepted(
                             location,
-                            `cannot resolve child-process ${what}; declare a reasoned file exemption`,
+                            "commands.program-unresolved",
+                            file,
+                            `cannot resolve child-process ${what}; add an exception`,
                         );
                 };
                 const shellOperation = ["exec", "execSync"].includes(operation);
@@ -1151,7 +1154,7 @@ export function checkRunnableDocumentation({
                         ),
                     )?.offset
                 );
-            const reportUnknown = candidate(file) && entry !== undefined && !exempt.files.has(file);
+            const reportUnknown = candidate(file) && entry !== undefined;
             for (const line of lines) {
                 const code = line.text;
                 const imported = /^\s*(?:from\s+([.\w]+)\s+import\s|import\s+([.\w]+))/.exec(code);
@@ -1174,9 +1177,11 @@ export function checkRunnableDocumentation({
                 if (!call) continue;
                 const unresolved = (what) => {
                     if (reportUnknown)
-                        add(
+                        addUnlessExcepted(
                             at(line.offset),
-                            `cannot resolve Python process ${what}; declare a reasoned file exemption`,
+                            "commands.program-unresolved",
+                            file,
+                            `cannot resolve Python process ${what}; add an exception`,
                         );
                 };
                 const parts = pythonArguments(call[2], ")");
@@ -1272,23 +1277,23 @@ export function checkRunnableDocumentation({
                     at: at(words[0].offset),
                     sourceFile: file,
                     cwd,
-                    reportUnknown:
-                        candidate(file) && entry !== undefined && !exempt.files.has(file),
+                    reportUnknown: candidate(file) && entry !== undefined,
                 });
         } else if (
             candidate(file) &&
-            !exempt.files.has(file) &&
             (unknownExtensions.has(ext) || shebang || fs.statSync(absolute).mode & 0o111)
         )
-            add(
+            addUnlessExcepted(
                 at(shebang ? 0 : undefined),
-                "cannot classify program language; declare a reasoned file exemption",
+                "commands.program-unclassified",
+                file,
+                "cannot classify program language; add an exception",
             );
     }
     const incoming = new Map(Object.keys(scripts).map((name) => [name, new Set()]));
     for (const [owner, targets] of edges)
         for (const target of targets) incoming.get(target).add(owner);
-    const roots = new Set([...documentedScripts, ...externalScripts, ...exempt.scripts]);
+    const roots = new Set([...documentedScripts, ...externalScripts]);
     for (const name of Object.keys(scripts))
         if (!incoming.get(name).size || edges.get(name).size > 1) roots.add(name);
     const reachable = new Set();
@@ -1298,26 +1303,48 @@ export function checkRunnableDocumentation({
         for (const target of edges.get(name) ?? []) reach(target);
     }
     for (const name of roots) reach(name);
+    const declarable = (name) =>
+        typeof scripts[name] === "string" &&
+        !documentedScripts.has(name) &&
+        !externalScripts.has(name);
+    const covered = (name) =>
+        incoming.get(name).size > 0 && edges.get(name).size <= 1 && reachable.has(name);
+    // A script an exception declares is a root, and what it runs is reached
+    // from it, so one exception can cover the scripts that another reaches.
+    const excepted = new Set();
+    for (let grown = true; grown;) {
+        grown = false;
+        for (const name of Object.keys(scripts)) {
+            if (!declarable(name) || excepted.has(name) || covered(name)) continue;
+            if (!exceptions.matches({ rule: "commands.script-undeclared", address: name }))
+                continue;
+            excepted.add(name);
+            reach(name);
+            grown = true;
+        }
+    }
     for (const name of Object.keys(scripts)) {
-        if (
-            typeof scripts[name] !== "string" ||
-            documentedScripts.has(name) ||
-            exempt.scripts.has(name) ||
-            externalScripts.has(name)
-        )
+        if (!declarable(name)) continue;
+        if (excepted.has(name)) {
+            exceptions.suppress({ rule: "commands.script-undeclared", address: name });
             continue;
-        if (incoming.get(name).size && edges.get(name).size <= 1 && reachable.has(name)) continue;
+        }
+        if (covered(name)) continue;
         add(
             scriptAt(name),
-            `npm script ${JSON.stringify(name)} needs a command declaration or a reasoned script exemption`,
+            "commands.script-undeclared",
+            `npm script ${JSON.stringify(name)} needs a command declaration or an exception`,
         );
     }
     for (const [file, at] of entries)
-        if (!referencedFiles.has(file) && !exempt.files.has(file))
-            add(
+        if (!referencedFiles.has(file))
+            addUnlessExcepted(
                 at,
+                "commands.program-unreferenced",
+                file,
                 "runnable program has no npm, workflow, hook, source, or command declaration reference",
             );
+    exceptions.finish();
     return findings.sort(
         (a, b) =>
             Buffer.compare(Buffer.from(a.file), Buffer.from(b.file)) ||

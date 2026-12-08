@@ -122,6 +122,9 @@ describe("a mixed-case shortcode in a declared Address", () => {
                 message:
                     "`sohl.items.0.model` shortcode `LLeg` must be lowercase; " +
                     "the declared shortcode is `lleg`",
+                rule: "content.address-shortcode-case",
+                address: "world-sohl-being-guard",
+                recordMissing: true,
             },
             {
                 file,
@@ -129,6 +132,9 @@ describe("a mixed-case shortcode in a declared Address", () => {
                 column: 15,
                 severity: "error",
                 message: "`sohl.items.2.model` shortcode `CShoe` must be lowercase",
+                rule: "content.address-shortcode-case",
+                address: "world-sohl-being-guard",
+                recordMissing: true,
             },
         ]);
         // The note is refused, not indexed with a guessed reading.

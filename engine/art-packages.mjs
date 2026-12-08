@@ -182,6 +182,7 @@ export function bindDependencyMasters(collected, config) {
             findings.push({
                 file: master.file,
                 severity: "error",
+                rule: "art.dependency-master-unindexed",
                 message:
                     `master address ${address} is not an image or icon in the index of ` +
                     `\`${pkg}\` pinned under \`art.packages\``,
@@ -207,6 +208,7 @@ export function bindDependencyMasters(collected, config) {
             findings.push({
                 file: master.file,
                 severity: "error",
+                rule: "art.dependency-master-mismatch",
                 message:
                     `master ${address} differs from the index of \`${pkg}\` pinned under ` +
                     `\`art.packages\`: ${differences.join("; ")}`,
@@ -298,6 +300,7 @@ export function checkUnmasteredPictures(records, { parsed, config, indexed }) {
                 file,
                 ...positionOfLiteral(note.raw, written, occurrence),
                 severity,
+                rule: "art.referenced-master-missing",
                 message:
                     `\`${written}\` names ${address}, a picture of \`${readCanonicalKey(address).package}\` ` +
                     "whose master this build does not hold, so this package does not ship it; " +

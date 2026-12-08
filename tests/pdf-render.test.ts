@@ -344,7 +344,13 @@ describe("markdownToTypst", () => {
         expect(out).not.toContain(":::figure");
         expect(out).not.toContain("///");
         expect(findings).toEqual([
-            { line: 7, column: 1, severity: "error", message: 'duplicate figure id "a"' },
+            {
+                line: 7,
+                column: 1,
+                severity: "error",
+                rule: "content.caption-id-duplicate",
+                message: 'duplicate figure id "a"',
+            },
         ]);
     });
 
@@ -632,6 +638,7 @@ describe("what the book cannot set", () => {
                 column: 1,
                 severity: "error",
                 message: "div block needs a closing ::: line",
+                rule: "content.block-unclosed",
             },
         ]);
     });
@@ -764,6 +771,7 @@ describe("what the book cannot set", () => {
             line: 13,
             severity: "error",
             message: "div block needs a closing ::: line",
+            rule: "content.block-unclosed",
         });
     });
 

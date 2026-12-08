@@ -53,6 +53,7 @@
  */
 
 import { readWikilink } from "./wikilink-syntax.mjs";
+import { LINK_REASON_RULES } from "./rules-content-links.mjs";
 import { encodeAddresses } from "./address-values.mjs";
 import fs from "node:fs";
 import { cultureRecordProblems, cultureInheritedFields } from "./culture-parents.mjs";
@@ -77,9 +78,10 @@ import {
 } from "./content-index.mjs";
 import { ASSET_TYPE_NAMES } from "./asset-types.mjs";
 import { resolveEmbeds } from "./content-embeds.mjs";
-import { foundryAddressProblem, servesFoundry } from "./pathnames.mjs";
+import { foundryAddressFinding, servesFoundry } from "./pathnames.mjs";
 import { hasDocEntry } from "./item-docs.mjs";
 import { ownDocumentSystem, shortcodeHitFromMaps, shortcodeMatchesFromMaps } from "./address.mjs";
+import { isAddressSegment } from "./address-charset.mjs";
 import { NOTE_SYSTEM } from "./systems.mjs";
 import { isGmNote } from "./note-vocabulary.mjs";
 import { loadPackConfig } from "./pack-config.mjs";
@@ -247,6 +249,7 @@ export function buildLinkIndex(
             body,
             raw,
             type,
+            address: /** @type {string|null|undefined} */ (undefined),
             authoredItems: record.authoredItems,
         };
         // The calendar the index resolved, which the reckoning context built
@@ -317,6 +320,19 @@ export function buildLinkIndex(
             const canonical =
                 encodeAddresses(record.address?.canonical) ??
                 canonicalKey(pkg, ownDocumentSystem(type), type, fm.shortcode);
+            if (record.address !== undefined) {
+                note.address =
+                    (
+                        record.address?.canonical &&
+                        isAddressSegment(pkg) &&
+                        isAddressSegment(fm.type) &&
+                        isAddressSegment(fm.shortcode) &&
+                        canonical ===
+                            canonicalKey(pkg, ownDocumentSystem(fm.type), fm.type, fm.shortcode)
+                    ) ?
+                        canonical
+                    :   null;
+            }
             // A note with no address publishes no page, so its identity is
             // filed where a link cannot reach it and a reference still can.
             const into = record.address ? byKey : byStub;
@@ -431,7 +447,7 @@ export function buildLinkIndex(
                 images
                     .map((image) => ({
                         text: image.link,
-                        message: foundryAddressProblem(image.pathname, resolved),
+                        ...foundryAddressFinding(image.pathname, resolved),
                     }))
                     .filter((finding) => finding.message)
             :   [];
@@ -457,6 +473,7 @@ export function buildLinkIndex(
             ...problems.map((problem) => ({
                 text: problem.link,
                 message: problem.message,
+                ...(problem.rule ? { rule: problem.rule } : {}),
             })),
             ...dead,
         ].map((finding) => ({ ...finding, occurrence: at(finding.text) }));
@@ -504,6 +521,7 @@ export function buildLinkIndex(
             // so the search simply fails and a finding names the file.
             out.push({
                 attributeProblems: parsed.attributes?.problems ?? [],
+                attributeProblemRules: parsed.attributes?.problemRules ?? [],
                 target,
                 rawTarget,
                 anchor,
@@ -881,7 +899,7 @@ function readAddress(url, packages) {
  *
  * @param {ReturnType<typeof buildLinkIndex>} index - The built index.
  * @returns {Array<{note: object, field: string, url: string, text: string,
- *   occurrence: number, message: string}>} One finding per defect, `text` and
+ *   occurrence: number, message: string, rule: string, address?: string}>} One finding per defect, `text` and
  *   `occurrence` locating it in the note's raw source.
  */
 export function auditHomepageLinks(index) {
@@ -900,8 +918,17 @@ export function auditHomepageLinks(index) {
             seen.set(text, occurrence);
             return occurrence;
         };
-        const report = (field, url, text, occurrence, message) =>
-            findings.push({ note, field, url, text, occurrence, message });
+        const report = (field, url, text, occurrence, message, rule) =>
+            findings.push({
+                note,
+                field,
+                url,
+                text,
+                occurrence,
+                message,
+                rule,
+                ...(typeof note.address === "string" ? { address: note.address } : {}),
+            });
 
         for (const [all, rawInner] of matchAllOutsideCode(
             note.body,
@@ -916,6 +943,7 @@ export function auditHomepageLinks(index) {
                 `wikilink ${all} on the package homepage — a homepage is ` +
                     `published verbatim, so nothing ` +
                     `resolves it; write a markdown link, package-relative`,
+                "link.homepage-wikilink",
             );
         }
 
@@ -947,6 +975,7 @@ export function auditHomepageLinks(index) {
                         `emitted verbatim, and resolves through the package ` +
                         `roster rather than through an index, so it holds ` +
                         `where no content tree is walked`,
+                    "link.homepage-landing-url",
                 );
             } else if (shape === "absolute" && prefix) {
                 const rest = segments.slice(1).join("/");
@@ -964,6 +993,7 @@ export function auditHomepageLinks(index) {
                             `— resolve it through that package's link ` +
                             `manifest, whose entries carry the address, so a ` +
                             `relocation does not leave this page behind`,
+                    "link.homepage-package-url",
                 );
             }
         }
@@ -982,9 +1012,12 @@ export function auditHomepageLinks(index) {
  * dead address would send an author hunting for a note that was never named.
  *
  * @param {ReturnType<typeof buildLinkIndex>} index - The built index.
- * @returns {{deadAnchors: object[], deadAddresses: object[],
- *   unlabelledLinks: object[], frontmatterLinks: object[],
- *   homepageLinks: object[], usedManifest: Set<string>}} The findings, and
+ * @returns {{deadAnchors: Array<{note: object, rule: string, address?: string} & Record<string, any>>,
+ *   deadAddresses: Array<{note: object, rule: string, address?: string} & Record<string, any>>,
+ *   deadEmbeds: Array<{note: object, rule?: string, address?: string} & Record<string, any>>,
+ *   unlabelledLinks: Array<{note: object, rule: string, address?: string} & Record<string, any>>,
+ *   frontmatterLinks: Array<{note: object, rule: string, address?: string} & Record<string, any>>,
+ *   homepageLinks: ReturnType<typeof auditHomepageLinks>, usedManifest: Set<string>}} The findings, and
  *   which addresses a foreign manifest answered. Each `deadAddresses` entry
  *   carries a `reason` from {@link LINK_FINDING_REASONS} — `"not-an-address"`,
  *   `"unknown-type"`, `"no-content-index"`, `"stub"` (with the stub's path) or
@@ -1077,15 +1110,17 @@ export function auditLinks(index) {
             occurrence,
             labelled,
             attributeProblems,
+            attributeProblemRules,
         } of linksOf(note)) {
-            if (attributeProblems.length)
+            for (const [i, problem] of attributeProblems.entries())
                 deadAddresses.push({
                     note,
                     target: rawTarget,
                     text,
                     occurrence,
                     reason: "invalid-attributes",
-                    problems: attributeProblems,
+                    problems: [problem],
+                    rule: attributeProblemRules[i],
                 });
             // The label is required whatever the link part is, an anchor
             // included — so this is tested before the same-page form.
@@ -1177,12 +1212,21 @@ export function auditLinks(index) {
         }
     }
 
+    const withOwner = (finding) => ({
+        ...finding,
+        ...(finding.rule ? {}
+        : LINK_REASON_RULES[finding.reason] ? { rule: LINK_REASON_RULES[finding.reason] }
+        : {}),
+        ...(typeof finding.note?.address === "string" ? { address: finding.note.address } : {}),
+    });
     return {
-        deadAnchors,
-        deadAddresses,
-        deadEmbeds,
-        unlabelledLinks,
-        frontmatterLinks: index.frontmatterLinks,
+        deadAnchors: deadAnchors.map(withOwner),
+        deadAddresses: deadAddresses.map(withOwner),
+        deadEmbeds: deadEmbeds.map(withOwner),
+        unlabelledLinks: unlabelledLinks.map(withOwner),
+        frontmatterLinks: index.frontmatterLinks.map((finding) =>
+            withOwner({ ...finding, rule: "link.frontmatter-wikilink" }),
+        ),
         homepageLinks: auditHomepageLinks(index),
         usedManifest,
     };

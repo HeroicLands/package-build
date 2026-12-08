@@ -258,8 +258,6 @@ describe("the localization guards", () => {
         expect(config.langTemplates).toEqual(["templates/**/*.hbs"]);
         expect(config.langKeyRoots).toBeNull();
         expect(config.langReferences).toBeNull();
-        expect(config.langRetained).toEqual([]);
-        expect(config.langAllow).toEqual([]);
     });
 
     it("takes a single glob or a list of them", () => {
@@ -286,49 +284,19 @@ describe("the localization guards", () => {
         ).toEqual(["SOHL", "TYPES"]);
     });
 
-    // Both escape hatches carry a reason, because both are a claim a reviewer
-    // has to be able to check: that a key really is reachable, that a literal
-    // really is not prose. A bare list would collect entries nobody can audit.
-    it("requires a reason beside every retained prefix", () => {
-        expect(
+    it("refuses retained and allow keys, which exceptions express", () => {
+        expect(() =>
             resolvePackageBuildConfig(
                 shared({
-                    lang: {
-                        retained: [
-                            {
-                                prefix: "SOHL.Gear.Action.",
-                                reason: "Built from a variable prefix.",
-                            },
-                        ],
-                    },
+                    lang: { retained: [{ prefix: "SOHL.a.", reason: "Built at run time." }] },
                 }),
-            ).langRetained,
-        ).toEqual(["SOHL.Gear.Action."]);
-
+            ),
+        ).toThrow(/packageBuild\.lang\.retained.*is not a recognised key/);
         expect(() =>
-            resolvePackageBuildConfig(shared({ lang: { retained: [{ prefix: "SOHL.a." }] } })),
-        ).toThrow(/packageBuild\.lang\.retained\[0\]\.reason/);
-    });
-
-    it("requires a reason beside every allowed literal", () => {
-        expect(
             resolvePackageBuildConfig(
-                shared({
-                    lang: {
-                        allow: [
-                            {
-                                literal: "a === 'b'",
-                                reason: "A code sample, not prose.",
-                            },
-                        ],
-                    },
-                }),
-            ).langAllow,
-        ).toEqual(["a === 'b'"]);
-
-        expect(() =>
-            resolvePackageBuildConfig(shared({ lang: { allow: [{ literal: "x" }] } })),
-        ).toThrow(/packageBuild\.lang\.allow\[0\]\.reason/);
+                shared({ lang: { allow: [{ literal: "x", reason: "Not prose." }] } }),
+            ),
+        ).toThrow(/packageBuild\.lang\.allow.*is not a recognised key/);
     });
 
     it("rejects an unknown key in the section", () => {
@@ -542,78 +510,58 @@ describe("checkHomepage — package.json's homepage, against contentPackage", ()
     });
 });
 
-describe("settlement exemptions", () => {
-    it("accepts closed scopes and refuses urban-share in complete mode", () => {
+describe("diagnostic exceptions", () => {
+    it("accepts the three-field top-level shape and rejects the package key", async () => {
+        const { defineConfig } = await import("../content-config.mjs");
+        const { minimal } = await import("./helpers/configuration-surface.ts");
         const entry = {
-            address: "affiliation-council",
-            scope: "urban-share",
-            reason: "Municipal territory",
+            rule: "settlement.urban-share",
+            address: "place-*rgn",
+            reason: "Single settlement",
         };
-        expect(
-            resolvePackageBuildConfig(shared({ settlementExemptions: [entry] }))
-                .settlementExemptions,
-        ).toEqual([entry]);
-        expect(() =>
-            resolvePackageBuildConfig(
-                shared({ settlementExemptions: [{ ...entry, scope: "total" }] }),
-            ),
-        ).toThrow(/settlementExemptions\[0\].scope/);
-        expect(() =>
-            resolvePackageBuildConfig(
-                shared({
-                    settlementPopulation: { mode: "complete" },
-                    settlementExemptions: [entry],
-                }),
-            ),
-        ).toThrow(/scope.*complete/);
-        expect(
-            resolvePackageBuildConfig(
-                shared({
-                    settlementPopulation: { mode: "complete" },
-                    settlementExemptions: [{ ...entry, scope: "all" }],
-                }),
-            ).settlementExemptions[0].scope,
-        ).toBe("all");
+        expect(defineConfig(minimal({ exceptions: [entry] })).exceptions).toEqual([entry]);
+        expect(() => resolvePackageBuildConfig(shared({ settlementExemptions: [entry] }))).toThrow(
+            /settlementExemptions/,
+        );
+        for (const bad of [
+            { ...entry, scope: "all" },
+            { rule: entry.rule, address: entry.address },
+            { ...entry, address: "path/to/note" },
+        ])
+            expect(() => defineConfig(minimal({ exceptions: [bad] }))).toThrow(/exceptions/);
     });
 
-    it("accepts hyphenated selectors and rejects duplicate selectors", () => {
-        for (const entry of [
-            { address: "place-north-har", reason: "pending" },
-            { prefix: "place-north-", reason: "pending" },
-            { address: "thalorna-note-place-north-harbor", reason: "pending" },
-        ])
-            expect(
-                resolvePackageBuildConfig(shared({ settlementExemptions: [entry] }))
-                    .settlementExemptions,
-            ).toEqual([entry]);
-        expect(() =>
-            resolvePackageBuildConfig(
-                shared({
-                    settlementExemptions: [
-                        { prefix: "place-north-", reason: "one" },
-                        { prefix: "place-north-", reason: "two" },
-                    ],
-                }),
-            ),
-        ).toThrow(/settlementExemptions/);
-    });
-    it("requires one typed selector and a reason", () => {
-        const entry = { address: "place-town", reason: "Tables pending" };
-        expect(
-            resolvePackageBuildConfig(shared({ settlementExemptions: [entry] }))
-                .settlementExemptions,
-        ).toEqual([entry]);
-        for (const bad of [
-            {},
-            { address: "place-town" },
-            { prefix: "place-", reason: " " },
-            { address: "place-town", prefix: "place-", reason: "pending" },
-            { address: "path/to/file", reason: "pending" },
-            { prefix: "place-", reason: "pending", other: true },
-        ])
-            expect(() =>
-                resolvePackageBuildConfig(shared({ settlementExemptions: [bad] })),
-            ).toThrow(/packageBuild\.settlementExemptions/);
+    it("takes the address of a repository check's rule in that rule's own subject form", async () => {
+        const { defineConfig } = await import("../content-config.mjs");
+        const { minimal } = await import("./helpers/configuration-surface.ts");
+        const entries = [
+            { rule: "coverage.key-unreferenced", address: "SOHL.Gear.Action.*", reason: "Built." },
+            {
+                rule: "lang.hardcoded-text",
+                address: "item.system.code === 'pyrn'",
+                reason: "Code.",
+            },
+            { rule: "commands.script-undeclared", address: "release:*", reason: "Maintainer." },
+            { rule: "commands.program-unreferenced", address: "tools/x.mjs", reason: "Manual." },
+        ];
+        expect(defineConfig(minimal({ exceptions: entries })).exceptions).toEqual(entries);
+        for (const [rule, address, message] of [
+            ["commands.program-unreferenced", "/tools/x.mjs", /repository-relative file path/],
+            ["commands.program-unreferenced", "tools/../x.mjs", /repository-relative file path/],
+            ["commands.script-undeclared", "two words", /npm script name/],
+            ["coverage.key-unreferenced", "SOHL. Gear", /localization key/],
+            ["lang.hardcoded-text", " Padded ", /single spaces/],
+            ["settlement.urban-share", "tools/x.mjs", /note address pattern/],
+        ] as const) {
+            let error: (Error & { rule?: string }) | undefined;
+            try {
+                defineConfig(minimal({ exceptions: [{ rule, address, reason: "Reason." }] }));
+            } catch (caught) {
+                error = caught as Error & { rule?: string };
+            }
+            expect(error?.message).toMatch(message);
+            expect(error?.rule).toBe("config.exception-address");
+        }
     });
 });
 

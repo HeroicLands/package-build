@@ -72,13 +72,171 @@ it("preserves a located configuration file in both error outputs", async () => {
             polity: "example-note-affiliation-crown",
         });
         expect(process.exitCode).toBe(1);
-        expect(stderr.mock.calls).toEqual([[failure.message]]);
+        expect(stderr.mock.calls).toEqual([[`${failure.message} [settlement.input-error]`]]);
         expect(stdout).toHaveBeenCalledTimes(1);
         expect(JSON.parse(String(stdout.mock.calls[0][0])).missing).toEqual([
-            { file: configFile, line: 1, column: 1, severity: "error", message: "invalid package" },
+            {
+                file: configFile,
+                line: 1,
+                column: 1,
+                severity: "error",
+                rule: "settlement.input-error",
+                message: "invalid package",
+            },
         ]);
         expect(fs.readFileSync(inputs, "utf8")).toBe("{}");
         expect(fs.readFileSync(configFile, "utf8")).toBe("contentPackage: invalid\n");
+    } finally {
+        process.exitCode = priorExit;
+        vi.restoreAllMocks();
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+});
+
+it("prints each missing settlement input with its rule", async () => {
+    const fs = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const config = await import("../engine/pack-config.mjs");
+    const adapter = await import("../engine/azgaar-map.mjs");
+    const sessions = await import("../engine/content-session.mjs");
+    const placements = await import("../engine/settlement-selection.mjs");
+    const { settlementCommand } = await import("../bin/settlement-command.mjs");
+    const root = fs.mkdtempSync(join(tmpdir(), "settlement-missing-rule-"));
+    const priorExit = process.exitCode;
+    try {
+        const inputs = join(root, "inputs.json"),
+            map = join(root, "map"),
+            json = join(root, "map.json");
+        fs.writeFileSync(inputs, "{}");
+        fs.writeFileSync(map, "map");
+        fs.writeFileSync(json, "{}");
+        vi.spyOn(adapter, "readAzgaarMap").mockReturnValue({} as any);
+        vi.spyOn(config, "loadPackConfig").mockReturnValue({} as any);
+        vi.spyOn(sessions, "createContentSession").mockResolvedValue({
+            dispose: () => {},
+            assertUnchanged: () => {},
+        } as any);
+        const select = vi.spyOn(placements, "selectSettlementPlacements");
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+        const argv = { inputs, map, json, polity: "example-note-affiliation-crown" };
+
+        select.mockReturnValue({
+            selection: {},
+            missing: [{ field: "selection", message: "select mapped direct cells" }],
+        } as any);
+        await settlementCommand().handler(argv);
+        expect(process.exitCode).toBe(1);
+        expect(stderr.mock.calls).toEqual([
+            [
+                `${inputs}: error: selection: select mapped direct cells [settlement.selection-problem]`,
+            ],
+        ]);
+
+        stderr.mockClear();
+        select.mockReturnValue({ selection: {}, missing: [] } as any);
+        await settlementCommand().handler(argv);
+        expect(stderr.mock.calls).toEqual([
+            [
+                `${inputs}: error: naming.validators: provide a trusted local setting-check module [settlement.checks-module-missing]`,
+            ],
+        ]);
+    } finally {
+        process.exitCode = priorExit;
+        vi.restoreAllMocks();
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+});
+
+it("prints authoring problems and write cleanup failures with their rules", async () => {
+    const fs = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const config = await import("../engine/pack-config.mjs");
+    const adapter = await import("../engine/azgaar-map.mjs");
+    const sessions = await import("../engine/content-session.mjs");
+    const placements = await import("../engine/settlement-selection.mjs");
+    const authoring = await import("../engine/settlement-authoring.mjs");
+    const source = await import("../engine/settlement-source.mjs");
+    const { settlementCommand } = await import("../bin/settlement-command.mjs");
+    const root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), "settlement-authoring-rule-")));
+    const priorExit = process.exitCode;
+    try {
+        const inputs = join(root, "inputs.json"),
+            map = join(root, "map"),
+            json = join(root, "map.json"),
+            checks = join(root, "checks.mjs"),
+            sourcePath = join(root, "settlements.md");
+        fs.writeFileSync(inputs, "{}");
+        fs.writeFileSync(map, "map");
+        fs.writeFileSync(json, "{}");
+        fs.writeFileSync(join(root, "index.jsonl"), "");
+        fs.writeFileSync(join(root, "guide.md"), "guide");
+        fs.writeFileSync(join(root, "words.json"), "[]");
+        fs.writeFileSync(join(root, "sources.json"), "[]");
+        fs.writeFileSync(
+            checks,
+            [
+                "export const loadSettingCheckResources = async () => ({ problems: [], resources: {} });",
+                "export const createSettingChecks = () => ({});",
+                "",
+            ].join("\n"),
+        );
+        vi.spyOn(adapter, "readAzgaarMap").mockReturnValue({} as any);
+        vi.spyOn(config, "loadPackConfig").mockReturnValue({} as any);
+        vi.spyOn(sessions, "createContentSession").mockResolvedValue({
+            dispose: () => {},
+            assertUnchanged: () => {},
+        } as any);
+        vi.spyOn(placements, "selectSettlementPlacements").mockReturnValue({
+            selection: {},
+            missing: [],
+        } as any);
+        vi.spyOn(authoring, "preflightNamedSettlements").mockReturnValue(undefined as any);
+        const prepare = vi.spyOn(authoring, "prepareNamedSettlements");
+        vi.spyOn(source, "commitSettlementEdit").mockReturnValue({
+            cleanupErrors: ["cannot remove the staged copy"],
+        } as any);
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+        const argv = {
+            inputs,
+            map,
+            json,
+            polity: "example-note-affiliation-crown",
+            checksModule: checks,
+            checksRoot: root,
+            checksIndex: "index.jsonl",
+            checksGuide: "guide.md",
+            checksEnglishWords: "words.json",
+            checksEnglishSources: "sources.json",
+            checksByteLimit: 1048576,
+            checksEntryLimit: 100,
+            checksWorkLimit: 1000,
+            nameLimit: 10,
+            seed: "seed",
+        };
+
+        prepare.mockReturnValue({
+            missing: [{ field: "names", message: "no candidate name passes the setting checks" }],
+        } as any);
+        await settlementCommand().handler(argv);
+        expect(process.exitCode).toBe(1);
+        expect(stderr.mock.calls).toEqual([
+            [
+                `${inputs}: error: names: no candidate name passes the setting checks [settlement.authoring-problem]`,
+            ],
+        ]);
+
+        stderr.mockClear();
+        process.exitCode = 0;
+        prepare.mockReturnValue({ missing: [], edit: { sourcePath } } as any);
+        await settlementCommand().handler({ ...argv, write: true });
+        expect(process.exitCode).toBe(1);
+        expect(stderr.mock.calls).toEqual([
+            [`${sourcePath}: error: cannot remove the staged copy [settlement.write-cleanup]`],
+        ]);
     } finally {
         process.exitCode = priorExit;
         vi.restoreAllMocks();
@@ -121,15 +279,19 @@ it(
             if (finding.line !== undefined) {
                 expect(finding.line).toBe(2);
                 expect(finding.column).toBe(8);
-                expect(malformed.stderr).toBe(`${file}:2:8: error: invalid JSON\n`);
+                expect(malformed.stderr).toBe(
+                    `${file}:2:8: error: invalid JSON [settlement.input-error]\n`,
+                );
             } else {
                 expect(finding.column).toBeUndefined();
-                expect(malformed.stderr).toBe(`${file}: error: invalid JSON\n`);
+                expect(malformed.stderr).toBe(
+                    `${file}: error: invalid JSON [settlement.input-error]\n`,
+                );
             }
             writeFileSync(file, '{"a":');
             const eof = run();
             expect(eof.status).toBe(1);
-            expect(eof.stderr).toBe(`${file}: error: invalid JSON\n`);
+            expect(eof.stderr).toBe(`${file}: error: invalid JSON [settlement.input-error]\n`);
             rmSync(file);
             const missing = run();
             expect(missing.status).toBe(1);
@@ -293,7 +455,14 @@ it("preserves source and structured validation locations in command findings", a
         "inputs.json",
     );
     expect(source).toEqual([
-        { file: "/notes/crown.md", line: 4, column: 9, severity: "error", message: "stale source" },
+        {
+            file: "/notes/crown.md",
+            line: 4,
+            column: 9,
+            severity: "error",
+            rule: "settlement.input-error",
+            message: "stale source",
+        },
     ]);
     const actual = [
         { file: "/notes/other.md", line: 8, severity: "error", message: "invalid row" },
@@ -484,7 +653,7 @@ it(
                 ]),
             );
             expect(refused.stderr).toContain(
-                `${path.join(f.root, "guide.md")}:2:3: error: fixture guide is refused`,
+                "guide.md:2:3: error: fixture guide is refused [settlement.loader-problem]",
             );
             expect(refused.stdout + refused.stderr).not.toContain("settlement-checks-");
             expect(fs.readFileSync(crown, "utf8")).toBe(before);

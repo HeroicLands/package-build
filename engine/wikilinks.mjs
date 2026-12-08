@@ -36,6 +36,7 @@
  */
 
 import { resolveShortcodeReference } from "./shortcode-references.mjs";
+import { LINK_REASON_RULES } from "./rules-content-links.mjs";
 
 import crypto from "crypto";
 
@@ -336,6 +337,20 @@ function shortcodeCase(index, problem) {
  * an `@UUID` content link, a web page as a relative URL and the book as a
  * cross-reference, from the same resolution.
  *
+ * @typedef {object} LinkFinding
+ * @property {string} target - The authored target.
+ * @property {string} reason - The link finding category.
+ * @property {string} rule - The stable diagnostic rule.
+ * @property {string[]} [packages] - Packages claiming an ambiguous target.
+ * @property {string} [anchor] - The named section.
+ * @property {string} [type] - The addressed asset type.
+ * @property {string} [stub] - The target stub path.
+ * @property {string} [shortcode] - The authored shortcode.
+ * @property {string} [declared] - The declared shortcode.
+ * @property {string[]} [problems] - Attribute errors for this finding.
+ */
+
+/**
  * @typedef {object} ResolvedLink
  * @property {"link"|"text"|"unresolved"} kind - `link`: the target has a
  *   destination the reader can open. `text`: the address is real and names a
@@ -358,9 +373,10 @@ function shortcodeCase(index, problem) {
  * @property {object} [destination] - What it resolved to: an index entry,
  *   which decides whether the reference is concealed.
  * @property {object} parsed - The link's parts, from {@link readWikilink}.
- * @property {object} [finding] - For `unresolved`, what is wrong: a `reason`
+ * @property {LinkFinding} [finding] - For `unresolved`, what is wrong: a `reason`
  *   from {@link LINK_FINDING_REASONS}, the `target` the message names, and the
  *   fields that reason carries.
+ * @property {LinkFinding[]} [findings] - Independently actionable findings for one link.
  */
 
 /**
@@ -546,14 +562,18 @@ function resolveWikilink(literal, rawInner, view, { markdown, captionLabels }) {
         ...base,
         kind: "unresolved",
         text,
-        finding: { target, ...finding },
+        finding: { target, ...finding, rule: finding.rule ?? LINK_REASON_RULES[finding.reason] },
     });
 
-    if (parsed.attributes?.problems.length)
-        return unresolved(
-            { reason: "invalid-attributes", problems: parsed.attributes.problems },
-            label ?? target,
-        );
+    if (parsed.attributes?.problems.length) {
+        const findings = parsed.attributes.problems.map((problem, i) => ({
+            target,
+            reason: "invalid-attributes",
+            problems: [problem],
+            rule: parsed.attributes.problemRules[i],
+        }));
+        return { ...unresolved(findings[0], label ?? target), findings };
+    }
 
     // **Every link carries a label**. Without one there is nothing to resolve
     // against, and nothing to show either, a shortcode being an address rather
@@ -665,9 +685,8 @@ function resolveWikilink(literal, rawInner, view, { markdown, captionLabels }) {
  *   from {@link LINK_WRITERS}.
  * @param {Map<string, string>} [opts.captionLabels] - Numbered caption labels.
  * @param {(offset: number) => boolean} [opts.includeResolved] - Whether a resolved occurrence joins the graph.
- * @returns {{markdown: string, links: ResolvedLink[], findings: Array<{link:
- *   string, offset: number, occurrence: number, target: string, reason:
- *   string}>, resolved: object[]}} The written body; every link in body order;
+ * @returns {{markdown: string, links: ResolvedLink[], findings: Array<LinkFinding & {link:
+ *   string, offset: number, occurrence: number}>, resolved: object[]}} The written body; every link in body order;
  *   the findings; and every destination a link outside its own page resolved
  *   to, in body order, repeats included — the page's edges.
  */
@@ -689,7 +708,8 @@ export function resolveWikilinks(
         if (link.finding) {
             const occurrence = (seen.get(literal) ?? 0) + 1;
             seen.set(literal, occurrence);
-            findings.push({ link: literal, offset, occurrence, ...link.finding });
+            for (const finding of link.findings ?? [link.finding])
+                findings.push({ link: literal, offset, occurrence, ...finding });
         } else if (!link.samePage && includeResolved(offset)) resolved.push(link.destination);
         return write(link);
     });
@@ -826,9 +846,8 @@ export function packLinkView(index, { type, id, pack, docPack }) {
  * @param {{byShortcode: Map, types: Set}} ctx.index - From
  *   {@link buildWikilinkIndex}.
  * @param {Map<string, string>} [ctx.captionLabels] - Numbered caption references.
- * @returns {{markdown: string, links: ResolvedLink[], unresolved: Array<{link:
- *   string, target: string, offset: number, reason: string, packages?:
- *   string[], anchor?: string}>}} Each `reason` is one of
+ * @returns {{markdown: string, links: ResolvedLink[], unresolved: Array<LinkFinding & {link:
+ *   string, offset: number}>}} Each `reason` is one of
  *   {@link LINK_FINDING_REASONS} — `ambiguous` carries the claiming `packages`
  *   and `unknown-anchor` the section it named. `offset` is the link's 0-based
  *   position in `markdown`, which is what lets a caller report the line and
@@ -1173,15 +1192,18 @@ function isPlainMap(value) {
  */
 export function resolveWebWikilinks(body, ctx) {
     const seen = new Map();
-    const record = (literal, finding) => {
-        const occurrence = (seen.get(literal) ?? 0) + 1;
-        seen.set(literal, occurrence);
+    const record = (literal, finding, resolvedOccurrence) => {
+        const occurrence = resolvedOccurrence ?? (seen.get(literal) ?? 0) + 1;
+        seen.set(literal, Math.max(seen.get(literal) ?? 0, occurrence));
         ctx.errors.push({
             file: ctx.file ?? ctx.src,
             src: ctx.src,
             link: literal,
             occurrence,
             ...finding,
+            ...(finding.rule ? {}
+            : LINK_REASON_RULES[finding.reason] ? { rule: LINK_REASON_RULES[finding.reason] }
+            : {}),
         });
     };
     // An embed names a file, so it resolves before anything looks for a link.
@@ -1192,7 +1214,11 @@ export function resolveWebWikilinks(body, ctx) {
         record(u.link, { target: u.target, reason: u.reason, ...(u.type ? { type: u.type } : {}) });
     }
     for (const problem of embedded.problems) {
-        record(problem.link, { target: problem.link, message: problem.message });
+        record(problem.link, {
+            target: problem.link,
+            message: problem.message,
+            rule: problem.rule,
+        });
     }
     const result = resolveWikilinks(embedded.markdown, {
         view: siteLinkView(ctx, body),
@@ -1200,7 +1226,8 @@ export function resolveWebWikilinks(body, ctx) {
         captionLabels: ctx.captionLabels,
         includeResolved: ctx.includeResolvedFor?.(embedded.markdown),
     });
-    for (const { link, offset, occurrence, ...finding } of result.findings) record(link, finding);
+    for (const { link, offset, occurrence, ...finding } of result.findings)
+        record(link, finding, occurrence);
     ctx.resolved?.push(...result.resolved);
     return result.markdown;
 }

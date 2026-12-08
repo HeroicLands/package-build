@@ -52,6 +52,7 @@ export function checkForeignAssetBindings(config, { foreignIndex, assets } = {})
         if (fetched && !fetched.packages.has(bindsTo.package))
             return [
                 {
+                    rule: "asset.binding-index-unavailable",
                     file: "package-build.config.yaml",
                     severity: "error",
                     message: `asset binding index for ${bindsTo.package} is unavailable; run package-build deps fetch`,
@@ -71,6 +72,7 @@ export function checkForeignAssetBindings(config, { foreignIndex, assets } = {})
                 :   null;
             if (!key || !foreign.has(key))
                 findings.push({
+                    rule: "asset.binding-unresolved",
                     file: path.relative(config.rootDir, file),
                     severity: "error",
                     message: `asset binding ${key ?? JSON.stringify(shortcode)} resolves to no ${bindsTo.type} in ${bindsTo.package}`,

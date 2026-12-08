@@ -202,7 +202,7 @@ export function assetReferenceLookup(linkIndex, config) {
  *
  * @param {string} value - A compiled path.
  * @param {{byPath: Map<string, AssetReferenceEntry>, byAddress: Map<string, AssetReferenceEntry>}} lookup
- * @param {(message: string) => void} report - Called once per excluded asset
+ * @param {(message: string, rule: string) => void} report - Called once per excluded asset
  *   with no stand-in.
  * @returns {{src: string, address: string}|null} `null` for a path naming no
  *   asset.
@@ -218,6 +218,7 @@ function resolveReference(value, lookup, report) {
         report(
             entry.alternativeProblem ||
                 `nonAiAlternative ${entry.alternative} has no shipped Foundry path; supply its declared package and indexed image or icon`,
+            "compile.asset-alternative-unshipped",
         );
         return { src: value, address: entry.address };
     }
@@ -228,6 +229,7 @@ function resolveReference(value, lookup, report) {
             `package has no shipped stand-in \`${standInAddress(entry.shipper, entry.type)}\` ` +
             "to draw in its place — add a human-made `missing` picture under its " +
             `${entry.type === "icon" ? "icons" : "images"}/ root, licensed to ship`,
+        "compile.asset-stand-in-missing",
     );
     return { src: value, address: entry.address };
 }
@@ -296,7 +298,7 @@ const SRC_ATTRIBUTE = /(\ssrc\s*=\s*)(["'])(.*?)\2/i;
  *
  * @param {string} html
  * @param {Parameters<typeof resolveReference>[1]} lookup
- * @param {(message: string) => void} report
+ * @param {(message: string, rule: string) => void} report
  * @returns {string} The HTML, every asset `<img>` carrying `data-asset`.
  */
 export function annotateHtml(html, lookup, report) {
@@ -319,7 +321,7 @@ export function annotateHtml(html, lookup, report) {
  *
  * @param {any} value
  * @param {Parameters<typeof resolveReference>[1]} lookup
- * @param {(message: string) => void} report
+ * @param {(message: string, rule: string) => void} report
  */
 function annotateStrings(value, lookup, report) {
     if (Array.isArray(value)) {
@@ -351,7 +353,7 @@ function annotateStrings(value, lookup, report) {
  * @param {string} documentType
  * @param {string|null|undefined} system
  * @param {Parameters<typeof resolveReference>[1]} lookup
- * @param {(message: string) => void} report
+ * @param {(message: string, rule: string) => void} report
  */
 function annotateFields(doc, documentType, system, lookup, report) {
     if (doc == null || typeof doc !== "object") return;
@@ -384,7 +386,7 @@ function annotateFields(doc, documentType, system, lookup, report) {
  *   {@link assetReferenceLookup}.
  * @param {string|null|undefined} opts.system - The flag scope; no flag is
  *   written without one.
- * @param {(message: string) => void} opts.report - Receives each finding.
+ * @param {(message: string, rule: string) => void} opts.report - Receives each finding.
  * @returns {Record<string, any>} `doc`.
  */
 export function annotateAssetReferences(doc, documentType, { lookup, system, report }) {

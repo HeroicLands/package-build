@@ -189,7 +189,9 @@ export function assertNoRuntimeOnlyFields(fm, fields, { block, file, absPath } =
     if (!field) return;
 
     const key = `${block}.${SYSTEM_DATA_KEY}.${field.to}`;
-    const err = new Error(`${runtimeOnlyMessage(key, field, file)}.`);
+    const err = Object.assign(new Error(`${runtimeOnlyMessage(key, field, file)}.`), {
+        rule: "compile.runtime-only-field-authored",
+    });
     // The **leaf** of the destination path, which is the key as the note writes
     // it: `to` is dotted for a nested field, and a locator handed
     // `charges.value` would find nothing. Deliberately not anchored at column 1

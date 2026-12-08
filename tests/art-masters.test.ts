@@ -68,6 +68,7 @@ it("reports an unreadable master directory without a text position", () => {
         {
             file: missing,
             severity: "error",
+            rule: "art.master-directory-unreadable",
             message: expect.stringContaining("cannot read master directory:"),
         },
     ]);
@@ -366,6 +367,7 @@ it("reports each public asset superseded by a master", () => {
             file: publicFile,
             severity: "warning",
             message: "public asset sample-none-image-example is superseded by a private master",
+            rule: "asset.public-superseded-by-master",
         },
     ]);
     warnings.length = 0;
@@ -827,6 +829,7 @@ it("captures masters once per session and observes changed inputs in a fresh ses
             file: publicFile,
             severity: "warning",
             message: "public asset sample-none-image-first is superseded by a private master",
+            rule: "asset.public-superseded-by-master",
         },
     ]);
     expect(first.problems).toEqual([]);

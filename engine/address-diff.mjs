@@ -284,6 +284,7 @@ export function formatAddressFinding(finding, at, severity = "warning") {
     return formatDiagnostic({
         ...at,
         severity,
+        rule: finding.kind === "renamed" ? "content.address-changed" : "content.address-withdrawn",
         message: addressFindingMessage(finding),
     });
 }

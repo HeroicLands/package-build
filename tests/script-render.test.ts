@@ -480,6 +480,7 @@ describe("faults", () => {
                 column: 11,
                 message:
                     "`7` encodes to U+0037 in `khel-qalezu`, which the font `qalezu-hand` does not draw",
+                rule: "content.run-glyph-undrawn",
             },
         ]);
     });
@@ -508,6 +509,7 @@ describe("faults", () => {
                 column: 10,
                 severity: "warning",
                 message: "`vly` is read as a BCP 47 tag; did you mean the declared language `vyl`?",
+                rule: "content.run-language-tag-near-name",
             },
         ]);
     });

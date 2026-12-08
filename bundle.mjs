@@ -162,6 +162,7 @@ export function checkBundleLoading({ manifest, source, entry, manifestName = "th
             declaredAs,
             findings: [
                 {
+                    rule: "bundle.entry-declared-twice",
                     severity: "error",
                     message:
                         `${manifestName} lists ${entry} under both "esmodules" and ` +
@@ -177,6 +178,7 @@ export function checkBundleLoading({ manifest, source, entry, manifestName = "th
             declaredAs,
             findings: [
                 {
+                    rule: "bundle.entry-undeclared",
                     severity: "error",
                     message:
                         `${manifestName} declares ${entry} under neither "esmodules" ` +
@@ -198,6 +200,7 @@ export function checkBundleLoading({ manifest, source, entry, manifestName = "th
                 declaredAs,
                 findings: [
                     {
+                        rule: "bundle.module-unparseable",
                         severity: "error",
                         message:
                             `${entry} is declared under "esmodules" but does not ` +
@@ -218,6 +221,7 @@ export function checkBundleLoading({ manifest, source, entry, manifestName = "th
             declaredAs,
             findings: [
                 {
+                    rule: "bundle.script-unparseable",
                     severity: "error",
                     message:
                         `${entry} is declared under "scripts" but does not parse ` +
@@ -231,6 +235,7 @@ export function checkBundleLoading({ manifest, source, entry, manifestName = "th
         declaredAs,
         findings: globals.map(({ name, line, kind }) => ({
             line,
+            rule: "bundle.script-global-binding",
             severity: "error",
             message:
                 `${kind} \`${name}\` is declared at global scope; under ` +

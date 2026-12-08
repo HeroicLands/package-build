@@ -307,6 +307,15 @@ describe("an undeclared inner key is a finding at its own position", () => {
             fm: { data: { names: { pattern: "x", clan: "Zekar", kin: ["a", 5] } } },
         };
         const findings = checkDataKeys(note, [spec]);
+        expect(findings.every((finding: any) => !("fieldPath" in finding))).toBe(true);
+        expect(
+            checkDataKeys(note, [spec], { includePath: true }).map(
+                (finding: any) => finding.fieldPath,
+            ),
+        ).toEqual([
+            ["data", "names", "clan"],
+            ["data", "names", "kin", 1],
+        ]);
         expect(findings).toEqual([
             expect.objectContaining({
                 line: 5,

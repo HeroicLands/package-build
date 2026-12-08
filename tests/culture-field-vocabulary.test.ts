@@ -303,7 +303,8 @@ describe("data.culture across the vocabulary", () => {
             const findings = lint(subject, NOTE_VOCABULARY);
             expect(findings.map((finding) => formatDiagnostic(finding))).toEqual([
                 `${file}:${at.line}:${at.valueColumn}: error: data.culture ${other} names ` +
-                    `another note; a culture note's data.culture names the note itself`,
+                    `another note; a culture note's data.culture names the note itself ` +
+                    `[culture.choice-names-another-note]`,
             ]);
         },
     );

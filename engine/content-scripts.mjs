@@ -892,8 +892,13 @@ function analyseRuns(source, ctx, syntax) {
     const errors = [];
     const warnings = [];
     const footnotes = footnoteLabels(text);
-    /** @param {{line: number, column: number}} at @param {string} message */
-    const report = (at, message) => errors.push({ line: at.line, column: at.column, message });
+    /**
+     * @param {{line: number, column: number}} at
+     * @param {string} message
+     * @param {string} rule - The finding's rule code.
+     */
+    const report = (at, message, rule) =>
+        errors.push({ line: at.line, column: at.column, message, rule });
     /** @param {Record<string, string>} values */
     const runKeys = (values) =>
         Object.fromEntries(Object.entries(values).filter(([key]) => RUN_KEYS.includes(key)));
@@ -963,11 +968,13 @@ function analyseRuns(source, ctx, syntax) {
                             where: { line: first + 1, column: 1 },
                         }),
                         "`.nativefont` is not an accepted class; select an encoding with `enc=`",
+                        "content.run-nativefont-class",
                     );
                 for (const key of Object.keys(keys))
                     report(
                         at(key, "key"),
                         `\`${key}=\` is read on a span, a div or a verse div, not on a ${block.name} block`,
+                        "content.run-key-placement",
                     );
             } else {
                 divs.set(first, block);
@@ -1106,11 +1113,16 @@ function analyseRuns(source, ctx, syntax) {
         const { lang, font, enc } = construct.keys;
         const { at } = construct;
         if (construct.kind !== "span" && construct.own.values.some(([key]) => key === "sense"))
-            report(at("sense", "value"), "sense selects a lexical entry on a bracket span");
+            report(
+                at("sense", "value"),
+                "sense selects a lexical entry on a bracket span",
+                "content.run-sense-placement",
+            );
         if (construct.own.classes.includes(NATIVEFONT_CLASS))
             report(
                 nativeAt(construct),
                 "`.nativefont` is not an accepted class; select an encoding with `enc=`",
+                "content.run-nativefont-class",
             );
 
         if (lang !== undefined && !Object.hasOwn(languages, lang)) {
@@ -1122,6 +1134,7 @@ function analyseRuns(source, ctx, syntax) {
                         line: where.line,
                         column: where.column,
                         message: `\`${lang}\` is read as a BCP 47 tag; did you mean the declared language \`${declared}\`?`,
+                        rule: "content.run-language-tag-near-name",
                     });
                 }
             } else {
@@ -1130,6 +1143,7 @@ function analyseRuns(source, ctx, syntax) {
                     at("lang", "value"),
                     `\`${lang}\` is not a declared language (\`languages\` in ${CONFIG}) or a BCP 47 tag` +
                         (near ? `; did you mean \`${near}\`?` : ""),
+                    "content.run-language-unknown",
                 );
             }
         }
@@ -1142,6 +1156,7 @@ function analyseRuns(source, ctx, syntax) {
                         "an installed face, or `mono`, `serif` or `sans`"
                     :   `\`mono\`, \`serif\` or \`sans\`, or a face of ${FONTS_PACKAGE}, which this package has not installed`) +
                     (near ? `; did you mean \`${near}\`?` : ""),
+                "content.run-font-unknown",
             );
         }
         if (enc !== undefined && enc !== "default" && !encodingNamed(enc) && !encodingUnavailable) {
@@ -1150,6 +1165,7 @@ function analyseRuns(source, ctx, syntax) {
                 at("enc", "value"),
                 `\`${enc}\` does not resolve to an encoding document` +
                     (near ? `; did you mean \`${near}\`?` : ""),
+                "content.run-encoding-unknown",
             );
         }
     };
@@ -1167,9 +1183,14 @@ function analyseRuns(source, ctx, syntax) {
             report(
                 construct.at(construct.keys.lang !== undefined ? "lang" : "enc", "value"),
                 `Encoding \`${encoding.name}\` writes language \`${encoding.language}\`, not \`${keys.lang}\``,
+                "content.run-encoding-language",
             );
         if (!keys.font || (!faces.has(keys.font) && !Object.hasOwn(GENERIC_FONTS, keys.font)))
-            report(construct.at("enc", "value"), `Encoding font \`${keys.font}\` is unavailable`);
+            report(
+                construct.at("enc", "value"),
+                `Encoding font \`${keys.font}\` is unavailable`,
+                "content.run-encoding-font-unavailable",
+            );
     };
 
     // A class-only child marks the parent's text. An explicit run key makes
@@ -1251,6 +1272,7 @@ function analyseRuns(source, ctx, syntax) {
             report(
                 construct.at(construct.keys.font !== undefined ? "font" : "enc", "value"),
                 problem,
+                "content.run-font-encoding",
             );
     }
 
@@ -1404,6 +1426,9 @@ function analyseRuns(source, ctx, syntax) {
                     `text marked \`${marking}\` is plain text and holds no ${fault.what}`
                 : words ? wordsMessage(/** @type {string} */ (lang))
                 : `text marked \`${marking}\` takes emphasis only as \`*…*\`, \`_…_\`, \`**…**\` or \`__…__\``,
+                fault.what !== "emphasis" || !stars ? "content.run-plain-markup"
+                : words ? "content.run-emphasis-word"
+                : "content.run-emphasis-delimiter",
             );
         if (!stars) return;
         for (const delimiter of emphasisDelimiters(inline, relative)) {
@@ -1412,6 +1437,7 @@ function analyseRuns(source, ctx, syntax) {
                     report(
                         positionOf(starts, offset + delimiter.offset),
                         wordsMessage(/** @type {string} */ (lang)),
+                        "content.run-emphasis-word",
                     );
             } else detail.emphasis.push({ ...delimiter, offset: offset + delimiter.offset });
         }
@@ -1442,6 +1468,7 @@ function analyseRuns(source, ctx, syntax) {
             : construct.where,
             `a \`scroll\` fence sets a script written in columns, and the script of \`${keys.font}\` ` +
                 "is written in lines; set it in a face whose script note states `direction: vertical-rl`, or use a div",
+            "content.scroll-script-horizontal",
         );
     };
 
@@ -1476,6 +1503,7 @@ function analyseRuns(source, ctx, syntax) {
                 report(
                     construct.at(construct.keys.font !== undefined ? "font" : "enc", "value"),
                     problem,
+                    "content.run-font-encoding",
                 );
         }
         named = errors.length === unchecked;
@@ -1530,14 +1558,19 @@ function analyseRuns(source, ctx, syntax) {
             (name) => name === "emph" || name === "strong",
         );
         if (emphasis.length > 1)
-            report(construct.where, "a span takes `.emph` or `.strong`, not both");
+            report(
+                construct.where,
+                "a span takes `.emph` or `.strong`, not both",
+                "content.span-emphasis-classes",
+            );
         else if (emphasis[0] === "strong" && nonEnglishSpan)
             report(
                 construct.where,
                 `a span in non-English language \`${lang}\` holds no \`.strong\` emphasis`,
+                "content.span-strong-non-english",
             );
         else if (emphasis[0] === "emph" && detail.languageEmphasis === "words")
-            report(construct.where, wordsMessage(lang));
+            report(construct.where, wordsMessage(lang), "content.run-emphasis-word");
         if (!plain && !nonEnglishSpan) continue;
         const marking = [
             ...(lang === undefined ? [] : [`lang=${lang}`]),
@@ -1576,6 +1609,7 @@ function analyseRuns(source, ctx, syntax) {
                         report(
                             positionOf(starts, from + delimiter.offset),
                             `a span in non-English language \`${lang}\` holds no bold or italic markup`,
+                            "content.span-emphasis-non-english",
                         );
             }
             if (plain && errors.length === before)
@@ -1605,6 +1639,7 @@ function analyseRuns(source, ctx, syntax) {
                 report(
                     { line: first + line + 1, column: /^ */.exec(body[line])[0].length + 1 },
                     `a div marked \`${marking}\` holds paragraphs and line breaks only, not ${what}`,
+                    "content.run-div-content",
                 );
             for (const token of blockTokens(body.join("\n"))) {
                 if (token.level !== 0 || !token.map) continue;
@@ -1891,12 +1926,17 @@ function analyseRuns(source, ctx, syntax) {
             writingsOf(lexicalData, "", undefined),
         ))
             if (problem.message)
-                report(positionOf(starts, problem.selection.sourceOffset), problem.message);
+                report(
+                    positionOf(starts, problem.selection.sourceOffset),
+                    problem.message,
+                    "encoding.selection-invalid",
+                );
         const inventory = inventoryOf(owner.run.lang);
         if (inventory && !inventory.characters)
             report(
                 { line: owner.run.line, column: owner.run.column },
                 `the language note for \`${inventory.language}\` must declare \`data.roman\``,
+                "encoding.language-note-roman-missing",
             );
         else if (inventory) {
             const entry = streamRunOf.get(owner);
@@ -1905,10 +1945,10 @@ function analyseRuns(source, ctx, syntax) {
                 projection.text,
                 (offset) => projection.offsets[offset] ?? bounds[0],
             ))
-                report(positionOf(starts, problem.offset), problem.message);
+                report(positionOf(starts, problem.offset), problem.message, problem.rule);
         }
         for (const problem of projection.errors ?? [])
-            report(positionOf(starts, problem.offset), problem.message);
+            report(positionOf(starts, problem.offset), problem.message, problem.rule);
 
         const book = ctx.wordBooks?.get(owner.run.lang);
         if (book) {
@@ -1919,6 +1959,7 @@ function analyseRuns(source, ctx, syntax) {
                 report(
                     positionOf(starts, projection.offsets[problem.offset] ?? bounds[0]),
                     unknownWordMessage(problem.word, owner.run.lang),
+                    "content.run-word-unknown",
                 );
         }
         // Roman spelling and structure belong to the authored source even
@@ -1931,6 +1972,7 @@ function analyseRuns(source, ctx, syntax) {
                 report(
                     positionOf(starts, projection.offsets[marker]),
                     "literal codage names no encoding; state `enc=`",
+                    "content.run-codage-encoding",
                 );
             continue;
         }
@@ -1971,6 +2013,7 @@ function analyseRuns(source, ctx, syntax) {
                         finding.sourceOffset ?? projection.offsets[finding.offset] ?? bounds[0],
                     ),
                     finding.message,
+                    finding.rule,
                 );
         }
         if (verse) {
@@ -1982,10 +2025,16 @@ function analyseRuns(source, ctx, syntax) {
                         lexicon: owner.selection.lexicon,
                         verse: true,
                     });
-                    for (const message of new Set(
-                        encoded.findings.map((finding) => finding.message),
-                    ))
-                        report(positionOf(starts, boundary.sourceOffset), message);
+                    const encodedMessages = new Set();
+                    for (const finding of encoded.findings) {
+                        if (encodedMessages.has(finding.message)) continue;
+                        encodedMessages.add(finding.message);
+                        report(
+                            positionOf(starts, boundary.sourceOffset),
+                            finding.message,
+                            finding.rule,
+                        );
+                    }
                     target = encoded.text;
                 } else
                     target =
@@ -2024,6 +2073,7 @@ function analyseRuns(source, ctx, syntax) {
                     report(
                         positionOf(starts, piece.offset),
                         `\`${piece.from}\` encodes to ${codeName(point)} in \`${owner.selection.encoding.name}\`, which the font \`${owner.face.slug}\` does not draw`,
+                        "content.run-glyph-undrawn",
                     );
                 }
         const plan = { owner, bounds, projection, pieces, verse, emitted: new Set() };
@@ -2036,9 +2086,10 @@ function analyseRuns(source, ctx, syntax) {
             report(
                 { line: entry.line, column: entry.column },
                 `the language note for \`${inventory.language}\` must declare \`data.roman\``,
+                "encoding.language-note-roman-missing",
             );
         for (const problem of checkReference(entry))
-            report(positionOf(starts, problem.offset), problem.message);
+            report(positionOf(starts, problem.offset), problem.message, problem.rule);
     }
 
     for (const reference of independentReferences) {
@@ -2049,6 +2100,7 @@ function analyseRuns(source, ctx, syntax) {
             report(
                 positionOf(starts, projection.offsets[problem.offset] ?? reference.from),
                 unknownWordMessage(problem.word, reference.lang),
+                "content.run-word-unknown",
             );
     }
 
@@ -2062,8 +2114,14 @@ function analyseRuns(source, ctx, syntax) {
                 line: encodingUnavailable.line ?? 1,
                 column: encodingUnavailable.column ?? 1,
                 message: encodingUnavailable.message,
+                ...(encodingUnavailable.rule ? { rule: encodingUnavailable.rule } : {}),
             });
-        else report(nativeAt(firstEncodingRun), encodingUnavailable.message);
+        else
+            report(
+                nativeAt(firstEncodingRun),
+                encodingUnavailable.message,
+                encodingUnavailable.rule,
+            );
     }
     for (const match of matchAllOutsideCode(text, /⟦/g)) {
         if (encodingUnavailable && firstEncodingRun) continue;
@@ -2086,7 +2144,11 @@ function analyseRuns(source, ctx, syntax) {
                     error.message.includes("literal codage"),
             )
         )
-            report(where, "literal codage names no encoding; state `enc=`");
+            report(
+                where,
+                "literal codage names no encoding; state `enc=`",
+                "content.run-codage-encoding",
+            );
     }
 
     const order = (a, b) => a.line - b.line || a.column - b.column;

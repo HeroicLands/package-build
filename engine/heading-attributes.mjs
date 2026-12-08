@@ -33,7 +33,7 @@
  * @module
  */
 
-import { parseExtensionAttributes, refusedAttributes } from "./extension-attributes.mjs";
+import { parseExtensionAttributes, refusedAttributeFindings } from "./extension-attributes.mjs";
 import { blockTokens } from "./markdown-blocks.mjs";
 
 /** Body lines occupied by code or raw HTML, including comment examples. */
@@ -86,6 +86,8 @@ const HEADING_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
  * @returns {{text: string, id: string, classes: string[],
  *   values: Record<string, string>, problems: string[], braces: boolean}}
  *   `text` is what a surface sets, `braces` whether a suffix was there at all.
+ *   When `problems` is not empty, a non-enumerable `problemRules` holds the
+ *   rule code of each problem at the same index.
  */
 export function splitHeadingAttributes(heading) {
     const raw = String(heading ?? "").trim();
@@ -95,18 +97,26 @@ export function splitHeadingAttributes(heading) {
     const parsed = parseExtensionAttributes(match[2], { idPattern: HEADING_ID });
     const recognised =
         Boolean(parsed.id) || parsed.classes.length > 0 || Object.keys(parsed.values).length > 0;
-    let problems;
+    let problems, problemRules;
     if (recognised) {
         // An id, a class or an attribute the markup owns: refused here as it is
         // on a named block, because a heading writes its attributes onto the
         // element on both HTML surfaces.
-        problems = [...parsed.problems, ...refusedAttributes(parsed.values)];
+        const refused = refusedAttributeFindings(parsed.values);
+        problems = [...parsed.problems, ...refused.map(({ message }) => message)];
+        problemRules = [...parsed.problemRules, ...refused.map(({ rule }) => rule)];
     } else if (match[2].trim()) {
         problems = [`{${match[2]}} is not an attribute block`];
+        problemRules = ["content.heading-attributes-invalid"];
     } else {
         problems = ["an attribute block states nothing"];
+        problemRules = ["content.heading-attributes-empty"];
     }
-    if (problems.length) return { ...blank, braces: true, problems };
+    if (problems.length)
+        return Object.defineProperty({ ...blank, braces: true, problems }, "problemRules", {
+            value: problemRules,
+            enumerable: false,
+        });
     return {
         text: match[1].trim(),
         id: parsed.id,
@@ -154,7 +164,7 @@ export function opensPage({ level, id }) {
  *   finding lands where an editor can open it.
  * @returns {{headings: Array<{level: number, line: number, text: string,
  *   id: string, classes: string[], values: Record<string, string>}>,
- *   errors: Array<{line: number, column: number, message: string}>}}
+ *   errors: Array<{line: number, column: number, message: string, rule: string}>}}
  */
 export function scanHeadingAttributes(source, bodyLine = 1) {
     const lines = String(source ?? "").split("\n");
@@ -169,7 +179,9 @@ export function scanHeadingAttributes(source, bodyLine = 1) {
         const line = bodyLine + i;
         if (parsed.problems.length) {
             const column = lines[i].indexOf("{") + 1;
-            for (const message of parsed.problems) errors.push({ line, column, message });
+            parsed.problems.forEach((message, index) =>
+                errors.push({ line, column, message, rule: parsed.problemRules[index] }),
+            );
             continue;
         }
         headings.push({
@@ -381,7 +393,7 @@ export function pageOpenings(source, blockLines = new Set()) {
  * @param {string} source - A note's markdown body.
  * @param {number} [bodyLine=1] - The 1-based file line the body starts on.
  * @returns {{sections: Array<{start: number, end: number, heading: object}>,
- *   errors: Array<{line: number, column: number, message: string}>}} `start` and
+ *   errors: Array<{line: number, column: number, rule: string, message: string}>}} `start` and
  *   `end` are 0-based line indexes, `end` exclusive.
  */
 export function withheldSections(source, bodyLine = 1) {
@@ -405,6 +417,7 @@ export function withheldSections(source, bodyLine = 1) {
         errors.push({
             line: heading.line,
             column: (lines[heading.line - bodyLine]?.indexOf("{") ?? 0) + 1,
+            rule: "content.secret-heading-no-page",
             message:
                 `.${WITHHELD_CLASS} withholds the page a heading opens, and this heading ` +
                 "opens none — give it an anchor, or raise it to the top level",

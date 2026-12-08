@@ -603,6 +603,7 @@ export function createFirstUseChecker({
                     line: line + 1,
                     column: offset - lineStarts[line] + 1,
                     severity: "warning",
+                    rule: "first-use.unlinked-name",
                     rules: finding.rules,
                     message: `first-use/${finding.rules.join("+")}: ${finding.messages.join("; ")}`,
                 };

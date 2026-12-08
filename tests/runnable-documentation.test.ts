@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { createRepositoryExceptionStage } from "../engine/exception-run.mjs";
 import { checkRunnableDocumentation } from "../engine/runnable-documentation.mjs";
 
 const roots: string[] = [];
@@ -28,6 +29,14 @@ const documented = (...scripts: string[]) =>
 const program = "#!/usr/bin/env node\nconsole.log('run');\n";
 const messages = (findings: ReturnType<typeof checkRunnableDocumentation>) =>
     findings.map((f) => f.message);
+type Entry = { rule: string; address: string; reason: string };
+const excepting = (...entries: Entry[]) =>
+    createRepositoryExceptionStage({
+        name: "docs-commands",
+        config: { contentPackage: "example", exceptions: entries },
+    });
+const audited = (exceptions: ReturnType<typeof excepting>) =>
+    exceptions.report().findings.map((finding) => `${finding.rule}: ${finding.message}`);
 
 afterEach(() => {
     for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
@@ -65,7 +74,7 @@ describe("runnable documentation", () => {
         ]);
     });
 
-    it("retains static coverage and dead-reference errors in exempt programs", () => {
+    it("retains static coverage and dead-reference errors in excepted programs", () => {
         const root = fixture(
             {},
             {
@@ -74,28 +83,35 @@ describe("runnable documentation", () => {
                 "tools/child.mjs": program,
             },
         );
-        expect(
-            checkRunnableDocumentation({
-                root,
-                exemptions: {
-                    files: { "tools/dispatch.mjs": "The operator selects the executable." },
-                },
-            }),
-        ).toEqual([
+        const exceptions = excepting(
+            {
+                rule: "commands.program-unresolved",
+                address: "tools/dispatch.mjs",
+                reason: "The operator selects the executable.",
+            },
+            {
+                rule: "commands.program-unreferenced",
+                address: "tools/dispatch.mjs",
+                reason: "The operator runs the dispatcher directly.",
+            },
+        );
+        expect(checkRunnableDocumentation({ root, exceptions: exceptions.stage })).toEqual([
             expect.objectContaining({
                 file: path.join(root, "tools/dispatch.mjs"),
                 line: 4,
+                rule: "commands.referenced-program-missing",
                 message: 'referenced program "tools/missing.mjs" does not exist',
             }),
         ]);
+        expect(audited(exceptions)).toEqual([]);
     });
 
-    it("does not exempt undocumented npm commands with dynamic executables", () => {
+    it("reports undocumented npm commands with dynamic executables", () => {
         const root = fixture({ launch: "$RUNNER tools/child.mjs" }, { "tools/child.mjs": program });
         const findings = checkRunnableDocumentation({ root });
         expect(messages(findings)).toEqual([
-            "cannot resolve executable target; declare a reasoned script exemption",
-            'npm script "launch" needs a command declaration or a reasoned script exemption',
+            "cannot resolve executable target; document the script or add an exception",
+            'npm script "launch" needs a command declaration or an exception',
             "runnable program has no npm, workflow, hook, source, or command declaration reference",
         ]);
         expect(checkRunnableDocumentation({ root, commands: documented("launch") })).toEqual([
@@ -126,7 +142,7 @@ describe("runnable documentation", () => {
             },
         );
         expect(messages(checkRunnableDocumentation({ root }))).toEqual([
-            'npm script "hidden" needs a command declaration or a reasoned script exemption',
+            'npm script "hidden" needs a command declaration or an exception',
             "runnable program has no npm, workflow, hook, source, or command declaration reference",
         ]);
     });
@@ -150,15 +166,13 @@ describe("runnable documentation", () => {
         });
         expect(findings).toEqual([
             expect.objectContaining({
-                message:
-                    'npm script "hidden" needs a command declaration or a reasoned script exemption',
+                message: 'npm script "hidden" needs a command declaration or an exception',
             }),
             expect.objectContaining({
                 file: path.join(root, "tools/check.sh"),
                 line: 2,
                 column: 1,
-                message:
-                    "cannot resolve shell condition substitution; declare a reasoned file exemption",
+                message: "cannot resolve shell condition substitution; add an exception",
             }),
         ]);
     });
@@ -181,8 +195,8 @@ describe("runnable documentation", () => {
                 }),
             ),
         ).toEqual([
-            "cannot resolve executable target; declare a reasoned file exemption",
-            "cannot resolve executable target; declare a reasoned file exemption",
+            "cannot resolve executable target; add an exception",
+            "cannot resolve executable target; add an exception",
         ]);
     });
 
@@ -195,7 +209,7 @@ describe("runnable documentation", () => {
                     commands: [{ name: "check", file: "tools/check.sh" }],
                 }),
             ),
-        ).toEqual(["cannot resolve shell condition boundary; declare a reasoned file exemption"]);
+        ).toEqual(["cannot resolve shell condition boundary; add an exception"]);
     });
 
     it.each(["while", "until"])("retains commands around a %s condition", (keyword) => {
@@ -244,8 +258,7 @@ describe("runnable documentation", () => {
         expect(findings).toEqual([
             expect.objectContaining({
                 file: path.join(root, "package.json"),
-                message:
-                    'npm script "undocumented" needs a command declaration or a reasoned script exemption',
+                message: 'npm script "undocumented" needs a command declaration or an exception',
             }),
             expect.objectContaining({
                 file: path.join(root, "tools/orphan.mjs"),
@@ -270,7 +283,7 @@ describe("runnable documentation", () => {
             },
         );
         expect(messages(checkRunnableDocumentation({ root }))).toEqual([
-            'npm script "hidden" needs a command declaration or a reasoned script exemption',
+            'npm script "hidden" needs a command declaration or an exception',
         ]);
     });
 
@@ -293,7 +306,7 @@ describe("runnable documentation", () => {
                 file: path.join(root, "tools/main.mjs"),
                 line: 3,
                 severity: "error",
-                message: "cannot resolve child-process target; declare a reasoned file exemption",
+                message: "cannot resolve child-process target; add an exception",
             }),
         ]);
     });
@@ -337,7 +350,7 @@ describe("runnable documentation", () => {
         expect(checkRunnableDocumentation({ root })).toEqual([]);
     });
 
-    it("does not require exemptions for dynamic module and cwd helpers or invent their edges", () => {
+    it("does not require exceptions for dynamic module and cwd helpers or invent their edges", () => {
         const root = fixture(
             { hidden: "echo public" },
             {
@@ -349,7 +362,7 @@ describe("runnable documentation", () => {
             },
         );
         expect(messages(checkRunnableDocumentation({ root }))).toEqual([
-            'npm script "hidden" needs a command declaration or a reasoned script exemption',
+            'npm script "hidden" needs a command declaration or an exception',
         ]);
     });
 
@@ -421,7 +434,7 @@ describe("runnable documentation", () => {
         if (shell) expect(findings).toEqual([]);
         else
             expect(messages(findings)).toEqual([
-                'npm script "hidden" needs a command declaration or a reasoned script exemption',
+                'npm script "hidden" needs a command declaration or an exception',
             ]);
     });
 
@@ -508,7 +521,7 @@ describe("runnable documentation", () => {
         if (invoked) expect(findings).toEqual([]);
         else
             expect(messages(findings)).toEqual([
-                'npm script "hidden" needs a command declaration or a reasoned script exemption',
+                'npm script "hidden" needs a command declaration or an exception',
             ]);
     });
 
@@ -551,7 +564,7 @@ describe("runnable documentation", () => {
             JSON.stringify({ scripts: { hidden: "echo nested" } }),
         );
         expect(messages(checkRunnableDocumentation({ root, commands }))).toEqual([
-            'npm script "hidden" needs a command declaration or a reasoned script exemption',
+            'npm script "hidden" needs a command declaration or an exception',
         ]);
     });
 
@@ -563,8 +576,8 @@ describe("runnable documentation", () => {
                 line: 3,
                 column: 5,
                 severity: "error",
-                message:
-                    'npm script "inspect" needs a command declaration or a reasoned script exemption',
+                rule: "commands.script-undeclared",
+                message: 'npm script "inspect" needs a command declaration or an exception',
             },
         ]);
         expect(checkRunnableDocumentation({ root, commands: documented("inspect") })).toEqual([]);
@@ -580,7 +593,7 @@ describe("runnable documentation", () => {
             { "scripts/one.mjs": program, "scripts/two.mjs": program },
         );
         expect(messages(checkRunnableDocumentation({ root }))).toEqual([
-            'npm script "build" needs a command declaration or a reasoned script exemption',
+            'npm script "build" needs a command declaration or an exception',
         ]);
         expect(checkRunnableDocumentation({ root, commands: documented("build") })).toEqual([]);
     });
@@ -594,7 +607,7 @@ describe("runnable documentation", () => {
         });
         expect(
             messages(checkRunnableDocumentation({ root, commands: documented("check") })),
-        ).toEqual(['npm script "lint" needs a command declaration or a reasoned script exemption']);
+        ).toEqual(['npm script "lint" needs a command declaration or an exception']);
         expect(checkRunnableDocumentation({ root, commands: documented("check", "lint") })).toEqual(
             [],
         );
@@ -630,7 +643,7 @@ describe("runnable documentation", () => {
             },
         );
         expect(messages(checkRunnableDocumentation({ root }))).toEqual([
-            'npm script "mentioned" needs a command declaration or a reasoned script exemption',
+            'npm script "mentioned" needs a command declaration or an exception',
         ]);
     });
 
@@ -645,7 +658,7 @@ describe("runnable documentation", () => {
             },
         );
         expect(messages(checkRunnableDocumentation({ root }))).toEqual([
-            'npm script "same" needs a command declaration or a reasoned script exemption',
+            'npm script "same" needs a command declaration or an exception',
         ]);
     });
 
@@ -764,53 +777,68 @@ describe("runnable documentation", () => {
         expect(checkRunnableDocumentation({ root })).toEqual([]);
     });
 
-    it("accepts reasoned exemptions while rejecting missing, inert, and malformed targets", () => {
+    it("honors reasoned exceptions and audits the ones that match nothing or suppress nothing", () => {
         const root = fixture(
-            { publish: "node scripts/one.mjs" },
+            { release: "node scripts/one.mjs" },
             { "scripts/one.mjs": program, "docs/page.md": "# Page\n" },
+        );
+        const used = excepting({
+            rule: "commands.script-undeclared",
+            address: "release",
+            reason: "Maintainer release entry.",
+        });
+        expect(checkRunnableDocumentation({ root, exceptions: used.stage })).toEqual([]);
+        expect(audited(used)).toEqual([]);
+        const dead = excepting(
+            { rule: "commands.script-undeclared", address: "typo", reason: "Maintenance." },
+            { rule: "commands.script-undeclared", address: "release", reason: "Documented." },
+            { rule: "commands.program-unreferenced", address: "missing.mjs", reason: "Gone." },
+            { rule: "commands.program-unreferenced", address: "docs/page.md", reason: "Prose." },
         );
         expect(
             checkRunnableDocumentation({
                 root,
-                exemptions: { scripts: { publish: "Maintainer release entry." } },
+                commands: documented("release"),
+                exceptions: dead.stage,
             }),
         ).toEqual([]);
-        const findings = checkRunnableDocumentation({
-            root,
-            commands: documented("publish"),
-            exemptions: {
-                scripts: { typo: "Maintenance.", publish: " " },
-                files: { "missing.mjs": "Maintenance.", "docs/page.md": "Prose." },
-                unknown: {},
-            },
-        });
-        expect(findings).toHaveLength(5);
-        expect(findings.every((f) => f.file.endsWith("package-build.config.yaml"))).toBe(true);
-    });
-
-    it("locates semantic exemption failures at supplied configuration positions", () => {
-        const root = fixture();
-        expect(
-            checkRunnableDocumentation({
-                root,
-                exemptions: { scripts: { typo: "Owner-only." } },
-                exemptionSource: {
-                    file: "custom.mjs",
-                    scripts: { typo: { file: "custom.mjs", line: 12, column: 9 } },
-                },
-            }),
-        ).toEqual([
-            {
-                file: "custom.mjs",
-                line: 12,
-                column: 9,
-                severity: "error",
-                message: 'script exemption "typo" does not name an npm script',
-            },
+        expect(audited(dead)).toEqual([
+            'config.exception-unmatched: exception "typo" matches no npm script',
+            'config.exception-unused: unused exception for commands.script-undeclared at "release"',
+            'config.exception-unmatched: exception "missing.mjs" matches no repository file',
+            'config.exception-unused: unused exception for commands.program-unreferenced at "docs/page.md"',
         ]);
     });
 
-    it("honors documented dynamic scripts and requires exemptions for unsupported programs", () => {
+    it("lets one excepted script reach the scripts it runs", () => {
+        const root = fixture({ release: "npm run pack", pack: "npm run release" });
+        expect(messages(checkRunnableDocumentation({ root }))).toEqual([
+            'npm script "release" needs a command declaration or an exception',
+            'npm script "pack" needs a command declaration or an exception',
+        ]);
+        const exceptions = excepting({
+            rule: "commands.script-undeclared",
+            address: "rel*",
+            reason: "Maintainer release entry.",
+        });
+        expect(checkRunnableDocumentation({ root, exceptions: exceptions.stage })).toEqual([]);
+        expect(exceptions.report().summary).toEqual([
+            "Exception commands.script-undeclared at rel* suppressed 1 finding(s).",
+            "Exceptions suppressed 1 finding(s) in total.",
+        ]);
+    });
+
+    it("refuses an address that is not a pattern of the rule's subject", () => {
+        expect(() =>
+            excepting({
+                rule: "commands.program-unreferenced",
+                address: "../outside.mjs",
+                reason: "Outside the repository.",
+            }),
+        ).toThrow(/invalid address pattern/);
+    });
+
+    it("honors documented dynamic scripts and requires exceptions for unsupported programs", () => {
         const root = fixture(
             { inspect: 'node "$PROGRAM"' },
             { "tools/inspect.rb": "puts 'inspect'\n" },
@@ -821,15 +849,25 @@ describe("runnable documentation", () => {
                 message: expect.stringContaining("cannot classify"),
             }),
         ]);
-        expect(
-            checkRunnableDocumentation({
-                root,
-                exemptions: {
-                    scripts: { inspect: "PROGRAM is selected by the maintainer." },
-                    files: { "tools/inspect.rb": "Ruby maintenance utility." },
-                },
-            }),
-        ).toEqual([]);
+        const exceptions = excepting(
+            {
+                rule: "commands.script-undeclared",
+                address: "inspect",
+                reason: "A maintainer entry point.",
+            },
+            {
+                rule: "commands.script-unresolved",
+                address: "inspect",
+                reason: "PROGRAM is selected by the maintainer.",
+            },
+            {
+                rule: "commands.program-unclassified",
+                address: "tools/inspect.rb",
+                reason: "Ruby maintenance utility.",
+            },
+        );
+        expect(checkRunnableDocumentation({ root, exceptions: exceptions.stage })).toEqual([]);
+        expect(audited(exceptions)).toEqual([]);
     });
 
     it("does not credit computed npm targets and reports unmatched npm-run-all patterns", () => {
@@ -861,12 +899,11 @@ describe("runnable documentation", () => {
         });
     });
 
-    it("does not mutate caller-owned declarations, package data, or exemptions", () => {
+    it("does not mutate caller-owned declarations or package data", () => {
         const root = fixture({ inspect: "echo inspect" });
         const packageJson = Object.freeze({ scripts: Object.freeze({ inspect: "echo inspect" }) });
         const commands = Object.freeze(documented("inspect").map(Object.freeze));
-        const exemptions = Object.freeze({ scripts: Object.freeze({}) });
-        expect(checkRunnableDocumentation({ root, packageJson, commands, exemptions })).toEqual([]);
+        expect(checkRunnableDocumentation({ root, packageJson, commands })).toEqual([]);
     });
 
     it("keeps CommonJS and shell function libraries out of runnable candidates", () => {
@@ -884,6 +921,7 @@ describe("runnable documentation", () => {
                 line: 4,
                 column: 1,
                 severity: "error",
+                rule: "commands.program-unreferenced",
                 message:
                     "runnable program has no npm, workflow, hook, source, or command declaration reference",
             },
@@ -951,7 +989,7 @@ describe("runnable documentation", () => {
         expect(checkRunnableDocumentation({ root, commands: documented("run") })).toEqual([]);
     });
 
-    it("rejects data exemptions without requiring exemptions for unsupported workflow shells", () => {
+    it("raises nothing for data or unsupported workflow shells, so an exception for them is unused", () => {
         const root = fixture(
             {},
             {
@@ -960,24 +998,15 @@ describe("runnable documentation", () => {
                     "jobs:\n  check:\n    steps:\n      - shell: pwsh\n        run: Write-Output hello\n",
             },
         );
-        const findings = checkRunnableDocumentation({
-            root,
-            exemptions: { files: { "scripts/data.json": "Reference data." } },
+        expect(checkRunnableDocumentation({ root })).toEqual([]);
+        const exceptions = excepting({
+            rule: "commands.program-unreferenced",
+            address: "scripts/data.json",
+            reason: "Reference data.",
         });
-        expect(findings).toHaveLength(1);
-        expect(messages(findings)[0]).toContain(
-            "does not name a runnable candidate or reference source",
-        );
-        expect(
-            checkRunnableDocumentation({
-                root,
-                exemptions: {
-                    files: {
-                        ".github/workflows/check.yml":
-                            "PowerShell deployment maintained separately.",
-                    },
-                },
-            }),
-        ).toEqual([]);
+        expect(checkRunnableDocumentation({ root, exceptions: exceptions.stage })).toEqual([]);
+        expect(audited(exceptions)).toEqual([
+            'config.exception-unused: unused exception for commands.program-unreferenced at "scripts/data.json"',
+        ]);
     });
 });

@@ -365,6 +365,7 @@ export function checkAffiliationReach(note, { index } = {}) {
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", ["type"]),
             severity: "warning",
+            rule: "culture.affiliation-reach",
             message:
                 "this affiliation reaches no culture, its own or one inherited through " +
                 "`data.parents`, so its ranks and offices have no culture associations for term queries; " +

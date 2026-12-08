@@ -407,6 +407,7 @@ export function checkGovernment(note) {
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", ["data", "population"], { key: true }),
             severity: "warning",
+            rule: "place.government-missing",
             message:
                 `missing government: place "${fm.shortcode ?? ""}" has positive population ` +
                 "but no `data.government`; name an affiliation or write null for complete anarchy",

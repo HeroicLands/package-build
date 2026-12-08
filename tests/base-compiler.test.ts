@@ -395,9 +395,14 @@ describe("a {{ref}} resolves in a compiled journal entry", () => {
         expect(intro.text.content).not.toContain("](#plate)");
     });
 
-    it.each(["session", "standalone"])(
-        "declines a broken reference while compiling a valid sibling in %s mode",
-        async (mode) => {
+    it.each([
+        ["session", "literal"],
+        ["session", "dynamic"],
+        ["standalone", "literal"],
+        ["standalone", "dynamic"],
+    ])(
+        "declines a broken %s reference while compiling a valid sibling in %s mode",
+        async (mode, form) => {
             const broken = path.join(
                 os.tmpdir(),
                 `sohl-base-compiler-ref-journal-broken-${process.pid}`,
@@ -407,8 +412,8 @@ describe("a {{ref}} resolves in a compiled journal entry", () => {
             try {
                 fs.writeFileSync(
                     path.join(broken, "Broken.md"),
-                    note('See {{ref "#nosuch"}}.', {
-                        name: { full: "Ref Broken" },
+                    note(form === "dynamic" ? "See {{ref name.full}}." : 'See {{ref "#nosuch"}}.', {
+                        name: { full: form === "dynamic" ? "#nosuch" : "Ref Broken" },
                         id: "0123456789abcdef",
                         shortcode: "refbroken",
                         type: "doc",
@@ -448,7 +453,9 @@ describe("a {{ref}} resolves in a compiled journal entry", () => {
                 try {
                     await pack.compile();
                     expect(pack.errorCount).toBe(1);
-                    expect(read(out)["Ref Broken"]).toBeUndefined();
+                    expect(
+                        read(out)[form === "dynamic" ? "#nosuch" : "Ref Broken"],
+                    ).toBeUndefined();
                     expect(JSON.stringify(read(out)["Ref Valid"])).toContain(
                         "Valid sibling prose.",
                     );
@@ -459,6 +466,7 @@ describe("a {{ref}} resolves in a compiled journal entry", () => {
                         );
                     expect(messages).toHaveLength(1);
                     expect(messages[0]).toMatch(/Broken\.md:\d+:\d+: error:/);
+                    expect(messages[0]).toContain("[expression.ref-own-figure]");
                 } finally {
                     spy.mockRestore();
                 }
@@ -474,6 +482,35 @@ describe("a {{ref}} resolves in a compiled journal entry", () => {
             }
         },
     );
+
+    it("keeps a missing dynamic reference fatal when its expression also calls SQL", async () => {
+        const broken = path.join(os.tmpdir(), `sohl-base-compiler-mixed-ref-${process.pid}`);
+        fs.mkdirSync(broken, { recursive: true });
+        let session;
+        try {
+            fs.writeFileSync(
+                path.join(broken, "Broken.md"),
+                note('See {{and (sql "SELECT 1") (ref name.full)}}.', {
+                    name: { full: "#nosuch" },
+                    id: "0123456789abcdef",
+                    shortcode: "refbroken",
+                    type: "doc",
+                }),
+            );
+            const config = loadPackConfig();
+            session = await createContentSession({
+                config,
+                contentBase: broken,
+                skipDirectories: [],
+            });
+            await expect(session.compileCorpus()).rejects.toThrow(
+                /names no figure for anchor "#nosuch"/,
+            );
+        } finally {
+            await session?.dispose();
+            fs.rmSync(broken, { recursive: true, force: true });
+        }
+    });
 });
 
 describe("BasePackCompiler's constructor contract", () => {

@@ -431,7 +431,7 @@ export function metreFindings(blocks, lines, ctx) {
             line: block.start + 1,
             column: ctx.attributeColumns(opening, key)[part],
         });
-        const error = (position, message) => errors.push({ ...position, message });
+        const error = (position, message, rule) => errors.push({ ...position, message, rule });
         const metre = metres.get(name);
         if (!metre) {
             const near = nearest(name, [...metres.keys()]);
@@ -439,6 +439,7 @@ export function metreFindings(blocks, lines, ctx) {
                 at("scan", "value"),
                 `\`${name}\` is not a declared metre: \`scan=\` names the \`name\` of a \`data.metres\` entry of a \`doc\` note` +
                     (near ? `; did you mean \`${near}\`?` : ""),
+                "content.metre-unknown",
             );
             continue;
         }
@@ -447,6 +448,7 @@ export function metreFindings(blocks, lines, ctx) {
             error(
                 at("scan", "key"),
                 "`scan=` needs a `lang=` to look up word classes in its language note",
+                "content.metre-language-required",
             );
             continue;
         }
@@ -455,6 +457,7 @@ export function metreFindings(blocks, lines, ctx) {
             error(
                 at("lang", "value"),
                 `the language \`${lang}\` is not a configured language with a \`note\` for \`scan=\` to look up word classes`,
+                "content.metre-language-unconfigured",
             );
             continue;
         }
@@ -525,6 +528,7 @@ export function metreFindings(blocks, lines, ctx) {
                     error(
                         sourcePosition(units[foreign.meta.start]?.offset ?? reading.from),
                         "`scan=` counts one language's beats; this verse line contains another language",
+                        "content.metre-language-mixed",
                     );
                     continue;
                 }
@@ -541,17 +545,23 @@ export function metreFindings(blocks, lines, ctx) {
                         error(
                             sourcePosition(units[cause.sourceOffset]?.offset ?? reading.from),
                             cause.message,
+                            "encoding.selection-invalid",
                         );
                         continue;
                     }
                     if (!(cause instanceof GuidePronunciationError)) throw cause;
-                    error(sourcePosition(reading.from), cause.message);
+                    error(
+                        sourcePosition(reading.from),
+                        cause.message,
+                        "content.metre-word-unscannable",
+                    );
                     continue;
                 }
                 if (metre.beats >= beats.min && metre.beats <= beats.max) continue;
                 warnings.push({
                     ...sourcePosition(reading.from),
                     message: metreMessage(beats, metre),
+                    rule: "content.metre-beats",
                 });
             }
         }

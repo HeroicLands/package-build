@@ -256,17 +256,20 @@ function stated(value, spec) {
  * @param {object} note - The note: `file`, `raw` and parsed `fm`.
  * @param {readonly object[]} fields - The type's `data:` declaration, shared
  *   fields included.
+ * @param {{includePath?: boolean}} [options] - Include the structured field path on each finding.
  * @returns {object[]} Findings, `file:line:column` located on the key at fault.
  */
-export function checkDataKeys(note, fields) {
+export function checkDataKeys(note, fields, { includePath = false } = {}) {
     const data = note.fm?.data;
     if (!isPlainMap(data)) return [];
     const findings = [];
     const raw = note.raw ?? "";
-    const finding = (path, message, key = false) => ({
+    const finding = (rule, path, message, key = false, fieldPath = path) => ({
         file: note.file,
         ...positionOfFrontmatterPath(raw, path, { key }),
         severity: "error",
+        rule,
+        ...(includePath ? { fieldPath: [...fieldPath] } : {}),
         message,
     });
 
@@ -304,6 +307,7 @@ export function checkDataKeys(note, fields) {
             if (spec.kindChecked && !spec.fields) return;
             findings.push(
                 finding(
+                    "data-key.shape",
                     path,
                     `\`${pathLabel(path)}\` should be ${spec.shape ?? spec.kind}, but reads ` +
                         JSON.stringify(value),
@@ -331,6 +335,7 @@ export function checkDataKeys(note, fields) {
             :   undefined;
         findings.push(
             finding(
+                "data-key.allowed",
                 path,
                 `\`${pathLabel(path)}\` should be ${spec.allowed.map((word) => `\`${word}\``).join(" or ")}, ` +
                     `but reads ${JSON.stringify(value)}` +
@@ -355,6 +360,7 @@ export function checkDataKeys(note, fields) {
             const guess = nearest(key, names);
             findings.push(
                 finding(
+                    "data-key.unknown",
                     [...path, key],
                     `"${key}" is not a key of \`${pathLabel(path)}\`; it takes only ` +
                         names.map((name) => `\`${name}\``).join(", ") +
@@ -368,9 +374,11 @@ export function checkDataKeys(note, fields) {
             if (spec.required && !stated(item, spec)) {
                 findings.push(
                     finding(
+                        "data-key.required",
                         path,
                         `\`${pathLabel(path)}\` must state \`${spec.name}\` — ${spec.shape}`,
                         typeof path.at(-1) !== "number",
+                        [...path, spec.name],
                     ),
                 );
                 continue;

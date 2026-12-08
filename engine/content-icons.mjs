@@ -317,6 +317,7 @@ export function lintIcons(text, file, registry = EMPTY_ICON_REGISTRY) {
             line: before.split("\n").length,
             column: index - (before.lastIndexOf("\n") + 1) + 1,
             severity: "error",
+            rule: "content.icon-obsolete-form",
             message: `\`${match[0]}\` needs the form \`:icon ${match[1]}:\``,
         });
     }
@@ -324,7 +325,7 @@ export function lintIcons(text, file, registry = EMPTY_ICON_REGISTRY) {
         const before = text.slice(0, index);
         const line = before.split("\n").length;
         const column = index - (before.lastIndexOf("\n") + 1) + 1;
-        const at = { file, line, column, severity: /** @type {const} */ ("warning") };
+        const at = { file, line, column };
 
         if (!resolveIcon(name, registry)) {
             // Nearest declared name, when there is an obvious one: a typo is the
@@ -332,6 +333,8 @@ export function lintIcons(text, file, registry = EMPTY_ICON_REGISTRY) {
             const suggestion = nearestName(name, Object.keys(registry?.icons ?? {}));
             findings.push({
                 ...at,
+                severity: /** @type {const} */ ("warning"),
+                rule: "content.icon-undeclared",
                 message:
                     `\`${raw}\` names an icon the registry does not declare` +
                     (suggestion ? `; did you mean \`:icon ${suggestion}:\`?` : "") +
@@ -346,7 +349,12 @@ export function lintIcons(text, file, registry = EMPTY_ICON_REGISTRY) {
         // and renders differently from what was asked for, which is the case
         // nobody notices without being told.
         for (const problem of problems) {
-            findings.push({ ...at, severity: "error", message: `\`${raw}\`: ${problem}` });
+            findings.push({
+                ...at,
+                severity: "error",
+                rule: "content.icon-attribute-invalid",
+                message: `\`${raw}\`: ${problem}`,
+            });
         }
     }
     return findings;
@@ -416,7 +424,11 @@ function editDistance(a, b) {
 export function checkIconRegistry(registry, where = "icons") {
     const findings = [];
     const warn = (message) =>
-        findings.push({ severity: /** @type {const} */ ("warning"), message });
+        findings.push({
+            severity: /** @type {const} */ ("warning"),
+            rule: "config.icons-registry-invalid",
+            message,
+        });
 
     const families = registry?.families ?? {};
     const icons = registry?.icons ?? {};

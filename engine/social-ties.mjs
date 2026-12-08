@@ -79,6 +79,7 @@ export function checkSocialTies(note, { index } = {}) {
         return [
             {
                 ...at(),
+                rule: "frontmatter.social-ties-map",
                 message: "data.socialTies must be a map of Address keys to relationship terms",
             },
         ];
@@ -103,11 +104,13 @@ export function checkSocialTies(note, { index } = {}) {
         if (tuple.reason) {
             findings.push({
                 ...at(sourceKey),
+                rule: "frontmatter.social-tie-address-invalid",
                 message: `data.socialTies key ${JSON.stringify(sourceKey)} is not a complete Address (${tuple.reason}); write being or affiliation as its type`,
             });
         } else if (!acceptsType(tuple, SOCIAL_TIE_TARGET_TYPES)) {
             findings.push({
                 ...at(sourceKey),
+                rule: "frontmatter.social-tie-target-type",
                 message: `data.socialTies accepts being or affiliation, not ${tuple.type}`,
             });
         } else {
@@ -115,12 +118,14 @@ export function checkSocialTies(note, { index } = {}) {
             if (secret.has(target)) {
                 findings.push({
                     ...at(sourceKey),
+                    rule: "frontmatter.social-tie-secret-membership",
                     message: `data.socialTies names ${target}, a body this being's \`data.affiliations\` marks \`secret: true\`; a public tie would reveal the membership`,
                 });
             }
             if (seen.has(target)) {
                 findings.push({
                     ...at(sourceKey),
+                    rule: "frontmatter.social-tie-duplicate-target",
                     message: `data.socialTies names the same target ${target} as ${JSON.stringify(seen.get(target))}; keep one tie per target`,
                 });
             } else {
@@ -133,11 +138,13 @@ export function checkSocialTies(note, { index } = {}) {
             ) {
                 findings.push({
                     ...at(sourceKey),
+                    rule: "frontmatter.social-tie-self",
                     message: `data.socialTies cannot address this being itself`,
                 });
             } else if (index?.addressHit && !index.addressHit(target)) {
                 findings.push({
                     ...at(sourceKey),
+                    rule: "frontmatter.social-tie-target-unresolved",
                     message: `data.socialTies target ${target} does not resolve`,
                 });
             }
@@ -146,6 +153,7 @@ export function checkSocialTies(note, { index } = {}) {
         if ((typeof term === "string" || term === null || term === undefined) && !TERMS.has(term))
             findings.push({
                 ...at(sourceKey),
+                rule: "frontmatter.social-tie-term-invalid",
                 message: `data.socialTies value ${JSON.stringify(term)} must be one of ${SOCIAL_TIES.map(({ term: value }) => value).join(", ")}`,
             });
     }

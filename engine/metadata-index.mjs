@@ -1018,6 +1018,7 @@ export function formatUnaddressableFinding(finding, config) {
         file,
         ...at,
         severity: "error",
+        rule: "link.content-index-unaddressable",
         message:
             "no key in this content index is a canonical " +
             `\`package-system-type-shortcode\` address (${finding.entries} ` +

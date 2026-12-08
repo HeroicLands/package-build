@@ -84,11 +84,12 @@ export function checkPlaceKind(note, { index } = {}) {
             : [parents];
         const message =
             "a district stands within a settlement or a region; name one in `data.parents`";
-        if (!list.length) return [{ ...at(["subType"]), message }];
+        if (!list.length)
+            return [{ ...at(["subType"]), rule: "place.district-parent-missing", message }];
         const found = list.map((value) => parentOf(value, index));
         if (found.some((one) => !one.resolved)) return [];
         if (found.some((one) => DISTRICT_PARENT_KINDS.includes(one.fm?.subType))) return [];
-        return [{ ...at(["data", "parents"], true), message }];
+        return [{ ...at(["data", "parents"], true), rule: "place.district-parent-kind", message }];
     }
     if (subType === "route") {
         const routes = note.fm?.data?.routes;
@@ -96,6 +97,7 @@ export function checkPlaceKind(note, { index } = {}) {
         return [
             {
                 ...at(["subType"]),
+                rule: "place.route-journeys-missing",
                 message:
                     "a route carries its journeys in `data.routes`; state at least one, " +
                     "each `{ to, bearing, mode, days }`",

@@ -331,16 +331,14 @@ describe("writeProvenance", () => {
         expect(readProvenance(out.bytes).xmp.address).toBe(FIELDS.address);
     });
 
-    it("keeps one XMP chunk when the file holds several", () => {
+    it("refuses rewriting a file that holds several XMP chunks", () => {
         const input = withChunks(png, [
             makeTextChunk(XMP_KEYWORD, "x").raw,
             makeTextChunk(XMP_KEYWORD, "y").raw,
         ]);
-        const out = writeProvenance(input, FIELDS);
-        const xmpCount = readChunks(out.bytes).filter(
-            (chunk) => readTextChunk(chunk)?.keyword === XMP_KEYWORD,
-        ).length;
-        expect(xmpCount).toBe(1);
+        expect(() => writeProvenance(input, FIELDS)).toThrow(
+            /multiple PNG XMP packets cannot be safely rewritten/,
+        );
     });
 
     it("reads an XMP packet stored compressed", () => {
@@ -478,9 +476,16 @@ describe("checkProvenance", () => {
             { file: "broken.png", bytes: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]) },
         ]);
         expect(findings).toEqual([
-            { file: "broken.png", severity: "error", message: "PNG has no IEND chunk" },
+            {
+                file: "broken.png",
+                severity: "error",
+                rule: "art.png-iend-missing",
+                message: "PNG has no IEND chunk",
+            },
         ]);
-        expect(formatFinding(findings[0])).toBe("broken.png: error: PNG has no IEND chunk");
+        expect(formatFinding(findings[0])).toBe(
+            "broken.png: error: PNG has no IEND chunk [art.png-iend-missing]",
+        );
     });
 
     it("accepts a sound set", () => {
@@ -495,6 +500,8 @@ describe("checkProvenance", () => {
     it("refuses a file with no address", () => {
         const findings = checkProvenance([{ file: "bare.png", bytes: png }]);
         expect(findings.map((f) => f.message).join("\n")).toMatch(/no address/);
+        expect(findings).toContainEqual(expect.objectContaining({ rule: "art.address-missing" }));
+        expect(findings).toContainEqual(expect.objectContaining({ rule: "art.subject-invalid" }));
         expect(formatFinding(findings[0])).toMatch(/^bare\.png: error: /);
     });
 
@@ -514,6 +521,7 @@ describe("checkProvenance", () => {
         );
         const findings = checkProvenance([{ file: "bad.png", bytes: bad }]);
         expect(findings.map((f) => f.message).join("\n")).toMatch(/malformed address/);
+        expect(findings).toContainEqual(expect.objectContaining({ rule: "art.address-malformed" }));
     });
 
     it("refuses an address two files share", () => {
@@ -523,6 +531,10 @@ describe("checkProvenance", () => {
         ]);
         expect(findings).toHaveLength(2);
         expect(findings[0].message).toMatch(/has 2 masters/);
+        expect(findings.map((f) => f.rule)).toEqual([
+            "art.master-address-duplicate",
+            "art.master-address-duplicate",
+        ]);
     });
 
     it("refuses a file whose text chunks were lost", () => {
@@ -533,6 +545,9 @@ describe("checkProvenance", () => {
         const bytes = Buffer.concat([readChunksSignature(), ...kept.map((chunk) => chunk.raw)]);
         const findings = checkProvenance([{ file: "lost.png", bytes }]);
         expect(findings.map((f) => f.message).join("\n")).toMatch(/Title text chunk is missing/);
+        expect(findings).toContainEqual(
+            expect.objectContaining({ rule: "art.standard-text-missing" }),
+        );
     });
 
     it("refuses a file whose XMP packet was lost", () => {
@@ -542,6 +557,9 @@ describe("checkProvenance", () => {
         const bytes = Buffer.concat([readChunksSignature(), ...kept.map((chunk) => chunk.raw)]);
         const findings = checkProvenance([{ file: "lost.png", bytes }]);
         expect(findings.map((f) => f.message).join("\n")).toMatch(/XMP packet is missing/);
+        expect(findings).toContainEqual(
+            expect.objectContaining({ rule: "art.xmp-packet-missing" }),
+        );
     });
 
     it("refuses a file whose two encodings disagree", () => {
@@ -553,6 +571,9 @@ describe("checkProvenance", () => {
         const bytes = Buffer.concat([readChunksSignature(), ...changed]);
         const findings = checkProvenance([{ file: "off.png", bytes }]);
         expect(findings.map((f) => f.message).join("\n")).toMatch(/disagree/);
+        expect(findings).toContainEqual(
+            expect.objectContaining({ rule: "art.standard-text-mismatch" }),
+        );
     });
 });
 
@@ -879,6 +900,7 @@ describe("checkProvenance by master and derivative", () => {
         expect(found).toHaveLength(1);
         expect(found[0].file).toBe("a.webp");
         expect(found[0].message).toMatch(/no master/);
+        expect(found[0].rule).toBe("art.derivative-master-missing");
     });
 
     describe("a derivative that repeats master properties", () => {
@@ -2427,7 +2449,41 @@ describe("independent AI status", () => {
         }
         const unrelated = append(packet.replace("<hl:ai>False</hl:ai>", ""));
         expect(readWebpProvenance(unrelated).record.ai).toBe(false);
-        expect(writeWebpProvenance(unrelated, { rights: "Revised" }).record.ai).toBe(false);
+        expect(() => writeWebpProvenance(unrelated, { rights: "Revised" })).toThrow(
+            /multiple WebP XMP packets cannot be safely rewritten/,
+        );
+    });
+
+    it("refuses rewriting PNG and WebP when later XMP packets carry credits", async () => {
+        const extra = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Description><dc:rights>Second terms</dc:rights></rdf:Description></rdf:RDF>`;
+        const firstPng = writeProvenance(png, { ...FIELDS, digitalSourceType: "none" }).bytes;
+        const duplicatedPng = withChunks(firstPng, [makeTextChunk(XMP_KEYWORD, extra).raw]);
+        const webp = await sharp(png).webp().toBuffer();
+        const firstWebp = writeWebpProvenance(webp, FIELDS).bytes;
+        const data = Buffer.from(extra);
+        const header = Buffer.alloc(8);
+        header.write("XMP ");
+        header.writeUInt32LE(data.length, 4);
+        const duplicatedWebp = Buffer.concat([
+            firstWebp,
+            header,
+            data,
+            Buffer.alloc(data.length % 2),
+        ]);
+        duplicatedWebp.writeUInt32LE(duplicatedWebp.length - 8, 4);
+        for (const [input, write, rule] of [
+            [duplicatedPng, writeProvenance, "art.png-xmp-rewrite-ambiguous"],
+            [duplicatedWebp, writeWebpProvenance, "art.webp-xmp-rewrite-ambiguous"],
+        ] as const) {
+            const original = Buffer.from(input);
+            try {
+                write(input, { title: "Edited" });
+                throw new Error("expected refusal");
+            } catch (error) {
+                expect(error).toMatchObject({ rule });
+            }
+            expect(input).toEqual(original);
+        }
     });
 
     it("refuses AI declarations across multiple PNG packets", () => {
@@ -2478,6 +2534,7 @@ describe("non-AI alternatives", () => {
                 {
                     file: "master",
                     severity: "error",
+                    rule: "art.alternative-required",
                     message: expect.stringMatching(/nonAiAlternative.*missing/),
                 },
             ]);
@@ -2529,6 +2586,7 @@ describe("non-AI alternatives", () => {
             {
                 file: "master.svg",
                 severity: "error",
+                rule: "art.alternative-required",
                 message: expect.stringMatching(/nonAiAlternative.*missing/),
             },
         ]);
@@ -2571,6 +2629,7 @@ describe("non-AI alternatives", () => {
             {
                 file: "master.svg",
                 severity: "error",
+                rule: "art.alternative-address-invalid",
                 message: expect.stringContaining("nonAiAlternative"),
             },
         ]);
@@ -2678,6 +2737,7 @@ describe("non-AI alternative XMP namespaces", () => {
             {
                 file: "master.svg",
                 severity: "error",
+                rule: "art.alternative-required",
                 message: expect.stringMatching(/nonAiAlternative.*missing/),
             },
         ]);
@@ -2919,6 +2979,12 @@ describe("managed provenance namespace bindings", () => {
                 expect(() => write(input, { title: "New title", subject: "graphic" })).toThrow(
                     `${field}: cannot preserve`,
                 );
+                try {
+                    write(input, { title: "New title", subject: "graphic" });
+                    throw new Error("expected credit preservation refusal");
+                } catch (error) {
+                    expect(error).toMatchObject({ rule: `art.${field}-credit-unpreservable` });
+                }
                 const replacement = field === "creator" ? ["Replacement"] : "Replacement";
                 expect(
                     read(write(input, { [field]: replacement, subject: "graphic" }).bytes).record[
@@ -2977,6 +3043,12 @@ describe("managed provenance namespace bindings", () => {
                     expect(() => write(input, { title: "New title", subject: "graphic" })).toThrow(
                         `${field}: duplicate XMP properties`,
                     );
+                    try {
+                        write(input, { title: "New title", subject: "graphic" });
+                        throw new Error("expected duplicate credit refusal");
+                    } catch (error) {
+                        expect(error).toMatchObject({ rule: `art.${field}-credit-duplicate` });
+                    }
                     const replacement =
                         field === "creator" ? ["Replacement credit"] : "Replacement credit";
                     const replaced = write(input, { [field]: replacement, subject: "graphic" });

@@ -72,9 +72,10 @@ import { searchableFrontmatter } from "./note-package.mjs";
 // The corpus, from the one pass that derives it.
 import { indexRecordsFor, publicationIndexRecordsFor } from "./content-index.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
+import { settlementNoteAddress } from "./settlement-tables.mjs";
 import { normalizeCurrentDate } from "./current-date.mjs";
 import { reckoningContext } from "./reckoning-markers.mjs";
-import { isNoteRecord, noteFile } from "./index-records.mjs";
+import { authoredFrontmatter, isNoteRecord, noteFile } from "./index-records.mjs";
 import { artPathname, assetAddressIndex } from "./art-fields.mjs";
 import { embedRole } from "./content-embeds.mjs";
 import { checkHomepageCount, homepageFrontmatter, homepageTitle, isHomepage } from "./homepage.mjs";
@@ -184,6 +185,9 @@ export function collectContentPages(contentBase, ctx) {
             config: ctx.config,
             skipDirectories: ctx.skipDirectories,
         });
+    const indexedNotes = new Map(
+        records.filter(isNoteRecord).map((record) => [noteFile(contentBase, record), record]),
+    );
     const foreign =
         ctx.foreign ??
         (ctx.config?.docEntryTypes ?
@@ -223,7 +227,18 @@ export function collectContentPages(contentBase, ctx) {
         if (!made) continue;
         fmLinkFindings.push(...made.fmLinks);
         if (made.addressFinding) addressFindings.push(made.addressFinding);
-        else pages.push(made.page);
+        else {
+            const record = indexedNotes.get(file);
+            const owner =
+                record?.address?.canonical == null ?
+                    null
+                :   settlementNoteAddress(
+                        { fm: authoredFrontmatter(record), address: record.address.canonical },
+                        ctx.contentPackage,
+                    );
+            if (owner) made.page.ownerAddress = owner;
+            pages.push(made.page);
+        }
     }
     return { pages, addressFindings, fmLinkFindings };
 }
@@ -243,6 +258,7 @@ function unmatchedSectionPages(sections, pages) {
     return Object.entries(sections)
         .filter(([, address]) => !addresses.has(address))
         .map(([name, address]) => ({
+            rule: "site.section-address-missing",
             param: ["sections", name],
             severity: "error",
             message:
@@ -543,6 +559,7 @@ export function tableUniverse(pages) {
  *   `maps` counts the pages carrying a map. `pages` holds
  *   `{page, markdown, figures, data}` for each page and `runs` the package's
  *   marked-text context.
+ *   `exceptionTracker` is a shared run participant for note findings.
  */
 export function renderPages(pages, options) {
     const {
@@ -557,6 +574,7 @@ export function renderPages(pages, options) {
         records = [],
         homepages = [],
         maps = new Map(),
+        exceptionTracker,
     } = options;
 
     // The address space the art slots and the body's embeds resolve against:
@@ -648,7 +666,7 @@ export function renderPages(pages, options) {
         referenceName: (target) => resolveInfoboxRef(index, target)?.name,
     });
 
-    const renderOne = (page) =>
+    const renderOne = (page, tracker) =>
         renderSitePage(page, {
             index,
             foreign,
@@ -661,6 +679,7 @@ export function renderPages(pages, options) {
             artIndex,
             figuresByAddress,
             events,
+            exceptionTracker: tracker,
             drawing: (name) => {
                 const drawn = maps.get(name);
                 return drawn ? fs.readFileSync(drawn.file, "utf8") : undefined;
@@ -669,7 +688,7 @@ export function renderPages(pages, options) {
         });
     const externalRunFindings = new Set();
     for (const page of pages) {
-        const result = renderOne(page);
+        const result = renderOne(page, exceptionTracker);
         tableErrors.push(...result.tableErrors);
         expressionErrors.push(...result.expressionErrors);
         secretErrors.push(
@@ -733,7 +752,11 @@ export function renderPages(pages, options) {
         // One page rendered again with everything the whole render resolved
         // against, its place in the link graph included.
         renderAgain: (page) => {
-            const result = renderOne(page);
+            const previewTracker =
+                exceptionTracker?.matches ?
+                    { suppress: (finding) => exceptionTracker.matches(finding) }
+                :   undefined;
+            const result = renderOne(page, previewTracker);
             const block = related.get(page.url);
             if (block) result.data.related = block;
             return result;
@@ -759,6 +782,7 @@ export function renderPages(pages, options) {
  *   {@link module:engine/sql-tables.prepareSqlTables}. A page authoring an
  *   `sql` directive with none prepared is a table error: nothing here runs a
  *   query.
+ * @param {{suppress: (finding: {rule: string, address?: string}) => boolean, matches?: (finding: {rule: string, address?: string}) => boolean}} [options.exceptionTracker] - Shared run participant for note findings.
  * @returns {{gates: object, stats: object|null, tableErrors: object[],
  *   wikiErrors: object[], imageErrors: object[], embedErrors: object[],
  *   mapFindings: object[],
@@ -770,7 +794,13 @@ export function renderPages(pages, options) {
  *   against the rest of the build, or returns `null` when its address, name
  *   or type changed and the whole site must be built again.
  */
-export function buildSite({ config, sqlTables, records, progress = () => {} } = {}) {
+export function buildSite({
+    config,
+    sqlTables,
+    records,
+    exceptionTracker,
+    progress = () => {},
+} = {}) {
     const resolved = config ?? loadPackConfig();
     const site = resolved.site;
     const scheme = resolved.publish.address;
@@ -835,6 +865,7 @@ export function buildSite({ config, sqlTables, records, progress = () => {} } = 
     const homepageFindings =
         counted.length ? counted : (
             collected.addressFindings.map((f) => ({
+                rule: "site.homepage-unaddressable",
                 file: f.file,
                 severity: "error",
                 message: `${f.reason}, so there is no page to publish at \`${base}\``,
@@ -967,6 +998,7 @@ export function buildSite({ config, sqlTables, records, progress = () => {} } = 
         universe: tableUniverse(pages),
         homepages: homepageEntries,
         maps: drawn.maps,
+        exceptionTracker,
         pass,
         // What counts as a being is the toolchain's to say, not a consumer's.
         decorate: sitePageDecorator(resolved, gates.index),

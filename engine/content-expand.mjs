@@ -143,13 +143,16 @@ function foundryRefLink({ anchor }, label) {
  *   This note's prepared SQL tables and page lists.
  * @param {(address: string) => string|undefined} [options.resolveRole] - The
  *   role an embedded picture takes, which numbers a map apart from a figure.
+ * @param {boolean} [options.keepUnprepared=false] - Keep a directive without
+ *   prepared output as its source rather than withholding it.
  * @returns {ExpandedTables} The two steps' results.
  */
-export function expandTables(markdown, { source, prepared = {}, resolveRole }) {
+export function expandTables(markdown, { source, prepared = {}, resolveRole, keepUnprepared }) {
     const tables = expandContentTables(markdown ?? "", {
         source,
         sqlTables: prepared.sqlTables,
         pageLists: prepared.pageLists,
+        keepUnprepared,
     });
     return { tables, figures: scanFigures(tables.markdown, { resolveRole }) };
 }
@@ -169,7 +172,7 @@ export function expandTables(markdown, { source, prepared = {}, resolveRole }) {
  *   table-expanded body the generated sections start on.
  * @property {{figures: object[], errors: object[]}} figures - The figure scan
  *   of the table-expanded body.
- * @property {{tables: object[], captions: object[], expressions: object[], links: object[]}} findings -
+ * @property {{tables: object[], unsafeTables: object[], captions: object[], expressions: object[], links: object[]}} findings -
  *   Each step's findings, as the step reports them: a table's and a caption's
  *   by expanded body line, an expression's in file coordinates, a link's by
  *   occurrence of its literal.
@@ -301,6 +304,7 @@ export function expandContent(
 
     const findings = {
         tables: tables.errors,
+        unsafeTables: tables.unsafe ?? [],
         captions: figures.errors,
         expressions: expressions.findings,
         links: [],

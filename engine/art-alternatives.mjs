@@ -125,6 +125,15 @@ export function checkArtAlternatives(records, { config, foreignIndex, assetsBase
         for (const [key, record] of foreignIndex()) if (!index.has(key)) index.set(key, record);
     return sources.flatMap((record) => {
         const message = alternativeProblem(record, index, config);
-        return message ? [{ file: artSource(record, assetsBase), severity: "error", message }] : [];
+        return message ?
+                [
+                    {
+                        file: artSource(record, assetsBase),
+                        severity: "error",
+                        message,
+                        rule: "art.alternative-invalid",
+                    },
+                ]
+            :   [];
     });
 }

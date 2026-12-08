@@ -77,6 +77,7 @@ export function checkLiteratureNote(note) {
         file: note.file,
         ...positionOfFrontmatterPath(note.raw ?? "", ["data", key], { key: true }),
         severity: "error",
+        rule: "literature.field-subtype",
         message,
     });
     const findings = [];

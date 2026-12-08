@@ -110,7 +110,7 @@ const CONTAINER_PREFIX = /^(?:[ \t]{0,3}>[ \t]?|[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])[
  * answer is what {@link unresolvedFootnoteReferences} reports.
  *
  * @param {string} source - A note's markdown body.
- * @returns {Array<{line: number, column: number, label: string, message: string}>}
+ * @returns {Array<{line: number, column: number, label: string, message: string, rule: string}>}
  */
 export function misplacedFootnoteDefinitions(source) {
     const lines = String(source ?? "").split("\n");
@@ -157,6 +157,7 @@ export function misplacedFootnoteDefinitions(source) {
             line: i + 1,
             column: prefix[0].length + 1,
             label: match[1],
+            rule: "content.footnote-definition-nested",
             message:
                 "a footnote definition belongs at the top level of the note " +
                 "— a reference may be written anywhere, but move this " +
@@ -181,7 +182,7 @@ export function misplacedFootnoteDefinitions(source) {
  *   already extracted them with {@link separateFootnotes}. Derived from
  *   `source` when omitted; a caller already holding both passes its own
  *   extraction instead, so the two cannot disagree about what is defined.
- * @returns {Array<{line: number, column: number, message: string}>}
+ * @returns {Array<{line: number, column: number, message: string, rule: string}>}
  */
 export function unresolvedFootnoteReferences(source, definitions) {
     const src = String(source ?? "");
@@ -194,6 +195,7 @@ export function unresolvedFootnoteReferences(source, definitions) {
         if (resolved.has(label) || misplaced.has(label)) continue;
         errors.push({
             ...lineColumn(src, match.index),
+            rule: "content.footnote-undefined",
             message:
                 `footnote [^${label}] has no definition, so it is set as text — write ` +
                 `\`[^${label}]: …\` at the top level of the note`,
@@ -215,7 +217,7 @@ export function unresolvedFootnoteReferences(source, definitions) {
  * shipping it.
  *
  * @param {string} source - A note's markdown body.
- * @returns {Array<{line: number, column: number, message: string}>}
+ * @returns {Array<{line: number, column: number, message: string, rule: string}>}
  */
 export function unusedFootnoteDefinitions(source) {
     const src = String(source ?? "");
@@ -232,6 +234,7 @@ export function unusedFootnoteDefinitions(source) {
         if (!at) continue;
         errors.push({
             ...lineColumn(src, at.index),
+            rule: "content.footnote-unused",
             message:
                 `footnote [^${label}] is defined but no reference uses it — delete the ` +
                 `definition, or add a [^${label}] where it belongs`,
@@ -246,7 +249,7 @@ export function unusedFootnoteDefinitions(source) {
  * and {@link unusedFootnoteDefinitions} report, in document order.
  *
  * @param {string} source - A note's markdown body.
- * @returns {Array<{line: number, column: number, message: string}>}
+ * @returns {Array<{line: number, column: number, message: string, rule: string}>}
  */
 export function footnoteFindings(source) {
     const misplaced = misplacedFootnoteDefinitions(source).map(({ label, ...rest }) => rest);

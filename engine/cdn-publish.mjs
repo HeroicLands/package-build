@@ -851,7 +851,7 @@ export function noteArtReferences({ contentBase, skipDirectories, contentPackage
  * @param {ReadonlySet<object>} opts.excluded - The records the package leaves
  *   out.
  * @returns {Array<{file: string, line?: number, column?: number,
- *   severity: "warning", message: string}>} In note order.
+ *   severity: "warning", rule: string, message: string}>} In note order.
  */
 export function noteArtFindings(references, { contentPackage, published, excluded }) {
     const findings = [];
@@ -860,6 +860,7 @@ export function noteArtFindings(references, { contentPackage, published, exclude
             findings.push({
                 ...where,
                 severity: "warning",
+                rule: "art.cdn-picture-unknown",
                 message:
                     `\`${written}\` names a picture the \`${contentPackage}\` package does not ` +
                     "have, so no address answers it and the CDN has nothing to publish for it",
@@ -868,6 +869,7 @@ export function noteArtFindings(references, { contentPackage, published, exclude
             findings.push({
                 ...where,
                 severity: "warning",
+                rule: "art.cdn-left-out-missing",
                 message:
                     `\`${record.address.canonical}\` is left out of the package and is not on ` +
                     "the CDN, so a world adding this set has no file for it",

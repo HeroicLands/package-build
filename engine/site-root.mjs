@@ -357,6 +357,7 @@ export async function writeSiteRoot({
         throw Object.assign(
             new Error(
                 formatDiagnostic({
+                    rule: "site.search-index-failed",
                     file: rendered,
                     severity: "error",
                     message: `search index: ${message}`,

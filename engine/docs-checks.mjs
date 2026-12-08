@@ -124,7 +124,14 @@ export function docAnchors(source) {
 export function checkDocLinks(root) {
     const findings = [];
     if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
-        return [{ file: root, severity: "error", message: "documentation root does not exist" }];
+        return [
+            {
+                file: root,
+                severity: "error",
+                rule: "docs.root-missing",
+                message: "documentation root does not exist",
+            },
+        ];
     }
     const anchors = new Map();
     for (const file of markdownFiles(root)) {
@@ -140,18 +147,24 @@ export function checkDocLinks(root) {
                 file,
                 line: body.slice(0, match.index).split("\n").length,
                 column: offset - body.lastIndexOf("\n", offset),
-                severity: /** @type {const} */ ("error"),
             };
             let target;
             try {
                 target = relative ? path.resolve(path.dirname(file), decodeURI(relative)) : file;
             } catch {
-                findings.push({ ...location, message: `link ${link} has invalid URI encoding` });
+                findings.push({
+                    ...location,
+                    severity: /** @type {const} */ ("error"),
+                    rule: "docs.link-encoding",
+                    message: `link ${link} has invalid URI encoding`,
+                });
                 continue;
             }
             if (!fs.existsSync(target)) {
                 findings.push({
                     ...location,
+                    severity: /** @type {const} */ ("error"),
+                    rule: "docs.link-target-missing",
                     message: `link ${link} resolves to ${path.relative(process.cwd(), target)}, which does not exist`,
                 });
             } else if (anchor && target.endsWith(".md")) {
@@ -160,6 +173,8 @@ export function checkDocLinks(root) {
                 if (!anchors.get(target).has(anchor)) {
                     findings.push({
                         ...location,
+                        severity: /** @type {const} */ ("error"),
+                        rule: "docs.link-anchor-missing",
                         message: `link ${link} points at an anchor nobody declares`,
                     });
                 }
@@ -176,11 +191,25 @@ export function checkDocLinks(root) {
  */
 export function checkDocIndex(root) {
     if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
-        return [{ file: root, severity: "error", message: "documentation root does not exist" }];
+        return [
+            {
+                file: root,
+                severity: "error",
+                rule: "docs.root-missing",
+                message: "documentation root does not exist",
+            },
+        ];
     }
     const index = path.join(root, "README.md");
     if (!fs.existsSync(index))
-        return [{ file: index, severity: "error", message: "documentation index does not exist" }];
+        return [
+            {
+                file: index,
+                severity: "error",
+                rule: "docs.index-missing",
+                message: "documentation index does not exist",
+            },
+        ];
     const readme = fs.readFileSync(index, "utf8");
     const findings = [];
     for (const section of fs
@@ -194,6 +223,7 @@ export function checkDocIndex(root) {
                 findings.push({
                     file: path.join(dir, entry.name),
                     severity: /** @type {const} */ ("error"),
+                    rule: "docs.page-unlinked",
                     message: `not linked from ${index}`,
                 });
             }

@@ -166,3 +166,43 @@ describe("defining social ties", () => {
         ).toHaveLength(1);
     });
 });
+
+it("identifies distinct relationship failure conditions", () => {
+    const cases = [
+        [[], "frontmatter.social-ties-map"],
+        [{ ally: "friend" }, "frontmatter.social-tie-address-invalid"],
+        [{ "place-village": "friend" }, "frontmatter.social-tie-target-type"],
+        [{ "being-subject": "friend" }, "frontmatter.social-tie-self"],
+        [{ "being-missing": "friend" }, "frontmatter.social-tie-target-unresolved"],
+        [{ "being-ally": "kin" }, "frontmatter.social-tie-term-invalid"],
+        [
+            { "being-ally": "friend", "thalorna-note-being-ally": "rival" },
+            "frontmatter.social-tie-duplicate-target",
+        ],
+    ];
+    for (const [value, rule] of cases) {
+        expect(checkSocialTies(note(value), { index }).map((finding) => finding.rule)).toContain(
+            rule,
+        );
+    }
+});
+
+it("withholds secret ties in rendered public infoboxes", async () => {
+    const { infoboxesToHtml } = await import("../engine/infobox-render.mjs");
+    const fm = {
+        type: "being",
+        name: { full: "Subject" },
+        data: {
+            affiliations: { guild: { secret: true } },
+            socialTies: { "affiliation-guild": "friend", "being-ally": "patron" },
+        },
+    };
+    const resolve = (ref: unknown) => ({ name: String(ref), url: `/notes/${ref}` });
+    const publicHtml = infoboxesToHtml([noteInfobox(fm, { contentPackage: "thalorna", resolve })]);
+    expect(publicHtml).not.toContain("guild");
+    expect(publicHtml).toContain("being-ally");
+    const privateHtml = infoboxesToHtml([
+        noteInfobox(fm, { contentPackage: "thalorna", resolve, audience: "all" }),
+    ]);
+    expect(privateHtml).toContain("guild");
+});

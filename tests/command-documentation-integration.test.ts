@@ -24,7 +24,7 @@ function fixture() {
 }
 
 describe("command documentation integration", () => {
-    it("accepts this repository's documented commands and reasoned source exemptions", () => {
+    it("accepts this repository's documented commands", () => {
         const root = path.resolve(import.meta.dirname, "..");
         const config = readPackConfig(path.join(root, "package-build.config.yaml"));
         expect(checkCommandDocumentation({ config })).toEqual([]);
@@ -45,7 +45,11 @@ describe("command documentation integration", () => {
             "z.md",
         ]);
         expect(
-            findings.filter(({ file }) => file.endsWith(".md")).every(({ line }) => line === 2),
+            findings
+                .filter(({ file }) => file.endsWith(".md"))
+                .every(
+                    ({ line, rule }) => line === 2 && rule === "frontmatter.command-script-missing",
+                ),
         ).toBe(true);
     });
 
@@ -165,18 +169,17 @@ describe("command documentation integration", () => {
         );
     });
     it.each(["yaml", "yml"])(
-        "locates a dotted file exemption with an empty reason in %s",
+        "refuses the documentationExemptions key at its position in %s",
         (extension) => {
             const config = fixture();
             const file = path.join(config.rootDir, `package-build.config.${extension}`);
-            const text =
-                'contentPackage: example\npackageKind: documentation\nauthors: [{name: Writer}]\npackageBuild:\n  documentationExemptions:\n    files:\n      tools/check.mjs: ""\n';
-            fs.writeFileSync(file, text);
-            expect(() => checkCommandDocumentation({ config: readPackConfig(file) })).toThrow(
-                new RegExp(`${file}:7:7: error:`),
+            fs.writeFileSync(
+                file,
+                'contentPackage: example\npackageKind: documentation\nauthors: [{name: Writer}]\npackageBuild:\n  documentationExemptions:\n    files:\n      tools/check.mjs: "A reason"\n',
             );
-            fs.writeFileSync(file, text.replace('""', '"A reason"'));
-            expect(() => checkCommandDocumentation({ config: readPackConfig(file) })).not.toThrow();
+            expect(() => checkCommandDocumentation({ config: readPackConfig(file) })).toThrow(
+                new RegExp(`${file}:5:3: error:.*documentationExemptions.*is not a recognised key`),
+            );
         },
     );
     it("reports a directory declared as a program at the authored position", () => {
@@ -195,41 +198,58 @@ describe("command documentation integration", () => {
             ]),
         );
     });
-    it.each(["yaml", "yml", "mjs"])(
-        "locates an unknown exemption in %s configuration",
+    it.each(["yaml", "yml"])(
+        "honors docs-commands exceptions and audits them at their address in %s",
         (extension) => {
             const config = fixture();
             const file = path.join(config.rootDir, `package-build.config.${extension}`);
-            const yaml =
-                "contentPackage: example\npackageKind: documentation\nauthors: [{name: Writer}]\npackageBuild:\n  documentationExemptions:\n    scripts:\n      missing: Reason\n";
-            const module = `export default { rootDir: ${JSON.stringify(config.rootDir)}, packageKind: "documentation", packageBuild: { documentationExemptions: { scripts: { missing: "Reason" } } } };\n`;
-            fs.writeFileSync(file, extension === "mjs" ? module : yaml);
-            const findings = checkCommandDocumentation({ config: readPackConfig(file) });
-            expect(findings).toEqual(
-                expect.arrayContaining([
-                    expect.objectContaining({
-                        file,
-                        line: extension === "mjs" ? 1 : 7,
-                        severity: "error",
-                        message: expect.stringContaining("missing"),
-                    }),
-                ]),
+            fs.writeFileSync(
+                file,
+                [
+                    "contentPackage: example",
+                    "packageKind: documentation",
+                    "authors: [{name: Writer}]",
+                    "exceptions:",
+                    "  - rule: commands.script-undeclared",
+                    "    address: check",
+                    "    reason: A maintainer entry point.",
+                    "  - rule: commands.script-undeclared",
+                    "    address: missing",
+                    "    reason: Reason",
+                    "",
+                ].join("\n"),
             );
+            const lines: string[][] = [];
+            const findings = checkCommandDocumentation({
+                config: readPackConfig(file),
+                summary: (summary) => lines.push(summary),
+            });
+            expect(findings).toEqual([
+                {
+                    file,
+                    line: 9,
+                    column: 5,
+                    severity: "error",
+                    rule: "config.exception-unmatched",
+                    message: 'exception "missing" matches no npm script',
+                },
+            ]);
+            expect(lines).toEqual([
+                [
+                    "Exception commands.script-undeclared at check suppressed 1 finding(s).",
+                    "Exception commands.script-undeclared at missing suppressed 0 finding(s).",
+                    "Exceptions suppressed 1 finding(s) in total.",
+                ],
+            ]);
         },
     );
-    it("rejects malformed exemption maps and unknown keys", () => {
+    it("refuses the documentationExemptions key", () => {
         const config = fixture();
         expect(() =>
             resolvePackageBuildConfig({
                 ...config,
-                packageBuild: { documentationExemptions: { script: {} } },
+                packageBuild: { documentationExemptions: { scripts: { check: "Reason" } } },
             }),
-        ).toThrow(/script/);
-        expect(() =>
-            resolvePackageBuildConfig({
-                ...config,
-                packageBuild: { documentationExemptions: { scripts: { check: "" } } },
-            }),
-        ).toThrow(/check/);
+        ).toThrow(/documentationExemptions/);
     });
 });

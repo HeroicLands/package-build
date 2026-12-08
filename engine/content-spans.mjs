@@ -20,9 +20,13 @@ import { codeRegions } from "./code-fences.mjs";
 import { footnoteLabels } from "./content-footnotes.mjs";
 import footnotePlugin from "markdown-it-footnote";
 import deflistPlugin from "markdown-it-deflist";
-import { parseExtensionAttributes, refusedAttributes } from "./extension-attributes.mjs";
+import {
+    parseExtensionAttributes,
+    refusedAttributes,
+    refusedAttributeFindings,
+} from "./extension-attributes.mjs";
 import { inlineText } from "./name-markup.mjs";
-import { cartoucheProblems, glyphProblems } from "./content-glyphs.mjs";
+import { cartoucheProblemFindings, glyphProblemFindings } from "./content-glyphs.mjs";
 
 /**
  * Whether the text before `at` ends in `@` and one or more ASCII letters, as
@@ -98,7 +102,9 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
         )
             return false;
         let finish = end + 1;
-        let parsed = { id: "", classes: [], values: {}, problems: [] };
+        let parsed = { id: "", classes: [], values: {}, problems: [], problemRules: [] };
+        let unclosedAttributes = false;
+        let unclosedVerse = false;
         if (state.src[finish] === "{") {
             let quote = false,
                 escape = false,
@@ -116,9 +122,13 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
                 if (char === '"') quote = !quote;
                 if (char === "}" && !quote) break;
             }
-            if (close === state.posMax)
+            if (close === state.posMax) {
+                unclosedAttributes = true;
+                unclosedVerse = parseExtensionAttributes(
+                    state.src.slice(finish + 1, close),
+                ).classes.includes("verse");
                 parsed.problems.push("span attributes need closing {…} braces");
-            else {
+            } else {
                 parsed = parseExtensionAttributes(state.src.slice(finish + 1, close), {
                     positions: true,
                 });
@@ -139,9 +149,18 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
             )
         )
             return false;
-        const problems = [...parsed.problems, ...refusedAttributes(parsed.values)];
-        if (parsed.classes.includes("glyph")) problems.push(...glyphProblems(parsed));
-        else if (parsed.classes.includes("cartouche")) problems.push(...cartoucheProblems(parsed));
+        const problems = [
+            ...parsed.problems.map((message, index) => ({
+                message,
+                rule:
+                    parsed.problemRules?.[index] ??
+                    (unclosedAttributes ? "content.span-attributes-unclosed" : undefined),
+            })),
+            ...refusedAttributeFindings(parsed.values),
+        ];
+        if (parsed.classes.includes("glyph")) problems.push(...glyphProblemFindings(parsed));
+        else if (parsed.classes.includes("cartouche"))
+            problems.push(...cartoucheProblemFindings(parsed));
         if (silent) {
             state.pos = finish;
             return true;
@@ -177,7 +196,9 @@ export function spanMarkdownPlugin(md, { spoilers = false, source = false, verse
             start,
             end: finish,
             text: state.src.slice(start + 1, end),
-            problems,
+            problems: problems.map((problem) => problem.message),
+            problemRules: problems.map((problem) => problem.rule),
+            unclosedVerse,
             attributePositions: Object.fromEntries(
                 Object.entries(parsed.positions ?? {}).map(([key, positions]) => [
                     key,
@@ -235,6 +256,7 @@ export function scanSpans(source) {
         spans = [],
         errors = [];
     const sourcePositions = new Map();
+    const unclosedSpanAttributes = new Set();
     const lines = text.split("\n"),
         starts = [];
     let offset = 0;
@@ -257,6 +279,8 @@ export function scanSpans(source) {
             if (!child.meta?.span) continue;
             const start = position(child.meta.start),
                 end = position(child.meta.end);
+            if (child.meta.problemRules?.includes("content.span-attributes-unclosed"))
+                unclosedSpanAttributes.add(start);
             const { line, column } = located(start, end);
             let depth = 1,
                 close = index + 1;
@@ -294,7 +318,20 @@ export function scanSpans(source) {
                     ]),
                 ),
             });
-            for (const message of child.meta.problems) errors.push({ line, column, message });
+            for (const [index, problem] of child.meta.problems.entries()) {
+                const message = typeof problem === "string" ? problem : problem.message;
+                const rule =
+                    typeof problem === "string" ? child.meta.problemRules?.[index] : problem.rule;
+                errors.push({
+                    line,
+                    column,
+                    message,
+                    ...(rule ? { rule } : {}),
+                    ...(rule === "content.span-attributes-unclosed" && child.meta.unclosedVerse ?
+                        { verse: true }
+                    :   {}),
+                });
+            }
         }
     };
     let row;
@@ -369,7 +406,8 @@ export function scanSpans(source) {
             spans.some(
                 (span) =>
                     span.contentEnd + 1 === match.index &&
-                    span.end >= match.index + match[0].length,
+                    (span.end >= match.index + match[0].length ||
+                        (span.end === match.index && unclosedSpanAttributes.has(span.start))),
             )
         )
             continue;
@@ -377,6 +415,7 @@ export function scanSpans(source) {
         errors.push({
             line,
             column,
+            rule: "content.span-verse-brackets",
             message:
                 "an inline .verse quotation needs balanced brackets and closing {…} attributes",
         });

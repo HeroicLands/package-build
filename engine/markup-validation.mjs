@@ -16,6 +16,7 @@ import { scanBlocks } from "./content-blocks.mjs";
 import { scanAlerts } from "./content-alerts.mjs";
 import { scanRuns } from "./content-scripts.mjs";
 import { scanSpans } from "./content-spans.mjs";
+import { markupAnchorFindings } from "./anchors.mjs";
 import { verseRegions } from "./verse-regions.mjs";
 import { matchAllOutsideCode } from "./code-fences.mjs";
 
@@ -25,7 +26,7 @@ const SHORTCODE = /\{\{[<%]/g;
 /**
  * Locate every shortcode outside code.
  * @param {string} body - Markdown with its frontmatter masked.
- * @returns {Array<{line: number, column: number, message: string}>} One error per shortcode.
+ * @returns {Array<{line: number, column: number, message: string, rule: string}>} One error per shortcode.
  */
 function shortcodeErrors(body) {
     return matchAllOutsideCode(body, SHORTCODE).map((match) => {
@@ -34,6 +35,7 @@ function shortcodeErrors(body) {
             line: before.split("\n").length,
             column: match.index - before.lastIndexOf("\n"),
             message: "A shortcode is not supported; write `[x]{.glyph}` or `[signs]{.cartouche}`",
+            rule: "content.shortcode-unsupported",
         };
     });
 }
@@ -48,10 +50,11 @@ function shortcodeErrors(body) {
  *   languages, faces and maps. Given, text marked with `lang=`, `font=` and
  *   `enc=` is checked against them; a caller with no package configuration
  *   leaves it out.
+ * @param {{includeAnchors?: boolean}} [options] - Include note-level anchor collisions.
  * @returns {Array<{file: string, line: number, column: number, severity: string, message: string}>} Syntax errors,
  *   then warnings.
  */
-export function markupFindings(source, file, syntax, runs) {
+export function markupFindings(source, file, syntax, runs, { includeAnchors = false } = {}) {
     const body = String(source ?? "").replace(
         /^\uFEFF?---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/,
         (frontmatter) => frontmatter.replace(/[^\r\n]/g, " "),
@@ -68,6 +71,7 @@ export function markupFindings(source, file, syntax, runs) {
     const verseErrors = spans.errors.filter((error) => {
         const offset = (starts[error.line - 1] ?? 0) + error.column - 1;
         return (
+            error.verse === true ||
             error.message.includes(".verse") ||
             verseRanges.some(([from, to]) => offset >= from && offset < to)
         );
@@ -76,6 +80,7 @@ export function markupFindings(source, file, syntax, runs) {
         ...(scanned?.blocks ?? scanBlocks(body)).errors,
         ...(scanned?.alerts ?? scanAlerts(body)).errors,
         ...scanPageBreaks(body).errors,
+        ...(includeAnchors ? markupAnchorFindings(body, syntax) : []),
         ...verseErrors,
         ...(marked?.errors ?? []),
         ...shortcodeErrors(body),

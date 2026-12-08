@@ -61,13 +61,15 @@
  * @module
  */
 
+const exceptionOccurrences = new WeakMap();
+
 import { resolveReference } from "./wikilinks.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
 import { scanPageBreaks } from "./page-breaks.mjs";
 import { scanAlerts } from "./content-alerts.mjs";
 import { authoredFrontmatter } from "./index-records.mjs";
-import { markupAnchorFindings } from "./anchors.mjs";
+import { markupAnchorFindings, noteAnchorFindings } from "./anchors.mjs";
 import { scanSpans } from "./content-spans.mjs";
 import { scanBlocks } from "./content-blocks.mjs";
 import { scanRuns } from "./content-scripts.mjs";
@@ -114,6 +116,9 @@ import { normalizeCurrentDate } from "./current-date.mjs";
 import { reckoningContext } from "./reckoning-markers.mjs";
 import { loadPackConfig } from "./pack-config.mjs";
 import { annotateAssetReferences, assetReferenceLookup } from "./asset-references.mjs";
+import { createPackageDiagnosticRuleRegistry } from "./rule-registry.mjs";
+
+const DIAGNOSTIC_RULES = createPackageDiagnosticRuleRegistry();
 
 /**
  * The tallies one pass accumulates while walking the tree.
@@ -351,6 +356,7 @@ export class BasePackCompiler {
      * @param {object} [options.corpus] - The corpus this compile is running
      *   over, derived once and shared by every pass. A pass handed none derives
      *   its own in `prepare`, and reports that corpus's problems itself.
+     * @param {import("./exception-run.mjs").ExceptionStage} [options.exceptionTracker] - Shared compilation participant.
      */
     constructor({
         contentBase,
@@ -364,6 +370,7 @@ export class BasePackCompiler {
         router,
         routingReporter = false,
         corpus,
+        exceptionTracker,
     } = {}) {
         if (!contentBase) {
             throw new Error(`${this.constructor.name} compiler requires \`contentBase\``);
@@ -412,6 +419,7 @@ export class BasePackCompiler {
         // handed none derives its own in `prepare`, which is what a consumer
         // constructing one compiler directly does.
         this.corpus = corpus;
+        this.exceptionTracker = exceptionTracker;
     }
 
     /**
@@ -640,12 +648,62 @@ export class BasePackCompiler {
      * sentinel carries `alreadyReported` so the compile loop's generic catch
      * does not add a fourth, vaguer line on top of the three already said.
      *
-     * @param {readonly {message: string, line?: number, column?: number}[]} findings
+     * @param {readonly {message: string, file?: string, line?: number, column?: number, rule?: string, address?: string}[]} findings
      * @throws {Error} When `findings` is non-empty, after reporting all of them.
      */
     reportConvertBodyFindings(findings) {
         this.externalBodyFindings ??= new Set();
+        let retained = 0;
+        const occurrences = new Map();
         for (const finding of findings) {
+            const file = finding.file ?? this.currentNote?.absPath;
+            const audience = this.corpus?.audiences?.[this.populationAudience];
+            const index = audience?.linkIndex ?? this.linkIndex;
+            const owner = index?.sourceAddresses?.get(file);
+            if (
+                this.exceptionTracker &&
+                typeof finding.rule === "string" &&
+                DIAGNOSTIC_RULES.waivable(finding.rule) &&
+                typeof owner === "string" &&
+                (finding.address === undefined || finding.address === owner)
+            ) {
+                let suppressed;
+                if (
+                    file &&
+                    Number.isInteger(finding.line) &&
+                    (Number.isInteger(finding.column) || finding.generated === true)
+                ) {
+                    const key = JSON.stringify([
+                        file,
+                        finding.line,
+                        finding.column,
+                        finding.rule,
+                        owner,
+                        finding.message,
+                    ]);
+                    const ordinal = occurrences.get(key) ?? 0;
+                    occurrences.set(key, ordinal + 1);
+                    let cache = exceptionOccurrences.get(this.exceptionTracker);
+                    if (!cache)
+                        exceptionOccurrences.set(this.exceptionTracker, (cache = new Map()));
+                    const verdicts = cache.get(key) ?? [];
+                    if (ordinal in verdicts) suppressed = verdicts[ordinal];
+                    else {
+                        suppressed = this.exceptionTracker.suppress({
+                            rule: finding.rule,
+                            address: owner,
+                        });
+                        verdicts[ordinal] = suppressed;
+                        cache.set(key, verdicts);
+                    }
+                } else
+                    suppressed = this.exceptionTracker.suppress({
+                        rule: finding.rule,
+                        address: owner,
+                    });
+                if (suppressed) continue;
+            }
+            retained++;
             if (finding.file && finding.file !== this.currentNote?.absPath) {
                 const key = JSON.stringify([
                     finding.file,
@@ -661,12 +719,15 @@ export class BasePackCompiler {
                 file: finding.file,
                 line: finding.line,
                 column: finding.column,
+                rule: finding.rule,
+                address:
+                    finding.address === undefined && typeof owner === "string" ?
+                        owner
+                    :   finding.address,
             });
         }
-        if (findings.length) {
-            const error = new Error(
-                `${findings.length} finding(s) in the note body, each reported above`,
-            );
+        if (retained) {
+            const error = new Error(`${retained} finding(s) in the note body, each reported above`);
             error.alreadyReported = true;
             throw error;
         }
@@ -709,15 +770,28 @@ export class BasePackCompiler {
                 };
         const syntax = this.corpus?.syntax;
         const scanned = syntax?.(body);
+        const blockScan = scanned?.blocks ?? scanBlocks(body);
+        for (const secret of blockScan.unsafeSecrets ?? []) {
+            findings.push({
+                message: "a secret block cannot be safely rendered",
+                ...inFile(secret),
+                rule: "content.foundry-incomplete",
+            });
+        }
         for (const secretError of [
-            ...(scanned?.blocks ?? scanBlocks(body)).errors,
+            ...blockScan.errors,
             ...(scanned?.alerts ?? scanAlerts(body)).errors,
             ...scanPageBreaks(body).errors,
             ...(scanned?.spans ?? scanSpans(body)).errors,
             ...scanRuns(body, this.corpus?.runs, syntax).errors,
             ...markupAnchorFindings(body, syntax),
         ]) {
-            findings.push({ message: secretError.message, ...inFile(secretError) });
+            findings.push({
+                message: secretError.message,
+                ...inFile(secretError),
+                ...(secretError.rule ? { rule: secretError.rule } : {}),
+                ...(secretError.address ? { address: secretError.address } : {}),
+            });
         }
         // A heading's attribute block, and a `.secret` written where no surface
         // can honour it. Read off the body as authored, before the tables
@@ -729,6 +803,7 @@ export class BasePackCompiler {
         ]) {
             findings.push({
                 message: headingError.message,
+                ...(headingError.rule ? { rule: headingError.rule } : {}),
                 line: headingError.line,
                 column:
                     headingError.line === bodyLine ?
@@ -737,20 +812,35 @@ export class BasePackCompiler {
             });
         }
         for (const footnoteError of footnoteFindings(body)) {
-            findings.push({ message: footnoteError.message, ...inFile(footnoteError) });
+            findings.push({
+                message: footnoteError.message,
+                ...inFile(footnoteError),
+                rule: footnoteError.rule,
+            });
         }
+        for (const collision of noteAnchorFindings({
+            file: this.currentNote?.absPath,
+            fm: this.currentNote?.frontmatter ?? fm,
+            raw: this.currentNote?.raw,
+            body,
+        }))
+            findings.push(collision);
         // An image sharing its paragraph with other text, a bad address or a
         // title with nowhere to draw it — the same findings `lint` reports,
         // asked here too so a build run on its own refuses what the lint
         // already names rather than rendering the directive as though it were
         // absent. `checkImages` already resolves `bodyLine` and `bodyColumn`
         // internally, so its findings need no further adjustment.
+        const imageFindings = [];
         for (const imageError of checkImages(body, "", { bodyLine, bodyColumn })) {
-            findings.push({
+            const finding = {
                 message: imageError.message,
                 line: imageError.line,
                 column: imageError.column,
-            });
+                ...(imageError.rule ? { rule: imageError.rule } : {}),
+            };
+            imageFindings.push(finding);
+            findings.push(finding);
         }
         if (!this.constructor.convertsWikilinks) {
             this.reportConvertBodyFindings(findings);
@@ -788,34 +878,84 @@ export class BasePackCompiler {
         // at the table's line.
         const { tables } = expanded.findings;
         if (tables.length) {
-            const err = new Error(tables.map((e) => `content table — ${e.reason}`).join("; "));
-            if (noteLine !== undefined && tables[0].line !== undefined)
-                err.position = {
-                    line: noteLine + tables[0].line,
-                    ...(tables[0].column === undefined ?
-                        {}
-                    :   {
-                            column:
-                                tables[0].column +
-                                (tables[0].line === 0 ? (noteColumn ?? 1) - 1 : 0),
-                        }),
-                };
-            throw err;
+            const tableFindings = tables.map((table) => ({
+                message: `content table — ${table.reason}`,
+                ...(table.rule ? { rule: table.rule } : {}),
+                ...(noteLine !== undefined && table.line !== undefined ?
+                    { line: noteLine + table.line }
+                :   {}),
+                ...(table.column === undefined ?
+                    {}
+                :   {
+                        column: table.column + (table.line === 0 ? (noteColumn ?? 1) - 1 : 0),
+                    }),
+            }));
+            this.reportConvertBodyFindings(tableFindings);
         }
+        this.reportConvertBodyFindings(
+            expanded.findings.unsafeTables.map((table) => ({
+                message: "content table has no safe prepared output",
+                rule: "content.table-incomplete",
+                line: noteLine === undefined ? undefined : noteLine + table.line,
+                column: table.column + (table.line === 0 ? (noteColumn ?? 1) - 1 : 0),
+            })),
+        );
         const { lineMap } = expanded;
         for (const captionError of expanded.findings.captions) {
             const authored = lineMap[captionError.line - 1]?.line ?? captionError.line - 1;
             findings.push({
                 message: captionError.message,
                 ...inFile({ line: authored + 1, column: captionError.column }),
+                rule: captionError.rule,
             });
         }
         for (const finding of expanded.findings.expressions) {
-            findings.push({ message: finding.message, line: finding.line, column: finding.column });
+            findings.push({ ...finding });
         }
+        if (Array.isArray(expanded.linkError?.findings)) {
+            const owner = linkIndex?.sourceAddresses?.get(absPath);
+            const reconciledImages = new Set();
+            for (const finding of expanded.linkError.findings) {
+                const earlier =
+                    (
+                        ["link.pathname-empty", "link.pathname-foundry-root"].includes(
+                            finding.rule,
+                        ) &&
+                        Number.isInteger(finding.line) &&
+                        Number.isInteger(finding.column)
+                    ) ?
+                        imageFindings.find(
+                            (image) =>
+                                !reconciledImages.has(image) &&
+                                image.rule === finding.rule &&
+                                image.line === finding.line &&
+                                image.column === finding.column,
+                        )
+                    :   undefined;
+                if (earlier) {
+                    reconciledImages.add(earlier);
+                    if (finding.rule) earlier.rule = finding.rule;
+                    if (typeof owner === "string" && (!finding.file || finding.file === absPath))
+                        earlier.address = owner;
+                    continue;
+                }
+                findings.push({
+                    ...finding,
+                    ...(typeof owner === "string" && (!finding.file || finding.file === absPath) ?
+                        { address: owner }
+                    :   {}),
+                });
+            }
+        }
+        if (
+            expanded.linkError &&
+            (!Array.isArray(expanded.linkError.findings) || !expanded.linkError.partialResult)
+        )
+            throw expanded.linkError;
         this.reportConvertBodyFindings(findings);
-        if (expanded.linkError) throw expanded.linkError;
-        this.unresolvedLinks += expanded.unresolved.length;
+        this.unresolvedLinks += (
+            expanded.linkError?.partialResult?.unresolved ?? expanded.unresolved
+        ).length;
         this.currentPageSource = {
             publicAnchors: this.corpus?.pageSources?.get(absPath)?.publicAnchors,
             source: body,
@@ -825,7 +965,7 @@ export class BasePackCompiler {
             bodyLine: noteLine,
             referenceName: (target) => (target ? resolveReference(linkIndex, target)?.name : name),
         };
-        return expanded.markdown;
+        return expanded.linkError?.partialResult?.markdown ?? expanded.markdown;
     }
 
     /** Render the private journal's own audience for a secondary document caller. */
@@ -915,7 +1055,9 @@ export class BasePackCompiler {
         if (!resolved) {
             if (reason === "not-accepted") {
                 this.errorCount++;
-                this.noteError(unacceptedArtMessage(key, value, named, accepts));
+                this.noteError(unacceptedArtMessage(key, value, named, accepts), {
+                    rule: "compile.art-type-unaccepted",
+                });
             } else {
                 this.noteWarn(unresolvedArtMessage(key, value));
             }
@@ -953,10 +1095,10 @@ export class BasePackCompiler {
         });
         for (const finding of findings) {
             this.errorCount++;
-            this.noteError(
-                finding.message,
-                locateFrontmatterKey(this.currentNote?.absPath, finding.key, finding.written),
-            );
+            this.noteError(finding.message, {
+                ...locateFrontmatterKey(this.currentNote?.absPath, finding.key, finding.written),
+                rule: finding.rule,
+            });
         }
         return findings.length;
     }
@@ -985,11 +1127,12 @@ export class BasePackCompiler {
      * naming the file alone beats naming a line that is not the problem.
      *
      * @param {string} message - What is wrong, in one sentence.
-     * @param {{file?: string, line?: number, column?: number}} [position] - Where, if known.
+     * @param {{file?: string, line?: number, column?: number, rule?: string, address?: string}} [position] - Where, if known.
      * @returns {void}
      */
     noteWarn(message, position) {
         emitDiagnostic({
+            rule: position?.rule ?? "compile.note-warning",
             file: position?.file ?? this.currentNote?.absPath,
             line: position?.line,
             column: position?.column,
@@ -1002,7 +1145,7 @@ export class BasePackCompiler {
      * Reports an error about the note being compiled.
      *
      * @param {string} message - What is wrong, in one sentence.
-     * @param {{file?: string, line?: number, column?: number}} [position] - Where, if known.
+     * @param {{file?: string, line?: number, column?: number, rule?: string, address?: string}} [position] - Where, if known.
      * @returns {void}
      */
     noteError(message, position) {
@@ -1010,8 +1153,12 @@ export class BasePackCompiler {
             file: position?.file ?? this.currentNote?.absPath,
             line: position?.line,
             column: position?.column,
+            ...(position?.rule ? { rule: position.rule } : {}),
+            ...(position?.address ? { address: position.address } : {}),
             severity: "error",
             message,
+            ...(position?.rule ? { rule: position.rule } : {}),
+            ...(position?.address ? { address: position.address } : {}),
         });
     }
 
@@ -1048,7 +1195,10 @@ export class BasePackCompiler {
         for (const finding of findings) {
             this.errorCount++;
             const leaf = finding.path.split(".").pop();
-            this.noteError(finding.message, locateFrontmatterKey(absPath, leaf));
+            this.noteError(finding.message, {
+                ...locateFrontmatterKey(absPath, leaf),
+                rule: "compile.system-key-undeclared",
+            });
         }
         return findings.length;
     }
@@ -1126,7 +1276,12 @@ export class BasePackCompiler {
         this.emittedFindings = new Map();
         for (const finding of found.values()) {
             this.errorCount++;
-            emitDiagnostic({ file: finding.file, severity: "error", message: finding.message });
+            emitDiagnostic({
+                rule: "compile.emitted-key-undeclared",
+                file: finding.file,
+                severity: "error",
+                message: finding.message,
+            });
         }
         return found.size;
     }
@@ -1162,11 +1317,11 @@ export class BasePackCompiler {
         annotateAssetReferences(doc, documentType, {
             lookup: this.#assetLookup,
             system: doc?._stats?.systemId ?? this.stats?.systemId,
-            report: (message) => {
+            report: (message, rule) => {
                 if (reported.has(message)) return;
                 reported.add(message);
                 this.errorCount++;
-                this.noteError(message);
+                this.noteError(message, { rule });
             },
         });
         fs.writeFileSync(
@@ -1302,6 +1457,7 @@ export class BasePackCompiler {
                 // the file from `currentNote` — the loop has not started, so
                 // there is no current note and the problem carries its own.
                 emitDiagnostic({
+                    rule: problem.rule ?? "compile.corpus-problem",
                     file: problem.file,
                     line: problem.line,
                     column: problem.column,
@@ -1334,6 +1490,7 @@ export class BasePackCompiler {
                 absPath,
                 bodyLine,
                 bodyColumn,
+                raw,
                 source: body,
                 frontmatter: authoredFrontmatter(record),
             };
@@ -1355,7 +1512,7 @@ export class BasePackCompiler {
             } catch (err) {
                 stats.declined++;
                 this.errorCount++;
-                this.noteError(err.message, err.position);
+                this.noteError(err.message, { ...err.position, rule: err.rule });
                 continue;
             }
             if (!this.selects(fm)) {
@@ -1399,7 +1556,10 @@ export class BasePackCompiler {
             } catch (err) {
                 if (this.routingReporter) {
                     this.errorCount++;
-                    this.noteError(err.message, err.position);
+                    this.noteError(err.message, {
+                        ...err.position,
+                        rule: err.rule,
+                    });
                 }
                 continue;
             }
@@ -1421,7 +1581,7 @@ export class BasePackCompiler {
             } catch (err) {
                 stats.declined++;
                 this.errorCount++;
-                this.noteError(err.message, err.position);
+                this.noteError(err.message, { ...err.position, rule: err.rule });
                 continue;
             }
             if (this.skipNote(fm, body)) {
@@ -1442,7 +1602,10 @@ export class BasePackCompiler {
                         `${path.relative(process.cwd(), owner)}. Give one of the two notes a ` +
                         `different \`id\` under \`data:\`, or remove it to take the id derived ` +
                         `from its address`,
-                    locateFrontmatterKey(absPath, "id", undefined, { raw }),
+                    {
+                        ...locateFrontmatterKey(absPath, "id", undefined, { raw }),
+                        rule: "compile.document-id-duplicate",
+                    },
                 );
                 continue;
             }
@@ -1479,8 +1642,16 @@ export class BasePackCompiler {
                     : undefined);
                 // `position` is set by whatever failed if it knew where — an
                 // unresolved address, a bad table directive — so the report
-                // points at the line rather than at the note.
-                this.noteError(`${this.noteLabel(fm)} failed to compile: ${err.message}`, position);
+                // points at the line rather than at the note. The rule is the
+                // one the failure carries, a repeated anchor's own rule, or the
+                // rule for a problem that stops a note compiling.
+                const rule =
+                    err.rule ??
+                    (repeatedAnchor ? "content.markup-anchor-duplicate" : "compile.corpus-problem");
+                this.noteError(`${this.noteLabel(fm)} failed to compile: ${err.message}`, {
+                    ...position,
+                    rule,
+                });
             } finally {
                 this.populationAudience = priorAudience;
                 this.linkIndex = priorIndex;

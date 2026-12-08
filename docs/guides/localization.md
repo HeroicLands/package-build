@@ -105,18 +105,28 @@ package describe dynamic references without making an unreferenced key look
 used merely because it has the right prefix. The [API reference](../api.md)
 defines the `ReferenceSet` fields.
 
-Use `packageBuild.lang.retained` for a declared key prefix that is intentionally
-not reached by the scan. Use `packageBuild.lang.allow` for user-visible text in
-a template that is deliberately literal. Each entry includes a reason:
+A declared key that is intentionally not reached by the scan, and user-visible
+text in a template that is deliberately literal, are waived in the top-level
+`exceptions` list, like every other diagnostic. A `coverage.key-unreferenced`
+entry names the key, or a pattern in which `*` matches any run of characters;
+a `lang.hardcoded-text` entry names the literal, with its whitespace run
+together. Each entry includes a reason:
 
 ```yaml
-packageBuild:
-  lang:
-    retained:
-      - { prefix: EXAMPLE.ExternalNames, reason: Read from saved documents }
-    allow:
-      - { literal: d20, reason: Dice notation is the same in every language }
+exceptions:
+  - rule: coverage.key-unreferenced
+    address: EXAMPLE.ExternalNames.*
+    reason: The names are read from saved documents.
+  - rule: lang.hardcoded-text
+    address: d20
+    reason: Dice notation is the same in every language.
 ```
+
+`lang coverage` and `lang hardcoded` each print a line per exception with the
+findings it suppressed, and fail on an entry that matches no declared key or no
+literal, or that suppressed nothing. The
+[exceptions guide](diagnostic-exceptions.md) describes the entries and the
+audit.
 
 Review coverage and hardcoded findings after changing a template or a
 translation file. The checks are read-only; the authored JSON and templates

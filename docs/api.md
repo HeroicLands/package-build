@@ -163,14 +163,14 @@ The per-system frontmatter block: how one note feeds more than one game system t
 
 Where code lives in a markdown body, so a rewriter can leave it alone. Every build-time rewriter that pattern-matches a body needs to know where code is, or a source listing that happens to contain the rewriter's own syntax is silently corrupted.
 
-| Export                | Signature                                                   | Returns                         | Use it when                                                                                  |
-| --------------------- | ----------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------- |
-| `FENCE_LINE`          | `const FENCE_LINE`                                          | —                               | matching a fence line, capturing its indent, marker, and info string                         |
-| `parseHeaderArgs`     | `parseHeaderArgs(info)`                                     | `{language, args, problems}`    | reading a fence's language and braced attributes                                             |
-| `codeRegions`         | `codeRegions(markdown, { spans } = {})`                     | `Array<{start, end}>`           | getting every code region in a markdown body as character offsets                            |
-| `replaceOutsideCode`  | `replaceOutsideCode(markdown, pattern, replacer, options?)` | `string` — the rewritten body   | running `String.prototype.replace` while skipping anything inside code                       |
-| `matchAllOutsideCode` | `matchAllOutsideCode(markdown, pattern, options?)`          | `Array<RegExpMatchArray>`       | running `String.prototype.matchAll` while skipping anything inside code                      |
-| `protectCode`         | `protectCode(body, transform)`                              | `string` — the transformed body | running an arbitrary transform over a body while restoring every code run verbatim afterward |
+| Export                | Signature                                                   | Returns                                     | Use it when                                                                                  |
+| --------------------- | ----------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `FENCE_LINE`          | `const FENCE_LINE`                                          | —                                           | matching a fence line, capturing its indent, marker, and info string                         |
+| `parseHeaderArgs`     | `parseHeaderArgs(info)`                                     | `{language, args, problems, problemRules?}` | reading a fence's language and braced attributes; `problemRules` identifies each problem     |
+| `codeRegions`         | `codeRegions(markdown, { spans } = {})`                     | `Array<{start, end}>`                       | getting every code region in a markdown body as character offsets                            |
+| `replaceOutsideCode`  | `replaceOutsideCode(markdown, pattern, replacer, options?)` | `string` — the rewritten body               | running `String.prototype.replace` while skipping anything inside code                       |
+| `matchAllOutsideCode` | `matchAllOutsideCode(markdown, pattern, options?)`          | `Array<RegExpMatchArray>`                   | running `String.prototype.matchAll` while skipping anything inside code                      |
+| `protectCode`         | `protectCode(body, transform)`                              | `string` — the transformed body             | running an arbitrary transform over a body while restoring every code run verbatim afterward |
 
 ### `engine.frontmatter`
 
@@ -563,23 +563,32 @@ What trade a settlement supports (`data.market`): the four market words, stated 
 
 A polity lists settlements without notes in indexed `data.settlements`. The build combines them with noted settlements by government and walks subordinate polities for the Settlement index, which holds the settlements beneath the polity that the direct table does not list. The guard checks the configured territorial population policy, references, fields, duplicate settlements and political hierarchy. Generated tables use the selected audience, retaining the canonical `#settlements` heading or filling the author's existing section. Public tables use apparent population figures; `all` tables use actual figures. Public and complete SQL preparations use separate catalogs so public queries cannot access complete figures.
 
-| Export                       | Signature                                                                                                                 | Returns             | Use it when                                                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `SETTLEMENT_COLUMNS`         | `const SETTLEMENT_COLUMNS`                                                                                                | `readonly object[]` | the table's columns in header order, each with its `name` and required flag                                                      |
-| `SETTLEMENTS_HEADING`        | `const SETTLEMENTS_HEADING`                                                                                               | `string`            | the generated settlements heading                                                                                                |
-| `SETTLEMENT_TABLE_RULES`     | `const SETTLEMENT_TABLE_RULES`                                                                                            | `readonly object[]` | the rules in order, each its `name` — the prefix its findings carry — and what it `describe`s                                    |
-| `settlementMarkdown`         | `settlementMarkdown(record, records?, { recursive, audience } = {})`                                                      | `string`            | rendering a polity's direct rows as the shared table, or with `recursive` the settlements beneath it that the direct table omits |
-| `assertSettlementRecords`    | `assertSettlementRecords(records, { fileOf, foreignIndex, foreignStubs, rawOf, config } = {})`                            | `void`              | refusing invalid indexed rows before publication                                                                                 |
-| `SETTLEMENTS_FIELD`          | `const SETTLEMENTS_FIELD`                                                                                                 | `object`            | the vocabulary declaration for the polity settlement list                                                                        |
-| `SETTLEMENT_ROW_FIELDS`      | `const SETTLEMENT_ROW_FIELDS`                                                                                             | `readonly object[]` | the closed row declaration                                                                                                       |
-| `checkSettlementTables`      | `checkSettlementTables(note, { index, settlementExemptions, settlementPopulation: authoredPopulation, publishing } = {})` | `object[]`          | linting polity and settlement facts against the indexed corpus                                                                   |
-| `settlementExemptionTracker` | `settlementExemptionTracker(entries?, contentPackage?, population?)`                                                      | `object`            | tracking settlement findings covered by reasoned local selectors                                                                 |
-| `createSettlementMembership` | `createSettlementMembership(records, foreignIndex, contentPackage, charge?)`                                              | `function`          | reusing a captured corpus to query each polity’s direct subordinate polities and noted settlements, with optional work charging  |
-| `settlementMembership`       | `settlementMembership(record, records, foreignIndex?)`                                                                    | `object`            | resolving a polity's direct subordinate polities and noted settlements from indexed records                                      |
+| Export                         | Signature                                                                                                                 | Returns             | Use it when                                                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `SETTLEMENT_COLUMNS`           | `const SETTLEMENT_COLUMNS`                                                                                                | `readonly object[]` | the table's columns in header order, each with its `name` and required flag                                                      |
+| `SETTLEMENTS_HEADING`          | `const SETTLEMENTS_HEADING`                                                                                               | `string`            | the generated settlements heading                                                                                                |
+| `SETTLEMENT_TABLE_RULES`       | `const SETTLEMENT_TABLE_RULES`                                                                                            | `readonly object[]` | the rules in order, each its `name` — the prefix its findings carry — and what it `describe`s                                    |
+| `settlementMarkdown`           | `settlementMarkdown(record, records?, { recursive, audience } = {})`                                                      | `string`            | rendering a polity's direct rows as the shared table, or with `recursive` the settlements beneath it that the direct table omits |
+| `assertSettlementRecords`      | `assertSettlementRecords(records, { fileOf, foreignIndex, foreignStubs, rawOf, config, exceptionTracker } = {})`          | `void`              | refusing invalid indexed rows before publication                                                                                 |
+| `SETTLEMENTS_FIELD`            | `const SETTLEMENTS_FIELD`                                                                                                 | `object`            | the vocabulary declaration for the polity settlement list                                                                        |
+| `SETTLEMENT_ROW_FIELDS`        | `const SETTLEMENT_ROW_FIELDS`                                                                                             | `readonly object[]` | the closed row declaration                                                                                                       |
+| `checkSettlementTables`        | `checkSettlementTables(note, { index, settlementExceptions, settlementPopulation: authoredPopulation, publishing } = {})` | `object[]`          | linting polity and settlement facts against the indexed corpus                                                                   |
+| `settlementExceptionTracker`   | `settlementExceptionTracker(entries?, contentPackage?, options?)`                                                         | `object`            | tracking settlement findings covered by reasoned local selectors                                                                 |
+| `createSettlementMembership`   | `createSettlementMembership(records, foreignIndex, contentPackage, charge?)`                                              | `function`          | reusing a captured corpus to query each polity’s direct subordinate polities and noted settlements, with optional work charging  |
+| `settlementNoteAddress`        | `settlementNoteAddress(note, contentPackage)`                                                                             | `string \| null`    | resolving a local note's canonical address for exception matching                                                                |
+| `settlementFieldRule`          | `settlementFieldRule(note, path)`                                                                                         | `string \| null`    | classifying a settlement field check by its authored schema path into its rule                                                   |
+| `validateSettlementExceptions` | `validateSettlementExceptions(entries, population)`                                                                       | `void`              | refusing an urban-share exception when the population mode is complete                                                           |
+| `settlementMembership`         | `settlementMembership(record, records, foreignIndex?)`                                                                    | `object`            | resolving a polity's direct subordinate polities and noted settlements from indexed records                                      |
 
-`settlementExemptionTracker` returns a tracker whose `filter(note, findings, settlementPopulation)` removes eligible findings covered by a matching selector. Entries accept `scope: all` (also the default) or `scope: urban-share`. The latter covers only findings carrying the structured `settlementScope: "urban-share"` discriminator; it is refused with complete population mode, including through direct checking, linting and publishing APIs. The optional tracker population policy defaults to ceiling mode. Each affected local note contributes once to `count`; each selector receives credit only when it suppresses a finding. `stale(file)` returns located errors for unused selectors. `checkSettlementTables` accepts the tracker as `settlementExemptions` and passes its normalized population policy to the filter. `assertSettlementRecords` reads the shared configuration's exemption list and population policy. `checkSettlementTables` accepts `settlementPopulation` with `mode` and, for ceiling mode, `urbanShare`.
-
-`lintFrontmatter` accepts `settlementExemptions`, `settlementPopulation` and `configFile`; its result includes `settlementExemptNotes`, the number of local notes with suppressed settlement findings.
+`settlementExceptionTracker` adapts a run-scoped diagnostic exception tracker to
+settlement findings. Each exception names a rule, an address pattern and a
+reason. A finding is suppressed only when both rule and local note address
+match. `count` is the number of affected notes. The same underlying tracker may
+be shared with other checks so that usage can be audited after all checks run.
+`lintFrontmatter` accepts `exceptions` and `settlementPopulation`; its result
+includes `settlementExceptionNotes`, the number of local notes with suppressed
+settlement findings. `assertSettlementRecords` reads exceptions from the
+content configuration.
 
 ### `engine.mapPlaces`
 
@@ -778,12 +787,12 @@ using `ITEM_ENTRY` and the supplied check function.
 
 The internal `onExpansion` callback receives `{offset, source, rendered}` for each expanded expression. `prepareInlineSqlExpressions(db, sources)` returns a map from each source to query results, caching shared queries. An empty scalar is recorded as `{error, empty: true}`; invalid shapes and query failures retain their errors. Normal public and complete private rendering reports these errors; private metadata can recognize an unavailable scalar separately.
 
-| Export                      | Signature                                                                                                                 | Returns                | Use it when                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------ |
-| `renderMarkdownExpressions` | `renderMarkdownExpressions(body, { fm, dates, sqlResults, figures, events, file, bodyLine, audience, onExpansion } = {})` | `{markdown, findings}` | expanding authored expressions in prose          |
-| `sqlQueriesInMarkdown`      | `sqlQueriesInMarkdown(body, fm?)`                                                                                         | query strings          | preparing inline SQL alongside generated tables  |
-| `EXPRESSION_HELPERS`        | `EXPRESSION_HELPERS`                                                                                                      | helpers by name        | listing what an expression may call              |
-| `EXPRESSION`                | `const EXPRESSION`                                                                                                        | `RegExp`               | recognising an expression a pass has yet to read |
+| Export                      | Signature                                                                                                                          | Returns                | Use it when                                      |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------------------------------ |
+| `renderMarkdownExpressions` | `renderMarkdownExpressions(body, { fm, dates, sqlResults, figures, events, file, address, bodyLine, audience, onExpansion } = {})` | `{markdown, findings}` | expanding authored expressions in prose          |
+| `sqlQueriesInMarkdown`      | `sqlQueriesInMarkdown(body, fm?)`                                                                                                  | query strings          | preparing inline SQL alongside generated tables  |
+| `EXPRESSION_HELPERS`        | `EXPRESSION_HELPERS`                                                                                                               | helpers by name        | listing what an expression may call              |
+| `EXPRESSION`                | `const EXPRESSION`                                                                                                                 | `RegExp`               | recognising an expression a pass has yet to read |
 
 ### `engine.reckoningMarkers`
 
@@ -922,7 +931,7 @@ Which note-type → document-subtype maps this toolchain ships, and the two ques
 
 ### `engine.noteIds`
 
-The id a note's document is filed under: its pinned `id:`, when a note authors one, or otherwise a hash of its canonical address. The canonical address (`sohl-none-miscgear-bowlcer`) is a readable identity that `content-lint` already guards — a duplicate address is a build error — so the derived id inherits that guarantee. An author who must keep a document's identity stable across a shortcode rename pins an `id:`.
+The id a note's document is filed under: its pinned `id:`, when a note authors one, or otherwise a hash of its canonical address. The canonical address (`sohl-sohl-miscgear-bowlcer`) is a readable identity that `content-lint` already guards — a duplicate address is a build error — so the derived id inherits that guarantee. An author who must keep a document's identity stable across a shortcode rename pins an `id:`.
 
 | Export          | Signature                                    | Returns                                                                                                   | Use it when                                                            |
 | --------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -984,10 +993,11 @@ One invocation's content capture and lazy prepared views. Import the namespace
 from `@heroiclands/package-build/engine`, or import the functions directly from
 `@heroiclands/package-build/engine/content-session`.
 
-| Export                 | Signature                                | Returns                    | Use it when                                    |
-| ---------------------- | ---------------------------------------- | -------------------------- | ---------------------------------------------- |
-| `CONTENT_TARGETS`      | `readonly [index, lint, links, compile]` | the closed execution order | Selecting operations in a shared invocation.   |
-| `createContentSession` | `async createContentSession(options?)`   | `Promise<ContentSession>`  | Sharing source work across content operations. |
+| Export                   | Signature                                | Returns                    | Use it when                                                                 |
+| ------------------------ | ---------------------------------------- | -------------------------- | --------------------------------------------------------------------------- |
+| `CONTENT_TARGETS`        | `readonly [index, lint, links, compile]` | the closed execution order | Selecting operations in a shared invocation.                                |
+| `createContentSession`   | `async createContentSession(options?)`   | `Promise<ContentSession>`  | Sharing source work across content operations.                              |
+| `registerExceptionNotes` | `registerExceptionNotes(stage, records)` | `void`                     | Registering the authored notes of captured records with an exception stage. |
 
 Options are the resolved `config`, `contentBase`, `assetsBase`,
 `skipDirectories` and compile `router`. Paths and scope default from that
@@ -1211,7 +1221,7 @@ addresses in indexed notes independently of ambient configuration discovery.
 | `indexRecordsFor`            | `indexRecordsFor({ contentBase, assetsBase, config, skipDirectories, problems, parsed, sources, syntax, nameTypes, foreignIndex, foreignReferences, timings, cache, masterRecords, assetRecords, warnings } = {})`                                                                                                                     | `object[]` One record per note, plus one per documentation entry.                                                                                                                                                        | The index records for a content tree, without writing anything.                                                                                                                                                                                                                     |
 | `publicationIndexRecordsFor` | `publicationIndexRecordsFor(options)`                                                                                                                                                                                                                                                                                                  | `object[]`                                                                                                                                                                                                               | Internal publishing adapter for `indexRecordsFor` options; collect and refuse findings before returning records.                                                                                                                                                                    |
 | `indexRecordsForNote`        | `indexRecordsForNote({ frontmatter, body, bodyLine, bodyColumn, nameTypes, relPath, absPath, raw, contentPackage, manifest, addressContext, dateContext, resolveRole, syntax, runContext, assetRecords })`                                                                                                                             | `object[]`                                                                                                                                                                                                               | Derive the note's own record and its documentation record from parsed text.                                                                                                                                                                                                         |
-| `preparePublicationBodies`   | `async preparePublicationBodies({ contentBase, config, records, parsed, foreign, router, syntax, prepareAudience, deferReferences, deferPageLists })`                                                                                                                                                                                  | `Promise<{expandedBodies: Map, foundryBodies: Map}>` — public declarations and destination-native bodies with source provenance                                                                                          | Prepare publication bodies without writing files.                                                                                                                                                                                                                                   |
+| `preparePublicationBodies`   | `async preparePublicationBodies({ contentBase, config, records, parsed, foreign, router, syntax, prepareAudience, exceptionTracker, deferReferences, deferPageLists })`                                                                                                                                                                | `Promise<{expandedBodies: Map, foundryBodies: Map}>` — public declarations and destination-native bodies with source provenance                                                                                          | Prepare publication bodies without writing files.                                                                                                                                                                                                                                   |
 | `prepareContentIndex`        | `async prepareContentIndex({ contentBase, config, session } = {})`                                                                                                                                                                                                                                                                     | `Promise<PreparedContentIndex>` — the captured source context and complete expanded bodies, described below                                                                                                              | Prepare dynamic publication without writing files.                                                                                                                                                                                                                                  |
 | `emitContentIndex`           | `emitContentIndex({ contentBase, outDir, config, publication } = {})`                                                                                                                                                                                                                                                                  | `{file: string, notes: number, assets: number, records: number, bytes: number, full: number, draft: number, stub: number, dictionary: {file: string, rows: number}, terms: {file: string, rows: number}}`                | Synchronously publish public metadata, dictionary and terms datafiles, omitting foreign picture rows (`publishedIndexRecords`); dynamic content requires a complete `publication`.                                                                                                  |
 | `publishedIndexRecords`      | `publishedIndexRecords(records, contentPackage)`                                                                                                                                                                                                                                                                                       | `object[]`                                                                                                                                                                                                               | The records a package publishes: source notes and their companions, excluding foreign picture rows.                                                                                                                                                                                 |
@@ -1451,24 +1461,24 @@ winning. SVG, WebP and JPEG have an empty `standard`. PNG uses an XMP `iTXt` chu
 and the standard UTF-8 text chunks listed by `STANDARD_KEYWORDS`; SVG uses
 `<metadata id="hl-provenance">`; WebP uses one `XMP ` chunk and JPEG uses an XMP APP1 segment.
 
-| Export                      | Signature                                            | Returns / use                                                                                                                                         |
-| --------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `readProvenance`            | `readProvenance(bytes)`                              | PNG read result; throws for unreadable PNGs                                                                                                           |
-| `readSvgProvenance`         | `readSvgProvenance(input)`                           | SVG read result; refuses invalid UTF-8, missing or prefixed SVG roots and duplicate managed elements                                                  |
-| `readWebpProvenance`        | `readWebpProvenance(bytes)`                          | WebP read result; throws for unreadable containers                                                                                                    |
-| `readJpegProvenance`        | `readJpegProvenance(input)`                          | JPEG read result and `foreignMetadata` flag; throws for unreadable segments                                                                           |
-| `writeProvenance`           | `writeProvenance(bytes, fields, options?)`           | PNG write result                                                                                                                                      |
-| `writeSvgProvenance`        | `writeSvgProvenance(input, fields, options?)`        | SVG write result, also containing `text: string`                                                                                                      |
-| `writeWebpProvenance`       | `writeWebpProvenance(input, fields, options?)`       | WebP write result                                                                                                                                     |
-| `deriveRecord`              | `deriveRecord(master, options?)`                     | Selected derivative record; does not render or write an image                                                                                         |
-| `writeDerivativeProvenance` | `writeDerivativeProvenance(input, master, options?)` | WebP or SVG write result with inherited metadata discarded; `options` is as for `deriveRecord`; refuses PNG                                           |
-| `findMaster`                | `findMaster(entries, address)`                       | `{file, record}` or `{reason: "no-master"}` or `{reason: "several-masters", files: string[]}`; skips unreadable files, WebPs and JPEGs                |
-| `effectiveRecord`           | `effectiveRecord(entry, entries)`                    | A master's record or a derivative's master record with repeated fields applied, without `derived`; throws when a derivative has no unique master      |
-| `sniffFormat`               | `sniffFormat(input)`                                 | `"png"`, `"webp"`, `"jpeg"` or `"svg"`; raster signatures are recognized, everything else is treated as SVG                                           |
-| `checkProvenance`           | `checkProvenance(entries, options?)`                 | `ProvenanceFinding[]`; an empty array means no findings                                                                                               |
-| `formatFinding`             | `formatFinding(finding)`                             | `file[:line[:column]]: severity: message`, omitting unknown positions                                                                                 |
-| `masterFileName`            | `masterFileName(address, width, height)`             | `<shortcode>-creature.png` for 1152×896 or `<shortcode>-portrait.png` for 896×1152; throws for an invalid Address or other size                       |
-| `planRenames`               | `planRenames(masters)`                               | `{renames: {path, to, name}[], refused: {path, reason}[]}`; plans names within each input folder and refuses colliding targets without changing files |
+| Export                      | Signature                                            | Returns / use                                                                                                                                                        |
+| --------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `readProvenance`            | `readProvenance(bytes)`                              | PNG read result; throws for unreadable PNGs                                                                                                                          |
+| `readSvgProvenance`         | `readSvgProvenance(input)`                           | SVG read result; refuses invalid UTF-8, missing or prefixed SVG roots and duplicate managed elements                                                                 |
+| `readWebpProvenance`        | `readWebpProvenance(bytes)`                          | WebP read result; throws for unreadable containers                                                                                                                   |
+| `readJpegProvenance`        | `readJpegProvenance(input)`                          | JPEG read result and `foreignMetadata` flag; throws for unreadable segments                                                                                          |
+| `writeProvenance`           | `writeProvenance(bytes, fields, options?)`           | PNG write result                                                                                                                                                     |
+| `writeSvgProvenance`        | `writeSvgProvenance(input, fields, options?)`        | SVG write result, also containing `text: string`                                                                                                                     |
+| `writeWebpProvenance`       | `writeWebpProvenance(input, fields, options?)`       | WebP write result                                                                                                                                                    |
+| `deriveRecord`              | `deriveRecord(master, options?)`                     | Selected derivative record; does not render or write an image                                                                                                        |
+| `writeDerivativeProvenance` | `writeDerivativeProvenance(input, master, options?)` | WebP or SVG write result with inherited metadata discarded; `options` is as for `deriveRecord`; refuses PNG                                                          |
+| `findMaster`                | `findMaster(entries, address)`                       | `{file, record}` or `{reason: "no-master"}` or `{reason: "several-masters", files: string[]}`; skips unreadable files, WebPs and JPEGs                               |
+| `effectiveRecord`           | `effectiveRecord(entry, entries)`                    | A master's record or a derivative's master record with repeated fields applied, without `derived`; throws when a derivative has no unique master                     |
+| `sniffFormat`               | `sniffFormat(input)`                                 | `"png"`, `"webp"`, `"jpeg"` or `"svg"`; raster signatures are recognized, everything else is treated as SVG                                                          |
+| `checkProvenance`           | `checkProvenance(entries, options?)`                 | `ProvenanceFinding[]`; an empty array means no findings                                                                                                              |
+| `formatFinding`             | `formatFinding(finding)`                             | `file[:line[:column]]: severity: message`, omitting unknown positions                                                                                                |
+| `masterFileName`            | `masterFileName(address, width, height)`             | `<shortcode>-creature.png` for 1152×896 or `<shortcode>-portrait.png` for 896×1152; throws for an invalid Address or other size                                      |
+| `planRenames`               | `planRenames(masters)`                               | `{renames: {path, to, name}[], refused: {path, reason, rule?: string}[]}`; plans names within each input folder and refuses colliding targets without changing files |
 
 `entry` is `{file: string, bytes: Buffer | string}`; `entries` is an array of
 those objects. `file` identifies findings and lookup results. Rename-planning
@@ -1894,22 +1904,22 @@ pages and link findings, while `collectHomepages` gathers package homepages.
 `homepageData` gives each homepage's frontmatter and body, and `renderPages` renders the content pages. The same
 content tree can also compile into Foundry compendium packs.
 
-| Export                | Signature                                                                                                                        | Returns                                                                                                                                            | Use it when                                                                                                                |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `collectContentPages` | `function collectContentPages(contentBase, ctx)`                                                                                 | `{pages: object[], addressFindings: object[], fmLinkFindings: object[]}`                                                                           | The content tree's pages, and what could not be addressed.                                                                 |
-| `collectHomepages`    | `function collectHomepages(contentBase, ctx)`                                                                                    | `{pages: object[], addressFindings: object[]}` The homepage notes, in walk order, and the ones among them that could not be addressed.             | The package's homepage notes — the authored page at `/<contentPackage>/`.                                                  |
-| `homepageData`        | `homepageData(pages, config, { related, records, foreign } = {})`                                                                | `Array<{file, body, data}>`                                                                                                                        | Each homepage's frontmatter as its page publishes it, and its body.                                                        |
-| `siteGates`           | `siteGates(pages, findings, { config, records, sqlTables })`                                                                     | `object` The gate results and, when they pass, the built index.                                                                                    | The integrity gates a site build runs before it writes anything.                                                           |
-| `emptyGates`          | `function emptyGates()`                                                                                                          | `object` An all-clear gate result.                                                                                                                 | The gate result of a build that ran none of them.                                                                          |
-| `gatesFailed`         | `function gatesFailed(gates)`                                                                                                    | —                                                                                                                                                  | Whether any gate produced a finding.                                                                                       |
-| `siteBuildFailed`     | `siteBuildFailed(result)`                                                                                                        | `boolean`                                                                                                                                          | Whether a gate fired or a note is in error, so the site is not to be deployed.                                             |
-| `tableUniverse`       | `function tableUniverse(pages)`                                                                                                  | `Map<string, object[]>` Package → the notes it may tabulate.                                                                                       | The universe a generated table searches, grouped by package.                                                               |
-| `pageFrontmatter`     | `function pageFrontmatter(page, { decorate, webSrc, artSrc })`                                                                   | `object` The frontmatter to write.                                                                                                                 | The frontmatter a page publishes with.                                                                                     |
-| `renderSitePage`      | `renderSitePage(page, { index, foreign, pass, decorate, sqlTables, config, artIndex, figuresByAddress, events, drawing, runs })` | `{body, data, resolved, tableErrors, secretErrors, wikiErrors, imageErrors}`                                                                       | Transform one page with the same passes the site writer uses.                                                              |
-| `renderPages`         | `function renderPages(pages, options)`                                                                                           | `{written: number, byKind: Record<string, number>, tableErrors: object[], wikiErrors: object[]}`                                                   | Renders every page.                                                                                                        |
-| `resolveSitePass`     | `function resolveSitePass(name, options)`                                                                                        | `{beforeLinks?: Function}` The bundle.                                                                                                             | Resolves `site.pass` to its bundle.                                                                                        |
-| `sitePageDecorator`   | `sitePageDecorator(config, index)`                                                                                               | Function                                                                                                                                           | Add the site's infobox and being metadata to a rendered page.                                                              |
-| `buildSite`           | `buildSite({ config, sqlTables, records, progress } = {})`                                                                       | `{gates: object, stats: object\|null, tableErrors: object[], wikiErrors: object[], mapFindings: object[], manifests: object\|null, site?: object}` | Collects, checks and renders a content tree's pages, and reports what it found; returns each page for the site's renderer. |
+| Export                | Signature                                                                                                                                          | Returns                                                                                                                                            | Use it when                                                                                                                |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `collectContentPages` | `function collectContentPages(contentBase, ctx)`                                                                                                   | `{pages: object[], addressFindings: object[], fmLinkFindings: object[]}`                                                                           | The content tree's pages, and what could not be addressed.                                                                 |
+| `collectHomepages`    | `function collectHomepages(contentBase, ctx)`                                                                                                      | `{pages: object[], addressFindings: object[]}` The homepage notes, in walk order, and the ones among them that could not be addressed.             | The package's homepage notes — the authored page at `/<contentPackage>/`.                                                  |
+| `homepageData`        | `homepageData(pages, config, { related, records, foreign } = {})`                                                                                  | `Array<{file, body, data}>`                                                                                                                        | Each homepage's frontmatter as its page publishes it, and its body.                                                        |
+| `siteGates`           | `siteGates(pages, findings, { config, records, sqlTables })`                                                                                       | `object` The gate results and, when they pass, the built index.                                                                                    | The integrity gates a site build runs before it writes anything.                                                           |
+| `emptyGates`          | `function emptyGates()`                                                                                                                            | `object` An all-clear gate result.                                                                                                                 | The gate result of a build that ran none of them.                                                                          |
+| `gatesFailed`         | `function gatesFailed(gates)`                                                                                                                      | —                                                                                                                                                  | Whether any gate produced a finding.                                                                                       |
+| `siteBuildFailed`     | `siteBuildFailed(result)`                                                                                                                          | `boolean`                                                                                                                                          | Whether a gate fired or a note is in error, so the site is not to be deployed.                                             |
+| `tableUniverse`       | `function tableUniverse(pages)`                                                                                                                    | `Map<string, object[]>` Package → the notes it may tabulate.                                                                                       | The universe a generated table searches, grouped by package.                                                               |
+| `pageFrontmatter`     | `function pageFrontmatter(page, { decorate, webSrc, artSrc })`                                                                                     | `object` The frontmatter to write.                                                                                                                 | The frontmatter a page publishes with.                                                                                     |
+| `renderSitePage`      | `renderSitePage(page, { index, foreign, pass, decorate, sqlTables, config, artIndex, figuresByAddress, events, exceptionTracker, drawing, runs })` | `{body, data, resolved, tableErrors, secretErrors, wikiErrors, imageErrors}`                                                                       | Transform one page with the same passes the site writer uses.                                                              |
+| `renderPages`         | `function renderPages(pages, options)`                                                                                                             | `{written: number, byKind: Record<string, number>, tableErrors: object[], wikiErrors: object[]}`                                                   | Renders every page.                                                                                                        |
+| `resolveSitePass`     | `function resolveSitePass(name, options)`                                                                                                          | `{beforeLinks?: Function}` The bundle.                                                                                                             | Resolves `site.pass` to its bundle.                                                                                        |
+| `sitePageDecorator`   | `sitePageDecorator(config, index)`                                                                                                                 | Function                                                                                                                                           | Add the site's infobox and being metadata to a rendered page.                                                              |
+| `buildSite`           | `buildSite({ config, sqlTables, records, exceptionTracker, progress } = {})`                                                                       | `{gates: object, stats: object\|null, tableErrors: object[], wikiErrors: object[], mapFindings: object[], manifests: object\|null, site?: object}` | Collects, checks and renders a content tree's pages, and reports what it found; returns each page for the site's renderer. |
 
 `siteGates` takes `{ config, records, sqlTables? }`. Pass the prepared
 `sqlTables` map so anchors emitted by automatic dictionary sections are present in the
@@ -2186,7 +2196,7 @@ their findings and positions.
 | `resolveEmbed`       | `function resolveEmbed(index, embed)`                                    | `{pathname: string}\|{reason: string, target: string, type?: string}` The authored pathname, or the finding.                                                     | What one embed resolves to, or why it does not.                 |
 | `embedRole`          | `function embedRole(index, address)`                                     | `string\|undefined` The role, or `undefined` for a note's address, one that resolves nowhere, or a picture that declares none.                                   | The role an address's asset declares, by the same resolution.   |
 | `embedProblems`      | `function embedProblems(embed)`                                          | `Array<{link: string, offset: number, message: string}>` One entry per defect.                                                                                   | What is wrong with one embed's directive or placement.          |
-| `resolveEmbeds`      | `function resolveEmbeds(body, { index })`                                | `{markdown: string, unresolved: Array<object>, problems: Array<object>}` The body, the embeds that named nothing, and the directives that could not be honoured. | Rewrite every embed into the image each surface renders.        |
+| `resolveEmbeds`      | `function resolveEmbeds(body, { index, unresolvedFallback })`            | `{markdown: string, unresolved: Array<object>, problems: Array<object>}` The body, the embeds that named nothing, and the directives that could not be honoured. | Rewrite every embed into the image each surface renders.        |
 | `checkEmbeds`        | `function checkEmbeds(body, file, { bodyLine, bodyColumn, index } = {})` | `Array<{file: string, line: number, column: number\|undefined, severity: "error", message: string}>` One finding per defect, in source order.                    | Every defect in one note's embeds, located.                     |
 
 ### `engine.contentImages`
@@ -2233,12 +2243,14 @@ One authored pathname, and the four addresses it resolves to. A note names a fil
 | ----------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ASSETS_SEGMENT`        | `const ASSETS_SEGMENT`                        | —                                                                                                                    | The directory a package ships its files in.                                                                                                                                                                                                                                                              |
 | `PATHNAME_SURFACES`     | `const PATHNAME_SURFACES`                     | —                                                                                                                    | The surfaces one authored pathname resolves for.                                                                                                                                                                                                                                                         |
+| `pathnameFinding`       | `function pathnameFinding(raw)`               | `{rule: string, message: string}\|null` The problem and its rule code, or `null`.                                    | What is wrong with an authored pathname, with the rule that reports it, or `null` when nothing is.                                                                                                                                                                                                       |
 | `pathnameProblem`       | `function pathnameProblem(raw)`               | `string` The problem, as a finding's sentence, or `""`.                                                              | What is wrong with an authored pathname, or `""` when nothing is.                                                                                                                                                                                                                                        |
 | `packageAddresses`      | `function packageAddresses(config)`           | `Map<string, {root: string\|null, id: string\|null, own: boolean, served?: boolean}>` The packages, by package name. | Every content package this build can resolve a pathname against. A picture package declared under `art.packages` takes this package's root and id and is marked `served`.                                                                                                                                |
 | `servedPackages`        | `function servedPackages(config)`             | `{Set<string>}` The content package names.                                                                           | The packages whose pictures this package ships: itself and every picture package declared under `art.packages`.                                                                                                                                                                                          |
 | `resolvePathname`       | `function resolvePathname(raw, config)`       | `PathnameForms\|null` The four forms, or `null` when the note names no file.                                         | Resolve one authored pathname into the address each surface serves; canonical Heroic Lands CDN assets use effective site.assets in the web form only. A picture of a picture package resolves to this package's install and site under `<icons\|images>/<package>/`, and its forms carry `served: true`. |
 | `assetPathnameKey`      | `function assetPathnameKey(src, config)`      | `string\|null` The pathname, or `null` for an address naming no asset record to look up.                             | The pathname one authored image address keys an asset's role and pixel size under, whichever form it was written in.                                                                                                                                                                                     |
 | `servesFoundry`         | `function servesFoundry(config)`              | `boolean` Whether the package being built has a Foundry root.                                                        | Whether this build installs anything into a Foundry data directory.                                                                                                                                                                                                                                      |
+| `foundryAddressFinding` | `function foundryAddressFinding(raw, config)` | `{rule: string, message: string}\|null` The problem and its rule code, or `null`.                                    | Why a pathname has no Foundry address, with the rule that reports it, or `null` when it has one.                                                                                                                                                                                                         |
 | `foundryAddressProblem` | `function foundryAddressProblem(raw, config)` | `string` The problem, as a finding's sentence, or `""`.                                                              | Why a pathname has no Foundry address, or `""` when it has one.                                                                                                                                                                                                                                          |
 
 ### `engine.contentLinks`
@@ -2266,9 +2278,9 @@ Prepared SQL content tables are expanded into Markdown before link resolution.
 A query selecting no rows reports an error unless its fence states
 `{allow-empty=true}`.
 
-| Export                | Signature                                                              | Returns                                                                       | Use it when                                                                |
-| --------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `expandContentTables` | `expandContentTables(markdown, { source, sqlTables, pageLists } = {})` | `{markdown: string, errors: object[], lineMap: object[], warnings: object[]}` | Replace prepared SQL fences and page lists, and preserve source locations. |
+| Export                | Signature                                                                              | Returns                                                                                         | Use it when                                                                                                                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `expandContentTables` | `expandContentTables(markdown, { source, sqlTables, pageLists, keepUnprepared } = {})` | `{markdown: string, errors: object[], unsafe: object[], lineMap: object[], warnings: object[]}` | Replace prepared SQL fences and page lists, and preserve source locations; a directive without prepared output is withheld and listed in `unsafe`, or kept as its source under `keepUnprepared`. |
 
 ### `engine.helpers`
 
@@ -2345,11 +2357,15 @@ The internal `engine/documentation-commands.mjs` reader consumes Markdown
 frontmatter, package.json scripts and a repository file lookup. Its command
 records retain their authored `source` position beside the invocation and
 script/file identity. Converter and documentation checks share this reader.
-`checkCommandDocumentation({config})` in `engine/command-documentation-check`
-collects authored declarations and returns findings from the runnable source
-check. `checkRunnableDocumentation({root, packageJson, commands, exemptions,
-exemptionSource})` in `engine/runnable-documentation` checks a supplied command
-inventory without executing source or changing files. Its `isTest(path)` helper
+`checkCommandDocumentation({config, summary})` in
+`engine/command-documentation-check` collects authored declarations and returns
+findings from the runnable source check, with the audit of the configuration's
+exceptions for the `docs-commands` stage; `summary` receives the lines of the
+run summary. `checkRunnableDocumentation({root, packageJson, commands,
+exceptions})` in `engine/runnable-documentation` checks a supplied command
+inventory without executing source or changing files. `exceptions` is the
+`docs-commands` participant from `createRepositoryExceptionStage`; without it,
+nothing is suppressed. Its `isTest(path)` helper
 classifies test and fixture paths for both source and declaration discovery.
 
 ### `./engine/diagnostics`
@@ -2361,9 +2377,95 @@ source locations and frontmatter source slicing.
 | ------------------ | ----------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `splitFrontmatter` | `splitFrontmatter(raw)` | `{yaml: string, body: string} \| null` | Split opening LF or CRLF frontmatter into exact YAML and untrimmed body slices, without parsing or rewriting the source. |
 
-`locatedFinding(note, keyPath, message, severity = "error")` returns a finding with
-`file`, the available `line` and `column`, `severity`, `message`, and `keyPath`.
-It locates the field's key or the nearest declared parent when the key is absent.
+`locatedFinding(note, keyPath, message, rule, severity = "error")` returns a
+finding with `file`, the available `line` and `column`, `severity`, `message`,
+`rule` and `keyPath`. It locates the field's key or the nearest declared parent
+when the key is absent. `rule` is the registered code the finding is reported
+and excepted under.
+
+### `./engine/exception-run`
+
+The `@heroiclands/package-build/engine/exception-run` wildcard module connects a
+consumer's guard to the configuration's `exceptions` section. A guard is a
+check that runs outside package-build, such as an outline, coverage, spelling
+or glossary test, and reports findings under rule codes it owns: the built-in
+`outline.*` and `coverage.*` codes, or codes the configuration's `guards`
+section declares. [Diagnostic exceptions](configuration.md#diagnostic-exceptions)
+describes the configuration.
+
+| Export                           | Signature                                                                                               | Returns                                | Use it when                                                                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `createExceptionGuard`           | `createExceptionGuard({ name, config })`                                                                | `{registerNotes, suppress, finish}`    | writing a guard that honors the `exceptions` section, run on its own or under `content run\|build --guard`                               |
+| `configuredGuardRules`           | `configuredGuardRules(config)`                                                                          | `{code, description, owner, stages}[]` | listing the rules the configuration's `guards` section declares, each owned by its guard, for `runCoordinatedExceptions`                 |
+| `guardRuleOwners`                | `guardRuleOwners(externalRules?)`                                                                       | `Map<string, string>`                  | asking which guard owns a rule code, built-in or declared                                                                                |
+| `exceptionAuditFindings`         | `exceptionAuditFindings(findings, config, file?)`                                                       | located diagnostics                    | turning audit findings into `config.exception-unmatched` and `config.exception-unused` diagnostics positioned on the configuration entry |
+| `exceptionSummaryLines`          | `exceptionSummaryLines(entries, counts)`                                                                | `string[]`                             | printing the run summary: a line per exception with the findings it suppressed, then the total                                           |
+| `auditsRule`                     | `auditsRule(owners, finished)`                                                                          | `boolean`                              | asking whether a run whose finished stages are `finished` audits the exceptions for a rule with these owner stages                       |
+| `runCoordinatedExceptions`       | `async runCoordinatedExceptions({ contentPackage, entries, externalRules, cwd, guards, content, env })` | `{exitCode, counts, findings}`         | running the content command and guard modules as separate processes under one audit from code                                            |
+| `createExceptionRunId`           | `createExceptionRunId()`                                                                                | `string`                               | issuing the identifier every participant of one coordinated run shares                                                                   |
+| `createExceptionRun`             | `createExceptionRun({ runId, contentPackage, entries, stages, externalRules })`                         | `ExceptionRun`                         | sharing exception use between participants in one process                                                                                |
+| `mergeExceptionRunSnapshots`     | `mergeExceptionRunSnapshots({ runId, contentPackage, entries, stages, externalRules, snapshots })`      | `{counts, findings}`                   | auditing the snapshots that separate participant processes sent                                                                          |
+| `sendExceptionSnapshot`          | `async sendExceptionSnapshot(snapshot)`                                                                 | `Promise<void>`                        | sending one finished participant's snapshot to the coordinator over IPC                                                                  |
+| `createRepositoryExceptionStage` | `createRepositoryExceptionStage({ name, config })`                                                      | `{stage, report}`                      | consulting the exceptions from a repository check that runs on its own: `docs-commands`, `lang-coverage` or `lang-hardcoded`             |
+
+**A guard.** `createExceptionGuard({name, config})` takes the guard's name and
+the resolved configuration, which defaults to `loadPackConfig()`. The name is
+`outline`, `coverage`, or a name under the configuration's `guards`; any other
+name throws. The guard calls `registerNotes(addresses)` with every note it
+inspected, calls `suppress({rule, address})` before it reports a finding and
+drops the finding when that returns `true`, and awaits `finish()` once its
+checks are done:
+
+```js
+import { emitDiagnostic } from "@heroiclands/package-build/engine/diagnostics";
+import { createExceptionGuard } from "@heroiclands/package-build/engine/exception-run";
+
+const guard = createExceptionGuard({ name: "spelling" });
+guard.registerNotes(notes.map((note) => note.address));
+for (const finding of check(notes))
+  if (!guard.suppress({ rule: finding.rule, address: finding.address })) report(finding);
+const { findings } = await guard.finish();
+for (const diagnostic of findings) emitDiagnostic(diagnostic);
+if (findings.length) process.exitCode = 1;
+```
+
+`suppress` throws for a rule the guard does not own. Run on its own, `finish()`
+resolves to the `config.exception-unmatched` and `config.exception-unused`
+diagnostics for the entries whose rules this guard owns, located on the entry's
+`address` in the configuration file; entries for other rules are not audited.
+Launched by `content run|build --guard <name>=<module>` or by
+`runCoordinatedExceptions`, the guard sends its use to the coordinator, which
+audits every entry whose rule's owner stages all ran once all participants
+finish, and `finish()` resolves to no findings. A guard launched under a different name than the one it passes
+throws.
+
+**Canonical addresses.** `registerNotes` and `suppress` take a note's canonical
+address, `<package>-<system>-<type>-<name>`, such as
+`thalorna-note-place-khazarturn`: four segments of lowercase letters and digits
+joined by hyphens. Any other form throws. An exception's `address` pattern is
+matched against the final segments of the canonical address, so `place-*rgn`
+matches `thalorna-note-place-eastrgn`. An address in another package never
+matches an exception, because exceptions cover only this package's notes.
+
+**Runs and owner stages.** `createExceptionRun` shares one count of exception use
+between participants named by stage. A participant calls `finish()` once its
+stage ran over the whole content tree. `finalize()` returns the suppression
+count of every entry, and the `unmatched-address` and `unused-exception`
+findings for the entries whose rules' owner stages all finished, as
+`auditsRule` decides; it leaves every other entry unreported. A rule's owner
+stages are the `stages` of its declaration in the registry.
+
+**Subjects other than notes.** A rule may declare a `subject`: `script`, `file`,
+`lang-key` or `template-text`. Its exceptions name that subject, matched as a
+whole with `*` standing for any run of characters, and a participant registers
+every subject of the kind it inspected with `registerSubjects(subject, values)`
+in place of `registerNotes`. An entry for such a rule is
+`config.exception-unmatched` when it matches none of the registered values.
+`createRepositoryExceptionStage({name, config})` gives a repository check that
+runs on its own its participant: `stage` is consulted and finished as above,
+and `report()` returns the run summary lines and the audit diagnostics. When
+the configuration declares no exceptions, `stage` suppresses nothing and
+`report()` returns empty lists.
 
 ### `./engine/portrait-compose`
 
@@ -2531,20 +2633,20 @@ Which glyph an icon name resolves to, read from the font that carries it. {@link
 
 The content tree, built into a book. The I/O half of the PDF surface: it reads the configuration, the document tree and the notes, drives the passes the site build already owns, hands the result to {@link module:engine/pdf-render} and runs Typst over what comes back. Everything about _what the book says_ is decided in the pure half; this module is where the filesystem and the compiler live.
 
-| Export               | Signature                                                                                                     | Returns                                                                                                                    | Use it when                                                                                                                                                                                                                                                                        |
-| -------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pdfFileName`        | `function pdfFileName(stem, version, edition?)`                                                               | `string` The file name for the selected edition.                                                                           | The file name a downloaded book identifies itself by.                                                                                                                                                                                                                              |
-| `buildPdf`           | `async buildPdf({ config, configPath, book, out, version, edition, compile, readPages } = {})`                | `{Promise<object>}` `{ built, reason, findings, imageReports, books }`, each book `{ id, title, built, typ, pdf, stats }`. | Build every declared book, or the one `book` names.                                                                                                                                                                                                                                |
-| `listBookAssets`     | `function listBookAssets({ config, version, out, edition } = {})`                                             | `Array<{id: string, title: string, file: string}>` Book assets.                                                            | Lists declared main books and opted-in companions whose PDFs exist at the requested version and edition, without building.                                                                                                                                                         |
-| `bookMasterPaths`    | `function bookMasterPaths(records, masters)`                                                                  | `Map<string, object>` The print-book master for each asset path.                                                           | Binds indexed artwork to its master and its proportion check.                                                                                                                                                                                                                      |
-| `stagedImagePath`    | `function stagedImagePath(src, config)`                                                                       | `{from: string, to: string, served?: true}\|null` The file, and where under the output directory it is staged.             | Where the book stages one picture. A declared picture package's picture is marked `served`, staged under `assets/<icons\|images>/<package>/`, and drawn from its master only; the book copies nothing from outside the package root or into anywhere outside its output directory. |
-| `assertStagedInside` | `function assertStagedInside(staged, target, rootDir, outDir)`                                                | `void`                                                                                                                     | Refuse a book copy whose source `staged.from` leaves the package root `rootDir` or whose target leaves the book's output directory `outDir`; throws an error naming the source.                                                                                                    |
-| `stageBanners`       | `function stageBanners(entries, config, outDir, findings, treeFile, treeText?, masterByPath?, screenByPath?)` | `Map<string, string>` Declared path → the staged file's path, relative to the `.typ`.                                      | Copy every banner the document tree names into the output directory.                                                                                                                                                                                                               |
-| `compileTypst`       | `function compileTypst(typPath, pdfPath, pdf?, config?)`                                                      | `{ok: boolean, message: string, findings: object[]}` What happened.                                                        | Run Typst over the emitted source.                                                                                                                                                                                                                                                 |
-| `typstArgs`          | `function typstArgs(typPath, pdfPath, pdf?, config?)`                                                         | `string[]` The arguments, in order.                                                                                        | The command line the compile runs, as data.                                                                                                                                                                                                                                        |
-| `typstFontArgs`      | `function typstFontArgs(pdf?, config?)`                                                                       | `string[]` The arguments, in order.                                                                                        | The flags that decide which faces a layout uses, shared by the compile and the page measurement.                                                                                                                                                                                   |
-| `typstWarnings`      | `function typstWarnings(output)`                                                                              | `object[]` One finding per warning the compiler wrote.                                                                     | The compiler's own warnings, as findings.                                                                                                                                                                                                                                          |
-| `BOOK_FONTS_PATH`    | `const BOOK_FONTS_PATH`                                                                                       | `string` The directory holding them.                                                                                       | The faces the book is set in, shipped with this package.                                                                                                                                                                                                                           |
+| Export               | Signature                                                                                                                 | Returns                                                                                                                    | Use it when                                                                                                                                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pdfFileName`        | `function pdfFileName(stem, version, edition?)`                                                                           | `string` The file name for the selected edition.                                                                           | The file name a downloaded book identifies itself by.                                                                                                                                                                                                                              |
+| `buildPdf`           | `async buildPdf({ config, configPath, book, out, version, edition, compile, readPages, session, exceptionTracker } = {})` | `{Promise<object>}` `{ built, reason, findings, imageReports, books }`, each book `{ id, title, built, typ, pdf, stats }`. | Build every declared book, or the one `book` names.                                                                                                                                                                                                                                |
+| `listBookAssets`     | `function listBookAssets({ config, version, out, edition } = {})`                                                         | `Array<{id: string, title: string, file: string}>` Book assets.                                                            | Lists declared main books and opted-in companions whose PDFs exist at the requested version and edition, without building.                                                                                                                                                         |
+| `bookMasterPaths`    | `function bookMasterPaths(records, masters)`                                                                              | `Map<string, object>` The print-book master for each asset path.                                                           | Binds indexed artwork to its master and its proportion check.                                                                                                                                                                                                                      |
+| `stagedImagePath`    | `function stagedImagePath(src, config)`                                                                                   | `{from: string, to: string, served?: true}\|null` The file, and where under the output directory it is staged.             | Where the book stages one picture. A declared picture package's picture is marked `served`, staged under `assets/<icons\|images>/<package>/`, and drawn from its master only; the book copies nothing from outside the package root or into anywhere outside its output directory. |
+| `assertStagedInside` | `function assertStagedInside(staged, target, rootDir, outDir)`                                                            | `void`                                                                                                                     | Refuse a book copy whose source `staged.from` leaves the package root `rootDir` or whose target leaves the book's output directory `outDir`; throws an error naming the source.                                                                                                    |
+| `stageBanners`       | `function stageBanners(entries, config, outDir, findings, treeFile, treeText?, masterByPath?, screenByPath?)`             | `Map<string, string>` Declared path → the staged file's path, relative to the `.typ`.                                      | Copy every banner the document tree names into the output directory.                                                                                                                                                                                                               |
+| `compileTypst`       | `function compileTypst(typPath, pdfPath, pdf?, config?)`                                                                  | `{ok: boolean, message: string, findings: object[]}` What happened.                                                        | Run Typst over the emitted source.                                                                                                                                                                                                                                                 |
+| `typstArgs`          | `function typstArgs(typPath, pdfPath, pdf?, config?)`                                                                     | `string[]` The arguments, in order.                                                                                        | The command line the compile runs, as data.                                                                                                                                                                                                                                        |
+| `typstFontArgs`      | `function typstFontArgs(pdf?, config?)`                                                                                   | `string[]` The arguments, in order.                                                                                        | The flags that decide which faces a layout uses, shared by the compile and the page measurement.                                                                                                                                                                                   |
+| `typstWarnings`      | `function typstWarnings(output)`                                                                                          | `object[]` One finding per warning the compiler wrote.                                                                     | The compiler's own warnings, as findings.                                                                                                                                                                                                                                          |
+| `BOOK_FONTS_PATH`    | `const BOOK_FONTS_PATH`                                                                                                   | `string` The directory holding them.                                                                                       | The faces the book is set in, shipped with this package.                                                                                                                                                                                                                           |
 
 ### `engine.baseCompiler`
 
@@ -2685,18 +2787,18 @@ Adventure pack compiler — `type: bundle` notes → Foundry `Adventure` documen
 
 Pack JSON generation — in-repo Markdown → per-entry JSON (build-only). Reads the authoritative content tree at the configured content root and compiles each pack's entries to per-entry JSON under its build directory (`build/packs-json/<pack>/` in this repository). The JSON is a disposable build intermediate consumed by `build:compiledb` (which turns it into the shipped LevelDB packs) — it is never committed.
 
-| Export                        | Signature                                                                    | Returns                                                                                                                                                              | Use it when                                                                                                         |
-| ----------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `systemCompilers`             | `function systemCompilers(passes)`                                           | `Readonly<Record<string, Readonly<Record<string, Function>>>>` System id → document class → pass.                                                                    | The system-specific compilers, derived from the passes themselves.                                                  |
-| `compilerFor`                 | `function compilerFor(docType, system?)`                                     | `Function\|undefined` The compiler class, or `undefined` for a document type nothing here compiles — which {@link generatePack} reports rather than defaulting past. | The compiler class a pack of one document type and one system gets.                                                 |
-| `emittedArtFor`               | `function emittedArtFor(type)`                                               | `{document: string\|null, art: readonly string[]}\|null` What the type compiles into and the art it carries there, or `null` where no claim can be made.             | The art fields a note of one content type reaches its document through, and the document it reaches.                |
-| `packJsonDir`                 | `function packJsonDir(name, config?)`                                        | `string` The pack's JSON directory.                                                                                                                                  | Root of the build-only JSON tree for one pack.                                                                      |
-| `itemPackJsonDirs`            | `function itemPackJsonDirs(config?, system?)`                                | `string[]` Each Item pack's JSON directory.                                                                                                                          | The generated JSON of **every** configured Item pack — what the actors pass reads its predefined items from.        |
-| `bundleSourceJsonDirs`        | `function bundleSourceJsonDirs(config?, system?)`                            | `Record<string, string[]>` Each readable pack's JSON directory, by the Foundry document type it holds.                                                               | The compiled JSON a bundle may hold copies of, by document type.                                                    |
-| `orderPassesByDependency`     | `function orderPassesByDependency(packs)`                                    | `object[]` A new list, in compile order.                                                                                                                             | The passes to run, ordered so that each one follows the output it reads.                                            |
-| `unsatisfiedPassDependencies` | `function unsatisfiedPassDependencies(running, config)`                      | `string[]` One message per unsatisfiable dependency.                                                                                                                 | The dependencies this run cannot satisfy by ordering, because the pass that would produce them is not in it.        |
-| `emptyPassErrors`             | `function emptyPassErrors(passes)`                                           | `string[]` One message per pass that must not have been empty.                                                                                                       | The passes that compiled nothing when they were expected to compile something — a build failure, not a quiet no-op. |
-| `generatePacksJson`           | `async generatePacksJson({ only, config, session, reportPreparation } = {})` | `{Promise<number>}` Total error count across the generated packs.                                                                                                    | Generate the build-only JSON for every pack (or one, when `only` is given).                                         |
+| Export                        | Signature                                                                                      | Returns                                                                                                                                                              | Use it when                                                                                                         |
+| ----------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `systemCompilers`             | `function systemCompilers(passes)`                                                             | `Readonly<Record<string, Readonly<Record<string, Function>>>>` System id → document class → pass.                                                                    | The system-specific compilers, derived from the passes themselves.                                                  |
+| `compilerFor`                 | `function compilerFor(docType, system?)`                                                       | `Function\|undefined` The compiler class, or `undefined` for a document type nothing here compiles — which {@link generatePack} reports rather than defaulting past. | The compiler class a pack of one document type and one system gets.                                                 |
+| `emittedArtFor`               | `function emittedArtFor(type)`                                                                 | `{document: string\|null, art: readonly string[]}\|null` What the type compiles into and the art it carries there, or `null` where no claim can be made.             | The art fields a note of one content type reaches its document through, and the document it reaches.                |
+| `packJsonDir`                 | `function packJsonDir(name, config?)`                                                          | `string` The pack's JSON directory.                                                                                                                                  | Root of the build-only JSON tree for one pack.                                                                      |
+| `itemPackJsonDirs`            | `function itemPackJsonDirs(config?, system?)`                                                  | `string[]` Each Item pack's JSON directory.                                                                                                                          | The generated JSON of **every** configured Item pack — what the actors pass reads its predefined items from.        |
+| `bundleSourceJsonDirs`        | `function bundleSourceJsonDirs(config?, system?)`                                              | `Record<string, string[]>` Each readable pack's JSON directory, by the Foundry document type it holds.                                                               | The compiled JSON a bundle may hold copies of, by document type.                                                    |
+| `orderPassesByDependency`     | `function orderPassesByDependency(packs)`                                                      | `object[]` A new list, in compile order.                                                                                                                             | The passes to run, ordered so that each one follows the output it reads.                                            |
+| `unsatisfiedPassDependencies` | `function unsatisfiedPassDependencies(running, config)`                                        | `string[]` One message per unsatisfiable dependency.                                                                                                                 | The dependencies this run cannot satisfy by ordering, because the pass that would produce them is not in it.        |
+| `emptyPassErrors`             | `function emptyPassErrors(passes)`                                                             | `string[]` One message per pass that must not have been empty.                                                                                                       | The passes that compiled nothing when they were expected to compile something — a build failure, not a quiet no-op. |
+| `generatePacksJson`           | `async generatePacksJson({ only, config, session, exceptionTracker, reportPreparation } = {})` | `{Promise<number>}` Total error count across the generated packs.                                                                                                    | Generate the build-only JSON for every pack (or one, when `only` is given).                                         |
 
 ### `engine.compendiums`
 
@@ -2893,22 +2995,22 @@ One content page, from its note to its body HTML. The site build renders every
 page through these functions, and [`./note-page`](#note-page) renders a single
 note through the same ones. Nothing here reads a file.
 
-| Export                      | Signature                                                                                                                        | Returns                                            | Use it when                                                                                  |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `parseNote`                 | `parseNote(source, file, ctx)`                                                                                                   | `{fm, body, bodyLine} \| null`                     | reading a note's frontmatter and body from its text, addresses decoded                       |
-| `contentPage`               | `contentPage(note, ctx)`                                                                                                         | `{page?, fmLinks, addressFinding?} \| null`        | deciding whether a note publishes a page, and building it                                    |
-| `inlineDrawingFigure`       | `inlineDrawingFigure(svg, alt)`                                                                                                  | `string`                                           | the one HTML block the website sets an inline drawing in, with no blank line to end it early |
-| `pageFrontmatter`           | `pageFrontmatter(page, { decorate, webSrc, artSrc })`                                                                            | `object`                                           | the frontmatter a page publishes with                                                        |
-| `pageTitle`                 | `pageTitle(page)`                                                                                                                | `string`                                           | the title a page publishes under                                                             |
-| `resolveArtFields`          | `resolveArtFields(data, webSrc, artSrc)`                                                                                         | `void`                                             | rewriting a page's artwork addresses into the URLs the website serves                        |
-| `isPlainObject`             | `isPlainObject(value)`                                                                                                           | `boolean`                                          | asking whether a value is a mapping a field may be read from                                 |
-| `renderSitePage`            | `renderSitePage(page, { index, foreign, pass, decorate, sqlTables, config, artIndex, figuresByAddress, events, drawing, runs })` | `{markdown, figures, data, resolved, …Errors}`     | expanding one page with the passes the site writer uses                                      |
-| `resolveSitePass`           | `resolveSitePass(name, options)`                                                                                                 | `{beforeLinks?: Function}`                         | resolving `site.pass` to its bundle                                                          |
-| `sitePageDecorator`         | `sitePageDecorator(config, index)`                                                                                               | `Function`                                         | adding the site's infobox and being metadata to a page's frontmatter                         |
-| `siteBodyRenderer`          | `siteBodyRenderer(config)`                                                                                                       | `(markdown, {runs, figures}) => string`            | rendering an expanded page body to the HTML the site writer receives                         |
-| `pageDiagnostics`           | `pageDiagnostics(result, rawOf)`                                                                                                 | `Array<{file, line?, column?, severity, message}>` | turning a page render's findings into located diagnostics                                    |
-| `frontmatterLinkDiagnostic` | `frontmatterLinkDiagnostic(finding)`                                                                                             | `{file, severity, message}`                        | reporting a wikilink authored in frontmatter                                                 |
-| `addressDiagnostic`         | `addressDiagnostic(finding)`                                                                                                     | `{file, severity, message}`                        | reporting a note whose page has no address                                                   |
+| Export                      | Signature                                                                                                                                          | Returns                                            | Use it when                                                                                  |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `parseNote`                 | `parseNote(source, file, ctx)`                                                                                                                     | `{fm, body, bodyLine} \| null`                     | reading a note's frontmatter and body from its text, addresses decoded                       |
+| `contentPage`               | `contentPage(note, ctx)`                                                                                                                           | `{page?, fmLinks, addressFinding?} \| null`        | deciding whether a note publishes a page, and building it                                    |
+| `inlineDrawingFigure`       | `inlineDrawingFigure(svg, alt)`                                                                                                                    | `string`                                           | the one HTML block the website sets an inline drawing in, with no blank line to end it early |
+| `pageFrontmatter`           | `pageFrontmatter(page, { decorate, webSrc, artSrc })`                                                                                              | `object`                                           | the frontmatter a page publishes with                                                        |
+| `pageTitle`                 | `pageTitle(page)`                                                                                                                                  | `string`                                           | the title a page publishes under                                                             |
+| `resolveArtFields`          | `resolveArtFields(data, webSrc, artSrc)`                                                                                                           | `void`                                             | rewriting a page's artwork addresses into the URLs the website serves                        |
+| `isPlainObject`             | `isPlainObject(value)`                                                                                                                             | `boolean`                                          | asking whether a value is a mapping a field may be read from                                 |
+| `renderSitePage`            | `renderSitePage(page, { index, foreign, pass, decorate, sqlTables, config, artIndex, figuresByAddress, events, exceptionTracker, drawing, runs })` | `{markdown, figures, data, resolved, …Errors}`     | expanding one page with the passes the site writer uses                                      |
+| `resolveSitePass`           | `resolveSitePass(name, options)`                                                                                                                   | `{beforeLinks?: Function}`                         | resolving `site.pass` to its bundle                                                          |
+| `sitePageDecorator`         | `sitePageDecorator(config, index)`                                                                                                                 | `Function`                                         | adding the site's infobox and being metadata to a page's frontmatter                         |
+| `siteBodyRenderer`          | `siteBodyRenderer(config)`                                                                                                                         | `(markdown, {runs, figures}) => string`            | rendering an expanded page body to the HTML the site writer receives                         |
+| `pageDiagnostics`           | `pageDiagnostics(result, rawOf)`                                                                                                                   | `Array<{file, line?, column?, severity, message}>` | turning a page render's findings into located diagnostics                                    |
+| `frontmatterLinkDiagnostic` | `frontmatterLinkDiagnostic(finding)`                                                                                                               | `{file, severity, message}`                        | reporting a wikilink authored in frontmatter                                                 |
+| `addressDiagnostic`         | `addressDiagnostic(finding)`                                                                                                                       | `{file, severity, message}`                        | reporting a note whose page has no address                                                   |
 
 `renderSitePage` takes `drawing`, a function from the file name a generated
 **From here** section names to that drawing's SVG text, and sets the drawing
@@ -3061,21 +3163,23 @@ const config = defineConfig({
 });
 ```
 
-| Export                     | Signature                                                 | Returns                                                    | Use it when                                                                                                                                                                                                                                                                                                                                         |
-| -------------------------- | --------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `defineConfig`             | `defineConfig(config)`                                    | `ContentBuildConfig` — the frozen, defaulted configuration | validating and normalizing a content configuration; every configuration reaches this function whether authored as YAML or as `.mjs`                                                                                                                                                                                                                 |
-| `PACKAGE_KINDS`            | `const PACKAGE_KINDS`                                     | —                                                          | reading the three kinds of Foundry package a content module can be built into — `systems`, `modules`, and `documentation`, the kind that compiles no Foundry document at all (also the Foundry install directory name for the first two)                                                                                                            |
-| `DOCUMENTATION_KIND`       | `const DOCUMENTATION_KIND`                                | —                                                          | naming the `packageKind` value that compiles no Foundry documents, spelled once so the validator, the CLI and the compile passes cannot disagree about what it means                                                                                                                                                                                |
-| `AUTHOR_ROLES`             | `const AUTHOR_ROLES`                                      | `readonly string[]`                                        | reading the closed list an `authors` entry's `role` is drawn from — the configuration check refuses any other value                                                                                                                                                                                                                                 |
-| `RELATIONSHIP_KEYS`        | `const RELATIONSHIP_KEYS`                                 | `readonly string[]`                                        | reading every key a declared relationship may carry — the configuration check refuses anything else, and the manifest writer drops the ones Foundry's own schema does not name                                                                                                                                                                      |
-| `compilesFoundryDocuments` | `compilesFoundryDocuments(config)`                        | `boolean`                                                  | checking whether a resolved configuration compiles Foundry documents at all — false only for a `documentation` package                                                                                                                                                                                                                              |
-| `PACK_DOCUMENT_TYPES`      | `const PACK_DOCUMENT_TYPES`                               | —                                                          | reading the Foundry document types this toolchain is able to compile a compendium pack of                                                                                                                                                                                                                                                           |
-| `DEFAULT_PATHS`            | `const DEFAULT_PATHS`                                     | —                                                          | reading the conventional directory layout a build reads from and writes to, relative to `rootDir`                                                                                                                                                                                                                                                   |
-| `DEFAULT_ADDRESS_SCHEME`   | `const DEFAULT_ADDRESS_SCHEME`                            | —                                                          | reading an unconfigured repository's address-scheme defaults (`prefix`, where the content tree mounts inside the package)                                                                                                                                                                                                                           |
-| `DERIVED_SYSTEM_VERSION`   | `const DERIVED_SYSTEM_VERSION`                            | —                                                          | the loader-only symbol key `defineConfig` uses internally to receive a resolved system version; not something a configuration author writes                                                                                                                                                                                                         |
-| `publishesContentPages`    | `publishesContentPages(config)`                           | `boolean`                                                  | checking whether the authored content tree contains notes beyond its homepage, shared by site, PDF, index, and Foundry address emission                                                                                                                                                                                                             |
-| `siteBase`                 | `siteBase(config)`                                        | `string`                                                   | reading the path a package's site is served at — `site.base` where the configuration states one, `/<contentPackage>/` otherwise                                                                                                                                                                                                                     |
-| `siteBuildConfig`          | `siteBuildConfig(config, { root, baseUrl, assets } = {})` | `ContentBuildConfig`                                       | selecting internal www by default, explicit root-derived CDN over configured assets, and low-level baseUrl/assets over derived values; exposes effective homepage/site.base/site.assets without changing authored configuration; the caller first validates the authored homepage with `checkHomepage`; the CLI uses it before index/body preflight |
+| Export                          | Signature                                                    | Returns                                                    | Use it when                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `defineConfig`                  | `defineConfig(config)`                                       | `ContentBuildConfig` — the frozen, defaulted configuration | validating and normalizing a content configuration; every configuration reaches this function whether authored as YAML or as `.mjs`                                                                                                                                                                                                                 |
+| `PACKAGE_KINDS`                 | `const PACKAGE_KINDS`                                        | —                                                          | reading the three kinds of Foundry package a content module can be built into — `systems`, `modules`, and `documentation`, the kind that compiles no Foundry document at all (also the Foundry install directory name for the first two)                                                                                                            |
+| `DOCUMENTATION_KIND`            | `const DOCUMENTATION_KIND`                                   | —                                                          | naming the `packageKind` value that compiles no Foundry documents, spelled once so the validator, the CLI and the compile passes cannot disagree about what it means                                                                                                                                                                                |
+| `AUTHOR_ROLES`                  | `const AUTHOR_ROLES`                                         | `readonly string[]`                                        | reading the closed list an `authors` entry's `role` is drawn from — the configuration check refuses any other value                                                                                                                                                                                                                                 |
+| `RELATIONSHIP_KEYS`             | `const RELATIONSHIP_KEYS`                                    | `readonly string[]`                                        | reading every key a declared relationship may carry — the configuration check refuses anything else, and the manifest writer drops the ones Foundry's own schema does not name                                                                                                                                                                      |
+| `compilesFoundryDocuments`      | `compilesFoundryDocuments(config)`                           | `boolean`                                                  | checking whether a resolved configuration compiles Foundry documents at all — false only for a `documentation` package                                                                                                                                                                                                                              |
+| `PACK_DOCUMENT_TYPES`           | `const PACK_DOCUMENT_TYPES`                                  | —                                                          | reading the Foundry document types this toolchain is able to compile a compendium pack of                                                                                                                                                                                                                                                           |
+| `DEFAULT_PATHS`                 | `const DEFAULT_PATHS`                                        | —                                                          | reading the conventional directory layout a build reads from and writes to, relative to `rootDir`                                                                                                                                                                                                                                                   |
+| `DEFAULT_ADDRESS_SCHEME`        | `const DEFAULT_ADDRESS_SCHEME`                               | —                                                          | reading an unconfigured repository's address-scheme defaults (`prefix`, where the content tree mounts inside the package)                                                                                                                                                                                                                           |
+| `DERIVED_SYSTEM_VERSION`        | `const DERIVED_SYSTEM_VERSION`                               | —                                                          | the loader-only symbol key `defineConfig` uses internally to receive a resolved system version; not something a configuration author writes                                                                                                                                                                                                         |
+| `publishesContentPages`         | `publishesContentPages(config)`                              | `boolean`                                                  | checking whether the authored content tree contains notes beyond its homepage, shared by site, PDF, index, and Foundry address emission                                                                                                                                                                                                             |
+| `siteBase`                      | `siteBase(config)`                                           | `string`                                                   | reading the path a package's site is served at — `site.base` where the configuration states one, `/<contentPackage>/` otherwise                                                                                                                                                                                                                     |
+| `siteBuildConfig`               | `siteBuildConfig(config, { root, baseUrl, assets } = {})`    | `ContentBuildConfig`                                       | selecting internal www by default, explicit root-derived CDN over configured assets, and low-level baseUrl/assets over derived values; exposes effective homepage/site.base/site.assets without changing authored configuration; the caller first validates the authored homepage with `checkHomepage`; the CLI uses it before index/body preflight |
+| `normalizeDiagnosticGuards`     | `normalizeDiagnosticGuards(value)`                           | `Readonly<Record<string, {code, description}[]>>`          | validating a `guards` section on its own, as `defineConfig` does                                                                                                                                                                                                                                                                                    |
+| `normalizeDiagnosticExceptions` | `normalizeDiagnosticExceptions(value, guards?, population?)` | `readonly {rule, address, reason}[]`                       | validating an `exceptions` section on its own against package-build's rules and the rules `guards` declares, refusing a `settlement.urban-share` exception when `population.mode` is `complete`                                                                                                                                                     |
 
 ## `./config`
 
@@ -3089,14 +3193,13 @@ const config = loadPackageBuildConfig();
 console.log(config.stageDir);
 ```
 
-| Export                          | Signature                                           | Returns                        | Use it when                                                                                                                                                                       |
-| ------------------------------- | --------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DERIVED_MANIFEST_KEYS`         | `const DERIVED_MANIFEST_KEYS`                       | —                              | reading which manifest keys a repository may not declare because the build derives them (declaring one is an error naming the key)                                                |
-| `normalizeSettlementExemptions` | `normalizeSettlementExemptions(value, population?)` | `readonly object[]`            | validating reasoned settlement selectors and returning frozen entries in a frozen list                                                                                            |
-| `resolvePackageBuildConfig`     | `resolvePackageBuildConfig(shared)`                 | `Readonly<PackageBuildConfig>` | validating the `packageBuild:` section from an already-loaded shared configuration — the pure half, usable without touching disk                                                  |
-| `loadPackageBuildConfig`        | `loadPackageBuildConfig()`                          | `Readonly<PackageBuildConfig>` | reading and validating the repository's resolved package-build configuration from disk, read fresh on each call rather than cached at import                                      |
-| `checkHomepage`                 | `checkHomepage(homepage, contentPackage, base?)`    | `void`                         | validating a resolved `homepage` against `contentPackage` — called by `package-build site build` before the site settings are composed, not by `resolvePackageBuildConfig` itself |
-| `fail`                          | `fail(where, problem)`                              | `never`                        | rejecting a configured value from a sibling module, naming the dotted key path it was written under, so the loader can resolve it to a line and column                            |
+| Export                      | Signature                                        | Returns                        | Use it when                                                                                                                                                                       |
+| --------------------------- | ------------------------------------------------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DERIVED_MANIFEST_KEYS`     | `const DERIVED_MANIFEST_KEYS`                    | —                              | reading which manifest keys a repository may not declare because the build derives them (declaring one is an error naming the key)                                                |
+| `resolvePackageBuildConfig` | `resolvePackageBuildConfig(shared)`              | `Readonly<PackageBuildConfig>` | validating the `packageBuild:` section from an already-loaded shared configuration — the pure half, usable without touching disk                                                  |
+| `loadPackageBuildConfig`    | `loadPackageBuildConfig()`                       | `Readonly<PackageBuildConfig>` | reading and validating the repository's resolved package-build configuration from disk, read fresh on each call rather than cached at import                                      |
+| `checkHomepage`             | `checkHomepage(homepage, contentPackage, base?)` | `void`                         | validating a resolved `homepage` against `contentPackage` — called by `package-build site build` before the site settings are composed, not by `resolvePackageBuildConfig` itself |
+| `fail`                      | `fail(where, problem, rule?)`                    | `never`                        | rejecting a configured value from a sibling module, naming the dotted key path it was written under, so the loader can resolve it to a line and column                            |
 
 ## `./prettier`
 
@@ -3216,13 +3319,13 @@ console.log(keyRootsOf(["SOHL.Item.Name", "SOHL.Actor.Name"]));
 // -> ["SOHL"]
 ```
 
-| Export                      | Signature                                                                | Returns                                                                         | Use it when                                                                                                                       |
-| --------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `keyRootsOf`                | `keyRootsOf(keys)`                                                       | `string[]`                                                                      | deriving the distinct first segments a set of declared localization keys uses, instead of configuring roots by hand               |
-| `collectScriptReferences`   | `collectScriptReferences(source, { file, roots })`                       | `ReferenceSet`                                                                  | reading every localization reference out of a script's AST (so a key named only in a JSDoc `@example` is not counted)             |
-| `collectTemplateReferences` | `collectTemplateReferences(source, { file, roots })`                     | `ReferenceSet`                                                                  | reading every localization reference out of a Handlebars template by text scan                                                    |
-| `mergeReferences`           | `mergeReferences(sets)`                                                  | `ReferenceSet`                                                                  | combining multiple files' reference sets into one before comparing against declared keys                                          |
-| `analyzeCoverage`           | `analyzeCoverage({ langSource, langFile, references, retained, roots })` | `{findings: CoverageFinding[], unreferenced: CoverageFinding[], stats: object}` | comparing what a package declares against what it references, separating must-fix findings from merely-advisory unreferenced keys |
+| Export                      | Signature                                                      | Returns                                                                         | Use it when                                                                                                                       |
+| --------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `keyRootsOf`                | `keyRootsOf(keys)`                                             | `string[]`                                                                      | deriving the distinct first segments a set of declared localization keys uses, instead of configuring roots by hand               |
+| `collectScriptReferences`   | `collectScriptReferences(source, { file, roots })`             | `ReferenceSet`                                                                  | reading every localization reference out of a script's AST (so a key named only in a JSDoc `@example` is not counted)             |
+| `collectTemplateReferences` | `collectTemplateReferences(source, { file, roots })`           | `ReferenceSet`                                                                  | reading every localization reference out of a Handlebars template by text scan                                                    |
+| `mergeReferences`           | `mergeReferences(sets)`                                        | `ReferenceSet`                                                                  | combining multiple files' reference sets into one before comparing against declared keys                                          |
+| `analyzeCoverage`           | `analyzeCoverage({ langSource, langFile, references, roots })` | `{findings: CoverageFinding[], unreferenced: CoverageFinding[], stats: object}` | comparing what a package declares against what it references, separating must-fix findings from merely-advisory unreferenced keys |
 
 ## `./deploy`
 
@@ -3399,11 +3502,11 @@ console.log(VISIBLE_ATTRIBUTES);
 // -> ["title", "placeholder", "aria-label", "alt", "data-tooltip", "data-title"]
 ```
 
-| Export                     | Signature                                   | Returns                                                             | Use it when                                                                                                                                                           |
-| -------------------------- | ------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `VISIBLE_ATTRIBUTES`       | `const VISIBLE_ATTRIBUTES`                  | —                                                                   | reading the template attributes whose value a user actually reads (tooltip, placeholder, screen-reader text), so their English is checked as strictly as heading text |
-| `findHardcodedText`        | `findHardcodedText(source, { allow } = {})` | `TemplateFinding[]`                                                 | finding every user-visible literal a template leaves untranslated; `allow` is the explicit, reasoned escape hatch for a literal that is deliberately not a key        |
-| `findTemplateSyntaxErrors` | `findTemplateSyntaxErrors(source)`          | `TemplateFinding[]` — one finding when it does not parse, else none | checking whether Handlebars can parse a template at all, without needing any helper it calls to exist                                                                 |
+| Export                     | Signature                          | Returns                                                             | Use it when                                                                                                                                                           |
+| -------------------------- | ---------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VISIBLE_ATTRIBUTES`       | `const VISIBLE_ATTRIBUTES`         | —                                                                   | reading the template attributes whose value a user actually reads (tooltip, placeholder, screen-reader text), so their English is checked as strictly as heading text |
+| `findHardcodedText`        | `findHardcodedText(source)`        | `TemplateFinding[]`                                                 | finding every user-visible literal a template leaves untranslated; each finding's `address` is the literal a `lang.hardcoded-text` exception names                    |
+| `findTemplateSyntaxErrors` | `findTemplateSyntaxErrors(source)` | `TemplateFinding[]` — one finding when it does not parse, else none | checking whether Handlebars can parse a template at all, without needing any helper it calls to exist                                                                 |
 
 ## `./changelog`
 
@@ -3448,392 +3551,434 @@ one of them a status:
   documented here is internal, and a function documented here under an internal
   module is documented without being a supported contract.
 
-| Module                               | Status    |
-| ------------------------------------ | --------- |
-| `engine/actor-compiler`              | internal  |
-| `engine/address-charset`             | internal  |
-| `engine/address-diff`                | internal  |
-| `engine/address-fields`              | internal  |
-| `engine/address-render`              | internal  |
-| `engine/address-values`              | internal  |
-| `engine/address`                     | internal  |
-| `engine/anchored-sections`           | internal  |
-| `engine/anchors`                     | internal  |
-| `engine/appearance-features`         | internal  |
-| `engine/appearance-profile`          | internal  |
-| `engine/art-alternatives`            | internal  |
-| `engine/art-archive`                 | internal  |
-| `engine/art-being-ratio`             | internal  |
-| `engine/art-composition`             | supported |
-| `engine/art-fields`                  | internal  |
-| `engine/art-index-input`             | supported |
-| `engine/art-inputs`                  | supported |
-| `engine/art-master-render`           | internal  |
-| `engine/art-masters`                 | internal  |
-| `engine/art-naming`                  | internal  |
-| `engine/art-packages`                | supported |
-| `engine/art-primary-note`            | supported |
-| `engine/art-provenance-core`         | internal  |
-| `engine/art-provenance`              | supported |
-| `engine/art-public-derivative`       | supported |
-| `engine/art-render-cache`            | internal  |
-| `engine/art-slots`                   | internal  |
-| `engine/art-source`                  | internal  |
-| `engine/art-subjects`                | supported |
-| `engine/asset-bindings`              | internal  |
-| `engine/asset-index`                 | supported |
-| `engine/asset-references`            | supported |
-| `engine/asset-shipping`              | supported |
-| `engine/asset-types`                 | supported |
-| `engine/azgaar-map`                  | internal  |
-| `engine/base-compiler`               | supported |
-| `engine/base-styles`                 | internal  |
-| `engine/being-age`                   | supported |
-| `engine/being-measurements`          | internal  |
-| `engine/build-assets`                | internal  |
-| `engine/bundle-notes`                | supported |
-| `engine/bundles`                     | supported |
-| `engine/calendar-artifacts`          | supported |
-| `engine/calendar-choice`             | supported |
-| `engine/calendar-format`             | internal  |
-| `engine/calendar-human`              | internal  |
-| `engine/calendar-notes`              | supported |
-| `engine/calendars`                   | supported |
-| `engine/cdn-publish`                 | internal  |
-| `engine/changelog-group`             | internal  |
-| `engine/changelog-labels`            | internal  |
-| `engine/changelog-lint`              | internal  |
-| `engine/code-fences`                 | supported |
-| `engine/compendiums`                 | supported |
-| `engine/compile-corpus`              | internal  |
-| `engine/content-address`             | supported |
-| `engine/content-alerts`              | internal  |
-| `engine/content-blocks`              | internal  |
-| `engine/content-charset`             | supported |
-| `engine/content-embeds`              | supported |
-| `engine/content-expand`              | internal  |
-| `engine/content-figures`             | internal  |
-| `engine/content-footnotes`           | internal  |
-| `engine/content-format-check`        | internal  |
-| `engine/content-format`              | internal  |
-| `engine/content-glyphs`              | internal  |
-| `engine/content-html`                | supported |
-| `engine/content-icons`               | supported |
-| `engine/content-images`              | supported |
-| `engine/content-index`               | supported |
-| `engine/content-links`               | supported |
-| `engine/content-lint`                | supported |
-| `engine/content-package`             | supported |
-| `engine/content-render`              | supported |
-| `engine/content-scripts`             | internal  |
-| `engine/content-scroll`              | internal  |
-| `engine/content-session`             | supported |
-| `engine/content-slug`                | supported |
-| `engine/content-sources`             | supported |
-| `engine/content-spans`               | internal  |
-| `engine/content-styles`              | internal  |
-| `engine/content-symbols`             | internal  |
-| `engine/content-tables`              | supported |
-| `engine/content-tasklists`           | supported |
-| `engine/content-timings`             | internal  |
-| `engine/content-tree`                | supported |
-| `engine/content-verse`               | internal  |
-| `engine/converter-data`              | supported |
-| `engine/core-report`                 | internal  |
-| `engine/core-vocabulary`             | internal  |
-| `engine/culture-choice`              | supported |
-| `engine/command-documentation-check` | internal  |
-| `engine/culture-parents`             | internal  |
-| `engine/culture-reach`               | internal  |
-| `engine/culture-terms`               | internal  |
-| `engine/current-date`                | supported |
-| `engine/data-keys`                   | internal  |
-| `engine/date-conversion`             | supported |
-| `engine/declaration-check`           | internal  |
-| `engine/declared-sections`           | internal  |
-| `engine/deep-merge`                  | internal  |
-| `engine/definition-list`             | supported |
-| `engine/dependency-bump`             | internal  |
-| `engine/derived-fields`              | supported |
-| `engine/derived-sections`            | internal  |
-| `engine/diagnostics`                 | internal  |
-| `engine/dictionary-html`             | internal  |
-| `engine/dictionary-layout`           | supported |
-| `engine/dictionary-rows`             | supported |
-| `engine/documentation-commands`      | internal  |
-| `engine/docs-texinfo`                | internal  |
-| `engine/docs-texinfo-text`           | internal  |
-| `engine/info-build`                  | internal  |
-| `engine/docs-checks`                 | internal  |
-| `engine/runnable-documentation`      | internal  |
-| `engine/document-subtypes`           | supported |
-| `engine/download-cache`              | internal  |
-| `engine/draft-notice`                | supported |
-| `engine/encoding-integrity`          | internal  |
-| `engine/encoding-language`           | supported |
-| `engine/encoding-lexicon`            | supported |
-| `engine/encoding-notes`              | supported |
-| `engine/encoding-script-check`       | internal  |
-| `engine/encoding-sounds`             | internal  |
-| `engine/encoding-standard`           | internal  |
-| `engine/encoding-template`           | internal  |
-| `engine/encoding-terms`              | internal  |
-| `engine/encoding`                    | supported |
-| `engine/english-names`               | internal  |
-| `engine/event-fields`                | internal  |
-| `engine/event-rows`                  | internal  |
-| `engine/event-views`                 | internal  |
-| `engine/exported-scene`              | supported |
-| `engine/extension-attributes`        | internal  |
-| `engine/field-reference`             | internal  |
-| `engine/field-spec`                  | internal  |
-| `engine/first-use`                   | supported |
-| `engine/folder-notes`                | supported |
-| `engine/font-outlines`               | internal  |
-| `engine/foreign-catalog`             | internal  |
-| `engine/forge-url`                   | internal  |
-| `engine/format-generated`            | supported |
-| `engine/foundry-entries`             | supported |
-| `engine/frontmatter-lint`            | internal  |
-| `engine/frontmatter`                 | supported |
-| `engine/generate`                    | supported |
-| `engine/generated-sections`          | internal  |
-| `engine/glossary-entries`            | supported |
-| `engine/glossary-language`           | internal  |
-| `engine/heading-attributes`          | internal  |
-| `engine/helpers`                     | supported |
-| `engine/holdings`                    | supported |
-| `engine/homepage`                    | supported |
-| `engine/html-minify`                 | internal  |
-| `engine/ids`                         | supported |
-| `engine/index-records`               | internal  |
-| `engine/index`                       | supported |
-| `engine/infobox-registry`            | supported |
-| `engine/infobox-render`              | supported |
-| `engine/infobox`                     | supported |
-| `engine/item-compiler`               | internal  |
-| `engine/item-docs`                   | supported |
-| `engine/item-entries`                | internal  |
-| `engine/item-registry`               | supported |
-| `engine/item-terms`                  | internal  |
-| `engine/items-coverage`              | internal  |
-| `engine/journals`                    | supported |
-| `engine/key-case-collisions`         | internal  |
-| `engine/language-data`               | internal  |
-| `engine/language-names`              | internal  |
-| `engine/language-rows`               | internal  |
-| `engine/language-tag`                | internal  |
-| `engine/language-terms`              | internal  |
-| `engine/language-words`              | internal  |
-| `engine/language-writings`           | internal  |
-| `engine/lexical-sections`            | supported |
-| `engine/lexical-selection`           | internal  |
-| `engine/literature-notes`            | internal  |
-| `engine/literature-works`            | internal  |
-| `engine/macros`                      | supported |
-| `engine/map-build`                   | supported |
-| `engine/map-dot`                     | supported |
-| `engine/map-graphviz`                | supported |
-| `engine/map-layout`                  | supported |
-| `engine/map-places`                  | supported |
-| `engine/markdown-blocks`             | internal  |
-| `engine/markdown-expressions`        | supported |
-| `engine/markdownlint-run`            | internal  |
-| `engine/market-class`                | supported |
-| `engine/markup-validation`           | supported |
-| `engine/metadata-index`              | supported |
-| `engine/metre-declaration`           | internal  |
-| `engine/movement-profile-terms`      | internal  |
-| `engine/movement-profiles`           | internal  |
-| `engine/name-forms`                  | internal  |
-| `engine/name-markup`                 | supported |
-| `engine/name-refs`                   | internal  |
-| `engine/name-rows`                   | supported |
-| `engine/name-sort`                   | internal  |
-| `engine/names`                       | supported |
-| `engine/near-miss`                   | internal  |
-| `engine/note-addresses`              | internal  |
-| `engine/note-cache`                  | internal  |
-| `engine/note-calendars`              | internal  |
-| `engine/note-claims`                 | supported |
-| `engine/note-dates`                  | supported |
-| `engine/note-event-terms`            | internal  |
-| `engine/note-events`                 | internal  |
-| `engine/note-format`                 | internal  |
-| `engine/note-frontmatter`            | internal  |
-| `engine/note-ids`                    | supported |
-| `engine/note-language`               | internal  |
-| `engine/note-matter`                 | internal  |
-| `engine/note-package`                | supported |
-| `engine/note-page`                   | supported |
-| `engine/note-schemas`                | supported |
-| `engine/note-state`                  | supported |
-| `engine/note-vocabulary`             | supported |
-| `engine/npc-generate`                | internal  |
-| `engine/number-words`                | internal  |
-| `engine/occupation-choice`           | internal  |
-| `engine/office-holders`              | internal  |
-| `engine/pack-config`                 | supported |
-| `engine/pack-router`                 | supported |
-| `engine/packagebuild-index`          | supported |
-| `engine/packages`                    | supported |
-| `engine/page-breaks`                 | internal  |
-| `engine/page-lists`                  | internal  |
-| `engine/path-charset`                | supported |
-| `engine/path-token`                  | internal  |
-| `engine/pathnames`                   | supported |
-| `engine/pdf-build`                   | supported |
-| `engine/pdf-coverage`                | internal  |
-| `engine/pdf-fonts`                   | supported |
-| `engine/pdf-images`                  | internal  |
-| `engine/pdf-index`                   | internal  |
-| `engine/pdf-pages`                   | internal  |
-| `engine/pdf-render`                  | supported |
-| `engine/pdf-toc`                     | supported |
-| `engine/phonetic-fonts`              | supported |
-| `engine/place-kinds`                 | internal  |
-| `engine/place-relation-terms`        | supported |
-| `engine/place-relations`             | supported |
-| `engine/population-journals`         | internal  |
-| `engine/population-values`           | internal  |
-| `engine/populations`                 | supported |
-| `engine/publication-records`         | internal  |
-| `engine/portrait-compose`            | internal  |
-| `engine/portrait-prompt`             | internal  |
-| `engine/post-fields`                 | internal  |
-| `engine/prepared-only`               | internal  |
-| `engine/preview-current-date`        | internal  |
-| `engine/preview-index`               | supported |
-| `engine/preview-source`              | internal  |
-| `engine/project-init`                | internal  |
-| `engine/prose-config`                | internal  |
-| `engine/prose-lint`                  | internal  |
-| `engine/rank-ladder`                 | internal  |
-| `engine/read-stdin`                  | internal  |
-| `engine/readability-lint`            | internal  |
-| `engine/reckoning-markers`           | supported |
-| `engine/reference-targets`           | internal  |
-| `engine/region-events`               | supported |
-| `engine/related-pages`               | internal  |
-| `engine/roman-characters`            | supported |
-| `engine/roman-run`                   | internal  |
-| `engine/roman-verse`                 | internal  |
-| `engine/romandon`                    | internal  |
-| `engine/run-rows`                    | internal  |
-| `engine/run-words`                   | internal  |
-| `engine/runtime-only-fields`         | supported |
-| `engine/scene-levels`                | supported |
-| `engine/scenes`                      | supported |
-| `engine/schema-check`                | internal  |
-| `engine/schema-extract`              | internal  |
-| `engine/script-direction`            | internal  |
-| `engine/script-emphasis-terms`       | internal  |
-| `engine/script-emphasis`             | internal  |
-| `engine/script-font-delivery`        | internal  |
-| `engine/script-fonts`                | internal  |
-| `engine/secret-mentions`             | internal  |
-| `engine/secret-reference-terms`      | internal  |
-| `engine/secret-references`           | supported |
-| `engine/see-also`                    | supported |
-| `engine/seeded-draw`                 | internal  |
-| `engine/settlement-authoring`        | internal  |
-| `engine/settlement-bands`            | internal  |
-| `engine/settlement-generate`         | internal  |
-| `engine/settlement-inputs`           | internal  |
-| `engine/settlement-model`            | internal  |
-| `engine/settlement-names`            | internal  |
-| `engine/settlement-placement`        | internal  |
-| `engine/settlement-population`       | internal  |
-| `engine/settlement-selection`        | internal  |
-| `engine/settlement-source`           | internal  |
-| `engine/settlement-tables`           | supported |
-| `engine/settlement-terms`            | internal  |
-| `engine/site-tables`                 | internal  |
-| `engine/site-terms`                  | internal  |
-| `engine/settlement-urban`            | internal  |
-| `engine/shortcode-references`        | internal  |
-| `engine/site-build`                  | supported |
-| `engine/site-config`                 | internal  |
-| `engine/site-files`                  | internal  |
-| `engine/site-index`                  | supported |
-| `engine/site-maps`                   | supported |
-| `engine/site-origins`                | internal  |
-| `engine/site-page`                   | supported |
-| `engine/site-preview`                | supported |
-| `engine/site-reach`                  | internal  |
-| `engine/site-render`                 | internal  |
-| `engine/site-root`                   | internal  |
-| `engine/site-search`                 | internal  |
-| `engine/site-serve-http`             | internal  |
-| `engine/site-texinfo`                | internal  |
-| `engine/site-serve`                  | internal  |
-| `engine/site-theme-banner`           | internal  |
-| `engine/site-theme-urls`             | internal  |
-| `engine/site-theme`                  | internal  |
-| `engine/social-tie-terms`            | internal  |
-| `engine/social-ties`                 | internal  |
-| `engine/sql-memory-limit`            | internal  |
-| `engine/sql-tables`                  | internal  |
-| `engine/sql-timings`                 | internal  |
-| `engine/standing-terms`              | internal  |
-| `engine/standings`                   | internal  |
-| `engine/stub-lint`                   | supported |
-| `engine/subtype-registry`            | supported |
-| `engine/svg-derivative-css`          | internal  |
-| `engine/svg-theme`                   | internal  |
-| `engine/system-block`                | supported |
-| `engine/system-item-entries`         | internal  |
-| `engine/system-vocabulary`           | internal  |
-| `engine/systems`                     | supported |
-| `engine/typographer`                 | internal  |
-| `engine/unique-items`                | internal  |
-| `engine/user-agent-rules`            | internal  |
-| `engine/user-agent`                  | internal  |
-| `engine/vehicle-appearance-terms`    | supported |
-| `engine/vehicle-appearance`          | supported |
-| `engine/vehicle-data`                | internal  |
-| `engine/vehicle-prompt`              | supported |
-| `engine/vehicle-terms`               | internal  |
-| `engine/verb-pattern`                | internal  |
-| `engine/verse-format`                | internal  |
-| `engine/verse-metre`                 | internal  |
-| `engine/verse-regions`               | internal  |
-| `engine/walk-files`                  | internal  |
-| `engine/wikilink-pattern`            | supported |
-| `engine/wikilink-syntax`             | supported |
-| `engine/wikilinks`                   | supported |
-| `engine/word-book`                   | internal  |
-| `engine/word-citations`              | internal  |
-| `engine/word-classes`                | internal  |
-| `engine/word-forms`                  | internal  |
-| `engine/word-inflections`            | supported |
-| `engine/word-pattern`                | internal  |
-| `engine/word-rows`                   | internal  |
-| `engine/word-terms`                  | internal  |
-| `engine/yaml-lint`                   | internal  |
-| `sohl/actors`                        | supported |
-| `sohl/affiliation-standings`         | supported |
-| `sohl/being-info`                    | supported |
-| `sohl/craft-expense`                 | internal  |
-| `sohl/default-item-art`              | supported |
-| `sohl/document-subtypes`             | supported |
-| `sohl/index`                         | supported |
-| `sohl/infobox`                       | supported |
-| `sohl/item-builders`                 | supported |
-| `sohl/item-fields`                   | internal  |
-| `sohl/items`                         | supported |
-| `sohl/kb-passes`                     | supported |
-| `sohl/note-schemas`                  | internal  |
-| `sohl/skill-base`                    | internal  |
-| `hm3/actors`                         | supported |
-| `hm3/default-item-art`               | supported |
-| `hm3/document-subtypes`              | supported |
-| `hm3/index`                          | supported |
-| `hm3/infobox`                        | supported |
-| `hm3/item-builders`                  | supported |
-| `hm3/item-fields`                    | supported |
-| `hm3/items`                          | supported |
-| `hm3/template-priority`              | supported |
+| Module                                    | Status    |
+| ----------------------------------------- | --------- |
+| `engine/actor-compiler`                   | internal  |
+| `engine/address-charset`                  | internal  |
+| `engine/address-diff`                     | internal  |
+| `engine/address-fields`                   | internal  |
+| `engine/address-render`                   | internal  |
+| `engine/address-values`                   | internal  |
+| `engine/address`                          | internal  |
+| `engine/anchored-sections`                | internal  |
+| `engine/anchors`                          | internal  |
+| `engine/appearance-features`              | internal  |
+| `engine/appearance-profile`               | internal  |
+| `engine/art-alternatives`                 | internal  |
+| `engine/art-archive`                      | internal  |
+| `engine/art-being-ratio`                  | internal  |
+| `engine/art-composition`                  | supported |
+| `engine/art-fields`                       | internal  |
+| `engine/art-index-input`                  | supported |
+| `engine/art-inputs`                       | supported |
+| `engine/art-master-render`                | internal  |
+| `engine/art-masters`                      | internal  |
+| `engine/art-naming`                       | internal  |
+| `engine/art-packages`                     | supported |
+| `engine/art-primary-note`                 | supported |
+| `engine/art-provenance-core`              | internal  |
+| `engine/art-provenance`                   | supported |
+| `engine/art-public-derivative`            | supported |
+| `engine/art-render-cache`                 | internal  |
+| `engine/art-slots`                        | internal  |
+| `engine/art-source`                       | internal  |
+| `engine/art-subjects`                     | supported |
+| `engine/asset-bindings`                   | internal  |
+| `engine/asset-index`                      | supported |
+| `engine/asset-references`                 | supported |
+| `engine/asset-shipping`                   | supported |
+| `engine/asset-types`                      | supported |
+| `engine/azgaar-map`                       | internal  |
+| `engine/base-compiler`                    | supported |
+| `engine/base-styles`                      | internal  |
+| `engine/being-age`                        | supported |
+| `engine/being-measurements`               | internal  |
+| `engine/build-assets`                     | internal  |
+| `engine/bundle-notes`                     | supported |
+| `engine/bundles`                          | supported |
+| `engine/calendar-artifacts`               | supported |
+| `engine/calendar-choice`                  | supported |
+| `engine/calendar-format`                  | internal  |
+| `engine/calendar-human`                   | internal  |
+| `engine/calendar-notes`                   | supported |
+| `engine/calendars`                        | supported |
+| `engine/cdn-publish`                      | internal  |
+| `engine/changelog-group`                  | internal  |
+| `engine/changelog-labels`                 | internal  |
+| `engine/changelog-lint`                   | internal  |
+| `engine/code-fences`                      | supported |
+| `engine/compendiums`                      | supported |
+| `engine/compile-corpus`                   | internal  |
+| `engine/content-address`                  | supported |
+| `engine/content-alerts`                   | internal  |
+| `engine/content-blocks`                   | internal  |
+| `engine/content-charset`                  | supported |
+| `engine/content-embeds`                   | supported |
+| `engine/content-expand`                   | internal  |
+| `engine/content-figures`                  | internal  |
+| `engine/content-footnotes`                | internal  |
+| `engine/content-format-check`             | internal  |
+| `engine/content-format`                   | internal  |
+| `engine/content-glyphs`                   | internal  |
+| `engine/content-html`                     | supported |
+| `engine/content-icons`                    | supported |
+| `engine/content-images`                   | supported |
+| `engine/content-index`                    | supported |
+| `engine/content-links`                    | supported |
+| `engine/content-lint`                     | supported |
+| `engine/content-package`                  | supported |
+| `engine/content-render`                   | supported |
+| `engine/content-scripts`                  | internal  |
+| `engine/content-scroll`                   | internal  |
+| `engine/content-session`                  | supported |
+| `engine/content-slug`                     | supported |
+| `engine/content-sources`                  | supported |
+| `engine/content-spans`                    | internal  |
+| `engine/content-styles`                   | internal  |
+| `engine/content-symbols`                  | internal  |
+| `engine/content-tables`                   | supported |
+| `engine/content-tasklists`                | supported |
+| `engine/content-timings`                  | internal  |
+| `engine/content-tree`                     | supported |
+| `engine/content-verse`                    | internal  |
+| `engine/converter-data`                   | supported |
+| `engine/core-report`                      | internal  |
+| `engine/core-vocabulary`                  | internal  |
+| `engine/culture-choice`                   | supported |
+| `engine/command-documentation-check`      | internal  |
+| `engine/culture-parents`                  | internal  |
+| `engine/culture-reach`                    | internal  |
+| `engine/culture-terms`                    | internal  |
+| `engine/current-date`                     | supported |
+| `engine/data-keys`                        | internal  |
+| `engine/date-conversion`                  | supported |
+| `engine/declaration-check`                | internal  |
+| `engine/declared-sections`                | internal  |
+| `engine/deep-merge`                       | internal  |
+| `engine/definition-list`                  | supported |
+| `engine/dependency-bump`                  | internal  |
+| `engine/derived-fields`                   | supported |
+| `engine/derived-sections`                 | internal  |
+| `engine/diagnostic-rules`                 | internal  |
+| `engine/diagnostics`                      | internal  |
+| `engine/dictionary-html`                  | internal  |
+| `engine/dictionary-layout`                | supported |
+| `engine/dictionary-rows`                  | supported |
+| `engine/documentation-commands`           | internal  |
+| `engine/docs-texinfo`                     | internal  |
+| `engine/docs-texinfo-text`                | internal  |
+| `engine/info-build`                       | internal  |
+| `engine/docs-checks`                      | internal  |
+| `engine/runnable-documentation`           | internal  |
+| `engine/document-subtypes`                | supported |
+| `engine/download-cache`                   | internal  |
+| `engine/draft-notice`                     | supported |
+| `engine/encoding-integrity`               | internal  |
+| `engine/encoding-language`                | supported |
+| `engine/encoding-lexicon`                 | supported |
+| `engine/encoding-notes`                   | supported |
+| `engine/encoding-script-check`            | internal  |
+| `engine/encoding-sounds`                  | internal  |
+| `engine/encoding-standard`                | internal  |
+| `engine/encoding-template`                | internal  |
+| `engine/encoding-terms`                   | internal  |
+| `engine/encoding`                         | supported |
+| `engine/english-names`                    | internal  |
+| `engine/event-fields`                     | internal  |
+| `engine/event-rows`                       | internal  |
+| `engine/event-views`                      | internal  |
+| `engine/exception-run`                    | supported |
+| `engine/exported-scene`                   | supported |
+| `engine/extension-attributes`             | internal  |
+| `engine/field-reference`                  | internal  |
+| `engine/field-spec`                       | internal  |
+| `engine/first-use`                        | supported |
+| `engine/folder-notes`                     | supported |
+| `engine/font-outlines`                    | internal  |
+| `engine/foreign-catalog`                  | internal  |
+| `engine/forge-url`                        | internal  |
+| `engine/format-generated`                 | supported |
+| `engine/foundry-entries`                  | supported |
+| `engine/frontmatter-lint`                 | internal  |
+| `engine/frontmatter`                      | supported |
+| `engine/generate`                         | supported |
+| `engine/generated-sections`               | internal  |
+| `engine/glossary-entries`                 | supported |
+| `engine/glossary-language`                | internal  |
+| `engine/heading-attributes`               | internal  |
+| `engine/helpers`                          | supported |
+| `engine/holdings`                         | supported |
+| `engine/homepage`                         | supported |
+| `engine/html-minify`                      | internal  |
+| `engine/ids`                              | supported |
+| `engine/index-records`                    | internal  |
+| `engine/index`                            | supported |
+| `engine/infobox-registry`                 | supported |
+| `engine/infobox-render`                   | supported |
+| `engine/infobox`                          | supported |
+| `engine/item-compiler`                    | internal  |
+| `engine/item-docs`                        | supported |
+| `engine/item-entries`                     | internal  |
+| `engine/item-registry`                    | supported |
+| `engine/item-terms`                       | internal  |
+| `engine/items-coverage`                   | internal  |
+| `engine/journals`                         | supported |
+| `engine/key-case-collisions`              | internal  |
+| `engine/language-data`                    | internal  |
+| `engine/language-names`                   | internal  |
+| `engine/language-rows`                    | internal  |
+| `engine/language-tag`                     | internal  |
+| `engine/language-terms`                   | internal  |
+| `engine/language-words`                   | internal  |
+| `engine/language-writings`                | internal  |
+| `engine/lexical-sections`                 | supported |
+| `engine/lexical-selection`                | internal  |
+| `engine/literature-notes`                 | internal  |
+| `engine/literature-works`                 | internal  |
+| `engine/macros`                           | supported |
+| `engine/map-build`                        | supported |
+| `engine/map-dot`                          | supported |
+| `engine/map-graphviz`                     | supported |
+| `engine/map-layout`                       | supported |
+| `engine/map-places`                       | supported |
+| `engine/markdown-blocks`                  | internal  |
+| `engine/markdown-expressions`             | supported |
+| `engine/markdownlint-run`                 | internal  |
+| `engine/market-class`                     | supported |
+| `engine/markup-validation`                | supported |
+| `engine/metadata-index`                   | supported |
+| `engine/metre-declaration`                | internal  |
+| `engine/movement-profile-terms`           | internal  |
+| `engine/movement-profiles`                | internal  |
+| `engine/name-forms`                       | internal  |
+| `engine/name-markup`                      | supported |
+| `engine/name-refs`                        | internal  |
+| `engine/name-rows`                        | supported |
+| `engine/name-sort`                        | internal  |
+| `engine/names`                            | supported |
+| `engine/near-miss`                        | internal  |
+| `engine/note-addresses`                   | internal  |
+| `engine/note-cache`                       | internal  |
+| `engine/note-calendars`                   | internal  |
+| `engine/note-claims`                      | supported |
+| `engine/note-dates`                       | supported |
+| `engine/note-event-terms`                 | internal  |
+| `engine/note-events`                      | internal  |
+| `engine/note-format`                      | internal  |
+| `engine/note-frontmatter`                 | internal  |
+| `engine/note-ids`                         | supported |
+| `engine/note-language`                    | internal  |
+| `engine/note-matter`                      | internal  |
+| `engine/note-package`                     | supported |
+| `engine/note-page`                        | supported |
+| `engine/note-schemas`                     | supported |
+| `engine/note-state`                       | supported |
+| `engine/note-vocabulary`                  | supported |
+| `engine/npc-generate`                     | internal  |
+| `engine/number-words`                     | internal  |
+| `engine/occupation-choice`                | internal  |
+| `engine/office-holders`                   | internal  |
+| `engine/office-privacy`                   | internal  |
+| `engine/pack-config`                      | supported |
+| `engine/pack-router`                      | supported |
+| `engine/packagebuild-index`               | supported |
+| `engine/packages`                         | supported |
+| `engine/page-breaks`                      | internal  |
+| `engine/page-lists`                       | internal  |
+| `engine/path-charset`                     | supported |
+| `engine/path-token`                       | internal  |
+| `engine/pathnames`                        | supported |
+| `engine/pdf-build`                        | supported |
+| `engine/pdf-coverage`                     | internal  |
+| `engine/pdf-exceptions`                   | internal  |
+| `engine/pdf-fonts`                        | supported |
+| `engine/pdf-images`                       | internal  |
+| `engine/pdf-index`                        | internal  |
+| `engine/pdf-pages`                        | internal  |
+| `engine/pdf-render`                       | supported |
+| `engine/pdf-toc`                          | supported |
+| `engine/phonetic-fonts`                   | supported |
+| `engine/place-kinds`                      | internal  |
+| `engine/place-relation-terms`             | supported |
+| `engine/place-relations`                  | supported |
+| `engine/population-journals`              | internal  |
+| `engine/population-values`                | internal  |
+| `engine/populations`                      | supported |
+| `engine/publication-records`              | internal  |
+| `engine/portrait-compose`                 | internal  |
+| `engine/portrait-prompt`                  | internal  |
+| `engine/post-fields`                      | internal  |
+| `engine/prepared-only`                    | internal  |
+| `engine/preview-current-date`             | internal  |
+| `engine/preview-index`                    | supported |
+| `engine/preview-source`                   | internal  |
+| `engine/project-init`                     | internal  |
+| `engine/prose-config`                     | internal  |
+| `engine/prose-lint`                       | internal  |
+| `engine/rank-ladder`                      | internal  |
+| `engine/read-stdin`                       | internal  |
+| `engine/readability-lint`                 | internal  |
+| `engine/reckoning-markers`                | supported |
+| `engine/reference-targets`                | internal  |
+| `engine/region-events`                    | supported |
+| `engine/related-pages`                    | internal  |
+| `engine/roman-characters`                 | supported |
+| `engine/roman-run`                        | internal  |
+| `engine/roman-verse`                      | internal  |
+| `engine/romandon`                         | internal  |
+| `engine/rule-registry`                    | internal  |
+| `engine/rules-affiliation-office`         | internal  |
+| `engine/rules-art`                        | internal  |
+| `engine/rules-art-composition-validation` | internal  |
+| `engine/rules-art-provenance`             | internal  |
+| `engine/rules-art-provenance-more`        | internal  |
+| `engine/rules-art-writer`                 | internal  |
+| `engine/rules-calendar`                   | internal  |
+| `engine/rules-calendar-format`            | internal  |
+| `engine/rules-config`                     | internal  |
+| `engine/rules-content-blocks`             | internal  |
+| `engine/rules-content-index`              | internal  |
+| `engine/rules-content-links`              | internal  |
+| `engine/rules-content-lint`               | internal  |
+| `engine/rules-content-scroll`             | internal  |
+| `engine/rules-content-spans`              | internal  |
+| `engine/rules-data-keys`                  | internal  |
+| `engine/rules-date-runtime`               | internal  |
+| `engine/rules-expressions`                | internal  |
+| `engine/rules-external-guards`            | internal  |
+| `engine/rules-frontmatter`                | internal  |
+| `engine/rules-frontmatter-delegated`      | internal  |
+| `engine/rules-frontmatter-more`           | internal  |
+| `engine/rules-frontmatter-people`         | internal  |
+| `engine/rules-glossary`                   | internal  |
+| `engine/rules-homepage-name`              | internal  |
+| `engine/rules-names-and-references`       | internal  |
+| `engine/rules-p1a-frontmatter`            | internal  |
+| `engine/rules-p1b-publishing`             | internal  |
+| `engine/rules-p1c-cli`                    | internal  |
+| `engine/rules-p1d-tooling`                | internal  |
+| `engine/rules-p2-remaining`               | internal  |
+| `engine/rules-page-lists`                 | internal  |
+| `engine/rules-span-helpers`               | internal  |
+| `engine/rules-sql-tables`                 | internal  |
+| `engine/rules-table-figure`               | internal  |
+| `engine/rules-verse-remaining`            | internal  |
+| `engine/run-rows`                         | internal  |
+| `engine/run-words`                        | internal  |
+| `engine/runtime-only-fields`              | supported |
+| `engine/scene-levels`                     | supported |
+| `engine/scenes`                           | supported |
+| `engine/schema-check`                     | internal  |
+| `engine/schema-extract`                   | internal  |
+| `engine/script-direction`                 | internal  |
+| `engine/script-emphasis-terms`            | internal  |
+| `engine/script-emphasis`                  | internal  |
+| `engine/script-font-delivery`             | internal  |
+| `engine/script-fonts`                     | internal  |
+| `engine/secret-mentions`                  | internal  |
+| `engine/secret-reference-terms`           | internal  |
+| `engine/secret-references`                | supported |
+| `engine/see-also`                         | supported |
+| `engine/seeded-draw`                      | internal  |
+| `engine/settlement-authoring`             | internal  |
+| `engine/settlement-bands`                 | internal  |
+| `engine/settlement-generate`              | internal  |
+| `engine/settlement-inputs`                | internal  |
+| `engine/settlement-model`                 | internal  |
+| `engine/settlement-names`                 | internal  |
+| `engine/settlement-placement`             | internal  |
+| `engine/settlement-population`            | internal  |
+| `engine/settlement-rules`                 | internal  |
+| `engine/settlement-selection`             | internal  |
+| `engine/settlement-source`                | internal  |
+| `engine/settlement-tables`                | supported |
+| `engine/settlement-terms`                 | internal  |
+| `engine/site-tables`                      | internal  |
+| `engine/site-terms`                       | internal  |
+| `engine/settlement-urban`                 | internal  |
+| `engine/shortcode-references`             | internal  |
+| `engine/site-build`                       | supported |
+| `engine/site-config`                      | internal  |
+| `engine/site-files`                       | internal  |
+| `engine/site-index`                       | supported |
+| `engine/site-maps`                        | supported |
+| `engine/site-origins`                     | internal  |
+| `engine/site-page`                        | supported |
+| `engine/site-preview`                     | supported |
+| `engine/site-reach`                       | internal  |
+| `engine/site-render`                      | internal  |
+| `engine/site-root`                        | internal  |
+| `engine/site-search`                      | internal  |
+| `engine/site-serve-http`                  | internal  |
+| `engine/site-texinfo`                     | internal  |
+| `engine/site-serve`                       | internal  |
+| `engine/site-theme-banner`                | internal  |
+| `engine/site-theme-urls`                  | internal  |
+| `engine/site-theme`                       | internal  |
+| `engine/social-tie-terms`                 | internal  |
+| `engine/social-ties`                      | internal  |
+| `engine/sql-memory-limit`                 | internal  |
+| `engine/sql-tables`                       | internal  |
+| `engine/sql-timings`                      | internal  |
+| `engine/standing-terms`                   | internal  |
+| `engine/standings`                        | internal  |
+| `engine/stub-lint`                        | supported |
+| `engine/subtype-registry`                 | supported |
+| `engine/svg-derivative-css`               | internal  |
+| `engine/svg-theme`                        | internal  |
+| `engine/system-block`                     | supported |
+| `engine/system-item-entries`              | internal  |
+| `engine/system-vocabulary`                | internal  |
+| `engine/systems`                          | supported |
+| `engine/typographer`                      | internal  |
+| `engine/unique-items`                     | internal  |
+| `engine/user-agent-rules`                 | internal  |
+| `engine/user-agent`                       | internal  |
+| `engine/vehicle-appearance-terms`         | supported |
+| `engine/vehicle-appearance`               | supported |
+| `engine/vehicle-data`                     | internal  |
+| `engine/vehicle-prompt`                   | supported |
+| `engine/vehicle-terms`                    | internal  |
+| `engine/verb-pattern`                     | internal  |
+| `engine/verse-format`                     | internal  |
+| `engine/verse-metre`                      | internal  |
+| `engine/verse-regions`                    | internal  |
+| `engine/walk-files`                       | internal  |
+| `engine/wikilink-pattern`                 | supported |
+| `engine/wikilink-syntax`                  | supported |
+| `engine/wikilinks`                        | supported |
+| `engine/word-book`                        | internal  |
+| `engine/word-citations`                   | internal  |
+| `engine/word-classes`                     | internal  |
+| `engine/word-forms`                       | internal  |
+| `engine/word-inflections`                 | supported |
+| `engine/word-pattern`                     | internal  |
+| `engine/word-rows`                        | internal  |
+| `engine/word-terms`                       | internal  |
+| `engine/yaml-lint`                        | internal  |
+| `sohl/actors`                             | supported |
+| `sohl/affiliation-standings`              | supported |
+| `sohl/being-info`                         | supported |
+| `sohl/craft-expense`                      | internal  |
+| `sohl/default-item-art`                   | supported |
+| `sohl/document-subtypes`                  | supported |
+| `sohl/index`                              | supported |
+| `sohl/infobox`                            | supported |
+| `sohl/item-builders`                      | supported |
+| `sohl/item-fields`                        | internal  |
+| `sohl/items`                              | supported |
+| `sohl/kb-passes`                          | supported |
+| `sohl/note-schemas`                       | internal  |
+| `sohl/skill-base`                         | internal  |
+| `hm3/actors`                              | supported |
+| `hm3/default-item-art`                    | supported |
+| `hm3/document-subtypes`                   | supported |
+| `hm3/index`                               | supported |
+| `hm3/infobox`                             | supported |
+| `hm3/item-builders`                       | supported |
+| `hm3/item-fields`                         | supported |
+| `hm3/items`                               | supported |
+| `hm3/template-priority`                   | supported |
 
 ## Markup parsing modules
 
@@ -4136,10 +4281,10 @@ The wildcard module `@heroiclands/package-build/engine/culture-reach`
 exposes the term lookup used for glossary validation;
 `@heroiclands/package-build/engine/glossary-entries` exposes its findings:
 
-| Export          | Signature                             | Returns                 | Use it when                                                                                     |
-| --------------- | ------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------- |
-| `noteTerms`     | `noteTerms(index, note, entry?)`      | `Map<string, string[]>` | Reading eligible dictionary words and reached rank or office descriptions by NFC name.          |
-| `checkGlossary` | `checkGlossary(note, { index } = {})` | `object[]`              | Checking the meanings and language references of a culture's or affiliation's glossary entries. |
+| Export          | Signature                                             | Returns                 | Use it when                                                                                     |
+| --------------- | ----------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------- |
+| `noteTerms`     | `noteTerms(index, note, entry?)`                      | `Map<string, string[]>` | Reading eligible dictionary words and reached rank or office descriptions by NFC name.          |
+| `checkGlossary` | `checkGlossary(note, { index, addressContext } = {})` | `GlossaryFinding[]`     | Checking the meanings and language references of a culture's or affiliation's glossary entries. |
 
 `noteTerms` selects words from the entry's resolved language and its
 ancestors; without `entry`, it uses the note's own resolved language. It also

@@ -173,6 +173,7 @@ The documentation lives in the Markdown files in this repository. Start with [th
 | Foundry integration testing                       | [End-to-end testing](docs/guides/e2e.md), including an optional S3 server |
 | Release and deployment                            | [Release and deploy](docs/guides/release-and-deploy.md)                   |
 | Invented languages and scripts                    | [Write in invented scripts](docs/guides/writing-in-invented-scripts.md)   |
+| Waiving a diagnostic for named notes or files     | [Declare diagnostic exceptions](docs/guides/diagnostic-exceptions.md)     |
 | Names and tongue words set apart in body text     | [Rómandon text](docs/guides/romandon.md)                                  |
 | Encoding rules and the conversion core            | [Encoding core](docs/encoding-core.md)                                    |
 | Buffer-only preview and Gitea rendering           | [Source preview](docs/source-preview.md)                                  |

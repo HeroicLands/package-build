@@ -30,6 +30,7 @@ export function exportedDeclarationFiles(root) {
         if (!matches.length || matches.some((file) => !fs.existsSync(file))) {
             findings.push({
                 file: manifest,
+                rule: "declaration.file-missing",
                 severity: "error",
                 message: `exported declaration ${declared} does not exist`,
             });
@@ -62,6 +63,7 @@ export function checkDeclarations(project, options = {}) {
         findings.push({
             file: diagnostic.file?.fileName ?? configFile,
             ...(position ? { line: position.line + 1, column: position.character + 1 } : {}),
+            rule: "declaration.typescript-error",
             severity: "error",
             message: `TS${diagnostic.code}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, " ")}`,
         });

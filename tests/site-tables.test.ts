@@ -24,6 +24,17 @@ import {
 import { projectPopulationFrontmatter } from "../engine/population-values.mjs";
 import { checkDataKeys } from "../engine/data-keys.mjs";
 import { SITES_FIELD } from "../engine/site-terms.mjs";
+import {
+    createDiagnosticRuleRegistry,
+    createExceptionTracker,
+} from "../engine/diagnostic-rules.mjs";
+import { DATA_KEY_RULES } from "../engine/rules-data-keys.mjs";
+import { SETTLEMENT_RULES } from "../engine/settlement-rules.mjs";
+import {
+    assertSettlementRecords,
+    settlementExceptionTracker,
+} from "../engine/settlement-tables.mjs";
+import { createExceptionRun, createExceptionRunId } from "../engine/exception-run.mjs";
 
 const owner = () => ({
     package: "sample",
@@ -998,5 +1009,212 @@ describe("site tables", () => {
         const findings = checkSiteTables(envelope(place), { index: index(place) });
         expect(findings.some((f: any) => f.message.includes("requires notes"))).toBe(true);
         expect(findings.some((f: any) => f.message.includes("significant digits"))).toBe(true);
+    });
+});
+
+describe("site data exceptions", () => {
+    const invalid = () => {
+        const record = owner();
+        (record as any).address = { canonical: "sample-note-place-valley" };
+        (record.data.sites[0] as any).extra = "value";
+        return record;
+    };
+    const tracker = () =>
+        createExceptionTracker({
+            rules: createDiagnosticRuleRegistry([...DATA_KEY_RULES]),
+            contentPackage: "sample",
+            entries: [
+                {
+                    rule: "data-key.unknown",
+                    address: "sample-note-place-valley",
+                    reason: "Example.",
+                },
+            ],
+        });
+    it("honors only a verified source and keeps unrelated invalid findings", () => {
+        const record = invalid();
+        const t = tracker();
+        expect(() =>
+            assertSiteRecords([record], { fileOf: () => "valley.md", exceptionTracker: t }),
+        ).not.toThrow();
+        expect(t.counts()).toEqual([1]);
+        (record as any).address.canonical = "sample-note-place-other";
+        expect(() =>
+            assertSiteRecords([record], { fileOf: () => "valley.md", exceptionTracker: t }),
+        ).toThrow(/extra/);
+        (record as any).address.canonical = "sample-note-place-valley";
+        (record.data.sites[0] as any).site = "";
+        expect(() =>
+            assertSiteRecords([record], { fileOf: () => "valley.md", exceptionTracker: t }),
+        ).toThrow(/site/);
+    });
+    it("shares usage through settlement and derived site validation without recounting", () => {
+        const record = invalid();
+        const t = tracker();
+        const options = {
+            fileOf: () => "valley.md",
+            config: { contentPackage: "sample" },
+            exceptionTracker: t,
+        };
+        expect(() => derivedSections([record], options)).not.toThrow();
+        expect(() => derivedSections([record], options)).not.toThrow();
+        expect(t.counts()).toEqual([1]);
+    });
+});
+
+describe("site and settlement validation accounting", () => {
+    it("counts a settlement waiver in the sql stage and audits it only when every owner finished", () => {
+        const record: any = {
+            package: "sample",
+            type: "place",
+            subType: "village",
+            shortcode: "town",
+            name: { full: "Town" },
+            address: { canonical: "sample-note-place-town" },
+            data: { population: { actual: 10, extra: 1 } },
+        };
+        const raw =
+            "---\ntype: place\nshortcode: town\ndata:\n  population:\n    actual: 10\n    extra: 1\n---\n";
+        const entries = [
+            {
+                rule: "settlement.population-extra-key",
+                address: "place-town",
+                reason: "Example.",
+            },
+            { rule: "settlement.notes", address: "place-town", reason: "Example." },
+        ];
+        const audit = (finished: string[]) => {
+            const run = createExceptionRun({
+                runId: createExceptionRunId(),
+                contentPackage: "sample",
+                stages: ["index", "sql", "lint", "compile"],
+                entries,
+            });
+            run.stage("index").registerNotes(["sample-note-place-town"]);
+            const sql = run.stage("sql");
+            for (const audience of ["public", "all"] as const)
+                expect(() =>
+                    derivedSections([record], {
+                        fileOf: () => "town.md",
+                        rawOf: () => raw,
+                        config: { contentPackage: "sample" },
+                        exceptionTracker: sql,
+                        audience,
+                    }),
+                ).not.toThrow();
+            for (const name of finished) run.stage(name).finish();
+            return run.finalize();
+        };
+        expect(audit(["sql"])).toEqual({ counts: [1, 0], findings: [] });
+        expect(audit(["index", "sql", "lint", "compile"])).toEqual({
+            counts: [1, 0],
+            findings: [{ index: 1, kind: "unused-exception" }],
+        });
+    });
+    it("counts the same settlement waiver once across derived audience passes", () => {
+        const record: any = {
+            package: "sample",
+            type: "place",
+            subType: "village",
+            shortcode: "town",
+            name: { full: "Town" },
+            address: { canonical: "sample-note-place-town" },
+            data: { population: { actual: 10, extra: 1 } },
+        };
+        const raw =
+            "---\ntype: place\nshortcode: town\ndata:\n  population:\n    actual: 10\n    extra: 1\n---\n";
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry([...SETTLEMENT_RULES]),
+            contentPackage: "sample",
+            entries: [
+                {
+                    rule: "settlement.population-extra-key",
+                    address: "sample-note-place-town",
+                    reason: "Example.",
+                },
+            ],
+        });
+        const options = {
+            fileOf: () => "town.md",
+            rawOf: () => raw,
+            config: { contentPackage: "sample" },
+            exceptionTracker: tracker,
+        };
+        expect(() => assertSettlementRecords([record], options)).not.toThrow();
+        expect(() => derivedSections([record], { ...options, audience: "public" })).not.toThrow();
+        expect(() => derivedSections([record], { ...options, audience: "all" })).not.toThrow();
+        expect(tracker.counts()).toEqual([1]);
+        const run = createExceptionRun({
+            runId: createExceptionRunId(),
+            contentPackage: "sample",
+            stages: ["index", "compile"],
+            entries: [
+                {
+                    rule: "settlement.population-extra-key",
+                    address: "sample-note-place-town",
+                    reason: "Example.",
+                },
+            ],
+        });
+        const indexStage = run.stage("index");
+        const compileStage = run.stage("compile");
+        expect(() =>
+            assertSettlementRecords([record], { ...options, exceptionTracker: indexStage }),
+        ).not.toThrow();
+        expect(() =>
+            derivedSections([record], {
+                ...options,
+                exceptionTracker: indexStage,
+                audience: "public",
+            }),
+        ).not.toThrow();
+        expect(() =>
+            derivedSections([record], {
+                ...options,
+                exceptionTracker: indexStage,
+                audience: "all",
+            }),
+        ).not.toThrow();
+        expect(() =>
+            assertSettlementRecords([record], { ...options, exceptionTracker: compileStage }),
+        ).not.toThrow();
+        indexStage.finish();
+        compileStage.finish();
+        expect(run.finalize()).toEqual({ counts: [2], findings: [] });
+    });
+});
+
+describe("line-only settlement accounting", () => {
+    it("counts each occurrence once across repeated audience passes", () => {
+        const shared = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry([...SETTLEMENT_RULES]),
+            contentPackage: "sample",
+            entries: [
+                {
+                    rule: "settlement.body-table",
+                    address: "sample-note-place-town",
+                    reason: "Example.",
+                },
+            ],
+        });
+        const note = {
+            file: "town.md",
+            fm: { type: "place", shortcode: "town" },
+            address: "sample-note-place-town",
+        };
+        const findings = [1, 2].map(() => ({
+            file: "town.md",
+            line: 10,
+            severity: "error",
+            rule: "settlement.body-table",
+            message: "Duplicate table.",
+        }));
+        expect(
+            settlementExceptionTracker([], "sample", { tracker: shared }).filter(note, findings),
+        ).toEqual([]);
+        expect(
+            settlementExceptionTracker([], "sample", { tracker: shared }).filter(note, findings),
+        ).toEqual([]);
+        expect(shared.counts()).toEqual([2]);
     });
 });

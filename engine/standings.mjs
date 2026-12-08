@@ -368,6 +368,7 @@ export function checkStandings(note, { index } = {}) {
         return [
             {
                 ...position(note, ["data", "affiliations"]),
+                rule: "affiliation.standings-map",
                 message:
                     "`data.affiliations` must be a map keyed by an affiliation Address, " +
                     "each entry holding that body's standing",
@@ -384,6 +385,7 @@ export function checkStandings(note, { index } = {}) {
             if (seen.has(resolved.address)) {
                 findings.push({
                     ...position(note, path, true),
+                    rule: "affiliation.standing-body-duplicate",
                     message:
                         `\`data.affiliations\` names ${resolved.address} twice, as ` +
                         `${JSON.stringify(String(seen.get(resolved.address)))} and ` +
@@ -469,15 +471,26 @@ function bodyFindings(note, body, path, isKey, found) {
     const written = isAddressTuple(body) ? renderAddress(body) : String(body);
     const label = `\`data.affiliations\`${isKey ? " key" : ""} ${JSON.stringify(written)}`;
     if (found.reason)
-        return [{ ...at(), message: `${label} is not a complete Address (${found.reason})` }];
+        return [
+            {
+                ...at(),
+                rule: "affiliation.standing-body-address",
+                message: `${label} is not a complete Address (${found.reason})`,
+            },
+        ];
     if (found.type)
         return [
-            { ...at(), message: `\`data.affiliations\` accepts affiliation, not ${found.type}` },
+            {
+                ...at(),
+                rule: "affiliation.standing-body-type",
+                message: `\`data.affiliations\` accepts affiliation, not ${found.type}`,
+            },
         ];
     if (found.missing)
         return [
             {
                 ...at(),
+                rule: "affiliation.standing-body-unresolved",
                 message:
                     `\`data.affiliations\` names ${found.address}, which does not resolve ` +
                     "in this package or its declared dependencies",
@@ -491,6 +504,7 @@ function absentRankFindings(note, body, path) {
     return [
         {
             ...position(note, path, true),
+            rule: "affiliation.standing-rank-missing",
             message:
                 `\`data.affiliations\` entry for ${body} states no \`rank\` — a being ` +
                 "without a declared office needs a rung. An ordinary member is `1`, " +
@@ -509,6 +523,7 @@ function rankFindings(note, standing, body, path, resolved) {
         return [
             {
                 ...at(),
+                rule: "affiliation.standing-rank-invalid",
                 message:
                     `\`data.affiliations\` entry for ${body}: \`rank\` must be the level on that body's own ` +
                     `ladder, as a whole number, but reads ${JSON.stringify(standing.rank)}`,
@@ -521,6 +536,7 @@ function rankFindings(note, standing, body, path, resolved) {
         return [
             {
                 ...at(),
+                rule: "affiliation.standing-rank-no-ladder",
                 message:
                     `\`data.affiliations\` entry for ${body} states a rung, and that body ` +
                     "declares no `data.governance.ranks` ladder to hold one",
@@ -530,6 +546,7 @@ function rankFindings(note, standing, body, path, resolved) {
     return [
         {
             ...at(),
+            rule: "affiliation.standing-rank-unconferred",
             message:
                 `\`data.affiliations\` entry for ${body}: rank ${level} is not a level ` +
                 `${resolved.address} confers; its ladder runs ${levels.join(", ")}`,
@@ -555,6 +572,7 @@ function officeFindings(note, standing, body, path, resolved) {
             if (!below.length)
                 findings.push({
                     ...position(note, [...path, "office"]),
+                    rule: "affiliation.standing-office-shape",
                     message:
                         `\`${pathLabel(["data", "affiliations", ...path.slice(2), "office"])}\` ` +
                         `should be ${STANDING_FIELDS.find((f) => f.name === "office").shape}, ` +
@@ -566,6 +584,7 @@ function officeFindings(note, standing, body, path, resolved) {
         if (!value.trim()) {
             findings.push({
                 ...at(),
+                rule: "affiliation.standing-office-blank",
                 message:
                     `\`data.affiliations\` entry for ${body}: \`office\` must name a post from its ` +
                     `\`governance.offices\`, but reads ${JSON.stringify(value)}`,
@@ -576,6 +595,7 @@ function officeFindings(note, standing, body, path, resolved) {
         if (!roster.size) {
             findings.push({
                 ...at(),
+                rule: "affiliation.standing-office-no-roster",
                 message:
                     `\`data.affiliations\` entry for ${body} names an office, and that body ` +
                     `${resolved.address} declares no \`data.governance.offices\` to hold one`,
@@ -586,6 +606,7 @@ function officeFindings(note, standing, body, path, resolved) {
         }
         findings.push({
             ...at(),
+            rule: "affiliation.standing-office-unlisted",
             message:
                 `\`data.affiliations\` entry for ${body}: office ${JSON.stringify(value)} is not ` +
                 `an office ${resolved.address} names; it holds ${[...roster.keys()].join(", ")}`,

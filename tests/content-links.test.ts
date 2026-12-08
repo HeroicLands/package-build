@@ -19,6 +19,11 @@ import {
 } from "../engine/content-links.mjs";
 import { collectAnchors, DERIVED_KEYS, indexRecordsFor } from "../engine/content-index.mjs";
 import { loadPackConfig } from "../engine/pack-config.mjs";
+import {
+    createDiagnosticRuleRegistry,
+    createExceptionTracker,
+} from "../engine/diagnostic-rules.mjs";
+import { CONTENT_LINK_RULES } from "../engine/rules-content-links.mjs";
 
 /** A throwaway content tree, described as `{ relPath: contents }`. */
 function tree(files: Record<string, string>): string {
@@ -71,6 +76,84 @@ describe("anchorsOf", () => {
     it("finds nothing where no heading declares one", () => {
         expect([...anchorsOf("## Crafting\n\ntext")]).toEqual([]);
         expect([...anchorsOf(undefined as never)]).toEqual([]);
+    });
+});
+
+describe("link diagnostic rules", () => {
+    it("identifies each fault and its verified owning note", () => {
+        const result = audit({
+            "Rules/Source.md": note(
+                { type: "doc", shortcode: "source" },
+                "[[doc-missing|Missing]] and [[#absent|Absent]].",
+            ),
+        });
+        const owner = result.index.notes.find((n: any) => n.fm.shortcode === "source");
+        expect(owner.address).toBeTruthy();
+        expect(result.deadAddresses).toMatchObject([
+            { rule: "link.unresolved", address: owner.address },
+        ]);
+        expect(result.deadAnchors).toMatchObject([
+            { rule: "link.unknown-anchor", address: owner.address },
+        ]);
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(CONTENT_LINK_RULES),
+            entries: [{ rule: "link.unresolved", address: owner.address, reason: "A known gap" }],
+            contentPackage: result.index.contentPackage,
+        });
+        tracker.registerNotes([owner.address]);
+        expect(tracker.suppress(result.deadAddresses[0])).toBe(true);
+        expect(tracker.suppress(result.deadAnchors[0])).toBe(false);
+    });
+
+    it("does not invent an owner for an explicitly unaddressable note", () => {
+        const root = tree({
+            "Rules/Source.md": note({ type: "doc", shortcode: "source" }, "[[doc-missing|X]]"),
+        });
+        const records = indexRecordsFor({ contentBase: root, skipDirectories: [] });
+        const record = records.find((one: any) => one.type === "doc" && !one.documents)!;
+        const index = buildLinkIndex(root, {
+            records: [{ ...record, address: null }],
+            skipDirectories: [],
+        });
+        const [finding] = auditLinks(index).deadAddresses;
+        expect(finding.rule).toBe("link.unresolved");
+        expect(finding.address).toBeUndefined();
+    });
+
+    it("separates attribute syntax, duplicate keys and forbidden link ref", () => {
+        const result = audit({
+            "Rules/Source.md": note(
+                { type: "doc", shortcode: "source" },
+                "[[doc-source|Self]]{bad key=one key=two ref=doc-source}",
+            ),
+        });
+        const rules = result.deadAddresses.map((finding: any) => finding.rule);
+        expect(rules).toEqual([
+            "content.attribute-assignment-invalid",
+            "content.attribute-key-duplicate",
+            "link.ref-attribute",
+        ]);
+        const owner = result.index.notes.find((n: any) => n.fm.shortcode === "source");
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry([
+                ...CONTENT_LINK_RULES,
+                ...rules.slice(0, 2).map((code: string) => ({ code, description: code })),
+            ]),
+            entries: [
+                {
+                    rule: "content.attribute-key-duplicate",
+                    address: owner.address,
+                    reason: "A reason",
+                },
+            ],
+            contentPackage: result.index.contentPackage,
+        });
+        tracker.registerNotes([owner.address]);
+        expect(result.deadAddresses.map((finding: any) => tracker.suppress(finding))).toEqual([
+            false,
+            true,
+            false,
+        ]);
     });
 });
 
@@ -470,6 +553,36 @@ describe("one anchor reader, not two", () => {
  * N that agree only by inspection.
  */
 describe("the link index is read from the content index", () => {
+    it("preserves an explicit null canonical identity separately from an absent address", () => {
+        const root = tree({ "Skills/Climbing.md": note({ type: "skill", shortcode: "clmb" }) });
+        const records = indexRecordsFor({ contentBase: root, skipDirectories: [] });
+        const record = records.find(
+            (one: any) => one.type === "skill" && one.file?.path && !one.documents,
+        )!;
+        for (const address of [null, { ...record.address, canonical: null }]) {
+            const index = buildLinkIndex(root, {
+                records: [{ ...record, address }],
+                skipDirectories: [],
+            });
+            expect(index.notes[0].address).toBeNull();
+        }
+        const { address: _address, ...withoutAddress } = record;
+        const index = buildLinkIndex(root, { records: [withoutAddress], skipDirectories: [] });
+        expect(index.notes[0].address).toBeUndefined();
+    });
+    it("marks a record with a mismatched explicit canonical address as unaddressable", () => {
+        const root = tree({ "Skills/Climbing.md": note({ type: "skill", shortcode: "clmb" }) });
+        const records = indexRecordsFor({ contentBase: root, skipDirectories: [] });
+        const record = records.find(
+            (one: any) => one.type === "skill" && one.file?.path && !one.documents,
+        )!;
+        const wrong = {
+            ...record,
+            address: { ...record.address, canonical: `${record.package}-sohl-skill-other` },
+        };
+        const index = buildLinkIndex(root, { records: [wrong], skipDirectories: [] });
+        expect(index.notes[0].address).toBeNull();
+    });
     it("enumerates the corpus from the records it is handed, not from the tree", () => {
         const root = tree({
             "Skills/Climbing.md": note({ type: "skill", shortcode: "clmb" }),

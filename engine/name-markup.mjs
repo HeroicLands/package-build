@@ -51,6 +51,8 @@
  * @property {number} line - Original 1-based source line.
  * @property {number} column - Original 1-based UTF-16 source column.
  * @property {string} message - The existing grammar or attribute diagnostic.
+ * @property {string} [rule] - The stable rule code, when assigned.
+ * @property {boolean} [verse] - The span is an inline verse quotation.
  */
 
 /**

@@ -11,12 +11,13 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import YAML from "yaml";
 import { lintNote, systemAddressFindings } from "../engine/frontmatter-lint.mjs";
 import { ITEM_FIELDS } from "../sohl/item-fields.mjs";
 import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 
-import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
+import { SUBPROCESS_TEST_TIMEOUT, subprocessTimeout } from "./subprocess-timeout.js";
 const PACKAGE_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CLI = path.join(PACKAGE_ROOT, "bin", "package-build.mjs");
 const systems = { sohl: { fields: ITEM_FIELDS, fieldVocabulary: true } };
@@ -169,6 +170,33 @@ describe("references authored in a system block", () => {
         );
     });
 
+    it("carries only the verified source identity for a system reference", () => {
+        const source = {
+            file: "/tree/affiliation.md",
+            type: "affiliation",
+            raw: "---\ntype: affiliation\nshortcode: guild\nsohl:\n  system:\n    commonSkills: [probemodelzz]\n---\n",
+            fm: {
+                type: "affiliation",
+                shortcode: "guild",
+                sohl: { system: { commonSkills: ["probemodelzz"] } },
+            },
+        };
+        const options = { schemas: NOTE_SCHEMAS, systems, index: unresolvedIndex };
+        const [located] = systemAddressFindings(
+            { ...source, address: "sohl-sohl-affiliation-guild" },
+            options,
+        );
+        expect(located).toMatchObject({
+            rule: "link.system-unresolved",
+            address: "sohl-sohl-affiliation-guild",
+        });
+        for (const address of [null, undefined]) {
+            const [finding] = systemAddressFindings({ ...source, address }, options);
+            expect(finding.rule).toBe("link.system-unresolved");
+            expect(finding).not.toHaveProperty("address");
+        }
+    });
+
     it("does not resolve these fields when the lint caller disables references", () => {
         const fields = ITEM_FIELDS.affiliation.filter((field) => field.address);
         const system = Object.fromEntries(
@@ -214,6 +242,42 @@ describe("references authored in a system block", () => {
             expect(result.output).not.toContain("every address resolves");
         },
         SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it.each([["links"], ["content", "run", "links"]])(
+        "waives an unresolved system reference only on the selected note in %s",
+        (...args) => {
+            const configFile = path.join(root, "package-build.config.yaml");
+            const originalConfig = fs.readFileSync(configFile, "utf8");
+            const second = path.join(root, "assets", "content", "Second.md");
+            try {
+                fs.writeFileSync(
+                    second,
+                    `---\nshortcode: second\nname: { full: Second, aliases: [] }\ntype: affiliation\nsubType: guild\nsohl:\n  system:\n    commonSkills: [probemodelzz]\n---\n\nSecond prose.\n`,
+                );
+                const baseline = run(...args);
+                expect(baseline.output.match(/\[link\.system-unresolved\]/g)).toHaveLength(2);
+                const config = YAML.parse(originalConfig);
+                config.exceptions = [
+                    {
+                        rule: "link.system-unresolved",
+                        address: "affiliation-guild",
+                        reason: "Example.",
+                    },
+                ];
+                fs.writeFileSync(configFile, YAML.stringify(config));
+                const result = run(...args);
+                expect(result.status, result.output).toBe(1);
+                expect(result.output.match(/\[link\.system-unresolved\]/g)).toHaveLength(1);
+                expect(result.output).toContain("Second.md");
+                expect(result.output).not.toContain("Affiliation.md:");
+                expect(result.output).not.toContain("unused exception");
+            } finally {
+                fs.writeFileSync(configFile, originalConfig);
+                fs.rmSync(second, { force: true });
+            }
+        },
+        subprocessTimeout(2),
     );
 
     it(

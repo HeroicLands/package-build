@@ -217,7 +217,7 @@ Each polity declares at most one superior in `data.parents`.
 Seats count once, and subordinate territorial totals are never added to the
 settlement sum. Settlement populations use at most two significant digits. A settlement note states short `data.notes`; a populated settlement note also requires `data.type`,
 a declared `data.market` label (such as `local`), and a `data.government` that resolves to a polity or lineage.
-For an aggregate population finding, declare a reasoned settlement exemption for that polity in the [configuration](docs/configuration.md#settlement-exemptions).
+To waive an aggregate population finding for a polity, add an entry to the [`exceptions` list](docs/configuration.md#diagnostic-exceptions) that names the polity's address, the finding's rule code (such as `settlement.urban-share` or `settlement.territorial-required`) and the reason.
 
 ```yaml
 type: affiliation
