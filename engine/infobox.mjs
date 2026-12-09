@@ -121,7 +121,12 @@ import {
 import { isAddressTuple, parseAddress, renderAddress } from "./address.mjs";
 import { referenceValue } from "./secret-references.mjs";
 import { getFrontmatter } from "./frontmatter.mjs";
-import { BEING_LOOK_VOCABULARY, NOTE_VOCABULARY, dataFields } from "./note-vocabulary.mjs";
+import {
+    BEING_LOOK_VOCABULARY,
+    NOTE_VOCABULARY,
+    dataFields,
+    isGmNote,
+} from "./note-vocabulary.mjs";
 import { ITEM_NOTE_TYPES } from "./item-entries.mjs";
 import { subtypeRow } from "./document-subtypes.mjs";
 import { authoredKey } from "./system-block.mjs";
@@ -140,6 +145,7 @@ import {
 import { AddressEntries } from "./address-values.mjs";
 import { noteCalendar } from "./note-calendars.mjs";
 import { nameFormsOf } from "./name-forms.mjs";
+import { currencyRows } from "./currencies.mjs";
 
 /**
  * How a section arranges what it holds.
@@ -1165,6 +1171,20 @@ function noteBox(
             const entries = membershipEntries(field, raw, resolve);
             memberships.push(...entries);
             if (entries.length) shown.add(field.name);
+            continue;
+        }
+        // A note's coins, or the currencies a polity uses with each coin's
+        // par resolved against the currency note the reference carries. A
+        // GM-tagged currency note shows only on a page that may show it.
+        const currency =
+            field.name === "currency" ?
+                currencyRows(fm, raw, resolve, {
+                    showGm: audience === "all" || isGmNote(fm),
+                })
+            :   null;
+        if (currency) {
+            rows.push(...currency);
+            if (currency.length) shown.add(field.name);
             continue;
         }
         const structured = structuredRows(

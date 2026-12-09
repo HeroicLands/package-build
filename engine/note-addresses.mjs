@@ -95,6 +95,16 @@ export const STRUCTURED_ADDRESSES = Object.freeze([
         lenient: true,
         text: true,
     },
+    // A polity's currency is read leniently: a value that names no lore note
+    // stays as written, for the currency check to refuse at its own key.
+    {
+        noteType: "affiliation",
+        path: ["data", "currency", "*", "address"],
+        shape: "value",
+        type: "lore",
+        accepts: ["lore"],
+        lenient: true,
+    },
     {
         noteType: "place",
         path: ["data", "holder"],

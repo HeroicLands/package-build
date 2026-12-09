@@ -28,6 +28,7 @@
 import { createRenderer } from "./content-render.mjs";
 import { buildReferenceTargets } from "./reference-targets.mjs";
 import { standingsDigest } from "./standings.mjs";
+import { currencyDigest } from "./currencies.mjs";
 import { settlementNoteAddress } from "./settlement-tables.mjs";
 
 import { decodeNoteAddresses } from "./note-addresses.mjs";
@@ -897,6 +898,9 @@ export function buildContentLinkIndex(
             // reason: a being holds a rank as a number, and the body is where
             // what that number is called is declared.
             standings: standingsDigest(fm) ?? null,
+            // The coins a currency note defines, carried so a polity's
+            // infobox resolves the pars it does not state itself.
+            currency: currencyDigest(fm) ?? null,
             name: fm.name?.full ?? base,
             // Whether the note is tagged `draft`. Read from the tag
             // vocabulary that declares it, and used for one thing: a link

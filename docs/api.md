@@ -585,9 +585,10 @@ settlement findings. Each exception names a rule, an address pattern and a
 reason. A finding is suppressed only when both rule and local note address
 match. `count` is the number of affected notes. The same underlying tracker may
 be shared with other checks so that usage can be audited after all checks run.
-`lintFrontmatter` accepts `exceptions` and `settlementPopulation`; its result
-includes `settlementExceptionNotes`, the number of local notes with suppressed
-settlement findings. `assertSettlementRecords` reads exceptions from the
+`lintFrontmatter` accepts `exceptions`, `settlementPopulation` and
+`requirePolityCurrency`, which refuses a polity without `data.currency`; its
+result includes `settlementExceptionNotes`, the number of local notes with
+suppressed settlement findings. `assertSettlementRecords` reads exceptions from the
 content configuration.
 
 ### `engine.mapPlaces`
@@ -3664,6 +3665,8 @@ one of them a status:
 | `engine/culture-parents`                  | internal  |
 | `engine/culture-reach`                    | internal  |
 | `engine/culture-terms`                    | internal  |
+| `engine/currencies`                       | internal  |
+| `engine/currency-terms`                   | internal  |
 | `engine/current-date`                     | supported |
 | `engine/data-keys`                        | internal  |
 | `engine/date-conversion`                  | supported |
@@ -3859,6 +3862,7 @@ one of them a status:
 | `engine/rules-content-lint`               | internal  |
 | `engine/rules-content-scroll`             | internal  |
 | `engine/rules-content-spans`              | internal  |
+| `engine/rules-currency`                   | internal  |
 | `engine/rules-data-keys`                  | internal  |
 | `engine/rules-date-runtime`               | internal  |
 | `engine/rules-expressions`                | internal  |

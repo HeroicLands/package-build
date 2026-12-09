@@ -57,6 +57,15 @@ const HITS: Record<string, unknown> = {
         type: "place",
         routes: [{ to: "vylar", bearing: "S", mode: "land", days: 5 }],
     },
+    "thalorna-note-lore-vylrncrncy": {
+        type: "lore",
+        data: {
+            currency: [
+                { name: "Ardin", par: 1, symbol: "α", textMarker: "a" },
+                { name: "Bit", par: 0.125, symbol: "β", textMarker: "b" },
+            ],
+        },
+    },
     "thalorna-note-affiliation-vrystwldtrbs": {
         fm: {
             data: {
@@ -190,12 +199,29 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
         }),
     },
     "affiliation:polity": {
-        covers: ["english"],
+        covers: ["english", "currency"],
         fm: () => ({
             type: "affiliation",
             subType: "polity",
             shortcode: "somepolity",
-            data: { english: { demonym: "Vylarian", reading: "vy-LAIR-ee-un", land: "Vylaria" } },
+            data: {
+                english: { demonym: "Vylarian", reading: "vy-LAIR-ee-un", land: "Vylaria" },
+                currency: [{ address: "vylrncrncy", code: "VL", par: { Ardin: 0.9 } }],
+            },
+        }),
+    },
+    "lore:economy": {
+        covers: ["currency"],
+        fm: () => ({
+            type: "lore",
+            subType: "economy",
+            shortcode: "vylrncrncy",
+            data: {
+                currency: [
+                    { name: "Solden", par: 160, symbol: "$", textMarker: "s", comments: "Gold." },
+                    { name: "Ardin", par: 1, symbol: "α", textMarker: "a" },
+                ],
+            },
         }),
     },
     lore: {

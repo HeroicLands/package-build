@@ -104,6 +104,7 @@ types:
             - territorial_population
             - settlements
             - economy
+            - currency
             - lore
             - parents
             - culture
@@ -379,6 +380,7 @@ types:
             - form
             - subjects
             - events
+            - currency
             - items
             - english
             - appearanceProfile

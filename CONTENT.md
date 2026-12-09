@@ -240,6 +240,8 @@ data:
 
 See [polity settlement tables](docs/reference/format-details.md#a-politys-settlements-table).
 
+A currency note, a `lore` note, defines its coins once in `data.currency`: each coin's `name`, its `par` (the worth of one coin in the setting's reference coin, whose par is 1), its one-character `symbol` and `textMarker` where the coin has a written mark, and optional `comments`. A par is a recommendation: a game master may change it for local economic, social or civic conditions. A polity lists the currencies it uses in its own `data.currency`, each entry naming a currency note by `address`, with `par` only for a coin whose worth differs, a `code` of two capital letters for its own coin and `comments`; a polity that uses no coin states one `{ none: <what it uses> }` entry. Only a polity states `data.currency`, and the currency note may live in a declared dependency. Its infobox shows each coin with its symbol and resolved par, and a note declaring the `politycurrencies` anchor receives the table of every polity's currencies. `requirePolityCurrency: true` in the configuration makes `data.currency` required on every polity. See [currencies](docs/reference/format-details.md#currencies).
+
 A being's `data.gender`, `data.frame`, `data.appearance.eye_color`,
 `hair_color`, `skin_color`, `complexion`, `hair_texture`, `hair_style`,
 `facial_hair`, `face_shape`, `nose`, `brow` and `mouth` take their words from one

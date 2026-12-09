@@ -48,6 +48,7 @@
 
 import { buildReferenceTargets } from "./reference-targets.mjs";
 import { standingsDigest } from "./standings.mjs";
+import { currencyDigest } from "./currencies.mjs";
 // The leaf reader, shared with the content index and the link checker, so a
 // page's anchors are read once rather than re-derived a third way here.
 import { collectAnchors, eventAnchors } from "./anchors.mjs";
@@ -262,6 +263,9 @@ export function buildSiteIndex(
         // `subType` is: a being states a rank as a number, and what that
         // number is called is declared on the body.
         const standings = standingsDigest(e.fm);
+        // A currency note's coins, carried so a polity's infobox resolves
+        // the pars it does not state itself.
+        const currency = currencyDigest(e.fm);
         const noteAnchors = e.anchors ?? collectAnchors(e.body ?? "", 1, undefined, syntax);
         const value = {
             url: e.url,
@@ -271,6 +275,7 @@ export function buildSiteIndex(
             noteAnchors,
             ...(e.fm.subType ? { subType: e.fm.subType } : {}),
             ...(standings ? { standings } : {}),
+            ...(currency ? { currency } : {}),
             // The `{#anchor}` slugs this page declares, so a `#section`
             // written against it can be checked rather than joined onto the
             // URL unverified. A Set even when empty: a page that declares no
@@ -487,6 +492,8 @@ export function resolveInfoboxRef(siteIndex, ref, hint) {
                     subType: found.subType,
                     address: found.address,
                     ...(found.standings ? { standings: found.standings } : {}),
+                    ...(found.currency ? { currency: found.currency } : {}),
+                    ...(found.gm ? { gm: true } : {}),
                 }
             :   undefined;
     }
@@ -509,6 +516,8 @@ export function resolveInfoboxRef(siteIndex, ref, hint) {
             subType: found.subType,
             address: tuple,
             ...(found.standings ? { standings: found.standings } : {}),
+            ...(found.currency ? { currency: found.currency } : {}),
+            ...(found.gm ? { gm: true } : {}),
         };
     return undefined;
 }

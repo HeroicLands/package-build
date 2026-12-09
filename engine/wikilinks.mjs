@@ -879,7 +879,7 @@ export function convertWikilinks(markdown, { type, id, pack, docPack, index, cap
  * @param {object} index - From {@link buildWikilinkIndex}.
  * @param {unknown} ref - The reference, as authored.
  * @param {object} [hint] - `{type}`, where the caller knows what it expects.
- * @returns {{name?: string, uuid?: string, address?: import("./address.mjs").AddressTuple, subType?: string, standings?: object}|undefined}
+ * @returns {{name?: string, uuid?: string, address?: import("./address.mjs").AddressTuple, subType?: string, standings?: object, currency?: object[], gm?: true}|undefined}
  *   The target, or `undefined` where nothing answers.
  */
 export function resolveReference(index, ref, hint) {
@@ -909,6 +909,8 @@ export function resolveReference(index, ref, hint) {
             name: published.name,
             subType: published.subType,
             ...(published.standings ? { standings: published.standings } : {}),
+            ...(published.currency ? { currency: published.currency } : {}),
+            ...(published.gm ? { gm: true } : {}),
             ...(published.uuid ? { uuid: published.uuid } : {}),
             address: tuple,
         };
@@ -937,6 +939,8 @@ export function resolveReference(index, ref, hint) {
             name: local.name,
             subType: local.subType,
             ...(local.standings ? { standings: local.standings } : {}),
+            ...(local.currency ? { currency: local.currency } : {}),
+            ...(local.gm ? { gm: true } : {}),
             ...(uuid ? { uuid } : {}),
             address: tuple,
         };

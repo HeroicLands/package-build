@@ -1378,6 +1378,7 @@ function checkEmbeddedShortcodes(note, blockName, contentPackage) {
  *   system name of its own. See {@link DEFAULT_SYSTEM_BLOCKS} for the fallback.
  * @param {object} [opts.settlementExceptions] - Tracker for eligible settlement findings.
  * @param {{mode?: "ceiling"|"complete", urbanShare?: number}} [opts.settlementPopulation] - Aggregate population policy.
+ * @param {boolean} [opts.requirePolityCurrency] - Whether a polity must state `data.currency`.
  * @param {object} [opts.addressContext] - Builder package and Address type vocabulary.
  * @param {Iterable<string>} [opts.languages] - The language codes the
  *   configuration's `languages:` declares. A `name` key that is one of them, or
@@ -1402,6 +1403,7 @@ export function lintNote(
         systems = DEFAULT_SYSTEM_BLOCKS,
         settlementExceptions,
         settlementPopulation: authoredPopulation,
+        requirePolityCurrency = false,
     },
 ) {
     const settlementPopulation = normalizeSettlementPopulation(authoredPopulation, fail);
@@ -1933,6 +1935,7 @@ export function lintNote(
                         currentDate,
                         settlementExceptions,
                         settlementPopulation,
+                        requirePolityCurrency,
                     }),
                 ),
             );
@@ -2167,6 +2170,7 @@ export function lintNote(
  * @param {readonly {rule:string,address:string,reason:string}[]} [opts.exceptions] Reasoned exceptions.
  * @param {import("./diagnostic-rules.mjs").ExceptionTracker | import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] Shared run-scoped exception participant.
  * @param {{mode?: "ceiling"|"complete", urbanShare?: number}} [opts.settlementPopulation] Aggregate population policy.
+ * @param {boolean} [opts.requirePolityCurrency] Whether a polity must state `data.currency`.
  * @returns {{findings: object[], notes: number, settlementExceptionNotes: number}} Findings and note counts.
  */
 export function lintFrontmatter(
@@ -2183,6 +2187,7 @@ export function lintFrontmatter(
         exceptions = [],
         exceptionTracker,
         settlementPopulation: authoredPopulation,
+        requirePolityCurrency = false,
     },
 ) {
     const findings = [];
@@ -2249,6 +2254,7 @@ export function lintFrontmatter(
             currentDate,
             settlementExceptions: tracker,
             settlementPopulation,
+            requirePolityCurrency,
             packs,
             emittedArt,
             languages,

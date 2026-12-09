@@ -42,6 +42,7 @@ import { FRONTMATTER_MORE_RULES } from "./rules-frontmatter-more.mjs";
 import { FRONTMATTER_DELEGATED_DIAGNOSTIC_RULES } from "./rules-frontmatter-delegated.mjs";
 import { FRONTMATTER_PEOPLE_DIAGNOSTIC_RULES } from "./rules-frontmatter-people.mjs";
 import { AFFILIATION_OFFICE_RULES } from "./rules-affiliation-office.mjs";
+import { CURRENCY_RULES } from "./rules-currency.mjs";
 import { DATA_KEY_RULES } from "./rules-data-keys.mjs";
 import { NAME_AND_REFERENCE_RULES } from "./rules-names-and-references.mjs";
 import { CLI_DIAGNOSTIC_RULES } from "./rules-p1c-cli.mjs";
@@ -158,6 +159,7 @@ export function createPackageDiagnosticRuleRegistry(externalRules = []) {
         ...FRONTMATTER_PEOPLE_DIAGNOSTIC_RULES,
         ...DATA_KEY_RULES,
         ...AFFILIATION_OFFICE_RULES,
+        ...CURRENCY_RULES,
         ...NAME_AND_REFERENCE_RULES,
         ...CLI_DIAGNOSTIC_RULES,
         ...TOOLING_DIAGNOSTIC_RULES,

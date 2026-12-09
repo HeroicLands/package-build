@@ -34,6 +34,12 @@
  * prints the note's current name; an entry naming a stub is its name as plain
  * text.
  *
+ * A note that declares the `politycurrencies` anchor is also given the table
+ * of every polity's currencies, {@link module:engine/currencies}, which the
+ * build places in the note's own section after its introduction. A public note
+ * receives the table built from public notes and dependency entries alone, so
+ * no GM-tagged polity, place or currency note reaches it.
+ *
  * The map is the drawing `package-build map --from` makes. The section names
  * it by {@link module:engine/generated-sections.fromHereSource}, and each
  * surface draws and serves it.
@@ -44,6 +50,11 @@
 import fs from "node:fs";
 import { assertSettlementRecords, settlementMarkdown } from "./settlement-tables.mjs";
 import { mergeSitePopulations, siteMarkdown } from "./site-tables.mjs";
+import {
+    CURRENCY_TABLE_HEADING,
+    CURRENCY_TABLE_SLUG,
+    currencyTableMarkdown,
+} from "./currencies.mjs";
 import path from "node:path";
 
 import {
@@ -369,6 +380,24 @@ export function derivedSections(
     const offices = officeHolders(notes, audience);
 
     const settlementRecords = [...notes, ...foreignIndex.values()];
+    // The table of polity currencies is generated at most twice, for the
+    // notes that request it by declaring its anchor: in full, and from the
+    // public notes and dependency entries alone, chosen for each requesting
+    // note as the holdings are.
+    const currencyTables = new Map();
+    const currencyTable = (full) => {
+        if (!currencyTables.has(full))
+            currencyTables.set(
+                full,
+                currencyTableMarkdown(full ? notes : notes.filter((note) => !isGmNote(note)), {
+                    foreign:
+                        full ? foreignIndex : [...foreignIndex].filter(([, entry]) => !entry?.gm),
+                    contentPackage: config?.contentPackage,
+                    audience,
+                }),
+            );
+        return currencyTables.get(full);
+    };
     const out = new Map();
     for (const record of pages) {
         if (outsideOnly(only, fileOf(record))) continue;
@@ -393,6 +422,17 @@ export function derivedSections(
         });
         if (settlementIndex)
             sections.set("settlementindex", section("settlementindex", settlementIndex));
+        const currencies =
+            authoredSection(record, CURRENCY_TABLE_SLUG) &&
+            currencyTable(audience === "all" || isGmNote(record));
+        if (currencies)
+            sections.set(
+                CURRENCY_TABLE_SLUG,
+                `# ${CURRENCY_TABLE_HEADING} {#${CURRENCY_TABLE_SLUG}}
+
+${currencies}
+`,
+            );
         if (lists.contains?.length) add("within", groupedPlaces(lists.contains));
         if (lists.governed_by?.length)
             add(

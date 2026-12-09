@@ -1634,6 +1634,22 @@ To replace another section:
 The vale holds three villages, of which only [[place-ford|Ford]] is walled.
 ```
 
+One table is added only where you ask for it. A note that declares the
+`politycurrencies` anchor receives, after that section's introduction, the
+table of every polity's currencies: one group to each currency note, with its
+coins and their pars, and the polities using it by region, with each one's
+code, its own pars and comments; then the polities that use no coin. A Game
+Master's reference note is the usual place for it. A public note's table leaves
+out every polity, place and currency note tagged `gm`. The
+[format reference](../reference/format-details.md#currencies) describes the
+fields it reads.
+
+```markdown
+# Polity currencies {#politycurrencies}
+
+What each realm strikes or accepts, and the par a game master starts from.
+```
+
 ### Sections the build adds about events
 
 A note's events are listed for you on the notes they concern: a place gets a **Chronology** of what happened there or in a place below it, and of what reached those places, a being, affiliation or people the **Events** it took part in, an affiliation, place or people the **Accounts** it gives, and a note holding events **What followed** them. Each is a section appended after everything you wrote, with a fixed anchor — `chronology`, `events`, `accounts`, `followed` — and it appears only where it has something to list. An event described in a generated account appears there with its role instead of repeating in Events. A world page also lists world-depth events as context. Each lists the date first, written in the setting's calendar, followed by what happened; a Chronology adds a **Felt here** column only where some event is felt in the place, and a PDF book prints it across the full page width.

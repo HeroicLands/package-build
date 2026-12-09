@@ -4593,6 +4593,42 @@ Dictionary list after its introduction, and `{#glossary}` does the same for a
 Glossary list. Without that heading, the build appends the section at the end
 of the note. See [dictionaries and glossaries](#dictionaries-and-glossaries).
 
+**The table of polity currencies is requested, never appended.** A note whose
+body declares the `politycurrencies` anchor, as
+`# Polity currencies {#politycurrencies}`, receives the table after that
+section's introduction; no other note receives it, and a package whose polities
+state no `data.currency` gives the section nothing. A Game Master's reference
+note is the usual place for it. The table lists every polity of the package
+that states [`data.currency`](#currencies), on every surface alike:
+
+- **One group to each currency note**, in name order: the currency note, linked,
+  then its coins, one line each, with the symbol, the text marker where it
+  differs, the par and the coin's comments.
+- **A table of the polities using it**, sorted by region and then by name, with
+  columns Polity, Region, Code, Par and Comments. Par reads `as listed` for a
+  polity using the currency note's pars, and gives every coin's resolved par,
+  the polity's own in bold, for one that states its own.
+- **A polity's region** is the nearest place of `subType: region` above its
+  seat, or above the first place of its `range` where it has no seat, and `—`
+  where none is found. A public output reads no secret seat.
+- **The polities using no coin** follow under **No coin**, with what each uses
+  in its place.
+- **A cell is one line.** A `comments` or `none` written over several lines is
+  set with its line breaks as spaces, so the row stays whole.
+- **A currency note or region in a declared dependency** is read from that
+  dependency's published index, so a polity naming one is listed under it.
+
+A public note receives the table built from public notes alone: no polity,
+place or currency note tagged `gm`, in this package or a dependency, is listed
+or linked in it. A note tagged `gm`, or any note of a Game Master's output,
+receives the full table.
+
+```markdown
+# Polity currencies {#politycurrencies}
+
+What each realm strikes or accepts, and the par a game master starts from.
+```
+
 #### Event views
 
 The build appends sections to the end of a note's body that list the events concerning it — a region's chronology, the events a being took part in, the accounts a people gives, what followed an event. Each is an H1 with a fixed anchor holding a `sql` fence over the `events` relation, the same Markdown an author could write, so every surface sets it as it sets an authored section: a page of the Foundry journal, a section of the website page in its table of contents, a section of the book.
@@ -6428,6 +6464,12 @@ rank names the standing, and the standing says.
 | `settlements[].generatorSource.id`              | nonnegative `integer`, required                                           | ID in the corresponding map object space.                                                                                                                                                                       |
 | `settlements[].generatorSource.slot`            | nonnegative `integer`                                                     | Slot distinguishing settlements within a cell; omitted for a burg.                                                                                                                                              |
 | `economy`                                       | `Address[]`                                                               | Economic life: `affiliation` or `lore` Addresses, with an explicit type and no default                                                                                                                          |
+| `currency`                                      | `{ address, code?, par?, comments? }[]` or `[{ none }]`                   | The currencies a polity uses — see [currencies](#currencies)                                                                                                                                                    |
+| `currency[].address`                            | `Address`                                                                 | The currency note, a `lore` note stating `data.currency`                                                                                                                                                        |
+| `currency[].code`                               | `string`                                                                  | Two letters written before the mark when the polity's own coin is named elsewhere                                                                                                                               |
+| `currency[].par`                                | map of coin names to positive numbers                                     | The polity's own par for a coin whose worth differs from the currency note's                                                                                                                                    |
+| `currency[].comments`                           | `string`                                                                  | Anything further about the polity's use of the currency                                                                                                                                                         |
+| `currency[].none`                               | `string`                                                                  | What a polity that uses no coin uses in its place; its only entry                                                                                                                                               |
 | `lore`                                          | `Address[]`                                                               | Lore concerning it — the peoples it draws on, the god a faith venerates, its law, its calendar                                                                                                                  |
 | `parents`                                       | `Address[]`                                                               | Affiliations that this affiliation is subordinate to                                                                                                                                                            |
 | `culture`                                       | `Address`                                                                 | The people this affiliation belongs to, naming a lore note with `subType: culture`                                                                                                                              |
@@ -6613,6 +6655,126 @@ which a being holds by virtue of its rank. The note's page heading reads
 `name.full`. Author the style of address on the membership — the `system.title`
 of the entry in a being's `sohl.items` — or, on a catalogue note that carries
 one, at `sohl.system.title`.
+
+#### Currencies
+
+A currency is defined once, in its **currency note**: a `lore` note, usually of
+`subType: economy`, whose `data.currency` lists its coins. A polity names the
+currencies it uses in its own `data.currency`, and states a par of its own only
+for a coin whose worth differs from the currency note's.
+
+**A par is the worth of one coin in the setting's reference coin**, the coin
+whose par is 1; in Thalorna that is the Vilérian Ardin, so the Solden's par is
+160 and the Bit's 0.125. A par is a recommendation and a starting point: a game
+master may change it for local economic, social or civic conditions, and the
+difference between two places' pars is where arbitrage comes from.
+
+A currency note's coin:
+
+| Property     | Required | Values            | Description                                                                        |
+| ------------ | -------- | ----------------- | ---------------------------------------------------------------------------------- |
+| `name`       | yes      | string            | The coin's name, as a price names it                                               |
+| `par`        | yes      | a positive number | The worth of one coin in the reference coin                                        |
+| `symbol`     | no       | one character     | The mark written after a number: `α`                                               |
+| `textMarker` | no       | one character     | The plain-keyboard form of the mark; it may differ from the symbol, as `s` for `$` |
+| `comments`   | no       | text              | Anything further about the coin                                                    |
+
+**A coin with no written mark leaves `symbol` and `textMarker` out**: its
+amounts are written in words after the number. The coin lines of the table and
+the infobox then show its name and par alone. A mark that is stated is exactly
+one character, never empty.
+
+```yaml
+# Lore/Monetary_Systems/Vilerian_Currency.md
+type: lore
+subType: economy
+shortcode: vylrncrncy
+data:
+  currency:
+    - { name: Solden, par: 160, symbol: $, textMarker: s, comments: The gold coin. }
+    - { name: Ardin, par: 1, symbol: α, textMarker: a }
+    - { name: Bit, par: 0.125, symbol: β, textMarker: b, comments: Also called the Ogdel. }
+```
+
+```yaml
+# Lore/Monetary_Systems/Shell_Currency.md — coins written in words, with no mark
+type: lore
+subType: economy
+shortcode: shellcrncy
+data:
+  currency:
+    - { name: Cowrie, par: 0.05 }
+    - { name: Cowrie string, par: 2 }
+```
+
+A polity's entry:
+
+| Property   | Required                | Values                        | Description                                                                                |
+| ---------- | ----------------------- | ----------------------------- | ------------------------------------------------------------------------------------------ |
+| `address`  | yes, unless `none`      | an Address of a currency note | The currency it uses; a bare shortcode names a `lore` note                                 |
+| `code`     | no                      | two capital letters, A to Z   | Written before the mark when the polity's own coin is named elsewhere: `VLα`               |
+| `par`      | no                      | coin name → positive number   | The polity's own par for a coin of the currency, only where its coin's worth differs       |
+| `comments` | no                      | text                          | Anything further about the polity's use of the currency                                    |
+| `none`     | yes, for a coinless one | nonempty text                 | What a polity that uses no coin uses in its place; the only key of the polity's only entry |
+
+Only an affiliation of `subType: polity` states `data.currency`; any other
+affiliation stating it is refused.
+
+```yaml
+# Affiliations/Example_City.md — a placeholder polity striking its own lighter Ardin
+type: affiliation
+subType: polity
+data:
+  currency:
+    - address: vylrncrncy
+      code: XC
+      par: { Ardin: 0.9 }
+      comments: Struck to the city's own standard.
+```
+
+```yaml
+# Affiliations/Hill_Clans.md — uses no coin
+data:
+  currency:
+    - none: kin credit
+```
+
+A polity page's infobox shows each currency it uses as a **Currency** row
+linking the currency note, a **Par** row listing each coin with its symbol and
+its resolved par — the polity's own, marked `(own)`, where it states one, and
+the currency note's otherwise — and a **Code** row where the entry states a
+code. A coinless polity shows one **Currency** row reading `None — ` and what it
+uses. A currency note's infobox shows one **Currency** row listing each coin
+with its marks and par. A currency note tagged `gm` appears in the infobox only
+of a GM-tagged polity or in a Game Master's output; a public polity's infobox
+leaves that entry out, rows and all.
+
+**A currency note may live in a declared dependency.** The dependency's
+published index carries each `lore` record's `data.currency`, so a polity's
+reference to it resolves, its infobox shows the pars, and the table lists the
+polity under that currency note. A dependency record that states no
+`data.currency` defines no coins, and a reference to it is refused as
+`currency.reference-unknown`.
+
+Every problem is an **error** at the key that states it:
+
+| Rule                             | When                                                                                                             |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `currency.par-positive`          | a coin's `par`, or a polity's own par for a coin, is not a number above zero                                     |
+| `currency.symbol-character`      | a coin's `symbol` is stated empty or longer than one character                                                   |
+| `currency.text-marker-character` | a coin's `textMarker` is stated empty or longer than one character                                               |
+| `currency.coin-duplicate`        | a currency note names a coin an earlier coin of it already names, case aside                                     |
+| `currency.entry-form`            | a polity's entry states both or neither of `address` and `none`, `none` beside anything else, or an empty `none` |
+| `currency.code-letters`          | a polity's `code` is not two capital letters, A to Z: `Vilerian`, `vl` and an empty code are refused             |
+| `currency.polity-only`           | an affiliation that is not a polity states `data.currency`                                                       |
+| `currency.reference-unknown`     | an entry's `address` names no lore note stating `data.currency`, here or in a dependency                         |
+| `currency.par-coin-unknown`      | a polity states a par for a coin its currency note does not define                                               |
+| `currency.polity-missing`        | a polity states no `data.currency`, in a package whose configuration sets `requirePolityCurrency: true`          |
+
+Without `requirePolityCurrency`, a polity may leave `data.currency` out, and a
+note that states no `data.currency` reads and renders as it would without the
+field. A note that declares the `politycurrencies` anchor receives the table of
+every polity's currencies; see [generated sections](#generated-sections).
 
 ### type: affliction
 
@@ -8360,6 +8522,12 @@ not a different cultural identity. See
 | `subjects`                                   | `Address[]`                                                                   | `literature` only: the beings, places, gods and other notes the work concerns, and any event, as `note#id`                                                   |
 | `parents`                                    | `Address[]`                                                                   | `culture` only: the larger cultures this one belongs to; each target is a culture lore note — see [culture parents](#culture-parents-and-inherited-fields)   |
 | `events`                                     | event entries — see [Events](#events)                                         | What happened to or at this subject: dated, attributed events                                                                                                |
+| `currency`                                   | `{ name, par, symbol, textMarker, comments? }[]`                              | A currency note's coins — see [currencies](#currencies)                                                                                                      |
+| `currency[].name`                            | `string`, required                                                            | The coin's name                                                                                                                                              |
+| `currency[].par`                             | positive `number`, required                                                   | The worth of one coin in the reference coin, whose par is 1; a recommendation a game master may change                                                       |
+| `currency[].symbol`                          | one character, required                                                       | The mark written after a number                                                                                                                              |
+| `currency[].textMarker`                      | one character, required                                                       | The plain-keyboard form of the mark                                                                                                                          |
+| `currency[].comments`                        | `string`                                                                      | Anything further about the coin                                                                                                                              |
 | `items`                                      | `Item[]`                                                                      | `culture` only: the items its people typically carry, each with an optional `chance` — see [items in a note](#items-in-a-note)                               |
 | `items[].key`                                | `string`                                                                      | The entry's name among the note's items; unique within `data.items`                                                                                          |
 | `items[].model`                              | `Address`                                                                     | An item note this entry is an instance of, never a game system's                                                                                             |

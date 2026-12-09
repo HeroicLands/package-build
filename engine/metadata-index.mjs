@@ -69,6 +69,7 @@ import {
 } from "./content-address.mjs";
 import { HOMEPAGE_TYPE } from "./homepage.mjs";
 import { isGmNote } from "./note-vocabulary.mjs";
+import { currencyDigest } from "./currencies.mjs";
 import { nameFormLists } from "./name-forms.mjs";
 
 /** Selects the completed index inside a dependency cache. */
@@ -662,6 +663,7 @@ export function loadForeignIndexes(config, localPackages, bases = PACKAGE_BASE) 
             // make the build depend on the order the cache was read in.
             if (index.has(key)) continue;
             const foundry = record.foundry?.[parts.system];
+            const coins = parts.type === "lore" ? currencyDigest(record) : undefined;
             index.set(key, {
                 name: record.name?.full ?? record.name,
                 ...(typeof record.name?.sort === "string" && record.name.sort ?
@@ -778,6 +780,11 @@ export function loadForeignIndexes(config, localPackages, bases = PACKAGE_BASE) 
                 // `follows` edge into this package is resolved and ordered here.
                 noteAnchors: record.anchors ?? undefined,
                 events: publishedEvents(record),
+                // A currency note's coins, read from the `data.currency` its
+                // record states, so a consumer's polity resolves a reference to
+                // it and the consumer's table lists it. A record stating none
+                // carries no coins.
+                ...(coins ? { currency: coins } : {}),
                 // What a work of literature concerns and what kind of work it
                 // is, so a consumer's subject pages list a dependency's works.
                 ...(parts.type === "lore" && record.subType === "literature" ?

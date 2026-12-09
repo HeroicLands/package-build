@@ -1410,6 +1410,7 @@ function lintCommand() {
                     exceptions,
                     exceptionTracker: lintExceptionStage,
                     settlementPopulation: config.packageBuild?.settlementPopulation,
+                    requirePolityCurrency: config.requirePolityCurrency,
                     configFile: packConfigPath(),
                     currentDate: config.currentDate,
                     // The codes a note's `name` lists its forms under.

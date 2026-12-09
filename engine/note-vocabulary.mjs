@@ -116,6 +116,12 @@ import { checkDatedOffices } from "./office-holders.mjs";
 import { checkUniqueItem } from "./unique-items.mjs";
 import { checkPlaceKind } from "./place-kinds.mjs";
 import { checkAffiliationRankFloor, checkRankLadder } from "./rank-ladder.mjs";
+import { COIN_FIELDS, POLITY_CURRENCY_FIELDS } from "./currency-terms.mjs";
+import {
+    checkCurrencyCoins,
+    checkPolityCurrency,
+    checkPolityCurrencyRequired,
+} from "./currencies.mjs";
 import { checkCalendarChoice } from "./calendar-choice.mjs";
 import { checkNoteEvents } from "./note-events.mjs";
 // The closed set of standings one body holds toward another, read from the one
@@ -2129,6 +2135,7 @@ export const NOTE_VOCABULARY = Object.freeze({
         // glossary — and its own glossary.
         check: (note, context) => [
             ...checkSettlementTables(note, context),
+            ...checkPolityCurrencyRequired(note, context),
             ...checkAffiliationRankFloor(note, context),
             ...checkAffiliationReach(note, context),
             ...checkGlossary(note, context),
@@ -2249,6 +2256,22 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ...LINKS,
                 accepts: ["affiliation", "lore"],
                 describe: "What its economic life runs on — currencies, banking bodies, goods.",
+            },
+            {
+                name: "currency",
+                ...LIST,
+                shape: "list of `{ address, code?, par?, comments? }`, or one `{ none }`",
+                entries: Object.freeze({
+                    kind: "map",
+                    shape: "a currency used — `{ address, code?, par?, comments? }` or `{ none }`",
+                    fields: POLITY_CURRENCY_FIELDS,
+                }),
+                // Called through a closure: the checks reach this module
+                // through the Address reader, so their binding is read when
+                // a note is checked, not when the vocabulary is built.
+                check: (note, context) => checkPolityCurrency(note, context),
+                describe:
+                    "The currencies a polity uses, each naming its currency note, with the polity's own par only for a coin whose worth differs and the two-capital-letter code of its own coin; or one `{ none }` entry saying what it uses in place of coin. Only a polity states it. A par is a recommendation a game master may change for local conditions.",
             },
             {
                 name: "lore",
@@ -2840,6 +2863,19 @@ export const NOTE_VOCABULARY = Object.freeze({
             },
             ...LITERATURE_FIELDS,
             EVENTS_FIELD,
+            {
+                name: "currency",
+                ...LIST,
+                shape: "list of `{ name, par, symbol?, textMarker?, comments? }`",
+                entries: Object.freeze({
+                    kind: "map",
+                    shape: "a coin — `{ name, par, symbol?, textMarker?, comments? }`",
+                    fields: COIN_FIELDS,
+                }),
+                check: (note) => checkCurrencyCoins(note),
+                describe:
+                    "A currency note's coins, defined once for every polity that uses the currency: each coin's name, its par (the worth of one coin in the setting's reference coin, whose par is 1), and its symbol and plain-keyboard text marker where the coin has a written mark. A par is a recommendation a game master may change for local conditions.",
+            },
             {
                 ...ITEMS_FIELD,
                 describe:

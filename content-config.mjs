@@ -734,6 +734,9 @@ export function publishesContentPages(config) {
  * @property {boolean} [forbidGeneratedArt]  Whether `lint` refuses an asset
  *                                          record of this package carrying
  *                                          `ai: true`. Default `false`.
+ * @property {boolean} [requirePolityCurrency]  Whether `lint` refuses a
+ *                                          polity note stating no
+ *                                          `data.currency`. Default `false`.
  * @property {string} [userAgentUrl]       Contact URL carried in the User-Agent
  *                                          of every outbound request.
  * @property {string} [userAgentEmail]      Contact email carried only to the
@@ -837,6 +840,8 @@ export function publishesContentPages(config) {
  * @property {readonly string[]} skipDirectories
  * @property {boolean} forbidGeneratedArt  Whether `lint` refuses an asset
  *                                     record of this package carrying `ai: true`.
+ * @property {boolean} requirePolityCurrency  Whether `lint` refuses a polity
+ *                                     note stating no `data.currency`.
  * @property {string|null} userAgentUrl  Contact URL for outbound requests.
  * @property {string|null} userAgentEmail  Contact email for listed hosts.
  * @property {readonly string[]} userAgentEmailHosts  Host suffixes that
@@ -893,6 +898,7 @@ const CONFIG_KEYS = [
     "art",
     "skipDirectories",
     "forbidGeneratedArt",
+    "requirePolityCurrency",
     "userAgentUrl",
     "userAgentEmail",
     "userAgentEmailHosts",
@@ -3915,6 +3921,11 @@ export function defineConfig(config) {
         "forbidGeneratedArt",
         false,
     );
+    const requirePolityCurrency = optionalBoolean(
+        input.requirePolityCurrency,
+        "requirePolityCurrency",
+        false,
+    );
 
     const userAgentUrl = optionalContact(input.userAgentUrl, "userAgentUrl");
     const userAgentEmail = optionalContact(input.userAgentEmail, "userAgentEmail");
@@ -4067,6 +4078,7 @@ export function defineConfig(config) {
         docEntryTypes,
         skipDirectories: Object.freeze(skipDirectories),
         forbidGeneratedArt,
+        requirePolityCurrency,
         userAgentUrl,
         userAgentEmail,
         userAgentEmailHosts: Object.freeze(userAgentEmailHosts),

@@ -26,13 +26,18 @@
  * heading, the website a section in its table of contents, the book a section
  * of the entry.
  *
- * Three rules hold for every section:
+ * These rules hold for every section:
  *
  * - **An author's own anchor replaces it.** A note whose body declares a prose
  *   anchor with the section's slug keeps its own section and is given no
  *   generated one. The settlement tables are the exception: an authored
  *   section with their anchor or heading receives the table after its
  *   introduction.
+ * - **The table of polity currencies is given only on request.** It is not in
+ *   {@link GENERATED_SECTIONS} and is never appended: a note whose body
+ *   declares its `politycurrencies` anchor receives the table after that
+ *   section's introduction, as the settlement tables are placed. See
+ *   {@link module:engine/currencies}.
  * - **A section with nothing to show is not generated.**
  * - **Sections follow the author's text in the order of
  *   {@link GENERATED_SECTIONS}.**

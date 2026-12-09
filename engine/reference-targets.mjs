@@ -16,6 +16,8 @@ import { NOTE_SYSTEM } from "./systems.mjs";
 import { JOURNAL_TYPES } from "./ids.mjs";
 import { hasDocEntry } from "./item-docs.mjs";
 import { standingsDigest } from "./standings.mjs";
+import { currencyDigest } from "./currencies.mjs";
+import { isGmNote } from "./note-vocabulary.mjs";
 
 /**
  * Names and published destinations for reference presentation.
@@ -35,12 +37,18 @@ export function buildReferenceTargets(records, published = new Map(), config) {
         // it found, not only where it is. A rank is a number on the *being*
         // and what that number is called is declared on the *body*, so the
         // ladder travels with the reference rather than being looked up a
-        // second way.
+        // second way. A currency note's coins travel for the same reason: a
+        // polity states only where its par differs from the coin's. Whether
+        // the note is tagged `gm` travels too, so a public page leaves out
+        // what it may not show.
         const standings = standingsDigest(record);
+        const currency = currencyDigest(record);
         const value = {
             name: record.name?.full ?? record.name,
             ...(record.subType !== undefined ? { subType: record.subType } : {}),
             ...(standings ? { standings } : {}),
+            ...(currency ? { currency } : {}),
+            ...(isGmNote(record) ? { gm: true } : {}),
         };
         const systems = new Set([ownDocumentSystem(record.type)]);
         if (JOURNAL_TYPES.has(record.type) || hasDocEntry(record.type, config))

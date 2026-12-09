@@ -65,6 +65,7 @@ import { languageNotesByCode } from "./note-language.mjs";
 import { lexicalSectionsFor } from "./lexical-sections.mjs";
 import { eventViewSections } from "./event-views.mjs";
 import { appendGeneratedSections, joinSections } from "./generated-sections.mjs";
+import { CURRENCY_TABLE_HEADING, CURRENCY_TABLE_SLUG } from "./currency-terms.mjs";
 import { DEFAULT_SQL_MEMORY_LIMIT } from "./sql-memory-limit.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -2010,6 +2011,7 @@ export async function generatedSectionsFor(
             ["settlements", "Settlements"],
             ["sites", "Sites"],
             ["settlementindex", "Settlement index"],
+            [CURRENCY_TABLE_SLUG, CURRENCY_TABLE_HEADING],
         ]) {
             const markdown = lists.get(slug);
             if (markdown)
