@@ -4,11 +4,6 @@
 
 **Languages and scripts**
 
-- A logographic or glyph-selection encoding note can state `rules.verse-marks` with a `stanza` glyph code, a `canto` glyph code or both. Verse then draws that glyph immediately before the invisible stanza or canto control.
-- A canto end draws only the canto glyph. A stanza end beside a canto end, or after another stanza end with no text between, writes the bare stanza control.
-- A verse `***` line directly after another canto end, with no text between, writes the bare canto control.
-- A prose `***` line writes the bare canto control and draws no glyph.
-- A glyph followed by its control decodes back to the stanza or canto boundary, while the same glyph in prose stays an ordinary mapped character.
-- An unknown glyph code or an empty block is refused at the offending key.
-- A code that is whitespace, a combining mark, an ignorable character or a structural control is refused at the offending key.
-- The block on a sound or `zxx` encoding is refused at `rules.verse-marks`.
+- A logographic or glyph-selection encoding note can state `rules.verse-marks` with a `stanza` glyph code, a `canto` glyph code or both, and verse draws that glyph before each stanza or canto end, where it reads back as that boundary.
+- A canto end draws only its glyph; a prose `***` line, a stanza end beside a canto end, or an end repeated with no text between writes the bare control, and a glyph in prose stays ordinary.
+- A glyph code that is unknown, whitespace, a combining mark, ignorable or a structural control, or an empty block, is refused at the offending key, and the block on a sound or `zxx` encoding at `rules.verse-marks`.
