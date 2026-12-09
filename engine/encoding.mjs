@@ -38,7 +38,10 @@ const TOP_KEYS = new Set([
     "faces",
     "roundTrip",
     "groupCase",
+    "verseMarks",
 ]);
+/** Each verse mark and the structural control it precedes. */
+const VERSE_MARKS = Object.freeze({ stanza: "verseStanza", canto: "verseCanto" });
 const CONTROL_KEYS = new Set([
     "verseStanza",
     "verseCanto",
@@ -277,13 +280,32 @@ export function compileRows(definition, metadata = {}) {
         fault("controls.literalClose", "literalClose must be U+E0113");
     if (controls.literalEscape !== undefined && controls.literalEscape !== ESCAPE_MARK)
         fault("controls.literalEscape", "literalEscape must be U+E0115");
+    const verseMarks = d.verseMarks ?? {};
+    if (!object(verseMarks)) fault("verseMarks", "verseMarks must be an object");
+    keys(verseMarks, new Set(Object.keys(VERSE_MARKS)), "verseMarks");
+    for (const [kind, value] of Object.entries(verseMarks)) {
+        string(value, `verseMarks.${kind}`, true);
+        if (!controls[VERSE_MARKS[kind]])
+            fault(`verseMarks.${kind}`, `A ${kind} mark precedes controls.${VERSE_MARKS[kind]}`);
+    }
     const sharedRows = rows(d.rows, "rows", vowels, d.roundTrip === "none");
     const codeRows = rows(d.codes ?? [], "codes", "", false);
     const separatorRow = { from: " ", to: d.separator, key: "separator" };
     const prefix = d.separator ? [separatorRow] : [];
     const controlRows = [];
-    if (controls.verseStanza) controlRows.push({ from: "\n\n", to: controls.verseStanza });
-    if (controls.verseCanto) controlRows.push({ from: "***\n", to: controls.verseCanto });
+    // A declared verse mark and its control form one boundary output. A run of
+    // adjacent verse boundaries draws one mark, so a marked encoding also reads
+    // a bare stanza control beside another boundary output, and a prose canto
+    // line writes the bare canto control.
+    if (controls.verseStanza) {
+        controlRows.push({ from: "\n\n", to: (verseMarks.stanza ?? "") + controls.verseStanza });
+        if (verseMarks.stanza)
+            controlRows.push({ from: "\n\n", to: controls.verseStanza, beside: true });
+    }
+    if (controls.verseCanto) {
+        controlRows.push({ from: "***\n", to: (verseMarks.canto ?? "") + controls.verseCanto });
+        if (verseMarks.canto) controlRows.push({ from: "***\n", to: controls.verseCanto });
+    }
     const shared = tier(sharedRows, [], [...prefix, ...controlRows]);
     const faces = new Map();
     if (d.faces !== undefined && !object(d.faces))
@@ -325,6 +347,7 @@ export function compileRows(definition, metadata = {}) {
         vowels: new Set(chars(vowels)),
         accepted,
         controls: Object.freeze({ ...controls }),
+        verseMarks: Object.freeze({ ...verseMarks }),
         groupCase: d.groupCase,
         roundTrip: d.roundTrip ?? "exact",
         shared,
@@ -334,6 +357,34 @@ export function compileRows(definition, metadata = {}) {
     };
     compiled.add(result);
     return Object.freeze(result);
+}
+/**
+ * The native text a verse stanza or canto end writes when it draws its mark:
+ * the encoding's declared verse mark, if any, followed by the structural
+ * control. A stanza end that does not draw writes the bare control.
+ * @param {ReturnType<typeof compileEncoding>} enc - Compiled encoding.
+ * @param {"stanza"|"canto"} kind - The boundary.
+ * @returns {string|undefined} Undefined when the encoding has no control for the boundary.
+ */
+export function verseEnd(enc, kind) {
+    const control = enc.controls[VERSE_MARKS[kind]];
+    return control === undefined ? undefined : (enc.verseMarks[kind] ?? "") + control;
+}
+/**
+ * Whether a row may read native text from start to end: a bare stanza control
+ * of a marked encoding reads only directly after a verse control or directly
+ * before a verse boundary output, never alone between content.
+ */
+function reads(enc, row, text, start, end) {
+    if (!row.beside) return true;
+    const controls = [enc.controls.verseStanza, enc.controls.verseCanto].filter(Boolean);
+    const outputs = [...controls, verseEnd(enc, "stanza"), verseEnd(enc, "canto")].filter(Boolean);
+    return (
+        controls.some(
+            (control) =>
+                start >= control.length && text.startsWith(control, start - control.length),
+        ) || outputs.some((output) => text.startsWith(output, end))
+    );
 }
 function tiers(enc, font) {
     if (!compiled.has(enc))
@@ -526,7 +577,8 @@ function encodeRawPieces(
     const bound = end;
     const out = [];
     let at = start,
-        stop = 0;
+        stop = 0,
+        afterCanto = -1;
     while (at < bound) {
         const first = firstAt(text, at);
         while (stop < stops.length && stops[stop] <= at) stop++;
@@ -555,10 +607,15 @@ function encodeRawPieces(
         const canto = cantoEnd(enc, text, at, bound);
         if (canto !== undefined) {
             const end = canto;
-            out.push(piece(text.slice(at, end), enc.controls.verseCanto, at, end, null));
+            // Only verse draws the canto mark, once for cantos with no text
+            // between them; a prose canto line writes the bare control.
+            const to =
+                verse && at !== afterCanto ? verseEnd(enc, "canto") : enc.controls.verseCanto;
+            out.push(piece(text.slice(at, end), to, at, end, null));
             at = end;
             if (verse) {
                 while (at < bound && /[ \t\r\n]/.test(text[at])) at++;
+                afterCanto = at;
             }
             continue;
         }
@@ -566,10 +623,11 @@ function encodeRawPieces(
             let end = at;
             while (end < bound && /[ \t\r\n]/.test(text[end])) end++;
             const run = text.slice(at, end).replaceAll("\r\n", "\n").replaceAll("\r", "\n");
+            // A canto directly after the stanza end draws only its own mark.
             const row =
-                run.split("\n").length === 2 ?
-                    rowAt(enc, groups, "/", 0)
-                :   { to: enc.controls.verseStanza };
+                run.split("\n").length === 2 ? rowAt(enc, groups, "/", 0)
+                : cantoEnd(enc, text, end, bound) !== undefined ? { to: enc.controls.verseStanza }
+                : { to: verseEnd(enc, "stanza") };
             if (!row) textError(text, at, "The encoding has no verse line row");
             out.push(piece(text.slice(at, end), row.to, at, end, row));
             at = end;
@@ -958,7 +1016,9 @@ function decodeRawText(enc, text, { font } = {}) {
         if (text.startsWith(CLOSE_MARK, at))
             textError(text, at, "The closing literal mark has no opening mark");
         const first = firstAt(text, at);
-        const row = (readings.get(first) ?? []).find((row) => text.startsWith(row.to, at));
+        const row = (readings.get(first) ?? []).find(
+            (row) => text.startsWith(row.to, at) && reads(enc, row, text, at, at + row.to.length),
+        );
         if (!row) refused(enc, text, at, readings.has(first), true);
         out += row.from;
         at += row.to.length;
@@ -1031,20 +1091,22 @@ function decodeTemplatePieces(enc, text, options = {}) {
             if (!cursor) break;
             next += char.length;
             if (!cursor.row || !paths.has(next)) continue;
+            const candidates = cursor.rows.filter((row) => reads(enc, row, text, at, next));
+            if (!candidates.length) continue;
             const following = firstAt(paths.get(next).from, 0);
-            const preferred = cursor.rows.find(
+            const preferred = candidates.find(
                 (row) => !row.before || beforeHolds(row.before, following, enc.vowels),
             );
             // A logographic source can omit the marker that selected a form.
             // Context selects a segmentation; a logograph retains every registered reading.
-            const row = preferred ?? (enc.roundTrip === "none" ? cursor.row : undefined);
+            const row = preferred ?? (enc.roundTrip === "none" ? candidates[0] : undefined);
             if (!row) {
                 failedContext = Math.min(failedContext, at);
                 continue;
             }
             const alternatives =
                 enc.roundTrip === "none" && row.from !== " " ?
-                    [...new Set(cursor.rows.map((candidate) => candidate.from))]
+                    [...new Set(candidates.map((candidate) => candidate.from))]
                 :   [row.from];
             paths.set(at, {
                 from: alternatives.length > 1 ? `[${alternatives.join(" | ")}]` : row.from,
@@ -1075,7 +1137,7 @@ function decodeTemplatePieces(enc, text, options = {}) {
                 cursor = cursor.children.get(char);
                 if (!cursor) break;
                 next += char.length;
-                if (cursor.row) {
+                if (cursor.rows.some((row) => reads(enc, row, text, at, next))) {
                     reachable.add(next);
                     furthest = Math.max(furthest, next);
                 }
@@ -1218,7 +1280,9 @@ function decodeSoundText(enc, text, options) {
             });
             continue;
         }
-        const row = (readings.get(first) ?? []).find((row) => text.startsWith(row.to, at));
+        const row = (readings.get(first) ?? []).find(
+            (row) => text.startsWith(row.to, at) && reads(enc, row, text, at, at + row.to.length),
+        );
         if (!row) refused(enc, text, at, readings.has(first), true);
         pieces.push({ from: row.from });
         at += row.to.length;

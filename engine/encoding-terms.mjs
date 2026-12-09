@@ -156,6 +156,26 @@ export const ENCODING_RULE_FIELDS = Object.freeze([
         fixed("sound", "y in yes"),
         fixed("vowel-reading", false),
     ]),
+    block(
+        "verse-marks",
+        "Visible glyphs a logographic or glyph-selection encoding writes at verse stanza and canto ends, each before its structural control. At least one is stated; sound encodings and zxx do not state the block.",
+        [
+            {
+                ...text(
+                    "stanza",
+                    "The font code written before the stanza control U+E010D at a verse stanza end. A stanza end beside a canto end, or after another stanza end with no text between, writes the bare control.",
+                ),
+                shape: "a glyph code",
+            },
+            {
+                ...text(
+                    "canto",
+                    "The font code written before the canto control U+E010E at a verse canto end, which draws only this glyph. A canto end after another canto end, with only whitespace between, writes the bare control U+E010E and no glyph. A prose `***` line writes the bare control.",
+                ),
+                shape: "a glyph code",
+            },
+        ],
+    ),
 ]);
 /** The additional data keys a document may use to define its encoding. */
 export const ENCODING_NOTE_FIELDS = Object.freeze([

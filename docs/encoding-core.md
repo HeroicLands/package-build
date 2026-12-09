@@ -249,3 +249,72 @@ unmatched markers are errors.
 verse-line mark. `{verse: true}` handles line, stanza and canto structure.
 The encoder receives `***` for a canto and decodes U+E010E to `***` followed
 by a newline. The renderer writes a boundary after every content line.
+
+### Verse marks
+
+A stanza end writes the invisible stanza control U+E010D and a canto end the
+invisible canto control U+E010E, so by default neither draws anything. A
+logographic or glyph-selection encoding gives either end a visible glyph with
+`rules.verse-marks`, naming glyph codes of its selected font exactly as its
+mappings do:
+
+```yaml
+rules:
+  normalization: NFC
+  matching: longest-first
+  roundTrip: none
+  verse-marks:
+    stanza: SINGLE_DIVIDER
+    canto: DOUBLE_DIVIDER
+```
+
+A verse stanza end then draws the stanza glyph immediately before U+E010D,
+and a verse canto end draws the canto glyph immediately before U+E010E,
+whether the canto is written `***` on its own line or as a verse div's canto
+heading. The control still follows the glyph, so verse structure, stanza
+labels and canto headings are unchanged.
+
+A canto end draws only the canto glyph, never the stanza glyph beside it.
+Boundaries with no text between them form one run, and each run draws one
+mark:
+
+| Verse source                                   | Native output                  |
+| ---------------------------------------------- | ------------------------------ |
+| a stanza end                                   | stanza glyph, U+E010D          |
+| a canto end                                    | canto glyph, U+E010E           |
+| a stanza end, then a canto end                 | U+E010D, canto glyph, U+E010E  |
+| two stanza ends, such as `//` and a blank line | stanza glyph, U+E010D, U+E010D |
+| two `***` lines with only blank lines between  | canto glyph, U+E010E, U+E010E  |
+
+A verse div's canto heading always follows a blank line, so its stanza end
+writes the bare U+E010D, as does a blank line directly after the heading. The
+run draws the canto glyph alone. In a run of stanza ends without a canto, the
+first draws the stanza glyph and the rest write bare U+E010D; in a run of
+`***` lines, the first draws the canto glyph and the rest write bare U+E010E.
+A `***` line in prose, outside `{verse: true}`, writes the bare canto control
+and draws nothing.
+
+Each glyph and its control is one boundary output: the stanza glyph followed
+by U+E010D decodes to the blank line between stanzas, and the canto glyph
+followed by U+E010E decodes to `***` and a newline. A bare U+E010E decodes to
+`***` and a newline as well, since prose and a canto run write it. A bare
+U+E010D of an encoding with a stanza glyph decodes to the blank line only
+directly after a verse control or directly before a stanza or canto output, so
+a run decodes to the same Roman text as the encoding without marks gives. A
+bare U+E010D alone between content is not output of the encoding, and decoding
+refuses it at its position. The same glyph in prose, with no control after it,
+is an ordinary character: it decodes through whatever mapping writes it, and is
+refused like any unmapped sign when no mapping does.
+
+Either entry may be stated alone; the other end keeps its bare control. A
+stanza end beside a canto end writes the bare control even when only `stanza`
+is stated, so that run draws nothing. The
+block names at least one entry, each one glyph code the selected font
+publishes, and that code resolves to a visible character, never whitespace, a
+combining mark, a format or default-ignorable character, or a structural
+control. An unknown code, an empty block or
+any other key is an `encoding.definition-invalid` finding at the offending
+key. Sound encodings follow the shared guide and state only `normalization`,
+`matching` and `roundTrip`, and a `zxx` encoding writes literal codage, so
+neither states `verse-marks`. An encoding without the block writes exactly the
+bare controls.

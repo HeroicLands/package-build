@@ -4346,6 +4346,7 @@ expose their schema `key`.
 | `encodePieces`    | `encodePieces(enc, text, options?)`   | piece array          | retaining original UTF-16 `start` and `end` offsets while encoding                  |
 | `encodeText`      | `encodeText(enc, text, options?)`     | string               | encoding exactly by rows and inline codes                                           |
 | `decodeText`      | `decodeText(enc, text, options?)`     | string               | decoding by longest output matches                                                  |
+| `verseEnd`        | `verseEnd(enc, kind)`                 | string or undefined  | reading the native text a verse stanza or canto end writes when it draws its mark   |
 
 Exact sound encodings require `sounds`, the configured language note's
 `data.sounds.letters` subset of Pronouncing Thalorna. Each allowed sound has

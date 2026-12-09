@@ -77,7 +77,7 @@ import { plainRomanRun } from "./roman-run.mjs";
 import { projectedSelections, resolveSelections } from "./lexical-selection.mjs";
 import { writingsOf } from "./language-writings.mjs";
 import { plainRomanVerse } from "./roman-verse.mjs";
-import { encodeText } from "./encoding.mjs";
+import { encodeText, verseEnd } from "./encoding.mjs";
 import { WIKILINK } from "./wikilink-syntax.mjs";
 import { matchAllOutsideCode } from "./code-fences.mjs";
 import { noteAddressOf } from "./word-rows.mjs";
@@ -2017,6 +2017,25 @@ function analyseRuns(source, ctx, syntax) {
                 );
         }
         if (verse) {
+            // Adjacent stanza and canto boundaries, with no text between, end at
+            // one visible place: a canto among them draws only its own mark, and
+            // otherwise the first stanza end draws the stanza mark. The others
+            // write the bare control.
+            const structural = projection.boundaries.filter((one) => one.kind !== "line");
+            const bare = new Set();
+            for (let first = 0; first < structural.length;) {
+                let past = first + 1;
+                while (
+                    past < structural.length &&
+                    !projection.text.slice(structural[past - 1].at, structural[past].at).trim()
+                )
+                    past++;
+                const run = structural.slice(first, past);
+                const canto = run.some((one) => one.kind === "canto");
+                for (const [index, one] of run.entries())
+                    if (one.kind === "stanza" && (canto || index > 0)) bare.add(one);
+                first = past;
+            }
             for (const boundary of projection.boundaries) {
                 let target;
                 if (boundary.kind === "canto") {
@@ -2042,7 +2061,8 @@ function analyseRuns(source, ctx, syntax) {
                             encodeText(owner.selection.encoding, "/", {
                                 font: owner.selection.font,
                             })
-                        :   owner.selection.encoding.controls.verseStanza;
+                        : bare.has(boundary) ? owner.selection.encoding.controls.verseStanza
+                        : verseEnd(owner.selection.encoding, "stanza");
                 if (target === undefined) continue;
                 pieces.push({
                     from: "",

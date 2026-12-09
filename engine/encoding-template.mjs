@@ -101,6 +101,7 @@ export function templateProgram(data, options, fault) {
             "grave-accent",
             "contextual-mappings",
             "y",
+            "verse-marks",
         ],
         "rules",
     );
@@ -301,6 +302,36 @@ export function templateProgram(data, options, fault) {
         validateOutput(from, to, key);
         mappings.push([from, to]);
     }
+    let verseMarks;
+    if (rules["verse-marks"] !== undefined) {
+        if (data.language === "zxx")
+            fault(
+                "rules.verse-marks",
+                "A zxx encoding writes literal codage; it states no verse marks",
+            );
+        closed(rules["verse-marks"], ["stanza", "canto"], "rules.verse-marks");
+        if (!Object.keys(rules["verse-marks"]).length)
+            fault(
+                "rules.verse-marks",
+                "Verse marks name a stanza glyph code, a canto glyph code or both",
+            );
+        verseMarks = {};
+        for (const [kind, code] of Object.entries(rules["verse-marks"])) {
+            const key = `rules.verse-marks.${kind}`;
+            if (typeof code !== "string") fault(key, "A verse mark is one glyph code");
+            const glyph = resolve(code, key);
+            if (
+                /[\p{Cc}\p{Cf}\p{M}\p{White_Space}\p{Default_Ignorable_Code_Point}\u{E0100}-\u{E01EF}]/u.test(
+                    glyph,
+                )
+            )
+                fault(
+                    key,
+                    "A verse mark is a visible glyph, not whitespace, a combining mark, an ignorable character or a structural control",
+                );
+            verseMarks[kind] = glyph;
+        }
+    }
     const separators = [];
     if (rules["word-separators"] !== undefined) {
         if (!Array.isArray(rules["word-separators"]))
@@ -457,6 +488,7 @@ export function templateProgram(data, options, fault) {
             rows,
             codes: Object.entries(options.codes),
             controls: STANDARD_CONTROLS,
+            ...(verseMarks ? { verseMarks } : {}),
             ...(rules.case ? { groupCase: "initial" } : {}),
         },
         rowKeys: rows.map(sourceKey),
