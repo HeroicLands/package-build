@@ -570,8 +570,10 @@ export function checkImages(
         const pathname = sourceProblem && image.src.trim() ? null : pathnameFinding(image.src);
         const generatedProblem = generated ? "" : generatedDirectoryProblem(image.src);
         const foundryFinding = foundry ? foundryAddressFinding(image.src, config) : null;
-        if (sourceProblem) report(image.index, sourceProblem, "content.image-source-invalid");
-        else if (pathname?.message) report(image.index, pathname.message, pathname.rule);
+        // An empty address is the pathname finding the link resolver also
+        // reports, so the two meet as one finding under one rule.
+        if (pathname?.message) report(image.index, pathname.message, pathname.rule);
+        else if (sourceProblem) report(image.index, sourceProblem, "content.image-source-invalid");
         else if (generatedProblem)
             report(image.index, generatedProblem, "content.image-generated-directory");
         else if (foundryFinding?.message)

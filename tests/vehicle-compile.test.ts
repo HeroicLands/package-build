@@ -91,10 +91,9 @@ describe("vehicle actor compilation", () => {
             }),
             "",
         );
-        expect(error).toHaveBeenCalledWith(
-            expect.stringContaining("share the shortcode"),
-            undefined,
-        );
+        expect(error).toHaveBeenCalledWith(expect.stringContaining("share the shortcode"), {
+            rule: "compile.address-field-shortcode-collision",
+        });
         expect(c.errorCount).toBe(1);
     });
     it("reduces neutral occupant addresses and maps native roles and default quantities", () => {

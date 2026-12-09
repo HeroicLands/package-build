@@ -14,6 +14,7 @@ const SOURCES = [
     "lang.mjs",
     "manifest.mjs",
     "release.mjs",
+    "templates.mjs",
     "engine/changelog-group.mjs",
     "engine/changelog-lint.mjs",
     "engine/declaration-check.mjs",
@@ -21,6 +22,7 @@ const SOURCES = [
     "engine/docs-texinfo.mjs",
     "engine/prose-lint.mjs",
     "engine/readability-lint.mjs",
+    "engine/runnable-documentation.mjs",
     "engine/user-agent.mjs",
     "engine/yaml-lint.mjs",
 ].map((file) => ({ file, text: fs.readFileSync(file, "utf8") }));

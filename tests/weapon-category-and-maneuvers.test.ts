@@ -376,8 +376,13 @@ describe("the derived knowledgebase category", () => {
     });
 
     describe("on a content page", () => {
-        /** The page `contentPage` publishes one weapon as, under `config`. */
-        function page(sohlBlock: object, config: object | undefined = tables) {
+        /**
+         * The page `contentPage` publishes one weapon as, under the configuration
+         * given, the item field tables when none is given; an explicit
+         * `undefined` is no configuration.
+         */
+        function page(sohlBlock: object, ...given: [config?: object | undefined]) {
+            const config = given.length ? given[0] : tables;
             const made = contentPage(
                 {
                     fm: {

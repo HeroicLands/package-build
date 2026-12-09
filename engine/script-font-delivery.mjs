@@ -192,14 +192,16 @@ function remembered(config, session, question, find) {
  *
  * @param {string} source - The note's file.
  * @param {import("./script-fonts.mjs").ScriptFonts} installed - The fonts package.
+ * @param {import("./content-session.mjs").ContentNoteSource} [parsed] - The
+ *   note as the content session already parsed it.
  * @returns {string|undefined} The face's slug.
  */
-function encodingNoteFace(source, installed) {
+function encodingNoteFace(source, installed, parsed) {
     const yaml = FRONTMATTER.exec(source)?.[1];
     if (yaml === undefined) return undefined;
     let fm;
     try {
-        fm = YAML.parse(yaml);
+        fm = parsed ? parsed.frontmatter : YAML.parse(yaml);
     } catch {
         return undefined;
     }
@@ -225,7 +227,7 @@ export function facesUsed(config, installed, session) {
         for (const file of files) {
             const source = noteSource(file, session);
             if (/^\s*font:/m.test(source)) {
-                const face = encodingNoteFace(source, installed);
+                const face = encodingNoteFace(source, installed, session?.parsed.get(file));
                 if (face) used.add(face);
             }
             if (!/\bfont=/.test(source)) continue;
@@ -347,9 +349,13 @@ export function romandonSelected(config, session, target = "site") {
         const notes = files.map((file) => {
             const source = noteSource(file, session);
             const yaml = FRONTMATTER.exec(source)?.[1];
+            const parsed = session?.parsed.get(file);
             let frontmatter = null;
             try {
-                frontmatter = yaml === undefined ? null : YAML.parse(yaml);
+                frontmatter =
+                    yaml === undefined ? null
+                    : parsed ? parsed.frontmatter
+                    : YAML.parse(yaml);
             } catch {
                 frontmatter = null;
             }

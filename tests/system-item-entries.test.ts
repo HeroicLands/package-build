@@ -387,7 +387,11 @@ for (const [system, Compiler] of [
                         "test",
                     );
                     expect(findings).toHaveBeenCalledTimes(1);
-                    expect(findings.mock.calls[0][1]).toEqual({ line: 5, column: 14 });
+                    expect(findings.mock.calls[0][1]).toEqual({
+                        line: 5,
+                        column: 14,
+                        rule: "actor.item-model-unresolved",
+                    });
                     expect(compiler.errorCount).toBe(1);
                     expect(items).toHaveLength(1);
                     fs.rmSync(dir, { recursive: true, force: true });
@@ -429,7 +433,11 @@ for (const [system, Compiler] of [
                 );
                 expect(items).toEqual([]);
                 expect(findings).toHaveBeenCalledTimes(1);
-                expect(findings.mock.calls[0][1]).toEqual({ line: 5, column: 7 });
+                expect(findings.mock.calls[0][1]).toEqual({
+                    line: 5,
+                    column: 7,
+                    rule: "actor.item-type-invalid",
+                });
                 if (type === "trauma") {
                     expect(findings.mock.calls[0][0]).toContain("injury");
                     expect(findings.mock.calls[0][0]).toContain("trait");

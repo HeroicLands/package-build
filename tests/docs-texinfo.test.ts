@@ -126,6 +126,11 @@ describe("escaping and names", () => {
         expect(nodeNameFor("...")).toBe("Section");
     });
 
+    it("writes node names with each accented letter as its base letter", () => {
+        expect(nodeNameFor("Rómandon text in body prose")).toBe("Romandon text in body prose");
+        expect(nodeNameFor("Ünder Ångström — ǎ")).toBe("Under Angstrom — a");
+    });
+
     it("escapes text and code in a page", () => {
         const { manual, findings } = run(
             small({

@@ -90,7 +90,13 @@ const NOTES: Record<string, { fm: object; body?: string }> = {
         body: "",
     },
     "Crown.md": {
-        fm: { type: "affiliation", subType: "polity", shortcode: "crown", name: "The Crown" },
+        fm: {
+            type: "affiliation",
+            subType: "polity",
+            shortcode: "crown",
+            name: "The Crown",
+            data: { territorial_population: { actual: 2000 } },
+        },
     },
     "Lay.md": {
         fm: {

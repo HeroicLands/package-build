@@ -3483,9 +3483,12 @@ level-four ancestor as an `@anchor` and a `@subsubheading`, and each fold is
 reported. Headings inside a page are `@heading`, `@subheading` and
 `@subsubheading`, with an `@anchor` where a link points at them.
 
-A node name comes from `name.full`, with `.`, `,`, `:`, `(`, `)`, `@`, `{` and
-`}` replaced by spaces (a colon followed by a space becomes `-`) and
-whitespace collapsed. Node and anchor names share one namespace. When two pages
+A node name comes from `name.full`, with each letter written with a combining
+accent, such as `ó` or `â`, written as its base letter; a letter with no such
+decomposition, such as `ø`, `ł`, `æ`, `ð` or `þ`, is written as it is. `.`,
+`,`, `:`, `(`, `)`, `@`, `{` and `}` are replaced by spaces (a
+colon followed by a space becomes `-`) and whitespace collapsed. The section
+title keeps its accents. Node and anchor names share one namespace. When two pages
 produce one name, each takes its parent's name as a suffix, for example
 `Configuration - Servers`, and the change is reported. A name that is still
 taken after that takes the page's path as a last suffix, and one that is taken

@@ -320,7 +320,9 @@ describe("Foundry", () => {
         renderFoundryMarkdown(source, undefined, undefined, undefined, undefined, ctx);
 
     it("tags and sets a run", () => {
-        expect(foundry(ROMAN)).toContain('<span lang="art-x-vyl">Daimela, helthos.</span>');
+        expect(foundry(ROMAN)).toContain(
+            '<span lang="art-x-vyl" class="rmn">Daimela, helthos.</span>',
+        );
         expect(foundry(LTR)).toContain(
             `<span class="script hl-semaron-kuriale" lang="art-x-vyl">${THRIMA} ${SORIMA}${SEMARON_P}</span>`,
         );
@@ -410,8 +412,8 @@ describe("Typst", () => {
         expect(book).toContain('"font-serif": (family: "Book Serif", features: ())');
     });
 
-    it("leaves a roman run in an invented language untagged, and tags a real one", () => {
-        expect(typst(ROMAN)).toContain("#box[Daimela, helthos.]");
+    it("sets a roman run in an invented language as Rómandon without a tag, and tags a real one", () => {
+        expect(typst(ROMAN)).toContain('#book-span(classes: ("rmn",))[Daimela, helthos.]');
         expect(typst("[ad astra]{lang=la}")).toContain(
             '#book-span(classes: (), lang: "la")[ad astra]',
         );

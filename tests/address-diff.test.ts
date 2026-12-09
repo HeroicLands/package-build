@@ -306,7 +306,7 @@ describe("the diagnostic an address finding prints", () => {
                 "weapongear:Tabri is no longer published; the same document " +
                 "(s5D6QJbw7ZbETxdN) is now published as weapongear:Taburi. Every " +
                 "package that resolves weapongear:Tabri breaks when it moves past " +
-                "sohl@0.8.2",
+                "sohl@0.8.2 [content.address-changed]",
         );
     });
 
@@ -324,7 +324,7 @@ describe("the diagnostic an address finding prints", () => {
         );
         expect(line).toBe(
             "warning: since sohl@0.8.2, skill:awar is no longer published, and " +
-                "its document (aaa) is published under no other address",
+                "its document (aaa) is published under no other address [content.address-withdrawn]",
         );
     });
 

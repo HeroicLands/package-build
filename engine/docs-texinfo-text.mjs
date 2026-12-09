@@ -37,13 +37,20 @@ export function escapeTexinfo(text, { argument = false } = {}) {
  *
  * Info readers split a cross-reference on a comma, a colon and a period, read
  * a leading parenthesis as a manual name, and Texinfo reserves `@`, `{` and
- * `}`. A colon followed by a space becomes ` - `; every other `.`, `,`, `:`,
- * `(`, `)`, `@`, `{` and `}` becomes a space, and whitespace collapses.
+ * `}`. The printed manual writes each node name into the PDF's destinations
+ * and outline, where an accented letter has no glyph, so a letter written with
+ * a combining accent, such as `ó` or `â`, keeps its base and loses its accents.
+ * A letter that has no such decomposition, such as `ø`, `ł`, `æ`, `ð` or `þ`,
+ * is written as it is. A colon followed by a space becomes ` - `; every
+ * other `.`, `,`, `:`, `(`, `)`, `@`, `{` and `}` becomes a space, and
+ * whitespace collapses.
  *
  * @param {string} plain
  */
 export function nodeNameFor(plain) {
     const name = String(plain)
+        .normalize("NFD")
+        .replace(/\p{M}/gu, "")
         .replace(/:\s/g, " - ")
         .replace(/[.,:()@{}]/g, " ")
         .replace(/\s+/g, " ")

@@ -70,6 +70,7 @@ describe("indexed preview run findings", () => {
                     line: 5,
                     column: line.indexOf(char) + 1,
                     message: `\`${char}\` (U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}) is not in \`aelw\`'s \`data.roman\` inventory`,
+                    rule: "content.roman-character-undeclared",
                 })),
             );
             expect(result.html).toContain("say #@$%.");

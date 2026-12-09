@@ -169,6 +169,7 @@ describe("a district without its own government falls under its parent's", () =>
             subType: "polity",
             shortcode: "council",
             name: { full: "City Council" },
+            data: { territorial_population: { actual: 120000 } },
         }),
         "Guild.md": note({
             type: "affiliation",

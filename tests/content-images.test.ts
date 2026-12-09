@@ -252,6 +252,19 @@ describe("a refusal is located and fatal", () => {
         ]);
     });
 
+    it("reports an empty address once, as the link resolver's empty pathname", () => {
+        const findings = checkImages("![Map]()\n", "x.md");
+        expect(findings).toHaveLength(1);
+        expect(findings[0].rule).toBe("link.pathname-empty");
+    });
+
+    it("reports a malformed address that is not empty as an invalid image source", () => {
+        // A space ends the address in Markdown, so `![Map](a b)` is not an
+        // image at all; an angle bracket stays inside the address.
+        const findings = checkImages("![Map](a<b)\n", "x.md");
+        expect(findings.map((f) => f.rule)).toEqual(["content.image-source-invalid"]);
+    });
+
     it("says nothing about an image inside a fence", () => {
         const fenced = ["```markdown", "![A map](images/m.webp){.fullwidth}", "```", ""].join("\n");
         expect(checkImages(fenced, "x.md")).toEqual([]);

@@ -36,7 +36,7 @@ it("publishes the exception participant contract to strict consumers", () => {
                 'import { lintFrontmatter } from "./engine/frontmatter-lint.mjs";',
                 'import type { ExceptionTracker } from "./engine/diagnostic-rules.mjs";',
                 'import type { ExceptionStage } from "./engine/exception-run.mjs";',
-                "const common = { supportsRule: (_rule: string) => true, registerNotes: (_addresses: string[]) => {}, matches: (_finding: {rule: string; address?: string}) => false, suppress: (_finding: {rule: string; address?: string}) => false };",
+                "const common = { supportsRule: (_rule: string) => true, registerNotes: (_addresses: string[]) => {}, registerSubjects: (_subject: string, _values: string[]) => {}, matches: (_finding: {rule: string; address?: string}) => false, suppress: (_finding: {rule: string; address?: string}) => false };",
                 "const tracker: ExceptionTracker = { ...common, counts: () => [], audit: () => [] };",
                 "const stage: ExceptionStage = { ...common, finish: () => {} };",
                 "declare const index: Parameters<typeof lintFrontmatter>[0];",

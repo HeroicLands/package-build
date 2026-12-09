@@ -186,6 +186,9 @@ subType: polity
 shortcode: crown
 name:
     full: The Crown
+data:
+    territorial_population:
+        actual: 2000
 ---
 
 The crown of the vale.

@@ -163,6 +163,7 @@ The documentation lives in the Markdown files in this repository. Start with [th
 | Dates, calendars, and eras                        | [Dates and calendars](docs/authoring/dates-and-calendars.md)              |
 | Complete note fields and mappings                 | [Note types](docs/reference/note-types.md)                                |
 | Detailed format rules and examples                | [Format details](docs/reference/format-details.md)                        |
+| Rule codes and how to waive a finding             | [Diagnostic rules](docs/reference/diagnostic-rules.md)                    |
 | Compendium routing and document builds            | [Packs](docs/guides/packs.md)                                             |
 | Website build and publication                     | [Site](docs/guides/site.md)                                               |
 | What the theme draws on a page                    | [Theme pages](docs/reference/theme-pages.md)                              |
