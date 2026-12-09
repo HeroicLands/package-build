@@ -239,6 +239,16 @@ export { setPath };
  *   boolean would record the decision and lose the case for it, and the reason
  *   is what the refusal's message and the generated reference both print. It
  *   completes the sentence "it holds …".
+ * @property {boolean} [kbcat] - **The field's value is the note's
+ *   knowledgebase category.** A note of the type that authors a non-blank
+ *   string the field's `validate` accepts, at any position the builder reads
+ *   it from, carries it as `<block>.kbcat` in the content index and on its
+ *   published page, so a list grouped by `kbcat` groups by this field without
+ *   the note stating the category twice. A `kbcat` the note authors itself is
+ *   left as written; whether the two must agree is the field's own `validate`.
+ *   At most one field of a type declares it; the configuration refuses a
+ *   second.
+ *   {@link module:engine/derived-kbcat.applyDerivedKbcat} applies it.
  * @property {string} describe - One line, for the author-facing reference.
  */
 

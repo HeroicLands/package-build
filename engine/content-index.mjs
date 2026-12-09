@@ -210,6 +210,9 @@ import { isDraftNote } from "./note-vocabulary.mjs";
 // an unknown one — filled in against the package's own declared present before
 // a record is built, so the index carries it without the note being written to.
 import { applyComputedBeingAge } from "./being-age.mjs";
+// An item's knowledgebase category, where its type declares the field that
+// states it, filled in the same way.
+import { applyDerivedKbcat } from "./derived-kbcat.mjs";
 import { normalizeCurrentDate } from "./current-date.mjs";
 import { reckoningContext } from "./reckoning-markers.mjs";
 import { resolvedDateFields } from "./note-dates.mjs";
@@ -1221,6 +1224,10 @@ export function resolveCultures(
  *   tree runs whatever the cache holds.
  * @param {readonly string[]} [options.requiredModules] - The content packages
  *   this package requires as modules, published on the package's own record.
+ * @param {import("./derived-kbcat.mjs").ItemFieldTables} [options.itemFieldTables] -
+ *   The configured item field tables, from which a note's knowledgebase
+ *   category is derived where its type declares the field that states it.
+ *   Absent, no category is derived.
  * @returns {Array<Record<string, any>>} The records, in a total order that does
  *   not depend on directory-read order.
  */
@@ -1249,6 +1256,7 @@ export function collectContentIndex(
         masterRecords,
         assetRecords: suppliedAssetRecords,
         warnings,
+        itemFieldTables,
     },
 ) {
     // Each phase runs until the next begins; the caller's stage closes the last.
@@ -1386,6 +1394,7 @@ export function collectContentIndex(
         });
         const fm = frontmatter ?? {};
         applyComputedBeingAge(fm, present, dates);
+        applyDerivedKbcat(fm, itemFieldTables);
         const relPath = path.relative(contentBase, absPath);
         try {
             const derive = () =>
@@ -1889,6 +1898,10 @@ export function indexRecordsFor({
     const notes = parsed ?? new Map();
     const records = collectContentIndex(tree, {
         rootDir: resolved.rootDir,
+        itemFieldTables: {
+            itemFields: resolved.itemFields,
+            itemFieldsBySystem: resolved.itemFieldsBySystem,
+        },
         contentPackage: resolved.contentPackage,
         currentDate: resolved.currentDate,
         defaultCalendar: resolved.defaultCalendar ?? undefined,

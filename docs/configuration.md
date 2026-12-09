@@ -565,6 +565,11 @@ nonempty `to`, except author-only metadata, which uses an empty `to`:
 
 > ``package-build config: `itemBuilders.<type>.fields[<index>].to` must be a non-empty string.``
 
+One field of a type gives its knowledgebase category; a second field
+declaring `kbcat: true` is refused at its own `kbcat`, naming the first:
+
+> ``package-build config: `itemBuilders.<type>.fields[<index>].kbcat` must be unset, because `itemBuilders.<type>.fields[<first>]` already gives the type's knowledgebase category.``
+
 Any other key under one entry is refused:
 
 > ``package-build config: `itemBuilders.<type>.<key>` is not a recognized option (expected one of: system, img, fields).``

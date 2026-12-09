@@ -623,6 +623,35 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
     );
 
     it(
+        "derives stock weapon expenses for a weapon that states its weaponCategory",
+        () => {
+            const result = underConfig(
+                stockConsumerRepo(),
+                `${PREAMBLE}
+                items.corpus = {
+                    records: [{
+                        package: "relics", type: "skill", subType: "craft", shortcode: "wpnc",
+                        name: { full: "Weaponcraft" },
+                        address: { canonical: "relics-sohl-skill-wpnc", slug: "skill-wpnc" },
+                        sohl: { craft: { expense: { valuePerDay: 6, costPerDay: 2.5, hoursPerDay: 10 } } },
+                    }],
+                    config: { ...loadPackConfig(), contentPackage: "relics" },
+                };
+                const result = items.buildEntry({ id: "BBBBBBBBBBBBBBBB", type: "weapongear", shortcode: "blade",
+                    name: { full: "Blade" }, data: { value: 2.5 },
+                    sohl: { templatePriority: null, craft: { skill: "wpnc" }, system: { weaponCategory: "sword" } } }, "");
+                process.stdout.write(JSON.stringify(result.system));
+            `,
+            );
+            expect(result.weaponCategory).toBe("sword");
+            expect(result.craftSkillCode).toBe("wpnc");
+            expect(result.craftCost).toBe(25 / 24);
+            expect(result.craftTime).toBe(25 / 6);
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
         "compiles gear against a declared dependency and prefers a local shortcode",
         () => {
             const configPath = stockConsumerRepo();

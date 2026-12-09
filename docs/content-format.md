@@ -172,6 +172,40 @@ are that value divided by `valuePerDay`; multiplying days by the other rates
 gives its cost and time. Fractions are retained. Rates are metadata on the skill,
 not fields on its Foundry document. The compiler reads declared values, not prose.
 
+**Weapon categories and combat maneuvers.** A `weapongear` note may state its
+family at `sohl.system.weaponCategory`, from the closed list `axe`, `bow`,
+`club`, `crossbow`, `flail`, `knife`, `net`, `polearm`, `shield`, `siege`,
+`sling`, `sword`, `thrown`, `whip`, `punch`, `kick`, `headbutt`, `bite`, `grab`,
+`hold`, `press`, `trip`, `limbblock`, `claw`, `talon`, `tail`, `gore`, `sting`,
+`constrict`, `breath` and `trample`. Any other value is an error in both lint
+and compilation, located at the authored line; an omitted category compiles to
+`null`. The category is also the note's `kbcat`, so a weapon that states it
+writes no `kbcat`; one written beside it must name the same category.
+
+A `skill` note may list the combat maneuvers it teaches at
+`sohl.system.combatManeuvers`. Each maneuver states a `shortcode` of lowercase
+letters and digits, unique among the skill's maneuvers, a non-blank `name`, and
+a non-empty `weaponCategory` list from the same closed list. The optional keys
+are `aspects` (a list of `blunt`, `edged`, `piercing`, `fire` or `null`, where
+`null` names a strike mode that does no damage and an empty list names every
+aspect), `traits` (a free map), `addlTAs` (`impact`, `action`, `setup` and
+`precision`, each a whole number of zero or more), `impact.modifier` (a whole
+number), `spread.modifier` (a number), and `attack`, `defense.block` and
+`defense.counterstrike`, each with `disabled` (true or false), `modifier` and
+`successLevelMod` (whole numbers). Any other key, at any depth outside
+`traits`, is an error located at that key; an omitted list compiles to an
+empty one.
+
+```yaml
+sohl:
+  system:
+    combatManeuvers:
+      - shortcode: hook
+        name: Hook
+        weaponCategory: [trip]
+        attack: { modifier: -10 }
+```
+
 An `affiliation` note declares `data.governance.ranks` with at least two rungs:
 `level: 0`, those the body excludes, and `level: 1`, its ordinary members. Every
 body that can name its members can name those it shuts out, whether or not it

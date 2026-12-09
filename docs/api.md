@@ -2823,7 +2823,7 @@ The curated Foundry region-event vocabulary, as plain data. Deliberately **plain
 
 ## `./sohl`
 
-The SoHL-specific half of the toolchain: the knowledge of the Song of Heroic Lands data model that a generic content module must never receive. The item-type registry and its builders, the Item and Actor compilers, the default-art map, and the affiliation standings live here — nothing in `@heroiclands/package-build/engine` exports any of it, so an adventure module that builds journals, macros and scenes never receives `buildWeaponGear`. A consuming repository hands its own registry to the engine as configuration (`itemBuilders` in `package-build.config.yaml`), which is how the engine composes one doc-carrying-type set without holding any package's data model.
+The SoHL-specific half of the toolchain: the knowledge of the Song of Heroic Lands data model that a generic content module must never receive. The item-type registry and its builders, the Item and Actor compilers, the default-art map, the affiliation standings, the weapon categories and the impact aspects live here — nothing in `@heroiclands/package-build/engine` exports any of it, so an adventure module that builds journals, macros and scenes never receives `buildWeaponGear`. A consuming repository hands its own registry to the engine as configuration (`itemBuilders` in `package-build.config.yaml`), which is how the engine composes one doc-carrying-type set without holding any package's data model.
 
 Every module beneath `./sohl` is also reachable as its own entry point, e.g. `@heroiclands/package-build/sohl/being-info`.
 
@@ -2903,9 +2903,22 @@ The `sohl` knowledgebase's own body pass: a rewrite driven by a TypeDoc symbol m
 | `DEFAULT_ITEM_ART`      | `const DEFAULT_ITEM_ART`      | —                                 | reading the full map of default item artwork keyed by SoHL Item document subtype — the single source both the compendium builder and the runtime `SohlItem.getDefaultArtwork` read |
 | `defaultItemArt`        | `defaultItemArt(type)`        | `string` — the default image path | getting the default art path for a document subtype, throwing (fail-fast) rather than defaulting silently when the type is unknown                                                 |
 | `AFFILIATION_STANDINGS` | `const AFFILIATION_STANDINGS` | —                                 | reading the closed set of stances an authored `relation` map may use between two affiliations                                                                                      |
+| `WEAPON_CATEGORIES`     | `const WEAPON_CATEGORIES`     | —                                 | reading the closed set of weapon categories a weapon's `weaponCategory` and a combat maneuver's `weaponCategory` list may name                                                     |
+| `IMPACT_ASPECTS`        | `const IMPACT_ASPECTS`        | —                                 | reading the closed set of impact aspects a combat maneuver's `aspects` list may name                                                                                               |
 | `BEING_TYPE`            | `const BEING_TYPE`            | —                                 | identifying the note type `"being"`                                                                                                                                                |
 | `GEAR_TYPE_TO_KEY`      | `const GEAR_TYPE_TO_KEY`      | —                                 | mapping each gear note type to its infobox group                                                                                                                                   |
 | `isBeing`               | `isBeing(fm)`                 | `boolean`                         | checking whether a note's frontmatter describes a being                                                                                                                            |
+
+### `sohl/combat-maneuver-shape`
+
+The authored shape of a skill's `combatManeuvers` block and the check the skill's field declaration runs at build time. A system's own content build reads the same check to refuse an invalid block with a located finding, and its runtime schema states the shape as Foundry fields.
+
+| Export                   | Signature                       | Returns             | Use it when                                                                                                            |
+| ------------------------ | ------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `COMBAT_MANEUVER_SHAPE`  | `const COMBAT_MANEUVER_SHAPE`   | —                   | reading one maneuver's keys, each a leaf kind or a nested map of the same form                                         |
+| `LEAF_KINDS`             | `const LEAF_KINDS`              | —                   | reading the value kinds a maneuver leaf may hold                                                                       |
+| `REQUIRED_MANEUVER_KEYS` | `const REQUIRED_MANEUVER_KEYS`  | —                   | reading the keys every maneuver states                                                                                 |
+| `combatManeuverFindings` | `combatManeuverFindings(value)` | `{path, message}[]` | listing every way an authored `combatManeuvers` value departs from its shape, each with its path relative to the value |
 
 ## `./hm3`
 
@@ -3660,6 +3673,7 @@ one of them a status:
 | `engine/definition-list`                  | supported |
 | `engine/dependency-bump`                  | internal  |
 | `engine/derived-fields`                   | supported |
+| `engine/derived-kbcat`                    | internal  |
 | `engine/derived-sections`                 | internal  |
 | `engine/diagnostic-rules`                 | internal  |
 | `engine/diagnostics`                      | internal  |
@@ -3962,9 +3976,11 @@ one of them a status:
 | `sohl/actors`                             | supported |
 | `sohl/affiliation-standings`              | supported |
 | `sohl/being-info`                         | supported |
+| `sohl/combat-maneuver-shape`              | supported |
 | `sohl/craft-expense`                      | internal  |
 | `sohl/default-item-art`                   | supported |
 | `sohl/document-subtypes`                  | supported |
+| `sohl/impact-aspects`                     | supported |
 | `sohl/index`                              | supported |
 | `sohl/infobox`                            | supported |
 | `sohl/item-builders`                      | supported |
@@ -3973,6 +3989,7 @@ one of them a status:
 | `sohl/kb-passes`                          | supported |
 | `sohl/note-schemas`                       | internal  |
 | `sohl/skill-base`                         | internal  |
+| `sohl/weapon-categories`                  | supported |
 | `hm3/actors`                              | supported |
 | `hm3/default-item-art`                    | supported |
 | `hm3/document-subtypes`                   | supported |

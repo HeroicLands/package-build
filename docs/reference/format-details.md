@@ -1501,7 +1501,8 @@ display, as `trauma`/`fear` listed under `phobias`. Most notes that carry a
 `kbcat` declare no `subType` at all. So the two are stated separately where both
 apply, and a reviewer should not read a disagreement between them as an error.
 
-**The value is free-form, and nothing validates it.** There is no configured
+**The value is free-form, and nothing validates it**, except where an item
+field states it, as a weapon's category does below. There is no configured
 list of categories. The frontmatter check knows `kbcat` is a key every type may
 write and says nothing whatever about its value. A layout supplies display
 titles and an explicit order for the values it knows about, and appends any
@@ -1517,6 +1518,28 @@ list page — not listed last, not listed under a fallback heading, absent, with
 nothing reported at either build. Every note of a listed type in SoHL's tree
 carries one today, and nothing in this package enforces that; the content index
 is where the question _which notes carry no `kbcat`?_ is answered.
+
+**A weapon's category states it.** A `weapongear` note that writes
+`weaponCategory` carries that value as its `kbcat` in the content index and on
+its page, so the category is written once, and a misspelling is a build error
+because `weaponCategory` takes only the closed list of weapon categories; a
+value outside that list gives the weapon no `kbcat` in the index or on its
+page. The note itself is not rewritten: the derived value is on the copy the
+index and the page read. A `kbcat` written beside `weaponCategory` must name
+the same category, or the compile and the frontmatter check refuse the note at
+the `kbcat` line. A weapon that writes no `weaponCategory` keeps the `kbcat` it
+writes.
+
+```yaml
+sohl:
+  system:
+    weaponCategory: sword # listed under sword; no kbcat written
+```
+
+What makes a field the category is `kbcat: true` on its declaration in the
+item-type registry, so a consumer's own registry can name a field of its own
+types the same way. One field of a type gives its category: the configuration
+refuses a second field declaring `kbcat: true` at that field's `kbcat`.
 
 **It is also what a content table sections on.** `sohl.kbcat AS _section` in a
 `sql` fence is the ordinary case of _Content tables_ below, and the same

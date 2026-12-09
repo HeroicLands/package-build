@@ -3261,6 +3261,9 @@ function normalizeOneRegistry(value, at) {
             if (!Array.isArray(paired.fields)) {
                 fail(`${at}.${type}.fields`, "must be an array", "config.list");
             }
+            // The type's knowledgebase category comes from one field; a second
+            // would be read by nothing.
+            let kbcatIndex;
             for (const [index, field] of paired.fields.entries()) {
                 if (!isPlainObject(field)) {
                     fail(
@@ -3283,6 +3286,17 @@ function normalizeOneRegistry(value, at) {
                     );
                 if (!authorOnly)
                     requireNonEmptyString(declaration.to, `${at}.${type}.fields[${index}].to`);
+                if (declaration.kbcat === true) {
+                    if (kbcatIndex !== undefined) {
+                        fail(
+                            `${at}.${type}.fields[${index}].kbcat`,
+                            `must be unset, because \`${at}.${type}.fields[${kbcatIndex}]\` ` +
+                                "already gives the type's knowledgebase category",
+                            "config.builder-field",
+                        );
+                    }
+                    kbcatIndex = index;
+                }
             }
             itemFields[type] = Object.freeze([...paired.fields]);
         }

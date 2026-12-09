@@ -274,6 +274,7 @@
                 "own": [
                     "adoptParentMasteryLevel",
                     "combatCategory",
+                    "combatManeuvers",
                     "impairedByRoles",
                     "improveFlag",
                     "initSkillMult",
@@ -324,7 +325,13 @@
                 ]
             },
             "weapongear": {
-                "own": ["encumbranceBase", "heftBase", "strikeModes", "templatePriority"],
+                "own": [
+                    "encumbranceBase",
+                    "heftBase",
+                    "strikeModes",
+                    "templatePriority",
+                    "weaponCategory"
+                ],
                 "inherited": [
                     "actionDefs",
                     "containerId",

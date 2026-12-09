@@ -48,6 +48,7 @@ import { linkFindingMessage } from "./wikilink-syntax.mjs";
 import { noteInfoboxes } from "./infobox-registry.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { applyComputedBeingAge } from "./being-age.mjs";
+import { applyDerivedKbcat } from "./derived-kbcat.mjs";
 import { resolvedDateFields } from "./note-dates.mjs";
 import { isStubNote } from "./note-state.mjs";
 import { ART_SLOTS, artPathname } from "./art-fields.mjs";
@@ -103,11 +104,12 @@ export function parseNote(source, file, ctx) {
  *
  * @param {{fm: object, body: string, bodyLine: number}} note - From {@link parseNote}.
  * @param {object} ctx - `{ file, fileBase, relPath, folder, base, packages,
- *   contentPackage, sectionPages, present, dates }`: the note's path, its
- *   file name, its path below the content root and its folder's name; the
+ *   contentPackage, sectionPages, present, dates, config }`: the note's path,
+ *   its file name, its path below the content root and its folder's name; the
  *   package's site address; the packages the site publishes and the one the
- *   note belongs to; the pages `site.sections` names; and the present and
- *   reckoning a being's age is computed in.
+ *   note belongs to; the pages `site.sections` names; the present and
+ *   reckoning a being's age is computed in; and the resolved configuration,
+ *   whose item field tables derive a knowledgebase category.
  * @returns {{page?: object, fmLinks: object[], addressFinding?: object}|null}
  *   `null` for a note with no page: a homepage, a stub, or one
  *   outside the published packages. Otherwise the page, or the finding that
@@ -116,6 +118,7 @@ export function parseNote(source, file, ctx) {
 export function contentPage(note, ctx) {
     const { file } = ctx;
     applyComputedBeingAge(note.fm, ctx.present, ctx.dates);
+    applyDerivedKbcat(note.fm, ctx.config);
     const { fm, body, bodyLine } = note;
     // The configuration's, never a note's: a note declares no `package:`, so every
     // note in the tree belongs to the package this repository compiles.

@@ -369,6 +369,7 @@ function renderNote(
         ),
         present: normalizeCurrentDate(config.currentDate),
         dates: reckoningContext({ notes: records }),
+        config,
     });
     if (!made) {
         findings.push({

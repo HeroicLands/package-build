@@ -112,6 +112,31 @@ it("accepts author-only fields while requiring destinations for emitted fields",
     ).toThrow(/fields\[0\]\.to.*must be empty/);
 });
 
+it("refuses a second field giving a type's knowledgebase category, at that field", () => {
+    const registry = (...fields: object[]) => ({ weapongear: { system: sohlSkill, fields } });
+    const category = { name: "weaponCategory", to: "weaponCategory", kbcat: true };
+    expect(() =>
+        defineConfig({
+            ...BASE,
+            itemBuilders: registry(category, { name: "length", to: "length" }),
+        } as never),
+    ).not.toThrow();
+    let failure: (Error & { rule?: string; field?: string }) | undefined;
+    try {
+        defineConfig({
+            ...BASE,
+            itemBuilders: registry(category, { name: "family", to: "family", kbcat: true }),
+        } as never);
+    } catch (error) {
+        failure = error as Error & { rule?: string; field?: string };
+    }
+    expect(failure?.rule).toBe("config.builder-field");
+    expect(failure?.field).toBe("itemBuilders.weapongear.fields[1].kbcat");
+    expect(failure?.message).toMatch(
+        /fields\[0\]` already gives the type's knowledgebase category/,
+    );
+});
+
 describe("a set of registries", () => {
     const config = defineConfig({
         ...BASE,

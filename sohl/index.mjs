@@ -16,7 +16,8 @@
  * Lands data model that a generic content module must never receive.
  *
  * The item-type registry and its builders, the items and actors compilers, the
- * default-art map, and the affiliation standings live here. Nothing in
+ * default-art map, the affiliation standings, the weapon categories and the
+ * impact aspects live here. Nothing in
  * `@heroiclands/package-build/engine` exports any of it, so an adventure module
  * that builds journals, macros, and scenes never receives `buildWeaponGear`.
  *
@@ -53,4 +54,6 @@ export * as infobox from "./infobox.mjs";
 // compilers arrived.
 export { DEFAULT_ITEM_ART, defaultItemArt } from "./default-item-art.mjs";
 export { AFFILIATION_STANDINGS } from "./affiliation-standings.mjs";
+export { WEAPON_CATEGORIES } from "./weapon-categories.mjs";
+export { IMPACT_ASPECTS } from "./impact-aspects.mjs";
 export { BEING_TYPE, GEAR_TYPE_TO_KEY, isBeing } from "./being-info.mjs";

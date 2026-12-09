@@ -345,7 +345,11 @@ export const CLI_DIAGNOSTIC_RULES = ownedBy(
             description: "A builder is a function or an object with a system builder.",
         },
         { code: "config.builder-system", description: "A system builder is a function." },
-        { code: "config.builder-field", description: "A builder field is a declaration object." },
+        {
+            code: "config.builder-field",
+            description:
+                "A builder field is a declaration object, and at most one field of a type declares `kbcat`.",
+        },
         {
             code: "config.builder-field-to",
             description: "An author-only metadata field declares no target.",

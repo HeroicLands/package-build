@@ -38,6 +38,8 @@
 import { isAddressTuple } from "../engine/address.mjs";
 import { isSecretReference } from "../engine/secret-references.mjs";
 import { validateCraftExpense } from "./craft-expense.mjs";
+import { combatManeuverFindings } from "./combat-maneuver-shape.mjs";
+import { WEAPON_CATEGORIES } from "./weapon-categories.mjs";
 import {
     AS_AUTHORED,
     BLANK_IS_DEFAULT,
@@ -267,6 +269,81 @@ const STRIKE_MODE = Object.freeze({
         }
         return raw;
     },
+});
+
+/**
+ * The authored YAML path of a field's resolved value, for a located finding:
+ * the system-block destination, the in-block key, or the shared top-level key.
+ *
+ * @param {import("../engine/field-spec.mjs").FieldSpec} field - The declaration.
+ * @param {import("../engine/field-spec.mjs").FieldReadContext} context - Where
+ *   the value resolved.
+ * @returns {string[]} The key path.
+ */
+function authoredKeyPath(field, { fm, from, block }) {
+    if (from === "system") return [block, "system", ...field.to.split(".")];
+    if (from === "block") {
+        return [
+            block,
+            ...(Object.hasOwn(fm[block], field.name) ? [field.name] : field.name.split(".")),
+        ];
+    }
+    return field.name.split(".");
+}
+
+/**
+ * A weapon's family, from the closed list of {@link WEAPON_CATEGORIES}, or
+ * `null` for a weapon that belongs to none.
+ *
+ * It is also the weapon's knowledgebase category: `kbcat: true` has the
+ * content index and the site write it as `<block>.kbcat` on a note that states
+ * one. A `kbcat` the note authors beside it must name the same category, or
+ * the note would be listed under one family and compiled under another.
+ */
+const WEAPON_CATEGORY = Object.freeze({
+    shape: `one of ${WEAPON_CATEGORIES.join(", ")}, or unset`,
+    kbcat: true,
+    validate: (value, context) => {
+        if (value == null) return;
+        if (!WEAPON_CATEGORIES.includes(value)) {
+            const shown = typeof value === "string" ? `"${value}"` : JSON.stringify(value);
+            throw Object.assign(
+                new Error(
+                    `Invalid weapongear weaponCategory ${shown}; expected one of ${WEAPON_CATEGORIES.join(", ")}`,
+                ),
+                { keyPath: authoredKeyPath(context.field, context) },
+            );
+        }
+        const kbcat = context.fm?.[context.block]?.kbcat;
+        if (kbcat !== undefined && kbcat !== value) {
+            throw Object.assign(
+                new Error(
+                    `weapongear kbcat ${JSON.stringify(kbcat)} disagrees with its weaponCategory "${value}"; a weapon's knowledgebase category is derived from its weaponCategory, so delete kbcat`,
+                ),
+                { keyPath: [context.block, "kbcat"] },
+            );
+        }
+    },
+    read: (raw) => raw ?? null,
+});
+
+/**
+ * A skill's combat maneuvers, refused at the first departure from the shape
+ * {@link combatManeuverFindings} checks, at the authored path of that
+ * departure.
+ */
+const COMBAT_MANEUVERS = Object.freeze({
+    kind: "list",
+    shape: "list of combat maneuvers, each with a unique `shortcode`",
+    validate: (value, context) => {
+        const [first] = combatManeuverFindings(value);
+        if (!first) return;
+        throw Object.assign(new Error(`Invalid skill ${first.message}`), {
+            keyPath: [...authoredKeyPath(context.field, context), ...first.path],
+        });
+    },
+    // A fresh list per note, so no two compiled skills share the default.
+    read: (raw) => (raw == null || raw.length === 0 ? [] : raw),
 });
 
 /* --------------------------------------------------------------------- */
@@ -1104,6 +1181,14 @@ export const ITEM_FIELDS = Object.freeze({
             describe: "Body-part roles whose impairment penalizes tests against this skill.",
         },
         COMBAT_TECHNIQUE_STRIKE_MODE,
+        {
+            name: "combatManeuvers",
+            to: "combatManeuvers",
+            ...COMBAT_MANEUVERS,
+            default: [],
+            describe:
+                "The combat maneuvers the skill teaches: ways of using a strike mode whose weapon category and impact aspect they match.",
+        },
     ]),
 
     trauma: Object.freeze([
@@ -1258,6 +1343,14 @@ export const ITEM_FIELDS = Object.freeze({
             ...NUMBER,
             default: 0,
             describe: "How unwieldy it is in the hand.",
+        },
+        {
+            name: "weaponCategory",
+            to: "weaponCategory",
+            ...WEAPON_CATEGORY,
+            default: null,
+            describe:
+                "The weapon's family, from the closed list of weapon categories; unset for a weapon that belongs to none. It is also the note's knowledgebase category.",
         },
         {
             name: "strikeModes",
