@@ -348,18 +348,30 @@ function soundSourcesOf(records) {
 const soundsOf = (data) => (isMap(data.sounds) ? data.sounds : {});
 
 /**
+ * The key a register name and a note's name meet under: NFC, lowercased, so a
+ * name finds its note whatever case the script's Roman form uses.
+ *
+ * @param {unknown} name - A name as written.
+ * @returns {string}
+ */
+const nameKey = (name) =>
+    String(name ?? "")
+        .normalize("NFC")
+        .toLowerCase();
+
+/**
  * Every name a note of the package carries, with the Addresses carrying it:
  * each string of a note's `name`, its listed forms, an affiliation's rank and
  * office titles, and the name of each anchor, cited with the anchor.
  *
  * @param {Iterable<Record<string, any>>} records - Index records.
- * @returns {Map<string, Set<string>>} By name as written, NFC.
+ * @returns {Map<string, Set<string>>} By name key (NFC, lowercase); notes whose names differ only by case share one set of Addresses.
  */
 function carriedNames(records) {
     const names = new Map();
     const carry = (name, address) => {
         if (typeof name !== "string" || !name.trim()) return;
-        const key = name.normalize("NFC");
+        const key = nameKey(name);
         if (!names.has(key)) names.set(key, new Set());
         names.get(key).add(address);
     };
@@ -454,7 +466,7 @@ export function registerRows(records, all = records) {
         (row) => {
             const built = row.built ?? [];
             const names = namesOf(row.language);
-            const notes = [...(names.get(String(row.name ?? "").normalize("NFC")) ?? [])]
+            const notes = [...(names.get(nameKey(row.name)) ?? [])]
                 .filter((address) => visible.has(address.split("#")[0]))
                 .sort(compare);
             return {

@@ -672,4 +672,36 @@ describe("the register's scope", () => {
             ["demo-note-affiliation-near"],
         ]);
     });
+
+    it("finds a note whatever the case of the register name or the note's name", () => {
+        const language = (names: string[]) => ({
+            package: "demo",
+            type: "skill",
+            subType: "language",
+            shortcode: "dunharlng",
+            name: { full: "Dunhari" },
+            data: { register: names.map((name) => ({ name, tongue: "translation" })) },
+        });
+        const note = (shortcode: string, title: string) => ({
+            package: "demo",
+            type: "affiliation",
+            shortcode,
+            name: { full: shortcode },
+            data: { governance: { ranks: [{ level: 0, title }] } },
+        });
+        const notes = (names: string[], records: object[]) =>
+            registerRows([language(names), ...records]).map((row: any) => row.notes);
+        // A lowercase register name finds the note written with capitals.
+        expect(notes(["elder"], [note("one", "Elder")])).toEqual([["demo-note-affiliation-one"]]);
+        // Mixed case on either side.
+        expect(notes(["eLdEr"], [note("one", "ELDer")])).toEqual([["demo-note-affiliation-one"]]);
+        // Exact case behaves as before.
+        expect(notes(["Elder"], [note("one", "Elder")])).toEqual([["demo-note-affiliation-one"]]);
+        // A name no note carries still has none.
+        expect(notes(["Warden"], [note("one", "Elder")])).toEqual([null]);
+        // Notes differing only by case share one set of Addresses.
+        expect(notes(["Elder"], [note("one", "Elder"), note("two", "elder")])).toEqual([
+            ["demo-note-affiliation-one", "demo-note-affiliation-two"],
+        ]);
+    });
 });
