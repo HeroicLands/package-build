@@ -598,6 +598,19 @@ const BEING_GENDERS = lookValues("gender");
 /** The words a being's `frame` takes, lightest to heaviest. */
 const BEING_FRAMES = lookValues("frame");
 
+/** The words a being's `tarona` takes: its station among the Vedyari. */
+const BEING_TARONA = Object.freeze([
+    "Outcaste",
+    "Bonded",
+    "Karmija",
+    "Danhija",
+    "Sentija",
+    "Ritrija",
+    "Patuta",
+    "Lordly",
+    "Royal",
+]);
+
 /** Words as code spans, joined by commas and a final "or". */
 function wordList(words) {
     const spans = words.map((word) => `\`${word}\``);
@@ -1854,6 +1867,14 @@ export const NOTE_VOCABULARY = Object.freeze({
                 accepts: ["being"],
                 check: checkOccupationChoice,
                 describe: "An occupation template, as a being note of subType npc.",
+            },
+            {
+                name: "tarona",
+                ...TEXT,
+                allowed: BEING_TARONA,
+                describe:
+                    `The being's station among the Vedyari: one of ${wordList(BEING_TARONA)}. ` +
+                    "Absent, the being has no recorded station.",
             },
             {
                 ...ITEMS_FIELD,

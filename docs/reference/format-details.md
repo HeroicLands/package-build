@@ -4969,6 +4969,7 @@ Being and vehicle notes may declare `data.movementProfiles` as a list of closed 
 | `archetypes`                         | `Archetype[]`                                  | What sort of character this is. **Always an array** — character and npc require at least one; creature may omit it or write `[]`; `null` is an error. |
 | `occupation`                         | `string`                                       | Name of the character's occupation                                                                                                                    |
 | `occupationNote`                     | `Address`                                      | An occupation template, naming a `being` note of `subType: npc`                                                                                       |
+| `tarona`                             | `string`                                       | Station among the Vedyari: `Outcaste`, `Bonded`, `Karmija`, `Danhija`, `Sentija`, `Ritrija`, `Patuta`, `Lordly` or `Royal`                            |
 | `items`                              | `Item[]`                                       | The items the being has — see [items in a note](#items-in-a-note)                                                                                     |
 | `items[].key`                        | `string`                                       | The entry's name among the note's items; unique within `data.items`                                                                                   |
 | `items[].model`                      | `Address`                                      | An item note this entry is an instance of, never a game system's                                                                                      |
@@ -5039,6 +5040,20 @@ and the traditions it was raised in. Record the primary culture in
 data:
   culture: lore-vedyariclt
   lore: [lore-marchlaw]
+```
+
+`data.tarona` states a being's station among the Vedyari. It is one word from a
+closed list, written with its capital: `Outcaste`, `Bonded`, `Karmija`,
+`Danhija`, `Sentija`, `Ritrija`, `Patuta`, `Lordly` or `Royal`. Any other value,
+a lowercase spelling included, is a `data-key.allowed` error at the value. A
+being with no recorded station omits the field. The value is kept on the note's
+record in the content index, so a page query can select or list beings by
+station.
+
+```yaml
+data:
+  culture: lore-vedyariclt
+  tarona: Karmija
 ```
 
 #### A being's look

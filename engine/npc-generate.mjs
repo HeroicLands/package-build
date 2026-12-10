@@ -393,6 +393,7 @@ const DATA_ORDER = Object.freeze([
     "archetypes",
     "occupation",
     "occupationNote",
+    "tarona",
     "items",
     "lore",
     "culture",

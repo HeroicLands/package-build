@@ -9,6 +9,7 @@ types:
             - archetypes
             - occupation
             - occupationNote
+            - tarona
             - items
             - lore
             - culture
