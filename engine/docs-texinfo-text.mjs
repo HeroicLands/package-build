@@ -219,6 +219,10 @@ export function texSafe(escaped) {
     return [...escaped]
         .map((char) => {
             const code = char.codePointAt(0);
+            if (char === "ǎ" || char === "Ǎ") {
+                const base = char === "ǎ" ? "a" : "A";
+                return `@inlinefmtifelse{tex,@v{${base}},${char}}`;
+            }
             if (printable(code)) return char;
             const box = BOX_DRAWING.get(char);
             const stand =

@@ -166,7 +166,7 @@ Term
 A fenced div.
 :::
 
-Unicode: box ├── and ✅ and ⟦x⟧ and é.
+Unicode: box ├── and ✅ and ⟦x⟧ and é and ǎ and Ǎ.
 `,
         "description: Every Markdown construct.\ntags: [constructs]\nsubType: concept\n",
     ),

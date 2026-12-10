@@ -100,4 +100,4 @@ A task
 <div>raw html block</div>
 @end html
 
-Unicode: box @inlinefmtifelse{tex,+,├}@inlinefmtifelse{tex,-,─}@inlinefmtifelse{tex,-,─} and @inlinefmtifelse{tex,U+2705,✅} and @inlinefmtifelse{tex,U+27E6,⟦}x@inlinefmtifelse{tex,U+27E7,⟧} and é.
+Unicode: box @inlinefmtifelse{tex,+,├}@inlinefmtifelse{tex,-,─}@inlinefmtifelse{tex,-,─} and @inlinefmtifelse{tex,U+2705,✅} and @inlinefmtifelse{tex,U+27E6,⟦}x@inlinefmtifelse{tex,U+27E7,⟧} and é and @inlinefmtifelse{tex,@v{a},ǎ} and @inlinefmtifelse{tex,@v{A},Ǎ}.

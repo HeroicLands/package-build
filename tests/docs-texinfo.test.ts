@@ -938,6 +938,12 @@ describe("blocks", () => {
         );
     });
 
+    it("sets carons on A in the printed manual while preserving the letters in Info and HTML", () => {
+        const text = chapter("A caron: ǎ and Ǎ.");
+        expect(text).toContain("@inlinefmtifelse{tex,@v{a},ǎ}");
+        expect(text).toContain("@inlinefmtifelse{tex,@v{A},Ǎ}");
+    });
+
     it("writes the printed manual an ASCII stand-in for a character its fonts lack", () => {
         const text = chapter("A ├─ ✅ é.");
         expect(text).toContain("@inlinefmtifelse{tex,+,├}@inlinefmtifelse{tex,-,─}");
