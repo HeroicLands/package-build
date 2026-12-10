@@ -1,5 +1,34 @@
 # @heroiclands/package-build
 
+## 25.13.9
+
+**Languages and scripts**
+
+- A logographic or glyph-selection encoding note can state `rules.verse-marks` with a `stanza` glyph code, a `canto` glyph code or both, and verse draws that glyph before each stanza or canto end, where it reads back as that boundary.
+- A canto end draws only its glyph; a prose `***` line, a stanza end beside a canto end, or an end repeated with no text between writes the bare control, and a glyph in prose stays ordinary.
+- A glyph code that is unknown, whitespace, a combining mark, ignorable or a structural control, or an empty block, is refused at the offending key, and the block on a sound or `zxx` encoding at `rules.verse-marks`.
+
+**Content and notes**
+
+- An image with an empty address, `![Map]()`, is reported once, as `link.pathname-empty`, so one exception waives it.
+- A currency note defines its coins once, each with a name, a par against the reference coin, comments, and a symbol and plain-keyboard marker where it has a written mark; its page lists them.
+- A polity names the currencies it uses, here or in a dependency, with its own par where its coin's worth differs and a two-capital-letter code, or says it uses no coin.
+- A polity may leave its currency out unless the package sets `requirePolityCurrency`, which requires every polity to state one. A polity's page shows its currencies, each coin's symbol and par, and its code.
+- A reference note can request a table of every polity's currencies, grouped by currency and sorted by region. A public page leaves out GM-tagged currency notes; a public note's table leaves out GM-tagged polities, places and currency notes.
+- Lint reports a bad par, symbol, marker or code, a coin named twice, an unknown currency, a par for a coin the currency lacks, an empty `none`, and currencies on a non-polity.
+- Weapon gear takes a `weaponCategory` from the closed list `WEAPON_CATEGORIES`, refusing any other value at its authored line in the frontmatter check and the compile; every compiled weapon carries it, as `null` where the note states none.
+- A weapon that states a category is listed under it, because the content index and the weapon's page carry it as its `kbcat`, which a written `kbcat` must match; a category outside the closed list gives no `kbcat`.
+- Skills take `combatManeuvers`, refused at the first key that departs from the maneuver shape, and every compiled skill carries it, `[]` where unstated; `sohl/combat-maneuver-shape` exports `combatManeuverFindings` and the `sohl` entry exports `IMPACT_ASPECTS`.
+- An item field declaring `kbcat: true` gives its type's knowledgebase category, so a consumer's registry can derive one the same way; a second such field on one type is refused at its `kbcat` key, under `config.builder-field`.
+
+**Builds and commands**
+
+- A documentation page with an accented letter in its title, such as "Rómandon text in body prose", builds into the PDF manual without a missing-character warning.
+
+**Upgrading**
+
+- A setting that adds its own `combatManeuvers` field to the stock skill fields drops it, since the stock skill fields declare it and a second declaration checks and emits the field twice.
+
 ## 25.13.8
 
 **Languages and scripts**
