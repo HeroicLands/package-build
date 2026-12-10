@@ -6758,18 +6758,18 @@ polity under that currency note. A dependency record that states no
 
 Every problem is an **error** at the key that states it:
 
-| Rule                             | When                                                                                                             |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `currency.par-positive`          | a coin's `par`, or a polity's own par for a coin, is not a number above zero                                     |
-| `currency.symbol-character`      | a coin's `symbol` is stated empty or longer than one character                                                   |
-| `currency.text-marker-character` | a coin's `textMarker` is stated empty or longer than one character                                               |
-| `currency.coin-duplicate`        | a currency note names a coin an earlier coin of it already names, case aside                                     |
-| `currency.entry-form`            | a polity's entry states both or neither of `address` and `none`, `none` beside anything else, or an empty `none` |
-| `currency.code-letters`          | a polity's `code` is not two capital letters, A to Z: `Vilerian`, `vl` and an empty code are refused             |
-| `currency.polity-only`           | an affiliation that is not a polity states `data.currency`                                                       |
-| `currency.reference-unknown`     | an entry's `address` names no lore note stating `data.currency`, here or in a dependency                         |
-| `currency.par-coin-unknown`      | a polity states a par for a coin its currency note does not define                                               |
-| `currency.polity-missing`        | a polity states no `data.currency`, in a package whose configuration sets `requirePolityCurrency: true`          |
+| Rule                             | When                                                                                                                                                             |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `currency.par-positive`          | a coin's `par`, or a polity's own par for a coin, is a number of zero or below, or a polity's own par is empty; a `par` that is not a number is `data-key.shape` |
+| `currency.symbol-character`      | a coin's `symbol` is stated empty or longer than one character                                                                                                   |
+| `currency.text-marker-character` | a coin's `textMarker` is stated empty or longer than one character                                                                                               |
+| `currency.coin-duplicate`        | a currency note names a coin an earlier coin of it already names, case aside                                                                                     |
+| `currency.entry-form`            | a polity's entry states both or neither of `address` and `none`, `none` beside anything else, or an empty `none`                                                 |
+| `currency.code-letters`          | a polity's `code` is not two capital letters, A to Z: `Vilerian`, `vl` and an empty code are refused                                                             |
+| `currency.polity-only`           | an affiliation that is not a polity states `data.currency`                                                                                                       |
+| `currency.reference-unknown`     | an entry's `address` names no lore note stating `data.currency`, here or in a dependency                                                                         |
+| `currency.par-coin-unknown`      | a polity states a par for a coin its currency note does not define                                                                                               |
+| `currency.polity-missing`        | a polity states no `data.currency`, in a package whose configuration sets `requirePolityCurrency: true`                                                          |
 
 Without `requirePolityCurrency`, a polity may leave `data.currency` out, and a
 note that states no `data.currency` reads and renders as it would without the

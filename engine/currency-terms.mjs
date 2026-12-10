@@ -29,11 +29,11 @@ export const CURRENCY_TABLE_HEADING = "Polity currencies";
 /**
  * The keys of one coin of a currency note's `data.currency`.
  *
- * `par` declares no kind, and `symbol` and `textMarker` are optional strings
- * whose length the inner-key check does not judge, so each of the three is
- * reported once, by {@link module:engine/currencies.checkCurrencyCoins},
- * rather than a second time by the inner-key check. A coin without a written
- * mark leaves `symbol` and `textMarker` out.
+ * The inner-key check holds `par` to a number, and
+ * {@link module:engine/currencies.checkCurrencyCoins} holds a number to above
+ * zero and `symbol` and `textMarker` to one character, which the inner-key
+ * check does not judge. A coin without a written mark leaves `symbol` and
+ * `textMarker` out.
  *
  * @type {ReadonlyArray<object>}
  */
@@ -47,6 +47,7 @@ export const COIN_FIELDS = Object.freeze([
     }),
     Object.freeze({
         name: "par",
+        kind: "number",
         required: true,
         shape: "a positive number",
         describe:
@@ -78,10 +79,10 @@ export const COIN_FIELDS = Object.freeze([
 /**
  * The keys of one entry of a polity's `data.currency`.
  *
- * `par` holds positive numbers keyed by coin name; its values declare no kind,
- * so {@link module:engine/currencies.checkPolityCurrency} reports a bad one once.
- * It also judges a `code` that is not two capital letters and a blank `none`,
- * which the inner-key check accepts as strings.
+ * `par` holds numbers keyed by coin name. The inner-key check holds each to a
+ * number, and {@link module:engine/currencies.checkPolityCurrency} holds a
+ * number to above zero. It also judges a `code` that is not two capital
+ * letters and a blank `none`, which the inner-key check accepts as strings.
  *
  * @type {ReadonlyArray<object>}
  */
@@ -103,7 +104,7 @@ export const POLITY_CURRENCY_FIELDS = Object.freeze([
         name: "par",
         kind: "map",
         shape: "a map of coin name to a positive number",
-        values: Object.freeze({ shape: "a positive number" }),
+        values: Object.freeze({ kind: "number", shape: "a positive number" }),
         describe:
             "The polity's own par for a coin of the currency, stated only where its coin's worth differs from the currency note's.",
     }),

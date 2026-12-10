@@ -33,7 +33,7 @@ import { loadForeignIndexes, metadataFileName } from "../engine/metadata-index.m
 import { resolveReference } from "../engine/wikilinks.mjs";
 import { defineConfig } from "../index.mjs";
 import { loadPackConfig } from "../engine/pack-config.mjs";
-import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
+import { subprocessTimeout } from "./subprocess-timeout.js";
 
 const COINS = [
     { name: "Solden", par: 160, symbol: "$", textMarker: "s", comments: "The gold coin." },
@@ -72,10 +72,21 @@ describe("a currency note's coins", () => {
     });
 
     it("refuses a par that is not a positive number", () => {
-        for (const par of [0, -1, "160", Number.NaN])
+        for (const par of [0, -1, "0", "-1"])
             expect(
                 rules(checkCurrencyCoins(currencyNote([{ ...COINS[0], par }, COINS[1]]))),
             ).toEqual(["currency.par-positive"]);
+    });
+
+    it("reads a quoted par as the number it states, as the inner-key check does", () => {
+        expect(checkCurrencyCoins(currencyNote([{ ...COINS[0], par: "160" }, COINS[1]]))).toEqual(
+            [],
+        );
+    });
+
+    it("leaves a par that is not a number to the inner-key check", () => {
+        for (const par of ["heavy", Number.NaN, { gold: 1 }])
+            expect(checkCurrencyCoins(currencyNote([{ ...COINS[0], par }, COINS[1]]))).toEqual([]);
     });
 
     it("refuses an empty or long symbol and textMarker", () => {
@@ -189,6 +200,30 @@ describe("the currencies a polity uses", () => {
                 }),
             ),
         ).toEqual(["currency.par-positive"]);
+        expect(
+            rules(
+                checkPolityCurrency(polityNote([{ address: "coin", par: { Ardin: null } }]), {
+                    index,
+                }),
+            ),
+        ).toEqual(["currency.par-positive"]);
+    });
+
+    it("leaves an override that is not a number to the inner-key check", () => {
+        for (const par of ["heavy", Number.NaN, { gold: 1 }])
+            expect(
+                checkPolityCurrency(polityNote([{ address: "coin", par: { Ardin: par } }]), {
+                    index,
+                }),
+            ).toEqual([]);
+    });
+
+    it("reads a quoted override as the number it states", () => {
+        expect(
+            checkPolityCurrency(polityNote([{ address: "coin", par: { Ardin: "0.9" } }]), {
+                index,
+            }),
+        ).toEqual([]);
     });
 
     it("refuses an entry naming both or neither of a currency and none", () => {
@@ -404,6 +439,7 @@ function tree({
     gmBody = "",
     requireBroken = false,
     coins = COINS as unknown[],
+    ardinPar = 0.9 as unknown,
     extra = [] as TreeNote[],
 } = {}) {
     const notes: TreeNote[] = [
@@ -461,7 +497,7 @@ function tree({
                         {
                             address: "lore-coin",
                             code: "VL",
-                            par: requireBroken ? { Crown: 2 } : { Ardin: 0.9 },
+                            par: requireBroken ? { Crown: 2 } : { Ardin: ardinPar },
                             comments: "A lighter Ardin.",
                         },
                     ],
@@ -549,6 +585,32 @@ describe("the frontmatter lint", () => {
                 "data-key.unknown",
                 "data-key.unknown",
             ]);
+        } finally {
+            f.dispose();
+        }
+    });
+
+    it("reports a par that is not a number once, as its shape", () => {
+        const f = tree({
+            coins: [
+                { name: "Solden", par: "heavy", symbol: "$", textMarker: "s" },
+                { name: "Ardin", par: 1, symbol: "α", textMarker: "a" },
+                { name: "Bit", par: 0.125, symbol: "β", textMarker: "b" },
+            ],
+        });
+        try {
+            expect(rules(currencyFindings(f.root))).toEqual(["data-key.shape"]);
+        } finally {
+            f.dispose();
+        }
+    });
+
+    it("reports a polity's own par that is not a number once, as its shape", () => {
+        const f = tree({ ardinPar: "heavy" });
+        try {
+            const findings = currencyFindings(f.root);
+            expect(rules(findings)).toEqual(["data-key.shape"]);
+            expect(findings[0].file).toBe(f.file("valthari"));
         } finally {
             f.dispose();
         }
@@ -1129,6 +1191,6 @@ ${require ? "requirePolityCurrency: true\n" : ""}`,
                 fs.rmSync(permitting, { recursive: true, force: true });
             }
         },
-        SUBPROCESS_TEST_TIMEOUT,
+        subprocessTimeout(2),
     );
 });

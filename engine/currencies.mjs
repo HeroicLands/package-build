@@ -48,7 +48,7 @@ import {
     renderAddress,
 } from "./address.mjs";
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
-import { isPlainMap } from "./data-keys.mjs";
+import { fitsKind, isPlainMap } from "./data-keys.mjs";
 import { isSecretReference, referenceValue } from "./secret-references.mjs";
 
 export {
@@ -69,9 +69,28 @@ function finding(note, rule, path, message, key = false) {
     };
 }
 
-/** Whether a value is a par: a finite number above zero. */
+/**
+ * A value as a par: the number it states, as the shared `number` kind reads it,
+ * a quoted `"160"` included, where that number is above zero; otherwise `null`.
+ */
+function parValue(value) {
+    if (!fitsKind(value, "number")) return null;
+    const par = Number(value);
+    return par > 0 ? par : null;
+}
+
+/** Whether a value is a par: a number above zero. */
 function positive(value) {
-    return typeof value === "number" && Number.isFinite(value) && value > 0;
+    return parValue(value) !== null;
+}
+
+/**
+ * Whether a stated par is a number that is not above zero. A value that is not
+ * a number at all is the inner-key check's to report, so it is not reported
+ * again here.
+ */
+function badPar(value) {
+    return value !== undefined && value !== null && fitsKind(value, "number") && !positive(value);
 }
 
 /** A polity's currency code: two capital letters, A to Z. */
@@ -128,7 +147,7 @@ export function coinsOf(fm) {
         if (!isPlainMap(coin) || typeof coin.name !== "string" || !coin.name.trim()) continue;
         out.push({
             name: coin.name.trim(),
-            par: positive(coin.par) ? coin.par : null,
+            par: parValue(coin.par),
             symbol: typeof coin.symbol === "string" ? coin.symbol : "",
             textMarker: typeof coin.textMarker === "string" ? coin.textMarker : "",
             ...(typeof coin.comments === "string" && coin.comments.trim() ?
@@ -183,7 +202,7 @@ export function resolveCurrencyUse(entry, coins) {
         isPlainMap(entry?.par) ?
             Object.entries(entry.par)
                 .filter(([, value]) => positive(value))
-                .map(([name, value]) => [coinKey(name), value])
+                .map(([name, value]) => [coinKey(name), parValue(value)])
         :   [],
     );
     return {
@@ -217,8 +236,8 @@ export function formatPar(par) {
  * textMarker one character, and each coin named once.
  *
  * That the list holds maps, that each map holds only the declared keys and
- * states the required ones, and that `name`, `symbol` and `textMarker` are
- * strings is the inner-key check's to report.
+ * states the required ones, that `name`, `symbol` and `textMarker` are
+ * strings and that `par` is a number is the inner-key check's to report.
  *
  * @param {{file: string, raw?: string, fm?: object}} note - The note.
  * @returns {object[]} The findings.
@@ -231,7 +250,7 @@ export function checkCurrencyCoins(note) {
     list.forEach((coin, i) => {
         if (!isPlainMap(coin)) return;
         const at = ["data", "currency", i];
-        if (coin.par !== undefined && coin.par !== null && !positive(coin.par))
+        if (badPar(coin.par))
             findings.push(
                 finding(
                     note,
@@ -378,7 +397,7 @@ export function checkPolityCurrency(note, { index } = {}) {
             );
         const overrides = isPlainMap(entry.par) ? Object.entries(entry.par) : [];
         for (const [coin, par] of overrides)
-            if (!positive(par))
+            if (par === null || badPar(par))
                 findings.push(
                     finding(
                         note,
