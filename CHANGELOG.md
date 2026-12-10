@@ -1,5 +1,11 @@
 # @heroiclands/package-build
 
+## 25.13.11
+
+**Content and notes**
+
+- Notes display their dated events in order, with their dates, descriptions and places.
+
 ## 25.13.10
 
 **Content and notes**
