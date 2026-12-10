@@ -132,13 +132,23 @@ export function buildPdf(dir: string, master: string): ToolProblem[] {
     if (run.status !== 0) problems.push(`pdf: exit status ${run.status}`);
     const log = path.join(dir, `${path.basename(master, ".texi")}.log`);
     if (fs.existsSync(log)) {
-        for (const text of fs.readFileSync(log, "utf8").split("\n"))
+        const lines = fs.readFileSync(log, "latin1").split("\n");
+        for (const [index, raw] of lines.entries()) {
+            const bytes = Buffer.from(raw, "latin1");
+            const text = bytes.toString("utf8");
             if (
                 /^! |^l\.\d+: Warning|Missing character|Undefined control|^\S+\.texi:\d+: |Undefined cross reference/.test(
                     text,
                 )
-            )
-                problems.push(`pdf: ${text}`);
+            ) {
+                const missing = raw.match(/Missing character: There is no (.*?) in font /);
+                const detail =
+                    missing ?
+                        ` (character bytes: ${Buffer.from(missing[1], "latin1").toString("hex")}; preceding log: ${Buffer.from(lines.slice(Math.max(0, index - 5), index).join(" | "), "latin1").toString("utf8")})`
+                    :   "";
+                problems.push(`pdf: ${text}${detail}`);
+            }
+        }
     }
     if (!fs.existsSync(path.join(dir, "out.pdf"))) problems.push("pdf: no PDF was written");
     return problems;

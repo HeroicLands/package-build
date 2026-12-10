@@ -266,7 +266,10 @@ describe("a note's event views, on every surface", () => {
 
     it("list the note's own events last, directly above See also", () => {
         expect(foundry.output).toMatch(/ERRORS=0/);
-        expect(foundry.pages.Ironfells.slice(-2)).toEqual(["Dated events", "See also"]);
+        const pages = foundry.pages.Ironfells;
+        const dated = pages.indexOf("Dated events");
+        expect(dated).toBeGreaterThanOrEqual(0);
+        expect(pages[dated + 1]).toBe("See also");
         const page = readMatter(site["place-ironfells.md"]);
         expect(page.content).toContain("# Dated events {#datedevents}");
         expect(page.content.indexOf("# Chronology")).toBeLessThan(

@@ -703,6 +703,27 @@ describe("one report per manual", () => {
 });
 
 describe("indexes", () => {
+    it("writes accented O in page, tag, reference and heading indexes as a Texinfo accent", () => {
+        const { manual } = run(
+            small({
+                "a.md": note(
+                    "Rómandon",
+                    "  parent: index.md",
+                    "# Rómandon\n\n## Óath",
+                    "tags: [sól]\nsubType: reference\n",
+                ),
+            }),
+        );
+        const chapter = manual.chapters.find((c: any) =>
+            c.texinfo.includes("@chapter Rómandon"),
+        ).texinfo;
+        expect(chapter).toContain("@cindex R@'{o}mandon\n");
+        expect(chapter).toContain("@cindex s@'{o}l\n");
+        expect(chapter).toContain("@rfindex R@'{o}mandon\n");
+        expect(chapter).toContain("@cindex @'{O}ath\n");
+        expect(chapter).toContain("@chapter Rómandon\n");
+    });
+
     it("indexes each page by name and tag, and a reference page also in the reference index", () => {
         const { manual } = run(
             small({

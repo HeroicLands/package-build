@@ -161,7 +161,12 @@ const indexTerm = (term) =>
  * Heading text as an index entry. TeX sets index entries in a font that lacks
  * the dash characters, so they are written as the Texinfo dash ligatures.
  */
-const indexText = (text) => text.replace(/\u2014/g, "---").replace(/\u2013/g, "--");
+const indexText = (text) =>
+    text
+        .replace(/\u2014/g, "---")
+        .replace(/\u2013/g, "--")
+        .replace(/ó/g, "@'{o}")
+        .replace(/Ó/g, "@'{O}");
 
 /** The value of every inline code span under a node, in document order. */
 function inlineCodes(node) {
@@ -1860,14 +1865,14 @@ function convertManual({
 
     /** Index commands for a page: its name, its tags, its subType index. */
     const indexLines = (entry, terms) => {
-        const lines = [`@cindex ${escapeTexinfo(entry.title)}`];
+        const lines = [`@cindex ${indexText(escapeTexinfo(entry.title))}`];
         const tags = entry.doc.front.tags;
         if (Array.isArray(tags))
             for (const tag of tags)
                 if (typeof tag === "string" && tag.trim())
-                    lines.push(`@cindex ${escapeTexinfo(oneLine(tag))}`);
+                    lines.push(`@cindex ${indexText(escapeTexinfo(oneLine(tag)))}`);
         const index = subtypeIndex(entry.doc);
-        if (index) lines.push(`@${index.code}index ${escapeTexinfo(entry.title)}`);
+        if (index) lines.push(`@${index.code}index ${indexText(escapeTexinfo(entry.title))}`);
         for (const term of terms.variables) {
             lines.push(`${VARIABLE_INDEX.command} ${indexTerm(term)}`);
             used.add(VARIABLE_INDEX);

@@ -19,6 +19,7 @@ import path from "node:path";
 import YAML from "yaml";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { renderAddress } from "../engine/address.mjs";
 import { collectContentIndex } from "../engine/content-index.mjs";
 import { expandContentTables } from "../engine/content-tables.mjs";
 import { EVENT_VIEWS, eventViewSections, selfForms } from "../engine/event-views.mjs";
@@ -217,8 +218,8 @@ const NOTES: Record<string, { fm: object; body?: string }> = {
     },
     "Cael.md": {
         fm: {
-            type: "being",
-            subType: "npc",
+            type: "affiliation",
+            subType: "polity",
             shortcode: "cael",
             data: {
                 events: [
@@ -226,7 +227,7 @@ const NOTES: Record<string, { fm: object; body?: string }> = {
                         when: 150,
                         summary: "Cael rides from Ta to the north.",
                         where: { locus: ["ta", "hollow", "north"] },
-                        who: [{ ref: "being-cael", role: "rider" }],
+                        who: [{ ref: "affiliation-cael", role: "rider" }],
                     },
                 ],
             },
@@ -290,6 +291,13 @@ beforeAll(async () => {
         skipDirectories: [],
         defaultCalendar: "demcal",
     });
+    const cael = records.find((record: any) => record.shortcode === "cael");
+    expect(cael?.data.events[0].where.locus.map((place: any) => renderAddress(place))).toEqual([
+        "demo-note-place-ta",
+        "demo-note-place-hollow",
+        "demo-note-place-north",
+    ]);
+    expect(renderAddress(cael?.data.events[0].who[0].ref)).toBe("demo-note-affiliation-cael");
     const db = await openNotesDatabase(records);
     try {
         prepared = await prepareTreeSqlTables(dir, {
@@ -546,7 +554,11 @@ describe("a shared database and parse", () => {
         expect(parsed.size).toBe(Object.keys(NOTES).length);
         const db = await openNotesDatabase(records, { audience: "public" });
         try {
-            const options = { records, config: { contentPackage: PACKAGE } as any };
+            const options = {
+                records,
+                config: { contentPackage: PACKAGE } as any,
+                audience: "public" as const,
+            };
             const own: any = await prepareTreeSqlTables(dir, options);
             const shared: any = await prepareTreeSqlTables(dir, {
                 ...options,
@@ -773,7 +785,7 @@ describe("a note's dated events", () => {
             expect(generated(file), file).not.toContain("# Dated events {#datedevents}");
     });
 
-    it("stands beside the Events view of a being that also takes part in the event", () => {
+    it("stands beside the Events view of an affiliation that also takes part in the event", () => {
         expect(generated("Cael.md")).toEqual([
             "# Events {#events}",
             "# Dated events {#datedevents}",

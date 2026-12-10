@@ -202,10 +202,9 @@ describe("the indexes hold the real surface", () => {
     const entries = (command: string) =>
         new Set(
             [...texinfo.matchAll(new RegExp(`^@${command} (.+)$`, "gm"))].map((m) =>
-                (command === "opindex" ? m[1].replace(/@option\{([^}]*)\}/g, "$1") : m[1]).replace(
-                    /@([@{}])/g,
-                    "$1",
-                ),
+                (command === "opindex" ? m[1].replace(/@option\{([^}]*)\}/g, "$1") : m[1])
+                    .replace(/@'\{([oO])\}/g, (_match, base: string) => (base === "o" ? "ó" : "Ó"))
+                    .replace(/@([@{}])/g, "$1"),
             ),
         );
 
@@ -340,6 +339,7 @@ describe("the indexes hold the real surface", () => {
                 .replace(/\u2013/g, "--"),
         );
         expect(headings.length).toBeGreaterThan(100);
+        expect(concepts.has("Rómandon text in body prose")).toBe(true);
         expect(headings.filter((name) => !concepts.has(name))).toEqual([]);
     });
 
