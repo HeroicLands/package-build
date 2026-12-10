@@ -39,6 +39,8 @@ name:
     full: Ironfells
 data:
     notes: A settlement.
+    seeAlso:
+        - { address: lore-chronicle }
     events:
         - id: raising
           when: 120
@@ -260,6 +262,19 @@ describe("a note's event views, on every surface", () => {
         const flat = book.source.replace(/\\(.)/g, "$1");
         expect(flat).toContain("Chronology");
         expect(flat).toContain("Ironfells is sacked.");
+    });
+
+    it("list the note's own events last, directly above See also", () => {
+        expect(foundry.output).toMatch(/ERRORS=0/);
+        expect(foundry.pages.Ironfells.slice(-2)).toEqual(["Dated events", "See also"]);
+        const page = readMatter(site["place-ironfells.md"]);
+        expect(page.content).toContain("# Dated events {#datedevents}");
+        expect(page.content.indexOf("# Chronology")).toBeLessThan(
+            page.content.indexOf("# Dated events"),
+        );
+        expect(page.content.indexOf("# Dated events")).toBeLessThan(
+            page.content.indexOf("Ironfells is raised."),
+        );
     });
 
     it("put nothing from events in the infobox", () => {

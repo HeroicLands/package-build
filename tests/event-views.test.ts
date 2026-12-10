@@ -22,6 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { collectContentIndex } from "../engine/content-index.mjs";
 import { expandContentTables } from "../engine/content-tables.mjs";
 import { EVENT_VIEWS, eventViewSections, selfForms } from "../engine/event-views.mjs";
+import { GENERATED_SECTIONS, sectionHeading } from "../engine/generated-sections.mjs";
 import { renderMarkdownExpressions } from "../engine/markdown-expressions.mjs";
 import { reckoningContext } from "../engine/reckoning-markers.mjs";
 import { parseMarkdownFile } from "../engine/helpers.mjs";
@@ -67,7 +68,9 @@ const NOTES: Record<string, { fm: object; body?: string }> = {
                 events: [{ when: 300, summary: "Own is walled.", where: { locus: ["own"] } }],
             },
         },
-        body: "Own's prose.\n\n# Chronology {#chronology}\n\nThe walls rise in 300.\n",
+        body:
+            "Own's prose.\n\n# Chronology {#chronology}\n\nThe walls rise in 300.\n\n" +
+            "# Dated events {#datedevents}\n\nThe walls are its one date.\n",
     },
     "Plague.md": {
         fm: {
@@ -203,6 +206,37 @@ const NOTES: Record<string, { fm: object; body?: string }> = {
             },
         },
     },
+    "Secret.md": {
+        fm: {
+            type: "lore",
+            subType: "history",
+            shortcode: "secret",
+            tags: ["gm"],
+            data: { events: [{ when: 400, summary: "A pact is sealed in secret." }] },
+        },
+    },
+    "Cael.md": {
+        fm: {
+            type: "being",
+            subType: "npc",
+            shortcode: "cael",
+            data: {
+                events: [
+                    {
+                        when: 150,
+                        summary: "Cael rides from Ta to the north.",
+                        where: { locus: ["ta", "hollow", "north"] },
+                        who: [{ ref: "being-cael", role: "rider" }],
+                    },
+                ],
+            },
+        },
+    },
+    // A stub: it publishes no page, so a view names it as plain text.
+    "Hollow.md": {
+        fm: { type: "place", subType: "site", shortcode: "hollow", data: { parents: ["north"] } },
+        body: "",
+    },
     "Aran.md": { fm: { type: "being", subType: "npc", shortcode: "aran" } },
     "Bryn.md": { fm: { type: "being", subType: "npc", shortcode: "bryn" } },
     "Crown.md": { fm: { type: "affiliation", subType: "polity", shortcode: "crown" } },
@@ -287,12 +321,13 @@ describe("the views", () => {
         }
         expect(stubComparisons).toEqual([]);
     });
-    it("are four sections, each with its own anchor, in a fixed order", () => {
+    it("are five sections, each with its own anchor, in a fixed order", () => {
         expect(EVENT_VIEWS.map((view: any) => view.slug)).toEqual([
             "chronology",
             "events",
             "accounts",
             "followed",
+            "datedevents",
         ]);
     });
 });
@@ -542,7 +577,7 @@ describe("a view with no rows", () => {
     it("is not generated", () => {
         expect(generated("Quiet.md")).toEqual([]);
         expect(generated("Bryn.md")).toEqual([]);
-        expect(generated("Sundering.md")).toEqual([]);
+        expect(generated("Sundering.md")).toEqual(["# Dated events {#datedevents}"]);
         expect(expanded("Quiet.md")).toBe(bodyOf("Quiet.md"));
     });
 });
@@ -590,7 +625,10 @@ describe("the other views", () => {
     });
 
     it("lists what followed a note's events", () => {
-        expect(generated("Plague.md")).toEqual(["# What followed {#followed}"]);
+        expect(generated("Plague.md")).toEqual([
+            "# What followed {#followed}",
+            "# Dated events {#datedevents}",
+        ]);
         const plague = expanded("Plague.md");
         expect(plague).toContain("Famine follows the plague.");
         expect(plague).toContain("caused");
@@ -619,6 +657,7 @@ describe("column order", () => {
         ["events", ["When", "What happened", "Role"]],
         ["accounts", ["When", "Event", "What they say", "Agrees"]],
         ["followed", ["When", "What followed", "How"]],
+        ["datedevents", ["When", "What happened", "Where"]],
     ])("puts When first in the %s view", (slug, columns) => {
         expect(columnsOf(slug)).toEqual(columns);
     });
@@ -673,5 +712,96 @@ describe("the Felt here column", () => {
         expect(String(prepared.get(path.join(dir, "Lone.md")).generated)).not.toContain(
             "Felt here",
         );
+    });
+});
+
+describe("a note's dated events", () => {
+    it("is headed Dated events under its own anchor, last of the generated sections", () => {
+        expect(sectionHeading("datedevents")).toBe("# Dated events {#datedevents}");
+        expect(GENERATED_SECTIONS[GENERATED_SECTIONS.length - 1].slug).toBe("datedevents");
+        expect(generated("Lone.md")).toEqual([
+            "# Chronology {#chronology}",
+            "# Dated events {#datedevents}",
+        ]);
+    });
+
+    it("lists the note's own events in date order, undated last", () => {
+        const dates = expanded("Dates.md");
+        expect(generated("Dates.md")).toEqual(["# Dated events {#datedevents}"]);
+        const order = [
+            "A negative event.",
+            "An approximate old event.",
+            "An exact day.",
+            "An undated event.",
+        ].map((summary) => dates.indexOf(summary));
+        expect(order.every((at) => at > dates.indexOf("# Dated events"))).toBe(true);
+        expect([...order].sort((a, b) => a - b)).toEqual(order);
+    });
+
+    it("links each published place an event happened at, in the order the event lists them", () => {
+        const cael = expanded("Cael.md");
+        expect(cael.split("\n")).toContain("| When | What happened | Where |");
+        expect(cael).toContain("Cael rides from Ta to the north.");
+        expect(cael).toContain(
+            "[[demo-note-place-ta\\|ta]], hollow, [[demo-note-place-north\\|north]]",
+        );
+    });
+
+    it("names a stub place as plain text, since it publishes no page", () => {
+        const cael = expanded("Cael.md");
+        expect(cael).toContain(", hollow, ");
+        expect(cael).not.toContain("demo-note-place-hollow");
+    });
+
+    it("leaves the Where column out where no event of the note states a place", () => {
+        const dates = expanded("Dates.md");
+        expect(dates.split("\n")).toContain("| When | What happened |");
+        expect(dates).not.toContain("| Where |");
+        expect(String(prepared.get(path.join(dir, "Dates.md")).generated)).not.toContain('"Where"');
+    });
+
+    it("selects only the events the note declares", () => {
+        const fence = String(prepared.get(path.join(dir, "Lone.md")).generated);
+        expect(fence).toContain("WHERE e.note IN ('demo-note-place-lone'");
+        const lone = expanded("Lone.md");
+        expect(lone.match(/Lone is founded\./g)).toHaveLength(2);
+        expect(lone).not.toContain("A plague crosses the sea.");
+    });
+
+    it("is not generated for a note that declares no events", () => {
+        for (const file of ["Aran.md", "Crown.md", "Rha.md", "Quiet.md"])
+            expect(generated(file), file).not.toContain("# Dated events {#datedevents}");
+    });
+
+    it("stands beside the Events view of a being that also takes part in the event", () => {
+        expect(generated("Cael.md")).toEqual([
+            "# Events {#events}",
+            "# Dated events {#datedevents}",
+        ]);
+        const cael = expanded("Cael.md");
+        expect(cael.split("\n")).toContain("| When | What happened | Role |");
+        expect(cael).toContain("rider");
+        expect(cael.match(/Cael rides from Ta to the north\./g)).toHaveLength(2);
+    });
+
+    it("is replaced by the author's own section with its anchor", () => {
+        expect(generated("Own.md")).not.toContain("# Dated events {#datedevents}");
+        expect(expanded("Own.md")).toContain("The walls are its one date.");
+    });
+
+    it("leaves out a Game Master note's events on a public surface", async () => {
+        const records = collectContentIndex(dir, { contentPackage: PACKAGE, skipDirectories: [] });
+        const db = await openNotesDatabase(records, { audience: "public" });
+        try {
+            const sections = await eventViewSections(
+                db,
+                records,
+                (record: any) => `${record.shortcode}.md`,
+            );
+            expect(sections.get("secret.md")?.has("datedevents") ?? false).toBe(false);
+            expect(sections.get("dates.md")?.has("datedevents")).toBe(true);
+        } finally {
+            await db.close();
+        }
     });
 });

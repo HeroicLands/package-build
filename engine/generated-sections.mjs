@@ -20,7 +20,7 @@
  * {@link module:engine/derived-sections} — say where a place sits, who governs
  * it, what it governs, which works concern the note and what the map from a
  * place shows. The event views — {@link module:engine/event-views} — list the
- * events concerning a note. Each section is Markdown an author could have
+ * events concerning a note, and the events it declares. Each section is Markdown an author could have
  * written, so the website, the Foundry journal and the book receive one text
  * and set it as they set an authored section: Foundry starts a page at the
  * heading, the website a section in its table of contents, the book a section
@@ -60,7 +60,8 @@ export const CHRONOLOGY_SLUG = "chronology";
  * Every generated section, in the order it follows the author's text: the
  * settlement tables of a polity, where a
  * place sits and who governs it, then what happened, then what was written
- * about it, then the map.
+ * about it, then the map, and last the events the note itself declares, which
+ * sit directly above the See also list a page closes with.
  *
  * @type {ReadonlyArray<Readonly<{slug: string, heading: string}>>}
  */
@@ -79,6 +80,7 @@ export const GENERATED_SECTIONS = Object.freeze(
         { slug: "followed", heading: "What followed" },
         { slug: "insongandstory", heading: "In song and story" },
         { slug: "fromhere", heading: "From here" },
+        { slug: "datedevents", heading: "Dated events" },
     ].map((section) => Object.freeze(section)),
 );
 

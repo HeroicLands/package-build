@@ -76,14 +76,17 @@ const BY_DATE = "ORDER BY e.whenSort NULLS LAST, e.whenOrder, e.address";
  * or `null` where the corpus states nothing the view could select. A view's
  * `own` query, where it has one, is what decides whether the view has rows;
  * a view with `owners` answers that for many notes in one query, given each
- * note's Address forms. A view with `rows` answers many notes' fences in a
- * few queries, each answer what its fence selects run alone.
+ * note's Address forms. A view with `felt` or `placed` names, in one query,
+ * the notes whose fence keeps its `Felt here` or `Where` column. A view with
+ * `rows` answers many notes' fences in a few queries, each answer what its
+ * fence selects run alone.
  *
  * @type {ReadonlyArray<Readonly<{slug: string, heading: string,
  *   applies: (record: object) => boolean,
  *   query: (self: string[], shape: CorpusShape, columns?: ChronologyColumns) => {fence: string, own?: string}|null,
  *   owners?: (db: object, selves: string[][], shape: CorpusShape) => Promise<Set<string>>,
  *   felt?: (db: object, selves: string[][], shape: CorpusShape) => Promise<Set<string>>,
+ *   placed?: (db: object, selves: string[][], shape: CorpusShape) => Promise<Set<string>>,
  *   rows?: (db: object, wanted: ViewFence[], shape: CorpusShape) => Promise<Map<string, ViewAnswer>>}>>}
  */
 export const EVENT_VIEWS = Object.freeze([
@@ -191,6 +194,20 @@ export const EVENT_VIEWS = Object.freeze([
             };
         },
     }),
+    Object.freeze({
+        slug: "datedevents",
+        heading: "Dated events",
+        applies: (record) => Array.isArray(record.data?.events) && record.data.events.length > 0,
+        owners: (db, selves) => namedOwners(db, selves, "SELECT note AS ref FROM events", true),
+        placed: (db, selves, shape) =>
+            namedOwners(
+                db,
+                selves,
+                'SELECT note AS ref FROM events WHERE len("where".locus) > 0',
+                shape.locus,
+            ),
+        query: datedEventsQuery,
+    }),
 ]);
 
 /**
@@ -208,6 +225,8 @@ export const EVENT_VIEWS = Object.freeze([
  * @typedef {object} ChronologyColumns
  * @property {boolean} [felt] - `false` when no row of the place is felt there,
  *   which leaves the `Felt here` column out.
+ * @property {boolean} [placed] - `false` when no event the note declares states
+ *   `where.locus`, which leaves the `Where` column of its dated events out.
  * @property {string} [calendar] - The page's calendar, which the `When` column
  *   prints in.
  * @property {boolean} [world] - The page is a world and includes world context.
@@ -588,6 +607,67 @@ function chronologyQuery(self, shape, columns = {}) {
 }
 
 /**
+ * A note's dated events: every event its own `data.events` declares, by date,
+ * with the places it happened at.
+ *
+ * The rows are the note's own, so no row links elsewhere and the fence
+ * selects no `_ref`. Each place of `where.locus` is a link to its page,
+ * written `[[<address>|<name.full>]]`, which the table writes with the
+ * separator escaped and each surface resolves as it resolves a row's link; a
+ * stub place, which publishes no page, is its `name.full` as plain text. The
+ * places are read from `entries`, so a stub keeps its name, and a `where.locus`
+ * entry naming no place the relation holds shows its Address. The places keep
+ * the order the event lists them in.
+ *
+ * @param {string[]} self - The note's Address, in each form.
+ * @param {CorpusShape} shape - What the corpus states.
+ * @param {ChronologyColumns} [columns] - `placed: false` when no event of the
+ *   note states `where.locus`, which leaves the `Where` column out;
+ *   `calendar`, the page's calendar, which the `When` column prints in.
+ * @returns {{fence: string}} The query.
+ */
+function datedEventsQuery(self, shape, columns = {}) {
+    const placed = shape.locus && columns.placed !== false;
+    const where =
+        'list_transform(e."where".locus, l -> coalesce(' +
+        "placenames.names[list_position(placenames.places, l)], l))";
+    return {
+        fence: [
+            ...(placed ?
+                [
+                    "WITH placenames AS (",
+                    "    SELECT coalesce(list(place ORDER BY place), []) AS places,",
+                    "           coalesce(list(shown ORDER BY place), []) AS names",
+                    "    FROM (",
+                    "        SELECT place,",
+                    "               CASE WHEN published",
+                    "                    THEN '[[' || place || '|' || coalesce(replace(name, '|', '/'), '') || ']]'",
+                    "                    ELSE name END AS shown",
+                    "        FROM (",
+                    "            SELECT lower(p.package || '-note-place-' || p.shortcode) AS place,",
+                    "                   min(p.name.full) AS name,",
+                    "                   bool_or(p.state <> 'stub') AS published",
+                    "            FROM entries p",
+                    "            WHERE p.type = 'place'",
+                    "            GROUP BY place",
+                    "        )",
+                    "    )",
+                    ")",
+                ]
+            :   []),
+            ...selectLines([
+                `${whenColumn(columns.calendar)} AS "When"`,
+                'e.summary AS "What happened"',
+                ...(placed ? [`array_to_string(${where}, ', ') AS "Where"`] : []),
+            ]),
+            placed ? "FROM events e, placenames" : "FROM events e",
+            `WHERE e.note IN (${literals(self)})`,
+            BY_DATE,
+        ].join("\n"),
+    };
+}
+
+/**
  * What the corpus states, read from the relations' own types, so a view never
  * names a field no note writes — which would fail to bind rather than select
  * nothing.
@@ -675,6 +755,7 @@ export async function eventViewSections(db, records, fileOf, only, answers) {
     // every note it will be given, and the per-note count is skipped.
     const owned = new Map();
     const felt = new Map();
+    const placed = new Map();
     for (const view of EVENT_VIEWS) {
         if (!view.owners) continue;
         const selves = [];
@@ -689,6 +770,7 @@ export async function eventViewSections(db, records, fileOf, only, answers) {
             db.locate?.("event-view-owners");
             owned.set(view.slug, await view.owners(db, selves, shape));
             if (view.felt) felt.set(view.slug, await view.felt(db, selves, shape));
+            if (view.placed) placed.set(view.slug, await view.placed(db, selves, shape));
         }
     }
     // Only notes with both generated views need the overlap check.
@@ -741,6 +823,7 @@ export async function eventViewSections(db, records, fileOf, only, answers) {
                     { excludeAccounted: true }
                 :   {}),
                 ...(felt.has(view.slug) ? { felt: felt.get(view.slug).has(self[0]) } : {}),
+                ...(placed.has(view.slug) ? { placed: placed.get(view.slug).has(self[0]) } : {}),
                 ...(calendarAddress(record.resolvedCalendar) ?
                     { calendar: calendarAddress(record.resolvedCalendar) }
                 :   {}),

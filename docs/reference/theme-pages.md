@@ -229,9 +229,11 @@ something to show:
 | What followed     | `followed`       | a note holding events                                  | the event views                                                                              |
 | In song and story | `insongandstory` | any note a work names                                  | the `literature` works whose `data.subjects` name the note or one of its events, with a form |
 | From here         | `fromhere`       | a place that states, or is named in, a border or route | the map drawn from the place                                                                 |
+| Dated events      | `datedevents`    | a note holding events                                  | the event views                                                                              |
 
 An entry naming a note with a page links to it and shows the note's name; an
-entry naming a stub, which publishes no page, is its name as plain text.
+entry naming a stub, which publishes no page, is its name as plain text. The
+Where column of **Dated events** names its places the same way.
 
 **The map is set inline.** The website places the drawing inside the **From
 here** section as an SVG within a `figure.note-image.note-image-full-width`,

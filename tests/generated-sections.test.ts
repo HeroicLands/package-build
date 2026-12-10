@@ -197,6 +197,7 @@ describe("the generated sections", () => {
             "followed",
             "insongandstory",
             "fromhere",
+            "datedevents",
         ]);
     });
 
@@ -206,6 +207,7 @@ describe("the generated sections", () => {
             "# Chronology {#chronology}",
             "# In song and story {#insongandstory}",
             "# From here {#fromhere}",
+            "# Dated events {#datedevents}",
         ]);
     });
 
