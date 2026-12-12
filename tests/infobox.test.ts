@@ -1142,7 +1142,7 @@ describe("a system box is available when that system compiles a document", () =>
         type: "affiliation",
         subType: "arcanetradition",
         name: { full: "Hydälis" },
-        data: { demonym: null },
+        data: {},
     };
 
     it("is available where the note carries the block the pack's pass reads", () => {

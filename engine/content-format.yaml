@@ -98,7 +98,6 @@ types:
         data:
             - templatePriority
             - events
-            - demonym
             - english
             - epithet
             - symbol
@@ -436,7 +435,6 @@ types:
         data:
             - events
             - english
-            - demonym
             - purpose
             - lore
             - parents

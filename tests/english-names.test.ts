@@ -449,66 +449,31 @@ describe("data.english in the content index", () => {
     });
 });
 
-describe("data.demonym beside data.english", () => {
-    /** An affiliation of a subType with the given data lines. */
-    const affiliation = (subType: string, ...data: string[]) =>
-        source(
-            "type: affiliation",
-            `subType: ${subType}`,
-            "shortcode: someaff",
-            "name: { full: Example }",
-            "data:",
-            ...data.map((line) => `    ${line}`),
-        );
-
-    /** Lint a note, keeping the findings about `data.demonym` or `data.english`. */
-    function lintDemonym(raw: string) {
-        const fm = parse(raw.split("---")[1]);
-        return lintNote({ file, type: fm.type, raw, fm, body: "Body." } as any, {
-            schemas: NOTE_SCHEMAS,
-            vocabulary: NOTE_VOCABULARY,
-        }).filter((finding: any) => /data\.(demonym|english)/.test(finding.message));
-    }
-
-    it("is accepted beside data.english, in the setting's own spelling", () => {
-        const raw = affiliation(
-            "polity",
-            "demonym: Vilérian",
-            "english:",
-            "    demonym: Vilerian",
-            "    reading: vil-AIR-ee-un",
-        );
-        expect(lintDemonym(raw)).toEqual([]);
-    });
-
-    it("is accepted as null beside data.english", () => {
-        const raw = affiliation(
-            "polity",
-            "demonym: null",
-            "english:",
-            "    demonym: Vilerian",
-            "    reading: vil-AIR-ee-un",
-        );
-        expect(lintDemonym(raw)).toEqual([]);
-    });
-
-    it.each(["region", "settlement"])(
-        "preserves a %s's plain demonym beside its English block",
-        (subType) => {
-            for (const demonym of ["Vilérian", "null", '""']) {
-                const raw = people(
-                    "place",
-                    subType,
-                    "demonym: Vilerian",
-                    "reading: vih-LEER-ee-un",
-                ).replace("data:\n", `data:\n    demonym: ${demonym}\n`);
-                expect(lintDemonym(raw)).toEqual([]);
-            }
-        },
-    );
-
-    it("stays open to a polity that does not state data.english", () => {
-        expect(lintDemonym(affiliation("polity", "demonym: Seilvri"))).toEqual([]);
+describe("closed data fields", () => {
+    it.each([
+        ["affiliation", "polity"],
+        ["place", "region"],
+        ["place", "settlement"],
+    ])("rejects an unrecognized field on %s %s", (type, subType) => {
+        for (const value of ["Vilerian", "null", '""']) {
+            const raw = people(
+                type,
+                subType,
+                "demonym: Vilerian",
+                "reading: vil-AIR-ee-un",
+            ).replace("data:\n", `data:\n    demonym: ${value}\n`);
+            const fm = parse(raw.split("---")[1]);
+            const findings = lintNote({ file, type, raw, fm, body: "Body." } as any, {
+                schemas: NOTE_SCHEMAS,
+                vocabulary: NOTE_VOCABULARY,
+            });
+            expect(
+                findings.filter((finding: any) => finding.rule === "frontmatter.data-key"),
+            ).toEqual([expect.objectContaining({ message: expect.stringContaining('"demonym"') })]);
+            expect(
+                findings.filter((finding: any) => finding.rule === "frontmatter.english-name-form"),
+            ).toEqual([]);
+        }
     });
 });
 
