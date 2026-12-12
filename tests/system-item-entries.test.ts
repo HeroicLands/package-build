@@ -9,6 +9,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { completeAddress } from "../engine/address.mjs";
+import { loadForeignIndexes, metadataFileName } from "../engine/metadata-index.mjs";
+import { loadPackConfig } from "../engine/pack-config.mjs";
 import { checkAuthoredSystemData } from "../engine/schema-check.mjs";
 import { Items } from "../sohl/items.mjs";
 import { systemItemEntries } from "../engine/system-item-entries.mjs";
@@ -1298,7 +1300,7 @@ describe("derived skill parent on embedded items", () => {
             );
             fs.writeFileSync(
                 skillFile,
-                "---\ntype: skill\nsohl:\n  type: skill\n  system:\n    parentSkillCode: invalid\n  templatePriority: null\n  subType: physical\n---\n",
+                "---\ntype: skill\nsubType: mystical\nsohl:\n  system:\n    parentSkillCode: invalid\ndata:\n  templatePriority: null\n---\n",
             );
             const source = {
                 package: pkg,
@@ -1306,22 +1308,37 @@ describe("derived skill parent on embedded items", () => {
                 shortcode: "spirit",
                 name: { full: "Spirit" },
                 file: { path: "skill.md" },
-                sohl: {
-                    type: "skill",
-                    templatePriority: null,
-                    subType: "physical",
-                    system: { parentSkillCode: "invalid" },
-                },
+                subType: "mystical",
+                data: { templatePriority: null },
+                sohl: { system: { parentSkillCode: "invalid" } },
             };
             const compiler = new Actors({ contentBase: root, dest: root, skipDirectories: [] });
             compiler.currentNote = { absPath: actorFile };
             compiler.corpus = { records: scope === "local" ? [source] : [] };
+            const cache = path.join(root, "cache");
+            const cacheDir = path.join(cache, "other@1.0.0");
+            fs.mkdirSync(cacheDir, { recursive: true });
+            fs.writeFileSync(
+                path.join(cacheDir, metadataFileName("other")),
+                JSON.stringify({
+                    ...source,
+                    address: { canonical: "other-sohl-skill-spirit", slug: "skill-spirit" },
+                }) + "\n",
+            );
+            fs.writeFileSync(
+                path.join(cacheDir, ".complete"),
+                JSON.stringify({ file: metadataFileName("other"), sha256: null }),
+            );
+            const config = {
+                ...loadPackConfig(),
+                paths: { metadataCache: cache },
+                relationships: {
+                    requires: [{ id: "other", manifest: "https://example.com/module.json" }],
+                },
+            };
             compiler.linkIndex = {
-                foreign: new Map(
-                    scope === "foreign" ?
-                        [["other-sohl-skill-spirit", { itemRecord: source }]]
-                    :   [],
-                ),
+                foreign: loadForeignIndexes(config, scope === "local" ? ["other"] : ["demo"], {})
+                    .index,
             };
             const diagnostic = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
             try {
