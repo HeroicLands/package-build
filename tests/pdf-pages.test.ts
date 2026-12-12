@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { subprocessTimeout } from "./subprocess-timeout.js";
 import { compileTestsEnabled } from "./helpers/compile-tests.js";
 
 /**
@@ -481,21 +482,25 @@ describe("a package of three books", () => {
             expect(table["sohl-sohl-weapongear-axe"].book).toBe("c");
         });
 
-        it("records the page each entry starts on, as the compiled books place it", () => {
-            const homes = { a: ["dagger", "sword"], b: ["aegis"], c: ["axe"] } as Record<
-                string,
-                string[]
-            >;
-            for (const [book, names] of Object.entries(homes)) {
-                const pdf = path.join(run.out, `sohl-${book}.pdf`);
-                for (const name of names) {
-                    const type = name === "aegis" ? "armorgear" : "weapongear";
-                    const recorded = table[`sohl-sohl-${type}-${name}`].page;
-                    expect(recorded).toBe(startOf(pages[book], `MARK-${name.toUpperCase()}`));
-                    expect(recorded).toBe(destination(pdf, `${type}-${name}`));
+        it(
+            "records the page each entry starts on, as the compiled books place it",
+            () => {
+                const homes = { a: ["dagger", "sword"], b: ["aegis"], c: ["axe"] } as Record<
+                    string,
+                    string[]
+                >;
+                for (const [book, names] of Object.entries(homes)) {
+                    const pdf = path.join(run.out, `sohl-${book}.pdf`);
+                    for (const name of names) {
+                        const type = name === "aegis" ? "armorgear" : "weapongear";
+                        const recorded = table[`sohl-sohl-${type}-${name}`].page;
+                        expect(recorded).toBe(startOf(pages[book], `MARK-${name.toUpperCase()}`));
+                        expect(recorded).toBe(destination(pdf, `${type}-${name}`));
+                    }
                 }
-            }
-        });
+            },
+            subprocessTimeout(4),
+        );
 
         it("prints the home book's page in each direction", () => {
             expect(printed(pages.a, "the aegis", "B")).toBe(

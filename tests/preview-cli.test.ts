@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, unlinkSync } from "no
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
+import { SUBPROCESS_TEST_TIMEOUT, subprocessTimeout } from "./subprocess-timeout.js";
 
 const ROOT = path.resolve(__dirname, "..");
 const pkg = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8"));
@@ -87,27 +87,35 @@ describe("the standalone source preview", () => {
         },
     );
 
-    it("computes ages with the default and explicit current date", () => {
-        const note = '---\ntype: being\ndata:\n  born: "700.2"\n---\nAge: {{data.age}}';
-        const normal = run([], note);
-        expect(normal.status, normal.stderr).toBe(0);
-        expect(normal.stdout).toContain("Age: 19");
-        const override = run(["--current-date", "730.2"], note);
-        expect(override.status, override.stderr).toBe(0);
-        expect(override.stdout).toContain("Age: 30");
-    });
+    it(
+        "computes ages with the default and explicit current date",
+        () => {
+            const note = '---\ntype: being\ndata:\n  born: "700.2"\n---\nAge: {{data.age}}';
+            const normal = run([], note);
+            expect(normal.status, normal.stderr).toBe(0);
+            expect(normal.stdout).toContain("Age: 19");
+            const override = run(["--current-date", "730.2"], note);
+            expect(override.status, override.stderr).toBe(0);
+            expect(override.stdout).toContain("Age: 30");
+        },
+        subprocessTimeout(2),
+    );
 
-    it("discovers the local setting and allows an explicit override", () => {
-        const file = path.join(cwd, "package-build.config.yaml");
-        writeFileSync(file, 'currentDate: "740.1"\n');
-        try {
-            const note = '---\ntype: being\ndata:\n  born: "700.1"\n---\nAge: {{data.age}}';
-            expect(run([], note).stdout).toContain("Age: 40");
-            expect(run(["--current-date", "730.1"], note).stdout).toContain("Age: 30");
-        } finally {
-            unlinkSync(file);
-        }
-    });
+    it(
+        "discovers the local setting and allows an explicit override",
+        () => {
+            const file = path.join(cwd, "package-build.config.yaml");
+            writeFileSync(file, 'currentDate: "740.1"\n');
+            try {
+                const note = '---\ntype: being\ndata:\n  born: "700.1"\n---\nAge: {{data.age}}';
+                expect(run([], note).stdout).toContain("Age: 40");
+                expect(run(["--current-date", "730.1"], note).stdout).toContain("Age: 30");
+            } finally {
+                unlinkSync(file);
+            }
+        },
+        subprocessTimeout(2),
+    );
 
     it.each([
         ["--current-date"],

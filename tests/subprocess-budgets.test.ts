@@ -3,7 +3,7 @@
 /**
  * `SUBPROCESS_TEST_TIMEOUT` budgets one spawn. This guard reads every
  * `tests/*.test.ts` and fails, with `file:line`, on a test that gives the bare
- * constant while spawning more than once or spawning inside a loop, and on a
+ * constant or no timeout while spawning more than once or inside a loop, and on a
  * test that gives a numeric literal below `SUBPROCESS_TEST_TIMEOUT` times its
  * spawn count. Those use `subprocessTimeout(n)`; a literal at or above that
  * budget, or on a test that never spawns, passes.
@@ -191,7 +191,12 @@ interface Spawners {
 }
 
 function deriveSpawners(code: string): Spawners {
-    const decls: { name: string; body: string; extent: [number, number] }[] = [];
+    const decls: {
+        name: string;
+        body: string;
+        parameters: Set<string>;
+        extent: [number, number];
+    }[] = [];
     const declRe =
         /(?:function\s+([\w$]+)\s*(?:<[^>]*>)?\s*\(|(?:const|let)\s+([\w$]+)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:function\s*)?\()/g;
     for (let m = declRe.exec(code); m; m = declRe.exec(code)) {
@@ -215,7 +220,20 @@ function deriveSpawners(code: string): Spawners {
                 end++;
             }
         }
-        if (end > k) decls.push({ name, body: code.slice(k, end + 1), extent: [m.index, end + 1] });
+        if (end > k) {
+            const parameters = new Set(
+                argStarts(code, open, close).flatMap((start) => {
+                    const name = /^\s*(?:\.\.\.)?([\w$]+)/.exec(code.slice(start, close));
+                    return name ? [name[1]] : [];
+                }),
+            );
+            decls.push({
+                name,
+                body: code.slice(k, end + 1),
+                parameters,
+                extent: [m.index, end + 1],
+            });
+        }
     }
     const spawners = new Set<string>(NATIVE_SPAWNS);
     let grew = true;
@@ -223,7 +241,12 @@ function deriveSpawners(code: string): Spawners {
         grew = false;
         for (const d of decls) {
             if (spawners.has(d.name)) continue;
-            if (callPattern([...spawners], true).test(d.body)) {
+            if (
+                callPattern(
+                    [...spawners].filter((name) => !d.parameters.has(name)),
+                    true,
+                ).test(d.body)
+            ) {
                 spawners.add(d.name);
                 grew = true;
             }
@@ -265,11 +288,11 @@ interface Violation {
     calls: string[];
     /** The numeric timeout the test gives, when it is a literal. */
     literal?: number;
+    missing?: boolean;
 }
 
-/** Tests in `file` budgeted at one spawn that spawn more than once. */
-export function overBudgetTests(file: string): Violation[] {
-    const src = fs.readFileSync(file, "utf8");
+/** Tests with an insufficient budget for their subprocess calls. */
+export function overBudgetSource(src: string, file: string): Violation[] {
     const code = mask(src);
     const derived = deriveSpawners(code);
     const spawnRes = [callPattern(NATIVE_SPAWNS, true)];
@@ -290,14 +313,15 @@ export function overBudgetTests(file: string): Violation[] {
         }
         const starts = argStarts(code, open, close);
         if (code.slice(starts[starts.length - 1], close).trim() === "") starts.pop();
-        if (starts.length < 3) continue;
-        const last = starts[starts.length - 1];
-        const timeoutArg = code.slice(last, close).trim().replace(/,$/, "");
+        if (starts.length < 2) continue;
+        const missing = starts.length === 2;
+        const last = missing ? close : starts[starts.length - 1];
+        const timeoutArg = missing ? "" : code.slice(last, close).trim().replace(/,$/, "");
         const literal =
             /^\d[\d_]*$/.test(timeoutArg) ? Number(timeoutArg.replaceAll("_", "")) : undefined;
-        if (timeoutArg !== "SUBPROCESS_TEST_TIMEOUT" && literal === undefined) continue;
+        if (!missing && timeoutArg !== "SUBPROCESS_TEST_TIMEOUT" && literal === undefined) continue;
         const bodyStart = starts[1];
-        const bodyEnd = last - 1;
+        const bodyEnd = missing ? close : last - 1;
         const body = code.slice(bodyStart, bodyEnd);
         const loops = loopExtents(code).filter(([s, e]) => s >= bodyStart && e <= bodyEnd);
         let spawns = 0;
@@ -325,10 +349,15 @@ export function overBudgetTests(file: string): Violation[] {
                 inLoop,
                 calls,
                 literal,
+                missing,
             });
         }
     }
     return found;
+}
+
+export function overBudgetTests(file: string): Violation[] {
+    return overBudgetSource(fs.readFileSync(file, "utf8"), file);
 }
 
 /** Spawn calls in `file` whose own numeric `timeout:` is below the test budget. */
@@ -362,11 +391,35 @@ function testFiles(): string[] {
 }
 
 describe("subprocess budgets", () => {
+    it("finds an unbudgeted test that calls a subprocess helper repeatedly", () => {
+        const source = `
+            function run() { return spawnSync("node", []); }
+            it("many", () => { run(); run(); });
+            it("loop", () => { for (const x of [1, 2]) run(); });
+            it("budgeted", () => { run(); run(); }, subprocessTimeout(2));
+            it("single", () => { run(); });
+            it("in process", () => { expect(1).toBe(1); });
+        `;
+        expect(overBudgetSource(source, "tests/example.test.ts")).toMatchObject([
+            { spawns: 2, missing: true, inLoop: false },
+            { spawns: 1, missing: true, inLoop: true },
+        ]);
+    });
+
+    it("does not mistake a shadowing callback parameter for a subprocess helper", () => {
+        const source = `
+            function run() { return spawnSync("node", []); }
+            function failure(run: () => unknown) { try { run(); } catch {} }
+            it("in process", () => { failure(() => 1); failure(() => 2); });
+        `;
+        expect(overBudgetSource(source, "tests/example.test.ts")).toEqual([]);
+    });
+
     it("gives every test that spawns more than once a budget per spawn", () => {
         const over = testFiles().flatMap(overBudgetTests);
         const report = over.map(
             (v) =>
-                `${v.where}: error: ${v.spawns} spawn call(s)${v.inLoop ? " (in a loop)" : ""} under ${v.literal ?? "SUBPROCESS_TEST_TIMEOUT"} [${v.calls.join(", ")}]; use subprocessTimeout(n)`,
+                `${v.where}: error: ${v.spawns} spawn call(s)${v.inLoop ? " (in a loop)" : ""} under ${v.missing ? "the default timeout" : (v.literal ?? "SUBPROCESS_TEST_TIMEOUT")} [${v.calls.join(", ")}]; use subprocessTimeout(n)`,
         );
         expect(report).toEqual([]);
     });

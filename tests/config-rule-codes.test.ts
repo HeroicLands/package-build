@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { resolvePackageBuildConfig, checkHomepage } from "../config.mjs";
 import { readPackConfig } from "../engine/pack-config.mjs";
 import { CONFIG_DIAGNOSTIC_RULES } from "../engine/rules-config.mjs";
+import { subprocessTimeout } from "./subprocess-timeout.js";
 
 function failure(run: () => unknown): Error & { rule?: string; line?: number; column?: number } {
     try {
@@ -133,29 +134,37 @@ export default { rootDir: ${JSON.stringify(root)}, contentPackage: "demo", packa
         expect(child.stderr).not.toContain("Warning:");
     });
 
-    it("does not warn when a YAML set or ordered map retains object keys", () => {
-        for (const yaml of [
-            "%YAML 1.1\n---\nvalue: !!set { ? [a, b] : null }\n",
-            "%YAML 1.1\n---\nvalue: !!omap [ { ? [a, b] : c } ]\n",
-        ]) {
-            const { child } = run(yaml);
-            expect(child.stderr).not.toContain("config.yaml-collection-key");
-            expect(child.stderr).not.toContain("Warning:");
-        }
-    });
+    it(
+        "does not warn when a YAML set or ordered map retains object keys",
+        () => {
+            for (const yaml of [
+                "%YAML 1.1\n---\nvalue: !!set { ? [a, b] : null }\n",
+                "%YAML 1.1\n---\nvalue: !!omap [ { ? [a, b] : c } ]\n",
+            ]) {
+                const { child } = run(yaml);
+                expect(child.stderr).not.toContain("config.yaml-collection-key");
+                expect(child.stderr).not.toContain("Warning:");
+            }
+        },
+        subprocessTimeout(2),
+    );
 
-    it("matches ordered-map and set handling of merge-like keys", () => {
-        for (const key of ["<<", '"<<"']) {
-            const ordered = run(`%YAML 1.1\n---\nvalue: !!omap [ { ${key}: 3 } ]\n`);
-            expect(ordered.child.stderr).not.toContain("config.yaml-merge-source");
-        }
-        const quotedSet = run('%YAML 1.1\n---\nvalue: !!set { "<<": null }\n');
-        expect(quotedSet.child.stderr).not.toContain("config.yaml-merge-source");
-        const plainSet = run("%YAML 1.1\n---\nvalue: !!set { <<: null }\n");
-        expect(plainSet.child.stderr).toMatch(
-            /package-build\.config\.yaml:3:\d+: error:.*\[config\.yaml-merge-source\]/,
-        );
-    });
+    it(
+        "matches ordered-map and set handling of merge-like keys",
+        () => {
+            for (const key of ["<<", '"<<"']) {
+                const ordered = run(`%YAML 1.1\n---\nvalue: !!omap [ { ${key}: 3 } ]\n`);
+                expect(ordered.child.stderr).not.toContain("config.yaml-merge-source");
+            }
+            const quotedSet = run('%YAML 1.1\n---\nvalue: !!set { "<<": null }\n');
+            expect(quotedSet.child.stderr).not.toContain("config.yaml-merge-source");
+            const plainSet = run("%YAML 1.1\n---\nvalue: !!set { <<: null }\n");
+            expect(plainSet.child.stderr).toMatch(
+                /package-build\.config\.yaml:3:\d+: error:.*\[config\.yaml-merge-source\]/,
+            );
+        },
+        subprocessTimeout(4),
+    );
 
     it("distinguishes an invalid YAML merge source", () => {
         const { child } = run("%YAML 1.1\n---\nx: { <<: 3 }\n");

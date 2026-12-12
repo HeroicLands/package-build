@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+import { subprocessTimeout } from "./subprocess-timeout.js";
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -193,166 +194,178 @@ describe("consumer population proof", () => {
     });
 });
 
-it("prepares an authored snapshot and verifies exact producer UUIDs", () => {
-    const scratch = process.env.TMPDIR || process.env.RUNNER_TEMP;
-    if (!scratch) throw new Error("Population proof tests require TMPDIR or RUNNER_TEMP");
-    const root = fs.mkdtempSync(path.join(scratch, "population-proof-"));
-    const proof = path.join(root, "proof");
-    const put = (name: string, text: string) => {
-        const file = path.join(root, name);
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, text);
-    };
-    try {
-        fs.mkdirSync(path.join(proof, "population-evidence"), { recursive: true });
-        put(
-            "assets/content/Council.md",
-            "---\ntype: affiliation\nsubType: polity\nshortcode: council\nname: {full: Council}\nsohl: {}\ndata: {population: {actual: 160, apparent: 0}, territorial_population: {actual: 160, apparent: null}, settlements: [{settlement: Farm, population: {actual: 160, apparent: 20}}, {settlement: Dock, population: {actual: 90}}]}\n---\nBody.\n",
-        );
-        put(
-            "assets/content/Harbor.md",
-            "---\ntype: place\nsubType: settlement\nshortcode: harbor\nname: {full: Harbor}\ndata: {population: {actual: 1200, apparent: 800}}\n---\nBody.\n",
-        );
-        put(
-            "assets/content/Other.md",
-            "---\ntype: place\nshortcode: other\ndata: {population: 40}\n---\nBody.\n",
-        );
-        put("package-lock.json", "candidate lock");
-        fs.writeFileSync(path.join(proof, "original-lock.json"), "original lock");
-        fs.writeFileSync(path.join(proof, "candidate.tgz"), "candidate archive");
-        const archiveSha256 = createHash("sha256").update("candidate archive").digest("hex");
-        fs.writeFileSync(
-            path.join(proof, "installed-archive.json"),
-            JSON.stringify({ archiveSha256, verified: true }),
-        );
-        put(
-            "package-build.config.yaml",
-            "packs:\n  - {name: journals, type: JournalEntry}\n  - {name: private, type: JournalEntry, private: true}\n",
-        );
-        const env = {
-            ...process.env,
-            CANDIDATE_SHA: "a".repeat(40),
-            CONSUMER_SHA: "b".repeat(40),
-            POPULATION_PROOF_ADDRESSES: JSON.stringify([address, placeAddress]),
+it(
+    "prepares an authored snapshot and verifies exact producer UUIDs",
+    () => {
+        const scratch = process.env.TMPDIR || process.env.RUNNER_TEMP;
+        if (!scratch) throw new Error("Population proof tests require TMPDIR or RUNNER_TEMP");
+        const root = fs.mkdtempSync(path.join(scratch, "population-proof-"));
+        const proof = path.join(root, "proof");
+        const put = (name: string, text: string) => {
+            const file = path.join(root, name);
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, text);
         };
-        const script = fileURLToPath(
-            new URL("../ci/consumer-proof-populations.mjs", import.meta.url),
-        );
-        const run = (mode: string) =>
-            spawnSync(process.execPath, [script, mode, proof], {
-                cwd: root,
-                env,
-                encoding: "utf8",
-            });
-        const content = path.join(root, "assets/content");
-        const hashes = (directory: string): [string, string][] =>
-            fs
-                .readdirSync(directory, { withFileTypes: true })
-                .flatMap((entry): [string, string][] => {
-                    const file = path.join(directory, entry.name);
-                    return entry.isDirectory() ?
-                            hashes(file)
-                        :   [
-                                [
-                                    path.relative(content, file),
-                                    createHash("sha256")
-                                        .update(fs.readFileSync(file))
-                                        .digest("hex"),
-                                ],
-                            ];
-                })
-                .sort(([a], [b]) => a.localeCompare(b));
-        const original = hashes(content);
-        const prepared = run("prepare");
-        expect(prepared.status, prepared.stderr).toBe(0);
-        expect(hashes(content)).toEqual(original);
-        const index = [...produced(polity), ...produced(place)];
-        put(
-            "build/content-index/thalorna-metadata.jsonl",
-            index.map((record: any) => JSON.stringify(record)).join("\n") + "\n",
-        );
-        const renderBox = (value: string) =>
-            infoboxesToHtml([
-                {
-                    id: "note",
-                    title: "Details",
-                    sections: [
-                        { layout: "rows", rows: [{ label: "Population", kind: "number", value }] },
-                    ],
-                },
-            ]);
-        const renderer = createRenderer("foundry");
-        const generatedPolity =
-            renderBox("0") +
-            renderer.render(
-                "| Settlement | Population |\n| --- | ---: |\n| Farm | 20 |\n| Dock | 90 |\n",
-            );
-        const generatedPlace = renderBox("800");
-        const generatedPrivatePolity = renderer.render(
-            "| Population | Actual | Apparent |\n| --- | ---: | ---: |\n| Membership | 160 | 0 |\n| Territorial population | 160 | Unknown |\n| Farm | 160 | 20 |\n",
-        );
-        const generatedPrivatePlace = renderer.render(
-            "| Population | Actual | Apparent |\n| --- | ---: | ---: |\n| Population | 1,200 | 800 |\n",
-        );
-        for (const [fm, key, publicHtml, privateHtml] of [
-            [polity, address, generatedPolity, generatedPrivatePolity],
-            [place, placeAddress, generatedPlace, generatedPrivatePlace],
-        ] as const) {
-            const resolved = resolvePopulationSubject(index, key);
-            const id = resolved.uuid.split(".").at(-1);
-            put(`build/site/thalorna/${resolved.journal.address.slug}/index.html`, publicHtml);
+        try {
+            fs.mkdirSync(path.join(proof, "population-evidence"), { recursive: true });
             put(
-                `build/packs-json/journals/${fm.shortcode}.json`,
-                JSON.stringify({
-                    _id: id,
-                    name: fm.name.full,
-                    pages: [{ text: { content: publicHtml } }],
-                }),
+                "assets/content/Council.md",
+                "---\ntype: affiliation\nsubType: polity\nshortcode: council\nname: {full: Council}\nsohl: {}\ndata: {population: {actual: 160, apparent: 0}, territorial_population: {actual: 160, apparent: null}, settlements: [{settlement: Farm, population: {actual: 160, apparent: 20}}, {settlement: Dock, population: {actual: 90}}]}\n---\nBody.\n",
             );
             put(
-                `build/packs-json/private/${fm.shortcode}.json`,
+                "assets/content/Harbor.md",
+                "---\ntype: place\nsubType: settlement\nshortcode: harbor\nname: {full: Harbor}\ndata: {population: {actual: 1200, apparent: 800}}\n---\nBody.\n",
+            );
+            put(
+                "assets/content/Other.md",
+                "---\ntype: place\nshortcode: other\ndata: {population: 40}\n---\nBody.\n",
+            );
+            put("package-lock.json", "candidate lock");
+            fs.writeFileSync(path.join(proof, "original-lock.json"), "original lock");
+            fs.writeFileSync(path.join(proof, "candidate.tgz"), "candidate archive");
+            const archiveSha256 = createHash("sha256").update("candidate archive").digest("hex");
+            fs.writeFileSync(
+                path.join(proof, "installed-archive.json"),
+                JSON.stringify({ archiveSha256, verified: true }),
+            );
+            put(
+                "package-build.config.yaml",
+                "packs:\n  - {name: journals, type: JournalEntry}\n  - {name: private, type: JournalEntry, private: true}\n",
+            );
+            const env = {
+                ...process.env,
+                CANDIDATE_SHA: "a".repeat(40),
+                CONSUMER_SHA: "b".repeat(40),
+                POPULATION_PROOF_ADDRESSES: JSON.stringify([address, placeAddress]),
+            };
+            const script = fileURLToPath(
+                new URL("../ci/consumer-proof-populations.mjs", import.meta.url),
+            );
+            const run = (mode: string) =>
+                spawnSync(process.execPath, [script, mode, proof], {
+                    cwd: root,
+                    env,
+                    encoding: "utf8",
+                });
+            const content = path.join(root, "assets/content");
+            const hashes = (directory: string): [string, string][] =>
+                fs
+                    .readdirSync(directory, { withFileTypes: true })
+                    .flatMap((entry): [string, string][] => {
+                        const file = path.join(directory, entry.name);
+                        return entry.isDirectory() ?
+                                hashes(file)
+                            :   [
+                                    [
+                                        path.relative(content, file),
+                                        createHash("sha256")
+                                            .update(fs.readFileSync(file))
+                                            .digest("hex"),
+                                    ],
+                                ];
+                    })
+                    .sort(([a], [b]) => a.localeCompare(b));
+            const original = hashes(content);
+            const prepared = run("prepare");
+            expect(prepared.status, prepared.stderr).toBe(0);
+            expect(hashes(content)).toEqual(original);
+            const index = [...produced(polity), ...produced(place)];
+            put(
+                "build/content-index/thalorna-metadata.jsonl",
+                index.map((record: any) => JSON.stringify(record)).join("\n") + "\n",
+            );
+            const renderBox = (value: string) =>
+                infoboxesToHtml([
+                    {
+                        id: "note",
+                        title: "Details",
+                        sections: [
+                            {
+                                layout: "rows",
+                                rows: [{ label: "Population", kind: "number", value }],
+                            },
+                        ],
+                    },
+                ]);
+            const renderer = createRenderer("foundry");
+            const generatedPolity =
+                renderBox("0") +
+                renderer.render(
+                    "| Settlement | Population |\n| --- | ---: |\n| Farm | 20 |\n| Dock | 90 |\n",
+                );
+            const generatedPlace = renderBox("800");
+            const generatedPrivatePolity = renderer.render(
+                "| Population | Actual | Apparent |\n| --- | ---: | ---: |\n| Membership | 160 | 0 |\n| Territorial population | 160 | Unknown |\n| Farm | 160 | 20 |\n",
+            );
+            const generatedPrivatePlace = renderer.render(
+                "| Population | Actual | Apparent |\n| --- | ---: | ---: |\n| Population | 1,200 | 800 |\n",
+            );
+            for (const [fm, key, publicHtml, privateHtml] of [
+                [polity, address, generatedPolity, generatedPrivatePolity],
+                [place, placeAddress, generatedPlace, generatedPrivatePlace],
+            ] as const) {
+                const resolved = resolvePopulationSubject(index, key);
+                const id = resolved.uuid.split(".").at(-1);
+                put(`build/site/thalorna/${resolved.journal.address.slug}/index.html`, publicHtml);
+                put(
+                    `build/packs-json/journals/${fm.shortcode}.json`,
+                    JSON.stringify({
+                        _id: id,
+                        name: fm.name.full,
+                        pages: [{ text: { content: publicHtml } }],
+                    }),
+                );
+                put(
+                    `build/packs-json/private/${fm.shortcode}.json`,
+                    JSON.stringify({
+                        _id: makeId("population-supplement", key),
+                        name: fm.name.full,
+                        ownership: { default: 0 },
+                        pages: [{ text: { content: privateHtml } }],
+                    }),
+                );
+            }
+            put(
+                "build/packs-json/private/decoy.json",
                 JSON.stringify({
-                    _id: makeId("population-supplement", key),
-                    name: fm.name.full,
+                    _id: "wrong-private",
+                    name: "Council",
                     ownership: { default: 0 },
-                    pages: [{ text: { content: privateHtml } }],
+                    pages: [{ text: { content: privatePolity } }],
                 }),
             );
+            put(
+                "build/packs-json/journals/decoy.json",
+                JSON.stringify({
+                    _id: "wrong",
+                    name: "Council",
+                    pages: [{ text: { content: "decoy" } }],
+                }),
+            );
+            const verified = run("verify");
+            expect(verified.status, verified.stderr).toBe(0);
+            const receipt = JSON.parse(
+                fs.readFileSync(path.join(proof, "population-evidence/receipt.json"), "utf8"),
+            );
+            expect(receipt).toMatchObject({
+                subjects: 2,
+                figures: 5,
+                differing: 4,
+                hiddenFigures: 4,
+            });
+            const privateFile = path.join(root, "build/packs-json/private/council.json");
+            const privateEntry = JSON.parse(fs.readFileSync(privateFile, "utf8"));
+            privateEntry.ownership.default = 1;
+            fs.writeFileSync(privateFile, JSON.stringify(privateEntry));
+            expect(run("verify").status).not.toBe(0);
+            privateEntry.ownership.default = 0;
+            fs.writeFileSync(privateFile, JSON.stringify(privateEntry));
+            const publicFile = path.join(root, "build/packs-json/journals/council.json");
+            fs.unlinkSync(publicFile);
+            expect(run("verify").status).not.toBe(0);
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
         }
-        put(
-            "build/packs-json/private/decoy.json",
-            JSON.stringify({
-                _id: "wrong-private",
-                name: "Council",
-                ownership: { default: 0 },
-                pages: [{ text: { content: privatePolity } }],
-            }),
-        );
-        put(
-            "build/packs-json/journals/decoy.json",
-            JSON.stringify({
-                _id: "wrong",
-                name: "Council",
-                pages: [{ text: { content: "decoy" } }],
-            }),
-        );
-        const verified = run("verify");
-        expect(verified.status, verified.stderr).toBe(0);
-        const receipt = JSON.parse(
-            fs.readFileSync(path.join(proof, "population-evidence/receipt.json"), "utf8"),
-        );
-        expect(receipt).toMatchObject({ subjects: 2, figures: 5, differing: 4, hiddenFigures: 4 });
-        const privateFile = path.join(root, "build/packs-json/private/council.json");
-        const privateEntry = JSON.parse(fs.readFileSync(privateFile, "utf8"));
-        privateEntry.ownership.default = 1;
-        fs.writeFileSync(privateFile, JSON.stringify(privateEntry));
-        expect(run("verify").status).not.toBe(0);
-        privateEntry.ownership.default = 0;
-        fs.writeFileSync(privateFile, JSON.stringify(privateEntry));
-        const publicFile = path.join(root, "build/packs-json/journals/council.json");
-        fs.unlinkSync(publicFile);
-        expect(run("verify").status).not.toBe(0);
-    } finally {
-        fs.rmSync(root, { recursive: true, force: true });
-    }
-});
+    },
+    subprocessTimeout(4),
+);

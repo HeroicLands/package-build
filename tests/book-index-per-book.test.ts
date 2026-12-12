@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { subprocessTimeout } from "./subprocess-timeout.js";
 import { compileTestsEnabled } from "./helpers/compile-tests.js";
 
 /**
@@ -201,42 +202,57 @@ describe.skipIf(!HAS_TYPST || !HAS_POPPLER)("a package of two books", () => {
         expect(b).not.toMatch(/^Sword\b/m);
     });
 
-    it("lists the home book's pages, the ones the cross-book references print", () => {
-        const a = indexText(path.join(off.out, "sohl-a.pdf"));
-        for (const [name, key] of [
-            ["Dagger", "weapongear-dagger"],
-            ["Sword", "weapongear-sword"],
-        ]) {
-            const note = Object.entries(table).find(([k]) => k.endsWith(key));
-            expect(note?.[1].book).toBe("a");
-            expect(pagesOfTerm(a, name)).toContain(note![1].page);
-        }
-        const b = indexText(path.join(off.out, "sohl-b.pdf"));
-        const aegis = Object.entries(table).find(([k]) => k.endsWith("armorgear-aegis"))!;
-        expect(pagesOfTerm(b, "Aegis")).toContain(aegis[1].page);
-        // Book B prints "(Book A, p. N)" for the sword; N is the sword's page in A's index.
-        const body = String(
-            spawnSync("pdftotext", [path.join(off.out, "sohl-b.pdf"), "-"], { encoding: "utf8" })
-                .stdout,
-        ).replace(/\s+/g, " ");
-        const printed = Number(body.match(/the sword \(Book A, p\. (\d+)\)/)?.[1]);
-        expect(pagesOfTerm(a, "Sword")).toContain(printed);
-    });
+    it(
+        "lists the home book's pages, the ones the cross-book references print",
+        () => {
+            const a = indexText(path.join(off.out, "sohl-a.pdf"));
+            for (const [name, key] of [
+                ["Dagger", "weapongear-dagger"],
+                ["Sword", "weapongear-sword"],
+            ]) {
+                const note = Object.entries(table).find(([k]) => k.endsWith(key));
+                expect(note?.[1].book).toBe("a");
+                expect(pagesOfTerm(a, name)).toContain(note![1].page);
+            }
+            const b = indexText(path.join(off.out, "sohl-b.pdf"));
+            const aegis = Object.entries(table).find(([k]) => k.endsWith("armorgear-aegis"))!;
+            expect(pagesOfTerm(b, "Aegis")).toContain(aegis[1].page);
+            // Book B prints "(Book A, p. N)" for the sword; N is the sword's page in A's index.
+            const body = String(
+                spawnSync("pdftotext", [path.join(off.out, "sohl-b.pdf"), "-"], {
+                    encoding: "utf8",
+                }).stdout,
+            ).replace(/\s+/g, " ");
+            const printed = Number(body.match(/the sword \(Book A, p\. (\d+)\)/)?.[1]);
+            expect(pagesOfTerm(a, "Sword")).toContain(printed);
+        },
+        subprocessTimeout(3),
+    );
 
-    it("prints no see-also line unless asked", () => {
-        expect(indexText(path.join(off.out, "sohl-b.pdf"))).not.toMatch(/Book A, p\./);
-        expect(indexText(path.join(off.out, "sohl-a.pdf"))).not.toMatch(/Book B, p\./);
-    });
+    it(
+        "prints no see-also line unless asked",
+        () => {
+            expect(indexText(path.join(off.out, "sohl-b.pdf"))).not.toMatch(/Book A, p\./);
+            expect(indexText(path.join(off.out, "sohl-a.pdf"))).not.toMatch(/Book B, p\./);
+        },
+        subprocessTimeout(2),
+    );
 
-    it("prints Name: Book title, p. N for a mention of a note another book prints", () => {
-        const sword = Object.entries(table).find(([k]) => k.endsWith("weapongear-sword"))![1].page;
-        const aegis = Object.entries(table).find(([k]) => k.endsWith("armorgear-aegis"))![1].page;
-        const b = indexText(path.join(on.out, "sohl-b.pdf")).replace(/\s+/g, " ");
-        expect(b).toContain(`Sword: Book A, p. ${sword}`);
-        const a = indexText(path.join(on.out, "sohl-a.pdf")).replace(/\s+/g, " ");
-        expect(a).toContain(`Aegis: Book B, p. ${aegis}`);
-        expect(slugsOf(path.join(on.out, "sohl-b.typ"))).toContain("weapongear-sword");
-    });
+    it(
+        "prints Name: Book title, p. N for a mention of a note another book prints",
+        () => {
+            const sword = Object.entries(table).find(([k]) => k.endsWith("weapongear-sword"))![1]
+                .page;
+            const aegis = Object.entries(table).find(([k]) => k.endsWith("armorgear-aegis"))![1]
+                .page;
+            const b = indexText(path.join(on.out, "sohl-b.pdf")).replace(/\s+/g, " ");
+            expect(b).toContain(`Sword: Book A, p. ${sword}`);
+            const a = indexText(path.join(on.out, "sohl-a.pdf")).replace(/\s+/g, " ");
+            expect(a).toContain(`Aegis: Book B, p. ${aegis}`);
+            expect(slugsOf(path.join(on.out, "sohl-b.typ"))).toContain("weapongear-sword");
+        },
+        subprocessTimeout(2),
+    );
 
     it("builds identical sources and books twice", () => {
         for (const stem of ["sohl-a", "sohl-b"]) {

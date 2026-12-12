@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { subprocessTimeout } from "./subprocess-timeout.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { DOMParser } from "@xmldom/xmldom";
 import zlib from "node:zlib";
@@ -1233,31 +1234,35 @@ describe("foreign XMP retention", () => {
         ownFields(read);
     });
 
-    it("discards a malformed packet and a packet with an unbound prefix", () => {
-        const malformed = retain(
-            XPACKET +
-                '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF ' +
-                'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" ' +
-                'xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/">' +
-                '<rdf:Description rdf:about=""><photoshop:Credit>oops</rdf:Description>' +
-                "</rdf:RDF></x:xmpmeta>" +
-                XPACKET_END,
-        );
-        expect(malformed.out.foreignXmp).toBe("discarded");
-        expect(malformed.out.foreignXmpReason).toBeTruthy();
-        ownFields(malformed.read);
+    it(
+        "discards a malformed packet and a packet with an unbound prefix",
+        () => {
+            const malformed = retain(
+                XPACKET +
+                    '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF ' +
+                    'xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" ' +
+                    'xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/">' +
+                    '<rdf:Description rdf:about=""><photoshop:Credit>oops</rdf:Description>' +
+                    "</rdf:RDF></x:xmpmeta>" +
+                    XPACKET_END,
+            );
+            expect(malformed.out.foreignXmp).toBe("discarded");
+            expect(malformed.out.foreignXmpReason).toBeTruthy();
+            ownFields(malformed.read);
 
-        const unbound = retain(
-            XPACKET +
-                '<x:xmpmeta xmlns:x="adobe:ns:meta/">' +
-                '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
-                '<rdf:Description rdf:about=""><photoshop:Credit>x</photoshop:Credit>' +
-                "</rdf:Description></rdf:RDF></x:xmpmeta>" +
-                XPACKET_END,
-        );
-        expect(unbound.out.foreignXmp).toBe("discarded");
-        ownFields(unbound.read);
-    });
+            const unbound = retain(
+                XPACKET +
+                    '<x:xmpmeta xmlns:x="adobe:ns:meta/">' +
+                    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">' +
+                    '<rdf:Description rdf:about=""><photoshop:Credit>x</photoshop:Credit>' +
+                    "</rdf:Description></rdf:RDF></x:xmpmeta>" +
+                    XPACKET_END,
+            );
+            expect(unbound.out.foreignXmp).toBe("discarded");
+            ownFields(unbound.read);
+        },
+        subprocessTimeout(2),
+    );
 
     it("retains comments in a master's RDF packet and reports them", async () => {
         const packet = `<x:xmpmeta xmlns:x="adobe:ns:meta/"><!-- outside-rdf --><rdf:RDF xmlns:rdf="${RDF}"><!-- outer-comment --><rdf:Description xmlns:hl="${HL_NAMESPACE}" xmlns:p="urn:foreign"><hl:address>${FIELDS.address}<!-- nested-comment --></hl:address><!-- inner-comment --><p:credit>Artist</p:credit></rdf:Description></rdf:RDF></x:xmpmeta>`;

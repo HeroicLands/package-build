@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { subprocessTimeout } from "./subprocess-timeout.js";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -187,33 +188,37 @@ describe("choosing the files to lint", () => {
         expect(files).toContain("kept.md");
     });
 
-    it("drops whatever `.gitignore` drops", () => {
-        // The set is `git ls-files --cached --others --exclude-standard`, which
-        // is the same set `gitignore: true` gives the markdown linter — and it
-        // is the difference between offering ESLint 60,792 files in
-        // `Song-of-Heroic-Lands-FoundryVTT` and offering it 1,888.
-        const repo = fs.mkdtempSync(path.join(os.tmpdir(), "yaml-lint-git-"));
-        try {
-            const run = (...args: string[]) =>
-                execFileSync("git", args, { cwd: repo, stdio: "ignore" });
-            run("init", "-q");
-            fs.writeFileSync(path.join(repo, ".gitignore"), "nogit/\nbuild/\n");
-            fs.mkdirSync(path.join(repo, "nogit"), { recursive: true });
-            fs.writeFileSync(path.join(repo, "nogit", "old.md"), "---\nfolder:\n---\n");
-            fs.writeFileSync(path.join(repo, "tracked.md"), "---\nfolder:\n---\n");
-            fs.writeFileSync(path.join(repo, "untracked.md"), "---\nfolder:\n---\n");
-            run("add", "tracked.md");
-            const files = candidateFiles(repo);
+    it(
+        "drops whatever `.gitignore` drops",
+        () => {
+            // The set is `git ls-files --cached --others --exclude-standard`, which
+            // is the same set `gitignore: true` gives the markdown linter — and it
+            // is the difference between offering ESLint 60,792 files in
+            // `Song-of-Heroic-Lands-FoundryVTT` and offering it 1,888.
+            const repo = fs.mkdtempSync(path.join(os.tmpdir(), "yaml-lint-git-"));
+            try {
+                const run = (...args: string[]) =>
+                    execFileSync("git", args, { cwd: repo, stdio: "ignore" });
+                run("init", "-q");
+                fs.writeFileSync(path.join(repo, ".gitignore"), "nogit/\nbuild/\n");
+                fs.mkdirSync(path.join(repo, "nogit"), { recursive: true });
+                fs.writeFileSync(path.join(repo, "nogit", "old.md"), "---\nfolder:\n---\n");
+                fs.writeFileSync(path.join(repo, "tracked.md"), "---\nfolder:\n---\n");
+                fs.writeFileSync(path.join(repo, "untracked.md"), "---\nfolder:\n---\n");
+                run("add", "tracked.md");
+                const files = candidateFiles(repo);
 
-            expect(files).not.toContain("nogit/old.md");
-            expect(files).toContain("tracked.md");
-            // Untracked but not ignored, so a note is linted while it is being
-            // written and not only once it has been staged.
-            expect(files).toContain("untracked.md");
-        } finally {
-            fs.rmSync(repo, { recursive: true, force: true });
-        }
-    });
+                expect(files).not.toContain("nogit/old.md");
+                expect(files).toContain("tracked.md");
+                // Untracked but not ignored, so a note is linted while it is being
+                // written and not only once it has been staged.
+                expect(files).toContain("untracked.md");
+            } finally {
+                fs.rmSync(repo, { recursive: true, force: true });
+            }
+        },
+        subprocessTimeout(3),
+    );
 
     it("offers markdown and YAML, and nothing else", () => {
         write("code.ts", "export const a = 1;\n");
