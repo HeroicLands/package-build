@@ -86,13 +86,17 @@ export function addressKeyOf(value, index, type) {
     if (isAddressTuple(value)) return renderAddress(value);
     if (value instanceof AddressLink) return renderAddress(value.target);
     if (typeof value !== "string") return undefined;
-    const tuple = parseAddress(value, {
-        package: index?.contentPackage,
-        system: "note",
-        type,
-        types: index?.types,
-        packages: index?.packages,
-    });
+    const tuple = parseAddress(
+        value,
+        {
+            package: index?.contentPackage,
+            system: "note",
+            type,
+            types: index?.types,
+            packages: index?.packages,
+        },
+        { declared: true },
+    );
     return tuple.reason ? undefined : renderAddress(tuple);
 }
 

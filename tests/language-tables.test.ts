@@ -456,7 +456,7 @@ describe("a zero affix", () => {
         );
         const findings = lint({ "Skills/Velith.md": text });
         expect(findings.map((finding: any) => finding.message)).toEqual([
-            expect.stringMatching(/the piece `` of `nelen` matches no word, affix or element/),
+            expect.stringMatching(/`data\.words\[1\]\.built\[1\]` must be a nonempty string/),
         ]);
     });
 

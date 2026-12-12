@@ -36,6 +36,7 @@ kinds:
         creature: creature
         npc: character
     bundle: default
+    cohort: default
     concoctiongear: default
     containergear: containers
     folder: default

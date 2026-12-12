@@ -20,6 +20,8 @@ import { openNotesDatabase, runSqlQuery } from "../engine/sql-tables.mjs";
 import { renderDictionary } from "../engine/dictionary-layout.mjs";
 import { writingsOf } from "../engine/language-writings.mjs";
 import { decodeNoteAddresses } from "../engine/note-addresses.mjs";
+import { encodeAddresses } from "../engine/address-values.mjs";
+import { configFromData } from "../engine/pack-config.mjs";
 
 const roots: string[] = [];
 afterAll(() => {
@@ -46,6 +48,17 @@ function fixture(
 ) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "mixed-pieces-"));
     roots.push(root);
+    fs.writeFileSync(path.join(root, "package.json"), '{"name":"demo","version":"1.0.0"}\n');
+    const config = configFromData(
+        {
+            contentPackage: "demo",
+            packageKind: "modules",
+            compatibility: { minimum: "14", verified: "14.367" },
+            stats: { lastModifiedBy: "mixedlanguage" },
+            packs: [{ name: "journals", type: "JournalEntry", default: true }],
+        },
+        path.join(root, "package-build.config.yaml"),
+    );
     const tree = {
         "Local.md": language("locallng", [
             "family: skill-parentlng",
@@ -100,10 +113,14 @@ function fixture(
         skipDirectories: [],
         problems,
     });
-    const index = buildLinkIndex(root, { records, skipDirectories: [] });
+    const index = buildLinkIndex(root, {
+        config,
+        records,
+        skipDirectories: [],
+    });
     return {
         root,
-        records,
+        records: encodeAddresses(records),
         findings: [
             ...problems,
             ...lintFrontmatter(index, {
@@ -142,9 +159,15 @@ describe("mixed-language built pieces", () => {
             expect(rows.find((row: any) => row.name === name)!.built_parts[0].gloss).toBe(
                 "local word",
             );
-        expect(rows.find((row: any) => row.name === "Foreign")!.built_parts[0].gloss).toBe(
-            "borrowed word",
-        );
+        const foreign = rows.filter((row: any) => row.name === "Foreign");
+        expect(foreign).toHaveLength(2);
+        expect(
+            foreign.find((row: any) => row.language === "demo-note-skill-locallng")!.built_parts[0]
+                .gloss,
+        ).toBe("borrowed word");
+        expect(
+            foreign.find((row: any) => row.language === "demo-note-skill-borrowlng")!.built_parts,
+        ).toBeNull();
         expect(rows.find((row: any) => row.name === "Empty")!.built_parts).toBeNull();
     });
 
