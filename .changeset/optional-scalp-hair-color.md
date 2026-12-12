@@ -1,7 +1,8 @@
 ---
+# SPDX-License-Identifier: CC-BY-SA-4.0
 "@heroiclands/package-build": patch
 ---
 
-**Builds and commands**
+**Content and notes**
 
-- Culture profiles can omit scalp hair color when they describe no scalp hair, and generated people omit the absent color.
+- Skill specializations name their parent once, and compiled skills retain that relationship.

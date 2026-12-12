@@ -5,4 +5,5 @@
 
 **Rendering and sites**
 
-- English declarations determine which prose names stay in the body face, with explicit plural forms taking precedence over the regular plural.
+- Regions and settlements accept English people names with readings, adjectives, plurals and land names; declared English forms use the body face and explicit plurals override regular ones.
+- Explicit names use the Rómandon face unless marked `lang=en`; authored sections align with generated sections, and one-day routes use the singular.

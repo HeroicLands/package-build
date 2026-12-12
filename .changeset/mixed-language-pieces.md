@@ -5,6 +5,4 @@
 
 **Languages and scripts**
 
-- Authors can name each borrowed piece's language so mixed-language names and dictionary etymologies show the intended meanings.
-
-- Translation names resolve plain built pieces in the containing language, while each explicitly named piece keeps its own source.
+- Name endings use their own meanings; mixed-language names and dictionary etymologies use each piece's stated language, defaulting to the row's language or, when unstated, the containing language.
