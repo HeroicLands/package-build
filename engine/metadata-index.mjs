@@ -731,7 +731,6 @@ export function loadForeignIndexes(config, localPackages, bases = PACKAGE_BASE) 
                     }
                 : parts.type === "skill" ?
                     {
-                        itemRecord: record,
                         sohl:
                             record.sohl?.craft === undefined ?
                                 undefined

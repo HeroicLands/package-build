@@ -9,7 +9,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { completeAddress } from "../engine/address.mjs";
-import { loadForeignIndexes, metadataFileName } from "../engine/metadata-index.mjs";
+import { loadItemsMap } from "../engine/actor-compiler.mjs";
+import { foreignItemCatalogDirs, itemPackManifest } from "../engine/foreign-catalog.mjs";
 import { loadPackConfig } from "../engine/pack-config.mjs";
 import { checkAuthoredSystemData } from "../engine/schema-check.mjs";
 import { Items } from "../sohl/items.mjs";
@@ -1282,7 +1283,7 @@ it("keeps an ordinary HM3 inline item independent of its model catalog", () => {
 
 describe("derived skill parent on embedded items", () => {
     it.each(["local", "foreign"] as const)(
-        "checks authorability of a %s skill model in its own package",
+        "checks source ownership for a %s skill at the internal compiler boundary",
         (scope) => {
             const root = fs.mkdtempSync(path.join(os.tmpdir(), "skill-model-location-"));
             const actorFile = path.join(root, "actor.md");
@@ -1315,30 +1316,14 @@ describe("derived skill parent on embedded items", () => {
             const compiler = new Actors({ contentBase: root, dest: root, skipDirectories: [] });
             compiler.currentNote = { absPath: actorFile };
             compiler.corpus = { records: scope === "local" ? [source] : [] };
-            const cache = path.join(root, "cache");
-            const cacheDir = path.join(cache, "other@1.0.0");
-            fs.mkdirSync(cacheDir, { recursive: true });
-            fs.writeFileSync(
-                path.join(cacheDir, metadataFileName("other")),
-                JSON.stringify({
-                    ...source,
-                    address: { canonical: "other-sohl-skill-spirit", slug: "skill-spirit" },
-                }) + "\n",
-            );
-            fs.writeFileSync(
-                path.join(cacheDir, ".complete"),
-                JSON.stringify({ file: metadataFileName("other"), sha256: null }),
-            );
-            const config = {
-                ...loadPackConfig(),
-                paths: { metadataCache: cache },
-                relationships: {
-                    requires: [{ id: "other", manifest: "https://example.com/module.json" }],
-                },
-            };
+            // This injected record isolates source-ownership checks inside the compiler.
+            // Skills are authored in sohl.items; data.items does not accept skill models.
             compiler.linkIndex = {
-                foreign: loadForeignIndexes(config, scope === "local" ? ["other"] : ["demo"], {})
-                    .index,
+                foreign: new Map(
+                    scope === "foreign" ?
+                        [["other-sohl-skill-spirit", { itemRecord: source }]]
+                    :   [],
+                ),
             };
             const diagnostic = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
             try {
@@ -1365,6 +1350,122 @@ describe("derived skill parent on embedded items", () => {
                     expect(compiler.errorCount).toBe(0);
                     expect(diagnostic).not.toHaveBeenCalled();
                 }
+            } finally {
+                diagnostic.mockRestore();
+                fs.rmSync(root, { recursive: true, force: true });
+            }
+        },
+    );
+
+    it.each([false, true])(
+        "resolves a foreign skill through sohl.items with an authored parent overlay: %s",
+        (authoredParent) => {
+            const root = fs.mkdtempSync(path.join(os.tmpdir(), "foreign-skill-catalogue-"));
+            const compiler = new Actors({ contentBase: root, dest: root, skipDirectories: [] });
+            const diagnostic = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
+            try {
+                const producer = new Items({ contentBase: root, dest: root, skipDirectories: [] });
+                producer.linkIndex = {
+                    contentPackage: "other",
+                    types: new Set(["skill"]),
+                    packages: new Set(["other"]),
+                };
+                const skill = producer.buildEntry(
+                    {
+                        id: "skill00000000000",
+                        package: "other",
+                        type: "skill",
+                        subType: "mystical",
+                        shortcode: "spirit",
+                        name: { full: "Spirit" },
+                        data: { templatePriority: null, parent: "other-note-skill-magic" },
+                        sohl: {},
+                    },
+                    "",
+                );
+                expect(producer.errorCount).toBe(0);
+                expect(skill).toMatchObject({
+                    type: "skill",
+                    name: "Spirit",
+                    system: { shortcode: "spirit", subType: "mystical", parentSkillCode: "magic" },
+                });
+                const cache = path.join(root, "cache");
+                const cacheDir = path.join(cache, "other@1.0.0");
+                const packDir = path.join(cacheDir, "items", "skills");
+                fs.mkdirSync(packDir, { recursive: true });
+                fs.writeFileSync(path.join(packDir, "spirit.json"), JSON.stringify(skill));
+                fs.writeFileSync(
+                    path.join(cacheDir, "item-packs.json"),
+                    JSON.stringify(
+                        itemPackManifest([{ name: "skills", type: "Item", system: "sohl" }]),
+                    ),
+                );
+                fs.writeFileSync(path.join(cacheDir, ".complete"), "1.0.0\n");
+                const config = {
+                    ...loadPackConfig(),
+                    paths: { foreignCache: cache },
+                    relationships: {
+                        requires: [
+                            {
+                                id: "other",
+                                manifest: "https://example.com/module.json",
+                                itemCatalog: true,
+                            },
+                        ],
+                    },
+                };
+                const catalogue = loadItemsMap([], foreignItemCatalogDirs(config, "sohl"), "sohl");
+                expect(catalogue.get("other:skill:spirit")).toMatchObject({
+                    type: skill.type,
+                    name: skill.name,
+                    system: skill.system,
+                });
+                compiler.corpus = { records: [] };
+                compiler.linkIndex = { foreign: new Map() };
+                const items = compiler.buildEmbeddedItems(
+                    catalogue,
+                    "actor0000000000",
+                    {
+                        type: "being",
+                        sohl: {
+                            items: [
+                                {
+                                    model: completeAddress({
+                                        package: "other",
+                                        system: "sohl",
+                                        type: "skill",
+                                        shortcode: "spirit",
+                                    }),
+                                    system: {
+                                        masteryLevelBase: 45,
+                                        ...(authoredParent ? { parentSkillCode: "" } : {}),
+                                    },
+                                },
+                            ],
+                        },
+                    },
+                    "test",
+                );
+                if (authoredParent) {
+                    expect(items).toEqual([]);
+                    expect(compiler.errorCount).toBe(1);
+                    expect(diagnostic).toHaveBeenCalledOnce();
+                    expect(diagnostic.mock.calls[0][1].rule).toBe("compile.derived-field-authored");
+                } else {
+                    expect(items).toHaveLength(1);
+                    expect(items[0]).toMatchObject({
+                        type: "skill",
+                        name: "Spirit",
+                        system: {
+                            subType: "mystical",
+                            parentSkillCode: "magic",
+                            masteryLevelBase: 45,
+                        },
+                    });
+                    expect(compiler.errorCount).toBe(0);
+                    expect(diagnostic).not.toHaveBeenCalled();
+                }
+                expect(catalogue.get("other:skill:spirit").system.parentSkillCode).toBe("magic");
             } finally {
                 diagnostic.mockRestore();
                 fs.rmSync(root, { recursive: true, force: true });
