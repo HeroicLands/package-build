@@ -594,7 +594,7 @@ function checkRelation(note, { field, index }) {
                     i,
                     undefined,
                     "warning",
-                    `"${self}" reaches "${encodeAddresses(to)}" by ${mode} in ${days} days, but "${encodeAddresses(to)}" ` +
+                    `"${self}" reaches "${encodeAddresses(to)}" by ${mode} in ${days} ${days === 1 ? "day" : "days"}, but "${encodeAddresses(to)}" ` +
                         `states no route to "${self}"; it should carry ` +
                         `\`{ to: ${selfThere}, bearing: ${expected}, mode: ${mode}, days: ${days} }\``,
                 ),
@@ -636,7 +636,7 @@ function checkRelation(note, { field, index }) {
                 "place.relation-route-days-mismatch",
                 i,
                 "days",
-                `"${self}" reaches "${encodeAddresses(to)}" by ${mode} in ${days} days, but "${encodeAddresses(to)}" states ` +
+                `"${self}" reaches "${encodeAddresses(to)}" by ${mode} in ${days} ${days === 1 ? "day" : "days"}, but "${encodeAddresses(to)}" states ` +
                     `the route back as ${theirDays}; both ends state the same days`,
             );
         }

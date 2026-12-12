@@ -521,6 +521,18 @@ describe("check 3 — routes are reciprocal in bearing, days and mode", () => {
         expect(warnings(findings)[0].message).toContain("bbb");
     });
 
+    it.each([
+        [1, "1 day"],
+        [2, "2 days"],
+    ])("uses the correct day count for a missing reciprocal route (%i)", (days, duration) => {
+        const { findings } = lint({
+            "A.md": place("aaa", { routes: [route("bbb", "N", "ship", days)] }),
+            "B.md": place("bbb", {}),
+        });
+        expect(warnings(findings)).toHaveLength(1);
+        expect(warnings(findings)[0].message).toContain(`by ship in ${duration}, but`);
+    });
+
     it("errors when the days differ", () => {
         const { findings } = lint({
             "A.md": place("aaa", { routes: [route("bbb", "N", "land", 3)] }),
@@ -530,6 +542,17 @@ describe("check 3 — routes are reciprocal in bearing, days and mode", () => {
         expect(mine.length).toBeGreaterThanOrEqual(1);
         expect(mine[0].message).toMatch(/3/);
         expect(mine[0].message).toMatch(/5/);
+    });
+
+    it("uses the correct day count at each end of a mismatched route", () => {
+        const { findings } = lint({
+            "A.md": place("aaa", { routes: [route("bbb", "N", "ship", 1)] }),
+            "B.md": place("bbb", { routes: [route("aaa", "S", "ship", 2)] }),
+        });
+        const messages = errors(findings).map((f) => f.message);
+        expect(messages).toHaveLength(2);
+        expect(messages.some((message) => message.includes("by ship in 1 day, but"))).toBe(true);
+        expect(messages.some((message) => message.includes("by ship in 2 days, but"))).toBe(true);
     });
 
     it("errors when the bearing back is wrong", () => {

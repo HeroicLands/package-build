@@ -498,6 +498,8 @@ describe("the map from a place, as DOT", () => {
         // Ten rings and the rim, each a circle pinned at the origin with its
         // marker as a label; the unknown place is named as such.
         expect(dot.match(/ring_\d+ \[/g)).toHaveLength(10);
+        expect(dot).toMatch(/ring_1 \[[^\n]*tooltip="1 day"/);
+        expect(dot).toMatch(/ring_2 \[[^\n]*tooltip="2 days"/);
         expect(dot).toMatch(/ringlabel_10 \[[^\n]*label="10 d"/);
         expect(dot).toMatch(/rim \[[^\n]*pos="0,0!"/);
         expect(dot).toMatch(/p_theta \[[^\n]*label="Theta\\n\?"/);

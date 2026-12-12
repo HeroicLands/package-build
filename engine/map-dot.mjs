@@ -646,7 +646,11 @@ export function fromDot(layout, places, { scale = 1, title } = {}) {
         );
     };
     for (const ring of layout.rings) {
-        ringNode(`ring_${ring.days}`, ring.radius, `${ring.days} days`);
+        ringNode(
+            `ring_${ring.days}`,
+            ring.radius,
+            `${ring.days} ${ring.days === 1 ? "day" : "days"}`,
+        );
         lines.push(
             `  ringlabel_${ring.days} [label=${dotString(`${ring.days} d`)}, shape=plaintext, ` +
                 `fontsize=${Math.max(6, Math.round(7 * scale))}, fontcolor=${dotString(DIM)}, ` +
