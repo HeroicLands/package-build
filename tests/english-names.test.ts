@@ -41,10 +41,11 @@ function people(type: string, subType: string, ...english: string[]) {
 }
 
 describe("data.english", () => {
-    it("is accepted on exactly a culture, a folk and a polity", () => {
+    it("is accepted on exactly a culture, folk, polity, region and settlement", () => {
         expect(ENGLISH_NAME_SUBTYPES).toEqual({
             lore: ["culture", "folk"],
             affiliation: ["polity"],
+            place: ["region", "settlement"],
         });
         for (const [type, subTypes] of Object.entries(ENGLISH_NAME_SUBTYPES))
             for (const subType of subTypes) {
@@ -306,8 +307,9 @@ describe("data.english", () => {
                 column: 5,
                 severity: "error",
                 message:
-                    "`data.english` is for a lore note of subType culture or folk, or an " +
-                    "affiliation of subType polity; this note is lore of subType law",
+                    "`data.english` is for a lore note of subType culture or folk, an " +
+                    "affiliation of subType polity, or a place of subType region or settlement; " +
+                    "this note is lore of subType law",
             }),
         ]);
     });
@@ -351,8 +353,49 @@ describe("data.english", () => {
         ]);
     });
 
+    it.each(["world", "district", "site", "structure", "feature", "route", "celestial"])(
+        "refuses an English block on a place of subtype %s",
+        (subType) => {
+            expect(
+                lintEnglish(people("place", subType, "demonym: Nordman", "reading: NORD-mun")),
+            ).toEqual([
+                expect.objectContaining({
+                    rule: "frontmatter.english-name-subtype",
+                    line: 7,
+                    column: 5,
+                    severity: "error",
+                    message: expect.stringContaining(`this note is place of subType ${subType}`),
+                }),
+            ]);
+        },
+    );
+
+    it.each(["region", "settlement"])("checks the English block on a %s", (subType) => {
+        expect(lintEnglish(people("place", subType, "demonym: Nordman"))).toEqual([
+            expect.objectContaining({ message: "`data.english` must state `reading` — string" }),
+        ]);
+        expect(
+            lintEnglish(people("place", subType, "demonym: Vilérian", "reading: vih-LEER-ee-un")),
+        ).toEqual([expect.objectContaining({ rule: "frontmatter.english-name-form", line: 8 })]);
+        expect(
+            lintEnglish(
+                people(
+                    "place",
+                    subType,
+                    "demonym: Nordman",
+                    "reading: NORD-mun",
+                    "lands: Nordheim",
+                ),
+            ),
+        ).toEqual([
+            expect.objectContaining({
+                message: expect.stringContaining('"lands" is not a key of `data.english`'),
+            }),
+        ]);
+    });
+
     it("refuses the key on a note type that does not declare it", () => {
-        const raw = people("place", "region", "demonym: Vylarian", "reading: vy-LAIR-ee-un");
+        const raw = people("doc", "reference", "demonym: Vylarian", "reading: vy-LAIR-ee-un");
         const findings = lintEnglish(raw);
         expect(findings).toHaveLength(1);
         expect(findings[0]).toMatchObject({ line: 7, severity: "error" });
@@ -371,14 +414,18 @@ describe("data.english in the content index", () => {
         fs.rmSync(tmp, { recursive: true, force: true });
     });
 
-    it("carries the declared block on the note's record, as written", () => {
+    it.each([
+        ["lore", "culture"],
+        ["place", "region"],
+        ["place", "settlement"],
+    ])("carries the declared block on a %s %s record, as written", (type, subType) => {
         const full = path.join(tmp, "Cultures", "Nordheim.md");
         fs.mkdirSync(path.dirname(full), { recursive: true });
         fs.writeFileSync(
             full,
             people(
-                "lore",
-                "culture",
+                type,
+                subType,
                 "demonym: Nordman",
                 "reading: NORD-mun",
                 "plural: Nordmen",
@@ -445,16 +492,35 @@ describe("data.demonym beside data.english", () => {
         expect(lintDemonym(raw)).toEqual([]);
     });
 
+    it.each(["region", "settlement"])(
+        "preserves a %s's plain demonym beside its English block",
+        (subType) => {
+            for (const demonym of ["Vilérian", "null", '""']) {
+                const raw = people(
+                    "place",
+                    subType,
+                    "demonym: Vilerian",
+                    "reading: vih-LEER-ee-un",
+                ).replace("data:\n", `data:\n    demonym: ${demonym}\n`);
+                expect(lintDemonym(raw)).toEqual([]);
+            }
+        },
+    );
+
     it("stays open to a polity that does not state data.english", () => {
         expect(lintDemonym(affiliation("polity", "demonym: Seilvri"))).toEqual([]);
     });
 });
 
 describe("data.english in the infobox", () => {
-    it("labels each row as English", () => {
+    it.each([
+        ["lore", "culture"],
+        ["place", "region"],
+        ["place", "settlement"],
+    ])("labels each row as English on a %s %s", (type, subType) => {
         const box = noteInfobox({
-            type: "lore",
-            subType: "culture",
+            type,
+            subType,
             shortcode: "khazrynclt",
             name: { full: "Khazryn" },
             data: {

@@ -22,30 +22,29 @@
  * fact.
  *
  * 1. **Marked text, whole.** A `.name` span (a name link is a link inside
- *    one) with no `lang`, or whose `lang` is a language of the package; a
- *    span whose `lang` is a language of the package and that is written in
+ *    one), unless its `lang` is English; a span whose `lang` is a language
+ *    of the package and that is written in
  *    roman, with no script face, generic font or `.ipa`; an italic run whose
  *    whole text is a word a language note declares in `data.words`, which is
  *    how a note cites a lexicon word.
  * 2. **Declared forms, as whole words.** Every form a note lists under a
  *    tongue's code in `name`, every code but `en`; every `data.register`
- *    row's `name` except a row tagged `translation`; and every `data.words`
- *    entry whose class base is `name`, with its variants. A form matches
+ *    row's `name`; and every `data.words` entry whose class base is `name`,
+ *    with its variants. A form matches
  *    whatever its case and apostrophe, the longest form first, only where the
  *    text begins with a capital, never inside a word joined by an apostrophe
  *    or a hyphen, and with a possessive `'s` left outside. Forms that stand
  *    side by side with one space between them are one run.
  * 3. **English stays English.** A form a people note declares in
- *    `data.english` (its demonym, adjective, land or plural, and the demonym
- *    with `s` added) is an English word and is never selected: a `.name` span
- *    or an italic run whose whole text is one takes no class, and a run of
- *    prose words that is one is passed over whole, also where the same word
- *    is declared by rule 2.
+ *    `data.english` (its demonym, adjective, land or plural, with the demonym
+ *    plus `s` only when `plural` is omitted) is an English word: an italic
+ *    citation or prose match stays in the body face, also where rule 2
+ *    declares the same form. An explicit `.name` mark takes precedence.
  *
  * Nothing inside verse, code, a URL or an email address, a Foundry enricher
  * such as `@UUID[…]{…}`, an image's alternative text, a script run, IPA or a
- * `.name` span marked with a language that is not one of the package's is
- * selected, and nothing already selected is selected again. A language of
+ * `.name` span marked with English is selected, and nothing already selected
+ * is selected again. A language of
  * the package is one its configuration declares under `languages`, other
  * than English. Heading ids, a heading's `{…}` attribute suffix and link
  * addresses do not change.
@@ -61,14 +60,11 @@
 import { isNoteRecord } from "./index-records.mjs";
 import { isLanguageRecord } from "./word-rows.mjs";
 import { parseWordClass } from "./word-classes.mjs";
-import { ENGLISH_WORD_KEYS } from "./english-names.mjs";
+import { englishNameForms } from "./english-names.mjs";
 import { FALLBACK_LANGUAGE, nameFormLists } from "./name-forms.mjs";
 
 /** The class every selected run carries. */
 export const ROMANDON_CLASS = "rmn";
-
-/** The register tag of a name given in the language of the pages. */
-const TRANSLATION_TONGUE = "translation";
 
 /** The word class base of a proper name. */
 const NAME_CLASS = "name";
@@ -216,14 +212,9 @@ export function romandonSelection(records, languages) {
         for (const [code, list] of nameFormLists(record.name))
             if (code !== FALLBACK_LANGUAGE) for (const form of list) add(forms, form);
         const data = isMap(record.data) ? record.data : {};
-        if (isMap(data.english)) {
-            for (const key of ENGLISH_WORD_KEYS) add(english, data.english[key]);
-            if (typeof data.english.demonym === "string" && data.english.demonym.trim())
-                add(english, `${data.english.demonym.trim()}s`);
-        }
+        for (const form of englishNameForms(data.english)) add(english, form);
         if (!isLanguageRecord(record)) continue;
-        for (const row of listOf(data.register))
-            if (isMap(row) && row.tongue !== TRANSLATION_TONGUE) add(forms, row.name);
+        for (const row of listOf(data.register)) if (isMap(row)) add(forms, row.name);
         for (const entry of listOf(data.words)) {
             if (!isMap(entry)) continue;
             const spelled = [entry.form, ...listOf(entry.variants)];
@@ -244,10 +235,10 @@ export function romandonSelection(records, languages) {
  * @param {(key: string) => string|undefined} attribute - Reads an attribute.
  * @param {RomandonSelection} selection - The forms and languages.
  * @returns {"literal"|"selected"|"language"|"marked"|"plain"} `literal` when
- *   nothing inside is Rómandon, a `.name` span marked with a language that is
- *   not one of the package's included; `selected` when it already carries
- *   the class; `language` for a roman run in a language of the package;
- *   `marked` for a `.name` span with no `lang`; `plain` otherwise.
+ *   nothing inside is Rómandon, including a `.name` span marked with English;
+ *   `selected` when it already carries the class; `language` for a roman run
+ *   in a language of the package;
+ *   `marked` for a `.name` span without an English `lang`; `plain` otherwise.
  */
 function constructKind(classes, attribute, selection) {
     if (classes.some((name) => LITERAL_CLASS.test(name))) return "literal";
@@ -256,8 +247,8 @@ function constructKind(classes, attribute, selection) {
     const lang = String(attribute("lang") ?? "")
         .trim()
         .toLowerCase();
+    if (classes.includes("name")) return /^en(?:-|$)/.test(lang) ? "literal" : "marked";
     if (lang && settingLanguage(lang, selection)) return "language";
-    if (classes.includes("name")) return lang ? "literal" : "marked";
     return "plain";
 }
 
@@ -286,32 +277,6 @@ function enclosedText(children, open, openType, closeType) {
         else return undefined;
     }
     return undefined;
-}
-
-/**
- * Every visible text from `open` to the close that matches it, whatever lies
- * between.
- *
- * @param {object[]} children - Inline children.
- * @param {number} open - The index of the opening token.
- * @param {(token: object) => boolean} opens - Whether a token opens another of
- *   its kind.
- * @param {(token: object) => boolean} closes - Whether a token closes one.
- * @returns {string} The text.
- */
-function visibleText(children, open, opens, closes) {
-    let depth = 0,
-        text = "";
-    for (let at = open + 1; at < children.length; at++) {
-        const child = children[at];
-        if (opens(child)) depth++;
-        else if (closes(child)) {
-            if (depth === 0) break;
-            depth--;
-        } else if (child.type === "text" || child.type === "code_inline") text += child.content;
-        else if (child.type === "softbreak") text += " ";
-    }
-    return text;
 }
 
 /**
@@ -536,13 +501,7 @@ function selectChildren(children, selection, Token, { heading = false } = {}) {
                         selection,
                     );
                     if (kind === "marked" || kind === "language") {
-                        const text = visibleText(
-                            children,
-                            at,
-                            (token) => token.type === "span_open",
-                            (token) => token.type === "span_close",
-                        );
-                        if (passed() || (kind === "marked" && english(text))) kind = "plain";
+                        if (passed()) kind = "plain";
                         else {
                             addClass(child);
                             kind = "selected";
@@ -579,18 +538,7 @@ function selectChildren(children, selection, Token, { heading = false } = {}) {
                         constructKind(tagClasses(tag), tag.attribute, selection)
                     );
                 if (kind === "marked" || kind === "language") {
-                    const same = (token, closing) => {
-                        if (token.type !== "html_inline") return false;
-                        const read = readTag(token.content);
-                        return read?.name === tag.name && read.closing === closing;
-                    };
-                    const text = visibleText(
-                        children,
-                        at,
-                        (token) => same(token, false),
-                        (token) => same(token, true),
-                    );
-                    if (passed() || (kind === "marked" && english(text))) kind = "plain";
+                    if (passed()) kind = "plain";
                     else {
                         child.content = withClassAttribute(child.content);
                         kind = "selected";

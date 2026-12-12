@@ -22,9 +22,10 @@
  * the note's name forms.
  *
  * The key is declared once and accepted on the notes that stand for a people: a
- * `lore` note of subType `culture` or `folk`, and an `affiliation` of subType
- * `polity`. `DataFieldSpec` declares the keys a type accepts and not the
- * subType that may write them, so {@link checkEnglishNames} scopes the key to
+ * `lore` note of subType `culture` or `folk`, an `affiliation` of subType
+ * `polity`, and a `place` of subType `region` or `settlement`. `DataFieldSpec`
+ * declares the keys a type accepts and not the subType that may write them,
+ * so {@link checkEnglishNames} scopes the key to
  * those subTypes. Its inner keys are closed by the declaration, which the
  * shape check enforces: `demonym` and `reading` are required, the rest
  * optional, and any other key is a finding. An empty value on any inner key
@@ -52,10 +53,32 @@ import { positionOfFrontmatterPath } from "./diagnostics.mjs";
 export const ENGLISH_NAME_SUBTYPES = Object.freeze({
     lore: Object.freeze(["culture", "folk"]),
     affiliation: Object.freeze(["polity"]),
+    place: Object.freeze(["region", "settlement"]),
 });
 
 /** The inner keys that hold an English word, each held to the English letters. */
 export const ENGLISH_WORD_KEYS = Object.freeze(["demonym", "adjective", "plural", "land"]);
+
+/**
+ * The declared English forms, with the regular plural only when `plural` is
+ * omitted. The adjective defaults to the demonym; land has no default.
+ *
+ * @param {unknown} english - A note's `data.english` map.
+ * @returns {string[]} The nonempty forms, without duplicate spellings.
+ */
+export function englishNameForms(english) {
+    if (!english || typeof english !== "object" || Array.isArray(english)) return [];
+    const forms = ENGLISH_WORD_KEYS.map((key) => english[key])
+        .filter((value) => typeof value === "string" && value.trim())
+        .map((value) => value.trim());
+    if (
+        !Object.hasOwn(english, "plural") &&
+        typeof english.demonym === "string" &&
+        english.demonym.trim()
+    )
+        forms.push(`${english.demonym.trim()}s`);
+    return [...new Set(forms)];
+}
 
 /** The inner key that holds the reading, held to the letters with free case. */
 const READING_KEY = "reading";
@@ -291,8 +314,9 @@ export function checkEnglishNames(note) {
                 severity: "error",
                 rule: "frontmatter.english-name-subtype",
                 message:
-                    "`data.english` is for a lore note of subType culture or folk, or an " +
-                    `affiliation of subType polity; this note is ${type} of subType ` +
+                    "`data.english` is for a lore note of subType culture or folk, an " +
+                    "affiliation of subType polity, or a place of subType region or settlement; " +
+                    `this note is ${type} of subType ` +
                     `${subType || "none"}`,
             },
         ];
@@ -353,7 +377,7 @@ export const ENGLISH_NAME_FIELD = Object.freeze({
     fields: ENGLISH_NAME_KEYS,
     check: checkEnglishNames,
     describe:
-        "`culture`, `folk` and `polity` only: the English name of the people, an English " +
-        "word with no diacritic, and its reading. See " +
+        "`culture`, `folk`, `polity`, `region` and `settlement` only: the English name " +
+        "of the people, an English word with no diacritic, and its reading. See " +
         "[English names of peoples](format-details.md#english-names-of-peoples).",
 });
