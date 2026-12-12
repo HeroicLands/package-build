@@ -674,6 +674,120 @@ function setExceptions(
 }
 
 describe("exception auditing in a standalone lint", () => {
+    it.each([["lint"], ["content", "run", "index", "lint", "links", "compile"]])(
+        "matches charset exceptions to their source notes in %s",
+        (...args) => {
+            const input = fixture(8);
+            try {
+                const files = [...input.files.keys()];
+                write(files[1], `${input.files.get(files[1])}\n😀 cafe\u0301\n`);
+                write(path.join(input.config.paths.content, "extra.yaml"), "glyph: 😀\n");
+                setExceptions(input, [
+                    { rule: "content.charset-refused", address: "lore-n0", reason: "Example." },
+                    { rule: "content.charset-decomposed", address: "lore-n1*", reason: "Example." },
+                ]);
+                const { status, output } = runCli(input, args);
+                const refused = output
+                    .split("\n")
+                    .filter((line) => line.includes("[content.charset-refused]"));
+                expect(refused).toHaveLength(2);
+                expect(refused.some((line) => line.includes("Note1.md"))).toBe(true);
+                expect(refused.some((line) => line.includes("extra.yaml"))).toBe(true);
+                expect(refused.some((line) => line.includes("Note0.md"))).toBe(false);
+                expect(output).not.toContain("[content.charset-decomposed]");
+                expect(output).not.toContain("[config.exception-unused]");
+                expect(output).not.toContain("[config.exception-unmatched]");
+                expect(output).toContain(
+                    "Exception content.charset-refused at lore-n0 suppressed 2 finding(s).",
+                );
+                expect(output).toContain(
+                    "Exception content.charset-decomposed at lore-n1* suppressed 1 finding(s).",
+                );
+                expect(status, output).toBe(0);
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+    it.each([["lint"], ["content", "run", "index", "lint", "links", "compile"]])(
+        "audits a charset exception that names an unrelated note as unused in %s",
+        (...args) => {
+            const input = fixture(8);
+            try {
+                setExceptions(input, [
+                    { rule: "content.charset-refused", address: "lore-n1", reason: "Example." },
+                ]);
+                const { status, output } = runCli(input, args);
+                expect(output).toContain("[content.charset-refused]");
+                expect(output).toContain("Note0.md");
+                expect(output).toContain("[config.exception-unused]");
+                expect(output).not.toContain("[config.exception-unmatched]");
+                expect(status, output).not.toBe(0);
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+    it(
+        "defers unused charset exceptions when lint omits references",
+        () => {
+            const input = fixture(8);
+            try {
+                const files = [...input.files.keys()];
+                write(
+                    files[3],
+                    note({
+                        type: "lore",
+                        subType: "history",
+                        shortcode: "folk",
+                        name: { full: "The Folk" },
+                    }),
+                );
+                setExceptions(input, [
+                    { rule: "content.charset-refused", address: "lore-n1", reason: "Example." },
+                ]);
+                const { status, output } = runCli(input, ["lint", "--no-references"]);
+                expect(output).toContain("[content.charset-refused]");
+                expect(output).toContain("Note0.md");
+                expect(output).not.toContain("[config.exception-unused]");
+                expect(output).not.toContain("[config.exception-unmatched]");
+                expect(output).toContain(
+                    "Exception content.charset-refused at lore-n1 suppressed 0 finding(s).",
+                );
+                expect(status, output).toBe(0);
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+    it(
+        "keeps charset findings on notes that cannot be indexed",
+        () => {
+            const input = fixture(8);
+            try {
+                write(
+                    path.join(input.config.paths.content, "broken.md"),
+                    "---\ntype: [\n---\n😀\n",
+                );
+                setExceptions(input, [
+                    { rule: "content.charset-refused", address: "*", reason: "Example." },
+                ]);
+                const { output } = runCli(input, ["lint", "--no-references"]);
+                const refused = output
+                    .split("\n")
+                    .filter((line) => line.includes("[content.charset-refused]"));
+                expect(refused).toHaveLength(1);
+                expect(refused[0]).toContain("broken.md");
+                expect(refused[0]).toMatch(/broken\.md:4:1: warning:/);
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
     it(
         "suppresses and counts a finding of a rule the lint owns",
         () => {

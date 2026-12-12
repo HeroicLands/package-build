@@ -25,10 +25,12 @@ export const REMAINING_DIAGNOSTIC_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "content.charset-refused",
         description: "Note text uses only characters the content charset accepts.",
+        stages: ["lint"],
     },
     {
         code: "content.charset-decomposed",
         description: "Note text is written in precomposed form wherever one exists.",
+        stages: ["lint"],
     },
 
     // Embeds.

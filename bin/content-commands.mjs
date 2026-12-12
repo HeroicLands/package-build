@@ -1526,6 +1526,18 @@ function lintCommand() {
                     sources: session.sources,
                     skipDirectories: config.skipDirectories,
                 });
+                // Charset scans raw files, including files the index could not
+                // parse. Only an indexed note has an address an exception can
+                // match; keep every other finding at its original location.
+                const charsetAddresses = new Map(
+                    index.notes
+                        .filter((note) => typeof note.address === "string")
+                        .map((note) => [path.resolve(note.file), note.address]),
+                );
+                const charsetFindings = charset.findings.map((finding) => {
+                    const address = charsetAddresses.get(path.resolve(finding.file));
+                    return address ? { ...finding, address } : finding;
+                });
 
                 // The spelling of every content and picture path, held to
                 // printable ASCII. Walked from the directory entries rather
@@ -1666,7 +1678,7 @@ function lintCommand() {
                     ),
                     ...frontmatter.findings,
                     ...schemaFindings,
-                    ...charset.findings,
+                    ...charsetFindings,
                     ...pathCharset.findings,
                     ...icons.findings,
                     ...html.findings,

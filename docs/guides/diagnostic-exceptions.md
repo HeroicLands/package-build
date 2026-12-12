@@ -94,6 +94,10 @@ An entry covers the findings of its own rule and no other. The
 `settlement.territorial-ceiling` finding on the same polity; a note that needs
 both writes two entries.
 
+Charset exceptions select the indexed note containing the character. Charset
+findings on other files, or on notes that cannot be indexed, have no note
+address and remain visible.
+
 ## Choose the address
 
 An address is a pattern of one to four hyphen-separated segments of lowercase
