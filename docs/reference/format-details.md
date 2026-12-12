@@ -9627,9 +9627,10 @@ The fixed columns are:
 | Settlement | Polity | Location | Type | Fortification | Stronghold | Holder | Population | Market | Notes |
 | ---------- | ------ | -------- | ---- | ------------- | ---------- | ------ | ---------- | ------ | ----- |
 
-Listed settlement names and free polity or holder names render as `.name`
-spans. Noted settlements and Address values render as links. The Location
-column uses the settlement's first enclosing place.
+Listed settlement names and free polity names render as `.name` spans. A
+plain-text holder renders as text. Noted settlements and Address values,
+including addressed holders, render as links. The Location column uses the
+settlement's first enclosing place.
 
 - `type`: `encampment`, `homestead`, `hamlet`, `village`, `town`, `city`, `metropolis`.
 - `fortification`: `none`, `minimal`, `palisade`, `walled`, `fortress`, or null.

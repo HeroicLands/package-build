@@ -1322,7 +1322,11 @@ export function settlementMarkdown(
                 row.type ? label(row.type) : "",
                 label(row.fortification),
                 label(row.stronghold),
-                named(row.holder),
+                row.holder ?
+                    corpus.keyOf(row.holder) ?
+                        link(row.holder)
+                    :   escape(row.holder)
+                :   "",
                 populationForAudience(row.population, audience) == null ? "" : (
                     populationForAudience(row.population, audience).toLocaleString("en-US")
                 ),

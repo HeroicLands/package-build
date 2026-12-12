@@ -140,6 +140,33 @@ function checked(
     }
 }
 describe("settlement population declarations", () => {
+    it("renders plain holders as escaped text and addressed holders as links", () =>
+        checked(
+            (notes) => {
+                const plain = row("East Farm");
+                plain.holder = "its households | <keepers>";
+                const linked = row("North Farm");
+                linked.holder = "affiliation-council";
+                notes[1].data.settlements = [plain, linked];
+            },
+            (f) => {
+                const records = f.records();
+                const crown = records.find(
+                    (record) => isNoteRecord(record) && record.shortcode === "crown",
+                );
+                const markdown = settlementMarkdown(crown, records);
+                const plain = markdown.split("\n").find((line) => line.includes("East Farm"));
+                const linked = markdown.split("\n").find((line) => line.includes("North Farm"));
+                expect(plain).toContain("its households \\| \\<keepers\\>");
+                expect(plain).not.toContain("[its households");
+                expect(linked).toMatch(/\[\[[^\]]*affiliation-council\\\|\]\]/);
+                for (const target of ["web", "foundry"] as const) {
+                    const html = createRenderer(target).render(markdown);
+                    expect(html).toContain("its households | &lt;keepers&gt;");
+                    expect(html).not.toMatch(/<span[^>]*>its households/);
+                }
+            },
+        ));
     it("selects GM rows by polity visibility and figures by audience", () =>
         checked(
             (notes) => {
