@@ -24,6 +24,7 @@
  * @module
  */
 
+import { romandonPageSelection } from "./romandon.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -418,7 +419,21 @@ function renderNote(
     // links counted as reachable: which pages the homepage reaches is a fact
     // about the whole site.
     const { authored, generated } = splitContent(
-        renderBody(result.markdown, { runs, figures: result.figures }),
+        renderBody(result.markdown, {
+            runs:
+                runs?.romandon ?
+                    {
+                        ...runs,
+                        romandon: romandonPageSelection(
+                            runs.romandon,
+                            note.body,
+                            config.contentPackage,
+                            foreign?.index,
+                        ),
+                    }
+                :   runs,
+            figures: result.figures,
+        }),
     );
     const outside = () => false;
     return done(

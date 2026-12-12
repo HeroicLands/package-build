@@ -332,6 +332,32 @@ describe("resolving foreign addresses from cached indexes", () => {
         expect(craftSkillExpense([], index, "glas")).toEqual(expense);
     });
 
+    it("loads published entries without reference targets when only the index is needed", () => {
+        cacheIndex("thalorna", "0.1.0", [record()]);
+        const { docEntryTypes: _docEntryTypes, ...partial } = config() as Record<string, unknown>;
+        const result = loadForeignIndexes(partial, ["sohl"], undefined, { references: false });
+        expect(result.index.get("thalorna-note-affiliation-aerarimmpr")).toMatchObject({
+            name: "The Aerarium Imperii",
+        });
+        expect(result.references.size).toBe(0);
+        expect(result.stubs.size).toBe(0);
+    });
+
+    it("retains a dependency's declared English names", () => {
+        cacheIndex("thalorna", "0.1.0", [
+            record({
+                type: "lore",
+                subType: "culture",
+                shortcode: "people",
+                address: { canonical: "thalorna-note-lore-people", slug: "lore-people" },
+                data: { english: { demonym: "Dun", reading: "dun" } },
+            }),
+        ]);
+        expect(
+            loadForeignIndexes(config(), ["sohl"]).index.get("thalorna-note-lore-people"),
+        ).toMatchObject({ english: { demonym: "Dun", reading: "dun" } });
+    });
+
     it("retains published being movement profiles in dependency metadata", () => {
         const being = record({
             type: "being",

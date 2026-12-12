@@ -13,6 +13,7 @@
 
 /** Buffer-only HTML preview shared by editors and external renderers. @module */
 
+import { romandonPageSelection } from "./romandon.mjs";
 import { scanPageBreaks } from "./page-breaks.mjs";
 import { sharedContentRules } from "./content-styles.mjs";
 import { readMatter } from "./note-matter.mjs";
@@ -146,7 +147,18 @@ export function renderPreview(
         figures = expanded.figures;
     }
     const content = renderer.render(markdown, {
-        runs: index?.runs,
+        runs:
+            index?.runs?.romandon ?
+                {
+                    ...index.runs,
+                    romandon: romandonPageSelection(
+                        index.runs.romandon,
+                        body,
+                        index.runs.contentPackage,
+                        index.foreignIndex,
+                    ),
+                }
+            :   index?.runs,
         figures,
         resolveSrc: index?.resolveSrc,
     });

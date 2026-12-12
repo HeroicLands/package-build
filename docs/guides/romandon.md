@@ -60,9 +60,17 @@ A form is matched by these rules:
 - **Whole words only.** A word joined to another by an apostrophe or a hyphen is
   never cut: `Khelathi-born` is one word, and it is not the form `Khelathi`.
 - **Case and apostrophe do not matter**, but the text must begin with a capital.
-  Capitalization alone does not distinguish a name from a sentence-initial
-  English homograph: a declared `dun` also matches "Dun horses". The index has
-  no declaration identifying common-English homographs for a context check.
+  A name that is also a common English word is selected in a link, a name mark,
+  or on a page linking its note. The common-word list uses Dale–Chall and the
+  additional forms `dun`, `fen`, `ford`, `mere`, `moor`, and `wold`. The
+  supplement is a small reviewed list, not a complete English dictionary.
+  [Dale–Chall](https://github.com/words/dale-chall) is an MIT-licensed
+  dependency. The landscape terms are checked against English dictionaries,
+  including [Merriam-Webster on fen](https://www.merriam-webster.com/dictionary/fen)
+  and Cambridge on [moor](https://dictionary.cambridge.org/dictionary/english/moor)
+  and [wold](https://dictionary.cambridge.org/dictionary/english/wold).
+  Declared English names remain in the body face in prose. A Foundry content link is selected when its full
+  label is a declared form; the link markup stays intact.
 - **The apostrophe form does not matter.** U+2019 and U+0027 match each other,
   so `Au’Khelathu` and `Au'Khelathu` are the same name.
 - **The longest form first.** Where `Tvurn` and `Tvurn Hal` are both declared,

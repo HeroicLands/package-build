@@ -41,13 +41,14 @@
  *    citation or prose match stays in the body face, also where rule 2
  *    declares the same form. An explicit `.name` mark takes precedence.
  *
- * Nothing inside verse, code, a URL or an email address, a Foundry enricher
- * such as `@UUID[…]{…}`, an image's alternative text, a script run, IPA or a
+ * Nothing inside verse, code, a URL or an email address, an image's
+ * alternative text, a script run, IPA or a
  * `.name` span marked with English is selected, and nothing already selected
  * is selected again. A language of
  * the package is one its configuration declares under `languages`, other
  * than English. Heading ids, a heading's `{…}` attribute suffix and link
- * addresses do not change.
+ * addresses do not change. A Foundry `@UUID` link with a label that is wholly
+ * a selected form is wrapped intact; mixed labels remain intact and unwrapped.
  *
  * {@link romandonSelection} gathers the forms from the content index's
  * records; {@link romandonPlugin} applies the rule to the parsed tokens of
@@ -58,7 +59,11 @@
  */
 
 import { isNoteRecord } from "./index-records.mjs";
-import { isLanguageRecord } from "./word-rows.mjs";
+import { isLanguageRecord, noteAddressOf } from "./word-rows.mjs";
+import { daleChall } from "dale-chall";
+import { matchAllOutsideCode } from "./code-fences.mjs";
+import { WIKILINK, parseWikilink } from "./wikilink-syntax.mjs";
+import { isAddressTuple, parseAddress, readCanonicalKey, renderAddress } from "./address.mjs";
 import { parseWordClass } from "./word-classes.mjs";
 import { englishNameForms } from "./english-names.mjs";
 import { FALLBACK_LANGUAGE, nameFormLists } from "./name-forms.mjs";
@@ -68,6 +73,9 @@ export const ROMANDON_CLASS = "rmn";
 
 /** The word class base of a proper name. */
 const NAME_CLASS = "name";
+
+/** Familiar words and reviewed landscape terms requiring context as names. */
+const COMMON_ENGLISH = new Set([...daleChall, "dun", "fen", "ford", "mere", "moor", "wold"]);
 
 /**
  * Classes whose text is never Rómandon: verse, a script face or generic font,
@@ -143,6 +151,11 @@ export function romandonKey(text) {
  * @property {ReadonlySet<string>} words - Every word `data.words` declares, as
  *   keys, for an italic citation.
  * @property {ReadonlySet<string>} english - Every `data.english` form, as keys.
+ * @property {ReadonlyMap<string, ReadonlySet<string>>} subjectsByForm - Note
+ *   identities for each name form.
+ * @property {ReadonlySet<string>} commonEnglish - Common English word keys.
+ * @property {ReadonlySet<string>} linkedSubjects - Note identities linked by
+ *   the rendered page.
  * @property {ReadonlySet<string>} tongues - The code and the tag of every
  *   language the package configures other than English, lowercased: the
  *   `lang` values rule 1 selects.
@@ -152,6 +165,9 @@ export function romandonKey(text) {
 /** A selection with no forms: only marked text is selected. */
 export const EMPTY_ROMANDON_SELECTION = Object.freeze({
     forms: new Set(),
+    subjectsByForm: new Map(),
+    commonEnglish: COMMON_ENGLISH,
+    linkedSubjects: new Set(),
     words: new Set(),
     english: new Set(),
     tongues: new Set(),
@@ -195,7 +211,8 @@ export function romandonSelection(records, languages) {
     const forms = new Set(),
         words = new Set(),
         english = new Set(),
-        tongues = new Set();
+        tongues = new Set(),
+        subjectsByForm = new Map();
     for (const [code, entry] of Object.entries(isMap(languages) ? languages : {})) {
         const tag = isMap(entry) && typeof entry.tag === "string" ? entry.tag.trim() : "";
         if (code === FALLBACK_LANGUAGE || englishTag(code) || (tag && englishTag(tag))) continue;
@@ -209,23 +226,154 @@ export function romandonSelection(records, languages) {
     };
     for (const record of records && typeof records === "object" ? records : []) {
         if (!isNoteRecord(record)) continue;
-        for (const [code, list] of nameFormLists(record.name))
-            if (code !== FALLBACK_LANGUAGE) for (const form of list) add(forms, form);
+        const rawIdentity = noteAddressOf(record) ?? record.address?.canonical;
+        const identity = isAddressTuple(rawIdentity) ? renderAddress(rawIdentity) : rawIdentity;
+        const addName = (form) => {
+            add(forms, form);
+            if (typeof form !== "string" || typeof identity !== "string") return;
+            const key = romandonKey(form);
+            if (!key) return;
+            if (!subjectsByForm.has(key)) subjectsByForm.set(key, new Set());
+            subjectsByForm.get(key).add(identity);
+        };
+        for (const [code, list] of nameFormLists(record.name)) {
+            if (code === FALLBACK_LANGUAGE) continue;
+            for (const form of list) addName(form);
+        }
         const data = isMap(record.data) ? record.data : {};
         for (const form of englishNameForms(data.english)) add(english, form);
         if (!isLanguageRecord(record)) continue;
-        for (const row of listOf(data.register)) if (isMap(row)) add(forms, row.name);
+        for (const row of listOf(data.register)) if (isMap(row)) addName(row.name);
         for (const entry of listOf(data.words)) {
             if (!isMap(entry)) continue;
             const spelled = [entry.form, ...listOf(entry.variants)];
             for (const form of spelled) add(words, form);
             if (parseWordClass(entry.class).base === NAME_CLASS)
-                for (const form of spelled) add(forms, form);
+                for (const form of spelled) addName(form);
         }
     }
     let longest = 1;
     for (const key of [...forms, ...english]) longest = Math.max(longest, key.split(" ").length);
-    return Object.freeze({ forms, words, english, tongues, longest });
+    return Object.freeze({
+        forms,
+        words,
+        english,
+        tongues,
+        longest,
+        subjectsByForm,
+        commonEnglish: COMMON_ENGLISH,
+        linkedSubjects: new Set(),
+    });
+}
+
+/**
+ * Select the linked note identities of one authored page.
+ *
+ * @param {RomandonSelection} selection - The package's shared selection.
+ * @param {string} source - The page body before links are converted.
+ * @param {string} contentPackage - The page's package.
+ * @param {ReadonlyMap<string, object>} [foreignIndex] - Published dependency notes.
+ * @returns {RomandonSelection} The selection with page-local subjects.
+ */
+export function romandonPageSelection(selection, source, contentPackage, foreignIndex) {
+    const linkedSubjects = new Set();
+    const foreignNotes = foreignNoteForms(foreignIndex);
+    const types = new Set([
+        ...selectionSubjectTypes(selection),
+        ...foreignSubjectTypes(foreignNotes),
+    ]);
+    for (const [literal, inner] of matchAllOutsideCode(
+        String(source ?? ""),
+        new RegExp(WIKILINK.source, "g"),
+    )) {
+        const parsed = parseWikilink(inner, literal);
+        if (!parsed.labelled || !parsed.target) continue;
+        const address = parseAddress(
+            parsed.target,
+            { package: contentPackage, system: "note", types },
+            { declared: true },
+        );
+        if (isAddressTuple(address))
+            linkedSubjects.add(renderAddress({ ...address, system: "note" }));
+    }
+    let forms = selection.forms;
+    let english = selection.english;
+    let subjectsByForm = selection.subjectsByForm;
+    let longest = selection.longest;
+    for (const subject of linkedSubjects) {
+        const foreign = foreignNotes.get(subject);
+        if (!foreign) continue;
+        if (forms === selection.forms) {
+            forms = new Set(forms);
+            english = new Set(english);
+            subjectsByForm = new Map(subjectsByForm);
+        }
+        for (const form of englishNameForms(
+            foreign.english ?? foreign.settlementRecord?.data?.english,
+        )) {
+            const key = romandonKey(form);
+            english.add(key);
+            longest = Math.max(longest, key.split(" ").length);
+        }
+        for (const [code, list] of Object.entries(foreign.forms ?? {})) {
+            if (code === FALLBACK_LANGUAGE) continue;
+            for (const form of Array.isArray(list) ? list : []) {
+                if (typeof form !== "string") continue;
+                const key = romandonKey(form);
+                if (!key) continue;
+                forms.add(key);
+                const subjects = new Set(subjectsByForm.get(key) ?? []);
+                subjects.add(subject);
+                subjectsByForm.set(key, subjects);
+                longest = Math.max(longest, key.split(" ").length);
+            }
+        }
+    }
+    return Object.freeze({ ...selection, forms, english, subjectsByForm, linkedSubjects, longest });
+}
+
+/** The Address types a selection and dependency index contain. */
+const selectionTypesCache = new WeakMap();
+const foreignTypesCache = new WeakMap();
+const emptyForeignNotes = new Map();
+function selectionSubjectTypes(selection) {
+    const cached = selectionTypesCache.get(selection);
+    if (cached) return cached;
+    const types = new Set();
+    for (const subjects of selection.subjectsByForm?.values() ?? []) {
+        for (const subject of subjects) {
+            const address = readCanonicalKey(subject);
+            if (address) types.add(address.type);
+        }
+    }
+    selectionTypesCache.set(selection, types);
+    return types;
+}
+function foreignSubjectTypes(notes) {
+    const cached = foreignTypesCache.get(notes);
+    if (cached) return cached;
+    const types = new Set();
+    for (const note of notes.values()) if (note.type) types.add(note.type);
+    foreignTypesCache.set(notes, types);
+    return types;
+}
+
+/** Dependency name forms keyed by their canonical note address. */
+const foreignNameCache = new WeakMap();
+function foreignNoteForms(index) {
+    if (!(index instanceof Map)) return emptyForeignNotes;
+    const cached = foreignNameCache.get(index);
+    if (cached) return cached;
+    const notes = new Map();
+    for (const [key, entry] of index) {
+        if (!entry?.forms || entry.gm) continue;
+        const address = readCanonicalKey(key);
+        if (!address) continue;
+        const note = renderAddress({ ...address, system: "note" });
+        if (!notes.has(note)) notes.set(note, entry);
+    }
+    foreignNameCache.set(index, notes);
+    return notes;
 }
 
 /**
@@ -284,10 +432,16 @@ function enclosedText(children, open, openType, closeType) {
  *
  * @param {string} text - One text token's content.
  * @param {RomandonSelection} selection - The forms.
+ * @param {{linkedSubjects?: ReadonlySet<string>, inLink?: boolean, onMatch?: Function}} [options] -
+ *   Page identities, link scope, and a callback for each matched form.
  * @returns {Array<{start: number, end: number}>} The runs, in order, side by
  *   side forms joined.
  */
-export function selectRomandonRuns(text, selection) {
+export function selectRomandonRuns(
+    text,
+    selection,
+    { linkedSubjects = selection.linkedSubjects ?? new Set(), inLink = false, onMatch } = {},
+) {
     if (!selection.forms.size) return [];
     const source = String(text);
     const kept = PROTECTED.flatMap((pattern) =>
@@ -316,8 +470,12 @@ export function selectRomandonRuns(text, selection) {
                 selection.forms.has(key) ? key
                 : bare && selection.forms.has(bare) ? bare
                 : undefined;
-            if (form && !found && /^\p{Lu}/u.test(slice))
+            const ambiguous = form && selection.commonEnglish?.has(form);
+            const subjects = form && selection.subjectsByForm?.get(form);
+            const linked = subjects && [...subjects].some((subject) => linkedSubjects.has(subject));
+            if (form && !found && /^\p{Lu}/u.test(slice) && (!ambiguous || inLink || linked))
                 found = {
+                    form,
                     count,
                     start: words[at].start,
                     end: form === key ? last.end : last.end - 2,
@@ -331,6 +489,7 @@ export function selectRomandonRuns(text, selection) {
             at++;
             continue;
         }
+        onMatch?.({ form: found.form, start: found.start, end: found.end });
         const previous = runs.at(-1);
         if (previous && source.slice(previous.end, found.start) === " ") previous.end = found.end;
         else runs.push({ start: found.start, end: found.end });
@@ -560,7 +719,22 @@ function selectChildren(children, selection, Token, { heading = false } = {}) {
                 const runs = selectRomandonRuns(
                     suffix < 0 ? child.content : child.content.slice(0, suffix),
                     selection,
+                    { inLink: stack.some((entry) => entry.type === "link_close") },
                 );
+                const enrichers = [];
+                const searchable = suffix < 0 ? child.content : child.content.slice(0, suffix);
+                for (const match of searchable.matchAll(/@UUID\[[^\]]+\]\{([^}]*)\}/g)) {
+                    const label = match[1];
+                    const selected = selectRomandonRuns(label, selection, { inLink: true });
+                    if (
+                        selected.length === 1 &&
+                        selected[0].start === 0 &&
+                        selected[0].end === label.length
+                    )
+                        enrichers.push({ start: match.index, end: match.index + match[0].length });
+                }
+                runs.push(...enrichers);
+                runs.sort((a, b) => a.start - b.start);
                 if (!runs.length) {
                     out.push(child);
                     break;

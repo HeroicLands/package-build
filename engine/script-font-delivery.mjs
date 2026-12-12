@@ -46,7 +46,8 @@ import { baseStyleLayer } from "./base-styles.mjs";
 import { createRenderer } from "./content-render.mjs";
 import { scanRuns } from "./content-scripts.mjs";
 import { walkMarkdownFiles } from "./helpers.mjs";
-import { ROMANDON_CLASS, romandonSelection } from "./romandon.mjs";
+import { ROMANDON_CLASS, romandonPageSelection, romandonSelection } from "./romandon.mjs";
+import { loadForeignIndexes } from "./metadata-index.mjs";
 import {
     romandonFace,
     romandonFaceFiles,
@@ -366,6 +367,19 @@ export function romandonSelected(config, session, target = "site") {
             .filter((frontmatter) => frontmatter && typeof frontmatter === "object");
         const selection = romandonSelection(records, config.languages);
         if (selection.forms.size || selection.words.size || selection.tongues.size) return true;
+        const foreign =
+            session?.foreign ??
+            loadForeignIndexes(config, [config.contentPackage], undefined, {
+                references: false,
+            });
+        if (
+            notes.some(
+                ({ body }) =>
+                    romandonPageSelection(selection, body, config.contentPackage, foreign.index)
+                        .forms.size,
+            )
+        )
+            return true;
         const selects = (text) => MARKED.test(text) && selectsInBody(text, selection, target);
         return notes.some(
             ({ yaml, frontmatter, body }) =>

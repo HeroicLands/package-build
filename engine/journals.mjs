@@ -49,6 +49,7 @@
  * states only what makes this pass its own.
  */
 
+import { romandonPageSelection } from "./romandon.mjs";
 import {
     populationJournalPlan,
     populationJournalMarkdown,
@@ -1177,7 +1178,18 @@ export class Journals extends BasePackCompiler {
             name,
             markdown: [markdown, appendix].filter(Boolean).join("\n\n"),
             resolveRole: (pathname) => roles.get(pathname),
-            runs: this.corpus?.runs,
+            runs:
+                this.corpus?.runs?.romandon ?
+                    {
+                        ...this.corpus.runs,
+                        romandon: romandonPageSelection(
+                            this.corpus.runs.romandon,
+                            this.currentNote?.source,
+                            this.corpus.config?.contentPackage,
+                            this.corpus.foreign?.index,
+                        ),
+                    }
+                :   this.corpus?.runs,
             infoboxes: boxes.map((box) => ({
                 id: box.id,
                 name: `${

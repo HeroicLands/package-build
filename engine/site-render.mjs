@@ -107,6 +107,10 @@ import { basePath, relUrl, tagUrl } from "./site-theme-urls.mjs";
 import { slugify } from "./content-slug.mjs";
 import { isPost } from "./post-fields.mjs";
 import { siteBase } from "../content-config.mjs";
+import { romandonPageSelection } from "./romandon.mjs";
+import { homepageLinkTargets } from "./related-pages.mjs";
+import { noteAddressOf } from "./word-rows.mjs";
+import { readCanonicalKey, renderAddress } from "./address.mjs";
 import { buildTexinfo, TEXINFO_OUTPUT } from "./site-texinfo.mjs";
 import { buildInfo } from "./info-build.mjs";
 
@@ -536,6 +540,24 @@ export function writeSite({
 }
 
 /**
+ * Add homepage markdown destinations to a page-local Rómandon selection.
+ *
+ * @param {object} selection - The homepage's selection.
+ * @param {string} body - Authored homepage markdown.
+ * @param {string} base - Homepage URL.
+ * @param {ReadonlyMap<string, string>} noteByUrl - Published page identities.
+ * @returns {object} The selection with its linked notes.
+ */
+export function homepageRomandonSelection(selection, body, base, noteByUrl) {
+    const linkedSubjects = new Set(selection.linkedSubjects);
+    for (const target of homepageLinkTargets(body, base)) {
+        const subject = noteByUrl.get(pageAddress(target));
+        if (subject) linkedSubjects.add(subject);
+    }
+    return { ...selection, linkedSubjects };
+}
+
+/**
  * A package's pages, from its site build.
  *
  * Each body is rendered by the `web` renderer from the markdown the build
@@ -591,12 +613,39 @@ export function packageSite({ config, built, settings, navigation = [], year }) 
             params: data,
             date: isPost(data) ? data.data?.date : undefined,
             weight: data.weight,
-            content: renderBody(markdown, { runs: from.runs, figures }),
+            content: renderBody(markdown, {
+                runs:
+                    from.runs?.romandon ?
+                        {
+                            ...from.runs,
+                            romandon: romandonPageSelection(
+                                from.runs.romandon,
+                                page.body,
+                                config.contentPackage,
+                                from.foreign?.index,
+                            ),
+                        }
+                    :   from.runs,
+                figures,
+            }),
             source: relative(page.file),
             search: search(data),
         };
     };
 
+    const noteByUrl = new Map();
+    for (const entry of from.pages) {
+        const page = entry.page;
+        const owner = readCanonicalKey(page.ownerAddress);
+        const identity =
+            owner ?
+                renderAddress({ ...owner, system: "note" })
+            :   noteAddressOf({
+                    ...page.fm,
+                    package: page.pkg ?? config.contentPackage,
+                });
+        if (identity) noteByUrl.set(pageAddress(page.url), identity);
+    }
     const pages = [];
     for (const home of from.homepages)
         pages.push({
@@ -604,7 +653,28 @@ export function packageSite({ config, built, settings, navigation = [], year }) 
             title: text(home.data.title),
             url: from.base,
             params: home.data,
-            content: renderBody(home.body, { runs: from.runs }),
+            content: renderBody(home.body, {
+                runs:
+                    from.runs?.romandon ?
+                        {
+                            ...from.runs,
+                            romandon: (() => {
+                                const selection = romandonPageSelection(
+                                    from.runs.romandon,
+                                    home.body,
+                                    config.contentPackage,
+                                    from.foreign?.index,
+                                );
+                                return homepageRomandonSelection(
+                                    selection,
+                                    home.body,
+                                    from.base,
+                                    noteByUrl,
+                                );
+                            })(),
+                        }
+                    :   from.runs,
+            }),
             source: relative(home.file),
             search: search(home.data),
         });

@@ -73,6 +73,7 @@
  * @module
  */
 
+import { romandonPageSelection } from "./romandon.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -2001,9 +2002,22 @@ async function buildBook(book, shared) {
                 elsewhere,
                 textOnlyUrls: shared.textOnlyUrls,
                 findings,
-                runs: runContext(resolved, records, {
-                    referenceName: (target) => resolveInfoboxRef(gates.index, target)?.name,
-                }),
+                runs: (() => {
+                    const runs = runContext(resolved, records, {
+                        referenceName: (target) => resolveInfoboxRef(gates.index, target)?.name,
+                    });
+                    return runs.romandon ?
+                            {
+                                ...runs,
+                                romandon: romandonPageSelection(
+                                    runs.romandon,
+                                    page.body,
+                                    resolved.contentPackage,
+                                    gates.foreign?.index,
+                                ),
+                            }
+                        :   runs;
+                })(),
                 file: page.file,
                 bodyLine: page.bodyLine,
                 prepared: true,

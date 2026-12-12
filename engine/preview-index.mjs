@@ -152,6 +152,7 @@ export function previewIndex({ config, records, foreign }) {
     };
     return {
         runs,
+        foreignIndex: foreign?.index,
         icons: config.icons,
         lookupAsset,
         resolveSrc: webSrc,

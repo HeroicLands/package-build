@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createRenderer } from "../engine/content-render.mjs";
+import { homepageRomandonSelection, packageSite } from "../engine/site-render.mjs";
 import { runContext } from "../engine/content-scripts.mjs";
 import { bookTypstPreamble, markdownToTypst } from "../engine/pdf-render.mjs";
 import {
@@ -10,6 +11,7 @@ import {
     ROMANDON_CLASS,
     romandonKey,
     romandonSelection,
+    romandonPageSelection,
     selectRomandonRuns,
 } from "../engine/romandon.mjs";
 
@@ -161,9 +163,58 @@ describe("declared forms in prose", () => {
         expect(runs("The Khelathi legions marched.")).toEqual(["Khelathi"]);
     });
 
-    it("selects only where the text begins with a capital", () => {
+    it("requires context for common-English names", () => {
         expect(runs("a dun horse and the khelathi road")).toEqual([]);
-        expect(runs("Dun stands above the ford.")).toEqual(["Dun"]);
+        expect(runs("Dun stands above the ford.")).toEqual([]);
+        expect(selectRomandonRuns("Dun", selection, { inLink: true })).toEqual([
+            { start: 0, end: 3 },
+        ]);
+    });
+
+    it.each(["Fen", "Moor", "Wold"])(
+        "requires context for the reviewed English landscape word %s",
+        (name) => {
+            const declared = romandonSelection(
+                [
+                    {
+                        type: "place",
+                        shortcode: "landscape",
+                        address: { canonical: "demo-note-place-landscape" },
+                        name: { khe: [name] },
+                    },
+                ],
+                languages,
+            );
+            const linked = romandonPageSelection(declared, "[[place-landscape|Land]]", "demo");
+            expect(selectRomandonRuns(name, declared)).toEqual([]);
+            expect(selectRomandonRuns(name, declared, { inLink: true })).toEqual([
+                { start: 0, end: name.length },
+            ]);
+            expect(selectRomandonRuns(name, linked)).toEqual([{ start: 0, end: name.length }]);
+        },
+    );
+
+    it("limits page context to forms belonging to a linked note", () => {
+        const pageSelection = romandonSelection(
+            [
+                {
+                    type: "place",
+                    shortcode: "hill",
+                    address: { canonical: "demo-note-place-hill" },
+                    name: { khe: ["Dun"] },
+                },
+                {
+                    type: "place",
+                    shortcode: "tree",
+                    address: { canonical: "demo-note-place-tree" },
+                    name: { khe: ["Ash"] },
+                },
+            ],
+            languages,
+        );
+        const linked = romandonPageSelection(pageSelection, "[[place-hill|Hill]]", "demo");
+        expect(selectRomandonRuns("Dun and Ash", linked)).toEqual([{ start: 0, end: 3 }]);
+        expect(selectRomandonRuns("Dun and Ash", pageSelection)).toEqual([]);
     });
 
     it("takes the longest declared form first", () => {
@@ -233,6 +284,162 @@ describe("declared forms in prose", () => {
     });
 });
 
+describe("page-local name context", () => {
+    const names = [
+        {
+            type: "place",
+            shortcode: "hill",
+            address: { canonical: "demo-note-place-hill" },
+            name: { khe: ["Dun"] },
+        },
+        {
+            type: "place",
+            shortcode: "tree",
+            address: { canonical: "demo-note-place-tree" },
+            name: { khe: ["Ash"] },
+        },
+    ];
+    const shared = romandonSelection(names, languages);
+
+    it("uses only matching linked subjects and does not share page context", () => {
+        const selected = romandonPageSelection(shared, "A [[place-hill|hill]].", "demo");
+        const untouched = romandonPageSelection(shared, "A [[place-tree|tree]].", "demo");
+        const ranges = (text: string, context: typeof shared) =>
+            selectRomandonRuns(text, context).map(({ start, end }) => text.slice(start, end));
+        expect(ranges("Dun and Ash", selected)).toEqual(["Dun"]);
+        expect(ranges("Dun and Ash", untouched)).toEqual(["Ash"]);
+        expect(ranges("Dun and Ash", shared)).toEqual([]);
+        expect(selected.forms).toBe(shared.forms);
+        expect(selected.english).toBe(shared.english);
+        expect(selected.subjectsByForm).toBe(shared.subjectsByForm);
+    });
+
+    it("associates register names and name-word variants with their language note", () => {
+        const language = {
+            type: "skill",
+            subType: "language",
+            shortcode: "speech",
+            address: { canonical: "demo-note-skill-speech" },
+            name: { khe: ["Speech"] },
+            data: {
+                register: [{ name: "Ash" }],
+                words: [{ form: "Dun", variants: ["Ford"], class: "name" }],
+            },
+        };
+        const selected = romandonPageSelection(
+            romandonSelection([language], languages),
+            "[[skill-speech|Speech]]",
+            "demo",
+        );
+        expect(selectRomandonRuns("Ash", selected)).toEqual([{ start: 0, end: 3 }]);
+        expect(selectRomandonRuns("Dun", selected)).toEqual([{ start: 0, end: 3 }]);
+        expect(selectRomandonRuns("Ford", selected)).toEqual([{ start: 0, end: 4 }]);
+        const unrelated = romandonPageSelection(
+            romandonSelection([language], languages),
+            "[[skill-other|Other]]",
+            "demo",
+        );
+        expect(selectRomandonRuns("Ash Dun Ford", unrelated)).toEqual([]);
+    });
+
+    it("uses the names of a linked dependency note", () => {
+        const foreign = new Map([
+            ["other-note-place-hill", { type: "place", forms: { khe: ["Dun"] } }],
+        ]);
+        const selected = romandonPageSelection(
+            shared,
+            "[[other-note-place-hill|Hill]]",
+            "demo",
+            foreign,
+        );
+        expect(selectRomandonRuns("Dun", selected)).toEqual([{ start: 0, end: 3 }]);
+        expect(
+            selectRomandonRuns("Dun", romandonPageSelection(shared, "No links", "demo", foreign)),
+        ).toEqual([]);
+    });
+
+    it("preserves declared English forms on linked dependency notes", () => {
+        const foreign = new Map([
+            [
+                "other-note-place-hill",
+                {
+                    type: "place",
+                    forms: { khe: ["Dun"] },
+                    english: { demonym: "Dun" },
+                },
+            ],
+        ]);
+        const selected = romandonPageSelection(
+            shared,
+            "[[other-note-place-hill|Hill]]",
+            "demo",
+            foreign,
+        );
+        expect(selectRomandonRuns("Dun", selected)).toEqual([]);
+    });
+
+    it("uses the homepage's real markdown page links", () => {
+        const pages = new Map([["/demo/place-hill/", "demo-note-place-hill"]]);
+        const linked = homepageRomandonSelection(
+            shared,
+            "Dun. [Hill](place-hill/)",
+            "/demo/",
+            pages,
+        );
+        expect(selectRomandonRuns("Dun", linked)).toEqual([{ start: 0, end: 3 }]);
+        const code = homepageRomandonSelection(shared, "`[Hill](place-hill/)`", "/demo/", pages);
+        expect(selectRomandonRuns("Dun", code)).toEqual([]);
+    });
+
+    it("uses homepage links when the package site renders its pages", () => {
+        const config = {
+            contentPackage: "demo",
+            paths: { content: "content" },
+            site: { sections: {}, sitemaps: [], mergeIndexes: [] },
+        };
+        const page = {
+            url: "/demo/place-hill/",
+            slug: "place-hill",
+            pkg: "demo",
+            fm: { type: "place", shortcode: "hill" },
+            body: "",
+            ownerAddress: "demo-sohl-place-hill",
+        };
+        const built = {
+            site: {
+                records: [],
+                foreign: { index: new Map() },
+                index: undefined,
+                base: "/demo/",
+                runs: { romandon: shared },
+                pages: [{ page, markdown: "", figures: [], data: { title: "Hill" } }],
+                homepages: [{ body: "Dun. [Hill](place-hill/)", data: { title: "Home" } }],
+            },
+        };
+        const result = packageSite({
+            config,
+            built,
+            settings: { title: "Demo", baseURL: "https://example.org/", params: {} },
+        } as never);
+        expect(result.pages[0].content).toContain('<span class="rmn">Dun</span>');
+    });
+
+    it("does not treat a link inside code as page context", () => {
+        const selected = romandonPageSelection(shared, "`[[place-hill|hill]]`", "demo");
+        expect(selectRomandonRuns("Dun", selected)).toEqual([]);
+    });
+
+    it("applies page context in each target", () => {
+        const selected = romandonPageSelection(shared, "[[place-hill|hill]]", "demo");
+        const runs = { romandon: selected };
+        for (const target of ["web", "foundry"])
+            expect(createRenderer(target).render("Dun and Ash", { runs })).toContain(
+                '<span class="rmn">Dun</span>',
+            );
+        expect(markdownToTypst("Dun and Ash", { runs })).toContain("#book-romandon[Dun]");
+    });
+});
+
 describe("rendered body text", () => {
     const ctx = runContext(config, records);
     const foundry = (source: string) => createRenderer("foundry").render(source, { runs: ctx });
@@ -287,7 +494,7 @@ describe("rendered body text", () => {
             expect(foundry(source), source).not.toContain(ROMANDON_CLASS);
     });
 
-    it.each(["Vilerian", "Tantsou", "the watcher"])(
+    it.each(["Vilerian", "Tantsou", "the watcher", "Dun"])(
         "honors the author's name mark for %s on every target",
         (name) => {
             for (const render of [foundry, web]) {
@@ -442,13 +649,20 @@ describe("rendered body text", () => {
     it("leaves a Foundry content link whole", () => {
         const link = "@UUID[JournalEntry.abc.JournalEntryPage.def]{Khelathu}";
         const html = foundry(`The road to ${link} and the Khelathi host.`);
-        expect(html).toContain(`The road to ${link} and the `);
+        expect(html).toContain(`The road to <span class="rmn">${link}</span> and the `);
         expect(html).toContain('<span class="rmn">Khelathi</span> host');
         for (const source of [
             "@Compendium[demo.notes.Khelathu]{Khelathu}",
             "@Embed[JournalEntry.abc]{Khelathu}",
         ])
             expect(foundry(source), source).not.toContain(ROMANDON_CLASS);
+    });
+
+    it("keeps a Foundry link intact when a common name is the whole label", () => {
+        const link = "@UUID[JournalEntry.abc]{Dun}";
+        expect(foundry(link)).toContain(`<span class="rmn">${link}</span>`);
+        expect(foundry("@UUID[JournalEntry.abc]{Tantsou}")).not.toContain(ROMANDON_CLASS);
+        expect(foundry("@UUID[JournalEntry.abc]{Dun Valley}")).not.toContain(ROMANDON_CLASS);
     });
 
     it("leaves a bare URL and an email address whole", () => {

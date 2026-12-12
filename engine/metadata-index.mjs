@@ -566,6 +566,7 @@ function publishedEvents(record) {
  * @param {object} config - The resolved build configuration.
  * @param {Iterable<string>} localPackages - Packages this build publishes.
  * @param {Record<string, string>} [bases] - Where each package is served.
+ * @param {{references?: boolean}} [options] - Set references false when only the published index is needed.
  * @returns {{index: Map<string, object>, references: Map<string, object>,
  *   stubs: Map<string, object>, packages: Set<string>,
  *   requires: Map<string, string[]>,
@@ -574,7 +575,12 @@ function publishedEvents(record) {
  *   what could not be read. References retain identities; stubs hold only
  *   address-less identities for address checks.
  */
-export function loadForeignIndexes(config, localPackages, bases = PACKAGE_BASE) {
+export function loadForeignIndexes(
+    config,
+    localPackages,
+    bases = PACKAGE_BASE,
+    { references = true } = {},
+) {
     const local = new Set(localPackages);
     const index = new Map();
     const packages = new Set();
@@ -677,6 +683,7 @@ export function loadForeignIndexes(config, localPackages, bases = PACKAGE_BASE) 
                         Object.fromEntries(nameFormLists(record.name))
                     :   undefined,
                 lang: typeof record.lang === "string" ? record.lang : undefined,
+                ...(record.data?.english ? { english: record.data.english } : {}),
                 // Absent where the package publishes no page for it. A consumer
                 // must tolerate that rather than invent an href, exactly as it
                 // already tolerates an entry with no `uuid`.
@@ -893,7 +900,7 @@ export function loadForeignIndexes(config, localPackages, bases = PACKAGE_BASE) 
     }
 
     const stubs = new Map();
-    for (const record of stubRecords) {
+    for (const record of references ? stubRecords : []) {
         for (const [key, value] of buildReferenceTargets([record], new Map(), config)) {
             stubs.set(key, {
                 ...stubs.get(key),
@@ -909,7 +916,7 @@ export function loadForeignIndexes(config, localPackages, bases = PACKAGE_BASE) 
 
     return {
         index,
-        references: buildReferenceTargets(referenceRecords, index, config),
+        references: references ? buildReferenceTargets(referenceRecords, index, config) : new Map(),
         stubs,
         packages,
         requires,
