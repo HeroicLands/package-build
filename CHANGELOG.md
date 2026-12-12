@@ -1,5 +1,11 @@
 # @heroiclands/package-build
 
+## 25.13.13
+
+**Content and notes**
+
+- English people names accept an empty reading when no pronunciation is recorded.
+
 ## 25.13.12
 
 **Languages and scripts**
