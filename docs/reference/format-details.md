@@ -8811,7 +8811,8 @@ and sites, do not accept `data.english`.
 - **`reading`** (required) is how the demonym is said in English, as a
   respelling with the stressed syllable in capitals: `vy-LAIR-ee-un`. It is
   English too, held to the same letters and separators, except that it may
-  begin with a lowercase letter: `nórd-mun` is an error at the `ó`.
+  begin with a lowercase letter: `nórd-mun` is an error at the `ó`. Use
+  `reading: ""` when no reading is recorded.
 - **`plural`** is the plural where it is not the demonym with an `s` added. A
   people whose plural is `Nordmen` states it; a people whose plural equals the
   singular states it too (`plural: Jenchai`); `Vylarian` states nothing, and its
@@ -8821,10 +8822,11 @@ and sites, do not accept `data.english`.
 - **`land`** is the English name of the people's land, where it has one.
 
 `adjective`, `plural` and `land` are English words too, held to the same letters.
-An empty string on any inner key is an error at that key: an optional form is
-left out rather than stated empty, and `demonym` and `reading` are stated with a
-value. Any other key inside `data.english` is an error at that key, and so is
-`english:` with no value, on every note.
+An empty string on an English form is an error at that key: an optional form is
+left out rather than stated empty, and `demonym` states a value. The required
+`reading` key may contain an empty string when no reading is recorded. Any other
+key inside `data.english` is an error at that key, and so is `english:` with no
+value, on every note.
 
 A note declares its people's English word in `data.english` and the people's
 own word through its name forms and the language register.

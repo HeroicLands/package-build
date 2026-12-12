@@ -28,9 +28,9 @@
  * so {@link checkEnglishNames} scopes the key to
  * those subTypes. Its inner keys are closed by the declaration, which the
  * shape check enforces: `demonym` and `reading` are required, the rest
- * optional, and any other key is a finding. An empty value on any inner key
- * is a finding of its own, at that key, from {@link checkEnglishNames}; the two
- * required keys are marked `allowEmpty` so the shape check does not also call
+ * optional, and any other key is a finding. An empty reading is accepted; an
+ * empty value on another inner key is a finding from {@link checkEnglishNames}.
+ * The two required keys are marked `allowEmpty` so the shape check does not also call
  * the stated key missing. Each inner key carries an
  * infobox label that names it as English, because its rows sit beside the
  * note's own name forms.
@@ -283,7 +283,7 @@ function positionOfCharacter(raw, keyPath, value, found) {
 
 /**
  * Hold `data.english` to the subTypes that may state it, each English form and
- * the reading in it to the English letters, and every inner key to a value
+ * a nonempty reading to the English letters, and every English form to a value
  * that is not empty.
  *
  * An `english:` with no value is reported at the key. A value of any other
@@ -334,6 +334,7 @@ export function checkEnglishNames(note) {
         const value = english[key];
         if (typeof value !== "string") continue;
         if (value.trim() === "") {
+            if (key === READING_KEY && value === "") continue;
             const required = ENGLISH_NAME_KEYS.find((spec) => spec.name === key)?.required;
             findings.push({
                 file: note.file,

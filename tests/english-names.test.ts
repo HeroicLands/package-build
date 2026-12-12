@@ -260,6 +260,29 @@ describe("data.english", () => {
         ]);
     });
 
+    it("accepts an explicitly blank reading without accepting a blank demonym", () => {
+        expect(lintEnglish(people("lore", "culture", "demonym: Nordman", 'reading: ""'))).toEqual(
+            [],
+        );
+        expect(lintEnglish(people("lore", "culture", 'demonym: ""', 'reading: ""'))).toEqual([
+            expect.objectContaining({
+                rule: "frontmatter.english-name-empty",
+                message: "`data.english.demonym` is empty: state the demonym",
+            }),
+        ]);
+    });
+
+    it("refuses a whitespace-only reading", () => {
+        expect(lintEnglish(people("lore", "culture", "demonym: Nordman", 'reading: "  "'))).toEqual(
+            [
+                expect.objectContaining({
+                    rule: "frontmatter.english-name-empty",
+                    message: "`data.english.reading` is empty: state the reading",
+                }),
+            ],
+        );
+    });
+
     it("requires the reading, at the english key", () => {
         const raw = people("lore", "culture", "demonym: Vylarian");
         expect(lintEnglish(raw)).toEqual([
