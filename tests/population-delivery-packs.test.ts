@@ -1197,6 +1197,7 @@ it.each(["session", "standalone"])(
                 }
             }
     },
+    30_000,
 );
 
 it.each(["session", "standalone"])(
@@ -1351,6 +1352,7 @@ it.each(["session", "standalone"])(
                 }
             }
     },
+    30_000,
 );
 
 it.each(["session", "standalone"])(

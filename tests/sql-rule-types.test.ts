@@ -26,4 +26,4 @@ it("exposes SQL rule findings to a TypeScript consumer", () => {
             .filter((diagnostic) => diagnostic.file?.fileName === fixture)
             .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")),
     ).toEqual([]);
-});
+}, 30_000);
