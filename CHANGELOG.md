@@ -1,5 +1,46 @@
 # @heroiclands/package-build
 
+## 25.13.12
+
+**Languages and scripts**
+
+- Closing name endings take their own meanings instead of a linking element's meaning.
+- Authors can name each borrowed piece's language so mixed-language names and dictionary etymologies show the intended meanings.
+- Translation names resolve plain built pieces in the containing language, while each explicitly named piece keeps its own source.
+
+**Content and notes**
+
+- Calendar profiles omit the encoded epoch value.
+- Undated chronology events follow their linked predecessors and precede their linked successors.
+- Cohort notes ship ordered actor rosters and an optional leader; members require world import, and their items stay private unless explicitly shared.
+- Report malformed culture, affiliation, family, tongue, and glossary references as invalid, and references to undeclared packages as unresolved.
+- What followed lists the reference-calendar date beside a different local-calendar date.
+- Gear crafting inputs and armor details are shared across game systems.
+- Settlement tables display plain-text holders without marking them as names.
+- Language registers link event names to their owning notes.
+- Actor diagnostics name a dropped local item and its first non-waived indexing, routing or compilation cause with the source location.
+- Waived routing and compilation findings stay out of actor diagnostics; items that cannot produce valid output remain rejected with an incomplete-output cause.
+- Prices use the setting's unit without an assumed coin symbol.
+- Listing categories can be shared across game systems.
+- Skill specializations name their parent skill once, and compiled skills retain their parent relationship.
+
+**Rendering and sites**
+
+- Authored sections on polity, district and dictionary pages appear beside generated sections in the page outline.
+- A one-day route distance is labeled “1 day” on maps and in diagnostics.
+
+**Builds and commands**
+
+- Charset exceptions suppress findings on their selected notes and count them correctly.
+- Culture profiles can omit scalp hair color when they describe no scalp hair, and generated people omit the absent color.
+
+**Upgrading**
+
+- Move gear crafting inputs into `data.craft` and armor details into `data` before building existing notes.
+- Move listing categories from system blocks to `data.category` and update grouped lists and content tables to read that field.
+- Rename `data.parentSkill` to `data.parent` to name the parent skill note, and omit it for root skills.
+- Remove authored `sohl.system.parentSkillCode`, including empty values; the build derives it from `data.parent`.
+
 ## 25.13.11
 
 **Content and notes**
