@@ -19,11 +19,11 @@
  * and `package-build npc new` draws a person from it. `npc new` refuses a
  * culture that states none.
  *
- * - `frame`, `eye_color`, `hair_color`, `skin_color` and `complexion` each map
+ * - `frame`, `eye_color`, `skin_color` and `complexion` each map
  *   a word of that field's vocabulary to a positive weight. A word's chance is
  *   its weight over the sum of the map's weights; a word left out is never
  *   drawn.
- * - `hair_texture`, `hair_style`, `facial_hair`, `face_shape`, `nose`, `brow`
+ * - `hair_color`, `hair_texture`, `hair_style`, `facial_hair`, `face_shape`, `nose`, `brow`
  *   and `mouth` are weighted the same way and may be left out; a culture that
  *   leaves one out draws none of it.
  * - `facial_hair_genders` lists the genders eligible for a facial-hair draw;
@@ -76,6 +76,7 @@ export function requiredHeightGenders() {
  */
 export function optionalProfileKeys() {
     return Object.freeze([
+        "hair_color",
         "hair_texture",
         "hair_style",
         "facial_hair",
@@ -227,6 +228,25 @@ export function profileProblems(profile, lookVocabulary) {
                 );
         }
     }
+
+    const hasScalpHair = ["hair_texture", "hair_style"].some((key) => {
+        const weights = profile[key];
+        if (!isPlainMap(weights)) return false;
+        const words = wordsFor(lookVocabulary, key);
+        return Object.entries(weights).some(
+            ([word, weight]) =>
+                words.includes(word) &&
+                (key !== "hair_style" || !["bald", "shaved"].includes(word)) &&
+                fitsKind(weight, "number") &&
+                Number(weight) > 0,
+        );
+    });
+    if (hasScalpHair && profile.hair_color == null)
+        meaning(
+            [],
+            "`data.appearanceProfile` must state `hair_color` with scalp hair texture or style",
+            true,
+        );
 
     const facialWeights = profile.facial_hair !== undefined && profile.facial_hair !== null;
     const applicability = profile.facial_hair_genders;

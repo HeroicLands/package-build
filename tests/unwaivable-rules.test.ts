@@ -19,6 +19,7 @@ const UNWAIVABLE = [
     "affiliation.office-holder-secret",
     "art.derivative-composition-private",
     "art.derivative-note-private",
+    "cohort.roster-invalid",
     "config.exception-address",
     "config.exception-reason",
     "config.exception-rule",

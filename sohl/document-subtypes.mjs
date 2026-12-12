@@ -44,7 +44,7 @@ import { defineDocumentSubtypes } from "../engine/document-subtypes.mjs";
  * becomes.
  *
  * The Item rows are the thirteen types the item registry declares; the Actor
- * rows are `being` and `vehicle`. Types this
+ * rows are `being`, `cohort`, and `vehicle`. Types this
  * map does not name — `doc`, `macro`, the three map types — compile into
  * documents that carry no system subtype at all, so they have no row and never
  * needed one.
@@ -69,6 +69,7 @@ export const SOHL_DOCUMENT_SUBTYPES = defineDocumentSubtypes({
         weapongear: { document: "Item", subType: "weapongear" },
 
         being: { document: "Actor", subType: "being" },
+        cohort: { document: "Actor", subType: "cohort" },
         vehicle: { document: "Actor", subType: "vehicle" },
     },
 });

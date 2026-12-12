@@ -181,5 +181,6 @@ export const NOTE_SCHEMAS = Object.freeze({
     macro: MACRO_FIELDS,
     being: Object.freeze([...BEING_FIELDS, ...PRESENTATION_FIELDS.being]),
     vehicle: VEHICLE_FIELDS,
+    cohort: Object.freeze([]),
     map: MAP_FIELDS,
 });

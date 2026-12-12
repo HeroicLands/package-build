@@ -127,6 +127,12 @@ export const NOTE_FIELD_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A `data.seeAlso` address names no body the note's affiliations mark secret.",
     },
     {
+        code: "cohort.roster-invalid",
+        waivable: false,
+        description:
+            "A cohort lists unique SoHL actor shortcodes and valid roles, with an optional leader from its members.",
+    },
+    {
         code: "vehicle.data-invalid",
         description:
             "A vehicle note's data states its facts in the shapes and ranges the vehicle vocabulary declares.",

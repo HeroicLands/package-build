@@ -32,6 +32,7 @@ import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 import { settlementMarkdown } from "../engine/settlement-tables.mjs";
 import { PACKAGEBUILD_PACKAGE } from "../engine/packages.mjs";
 import { loadPackConfig } from "../engine/pack-config.mjs";
+import { checkCohortData } from "../engine/cohort-data.mjs";
 import { craftSkillExpense } from "../sohl/craft-expense.mjs";
 
 const LATEST = "https://github.com/HeroicLands/sohl/releases/latest/download/system.json";
@@ -623,6 +624,42 @@ describe("resolving foreign addresses from cached indexes", () => {
             url: "/thalorna/skill-sword/",
             uuid: "Compendium.thalorna.journals.JournalEntry.sword",
         });
+    });
+
+    it("resolves cohort members by the runtime shortcode in a fetched actor record", () => {
+        const actor = (shortcode: string) =>
+            record({
+                type: "being",
+                shortcode,
+                address: {
+                    slug: `being-${shortcode}`,
+                    canonical: `thalorna-sohl-being-${shortcode}`,
+                },
+                sohl: { system: { shortcode: "scout" } },
+                foundry: { sohl: { uuid: `Compendium.thalorna.actors.Actor.${shortcode}` } },
+            });
+        const cohort = (shortcode: string) => ({
+            type: "cohort",
+            shortcode: "party",
+            sohl: {},
+            data: { members: [{ shortcode, role: "member" }] },
+        });
+        cacheIndex("thalorna", "0.1.0", [actor("guide")]);
+        const foreign = loadForeignIndexes(config(), ["sohl"]);
+        for (const index of [
+            { foreign },
+            { foreign: foreign.index, foreignReferences: foreign.references },
+        ]) {
+            expect(checkCohortData(cohort("scout"), { index })).toEqual([]);
+            expect(checkCohortData(cohort("guide"), { index })[0].message).toContain(
+                "does not resolve",
+            );
+        }
+        cacheIndex("thalorna", "0.1.0", [actor("guide"), actor("guard")]);
+        const collision = loadForeignIndexes(config(), ["sohl"]);
+        expect(
+            checkCohortData(cohort("scout"), { index: { foreign: collision } })[0].message,
+        ).toContain("ambiguous");
     });
 
     it("takes the uuid of the system the address names", () => {

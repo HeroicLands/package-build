@@ -58,6 +58,7 @@ import {
     LANGUAGE_SUBTYPE,
     NAME_AFFIX_KIND,
     WORD_DATA_KEYS,
+    builtPieceForm,
     glossSenses,
     pronunciationProblem,
 } from "./word-terms.mjs";
@@ -68,7 +69,7 @@ import {
     wordIdentity,
 } from "./word-classes.mjs";
 import { conceptIdsIn, conceptProblems } from "./core-vocabulary.mjs";
-import { lineageChain, pieceGlosses } from "./word-rows.mjs";
+import { builtPieceResolver, lineageChain } from "./word-rows.mjs";
 
 const MODIFIER_TOKENS = new Set(WORD_CLASS_MODIFIERS.map((item) => item.token));
 
@@ -190,7 +191,12 @@ export function checkLanguageWords(note, { index } = {}) {
                 parentOf: (key) => addressKeyOf(dataAt(key).family, index, "skill"),
             }).map((key) => dataAt(key))
         :   [];
-    const glossOf = pieceGlosses(data, ...ancestors);
+    const self = ownAddress ?? "self";
+    const resolvePieces = builtPieceResolver({
+        languages: [self],
+        dataOf: (key) => (key === self ? data : dataAt(key)),
+        keyOf: (value) => addressKeyOf(value, index, "skill"),
+    });
     // The frames a word may be set in: its language's, then each ancestor's.
     const frames = new Set();
     for (const one of [data, ...ancestors]) {
@@ -320,13 +326,32 @@ export function checkLanguageWords(note, { index } = {}) {
         }
 
         listOf(word.built).forEach((piece, j) => {
-            if (typeof piece !== "string" || glossOf(piece) !== null) return;
+            const path = [...at("built"), j];
+            if (piece == null || (typeof piece === "string" && !piece.trim())) {
+                findings.push(
+                    finding(
+                        path,
+                        "error",
+                        `\`${label(path)}\` must be a nonempty string or a map with form and language`,
+                    ),
+                );
+                return;
+            }
+            const form = builtPieceForm(piece);
+            if (form === null) return;
+            if (isMap(piece)) {
+                const invalid = languageFindings(piece.language, [...path, "language"]);
+                findings.push(...invalid);
+                if (invalid.length || piece.language == null) return;
+            }
+            if (resolvePieces({ built: [piece] }, self)[0]?.gloss !== null) return;
             findings.push(
                 finding(
-                    [...at("built"), j],
+                    isMap(piece) ? [...path, "form"] : path,
                     "warning",
-                    `the piece \`${piece}\` of \`${word.form}\` matches no word, affix or element of this ` +
-                        "language or its ancestors, so it prints with no gloss",
+                    `the piece \`${form}\` of \`${word.form}\` matches no word, affix or element of ` +
+                        (isMap(piece) ? "its named language" : "this language") +
+                        " or its ancestors, so it prints with no gloss",
                 ),
             );
         });

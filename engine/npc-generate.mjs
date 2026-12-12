@@ -41,9 +41,9 @@
  *   digits, cut to twelve characters, with a counter replacing its tail where a
  *   being in the package already holds it.
  * - `type: being`, `subType: npc`, `tags: [generated, draft]`.
- * - `frame`, and `appearance.eye_color`, `hair_color`, `skin_color` and
+ * - `frame`, and `appearance.eye_color`, `skin_color` and
  *   `complexion` — weighted draws from the culture's appearance profile;
- *   `complexion` is a list of the one word drawn. `hair_texture`, `hair_style`,
+ *   `complexion` is a list of the one word drawn. `hair_color`, `hair_texture`, `hair_style`,
  *   `facial_hair`, `face_shape`, `nose`, `brow` and `mouth` are drawn the same
  *   way for each the profile states, and omitted for each it does not. Facial
  *   hair is drawn only for genders listed in the profile.
