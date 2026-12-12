@@ -340,6 +340,7 @@ export const NOTE_FIELD_PRESENTATION = Object.freeze({
     }),
     // A calendar's definition is what dates are read through, not a fact a
     // summary row can carry: a list of months or eras is the calendar itself.
+    "lore.epoch": Object.freeze({ withheld: "calendar machinery, not a summary row" }),
     "lore.months": Object.freeze({ withheld: "calendar machinery, not a summary row" }),
     "lore.weekdays": Object.freeze({ withheld: "calendar machinery, not a summary row" }),
     "lore.seasons": Object.freeze({ withheld: "calendar machinery, not a summary row" }),

@@ -401,6 +401,35 @@ describe("the note box's fields are the type's own vocabulary", () => {
         }
     });
 
+    it("keeps a calendar's canonical epoch out of its Profile on every surface", () => {
+        for (const epoch of ["-7300.92", "287.1", "-3439.275"]) {
+            const box = noteInfobox({
+                type: "lore",
+                subType: "calendar",
+                name: { full: "A Calendar" },
+                data: { epoch },
+            });
+            const rows = box.sections[0].rows;
+            expect(rows.some((row: { label: string }) => row.label === "Epoch")).toBe(false);
+            expect(rows).toEqual(
+                expect.arrayContaining([{ label: "Name", kind: "text", value: "A Calendar" }]),
+            );
+            for (const output of [infoboxesToHtml([box]), infoboxesToTypst([box])]) {
+                expect(output).toContain("A Calendar");
+                expect(output).not.toContain(epoch);
+            }
+        }
+        const literature = noteInfobox({
+            type: "lore",
+            subType: "literature",
+            name: { full: "A Story" },
+            data: { form: "Saga" },
+        });
+        expect(literature.sections[0].rows).toEqual(
+            expect.arrayContaining([{ label: "Form", kind: "text", value: "Saga" }]),
+        );
+    });
+
     it("shows every listed form below the full name in authored order on every output", () => {
         for (const type of Object.keys(NOTE_VOCABULARY)) {
             const box = noteInfobox({

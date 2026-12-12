@@ -148,17 +148,17 @@ the key is **machinery**, steering a build or an interface rather than
 describing the subject; it is an **image**, which rule 2 keeps out of the box;
 or it is a **source system's own detail**, which no surface's box shows:
 
-| key                                                                          | why it carries no row                                      |
-| ---------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `templatePriority`                                                           | template machinery, not a fact about the subject           |
-| `color`                                                                      | sidebar machinery, not a fact about the subject            |
-| `id`                                                                         | document identity machinery, not a fact about the subject  |
-| `pack`, `packFolder`                                                         | compendium routing machinery, not a fact about the subject |
-| `events`                                                                     | chronology machinery, not a summary row                    |
-| a calendar's `months`, `weekdays`, `seasons`, `namedDays`, `eras`, `formats` | calendar machinery, not a summary row                      |
-| a map's `scene`, `fixup`                                                     | canvas machinery, not a summary row                        |
-| `harnworld`                                                                  | HârnWorld source detail, which no surface's box shows      |
-| the art slots, and a map's `thumbnail`                                       | an image, which rule 2 keeps out of the box                |
+| key                                                                                   | why it carries no row                                      |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `templatePriority`                                                                    | template machinery, not a fact about the subject           |
+| `color`                                                                               | sidebar machinery, not a fact about the subject            |
+| `id`                                                                                  | document identity machinery, not a fact about the subject  |
+| `pack`, `packFolder`                                                                  | compendium routing machinery, not a fact about the subject |
+| `events`                                                                              | chronology machinery, not a summary row                    |
+| a calendar's `epoch`, `months`, `weekdays`, `seasons`, `namedDays`, `eras`, `formats` | calendar machinery, not a summary row                      |
+| a map's `scene`, `fixup`                                                              | canvas machinery, not a summary row                        |
+| `harnworld`                                                                           | HârnWorld source detail, which no surface's box shows      |
+| the art slots, and a map's `thumbnail`                                                | an image, which rule 2 keeps out of the box                |
 
 **A field whose value holds maps is drawn by what its declaration says the
 maps are**, and a map is never set as text:
