@@ -142,7 +142,16 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
         }),
     },
     place: {
-        covers: ["events", "purpose", "culture", "population", "market", "borders", "routes"],
+        covers: [
+            "events",
+            "purpose",
+            "culture",
+            "population",
+            "market",
+            "borders",
+            "routes",
+            "english",
+        ],
         fm: () => ({
             type: "place",
             subType: "settlement",
@@ -163,6 +172,7 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
                 culture: "cultureone",
                 population: { actual: 1200 },
                 market: "local",
+                english: { demonym: "Vylarian", reading: "vy-LAIR-ee-un", land: "Vylaria" },
                 borders: [{ to: "korrath", bearing: "N" }],
                 routes: [{ to: "tolvern", bearing: "N", mode: "land", days: 5 }],
             },
