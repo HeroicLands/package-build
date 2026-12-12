@@ -62,7 +62,13 @@ import { itemSystemBlock, resolveItemDefaults, systemItemEntries } from "./syste
 import { deepMerge } from "./deep-merge.mjs";
 export { deepMerge, isPlainObject } from "./deep-merge.mjs";
 import { makeId } from "./helpers.mjs";
-import { emitDiagnostic, locateFrontmatterKey, positionOfFrontmatterPath } from "./diagnostics.mjs";
+import {
+    emitDiagnostic,
+    formatDiagnostic,
+    formatLocator,
+    locateFrontmatterKey,
+    positionOfFrontmatterPath,
+} from "./diagnostics.mjs";
 // The `{#appearance}` / `{#dossier}` convention is the note format's, so the
 // extraction is shared; which field a section lands in stays the system's.
 export { extractAnchorSection, renderSection } from "./anchored-sections.mjs";
@@ -643,7 +649,7 @@ export class SystemActorCompiler extends BasePackCompiler {
             const tuple =
                 isAddressTuple(value) ? value : (
                     parseAddress(value, {
-                        package: contentPackage(),
+                        package: this.corpus?.config?.contentPackage ?? contentPackage(),
                         system: "note",
                     })
                 );
@@ -676,7 +682,42 @@ export class SystemActorCompiler extends BasePackCompiler {
         const invalidModels = new Set();
         const safeFindModel = (address) => {
             const model = findModel(address);
-            if (!model) return model;
+            if (!model) {
+                const tuple =
+                    isAddressTuple(address) ? address : (
+                        parseAddress(address, {
+                            package: this.corpus?.config?.contentPackage ?? contentPackage(),
+                            system: "note",
+                        })
+                    );
+                const rejected =
+                    isAddressTuple(tuple) && this.corpus?.rejectedNotes?.get(renderAddress(tuple));
+                if (!rejected || invalidModels.has(address)) return undefined;
+                let subtype;
+                try {
+                    subtype = itemSystemBlock(rejected.frontmatter, this.system)?.type;
+                } catch {
+                    return undefined;
+                }
+                const dropped =
+                    subtype && this.droppedItem(subtype, tuple.shortcode, tuple.package);
+                if (dropped) {
+                    invalidModels.add(address);
+                    this.noteError(
+                        `${ctx}: model "${renderAddress(tuple)}" ${this.droppedItemCause(dropped)}`,
+                        {
+                            ...locateFrontmatterKey(
+                                this.currentNote?.absPath,
+                                "items",
+                                tuple.shortcode,
+                            ),
+                            rule: "actor.item-predefined-missing",
+                        },
+                    );
+                    this.errorCount++;
+                }
+                return undefined;
+            }
             try {
                 itemSystemBlock(model, this.system);
                 return model;
@@ -768,7 +809,7 @@ export class SystemActorCompiler extends BasePackCompiler {
             if (useModel && !systemRead) {
                 const subtype = modelBlock.type;
                 const key = subtype && catalogueKey(subtype, tuple.shortcode, tuple.package);
-                if (subtype) {
+                if (subtype && !this.droppedItem(subtype, tuple.shortcode, tuple.package)) {
                     const ItemCompiler = this.constructor.itemCompiler;
                     if (!ItemCompiler)
                         throw new Error(
@@ -975,10 +1016,11 @@ export class SystemActorCompiler extends BasePackCompiler {
         // every package one may reach: this repository's own plus each
         // dependency whose item catalogue was loaded.
         const types = new Set(Object.keys(this.documentSubtypes.types));
-        const packages = new Set([contentPackage(), ...this.foreignPackages]);
+        const localPackage = this.corpus?.config?.contentPackage ?? contentPackage();
+        const packages = new Set([localPackage, ...this.foreignPackages]);
         const read = parseAddress(
             model,
-            { types, packages, package: contentPackage(), system: this.system },
+            { types, packages, package: localPackage, system: this.system },
             { declared: true },
         );
         if (!read || read.reason) {
@@ -1005,6 +1047,21 @@ export class SystemActorCompiler extends BasePackCompiler {
             return null;
         }
         return read;
+    }
+
+    /** The retained failure of an Item in this build's local package and system. */
+    droppedItem(subType, shortcode, pkg) {
+        const localPackage = this.corpus?.config?.contentPackage ?? contentPackage();
+        if (pkg && pkg !== localPackage) return undefined;
+        return this.droppedItems.get(canonicalKey(localPackage, this.system, subType, shortcode));
+    }
+
+    /** Describe the source and retained cause of a rejected local model. */
+    droppedItemCause(dropped) {
+        return (
+            `is dropped from ${formatLocator({ file: dropped.source })}; first cause: ` +
+            formatDiagnostic(dropped.cause)
+        );
     }
 
     /**
@@ -1123,6 +1180,21 @@ export class SystemActorCompiler extends BasePackCompiler {
 
         let base = null;
         if (shortcode) {
+            const dropped = this.droppedItem(modelSubtype, shortcode, modelPackage);
+            if (dropped) {
+                const model = canonicalKey(
+                    modelPackage ?? this.corpus?.config?.contentPackage ?? contentPackage(),
+                    this.system,
+                    noteType ?? modelType ?? type,
+                    shortcode,
+                );
+                this.noteError(
+                    `${ctx}: ${indexKey}: model "${model}" ${this.droppedItemCause(dropped)}`,
+                    { ...where(), rule: "actor.item-predefined-missing" },
+                );
+                this.errorCount++;
+                return null;
+            }
             base = itemsMap.get(address);
             if (!base) {
                 // Both vocabularies where they differ, so an author sees why an

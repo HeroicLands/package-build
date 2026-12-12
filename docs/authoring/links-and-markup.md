@@ -1795,7 +1795,7 @@ FROM tongues WHERE language = 'thalorna-note-skill-dunharlng' ORDER BY position
 | `dunhari` | a Dunhari name                                                        |
 | `sovidur` | a Sovidur name, carried by a Khazryn wanderer living among the tribes |
 
-The register, each name with the notes in the language's scope that carry it, each linked under the name itself. `notes` is derived, so a name no note carries prints `—`:
+The register, each name with the notes in the language's scope that carry it, each linked under the name itself. Event names link to their owning note; section names link to their section. `notes` is derived, so a name no note carries prints `—`:
 
 ````markdown
 ```sql

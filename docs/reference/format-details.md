@@ -5958,6 +5958,24 @@ address. The system segment defaults from the block the entry sits in — an ent
 under `sohl.items` defaults to `sohl` — which is why the short form names an
 **Item** here while the same string in body prose names a page.
 
+When compilation drops a local model, the actor's diagnostic identifies that
+model, its source note, and the first non-waived cause with its source location.
+This includes failures while indexing the note or routing its item to a pack,
+when the source supplies a valid local item identity. Each actor carrying the
+model receives this diagnostic. A truly missing model or an unresolved foreign
+model receives the ordinary unresolved-item diagnostic.
+Waiving a routing finding does not give the document a pack destination. The
+item stays rejected, and its cause is `compile.pack-routing-incomplete`, which
+cannot be waived. The exception counts the routing finding once per document
+type and system across pack passes.
+Waiving an authorability or document-construction finding does not make the
+refused document valid. The note stays rejected with
+`compile.document-incomplete`, which cannot be waived and does not repeat the
+waived finding. Each located refusal counts once per document type and system
+across pack passes; an unwaived refusal keeps its original cause.
+A local failure applies only to the same package, system, item subtype and
+shortcode in the current build.
+
 **A custom item** — one that copies nothing — states `name`, `type` **and**
 `system.shortcode`, all three required, plus whatever else its data model needs.
 It is written in **block form**, never inline, so the two kinds of entry are

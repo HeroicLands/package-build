@@ -84,6 +84,11 @@ export const COMPILE_RULES = ownedBy(
                 "A package that leaves out a picture ships a stand-in to draw in its place.",
         },
         {
+            code: "compile.pack-routing-incomplete",
+            waivable: false,
+            description: "A document has a pack destination and can be emitted.",
+        },
+        {
             code: "compile.pack-routing-invalid",
             description: "A note routes to exactly one declared pack.",
         },
@@ -94,6 +99,11 @@ export const COMPILE_RULES = ownedBy(
         {
             code: "compile.runtime-only-field-authored",
             description: "A note writes no system field the system computes at run time.",
+        },
+        {
+            code: "compile.document-incomplete",
+            waivable: false,
+            description: "A claimed note produces a valid document despite any waived findings.",
         },
         {
             code: "compile.document-id-duplicate",

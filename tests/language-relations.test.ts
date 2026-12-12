@@ -641,6 +641,29 @@ describe("an empty corpus", () => {
 });
 
 describe("the register's scope", () => {
+    it("links event names to their note and section names to their anchors", () => {
+        const language = {
+            package: "demo",
+            type: "skill",
+            subType: "language",
+            shortcode: "speech",
+            data: { register: [{ name: "Gathering" }, { name: "Hall" }] },
+        };
+        const note = {
+            package: "demo",
+            type: "doc",
+            shortcode: "history",
+            anchors: [
+                { name: "Gathering", slug: "gathering", kind: "event" },
+                { name: "Hall", slug: "hall", kind: "prose" },
+            ],
+        };
+        expect(registerRows([language, note]).map((row: any) => row.notes)).toEqual([
+            ["demo-note-doc-history"],
+            ["demo-note-doc-history#hall"],
+        ]);
+    });
+
     it("is read from the language note, whatever record shares its Address", () => {
         const language = {
             package: "demo",

@@ -62,6 +62,7 @@
  */
 
 const exceptionOccurrences = new WeakMap();
+const refusalExceptionOccurrences = new WeakMap();
 
 import { resolveReference } from "./wikilinks.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
@@ -357,6 +358,7 @@ export class BasePackCompiler {
      *   over, derived once and shared by every pass. A pass handed none derives
      *   its own in `prepare`, and reports that corpus's problems itself.
      * @param {import("./exception-run.mjs").ExceptionStage} [options.exceptionTracker] - Shared compilation participant.
+     * @param {Map<string, object>} [options.droppedItems] - First causes of rejected local Items, shared only within this build.
      */
     constructor({
         contentBase,
@@ -371,6 +373,7 @@ export class BasePackCompiler {
         routingReporter = false,
         corpus,
         exceptionTracker,
+        droppedItems = new Map(),
     } = {}) {
         if (!contentBase) {
             throw new Error(`${this.constructor.name} compiler requires \`contentBase\``);
@@ -420,6 +423,7 @@ export class BasePackCompiler {
         // constructing one compiler directly does.
         this.corpus = corpus;
         this.exceptionTracker = exceptionTracker;
+        this.droppedItems = droppedItems;
     }
 
     /**
@@ -460,6 +464,59 @@ export class BasePackCompiler {
         return (
             this.router.resolve(fm, this.docType, this.packSystem ?? undefined) === this.packName
         );
+    }
+
+    /**
+     * Retain an unwaived refusal or the failure to produce its document.
+     * Each located refusal counts once per document type and system
+     * across packs sharing the compilation exception tracker.
+     *
+     * @param {{message: string, rule?: string, position?: object}} error - The compilation refusal.
+     * @param {{rule: string, message: string}} [incomplete] - The unwaivable output failure.
+     * @returns {object} The error finding that prevents document emission.
+     */
+    compilationFailure(
+        error,
+        incomplete = {
+            rule: "compile.document-incomplete",
+            message: "The note cannot produce a valid document and cannot be emitted",
+        },
+    ) {
+        const file = this.currentNote?.absPath;
+        const address = this.linkIndex?.sourceAddresses?.get(file);
+        const cause = {
+            file,
+            ...error.position,
+            rule: error.rule,
+            severity: "error",
+            message: error.message,
+            ...(typeof address === "string" ? { address } : {}),
+        };
+        if (
+            !this.exceptionTracker ||
+            typeof address !== "string" ||
+            !DIAGNOSTIC_RULES.waivable(error.rule)
+        )
+            return cause;
+        let cache = refusalExceptionOccurrences.get(this.exceptionTracker);
+        if (!cache) refusalExceptionOccurrences.set(this.exceptionTracker, (cache = new Map()));
+        const key = JSON.stringify([
+            file,
+            address,
+            this.docType,
+            this.packSystem,
+            error.rule,
+            error.message,
+            cause.line,
+            cause.column,
+        ]);
+        if (!cache.has(key))
+            cache.set(key, this.exceptionTracker.suppress({ rule: error.rule, address }));
+        if (!cache.get(key)) return cause;
+        return {
+            ...cause,
+            ...incomplete,
+        };
     }
 
     /**
@@ -704,6 +761,8 @@ export class BasePackCompiler {
                 if (suppressed) continue;
             }
             retained++;
+            if (this.currentNote)
+                this.currentNote.firstFailure ??= { ...finding, file, severity: "error" };
             if (finding.file && finding.file !== this.currentNote?.absPath) {
                 const key = JSON.stringify([
                     finding.file,
@@ -1149,7 +1208,7 @@ export class BasePackCompiler {
      * @returns {void}
      */
     noteError(message, position) {
-        emitDiagnostic({
+        const finding = {
             file: position?.file ?? this.currentNote?.absPath,
             line: position?.line,
             column: position?.column,
@@ -1159,7 +1218,9 @@ export class BasePackCompiler {
             message,
             ...(position?.rule ? { rule: position.rule } : {}),
             ...(position?.address ? { address: position.address } : {}),
-        });
+        };
+        if (this.currentNote) this.currentNote.firstFailure ??= finding;
+        emitDiagnostic(finding);
     }
 
     /**
@@ -1370,6 +1431,14 @@ export class BasePackCompiler {
     onCompiled(fm, doc) {}
 
     /**
+     * Retain the cause of a claimed note that emits no document.
+     * @param {object} fm - The note's frontmatter.
+     * @param {{source?: string, cause?: object}} [failure] - Captured rejection outside the note loop.
+     */
+    // eslint-disable-next-line no-unused-vars
+    onDeclined(fm, failure) {}
+
+    /**
      * Work that needs every note compiled first, before the summary is logged.
      *
      * @param {PassStats} stats - The pass's tallies.
@@ -1439,6 +1508,8 @@ export class BasePackCompiler {
             declined: 0,
         };
         await this.prepare();
+        for (const failure of this.corpus.rejectedNotes?.values() ?? [])
+            this.onDeclined(failure.frontmatter, failure);
 
         const label = this.constructor.label;
         const Label = label.charAt(0).toUpperCase() + label.slice(1);
@@ -1511,8 +1582,10 @@ export class BasePackCompiler {
                 assertNoDeclaredPackage(fm, { absPath, raw });
             } catch (err) {
                 stats.declined++;
+                const cause = this.compilationFailure(err);
                 this.errorCount++;
-                this.noteError(err.message, { ...err.position, rule: err.rule });
+                this.noteError(cause.message, cause);
+                this.onDeclined(fm);
                 continue;
             }
             if (!this.selects(fm)) {
@@ -1554,12 +1627,17 @@ export class BasePackCompiler {
                     continue;
                 }
             } catch (err) {
+                const cause = this.compilationFailure(err, {
+                    rule: "compile.pack-routing-incomplete",
+                    message: `The ${this.docType} document has no pack destination and cannot be emitted`,
+                });
+                this.onDeclined(fm, {
+                    source: absPath,
+                    cause,
+                });
                 if (this.routingReporter) {
                     this.errorCount++;
-                    this.noteError(err.message, {
-                        ...err.position,
-                        rule: err.rule,
-                    });
+                    this.noteError(cause.message, cause);
                 }
                 continue;
             }
@@ -1580,8 +1658,10 @@ export class BasePackCompiler {
                 this.assertAuthorable(fm);
             } catch (err) {
                 stats.declined++;
+                const cause = this.compilationFailure(err);
                 this.errorCount++;
-                this.noteError(err.message, { ...err.position, rule: err.rule });
+                this.noteError(cause.message, cause);
+                this.onDeclined(fm);
                 continue;
             }
             if (this.skipNote(fm, body)) {
@@ -1597,16 +1677,17 @@ export class BasePackCompiler {
             if (owner !== undefined) {
                 stats.declined++;
                 this.errorCount++;
-                this.noteError(
-                    `${this.noteLabel(fm)}: document id "${fm.id}" is already the id of ` +
+                const cause = this.compilationFailure({
+                    message:
+                        `${this.noteLabel(fm)}: document id "${fm.id}" is already the id of ` +
                         `${path.relative(process.cwd(), owner)}. Give one of the two notes a ` +
                         `different \`id\` under \`data:\`, or remove it to take the id derived ` +
                         `from its address`,
-                    {
-                        ...locateFrontmatterKey(absPath, "id", undefined, { raw }),
-                        rule: "compile.document-id-duplicate",
-                    },
-                );
+                    position: locateFrontmatterKey(absPath, "id", undefined, { raw }),
+                    rule: "compile.document-id-duplicate",
+                });
+                this.noteError(cause.message, cause);
+                this.onDeclined(fm);
                 continue;
             }
             idOwners.set(fm.id, absPath);
@@ -1630,7 +1711,10 @@ export class BasePackCompiler {
                 // one `noteError` each, before throwing this sentinel — so the
                 // generic wrap below would only restate "failed to compile" on
                 // top of findings an author has already been told about.
-                if (err.alreadyReported) continue;
+                if (err.alreadyReported) {
+                    this.onDeclined(fm);
+                    continue;
+                }
                 this.errorCount++;
                 const repeatedAnchor = err.message.match(
                     /declares the anchor \{#([^}]+)\} on more than one heading/,
@@ -1648,10 +1732,13 @@ export class BasePackCompiler {
                 const rule =
                     err.rule ??
                     (repeatedAnchor ? "content.markup-anchor-duplicate" : "compile.corpus-problem");
-                this.noteError(`${this.noteLabel(fm)} failed to compile: ${err.message}`, {
-                    ...position,
+                const cause = this.compilationFailure({
+                    message: `${this.noteLabel(fm)} failed to compile: ${err.message}`,
+                    position,
                     rule,
                 });
+                this.noteError(cause.message, cause);
+                this.onDeclined(fm);
             } finally {
                 this.populationAudience = priorAudience;
                 this.linkIndex = priorIndex;

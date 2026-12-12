@@ -46,6 +46,9 @@
  * @module
  */
 
+import { isAddressSegment } from "./address-charset.mjs";
+import { canonicalKey } from "./address.mjs";
+import { contentPackage } from "./content-package.mjs";
 import { ITEM_NOTE_TYPES } from "./item-terms.mjs";
 import log from "loglevel";
 
@@ -448,6 +451,40 @@ export class SystemItemCompiler extends BasePackCompiler {
             folder,
             _key: `!items!${id}`,
         };
+    }
+
+    /** @inheritdoc */
+    onDeclined(
+        fm,
+        { cause = this.currentNote?.firstFailure, source = this.currentNote?.absPath } = {},
+    ) {
+        if (
+            !cause ||
+            !source ||
+            !isAddressSegment(fm?.type) ||
+            !isAddressSegment(fm?.shortcode) ||
+            !this.selects(fm) ||
+            !this.eligibleFor(fm)
+        )
+            return;
+        let subType;
+        try {
+            const map = /** @type {typeof SystemItemCompiler} */ (this.constructor)
+                .documentSubtypes;
+            if (Object.hasOwn(fm[this.system], "type")) itemDocumentSubtype(map, fm);
+            subType = this.itemSubtype(fm);
+        } catch {
+            // An invalid subtype supplies no catalogue identity to retain.
+            return;
+        }
+        if (!isAddressSegment(subType)) return;
+        const key = canonicalKey(
+            this.corpus?.config?.contentPackage ?? contentPackage(),
+            this.system,
+            subType,
+            fm.shortcode,
+        );
+        if (!this.droppedItems.has(key)) this.droppedItems.set(key, { source, cause });
     }
 
     /** @inheritdoc */

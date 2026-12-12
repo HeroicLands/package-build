@@ -369,7 +369,8 @@ const nameKey = (name) =>
 /**
  * Every name a note of the package carries, with the Addresses carrying it:
  * each string of a note's `name`, its listed forms, an affiliation's rank and
- * office titles, and the name of each anchor, cited with the anchor.
+ * office titles, and the name of each anchor. Events cite their owning note;
+ * prose anchors cite the section.
  *
  * @param {Iterable<Record<string, any>>} records - Index records.
  * @returns {Map<string, Set<string>>} By name key (NFC, lowercase); notes whose names differ only by case share one set of Addresses.
@@ -396,7 +397,7 @@ function carriedNames(records) {
             for (const title of Object.keys(governance.offices)) carry(title, address);
         for (const anchor of Array.isArray(record.anchors) ? record.anchors : [])
             if (isMap(anchor) && typeof anchor.slug === "string")
-                carry(anchor.name, `${address}#${anchor.slug}`);
+                carry(anchor.name, anchor.kind === "event" ? address : `${address}#${anchor.slug}`);
     }
     return names;
 }

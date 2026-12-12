@@ -38,6 +38,8 @@
  * @module
  */
 
+import { canonicalKey } from "./address.mjs";
+import { isAddressSegment } from "./address-charset.mjs";
 import { assertSettlementRecords } from "./settlement-tables.mjs";
 import { loadForeignIndexes } from "./metadata-index.mjs";
 import { routerFor } from "./pack-router.mjs";
@@ -57,6 +59,33 @@ import { resolveReference } from "./wikilinks.mjs";
 import { prepareTreeSqlTables } from "./sql-tables.mjs";
 
 /**
+ * Keep identifiable rejected notes and their first retained indexing cause.
+ * Findings reach this boundary after the session applies index exceptions.
+ * @param {object} options
+ * @param {object} options.config - The owning package's configuration.
+ * @param {Map<string, object>} options.parsed - Captured authored notes.
+ * @param {object[]} options.problems - Retained indexing findings.
+ * @returns {Map<string, {frontmatter: object, source: string, cause: object}>} Failures by local note address.
+ */
+export function rejectedCorpusNotes({ config, parsed, problems }) {
+    const rejected = new Map();
+    for (const cause of problems) {
+        if (!cause.recordMissing || cause.severity !== "error") continue;
+        const frontmatter = parsed.get(cause.file)?.frontmatter;
+        if (!isAddressSegment(frontmatter?.type) || !isAddressSegment(frontmatter?.shortcode))
+            continue;
+        const key = canonicalKey(
+            config.contentPackage,
+            "note",
+            frontmatter.type,
+            frontmatter.shortcode,
+        );
+        if (!rejected.has(key)) rejected.set(key, { frontmatter, source: cause.file, cause });
+    }
+    return rejected;
+}
+
+/**
  * Derive the corpus a compile runs over, and the three indexes built over it.
  *
  * @param {object} opts - Options.
@@ -74,7 +103,7 @@ import { prepareTreeSqlTables } from "./sql-tables.mjs";
  *   the index refuses is a note the compile must still *report*, exactly as the
  *   compile loop reported it when the loop was the first to see it.
  * @param {import("./content-session.mjs").ContentSession} [opts.session] - Captured context shared with other operations.
- * @returns {Promise<{config: object, audiences: Record<"public"|"all", {linkIndex: object, sqlTables: Map<string, object[]>|undefined}>, currentDate: string, runs: import("./content-scripts.mjs").RunContext, records: object[], parsed: Map<string, object>, pageSources: Map<string, object>, linkIndex: object, sqlTables: Map<string, object[]>|undefined, problems: object[], syntax?: import("./content-session.mjs").ContentSyntax}>} The corpus,
+ * @returns {Promise<{config: object, audiences: Record<"public"|"all", {linkIndex: object, sqlTables: Map<string, object[]>|undefined}>, currentDate: string, runs: import("./content-scripts.mjs").RunContext, records: object[], parsed: Map<string, object>, pageSources: Map<string, object>, rejectedNotes: ReturnType<typeof rejectedCorpusNotes>, linkIndex: object, sqlTables: Map<string, object[]>|undefined, problems: object[], syntax?: import("./content-session.mjs").ContentSyntax}>} The corpus,
  *   its indexes, and the notes it could not record.
  */
 export async function buildCompileCorpus({
@@ -187,6 +216,7 @@ export async function buildCompileCorpus({
         parsed,
         pageSources: bodies.foundryBodies,
         problems: collected,
+        rejectedNotes: rejectedCorpusNotes({ config: resolved, parsed, problems: collected }),
         linkIndex,
         sqlTables,
         audiences,

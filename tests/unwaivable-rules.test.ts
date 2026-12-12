@@ -20,6 +20,8 @@ const UNWAIVABLE = [
     "art.derivative-composition-private",
     "art.derivative-note-private",
     "cohort.roster-invalid",
+    "compile.document-incomplete",
+    "compile.pack-routing-incomplete",
     "config.exception-address",
     "config.exception-reason",
     "config.exception-rule",

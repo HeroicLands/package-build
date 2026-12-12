@@ -483,6 +483,8 @@ export function unsatisfiedPassDependencies(running, config) {
  * @param {object} corpus - The corpus this compile derived once, shared by
  *     every pass so that no two answer "which files are the corpus?"
  *     differently.
+ * @param {import("./exception-run.mjs").ExceptionStage} exceptionTracker - Shared compilation participant.
+ * @param {Map<string, object>} droppedItems - Rejected local Items and their first retained causes.
  * @returns {Promise<{errors: number, compiled: number}>} The compiler's error
  *     count (0 on success) and the number of entries it wrote.
  */
@@ -494,6 +496,7 @@ async function generatePack(
     folderNotes,
     corpus,
     exceptionTracker,
+    droppedItems,
 ) {
     const contentBase = config.paths.content;
     const dest = packJsonDir(name, config);
@@ -562,6 +565,7 @@ async function generatePack(
         // The corpus this compile derived once, shared by every pass.
         corpus,
         exceptionTracker,
+        droppedItems,
         companionDests,
         // The actors pass resolves each being's embedded items against the items
         // passes' output. An unwritten sibling-directory contract
@@ -940,6 +944,7 @@ export async function generatePacksJson({
         return unsatisfied.length + unclaimed.length;
     }
 
+    const droppedItems = new Map();
     let totalErrors = unclaimed.length + corpusProblems.length;
     const passes = [];
     for (const pack of ordered) {
@@ -951,6 +956,7 @@ export async function generatePacksJson({
             folderNotes,
             corpus,
             exceptionTracker,
+            droppedItems,
         );
         totalErrors += errors;
         passes.push({

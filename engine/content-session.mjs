@@ -14,7 +14,7 @@
 /** One invocation's authored sources and context-specific prepared views. */
 import { assertSettlementRecords } from "./settlement-tables.mjs";
 import { isNoteRecord, noteFile } from "./index-records.mjs";
-import { buildCompileAudiences } from "./compile-corpus.mjs";
+import { buildCompileAudiences, rejectedCorpusNotes } from "./compile-corpus.mjs";
 import path from "node:path";
 import fs from "node:fs";
 import { DEPLOYED_ASSET_TYPES } from "./asset-types.mjs";
@@ -279,6 +279,7 @@ async function createContentSessionInternal(
         for (const file of missingRecords)
             problems.push({
                 file,
+                recordMissing: true,
                 severity: "error",
                 rule: "content.index-incomplete",
                 message: "the note cannot be included in the content index",
@@ -468,6 +469,7 @@ async function createContentSessionInternal(
                     parsed,
                     pageSources: bodies.foundryBodies,
                     problems,
+                    rejectedNotes: rejectedCorpusNotes({ config, parsed, problems }),
                     sqlTables,
                     syntax,
                     linkIndex,
