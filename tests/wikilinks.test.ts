@@ -147,6 +147,7 @@ describe("packForType (content type → the pack it compiles into)", () => {
         expect(Object.keys(PACK_BY_TYPE).sort()).toEqual([
             "being",
             "bundle",
+            "cohort",
             "doc",
             "lore",
             "macro",

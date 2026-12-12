@@ -332,26 +332,32 @@ describe("keys every type accepts", () => {
         expect(findings).toEqual([]);
     });
 
-    it.each([
-        ["miscgear", "kbcat", "data.category"],
-        ["armorgear", "armorType", "data.armorType"],
-        ["armorgear", "detailMaterial", "data.detailMaterial"],
-        ["armorgear", "craftCost", "data.craft.cost"],
-        ["armorgear", "craftTime", "data.craft.time"],
-    ])("locates %s block key %s and names %s", (type, key, replacement) => {
-        const raw = `---\ntype: ${type}\nsohl:\n  ${key}: example\n---\n`;
-        const findings = lintNote(
-            { ...note(type, { [key]: "example" }), raw },
-            { schemas: NOTE_SCHEMAS },
-        ).filter((finding) => finding.message.includes(`sohl.${key}`));
-        expect(findings).toHaveLength(1);
-        expect(findings[0]).toMatchObject({
-            rule: "frontmatter.data-misplaced",
-            severity: "error",
-            line: 4,
-            column: 3,
-            message: expect.stringContaining(replacement),
-        });
+    it.each(["kbcat", "armorType", "detailMaterial", "craftCost", "craftTime"])(
+        "reports unknown SoHL key %s without naming its data counterpart",
+        (key) => {
+            const type = "armorgear";
+            const raw = `---\ntype: ${type}\nsohl:\n  ${key}: example\n---\n`;
+            const findings = lintNote(
+                { ...note(type, { [key]: "example" }), raw },
+                { schemas: NOTE_SCHEMAS },
+            ).filter((finding) => finding.message.includes(key));
+            expect(findings).toHaveLength(1);
+            expect(findings[0]).toMatchObject({
+                rule: "frontmatter.system-key",
+                severity: "error",
+                message: expect.stringContaining("is not a property"),
+            });
+            expect(findings[0].message).not.toContain("data.");
+        },
+    );
+
+    it("still locates other data fields written in a system block", () => {
+        const findings = lintNote(note("armorgear", { material: "iron" }), {
+            schemas: NOTE_SCHEMAS,
+        }).filter((finding) => finding.rule === "frontmatter.data-misplaced");
+        expect(findings).toEqual([
+            expect.objectContaining({ message: expect.stringContaining("data.material") }),
+        ]);
     });
 
     it("does not accept the retired system category key", () => {

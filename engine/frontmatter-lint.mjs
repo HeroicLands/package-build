@@ -134,13 +134,8 @@ import { checkSystemItemKeys } from "./item-entries.mjs";
  */
 export const UNIVERSAL_KEYS = Object.freeze(new Set(["packFolder", "pack", "templatePriority"]));
 
-const RETIRED_BLOCK_KEYS = Object.freeze({
-    kbcat: "data.category",
-    armorType: "data.armorType",
-    detailMaterial: "data.detailMaterial",
-    craftCost: "data.craft.cost",
-    craftTime: "data.craft.time",
-});
+// These names receive the generic unknown-key diagnostic even when data declares them.
+const RETIRED_SOHL_ARMOR_KEYS = new Set(["armorType", "detailMaterial"]);
 
 /**
  * The system blocks a build checks, and what each accepts beyond the shared
@@ -2000,16 +1995,9 @@ export function lintNote(
         const block = systemBlock(fm, blockName);
         const reported = new Set();
         for (const key of Object.keys(block ?? {})) {
-            const retired =
-                blockName === "sohl" &&
-                !accepted.has(key) &&
-                Object.hasOwn(RETIRED_BLOCK_KEYS, key) &&
-                (key === "kbcat" ||
-                    (["armorType", "detailMaterial"].includes(key) && type === "armorgear") ||
-                    (["craftCost", "craftTime"].includes(key) &&
-                        fields.some((field) => field.name === RETIRED_BLOCK_KEYS[key])));
-            const replacement =
-                (retired && RETIRED_BLOCK_KEYS[key]) || (misplaced.has(key) ? `data.${key}` : null);
+            if (blockName === "sohl" && type === "armorgear" && RETIRED_SOHL_ARMOR_KEYS.has(key))
+                continue;
+            const replacement = misplaced.has(key) ? `data.${key}` : null;
             if (!replacement) continue;
             reported.add(key);
             findings.push({

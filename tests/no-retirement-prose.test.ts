@@ -26,6 +26,11 @@ const RETIRED_KEY =
 
 const ALLOWLIST: { file: string; line: RegExp; reason: string }[] = [
     {
+        file: "engine/frontmatter-lint.mjs",
+        line: /RETIRED_SOHL_ARMOR_KEYS/,
+        reason: "Names the two system keys that receive the generic unknown-key finding.",
+    },
+    {
         file: "engine/encoding-standard.mjs",
         line: /legacyShort/,
         reason: "Names the reserved shared-control identifier.",

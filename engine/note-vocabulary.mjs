@@ -76,7 +76,8 @@ import { VEHICLE_LOOK_VOCABULARY } from "./vehicle-appearance-terms.mjs";
 import { checkVehicleAppearance, checkVehicleAppearanceProfile } from "./vehicle-appearance.mjs";
 import { MOVEMENT_PROFILE_FIELD } from "./movement-profile-terms.mjs";
 import { checkMovementProfiles } from "./movement-profiles.mjs";
-import { COHORT_FIELDS, checkCohortData } from "./cohort-data.mjs";
+import { checkCohortData } from "./cohort-data.mjs";
+import { COHORT_FIELDS } from "./cohort-vocabulary.mjs";
 import { VEHICLE_FIELDS } from "./vehicle-terms.mjs";
 import { checkVehiclePortrait } from "./vehicle-prompt.mjs";
 import { checkVehicleData } from "./vehicle-data.mjs";
@@ -2124,6 +2125,7 @@ export const NOTE_VOCABULARY = Object.freeze({
     }),
 
     cohort: Object.freeze({
+        stubbable: true,
         subTypes: Object.freeze([]),
         check: checkCohortData,
         data: Object.freeze([TOKEN_ICON, TEMPLATE_PRIORITY, ...COHORT_FIELDS]),

@@ -3586,6 +3586,7 @@ one of them a status:
 | Module                                    | Status    |
 | ----------------------------------------- | --------- |
 | `engine/actor-compiler`                   | internal  |
+| `engine/actor-shortcode`                  | internal  |
 | `engine/address-charset`                  | internal  |
 | `engine/address-diff`                     | internal  |
 | `engine/address-fields`                   | internal  |
@@ -3639,6 +3640,8 @@ one of them a status:
 | `engine/changelog-labels`                 | internal  |
 | `engine/changelog-lint`                   | internal  |
 | `engine/code-fences`                      | supported |
+| `engine/cohort-data`                      | internal  |
+| `engine/cohort-vocabulary`                | internal  |
 | `engine/compendiums`                      | supported |
 | `engine/compile-corpus`                   | internal  |
 | `engine/content-address`                  | supported |

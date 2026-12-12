@@ -242,7 +242,12 @@ describe("the actors pass bakes an unopened skill's mastery level", () => {
 
     const build = (fm: any) => {
         const c = compiler();
-        const items = c.buildEmbeddedItems(catalogue(), "actor0000000000", fm, "test");
+        const items = c.buildEmbeddedItems(
+            catalogue(),
+            "actor0000000000",
+            { type: "being", ...fm },
+            "test",
+        );
         const skill = (code: string) => items.find((i: any) => i.system?.shortcode === code);
         return { items, skill, errors: c.errorCount };
     };

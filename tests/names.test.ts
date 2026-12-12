@@ -543,7 +543,10 @@ describe("supplied marked-name kinds", () => {
             ]);
             const subtype = Array.isArray(entry.subTypes) ? entry.subTypes[0] : "authoredkind";
             const result = analyzeNameSpans([marker(`${type}/${subtype}`)], { file: "Kinds.md" });
-            if (entry.subTypes === null || Array.isArray(entry.subTypes)) {
+            if (
+                entry.subTypes === null ||
+                (Array.isArray(entry.subTypes) && entry.subTypes.length > 0)
+            ) {
                 expect(result.findings).toEqual([]);
                 expect(result.names[0]).toMatchObject({ type, subType: subtype });
             } else {

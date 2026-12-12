@@ -17,6 +17,7 @@ const SCALAR_KINDS = new Set([
     "string",
     "date",
     "number",
+    "nonnegative-number",
     "integer",
     "boolean",
     "address",
@@ -70,6 +71,7 @@ function unstated(spec: Spec, path: string): string | undefined {
         case "list":
             if (!spec.entryKind && !spec.entries) return `${path}: a list declaring no entries`;
             return children();
+        case "string-or-map":
         case "map":
             if (!spec.fields && !spec.values) return `${path}: a map declaring no keys or values`;
             return children();
