@@ -58,6 +58,11 @@ import { GENERATED_MARK } from "./site-reach.mjs";
 import { generatedDrawing, GENERATED_SECTIONS } from "./generated-sections.mjs";
 import { createRenderer } from "./content-render.mjs";
 
+/** Marks a declared section heading inserted among the author's text. */
+const DECLARED_HEADING_MARK = "<!--site-declared-heading-->";
+/** Marks a lexical section heading inserted after the author's text. */
+const LEXICAL_HEADING_MARK = "<!--site-lexical-heading-->";
+
 /**
  * A note's frontmatter and body, from its source text.
  *
@@ -427,6 +432,8 @@ export function renderSitePage(
     const data = pageFrontmatter(page, { decorate, webSrc, artSrc });
     const expanded = expandContent(page.body, {
         target: "web",
+        declaredHeadingMarker: DECLARED_HEADING_MARK,
+        lexicalHeadingMarker: LEXICAL_HEADING_MARK,
         index,
         note: { fm: page.fm, file: page.file, source: src, bodyLine: page.bodyLine },
         prepared: {
@@ -634,17 +641,40 @@ export function siteBodyRenderer(config) {
     const renderer = createRenderer("web", { icons: config.icons });
     renderer.md.core.ruler.push("site-heading-levels", (state) => {
         const boundary = state.tokens.findIndex((token) => token.content?.includes(GENERATED_MARK));
-        const authored = boundary < 0 ? state.tokens : state.tokens.slice(0, boundary);
-        const shiftAuthored = authored.some(
-            (token) => token.type === "heading_open" && token.tag === "h1",
+        const declared = new Set();
+        const lexicalHeadings = new Set();
+        for (let i = 0; i < state.tokens.length; i++) {
+            const marker = state.tokens[i];
+            if (marker.type !== "html_block") continue;
+            const kind = marker.content.trim();
+            if (kind !== DECLARED_HEADING_MARK && kind !== LEXICAL_HEADING_MARK) continue;
+            marker.content = "";
+            if (state.tokens[i + 1]?.type === "heading_open") {
+                const headings = kind === DECLARED_HEADING_MARK ? declared : lexicalHeadings;
+                headings.add(i + 1);
+                headings.add(i + 3);
+            }
+        }
+        const shiftAuthored = state.tokens.some(
+            (token, i) =>
+                (boundary < 0 || i < boundary) &&
+                !declared.has(i) &&
+                !lexicalHeadings.has(i) &&
+                token.type === "heading_open" &&
+                token.tag === "h1",
         );
         let lexical = false;
         for (let i = 0; i < state.tokens.length; i++) {
             const token = state.tokens[i];
             if (token.type !== "heading_open" && token.type !== "heading_close") continue;
             const generated = boundary >= 0 && i > boundary;
-            if (generated && token.type === "heading_open" && token.tag === "h1") lexical = true;
-            if (!(generated ? lexical : shiftAuthored)) continue;
+            if (
+                token.type === "heading_open" &&
+                token.tag === "h1" &&
+                (generated || lexicalHeadings.has(i))
+            )
+                lexical = true;
+            if (!(declared.has(i) || (generated || lexical ? lexical : shiftAuthored))) continue;
             const level = Number(token.tag.slice(1));
             token.tag = `h${Math.min(level + 1, 6)}`;
         }

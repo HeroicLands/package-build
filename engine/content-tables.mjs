@@ -27,7 +27,7 @@ import { insertLexicalSections } from "./lexical-sections.mjs";
  * looked up by the ordinal of its own kind of fence within the body.
  *
  * @param {string} markdown - The authored body.
- * @param {{source?: string, sqlTables?: object[], pageLists?: object[], keepUnprepared?: boolean}} [context] -
+ * @param {{source?: string, sqlTables?: object[], pageLists?: object[], keepUnprepared?: boolean, declaredHeadingMarker?: string, lexicalHeadingMarker?: string}} [context] -
  *   Prepared results. `keepUnprepared` keeps a directive without prepared
  *   output as its source, where a surface shows the author their own text, in
  *   place of withholding it.
@@ -44,7 +44,14 @@ import { insertLexicalSections } from "./lexical-sections.mjs";
  */
 export function expandContentTables(
     markdown,
-    { source = "", sqlTables, pageLists, keepUnprepared = false } = {},
+    {
+        source = "",
+        sqlTables,
+        pageLists,
+        keepUnprepared = false,
+        declaredHeadingMarker,
+        lexicalHeadingMarker,
+    } = {},
 ) {
     // A note's generated sections follow its own text, joined exactly as the
     // pass that answered their fences joined them.
@@ -226,6 +233,7 @@ export function expandContentTables(
         lineMap,
         generatedFrom,
         syntax: sqlTables?.syntax,
+        headingMarker: declaredHeadingMarker,
     });
     return {
         ...insertLexicalSections(declared.markdown, sqlTables?.lexical, {
@@ -233,6 +241,7 @@ export function expandContentTables(
             lineMap: declared.lineMap,
             generatedFrom: declared.generatedFrom,
             syntax: sqlTables?.syntax,
+            headingMarker: lexicalHeadingMarker,
         }),
         errors,
         unsafe,

@@ -2289,9 +2289,15 @@ Prepared SQL content tables are expanded into Markdown before link resolution.
 A query selecting no rows reports an error unless its fence states
 `{allow-empty=true}`.
 
-| Export                | Signature                                                                              | Returns                                                                                         | Use it when                                                                                                                                                                                      |
-| --------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `expandContentTables` | `expandContentTables(markdown, { source, sqlTables, pageLists, keepUnprepared } = {})` | `{markdown: string, errors: object[], unsafe: object[], lineMap: object[], warnings: object[]}` | Replace prepared SQL fences and page lists, and preserve source locations; a directive without prepared output is withheld and listed in `unsafe`, or kept as its source under `keepUnprepared`. |
+| Export                | Signature                                                                                                                           | Returns                                                                                         | Use it when                                                                                                                                                                                      |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `expandContentTables` | `expandContentTables(markdown, { source, sqlTables, pageLists, keepUnprepared, declaredHeadingMarker, lexicalHeadingMarker } = {})` | `{markdown: string, errors: object[], unsafe: object[], lineMap: object[], warnings: object[]}` | Replace prepared SQL fences and page lists, and preserve source locations; a directive without prepared output is withheld and listed in `unsafe`, or kept as its source under `keepUnprepared`. |
+
+The optional `declaredHeadingMarker` and `lexicalHeadingMarker` strings are
+inserted before generated declared and lexical section headings, respectively.
+The site renderer uses them to distinguish inserted headings from authored
+headings when setting heading levels. Omit them when the output does not need
+those markers.
 
 ### `engine.helpers`
 
@@ -4274,12 +4280,12 @@ as its text when the target is a page a reader cannot reach.
 `@heroiclands/package-build/engine/lexical-sections` derives and inserts the
 same automatic lists for the site, Foundry journal, book and published index:
 
-| Export                  | Signature                                                                                       | Returns                               | Use it when                                                       |
-| ----------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------- |
-| `LEXICAL_SECTIONS`      | `const LEXICAL_SECTIONS`                                                                        | A frozen list of section declarations | Reading section headings, accepted anchors and frontmatter gates. |
-| `hasLexicalEntries`     | `hasLexicalEntries(frontmatter)`                                                                | `boolean`                             | Checking whether a note supplies automatic lexical content.       |
-| `lexicalSectionsFor`    | `lexicalSectionsFor(records, all?, { audience } = {})`                                          | `Map<string, LexicalSection[]>`       | Deriving lists keyed by their owner's canonical Address.          |
-| `insertLexicalSections` | `insertLexicalSections(markdown, sections?, { authored, lineMap, generatedFrom, syntax } = {})` | `{markdown, lineMap, generatedFrom?}` | Inserting lists while preserving authored text and source lines.  |
+| Export                  | Signature                                                                                                      | Returns                               | Use it when                                                       |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------- |
+| `LEXICAL_SECTIONS`      | `const LEXICAL_SECTIONS`                                                                                       | A frozen list of section declarations | Reading section headings, accepted anchors and frontmatter gates. |
+| `hasLexicalEntries`     | `hasLexicalEntries(frontmatter)`                                                                               | `boolean`                             | Checking whether a note supplies automatic lexical content.       |
+| `lexicalSectionsFor`    | `lexicalSectionsFor(records, all?, { audience } = {})`                                                         | `Map<string, LexicalSection[]>`       | Deriving lists keyed by their owner's canonical Address.          |
+| `insertLexicalSections` | `insertLexicalSections(markdown, sections?, { authored, lineMap, generatedFrom, syntax, headingMarker } = {})` | `{markdown, lineMap, generatedFrom?}` | Inserting lists while preserving authored text and source lines.  |
 
 Each registry declaration has `slug`, `heading`, `aliases`, `dataKey` and
 `types`, whose entries have `type` and an optional `subType`. The Dictionary
@@ -4308,7 +4314,9 @@ Headings inside comments, raw HTML, literal code or named blocks do not select
 sections.
 Without that heading, it appends an H1 with the section's canonical anchor.
 Letter headings sit one level below the containing heading, up to H6. The
-optional context is `{authored?, lineMap?, generatedFrom?}`; the returned line map keeps
+optional context is `{authored?, lineMap?, generatedFrom?, syntax?, headingMarker?}`.
+The site renderer supplies `headingMarker` to identify an inserted lexical
+heading; it is omitted when no marker is needed. The returned line map keeps
 authored positions, marks inserted lines as generated and adjusts the start
 of appended nonlexical sections. It leaves the supplied line-map array
 unchanged.

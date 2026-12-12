@@ -168,8 +168,11 @@ What lies within a place, who governs it, what an affiliation governs, the
 works naming a note and the map from a place reach the page as
 [generated sections](../reference/format-details.md#generated-sections): H1
 sections after the author's text, the same Markdown the Foundry journal and
-the book receive. The map from a place is set inline in its **From here**
-section, so its place names link to their pages; set `site.maps: false` to
+the book receive. On the website, a generated section is a sibling of an
+authored top-level section, including a declared section such as Settlements
+that the build inserts among the author's text. The map from a place is set
+inline in its **From here** section, so its place names link to their pages;
+set `site.maps: false` to
 draw none. The [book guide](book.md) covers the book, and the
 [packs guide](packs.md) covers documents compiled for Foundry.
 

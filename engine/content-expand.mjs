@@ -145,14 +145,28 @@ function foundryRefLink({ anchor }, label) {
  *   role an embedded picture takes, which numbers a map apart from a figure.
  * @param {boolean} [options.keepUnprepared=false] - Keep a directive without
  *   prepared output as its source rather than withholding it.
+ * @param {string} [options.declaredHeadingMarker] - Marker before inserted declared headings.
+ * @param {string} [options.lexicalHeadingMarker] - Marker before inserted lexical headings.
  * @returns {ExpandedTables} The two steps' results.
  */
-export function expandTables(markdown, { source, prepared = {}, resolveRole, keepUnprepared }) {
+export function expandTables(
+    markdown,
+    {
+        source,
+        prepared = {},
+        resolveRole,
+        keepUnprepared,
+        declaredHeadingMarker,
+        lexicalHeadingMarker,
+    },
+) {
     const tables = expandContentTables(markdown ?? "", {
         source,
         sqlTables: prepared.sqlTables,
         pageLists: prepared.pageLists,
         keepUnprepared,
+        declaredHeadingMarker,
+        lexicalHeadingMarker,
     });
     return { tables, figures: scanFigures(tables.markdown, { resolveRole }) };
 }
@@ -208,6 +222,8 @@ export function expandTables(markdown, { source, prepared = {}, resolveRole, kee
  * @param {ExpandedTables} [options.tables] - The note's {@link expandTables},
  *   already run — with the figures numbered, for the book. Run here when
  *   omitted.
+ * @param {string} [options.declaredHeadingMarker] - Marker before inserted declared headings.
+ * @param {string} [options.lexicalHeadingMarker] - Marker before inserted lexical headings.
  * @param {"public"|"all"} [options.audience="public"] - Population visibility at this output.
  * @param {ExpandLinks} [options.links] - How the target resolves links.
  * @returns {Expansion} The expanded body and the findings.
@@ -225,6 +241,8 @@ export function expandContent(
         resolveRole,
         figuresByAddress = new Map(),
         tables: staged,
+        declaredHeadingMarker,
+        lexicalHeadingMarker,
         links = {},
     },
 ) {
@@ -240,7 +258,15 @@ export function expandContent(
     // The website and the book read the site index, and resolve the same way.
     const web = target !== "foundry";
 
-    const { tables, figures } = staged ?? expandTables(markdown, { source, prepared, resolveRole });
+    const { tables, figures } =
+        staged ??
+        expandTables(markdown, {
+            source,
+            prepared,
+            resolveRole,
+            declaredHeadingMarker,
+            lexicalHeadingMarker,
+        });
     const lineMap = tables.lineMap.map((location) => ({ ...location }));
     let generatedFrom = tables.generatedFrom;
     const expressionSource = markGenerated(tables.markdown, generatedFrom);

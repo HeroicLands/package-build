@@ -29,13 +29,13 @@ export function declaredHeadings(markdown, syntax) {
  * Insert indexed content at its heading while preserving subsequent source lines.
  * @param {string} markdown - Expanded body.
  * @param {Array<{slug:string,heading:string,markdown:string}>} [sections] - Declared content.
- * @param {{authored?:string,lineMap?:object[],generatedFrom?:number,syntax?:Function}} [context] - Captured source mappings.
+ * @param {{authored?:string,lineMap?:object[],generatedFrom?:number,syntax?:Function,headingMarker?:string}} [context] - Captured source mappings and an optional marker for inserted headings.
  * @returns {{markdown:string,lineMap:object[],generatedFrom?:number}} Expanded body and locations.
  */
 export function insertDeclaredSections(
     markdown,
     sections = [],
-    { authored = markdown, lineMap, generatedFrom, syntax } = {},
+    { authored = markdown, lineMap, generatedFrom, syntax, headingMarker } = {},
 ) {
     const lines = String(markdown ?? "").split("\n");
     const locations = lineMap ? [...lineMap] : lines.map((_, line) => ({ line, generated: false }));
@@ -76,7 +76,7 @@ export function insertDeclaredSections(
                 "",
                 ...(own ?
                     section.markdown
-                :   `# ${section.heading} {#${section.slug}}\n\n${section.markdown}`
+                :   `${headingMarker ? `${headingMarker}\n\n` : ""}# ${section.heading} {#${section.slug}}\n\n${section.markdown}`
                 ).split("\n"),
                 "",
             ],

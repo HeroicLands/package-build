@@ -185,7 +185,7 @@ function headings(markdown, syntax) {
  *
  * @param {string} markdown - The body with authored directives expanded.
  * @param {LexicalSection[]} [sections=[]] - From {@link lexicalSectionsFor}.
- * @param {{authored?: string, lineMap?: object[], generatedFrom?: number, syntax?: import("./content-session.mjs").ContentSyntax}} [context] -
+ * @param {{authored?: string, lineMap?: object[], generatedFrom?: number, syntax?: import("./content-session.mjs").ContentSyntax, headingMarker?: string}} [context] -
  *   The original authored body, source mappings and the start of appended
  *   nonlexical generated sections. Without `authored`, `markdown` is the source.
  * @returns {{markdown: string, lineMap: object[], generatedFrom?: number}}
@@ -193,7 +193,7 @@ function headings(markdown, syntax) {
 export function insertLexicalSections(
     markdown,
     sections = [],
-    { authored = markdown, lineMap, generatedFrom, syntax } = {},
+    { authored = markdown, lineMap, generatedFrom, syntax, headingMarker } = {},
 ) {
     const lines = String(markdown ?? "").split("\n");
     const locations = lineMap ? [...lineMap] : lines.map((_, line) => ({ line, generated: false }));
@@ -229,7 +229,7 @@ export function insertLexicalSections(
             sectionLevel: Math.min(6, level + 1),
         });
         if (!list && own) continue;
-        const text = `${own ? "" : `# ${section.heading} {#${section.slug}}\n\n`}${list}`;
+        const text = `${own ? "" : `${headingMarker ? `${headingMarker}\n\n` : ""}# ${section.heading} {#${section.slug}}\n\n`}${list}`;
         edits.push({
             at,
             source: own?.sourceLine ?? Math.max(0, String(authored ?? "").split("\n").length - 1),

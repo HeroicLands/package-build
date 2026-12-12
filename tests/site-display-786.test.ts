@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { noteInfobox } from "../engine/infobox.mjs";
 import { renderSitePage, siteBodyRenderer } from "../engine/site-page.mjs";
 import { createSiteTheme } from "../engine/site-theme.mjs";
-import { pruneGenerated } from "../engine/site-reach.mjs";
+import { internalLinks, pruneGenerated, splitContent } from "../engine/site-reach.mjs";
 
 const theme = createSiteTheme({ site: { title: "Demo", baseURL: "https://example.org/" } });
 it("renders title and description apostrophes consistently with headings", () => {
@@ -139,6 +139,171 @@ it("keeps authored and generated main headings beside each other", () => {
     expect(html).toContain('<h3 id="details">');
     expect(html).toContain('<h2 id="events">');
     expect(html).not.toContain("<h1");
+});
+
+it.each([false, true])(
+    "keeps authored sections beside inserted sections with appended sections=%s",
+    (appended) => {
+        const page = {
+            file: "polity.md",
+            body: "## History {#history}\n\nText.\n\n## Settlements {#settlements}\n\nIntro.\n\n## Life {#life}\n\n[An authored link](/kept/).\n\n## Customs {#customs}\n\nText.",
+            bodyLine: 1,
+            fm: { type: "affiliation", name: { full: "A Polity" } },
+            slug: "polity",
+            base: "polity.md",
+            url: "/polity/",
+        };
+        const sqlTables = new Map([
+            [
+                "polity.md",
+                Object.assign([], {
+                    declared: [
+                        { slug: "settlements", heading: "Settlements", markdown: "A settlement." },
+                        { slug: "governed", heading: "Governed places", markdown: "A place." },
+                    ],
+                    ...(appended ?
+                        {
+                            generated: "# Events {#events}\n\nAn event.",
+                            lexical: [
+                                {
+                                    slug: "dictionary",
+                                    heading: "Dictionary",
+                                    aliases: ["dictionary"],
+                                    result: {
+                                        columns: ["name", "senses", "usage"],
+                                        rows: [
+                                            {
+                                                name: "alpha",
+                                                senses: [{ text: "a word" }],
+                                                usage: "",
+                                            },
+                                        ],
+                                    },
+                                    options: {},
+                                },
+                            ],
+                        }
+                    :   {}),
+                }),
+            ],
+        ]);
+        const rendered = renderSitePage(page, {
+            index: {},
+            foreign: { index: new Map() },
+            config: { contentPackage: "demo" },
+            sqlTables,
+        });
+        const content = siteBodyRenderer({})(rendered.markdown);
+        const html = theme.render({
+            kind: "page",
+            title: "A Polity",
+            url: "/polity/",
+            params: {},
+            content,
+        });
+        for (const slug of ["history", "settlements", "life", "customs", "governed"]) {
+            expect(content).toContain(`<h2 id="${slug}">`);
+            expect(html).toContain(`href="#${slug}"`);
+        }
+        if (appended) {
+            expect(content).toContain('<h2 id="events">');
+            expect(content).toContain('<h2 id="dictionary">');
+            expect(content).toMatch(/<h3[^>]*>A<\/h3>/);
+        }
+        expect(content).not.toContain("<h1");
+        expect(content).not.toContain("site-declared-heading");
+        expect(internalLinks(splitContent(content).authored, "/polity/", "/")).toContain("/kept/");
+    },
+);
+
+it("keeps a real authored H1 and its H2 children above an inserted section", () => {
+    const page = {
+        file: "district.md",
+        body: "# History {#history}\n\n## Details {#details}\n\nText.",
+        bodyLine: 1,
+        fm: { type: "affiliation", name: { full: "A District" } },
+        slug: "district",
+        base: "district.md",
+        url: "/district/",
+    };
+    const sqlTables = new Map([
+        [
+            "district.md",
+            Object.assign([], {
+                declared: [
+                    { slug: "settlements", heading: "Settlements", markdown: "A settlement." },
+                ],
+            }),
+        ],
+    ]);
+    const result = renderSitePage(page, {
+        index: {},
+        foreign: { index: new Map() },
+        config: { contentPackage: "demo" },
+        sqlTables,
+    });
+    const content = siteBodyRenderer({})(result.markdown);
+    expect(content).toContain('<h2 id="history">');
+    expect(content).toContain('<h3 id="details">');
+    expect(content).toContain('<h2 id="settlements">');
+    expect(content).not.toContain("<h1");
+});
+
+it("keeps authored sections beside declared and lexical sections without an appended event view", () => {
+    const page = {
+        file: "polity-lexical.md",
+        body: "## History {#history}\n\nText.\n\n## Life {#life}\n\n[An authored link](/kept/).\n\n## Customs {#customs}\n\nText.",
+        bodyLine: 1,
+        fm: { type: "affiliation", name: { full: "A Polity" } },
+        slug: "polity-lexical",
+        base: "polity-lexical.md",
+        url: "/polity-lexical/",
+    };
+    const sqlTables = new Map([
+        [
+            "polity-lexical.md",
+            Object.assign([], {
+                declared: [
+                    { slug: "settlements", heading: "Settlements", markdown: "A settlement." },
+                ],
+                lexical: [
+                    {
+                        slug: "dictionary",
+                        heading: "Dictionary",
+                        aliases: ["dictionary"],
+                        result: {
+                            columns: ["name", "senses", "usage"],
+                            rows: [{ name: "alpha", senses: [{ text: "a word" }], usage: "" }],
+                        },
+                        options: {},
+                    },
+                ],
+            }),
+        ],
+    ]);
+    const result = renderSitePage(page, {
+        index: {},
+        foreign: { index: new Map() },
+        config: { contentPackage: "demo" },
+        sqlTables,
+    });
+    const content = siteBodyRenderer({})(result.markdown);
+    const html = theme.render({
+        kind: "page",
+        title: "A Polity",
+        url: "/polity-lexical/",
+        params: {},
+        content,
+    });
+    for (const slug of ["history", "life", "customs", "settlements", "dictionary"]) {
+        expect(content).toContain(`<h2 id="${slug}">`);
+        expect(html).toContain(`href="#${slug}"`);
+    }
+    expect(content).toMatch(/<h3[^>]*>A<\/h3>/);
+    expect(content).not.toContain("site-lexical-heading");
+    expect(internalLinks(splitContent(content).authored, "/polity-lexical/", "/")).toContain(
+        "/kept/",
+    );
 });
 it("uses the same quotes throughout display text while keeping search names unchanged", () => {
     const other = createSiteTheme({ site: { title: "Demo's", baseURL: "https://example.org/" } });
