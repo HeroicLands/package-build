@@ -2001,7 +2001,8 @@ export async function generatedSectionsFor(
             exceptionTracker,
         });
     const answers = new Map();
-    const views = db ? await eventViewSections(db, notes, fileOf, only, answers) : new Map();
+    const views =
+        db ? await eventViewSections(db, notes, fileOf, only, answers, config) : new Map();
     const sections = new Map();
     const declared = new Map();
     for (const file of new Set([...derived.keys(), ...views.keys()])) {
@@ -2470,6 +2471,7 @@ export async function prepareTreeSqlTables(
     try {
         const generated = await generatedSectionsFor(db, indexRecords, contentBase, {
             parsed,
+            config,
             derived: derivedOnly.derived,
             all: allRecords,
             audience: populationAudience,

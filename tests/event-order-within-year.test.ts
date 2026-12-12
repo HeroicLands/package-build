@@ -149,3 +149,138 @@ describe("the order of events within a year", () => {
         ).toEqual(["a", "b"]);
     });
 });
+
+describe("chronology order", () => {
+    function chronology(specs: Spec[]) {
+        const all = records(specs);
+        return eventRows(all, reckoningContext({ notes: all }), [])
+            .sort((a: any, b: any) => a.chronologyOrder - b.chronologyOrder)
+            .map((row: any) => row.address.replace("demo-note-lore-", "").replace(/#.*/, ""));
+    }
+
+    it("places undated chains between their dated anchors", () => {
+        const specs = [
+            { id: "later", year: 20, follows: [at("second")] },
+            { id: "second", year: null, follows: [at("first")] },
+            { id: "first", year: null, follows: [at("early")] },
+            { id: "early", year: 10 },
+        ];
+        expect(chronology(specs)).toEqual(["early", "first", "second", "later"]);
+        expect(chronology([...specs].reverse())).toEqual(["early", "first", "second", "later"]);
+    });
+
+    it("keeps dated order through contradictory links and ignores missing links", () => {
+        expect(
+            chronology([
+                { id: "early", year: 10, follows: [at("late")] },
+                { id: "late", year: 20 },
+                { id: "unknown", year: null, follows: [at("missing")] },
+            ]),
+        ).toEqual(["early", "late", "unknown"]);
+    });
+
+    it("keeps undated anchors when another dated link contradicts date order", () => {
+        expect(
+            chronology([
+                { id: "x", year: 700, follows: [at("y")] },
+                { id: "a", year: 701 },
+                { id: "u", year: null, follows: [at("a")] },
+                { id: "b", year: 703, follows: [at("u")] },
+                { id: "y", year: 710 },
+            ]),
+        ).toEqual(["x", "a", "u", "b", "y"]);
+    });
+
+    it("places an undated event after every predecessor and before its dated successor", () => {
+        expect(
+            chronology([
+                { id: "start", year: 10 },
+                { id: "middle", year: 15 },
+                { id: "unknown", year: null, follows: [at("start"), at("middle")] },
+                { id: "end", year: 20, follows: [at("unknown")] },
+            ]),
+        ).toEqual(["start", "middle", "unknown", "end"]);
+    });
+
+    it("respects an undated chain between dated events in the same year", () => {
+        expect(
+            chronology([
+                { id: "a", year: 10, follows: [at("u")] },
+                { id: "u", year: null, follows: [at("z")] },
+                { id: "z", year: 10 },
+            ]),
+        ).toEqual(["z", "u", "a"]);
+    });
+
+    it("matches note and native-system forms without conflating event anchors", () => {
+        const all = records([
+            { id: "unknown", year: null, follows: ["demo-note-affiliation-crown#founding"] },
+            { id: "later", year: 20 },
+        ]);
+        const crown = records([
+            { id: "founding", year: 10 },
+            { id: "other", year: 30 },
+        ]);
+        const affiliation = {
+            ...crown[0],
+            type: "affiliation",
+            address: { canonical: "demo-sohl-affiliation-crown" },
+            data: { events: [crown[0].data.events[0], crown[1].data.events[0]] },
+            resolvedDates: {
+                events: [crown[0].resolvedDates.events[0], crown[1].resolvedDates.events[0]],
+            },
+        };
+        const another = {
+            ...records([{ id: "founding", year: 5 }])[0],
+            type: "affiliation",
+            address: { canonical: "demo-sohl-affiliation-guild" },
+        };
+        const input = [...all, affiliation, another];
+        const ordered = eventRows(input, reckoningContext({ notes: input }), [])
+            .sort((a: any, b: any) => a.chronologyOrder - b.chronologyOrder)
+            .map((row: any) => row.address);
+        expect(ordered.indexOf("demo-sohl-affiliation-guild#founding")).toBeLessThan(
+            ordered.indexOf("demo-sohl-affiliation-crown#founding"),
+        );
+        expect(ordered.indexOf("demo-sohl-affiliation-crown#founding")).toBeLessThan(
+            ordered.indexOf("demo-note-lore-unknown#unknown"),
+        );
+        expect(ordered.indexOf("demo-note-lore-unknown#unknown")).toBeLessThan(
+            ordered.indexOf("demo-note-lore-later#later"),
+        );
+    });
+
+    it("orders a long dated chain without recursive traversal", () => {
+        const specs: Spec[] = Array.from({ length: 12_000 }, (_, year) => ({
+            id: `event${year}`,
+            year: year + 1,
+        }));
+        specs.push({ id: "undated", year: null, follows: [at("event11999")] });
+        const ordered = chronology(specs);
+        expect(ordered).toHaveLength(specs.length);
+        expect(ordered[0]).toBe("event0");
+        expect(ordered.at(-2)).toBe("event11999");
+        expect(ordered.at(-1)).toBe("undated");
+    });
+
+    it("keeps dated order when an undated chain contradicts it", () => {
+        const result = chronology([
+            { id: "early", year: 10, follows: [at("unknown")] },
+            { id: "late", year: 20 },
+            { id: "unknown", year: null, follows: [at("late")] },
+        ]);
+        expect(result.indexOf("early")).toBeLessThan(result.indexOf("late"));
+        expect(result).toHaveLength(3);
+        expect(new Set(result).size).toBe(3);
+    });
+
+    it("drops cyclic links but retains links out of the cycle", () => {
+        expect(
+            chronology([
+                { id: "b", year: null, follows: [at("a")] },
+                { id: "a", year: null, follows: [at("b")] },
+                { id: "c", year: null, follows: [at("b")] },
+            ]),
+        ).toEqual(["a", "b", "c"]);
+    });
+});

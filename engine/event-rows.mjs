@@ -24,6 +24,8 @@
  * **The dates are the ones the index resolved.** Each record carries
  * `resolvedDates.events`, position for position with `data.events`, and the
  * sort keys are read from it rather than parsed again here.
+ * `chronologyOrder` places undated rows by visible `follows` links while
+ * keeping rows with distinct dates in date order.
  *
  * **`whenText` and `untilText` are the dates as a reader of the owning note
  * sees them**: printed as the `dateformat` helper prints a date, in the
@@ -42,7 +44,7 @@
  * @module
  */
 
-import { ownDocumentSystem, renderAddress } from "./address.mjs";
+import { ownDocumentSystem, readCanonicalKey, renderAddress } from "./address.mjs";
 import { printEventDateIn } from "./event-fields.mjs";
 import { EVENT_ENTRY_KEYS } from "./note-event-terms.mjs";
 import { calendarAddress } from "./reckoning-markers.mjs";
@@ -54,6 +56,7 @@ const IDENTITY_COLUMNS = Object.freeze(["note", "address"]);
 export const EVENT_SORT_COLUMNS = Object.freeze([
     "whenSort",
     "whenOrder",
+    "chronologyOrder",
     "whenYear",
     "untilSort",
     "untilYear",
@@ -76,6 +79,19 @@ export const EVENT_COLUMNS = Object.freeze([
 
 /** The keys whose authored value is a date, printed as the text it was written as. */
 const DATE_KEYS = new Set(["when", "until"]);
+
+/** The note-system and native-system spellings of a note address. */
+function noteForms(note) {
+    const tuple = readCanonicalKey(note);
+    if (!tuple) return [note];
+    return [
+        ...new Set([
+            note,
+            renderAddress({ ...tuple, system: "note" }),
+            renderAddress({ ...tuple, system: ownDocumentSystem(tuple.type) }),
+        ]),
+    ];
+}
 
 /**
  * The position of each row among the rows sharing its `whenSort`, so events no
@@ -115,8 +131,11 @@ function orderWithinDates(rows) {
                 named.get(text).push(row);
             };
             for (const row of group) {
-                name(row.address, row);
-                if (perNote.get(row.note) === 1) name(row.note, row);
+                const anchor = row.address.slice(row.note.length);
+                for (const note of noteForms(row.note)) {
+                    name(`${note}${anchor}`, row);
+                    if (perNote.get(row.note) === 1 && anchor) name(note, row);
+                }
             }
             for (const row of group) {
                 for (const edge of Array.isArray(row.follows) ? row.follows : []) {
@@ -153,6 +172,182 @@ function orderWithinDates(rows) {
             next.whenOrder = position;
             for (const to of later.get(next)) waiting.set(to, waiting.get(to) - 1);
         });
+    }
+}
+
+/** Assign chronology order while retaining date order and visible causal links. */
+function orderChronology(rows) {
+    const byAddress = (a, b) =>
+        a.address < b.address ? -1
+        : a.address > b.address ? 1
+        : 0;
+    const dated = rows
+        .filter((row) => row.whenSort !== null)
+        .sort((a, b) => a.whenSort - b.whenSort || a.whenOrder - b.whenOrder || byAddress(a, b));
+    const groups = [];
+    for (const row of dated) {
+        if (!groups.length || groups.at(-1)[0].whenSort !== row.whenSort) groups.push([]);
+        groups.at(-1).push(row);
+    }
+    const gates = groups.slice(1).map((_, index) => ({ gate: index }));
+    const nodes = [...rows, ...gates];
+    const later = new Map(nodes.map((node) => [node, new Set()]));
+    const named = new Map();
+    const counts = new Map();
+    for (const row of rows) counts.set(row.note, (counts.get(row.note) ?? 0) + 1);
+    const name = (key, row) => {
+        if (!named.has(key)) named.set(key, row);
+        else if (named.get(key) !== row) named.set(key, null);
+    };
+    for (const row of rows) {
+        const anchor = row.address.slice(row.note.length);
+        for (const note of noteForms(row.note)) {
+            name(`${note}${anchor}`, row);
+            if (counts.get(row.note) === 1 && anchor) name(note, row);
+        }
+    }
+    const links = [];
+    for (const row of rows) {
+        for (const edge of Array.isArray(row.follows) ? row.follows : []) {
+            const earlier = named.get(edge?.event);
+            if (earlier && earlier !== row) {
+                if (
+                    earlier.whenSort !== null &&
+                    row.whenSort !== null &&
+                    earlier.whenSort !== row.whenSort
+                )
+                    continue;
+                later.get(earlier).add(row);
+                links.push([earlier, row]);
+            }
+        }
+    }
+    // A gate separates distinct dates without ordering rows at the same date.
+    for (let i = 0; i < gates.length; i++) {
+        for (const row of groups[i]) later.get(row).add(gates[i]);
+        for (const row of groups[i + 1]) later.get(gates[i]).add(row);
+    }
+
+    // Find strongly connected components iteratively, then drop only follows
+    // links within cycles. Date gates remain authoritative.
+    const incoming = new Map(nodes.map((node) => [node, new Set()]));
+    for (const [from, targets] of later) for (const to of targets) incoming.get(to).add(from);
+    const visited = new Set();
+    const finished = [];
+    for (const root of nodes) {
+        if (visited.has(root)) continue;
+        visited.add(root);
+        const stack = [[root, later.get(root).values()]];
+        while (stack.length) {
+            const [node, iterator] = stack.at(-1);
+            const next = iterator.next();
+            if (next.done) {
+                finished.push(node);
+                stack.pop();
+            } else if (!visited.has(next.value)) {
+                visited.add(next.value);
+                stack.push([next.value, later.get(next.value).values()]);
+            }
+        }
+    }
+    const component = new Map();
+    let componentId = 0;
+    for (const root of finished.reverse()) {
+        if (component.has(root)) continue;
+        const stack = [root];
+        component.set(root, componentId);
+        while (stack.length) {
+            const node = stack.pop();
+            for (const previous of incoming.get(node)) {
+                if (component.has(previous)) continue;
+                component.set(previous, componentId);
+                stack.push(previous);
+            }
+        }
+        componentId++;
+    }
+    for (const [from, to] of links) {
+        if (component.get(from) !== component.get(to)) continue;
+        later.get(from).delete(to);
+        incoming.get(to).delete(from);
+    }
+
+    // A topological pass gives each row its surrounding dated groups without
+    // recursive graph traversal. The output queue is a priority heap.
+    const groupIndex = new Map();
+    groups.forEach((group, index) => group.forEach((row) => groupIndex.set(row, index)));
+    const waiting = new Map(nodes.map((node) => [node, incoming.get(node).size]));
+    const ready = nodes.filter((node) => waiting.get(node) === 0);
+    const topo = [];
+    for (let i = 0; i < ready.length; i++) {
+        const node = ready[i];
+        topo.push(node);
+        for (const next of later.get(node)) {
+            waiting.set(next, waiting.get(next) - 1);
+            if (waiting.get(next) === 0) ready.push(next);
+        }
+    }
+    const lower = new Map(nodes.map((node) => [node, groupIndex.get(node) ?? -Infinity]));
+    const upper = new Map(nodes.map((node) => [node, groupIndex.get(node) ?? Infinity]));
+    for (const node of topo)
+        for (const next of later.get(node))
+            lower.set(next, Math.max(lower.get(next), lower.get(node)));
+    for (let i = topo.length - 1; i >= 0; i--) {
+        const node = topo[i];
+        for (const next of later.get(node))
+            upper.set(node, Math.min(upper.get(node), upper.get(next)));
+    }
+    const rank = (node) => {
+        if (node.gate !== undefined) return node.gate + 0.25;
+        if (groupIndex.has(node)) return groupIndex.get(node);
+        return lower.get(node) !== -Infinity ? lower.get(node) + 0.5 : upper.get(node) - 0.5;
+    };
+    const compare = (a, b) => {
+        const position = rank(a) - rank(b);
+        if (position) return position;
+        if (a.gate !== undefined) return b.gate !== undefined ? a.gate - b.gate : -1;
+        if (b.gate !== undefined) return 1;
+        return (a.whenOrder ?? 0) - (b.whenOrder ?? 0) || byAddress(a, b);
+    };
+    const heap = [];
+    const push = (node) => {
+        heap.push(node);
+        let index = heap.length - 1;
+        while (index > 0) {
+            const parent = Math.floor((index - 1) / 2);
+            if (compare(heap[parent], node) <= 0) break;
+            heap[index] = heap[parent];
+            index = parent;
+        }
+        heap[index] = node;
+    };
+    const pop = () => {
+        const first = heap[0];
+        const last = heap.pop();
+        if (!heap.length) return first;
+        let index = 0;
+        while (index * 2 + 1 < heap.length) {
+            let child = index * 2 + 1;
+            if (child + 1 < heap.length && compare(heap[child + 1], heap[child]) < 0) child++;
+            if (compare(last, heap[child]) <= 0) break;
+            heap[index] = heap[child];
+            index = child;
+        }
+        heap[index] = last;
+        return first;
+    };
+    for (const node of nodes) {
+        waiting.set(node, incoming.get(node).size);
+        if (waiting.get(node) === 0) push(node);
+    }
+    let order = 0;
+    while (heap.length) {
+        const node = pop();
+        if (node.gate === undefined) node.chronologyOrder = order++;
+        for (const next of later.get(node)) {
+            waiting.set(next, waiting.get(next) - 1);
+            if (waiting.get(next) === 0) push(next);
+        }
     }
 }
 
@@ -288,5 +483,6 @@ export function eventRows(records, dates, calendars) {
         });
     }
     orderWithinDates(rows);
+    orderChronology(rows);
     return rows;
 }

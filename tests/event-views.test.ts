@@ -60,6 +60,47 @@ const NOTES: Record<string, { fm: object; body?: string }> = {
     "Quiet.md": {
         fm: { type: "place", subType: "region", shortcode: "quiet", data: { parents: ["north"] } },
     },
+    "Sequence.md": {
+        fm: {
+            type: "place",
+            subType: "region",
+            shortcode: "sequence",
+            data: {
+                events: [
+                    {
+                        id: "start",
+                        when: 10,
+                        summary: "The sequence starts.",
+                        where: { locus: ["sequence"] },
+                    },
+                    {
+                        id: "end",
+                        when: 20,
+                        summary: "The sequence ends.",
+                        where: { locus: ["sequence"] },
+                    },
+                    {
+                        id: "unknown",
+                        when: "unknown",
+                        summary: "The undated event.",
+                        where: { locus: ["sequence"] },
+                        follows: [{ event: "lore-bridge", how: "enabled" }],
+                    },
+                ],
+            },
+        },
+    },
+    "Bridge.md": {
+        fm: {
+            type: "lore",
+            subType: "history",
+            shortcode: "bridge",
+            tags: ["gm"],
+            data: {
+                events: [{ when: 15, summary: "A hidden bridge.", where: { locus: ["sequence"] } }],
+            },
+        },
+    },
     "Own.md": {
         fm: {
             type: "place",
@@ -79,6 +120,7 @@ const NOTES: Record<string, { fm: object; body?: string }> = {
             subType: "history",
             shortcode: "plague",
             data: {
+                calendar: "localcal",
                 events: [
                     {
                         when: 200,
@@ -144,13 +186,20 @@ const NOTES: Record<string, { fm: object; body?: string }> = {
             data: {
                 events: [
                     {
-                        when: 210,
+                        id: "famine",
+                        when: "~210",
                         summary: "Famine follows the plague.",
                         who: [
                             { ref: "affiliation-crown", role: "relief" },
                             { ref: "affiliation-farsight", role: "witness" },
                         ],
                         follows: [{ event: "lore-plague", how: "caused" }],
+                    },
+                    {
+                        id: "aftermath",
+                        when: "unknown",
+                        summary: "The plague's undated aftermath.",
+                        follows: [{ event: "lore-plague", how: "enabled" }],
                     },
                 ],
             },
@@ -189,6 +238,21 @@ const NOTES: Record<string, { fm: object; body?: string }> = {
                     { shortcode: "before", name: "Before", abbreviation: "BF", start: null },
                     { shortcode: "after", name: "After", abbreviation: "AF", start: 1 },
                 ],
+            },
+        },
+    },
+    "Localcal.md": {
+        fm: {
+            type: "lore",
+            subType: "calendar",
+            shortcode: "localcal",
+            data: {
+                epoch: "101.1",
+                months: Array.from({ length: 12 }, (_, index) => ({
+                    name: `Month ${index + 1}`,
+                    days: index === 11 ? 35 : 30,
+                })),
+                eras: [{ shortcode: "local", name: "Local", abbreviation: "LC", start: 1 }],
             },
         },
     },
@@ -302,7 +366,7 @@ beforeAll(async () => {
     try {
         prepared = await prepareTreeSqlTables(dir, {
             records,
-            config: { contentPackage: PACKAGE } as any,
+            config: { contentPackage: PACKAGE, defaultCalendar: "demcal" } as any,
             database: {
                 ...db,
                 stubsExcluded: async (sql: string) => {
@@ -464,6 +528,42 @@ describe("the batched chronologies", () => {
             skipDirectories: [],
             ...(calendar ? { defaultCalendar: "demcal" } : {}),
         });
+
+    it.each(["public", "all"] as const)(
+        "orders only events visible to the %s audience in standalone and batched views",
+        async (audience) => {
+            const records = recordsOf(true);
+            const db = await openNotesDatabase(records, { audience });
+            try {
+                const answers = new Map<string, any>();
+                const sections = await eventViewSections(
+                    db,
+                    records,
+                    (record: any) => `${record.shortcode}.md`,
+                    undefined,
+                    answers,
+                );
+                const fence = findSqlBlocks(
+                    String(sections.get("sequence.md")?.get("chronology")),
+                )[0].query;
+                const standalone = await db.query(fence);
+                expect(answers.get(fence)).toEqual(standalone);
+                const summaries = standalone.rows.map((row: any) => row["What happened"]);
+                expect(summaries).toEqual(
+                    audience === "public" ?
+                        ["The sequence starts.", "The sequence ends.", "The undated event."]
+                    :   [
+                            "The sequence starts.",
+                            "A hidden bridge.",
+                            "The undated event.",
+                            "The sequence ends.",
+                        ],
+                );
+            } finally {
+                await db.close();
+            }
+        },
+    );
 
     it.each([
         ["all", true],
@@ -672,6 +772,44 @@ describe("column order", () => {
         ["datedevents", ["When", "What happened", "Where"]],
     ])("puts When first in the %s view", (slug, columns) => {
         expect(columnsOf(slug)).toEqual(columns);
+    });
+});
+
+describe("the What followed date", () => {
+    it("prints the page and configured reference calendars in the generated view", () => {
+        const plague = expanded("Plague.md");
+        expect(plague).toContain("~110 LC (~210 AF)");
+        expect(plague).toMatch(/unknown[^\n]*The plague's undated aftermath/);
+        expect(plague).not.toContain("unknown (unknown)");
+    });
+
+    it("omits the reference when its printed date is the same", async () => {
+        const records = collectContentIndex(dir, {
+            contentPackage: PACKAGE,
+            skipDirectories: [],
+            defaultCalendar: "demcal",
+        });
+        const db = await openNotesDatabase(records);
+        try {
+            const view: any = EVENT_VIEWS.find((one: any) => one.slug === "followed");
+            const shape = { follows: true };
+            const reference = "demo-note-lore-demcal";
+            const { fence } = view.query(["demo-note-lore-plague"], shape, {
+                calendar: reference,
+                defaultCalendar: reference,
+            });
+            const result = await db.query(fence);
+            expect(result.rows.length).toBeGreaterThan(0);
+            expect(result.rows.every((row: any) => !String(row.When).includes(" ("))).toBe(true);
+            expect(fence).toContain("CASE");
+            const withoutReference = view.query(["demo-note-lore-plague"], shape, {
+                calendar: reference,
+            });
+            const plain = await db.query(withoutReference.fence);
+            expect(plain.rows).toEqual(result.rows);
+        } finally {
+            await db.close();
+        }
     });
 });
 

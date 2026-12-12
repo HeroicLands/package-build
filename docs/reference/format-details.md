@@ -3721,7 +3721,8 @@ ORDER BY whenSort
 | `whenSort`, `untilSort`  | The date's position on the canonical axis: the canonical year, with a day as its fraction of the year where the calendar states the year's length. `ORDER BY whenSort` is date order.                                                                                    |
 | `whenText`, `untilText`  | The date as a reader of the owning note sees it, printed as `dateformat` prints it in [the owning note's calendar](#a-notes-calendar), else in the era the date itself names; `~` marks an approximate date. A date that does not resolve keeps the text its note wrote. |
 | `whenIn`, `untilIn`      | The date in every calendar: a struct keyed by each calendar note's canonical Address, holding the date as `dateformat` prints it there. `whenIn['thalorna-note-lore-commoncal']` reads it in that calendar; a date that calendar cannot print reads as in `whenText`.    |
-| `whenOrder`              | The event's position among the events sharing its `whenSort`, set by their `follows` links; see [the order of events within a year](#the-order-of-events-within-a-year). `ORDER BY whenSort, whenOrder, address` is the order the event views use.                       |
+| `whenOrder`              | The event's position among the events sharing its `whenSort`, set by their `follows` links; see [the order of events within a year](#the-order-of-events-within-a-year). `ORDER BY whenSort, whenOrder, address` is the order the event views use except for Chronology. |
+| `chronologyOrder`        | The event's position in the chronology for the selected audience, using its date and visible `follows` links.                                                                                                                                                            |
 | `whenYear`, `untilYear`  | The canonical year alone, for a filter such as `whenYear BETWEEN 200 AND 299`.                                                                                                                                                                                           |
 
 A fence chooses which calendar its dates print in. `whenText` prints each
@@ -4675,7 +4676,9 @@ events:
 
 Address order alone would list the abdication, then the enthronement, then the peace. The links list the peace, the abdication, and the enthronement. A fourth event of 712, `lore-battle`, that states no `follows` and is followed by none, sorts among the free ones by address: it is listed before the peace, because `lore-battle` is smaller than `lore-peace`, and the chain keeps its order behind it.
 
-An author's own `sql` fence gets the same order by ending in `ORDER BY whenSort, whenOrder, address`.
+An author's own `sql` fence gets the same order by ending in `ORDER BY whenSort, whenOrder, address`. Chronology instead uses `ORDER BY chronologyOrder`: undated events follow their visible predecessors and precede their visible successors where those links agree with dated order. Missing links and links in cycles do not order events; contradictory links yield to date order. Events hidden from the audience do not affect this order.
+
+What followed prints the page's calendar first and, when it differs, the configured default calendar in parentheses. Unknown dates and dates that print alike are shown once.
 
 #### What sort of event: `kind`
 

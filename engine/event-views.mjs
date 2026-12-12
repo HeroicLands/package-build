@@ -60,11 +60,17 @@ const literals = (texts) => texts.map(literal).join(", ");
  */
 const whenColumn = (calendar) => (calendar ? `e.whenIn[${literal(calendar)}]` : "e.whenText");
 
-/**
- * The order every view sorts its rows in: by date, undated last, events no day
- * separates by their `follows` links, then by address.
- */
+/** Date text in the page calendar followed by a distinct reference date. */
+const followedWhen = (columns) => {
+    const primary = whenColumn(columns.calendar);
+    if (!columns.defaultCalendar) return primary;
+    const reference = whenColumn(columns.defaultCalendar);
+    return `CASE WHEN ${reference} IS NOT NULL AND ${primary} <> ${reference} THEN ${primary} || ' (' || ${reference} || ')' ELSE ${primary} END`;
+};
+
+/** Date order puts undated rows last; chronology also places undated links. */
 const BY_DATE = "ORDER BY e.whenSort NULLS LAST, e.whenOrder, e.address";
+const BY_CHRONOLOGY = "ORDER BY e.chronologyOrder";
 
 /**
  * The views, in the order
@@ -184,7 +190,7 @@ export const EVENT_VIEWS = Object.freeze([
             return {
                 fence: [
                     "SELECT e.note AS _ref,",
-                    `       ${whenColumn(columns.calendar)} AS "When",`,
+                    `       ${followedWhen(columns)} AS "When",`,
                     '       e.summary AS "What followed",',
                     `       array_to_string(list_transform(${edges}, f -> f.how), ', ') AS "How"`,
                     "FROM events e",
@@ -229,6 +235,8 @@ export const EVENT_VIEWS = Object.freeze([
  *   `where.locus`, which leaves the `Where` column of its dated events out.
  * @property {string} [calendar] - The page's calendar, which the `When` column
  *   prints in.
+ * @property {string} [defaultCalendar] - The reference calendar alongside a
+ *   distinct page-calendar date in What followed.
  * @property {boolean} [world] - The page is a world and includes world context.
  * @property {boolean} [accountRole] - An account has a participant role.
  * @property {boolean} [excludeAccounted] - The generated Accounts view includes
@@ -503,8 +511,8 @@ function chronologyCondition(shape, columns = {}) {
  * which reaches from each root exactly the places the fence's own walk
  * reaches, and tests every event against each root's places with the fence's
  * own condition and column expressions. Within one place the rows keep the
- * fence's order: `whenSort` and `whenOrder` together identify an event, so
- * the fence's `ORDER BY` admits no ties. A batch that fails answers nothing,
+ * fence's order: `chronologyOrder` identifies each event, so the fence's
+ * `ORDER BY` admits no ties. A batch that fails answers nothing,
  * and its places' fences are run one at a time instead.
  *
  * @param {object} db - From {@link module:engine/sql-tables.openNotesDatabase}.
@@ -540,7 +548,7 @@ async function chronologyRows(db, wanted, shape) {
                         ...selectLines(["here.root AS __root", ...expressions]),
                         "FROM events e, here",
                         `WHERE ${chronologyCondition(shape, { world })}`,
-                        BY_DATE,
+                        BY_CHRONOLOGY,
                     ].join("\n"),
                 );
             } catch {
@@ -601,7 +609,7 @@ function chronologyQuery(self, shape, columns = {}) {
         "FROM events e, here",
     ];
     return {
-        fence: [...head, `WHERE ${chronologyCondition(shape, columns)}`, BY_DATE].join("\n"),
+        fence: [...head, `WHERE ${chronologyCondition(shape, columns)}`, BY_CHRONOLOGY].join("\n"),
         own: [...head, `WHERE ${chronologyOwnRows(shape).join("\n   OR ")}`].join("\n"),
     };
 }
@@ -741,12 +749,22 @@ function section(view, query) {
  * @param {Map<string, ViewAnswer>} [answers] - Given, it receives the result
  *   of each generated fence a view with `rows` answers in batches, by the
  *   fence's query, so the fence need not run alone.
+ * @param {object} [config] - Content package and its default calendar.
  * @returns {Promise<Map<string, Map<string, string>>>} Note file to its views,
  *   each keyed by its slug, for every note given at least one.
  */
-export async function eventViewSections(db, records, fileOf, only, answers) {
+export async function eventViewSections(db, records, fileOf, only, answers, config) {
     const out = new Map();
     const all = [...records];
+    const defaultNote = all.find(
+        (record) =>
+            record.package === config?.contentPackage &&
+            record.shortcode === config?.defaultCalendar &&
+            record.type === "lore" &&
+            String(record.subType ?? "").toLowerCase() === "calendar" &&
+            !record.documents,
+    );
+    const defaultCalendar = defaultNote ? selfForms(defaultNote)[0] : undefined;
     if (!all.some((record) => Array.isArray(record?.data?.events) && record.data.events.length))
         return out;
     db.locate?.("event-view-shape");
@@ -810,6 +828,7 @@ export async function eventViewSections(db, records, fileOf, only, answers) {
         for (const view of EVENT_VIEWS) {
             if (!view.applies(record) || authoredSection(record, view.slug)) continue;
             const columns = {
+                ...(defaultCalendar ? { defaultCalendar } : {}),
                 ...(view.slug === "accounts" && roles.has(self[0]) ? { accountRole: true } : {}),
                 ...(view.slug === "chronology" && record.subType === "world" ?
                     { world: true }
