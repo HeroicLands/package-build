@@ -164,12 +164,37 @@ function build(dir: string, ...args: string[]) {
             encoding: "utf8",
         },
     );
-    return { out: `${r.stdout ?? ""}${r.stderr ?? ""}`, status: r.status };
+    return { out: `${r.stdout ?? ""}${r.stderr ?? ""}`, stdout: r.stdout ?? "", status: r.status };
 }
 
 afterAll(() => {
     if (root) fs.rmSync(root, { recursive: true, force: true });
 });
+
+it(
+    "lists PDF assets as JSON when exceptions are configured",
+    () => {
+        const dir = makeRepo("content");
+        try {
+            fs.appendFileSync(
+                path.join(dir, "package-build.config.yaml"),
+                "\nexceptions:\n  - rule: content.page-break-placement\n    address: weapongear-dagger\n    reason: Known\n",
+            );
+            const result = build(dir, "--list-assets");
+            expect(result.status, result.out).toBe(0);
+            expect(JSON.parse(result.stdout)).toEqual([
+                {
+                    id: "core",
+                    title: "The Test Volume",
+                    file: path.join("build", "dist", "sohl-core.pdf"),
+                },
+            ]);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    },
+    SUBPROCESS_TEST_TIMEOUT,
+);
 
 it(
     "filters a PDF page-break exception only on its authored note",

@@ -439,10 +439,13 @@ export function registerContentCommands(cli) {
         .command(
             withIndexPreflight(
                 withSiteExceptions(
-                    withBodyPreflight(pdfCommand(), (config) => Boolean(config.pdf)),
+                    withBodyPreflight(
+                        pdfCommand(),
+                        (config, argv) => Boolean(config.pdf) && !argv.listAssets,
+                    ),
                     "pdf",
                 ),
-                (config) => config.pdf && publishesContentPages(config),
+                (config, argv) => config.pdf && !argv.listAssets && publishesContentPages(config),
             ),
         )
         .command(withIndexPreflight(mapCommand()))
@@ -708,7 +711,12 @@ function withSiteExceptions(command, stage) {
         ...command,
         handler: async (argv) => {
             const config = argv[CONTENT_CONFIG] ?? loadPackConfig();
-            if (!config.exceptions?.length || argv[EXCEPTION_SITE_STAGE]) return handler(argv);
+            if (
+                (stage === "pdf" && argv.listAssets) ||
+                !config.exceptions?.length ||
+                argv[EXCEPTION_SITE_STAGE]
+            )
+                return handler(argv);
             const run = createExceptionRun({
                 runId: createExceptionRunId(),
                 contentPackage: config.contentPackage,
