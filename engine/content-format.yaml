@@ -292,7 +292,7 @@ types:
             - grammar
             - templatePriority
             - masteryLevel
-            - parentSkill
+            - parent
             - names
             - family
             - abbreviation
@@ -765,6 +765,10 @@ claims:
       system: sohl
       source: subType
       target: system.subType
+    - noteType: skill
+      system: sohl
+      source: data.parent
+      target: system.parentSkillCode
     - noteType: skill
       system: hm3
       source: data.masteryLevel

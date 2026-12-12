@@ -64,6 +64,11 @@ const GEAR = new Set([
  * {@link module:engine/item-compiler}'s.
  */
 export class Items extends SystemItemCompiler {
+    /** Fields derived only for a specific note type. */
+    static derivedKeysForType(type) {
+        return type === "skill" ? [{ key: "parentSkillCode", from: "`data.parent`" }] : [];
+    }
+
     /** Compile stock gear with expenses from its indexed producer skill. */
     buildEntry(fm, markdown) {
         const entry = super.buildEntry(fm, markdown);

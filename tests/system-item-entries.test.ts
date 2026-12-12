@@ -1277,3 +1277,125 @@ it("keeps an ordinary HM3 inline item independent of its model catalog", () => {
     expect(items[0]).toMatchObject({ type: "weapongear", name: "Blade" });
     expect(compiler.errorCount).toBe(0);
 });
+
+describe("derived skill parent on embedded items", () => {
+    it.each(["local", "foreign"] as const)(
+        "checks authorability of a %s skill model in its own package",
+        (scope) => {
+            const root = fs.mkdtempSync(path.join(os.tmpdir(), "skill-model-location-"));
+            const actorFile = path.join(root, "actor.md");
+            const skillFile = path.join(root, "skill.md");
+            const pkg = scope === "local" ? "demo" : "other";
+            const model = completeAddress({
+                package: pkg,
+                system: "note",
+                type: "skill",
+                shortcode: "spirit",
+            });
+            fs.writeFileSync(
+                actorFile,
+                `---\ndata:\n  items:\n    - model: ${pkg}-note-skill-spirit\nsohl:\n  system:\n    parentSkillCode: actor-value\n---\n`,
+            );
+            fs.writeFileSync(
+                skillFile,
+                "---\ntype: skill\nsohl:\n  type: skill\n  system:\n    parentSkillCode: invalid\n---\n",
+            );
+            const source = {
+                package: pkg,
+                type: "skill",
+                shortcode: "spirit",
+                name: { full: "Spirit" },
+                file: { path: "skill.md" },
+                sohl: { type: "skill", system: { parentSkillCode: "invalid" } },
+            };
+            const compiler = new Actors({ contentBase: root, dest: root, skipDirectories: [] });
+            compiler.currentNote = { absPath: actorFile };
+            compiler.corpus = { records: scope === "local" ? [source] : [] };
+            compiler.linkIndex = {
+                foreign: new Map(
+                    scope === "foreign" ?
+                        [["other-sohl-skill-spirit", { itemRecord: source }]]
+                    :   [],
+                ),
+            };
+            const diagnostic = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
+            try {
+                const items = compiler.buildEmbeddedItems(
+                    new Map(),
+                    "actor0000000000",
+                    { data: { items: [{ model }] }, sohl: {} },
+                    "test",
+                );
+                if (scope === "local") {
+                    expect(items).toEqual([]);
+                    expect(diagnostic).toHaveBeenCalledOnce();
+                    const [, position] = diagnostic.mock.calls[0];
+                    expect(position.rule).toBe("compile.derived-field-authored");
+                    expect(position.file).toBe(skillFile);
+                    expect(position.line).toBe(6);
+                } else {
+                    expect(items).toHaveLength(1);
+                    expect(compiler.errorCount).toBe(0);
+                    expect(diagnostic).not.toHaveBeenCalled();
+                }
+            } finally {
+                diagnostic.mockRestore();
+                fs.rmSync(root, { recursive: true, force: true });
+            }
+        },
+    );
+
+    it("rejects an authored parent code on an indexed skill model", () => {
+        const compiler = new Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+        const model = completeAddress({
+            package: "demo",
+            system: "note",
+            type: "skill",
+            shortcode: "spirit",
+        });
+        compiler.corpus = {
+            records: [
+                {
+                    package: "demo",
+                    type: "skill",
+                    shortcode: "spirit",
+                    name: { full: "Spirit" },
+                    sohl: { type: "skill", system: { parentSkillCode: "" } },
+                },
+            ],
+        };
+        compiler.linkIndex = { foreign: new Map() };
+        expect(
+            compiler.buildEmbeddedItems(
+                new Map(),
+                "actor0000000000",
+                { data: { items: [{ model }] }, sohl: {} },
+                "test",
+            ),
+        ).toEqual([]);
+        expect(compiler.errorCount).toBeGreaterThan(0);
+    });
+
+    it("rejects an authored overlay but keeps the compiled model parent", () => {
+        const base = { type: "skill", name: "Spirit", system: { parentSkillCode: "magic" } };
+        for (const overlay of [{}, { system: { parentSkillCode: "" } }]) {
+            const compiler = new Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+            const item = compiler.resolveEmbedded(
+                new Map([["skill:spirit", base]]),
+                "actor0000000000",
+                "skill",
+                "spirit",
+                overlay,
+                "items[0]",
+                "test",
+            );
+            if ("system" in overlay) {
+                expect(item).toBeNull();
+                expect(compiler.errorCount).toBeGreaterThan(0);
+            } else {
+                expect(item.system.parentSkillCode).toBe("magic");
+                expect(compiler.errorCount).toBe(0);
+            }
+        }
+    });
+});

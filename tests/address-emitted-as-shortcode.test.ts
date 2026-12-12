@@ -73,6 +73,7 @@ describe("the declarations that state an Address position", () => {
             "affiliation.data.parents",
             "affiliation.data.relations",
             "affiliation.data.seat",
+            "skill.data.parent",
         ]);
     });
 
@@ -343,4 +344,23 @@ it("retains private common skill wrappers for private address reduction", () => 
     const field = declared("commonSkills");
     const secret = { ref: "skill-hidden", secret: true };
     expect(field.read([secret, "skill-public"])).toEqual([secret, "skill-public"]);
+});
+
+it("names the declared note type when a native address is rejected", () => {
+    const field = {
+        name: "data.tongue",
+        to: "tongue",
+        address: { type: "language", accepts: ["language"], noteOnly: true },
+    };
+    const emitted = { tongue: "foo-sohl-language-common" };
+    const findings = reduceAddressFields(emitted, [field], {
+        ...VOCABULARY,
+        types: new Set([...VOCABULARY.types, "language"]),
+    });
+    expect(findings).toEqual([
+        expect.objectContaining({
+            rule: "content.address-note-system",
+            message: "`tongue` must name a language note, not a native Item",
+        }),
+    ]);
 });

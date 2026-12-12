@@ -260,11 +260,17 @@ describe("language-note Address fields", () => {
         );
         expect(encodeAddresses(native).data.assocSkill).toBe(ITEM);
         expect(encodeAddresses(native).sohl.items[0].model).toBe(ITEM);
+        expect(() =>
+            decodeNoteAddresses(
+                { type: "skill", data: { parent: ITEM } },
+                { package: "demo", system: "note" },
+            ),
+        ).toThrow(/names a skill note/);
         const parent = decodeNoteAddresses(
-            { type: "skill", data: { parentSkill: ITEM } },
+            { type: "skill", data: { parent: LANGUAGE } },
             { package: "demo", system: "note" },
         );
-        expect(encodeAddresses(parent).data.parentSkill).toBe(ITEM);
+        expect(encodeAddresses(parent).data.parent).toBe(LANGUAGE);
     });
 
     it("keeps physical short/NOTE records, rows, automatic and custom SQL output equal", async () => {

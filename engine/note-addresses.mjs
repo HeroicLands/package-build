@@ -244,6 +244,9 @@ export function addressPositions(fm, context = {}) {
                 shape,
                 type: field.ref,
                 accepts: field.accepts,
+                ...(field.noteOnly ?
+                    { system: NOTE_SYSTEM, noteOnly: true, noteOnlyLabel: field.ref }
+                :   {}),
                 ...(field.declines === undefined ? {} : { declines: field.declines }),
                 ...(field.anchors ? { anchors: field.anchors } : {}),
                 ...(field.secretReference ? { secretReference: true } : {}),
@@ -507,7 +510,7 @@ function decodePositions(fm, context, refused) {
             if (position.noteOnly && tuple.system !== NOTE_SYSTEM) {
                 const error = Object.assign(
                     new Error(
-                        `\`${path.join(".")}\` names a language note; write ` +
+                        `\`${path.join(".")}\` names a ${position.noteOnlyLabel ?? "language"} note; write ` +
                             `\`${canonicalKey(tuple.package, NOTE_SYSTEM, tuple.type, tuple.shortcode)}\` ` +
                             `instead of the \`${tuple.system}\` document Address`,
                     ),

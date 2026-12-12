@@ -245,6 +245,15 @@ export class SystemItemCompiler extends BasePackCompiler {
     static derivedSystemKeys = Object.freeze([]);
 
     /**
+     * The derived system keys for a note type.
+     * @param {string} type - The note type.
+     * @returns {readonly {key: string, from: string}[]} The derived keys.
+     */
+    static derivedKeysForType(type) {
+        return [];
+    }
+
+    /**
      * Refuse a note authoring a field it may not write.
      *
      * Two rules, which differ in where the value would have come from:
@@ -273,7 +282,12 @@ export class SystemItemCompiler extends BasePackCompiler {
         });
         assertNoDerivedFields(
             fm,
-            /** @type {typeof SystemItemCompiler} */ (this.constructor).derivedSystemKeys,
+            [
+                .../** @type {typeof SystemItemCompiler} */ (this.constructor).derivedSystemKeys,
+                .../** @type {typeof SystemItemCompiler} */ (this.constructor).derivedKeysForType(
+                    fm.type,
+                ),
+            ],
             { block: this.system, absPath: this.currentNote?.absPath },
         );
     }

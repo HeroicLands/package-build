@@ -39,7 +39,6 @@ sohl:
   subType: physical
   skillBaseFormula: "sb(attr.str)"
   combatCategory: none
-  parentSkillCode: ""
   initSkillMult: 0
   masteryLevelBase: null
   improveFlag: false

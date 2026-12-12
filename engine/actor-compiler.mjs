@@ -70,7 +70,7 @@ import { misplacedAnchorSection } from "./anchored-sections.mjs";
 import { BasePackCompiler } from "./base-compiler.mjs";
 import { beingDefaultArt } from "./art-fields.mjs";
 import { contentPackage } from "./content-package.mjs";
-import { isNoteRecord } from "./index-records.mjs";
+import { isNoteRecord, noteFile } from "./index-records.mjs";
 // Which Foundry Actor subtype a note's `type` compiles into, and which note
 // types are actors at all. Looked up in the system's declared map, never
 // inferred from the type itself.
@@ -82,6 +82,7 @@ import { mapsNoteType, noteTypesFor, referencedSubtype, subtypeRow } from "./doc
 // template and names no art of its own carries what a note of its type would.
 import { itemArt, itemFields, itemTypes } from "./item-registry.mjs";
 import { runtimeOnlyIn, runtimeOnlyMessage } from "./runtime-only-fields.mjs";
+import { derivedIn, derivedMessage } from "./derived-fields.mjs";
 // A `model:` is an address, read by the same grammar every wikilink is,
 // so an author writes one form and meets one set of messages.
 import { readQualifier } from "./wikilinks.mjs";
@@ -767,7 +768,7 @@ export class SystemActorCompiler extends BasePackCompiler {
             if (useModel && !systemRead) {
                 const subtype = modelBlock.type;
                 const key = subtype && catalogueKey(subtype, tuple.shortcode, tuple.package);
-                if (key && !itemsMap.has(key)) {
+                if (subtype) {
                     const ItemCompiler = this.constructor.itemCompiler;
                     if (!ItemCompiler)
                         throw new Error(
@@ -782,48 +783,81 @@ export class SystemActorCompiler extends BasePackCompiler {
                     compiler.linkIndex = this.linkIndex;
                     compiler.corpus = this.corpus;
                     compiler.populationAudience = this.populationAudience;
-                    compiler.currentNote = this.currentNote;
-                    const built = compiler.buildEntry(source, "");
-                    this.errorCount += compiler.errorCount;
-                    for (const [findingKey, finding] of compiler.emittedFindings)
-                        if (!this.emittedFindings.has(findingKey))
-                            this.emittedFindings.set(findingKey, finding);
-                    if (compiler.errorCount) continue;
-                    const documentation = this.linkIndex?.foreign?.get(renderAddress(tuple));
-                    const localDoc = this.corpus?.records?.find(
-                        (record) =>
-                            isAddressTuple(record.documents) &&
-                            renderAddress(record.documents) ===
-                                canonicalKey(
-                                    tuple.package,
-                                    ownDocumentSystem(tuple.type),
-                                    tuple.type,
-                                    tuple.shortcode,
-                                ),
-                    );
-                    const anchors = documentation?.anchors ?? localDoc?.foundry?.note?.anchors;
-                    const page = anchors?.description ?? anchors?.$lead;
-                    if (page)
-                        built.system[this.constructor.itemDescriptionField] =
-                            `@UUID[${page}]{${built.name}}`;
-                    else if (documentation?.uuid || localDoc?.foundry?.note?.uuid) {
-                        this.noteError(
-                            `${ctx}: data.items[${sourceIndex}] model's documentation has no published page; ` +
-                                "publish its documentation with a page or correct the model address and fetch the updated index",
-                            {
-                                ...positionOfFrontmatterPath(
-                                    this.currentNote?.absPath ?
-                                        fs.readFileSync(this.currentNote.absPath, "utf8")
-                                    :   "",
-                                    ["data", "items", sourceIndex, "model"],
-                                ),
-                                rule: "actor.item-model-documentation-unpublished",
-                            },
-                        );
+                    const localModel = this.#itemNotes?.get(renderAddress(tuple)) === source;
+                    const modelFile =
+                        localModel && source.file?.path ? noteFile(this.contentBase, source) : null;
+                    compiler.currentNote = modelFile ? { absPath: modelFile } : undefined;
+                    try {
+                        if (localModel) compiler.assertAuthorable(source);
+                    } catch (err) {
+                        if (modelFile) {
+                            this.noteError(err.message, {
+                                file: modelFile,
+                                ...err.position,
+                                rule: err.rule,
+                            });
+                        } else {
+                            const position = positionOfFrontmatterPath(
+                                this.currentNote?.absPath ?
+                                    fs.readFileSync(this.currentNote.absPath, "utf8")
+                                :   "",
+                                ["data", "items", sourceIndex, "model"],
+                            );
+                            this.noteError(
+                                `${ctx}: model "${renderAddress(tuple)}": ${err.message}`,
+                                {
+                                    ...position,
+                                    rule: err.rule,
+                                },
+                            );
+                        }
                         this.errorCount++;
                         continue;
                     }
-                    itemsMap.set(key, built);
+                    compiler.currentNote = this.currentNote;
+                    if (key && !itemsMap.has(key)) {
+                        const built = compiler.buildEntry(source, "");
+                        this.errorCount += compiler.errorCount;
+                        for (const [findingKey, finding] of compiler.emittedFindings)
+                            if (!this.emittedFindings.has(findingKey))
+                                this.emittedFindings.set(findingKey, finding);
+                        if (compiler.errorCount) continue;
+                        const documentation = this.linkIndex?.foreign?.get(renderAddress(tuple));
+                        const localDoc = this.corpus?.records?.find(
+                            (record) =>
+                                isAddressTuple(record.documents) &&
+                                renderAddress(record.documents) ===
+                                    canonicalKey(
+                                        tuple.package,
+                                        ownDocumentSystem(tuple.type),
+                                        tuple.type,
+                                        tuple.shortcode,
+                                    ),
+                        );
+                        const anchors = documentation?.anchors ?? localDoc?.foundry?.note?.anchors;
+                        const page = anchors?.description ?? anchors?.$lead;
+                        if (page)
+                            built.system[this.constructor.itemDescriptionField] =
+                                `@UUID[${page}]{${built.name}}`;
+                        else if (documentation?.uuid || localDoc?.foundry?.note?.uuid) {
+                            this.noteError(
+                                `${ctx}: data.items[${sourceIndex}] model's documentation has no published page; ` +
+                                    "publish its documentation with a page or correct the model address and fetch the updated index",
+                                {
+                                    ...positionOfFrontmatterPath(
+                                        this.currentNote?.absPath ?
+                                            fs.readFileSync(this.currentNote.absPath, "utf8")
+                                        :   "",
+                                        ["data", "items", sourceIndex, "model"],
+                                    ),
+                                    rule: "actor.item-model-documentation-unpublished",
+                                },
+                            );
+                            this.errorCount++;
+                            continue;
+                        }
+                        itemsMap.set(key, built);
+                    }
                 }
             }
             const overlay = { ...fields, system: fields.system ?? {} };
@@ -1066,6 +1100,22 @@ export class SystemActorCompiler extends BasePackCompiler {
                 `${ctx}: ${indexKey}: ` +
                     `${runtimeOnlyMessage(`${indexKey}.system.${runtimeOnly.to}`, runtimeOnly)}.`,
                 { ...where(), rule: "actor.item-runtime-only-field" },
+            );
+            this.errorCount++;
+            return null;
+        }
+
+        const [derived] = derivedIn(
+            overlay?.system,
+            this.constructor.itemCompiler.derivedKeysForType(noteType ?? type),
+        );
+        if (derived) {
+            this.noteError(
+                `${ctx}: ${indexKey}: ${derivedMessage(`${indexKey}.system.${derived.key}`, derived.from)}.`,
+                {
+                    ...where(),
+                    rule: "compile.derived-field-authored",
+                },
             );
             this.errorCount++;
             return null;

@@ -150,6 +150,21 @@ describe("the art a compiled sohl item actually gets", () => {
         sohl: { subType: "physical", templatePriority: null },
     };
 
+    it("compiles a skill's parent address to the native parent shortcode", () => {
+        const pack = compiler();
+        pack.linkIndex = {
+            contentPackage: "sohl",
+            types: new Set(["skill"]),
+            packages: new Set(["sohl"]),
+        } as any;
+        const entry = pack.buildEntry(
+            { ...SKILL_FM, data: { parent: "sohl-note-skill-spirit" } },
+            "",
+        );
+        expect(entry.system.parentSkillCode).toBe("spirit");
+        expect(pack.errorCount).toBe(0);
+    });
+
     it("is the map's entry, exactly as before the art moved", () => {
         // Routing art through configuration must not change a single compiled
         // path for this package. `DEFAULT_ITEM_ART` names the `sohl` package's

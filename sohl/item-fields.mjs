@@ -1152,12 +1152,12 @@ export const ITEM_FIELDS = Object.freeze({
             describe: "Which combat role the skill fills, if any.",
         },
         {
-            name: "parentSkillCode",
+            name: "data.parent",
             to: "parentSkillCode",
-            code: "skill",
-            ...AS_AUTHORED,
+            ...BLANK_IS_DEFAULT,
             default: "",
-            describe: "Shortcode of the skill this one specializes, for a specialization.",
+            address: { type: "skill", accepts: ["skill"], noteOnly: true },
+            describe: "The skill this specialization builds on, by Address.",
         },
         {
             name: "adoptParentMasteryLevel",

@@ -37,7 +37,7 @@ export const CONTENT_INDEX_RULES = ownedBy(PIPELINE_STAGES, [
     { code: "content.address-type", description: "An address names an accepted type." },
     {
         code: "content.address-note-system",
-        description: "A language reference names a note address.",
+        description: "A note reference names a note address.",
     },
     {
         code: "content.secret-reference-key",

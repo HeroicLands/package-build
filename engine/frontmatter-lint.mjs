@@ -789,6 +789,9 @@ function checkDataReferences(note, field, value, segments, context, index) {
             if (accepted && !acceptsType(tuple, accepted)) {
                 reason = `accepts ${accepted.join(" or ")}, not ${tuple.type}`;
                 rule = "content.address-type";
+            } else if (field.noteOnly && tuple.system !== "note") {
+                reason = `names a ${field.ref} note, not a native Item`;
+                rule = "content.address-note-system";
             } else if (
                 index?.addressHit &&
                 (!slot || slot.declines !== undefined) &&

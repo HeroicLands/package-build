@@ -109,6 +109,7 @@ export const ADDRESS_FIELD_SHAPES = Object.freeze(["value", "items", "keys"]);
  * @property {"value"|"items"|"keys"} [holds] - Where the Addresses are.
  *   Defaults to `value`.
  * @property {"uuid"} [emit] - Resolve each exact target to its published Item UUID.
+ * @property {boolean} [noteOnly] - Require an address in the note system.
  * @property {boolean} [secretReference] - The position accepts private reference wrappers.
  */
 
@@ -244,6 +245,13 @@ function readOne(written, field, defaults, seen, findings, shape, vocabulary) {
         return undefined;
     }
 
+    if (field.address.noteOnly && tuple.system !== "note") {
+        report(
+            `\`${key}\` must name a ${field.address.type} note, not a native Item`,
+            "content.address-note-system",
+        );
+        return undefined;
+    }
     const address = renderAddress(tuple);
     if (field.address.emit === "uuid") {
         const target =
@@ -302,7 +310,7 @@ function positionDefaults(position, vocabulary) {
         // Derived from the type rather than taken from the block the value sits
         // in: an affiliation address names a SoHL Item, a place address names a
         // core document, and both are written inside the same `sohl:` block.
-        system: systemOf(position.type, KNOWN_DOCUMENT_SUBTYPE_MAPS),
+        system: position.noteOnly ? "note" : systemOf(position.type, KNOWN_DOCUMENT_SUBTYPE_MAPS),
         type: position.type,
         accepts,
     };

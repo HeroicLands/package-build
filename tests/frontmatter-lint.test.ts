@@ -1014,3 +1014,29 @@ describe("vehicle text entry diagnostics", () => {
         expect(tracker.counts()).toEqual([1]);
     });
 });
+
+it("names the declared reference type when a note-only address names a native item", () => {
+    const skill = NOTE_VOCABULARY.skill;
+    const vocabulary = {
+        ...NOTE_VOCABULARY,
+        skill: {
+            ...skill,
+            data: skill.data.map((field) =>
+                field.name === "parent" ? { ...field, ref: "place", accepts: ["place"] } : field,
+            ),
+        },
+    };
+    const findings = lintNote(note("skill", {}, { data: { parent: "demo-sohl-place-common" } }), {
+        schemas: NOTE_SCHEMAS,
+        vocabulary,
+        addressContext: { package: "demo" },
+    } as any);
+    expect(findings).toEqual(
+        expect.arrayContaining([
+            expect.objectContaining({
+                rule: "content.address-note-system",
+                message: expect.stringContaining("names a place note, not a native Item"),
+            }),
+        ]),
+    );
+});

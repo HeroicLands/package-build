@@ -209,6 +209,7 @@ import {
  * would trust it.
  *
  * @typedef {object} DataFieldSpec
+ * @property {boolean} [noteOnly] - The address names a note rather than a native document.
  * @property {string} name - The key under `data:`, dotted for a nested one
  *   (`charges.value`).
  * @property {"string"|"number"|"boolean"|"list"|"map"|"scalar-or-map"|"address"|"address-or-string"|"shortcode"} [kind] -
@@ -2543,10 +2544,11 @@ export const NOTE_VOCABULARY = Object.freeze({
             TEMPLATE_PRIORITY,
             { name: "masteryLevel", ...NUM, describe: "Mastery before any modifier." },
             {
-                name: "parentSkill",
+                name: "parent",
                 ...LINK,
                 ref: "skill",
                 accepts: ["skill"],
+                noteOnly: true,
                 describe: "The skill this one specializes.",
             },
             NAMES_FIELD,

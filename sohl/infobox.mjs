@@ -166,7 +166,7 @@ export const SOHL_FIELD_PRESENTATION = Object.freeze({
     initSkillMult: Object.freeze({ label: "Init multiplier" }),
     initDiceFormula: Object.freeze({ label: "Initiative dice" }),
     valueDesc: Object.freeze({ label: "Scale" }),
-    parentSkillCode: Object.freeze({ label: "Specializes" }),
+    "skill.parent": Object.freeze({ label: "Specializes" }),
     assocSkillCode: Object.freeze({ label: "Associated skill" }),
     assocAffiliationCode: Object.freeze({ label: "Associated affiliation" }),
     bodyLocationCode: Object.freeze({ label: "Body location" }),

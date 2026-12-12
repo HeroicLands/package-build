@@ -817,14 +817,11 @@ dependency. Its `system.commonSkills` contains the exact published Item UUIDs,
 including each foreign module's own pack name. Native skill lookup uses those
 UUIDs; the journal, website and book use documentation links for presentation.
 
-**A `Code` suffix marks a different thing.** `system.assocSkillCode`,
-`system.assocAffiliationCode` and `system.parentSkillCode` hold a `Shortcode` at
-both ends — each is authored as one, under `<system>.system`, and emitted verbatim
-— so no Address is reduced into them and none of them has a shared source. A value
-carrying a separator is refused there by the shortcode charset rather than read as
-an Address. `data.assocSkill`, `data.assocAffiliation` and `data.parentSkill` are
-properties of the **page**: each is an Address naming the note an infobox row
-links to, and none reaches a compiled document.
+**A skill's parent is an Address.** `data.parent` names a skill note; the
+compiled SoHL skill carries that Address's shortcode in `system.parentSkillCode`.
+A root skill omits `data.parent`. The separate `system.assocSkillCode` and
+`system.assocAffiliationCode` fields hold authored Shortcodes, while
+`data.assocSkill` and `data.assocAffiliation` name notes for the page.
 
 ### The note vocabulary, and how it maps
 
@@ -7236,7 +7233,7 @@ SoHL sets `system.quantity` to `1` for each compendium item.
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `templatePriority`                         | `number`                                                                                                            | Template priority, _null_ = not a template                                                                                                                                                     |
 | `masteryLevel`                             | `number`                                                                                                            | HM3 mastery level                                                                                                                                                                              |
-| `parentSkill`                              | `Address`                                                                                                           | Parent skill this skill specializes                                                                                                                                                            |
+| `parent`                                   | `Address`                                                                                                           | Parent skill this skill specializes                                                                                                                                                            |
 | `names`                                    | `{ pattern, given, en?, <name>... }`                                                                                | `language` only: how its speakers are named, for `package-build npc new` — see [name lists](#name-lists)                                                                                       |
 | `names.pattern`                            | `string`, `string[]` or map of `gender` words to either, required                                                   | Placeholders such as `{given}`, `{given.male}` and `{clan}`, each naming a list, with literal text around them; a list states several forms, a map each gender's forms                         |
 | `names.given`                              | list of names or map of `gender` words to lists, required                                                           | One shared list for every gender, or a map requiring `female` and `male`                                                                                                                       |
@@ -8329,14 +8326,14 @@ If an `hm3` property is present, an HM3 item of type "skill" is created.
 
 Note: `hm3.system.type` (skill types) use the values "Craft", "Physical", "Communication", "Combat", "Magic", and "Ritual". These do not cleanly map to the `subType` values. Because of this, the `hm3.system.type` value must be specified with the appropriate value when defining HM3 skills.
 
-`system.parentSkillCode` is authored under `sohl.system` as the shortcode of the
-skill this one specializes, and has no shared source; `data.parentSkill` names that
-skill as an Address, for the page.
+`data.parent` names the skill this one specializes. The compiler writes the
+parent's shortcode to `system.parentSkillCode`; a root skill omits the parent.
 
-| shared source       | → sohl           | → hm3                 |
-| ------------------- | ---------------- | --------------------- |
-| `subType`           | `system.subType` | See notes above       |
-| `data.masteryLevel` | NA               | `system.masteryLevel` |
+| shared source       | → sohl                   | → hm3                 |
+| ------------------- | ------------------------ | --------------------- |
+| `subType`           | `system.subType`         | See notes above       |
+| `data.masteryLevel` | NA                       | `system.masteryLevel` |
+| `data.parent`       | `system.parentSkillCode` | NA                    |
 
 SoHL reads a skill’s base mastery from `sohl.masteryLevelBase`.
 

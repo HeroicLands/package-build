@@ -47,6 +47,42 @@ const messages = (findings: Array<{ message: string }>) =>
 const opts = { schemas: NOTE_SCHEMAS as any, vocabulary: NOTE_VOCABULARY };
 
 describe("the `data:` container is closed", () => {
+    it("accepts skill parents as skill addresses and refuses folder parents", () => {
+        const skill = note("skill", { subType: "lore", data: { parent: "skill-spirit" } });
+        const withPackage = { ...opts, addressContext: { package: "world" } };
+        expect(messages(lintNote(skill, withPackage))).not.toContain("data.parent");
+        const folder = note("skill", { subType: "lore", data: { parent: "folder-spirit" } });
+        expect(messages(lintNote(folder, withPackage))).toMatch(/data\.parent.*accepts skill/);
+        const old = note("skill", { subType: "lore", data: { parentSkill: "skill-spirit" } });
+        expect(messages(lintNote(old, opts))).toContain('"parentSkill" is not a `data:` property');
+    });
+
+    it("resolves an abbreviated skill parent as a skill even when a folder shares its shortcode", () => {
+        const index = {
+            contentPackage: "world",
+            notes: [],
+            types: new Set(Object.keys(NOTE_VOCABULARY)),
+            packages: new Set(["world"]),
+            addressHit: (address: string) => (address === "world-none-folder-spirit" ? {} : null),
+        };
+        const fm = note("skill", { subType: "lore", data: { parent: "spirit" } });
+        const findings = lintNote(fm, { ...opts, index } as any);
+        expect(messages(findings)).toContain("world-note-skill-spirit");
+        expect(findings).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ rule: "frontmatter.address-unresolved" }),
+            ]),
+        );
+        index.addressHit = (address: string) =>
+            ["world-none-folder-spirit", "world-note-skill-spirit"].includes(address) ? {} : null;
+        const both = lintNote(fm, { ...opts, index } as any);
+        expect(both).not.toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ rule: "frontmatter.address-unresolved" }),
+            ]),
+        );
+    });
+
     it("accepts an event on every lore subtype, and on a place and an affiliation", () => {
         const event = { when: "412.1", summary: "The town is founded." };
         for (const subType of subTypes("lore") ?? []) {

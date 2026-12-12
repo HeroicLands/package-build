@@ -25,6 +25,9 @@ import { EXPRESSION_HELPERS } from "../engine/markdown-expressions.mjs";
 import { PAGE_LIST_ATTRIBUTES } from "../engine/page-lists.mjs";
 import { ASSET_RECORD_FIELDS } from "../engine/asset-index.mjs";
 import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
+import { decodeNoteAddresses, encodeAddresses } from "../engine/note-addresses.mjs";
+import { reduceAddressFields } from "../engine/address-fields.mjs";
+import { Items } from "../sohl/items.mjs";
 import schema from "./fixtures/content-format/schema-sohl.json";
 
 /** Build one type's `system` block from a bare `sohl:` block. */
@@ -380,6 +383,54 @@ describe("the rendered field and rule text uses American spelling", () => {
 });
 
 describe("the declarations preserve the vocabulary they replaced", () => {
+    it("derives a skill's parent shortcode from its skill address", () => {
+        const fields = ITEM_FIELDS.skill;
+        for (const parent of ["spirit", "skill-spirit", "world-note-skill-spirit"]) {
+            const fm = decodeNoteAddresses(
+                { type: "skill", subType: "lore", data: { parent }, sohl: { subType: "lore" } },
+                { package: "world" },
+            );
+            expect(encodeAddresses(fm).data.parent).toBe("world-note-skill-spirit");
+            const system = build("skill", {}, fm);
+            expect(reduceAddressFields(system, fields, { package: "world" })).toEqual([]);
+            expect(system.parentSkillCode).toBe("spirit");
+        }
+        expect(build("skill", { subType: "lore" }, { type: "skill" }).parentSkillCode).toBe("");
+        expect(
+            build("skill", { subType: "lore" }, { type: "skill", data: { parent: null } })
+                .parentSkillCode,
+        ).toBe("");
+        const invalid = build(
+            "skill",
+            { subType: "lore" },
+            {
+                type: "skill",
+                data: { parent: "world-none-folder-spirit" },
+            },
+        );
+        expect(
+            reduceAddressFields(invalid, fields, {
+                package: "world",
+                packages: new Set(["world"]),
+                types: new Set(["skill", "folder"]),
+            }),
+        ).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ rule: "compile.address-field-unaccepted" }),
+            ]),
+        );
+    });
+
+    it("refuses an authored system parent code on a skill", () => {
+        const compiler = Object.create(Items.prototype);
+        expect(() =>
+            compiler.assertAuthorable({
+                type: "skill",
+                sohl: { system: { parentSkillCode: "spirit" } },
+            }),
+        ).toThrow(/data\.parent/);
+    });
+
     it("keeps a skill's unset mastery level distinct from zero", () => {
         expect(build("skill", { subType: "craft" }).masteryLevelBase).toBeNull();
         expect(

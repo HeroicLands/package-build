@@ -363,7 +363,7 @@ export const NOTE_FIELD_PRESENTATION = Object.freeze({
 
     assocSkill: Object.freeze({ label: "Skill" }),
     assocAffiliation: Object.freeze({ label: "Affiliation" }),
-    parentSkill: Object.freeze({ label: "Specializes" }),
+    "skill.parent": Object.freeze({ label: "Specializes" }),
     "governance.model": Object.freeze({ label: "Government" }),
     "governance.summary": Object.freeze({ label: "How it governs" }),
     "governance.ranks": Object.freeze({ label: "Ranks" }),
