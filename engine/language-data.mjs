@@ -830,6 +830,18 @@ export function checkLanguageData(note, { index, types } = {}) {
     const foreignRows = [];
     listOf(data.register).forEach((row, i) => {
         if (!isMap(row)) return;
+        listOf(row.built).forEach((piece, j) => {
+            const path = ["data", "register", i, "built", j];
+            if (piece == null || (typeof piece === "string" && !piece.trim()))
+                findings.push(
+                    finding(
+                        path,
+                        "error",
+                        `\`${label(path)}\` must be a nonempty string or a map with form and language`,
+                    ),
+                );
+            if (isMap(piece)) findings.push(...language(piece.language, [...path, "language"]));
+        });
         if (row.tongue == null && row.kind == null)
             findings.push(
                 finding(

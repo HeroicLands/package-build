@@ -23,7 +23,8 @@
  * a tongue's `language` is `tongue_language`, an element's `position` is
  * `element_position`, and a cognate form's language is `form_language`.
  *
- * - `register` — one row per `data.register` entry, with `built_text` and
+ * - `register` — one row per `data.register` entry, with `built_text`,
+ *   `built_parts` (each piece's form, source language and gloss), and
  *   `notes`, every note in the language's `data.scope` carrying the name — of
  *   the whole package, for a language stating no scope: as its full name,
  *   an alias or a part of its name, as a rank or an office title, or as the
@@ -46,7 +47,7 @@
  */
 
 import { SHARED_SOUNDS } from "./encoding-standard.mjs";
-import { isLanguageRecord, noteAddressOf } from "./word-rows.mjs";
+import { builtPieceResolver, isLanguageRecord, noteAddressOf } from "./word-rows.mjs";
 import {
     ANY_NAME,
     CALLING_CLOSING_KEYS,
@@ -81,6 +82,7 @@ export const REGISTER_COLUMNS = Object.freeze([
     ...IDENTITY,
     ...REGISTER_KEYS,
     "built_text",
+    "built_parts",
     "notes",
 ]);
 /** Every column of the `retired` relation, in order. */
@@ -209,7 +211,12 @@ const LIST = "VARCHAR[]";
  * @type {Readonly<Record<string, Readonly<Record<string, string>>>>}
  */
 export const LANGUAGE_COLUMN_TYPES = Object.freeze({
-    register: { position: "BIGINT", built: LIST, notes: LIST },
+    register: {
+        position: "BIGINT",
+        built: LIST,
+        built_parts: "STRUCT(form VARCHAR, language VARCHAR, gloss VARCHAR)[]",
+        notes: LIST,
+    },
     retired: { position: "BIGINT", instead: LIST },
     tongues: { position: "BIGINT" },
     scope: {},
@@ -446,6 +453,10 @@ export function registerRows(records, all = records) {
     const every = [...all];
     // The language note's own record, never the journal sharing its Address.
     const languages = new Map(languagesOf(every));
+    const resolvePieces = builtPieceResolver({
+        languages: languages.keys(),
+        dataOf: (key) => languages.get(key)?.data ?? (languages.has(key) ? {} : undefined),
+    });
     const byLanguage = new Map();
     const namesOf = (language) => {
         if (!byLanguage.has(language)) {
@@ -462,20 +473,21 @@ export function registerRows(records, all = records) {
         }
         return byLanguage.get(language);
     };
-    return listRows(records, (data) => data.register, REGISTER_KEYS, { lists: ["built"] }).map(
-        (row) => {
-            const built = row.built ?? [];
-            const names = namesOf(row.language);
-            const notes = [...(names.get(nameKey(row.name)) ?? [])]
-                .filter((address) => visible.has(address.split("#")[0]))
-                .sort(compare);
-            return {
-                ...row,
-                built_text: built.length ? built.join(" + ") : null,
-                notes: notes.length ? notes : null,
-            };
-        },
-    );
+    return listRows(records, (data) => data.register, REGISTER_KEYS).map((row) => {
+        const parts = resolvePieces(row, row.language);
+        const built = parts.map((part) => part.form);
+        const names = namesOf(row.language);
+        const notes = [...(names.get(nameKey(row.name)) ?? [])]
+            .filter((address) => visible.has(address.split("#")[0]))
+            .sort(compare);
+        return {
+            ...row,
+            built: Array.isArray(row.built) ? built : null,
+            built_text: built.length ? built.join(" + ") : null,
+            built_parts: parts.length ? parts : null,
+            notes: notes.length ? notes : null,
+        };
+    });
 }
 
 /**

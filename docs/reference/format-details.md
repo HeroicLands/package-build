@@ -3704,7 +3704,7 @@ states them:
 | `position`                  | Its place in the note's `data.words`, from `0`. `ORDER BY position` is the note's own order.                                                |
 | `form`, `class`, `gloss`, … | Every key of a word, each its own column under its own name. `name_sort` reads as the form where the word states none.                      |
 | `built_text`                | The `built` pieces joined with `+`, as `wulf- + -rith`; `NULL` for a root word.                                                             |
-| `built_parts`               | The pieces as a list of `{ form, gloss }`, each glossed from a word or affix of the same language, with a `NULL` gloss where none is.       |
+| `built_parts`               | The pieces as a list of `{ form, gloss }`, resolved in each piece's source language and its lineage; an unmatched piece has a `NULL` gloss. |
 | `senses`                    | The word's senses as a list, one per entry of a `gloss` list, or the one `gloss` states; `gloss` itself reads as the senses joined by `; `. |
 | `attested`                  | The Addresses of the notes whose prose cites the word, derived as [a language's words](#a-languages-words) says; `NULL` where none does.    |
 
@@ -3734,7 +3734,7 @@ for the keys.
 
 | Relation         | Read from                       | Columns beyond `language` and `position`                                                                                                                                                                                                                                                                                                                                   |
 | ---------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `register`       | `data.register`                 | `name`, `tongue`, `kind`, `built` (a list), `gloss`, `why`, `built_text` (the pieces joined with `+`), and `notes`: every note of the package carrying the name, derived from the index, `NULL` where none does                                                                                                                                                            |
+| `register`       | `data.register`                 | `name`, `tongue`, `kind`, `built` (a list), `gloss`, `why`, `built_text` (the forms joined with `+`), `built_parts` (each `{ form, language, gloss }` resolved in its source language), and `notes`: every note of the package carrying the name, derived from the index, `NULL` where none does                                                                           |
 | `tongues`        | `data.tongues`                  | `tag`, `meaning`, and `tongue_language`, the tongue's `language`                                                                                                                                                                                                                                                                                                           |
 | `retired`        | `data.retired`                  | `form`, `instead` (always a list, `NULL` where nothing is written instead), `why`                                                                                                                                                                                                                                                                                          |
 | `scope`          | `data.scope`                    | No `position`: `kind`, the key the value is under (`folders`, `cultures`, `lore`, `parents`, `addresses`, `types` or `skip`), and `value`, an Address in its canonical form or a type                                                                                                                                                                                      |
@@ -7280,7 +7280,9 @@ SoHL sets `system.quantity` to `1` for each compendium item.
 | `words[].source.kind`                      | `inherited`, `borrowed`, `kept`, `worn`, `coined`, `substrate` or `island`, required                                | How the word came into the language                                                                                                                                                            |
 | `words[].source.language`                  | `Address`                                                                                                           | The language a `borrowed` word came from, naming a skill note with `subType: language`; required for `borrowed`                                                                                |
 | `words[].source.form`                      | `string`                                                                                                            | The form the word had in its source, bare                                                                                                                                                      |
-| `words[].built`                            | `string[]`                                                                                                          | The pieces the word is built from, in order, as the note's words and affixes write them; absent for a root word                                                                                |
+| `words[].built`                            | `(string or { form, language })[]`                                                                                  | The pieces the word is built from, in order, with an optional source language per piece; absent for a root word                                                                                |
+| `words[].built[].form`                     | `string`                                                                                                            | A mapped piece's required nonempty spelling, including joining hyphens                                                                                                                         |
+| `words[].built[].language`                 | `Address`                                                                                                           | A mapped piece's required source language, a language skill whose lineage supplies its gloss                                                                                                   |
 | `words[].note`                             | `string`                                                                                                            | What a source says of the word beyond its pieces, as a cognate it is read with                                                                                                                 |
 | `words[].pronunciation`                    | `string`                                                                                                            | A respelling, as `sol-MEH-reh`: letters, apostrophes and hyphens, at most one syllable in capitals                                                                                             |
 | `words[].tones`                            | `string`                                                                                                            | A tone pattern, as `LHL`                                                                                                                                                                       |
@@ -7313,7 +7315,9 @@ SoHL sets `system.quantity` to `1` for each compendium item.
 | `register[].name`                          | `string`, required                                                                                                  | The name, as the setting writes it                                                                                                                                                             |
 | `register[].tongue`                        | `string`                                                                                                            | A tag `tongues` declares, or `translation`; a row states a `tongue`, a `kind`, or both                                                                                                         |
 | `register[].kind`                          | `byname`, `given`, `place`, `body`, `deity`, `people` or `work`                                                     | What kind of name it is, as the paragraph below lists the kinds                                                                                                                                |
-| `register[].built`                         | `string[]`                                                                                                          | The pieces the name is built from, as a word's `built` writes them                                                                                                                             |
+| `register[].built`                         | `(string or { form, language })[]`                                                                                  | The pieces the name is built from, as a word's `built` writes them                                                                                                                             |
+| `register[].built[].form`                  | `string`                                                                                                            | A mapped piece's required nonempty spelling, including joining hyphens                                                                                                                         |
+| `register[].built[].language`              | `Address`                                                                                                           | A mapped piece's required source language, a language skill whose lineage supplies its gloss                                                                                                   |
 | `register[].gloss`                         | `string`                                                                                                            | What the name means, where the pages give its sense                                                                                                                                            |
 | `register[].why`                           | `string`                                                                                                            | Why the name stands outside the pattern the language's names are built by                                                                                                                      |
 | `retired`                                  | `{ form, instead?, why }[]`                                                                                         | `language` only: the forms the setting does not write                                                                                                                                          |
@@ -7699,15 +7703,28 @@ word came from in `language`, a language Address; `inherited`, `kept` and
 and `island` give neither. A form is written bare: a renderer supplies its own
 italics and its own asterisk.
 
-**`built` names the pieces a word is made of**. Each piece resolves against
-words, then affixes, then elements of its language, followed by each ancestor
+**`built` names the pieces a word is made of**. Each entry is a nonempty
+string or a map with exactly `form` and `language`, both required. A string
+uses the word's language; a map names the source language by Address. For
+example, `built: [shared, {form: old-, language: skill-parentlng}]` takes
+`shared` from the word's language and `old-` from the named language. Each
+piece resolves against words, then affixes, then elements of its selected
+language, followed by each ancestor
 in `data.family` order. An element matches its `form` or an entry in `variants`
 and supplies its `sense` as the gloss. A piece written with different joining
 hyphens still matches (`am-` finds the word `am`); exact spellings throughout
 the lineage are checked first. A closing ending such as `-a` cannot match a
 link element such as `-a-` through this fallback, but can match another eligible
-word, affix or element. An affix also matches its declared front-vowel form, `front`. Case and
-accents remain significant.
+word, affix or element. An affix also matches its declared front-vowel form,
+`front`. Case and accents remain significant. An explicit source never falls
+back to the containing language. A malformed piece or a source that is not a
+resolvable language note is an error at the authored field.
+
+The `words.built` column contains the piece forms as a string list, and
+`built_text` joins those forms with `+`. `built_parts` and the dictionary's
+etymology contain `{ form, gloss }` entries in authored order. A mapped source
+specifies a piece's etymology; a word that needs a native spelling assembled
+across languages states its complete `native` writing.
 
 **A gloss is one sense or a list of them.** A list states one sense per entry,
 and a dictionary numbers them: `zethu` glossed `[writing, a scribe]` prints
@@ -7993,6 +8010,40 @@ written: the `register` relation derives it from the index — every note in
 affiliation in `scope` having it as a rank or office title, and every anchor of
 a note in `scope` having it as its name. A folder note carries no name, and a
 language that states no `scope` reads every note of the package.
+
+A register row's `tongue` supplies the default source for its `built` pieces:
+the `language` of that tag in this note's `data.tongues`. A tag with no
+language or an omitted tongue uses the containing language. `translation`
+always uses the containing language, even when its declared tag names another
+language.
+For `other:<tongue>` and `exonym:<tongue>`, the suffix identifies the unique
+language named by that plain tag in the language notes' `data.tongues`.
+A piece's `{form, language}` overrides that default and uses the named
+language's lineage, with the same matching precedence as a word's pieces.
+
+```yaml
+tongues:
+  - { tag: borrowed, meaning: a borrowed name, language: skill-borrowlng }
+register:
+  - name: Mixed
+    tongue: borrowed
+    built:
+      - shared
+      - { form: old-, language: skill-parentlng }
+```
+
+Here `shared` takes its gloss from `skill-borrowlng` and `old-` from
+`skill-parentlng`. `register.built` contains just the forms as strings, and
+`built_text` joins them with `+`. `register.built_parts` supplies each
+piece's `form`, selected `language` Address and `gloss`, in authored order.
+An unmatched piece has a null gloss; incomplete register etymologies do not
+produce unmatched-piece warnings. Authors can inspect them with a query:
+
+```sql
+SELECT name, piece.form, piece.language
+FROM (SELECT name, unnest(built_parts) AS piece FROM register)
+WHERE piece.gloss IS NULL
+```
 
 **A row's `kind` says what kind of proper name it is.** `given` and `byname`
 are a person's given name and byname, and `place` is a place's name; these

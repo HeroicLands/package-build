@@ -162,6 +162,15 @@ export const STRUCTURED_ADDRESSES = Object.freeze([
         type: "place",
         accepts: ["place"],
     },
+    ...["words", "register"].map((list) => ({
+        noteType: "skill",
+        path: ["data", list, "*", "built", "*", "language"],
+        shape: "value",
+        type: "skill",
+        accepts: ["skill"],
+        lenient: true,
+        noteOnly: true,
+    })),
     // A language's Addresses and a glossary entry's language, read leniently:
     // a value that is no Address stays as written, for the language or
     // glossary check to refuse at its own key.

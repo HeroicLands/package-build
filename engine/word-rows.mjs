@@ -45,6 +45,7 @@ import {
     GLOSSARY_ENTRY_KEYS,
     LANGUAGE_SUBTYPE,
     WORD_KEYS,
+    builtPieceForm,
     glossSenses,
     glossText,
 } from "./word-terms.mjs";
@@ -223,6 +224,69 @@ export function languageLineages(records) {
 }
 
 /**
+ * Resolve built pieces in their named language, a register row's tongue, or
+ * the containing language. Each source uses its own complete lineage.
+ *
+ * @param {object} reader
+ * @param {Iterable<string>} reader.languages - The known language keys.
+ * @param {(key: string) => object|undefined} reader.dataOf - A language's data.
+ * @param {(value: unknown) => string|undefined} [reader.keyOf] - An Address key.
+ * @returns {(row: object, language: string) => Array<{form: string, language: string|null, gloss: string|null}>}
+ */
+export function builtPieceResolver({
+    languages,
+    dataOf,
+    keyOf = (value) => (typeof value === "string" && value ? value : undefined),
+}) {
+    const tags = new Map();
+    for (const language of languages) {
+        const tongues = dataOf(language)?.tongues;
+        for (const tongue of Array.isArray(tongues) ? tongues : []) {
+            if (typeof tongue?.tag !== "string" || tongue.tag.includes(":")) continue;
+            const key = keyOf(tongue.language);
+            if (!key) continue;
+            if (!tags.has(tongue.tag)) tags.set(tongue.tag, new Set());
+            tags.get(tongue.tag).add(key);
+        }
+    }
+    const glossers = new Map();
+    const glossOf = (language, form) => {
+        if (!language) return null;
+        if (!glossers.has(language)) {
+            const chain = lineageChain(language, {
+                has: (key) => dataOf(key) !== undefined,
+                parentOf: (key) => keyOf(dataOf(key)?.family),
+            });
+            glossers.set(language, pieceGlosses(...chain.map(dataOf)));
+        }
+        return glossers.get(language)(form);
+    };
+    const defaultLanguage = (row, language) => {
+        if (row.tongue === "translation") return language;
+        const tongues = dataOf(language)?.tongues;
+        const tongue = (Array.isArray(tongues) ? tongues : []).find(
+            (entry) => entry?.tag === row.tongue,
+        );
+        if (tongue?.language != null) return keyOf(tongue.language);
+        const foreign = /^(?:other|exonym):([a-z][a-z0-9]*)$/.exec(row.tongue ?? "");
+        if (foreign) {
+            const keys = tags.get(foreign[1]);
+            return keys?.size === 1 ? [...keys][0] : undefined;
+        }
+        return language;
+    };
+    return (row, language) => {
+        const fallback = defaultLanguage(row, language);
+        return (Array.isArray(row.built) ? row.built : []).flatMap((piece) => {
+            const form = builtPieceForm(piece);
+            if (form === null) return [];
+            const source = typeof piece === "string" ? fallback : keyOf(piece.language);
+            return [{ form, language: source ?? null, gloss: glossOf(source, form) }];
+        });
+    };
+}
+
+/**
  * Whether a record is a language note's.
  *
  * @param {Record<string, any>} record - An index record.
@@ -286,7 +350,11 @@ export function citationLookup(records) {
  * @returns {object[]} One row per word, in record then entry order.
  */
 export function wordRows(records, all = records) {
-    const { languages, chain } = languageLineages(all);
+    const { languages } = languageLineages(all);
+    const resolvePieces = builtPieceResolver({
+        languages: languages.keys(),
+        dataOf: (key) => languages.get(key)?.data ?? (languages.has(key) ? {} : undefined),
+    });
     const citedBy = citationLookup(all);
     const visible = new Set();
     for (const record of records) {
@@ -305,16 +373,17 @@ export function wordRows(records, all = records) {
         if (!Array.isArray(words) || !words.length) continue;
         const language = noteAddressOf(record);
         if (!language) continue;
-        const glossOf = pieceGlosses(...chain(language).map((key) => languages.get(key).data));
         words.forEach((entry, position) => {
             if (!isMap(entry)) return;
             const row = { language, position };
             for (const key of WORD_ROW_KEYS) row[key] = entry[key] ?? null;
             if (row.name_sort === null) row.name_sort = row.form;
-            const built = Array.isArray(entry.built) ? entry.built.map(String) : [];
+            const parts = resolvePieces(entry, language);
+            const built = parts.map((part) => part.form);
+            row.built = Array.isArray(entry.built) ? built : null;
             row.built_text = built.length ? built.join(" + ") : null;
             row.built_parts =
-                built.length ? built.map((form) => ({ form, gloss: glossOf(form) })) : null;
+                parts.length ? parts.map(({ form, gloss }) => ({ form, gloss })) : null;
             row.gloss = glossText(entry.gloss);
             row.senses = glossSenses(entry.gloss);
             // A citing note the audience does not see is left out, as the note is.

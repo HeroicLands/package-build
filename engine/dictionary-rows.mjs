@@ -64,7 +64,12 @@ import {
     inheritedWordEntries,
     WORD_CLASS_BASES,
 } from "./word-classes.mjs";
-import { citationLookup, isLanguageRecord, lineageChain, pieceGlosses } from "./word-rows.mjs";
+import {
+    builtPieceResolver,
+    citationLookup,
+    isLanguageRecord,
+    lineageChain,
+} from "./word-rows.mjs";
 import { glossSenses } from "./word-terms.mjs";
 
 /** Every column of the `dictionary` relation, in order. */
@@ -519,16 +524,10 @@ export function dictionaryAndTermRows(records, all = records, { audience = "publ
         );
         return hit ? hit.entry[key] : undefined;
     };
-    // One piece lookup per language, shared by every word that language states.
-    const glossers = new Map();
-    const glossesFor = (language) => {
-        if (!glossers.has(language))
-            glossers.set(
-                language,
-                pieceGlosses(...lineage(language).map((key) => languages.get(key).data)),
-            );
-        return glossers.get(language);
-    };
+    const resolvePieces = builtPieceResolver({
+        languages: languages.keys(),
+        dataOf: (key) => languages.get(key)?.data ?? (languages.has(key) ? {} : undefined),
+    });
     const etymologyOf = ({ word, statedIn, depth }) => {
         const blank = Object.fromEntries(ETYMOLOGY_KEYS.map((key) => [key, null]));
         if (depth > 0)
@@ -540,16 +539,13 @@ export function dictionaryAndTermRows(records, all = records, { audience = "publ
                 form: word.form,
             };
         const source = isMap(word.source) ? word.source : {};
-        const built = Array.isArray(word.built) ? word.built.map(String) : [];
+        const built = resolvePieces(word, statedIn);
         const out = {
             ...blank,
             kind: typeof source.kind === "string" ? source.kind : null,
             language: typeof source.language === "string" ? source.language : null,
             form: typeof source.form === "string" ? source.form : null,
-            parts:
-                built.length ?
-                    built.map((form) => ({ form, gloss: glossesFor(statedIn)(form) }))
-                :   null,
+            parts: built.length ? built.map(({ form, gloss }) => ({ form, gloss })) : null,
             root: typeof word.root === "string" ? word.root : null,
             frame: typeof word.frame === "string" ? word.frame : null,
         };

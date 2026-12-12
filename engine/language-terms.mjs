@@ -18,7 +18,7 @@
  * rules, the sound changes, the name elements, the roots, the cognates, the
  * forms older than the rules and the negative particle.
  *
- * A leaf module, importing nothing: the note vocabulary reads these
+ * The note vocabulary reads these
  * declarations as it loads, and `language-data.mjs` checks what the values
  * mean. Every closed list here — the edges, element positions, register
  * kinds, joins, marks, onsets, harmony sets, cluster uses and
@@ -27,6 +27,8 @@
  *
  * @module
  */
+
+import { BUILT_PIECE } from "./word-terms.mjs";
 
 /** The `data` keys a language note states its sounds, names and history in. */
 export const LANGUAGE_DATA_KEYS = Object.freeze([
@@ -228,8 +230,10 @@ export const REGISTER_FIELDS = Object.freeze([
         name: "built",
         kind: "list",
         shape: "a list of pieces",
-        entries: STRINGS,
-        describe: "The pieces the name is built from, in order, as a word's `built` writes them.",
+        entries: BUILT_PIECE,
+        describe:
+            "The pieces the name is built from, as strings or maps with form and language. " +
+            "The row's tongue supplies the default language.",
     }),
     Object.freeze({
         name: "gloss",

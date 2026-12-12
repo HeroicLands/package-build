@@ -1393,9 +1393,9 @@ async function createWordRelations(connection, stem, records, prefix, audience) 
  * @param {readonly string[]} columns - Its columns, for the empty case.
  * @param {Readonly<Record<string, string>>} [types] - Each column's type, for
  *   the empty case; a column it leaves out is text. Without it, a whole-number
- *   column is a number and every other column text. A `DOUBLE` column is cast
- *   whatever the rows hold, because a fraction written whole reads as an
- *   integer.
+ *   column is a number and every other column text. `DOUBLE` and `STRUCT`
+ *   columns are cast whatever the rows hold, so whole fractions and absent
+ *   structured values keep the declared type.
  * @returns {Promise<void>}
  */
 async function createRowRelation(connection, file, rows, view, columns, types) {
@@ -1411,14 +1411,14 @@ async function createRowRelation(connection, file, rows, view, columns, types) {
         return;
     }
     fs.writeFileSync(file, rows.map((row) => JSON.stringify(row)).join("\n"));
-    const fractions = Object.entries(types ?? {})
-        .filter(([, type]) => type === "DOUBLE")
-        .map(([column]) => `CAST("${column}" AS DOUBLE) AS "${column}"`);
+    const casts = Object.entries(types ?? {})
+        .filter(([, type]) => type === "DOUBLE" || type.startsWith("STRUCT("))
+        .map(([column, type]) => `CAST("${column}" AS ${type}) AS "${column}"`);
     const source = readJsonAuto(file);
     await createTableFromFile(
         connection,
         view,
-        fractions.length ? `SELECT * REPLACE (${fractions.join(", ")}) FROM (${source})` : source,
+        casts.length ? `SELECT * REPLACE (${casts.join(", ")}) FROM (${source})` : source,
     );
 }
 

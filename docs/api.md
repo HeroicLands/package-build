@@ -4343,8 +4343,8 @@ validates only what the note states locally.
 
 ## Built-piece resolution
 
-The wildcard engine subpath exposes `pieceGlosses` from
-`@heroiclands/package-build/engine/word-rows`.
+The wildcard engine subpath `@heroiclands/package-build/engine/word-rows`
+exposes the built-piece resolvers.
 
 | Export         | Signature                | Returns                             | Use it when                                                                  |
 | -------------- | ------------------------ | ----------------------------------- | ---------------------------------------------------------------------------- |
@@ -4358,6 +4358,80 @@ lineage precede matches without joining hyphens; case and accents are preserved.
 For a closing ending, the fallback excludes link elements and their variants,
 while words, affixes and other elements remain eligible. A missing gloss returns
 `null`.
+
+`builtPieceResolver({ languages, dataOf, keyOf? })` returns a function
+`resolvePieces(row, language)`. Use it for words or register rows whose `built`
+list mixes strings and `{form, language}` pieces. The authoring rules and
+register examples are in the
+[detailed format reference](reference/format-details.md#a-languages-register-sounds-and-history).
+
+The reader supplies:
+
+- `languages`: an iterable of known language keys. The resolver reads their
+  `data.tongues` to find the sources named by foreign tongue tags.
+- `dataOf(key)`: the language's `data` object, or `undefined` for an unknown
+  key. Return `{}` for a known language with no data. Its `family` points to
+  its parent language; each selected source follows its own complete lineage,
+  stopping at a missing language or a cycle.
+- `keyOf(value)`: an optional callback returning a language key or `undefined`
+  from a piece's `language`, a tongue's `language`, or a language's `family`.
+  The default accepts nonempty strings. Supply a callback for decoded Address
+  values, and use the same keys for `languages`, `dataOf`, and the containing
+  `language` argument.
+
+An explicit piece language takes precedence over the row default. For string
+pieces, `translation` always selects the containing language, even when
+`data.tongues` declares that tag with another language. Otherwise a matching
+tag's `language` supplies the default. Without that source, `other:<tongue>`
+and `exonym:<tongue>` select the unique language named by the suffix's plain
+tag across `languages`; a missing or ambiguous source stays unresolved. Other
+rows use the containing language. Each source uses `pieceGlosses` with its own
+lineage; an unmatched explicit source does not search the containing language.
+
+The returned array contains `{form, language, gloss}` in authored order.
+`language` is the selected source key, including when an ancestor supplies the
+gloss, or `null` when no source key resolves. `gloss` is a string or `null`
+when that source has no match. A missing language's data also produces a null
+gloss while retaining its selected key. A missing or non-list `built` returns
+an empty array; entries without a nonempty string form are skipped. The
+resolver returns values, not validation findings.
+
+```js
+import { builtPieceResolver } from "@heroiclands/package-build/engine/word-rows";
+
+const local = "demo-note-skill-locallng";
+const borrowed = "demo-note-skill-borrowlng";
+const data = new Map([
+  [
+    local,
+    {
+      tongues: [{ tag: "translation", language: borrowed }],
+      words: [{ form: "shared", gloss: "local word" }],
+    },
+  ],
+  [
+    borrowed,
+    {
+      words: [{ form: "shared", gloss: "borrowed word" }],
+    },
+  ],
+]);
+const resolvePieces = builtPieceResolver({
+  languages: data.keys(),
+  dataOf: (key) => data.get(key),
+});
+const pieces = resolvePieces(
+  {
+    tongue: "translation",
+    built: ["shared", { form: "shared", language: borrowed }],
+  },
+  local,
+);
+// pieces: [
+//   { form: "shared", language: local, gloss: "local word" },
+//   { form: "shared", language: borrowed, gloss: "borrowed word" },
+// ]
+```
 
 ### `engine.encoding`
 
