@@ -1298,7 +1298,7 @@ describe("derived skill parent on embedded items", () => {
             );
             fs.writeFileSync(
                 skillFile,
-                "---\ntype: skill\nsohl:\n  type: skill\n  system:\n    parentSkillCode: invalid\n---\n",
+                "---\ntype: skill\nsohl:\n  type: skill\n  system:\n    parentSkillCode: invalid\n  templatePriority: null\n  subType: physical\n---\n",
             );
             const source = {
                 package: pkg,
@@ -1306,7 +1306,12 @@ describe("derived skill parent on embedded items", () => {
                 shortcode: "spirit",
                 name: { full: "Spirit" },
                 file: { path: "skill.md" },
-                sohl: { type: "skill", system: { parentSkillCode: "invalid" } },
+                sohl: {
+                    type: "skill",
+                    templatePriority: null,
+                    subType: "physical",
+                    system: { parentSkillCode: "invalid" },
+                },
             };
             const compiler = new Actors({ contentBase: root, dest: root, skipDirectories: [] });
             compiler.currentNote = { absPath: actorFile };
@@ -1335,6 +1340,11 @@ describe("derived skill parent on embedded items", () => {
                     expect(position.line).toBe(6);
                 } else {
                     expect(items).toHaveLength(1);
+                    expect(items[0]).toMatchObject({
+                        type: "skill",
+                        name: "Spirit",
+                        system: { parentSkillCode: "invalid" },
+                    });
                     expect(compiler.errorCount).toBe(0);
                     expect(diagnostic).not.toHaveBeenCalled();
                 }
