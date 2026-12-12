@@ -108,7 +108,7 @@ Add `gm` to `tags` for a note intended for the Game Master. The website publishe
 
 A note can also produce a system document: an Actor, Item, Scene, or Macro according to its type and system blocks. The `sohl:` and `hm3:` blocks supply game-specific mechanics and overrides; they do not create separate prose. The JournalEntry is shared between systems.
 
-**Gear crafting inputs.** Every SoHL gear type accepts crafting expense in pence at
+**Gear crafting inputs.** Every SoHL gear type accepts crafting expense in the setting's unit at
 `sohl.system.craftCost` and crafting time in hours at `sohl.system.craftTime`.
 Each value is a finite nonnegative number or `null`. Fractions and zero are
 valid; quoted numbers, negative values, and nonfinite numbers are errors.

@@ -57,6 +57,7 @@ import {
     strikeModes,
 } from "../sohl/infobox.mjs";
 import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
+import { HM3_FIELD_PRESENTATION } from "../hm3/infobox.mjs";
 import { infoboxesToHtml, infoboxesToTypst, sectionHasContent } from "../engine/infobox-render.mjs";
 import { compilesSystemDocument, noteInfoboxes } from "../engine/infobox-registry.mjs";
 import { createPackRouter } from "../engine/pack-router.mjs";
@@ -1434,7 +1435,7 @@ describe("a measured quantity carries its unit", () => {
         });
     });
 
-    it("says the same unit on every gear type, and in whichever box the row landed", () => {
+    it("shows shared and SoHL prices in the setting's unit without a coin suffix", () => {
         for (const type of gearTypes) {
             expect(
                 rowsOf({
@@ -1443,7 +1444,7 @@ describe("a measured quantity carries its unit", () => {
                     sohl: { system: { weightBase: 1.1, valueBase: 160 } },
                 }).sohl,
                 type,
-            ).toEqual(expect.arrayContaining(["Weight: 1.1 lbs", "Price: 160d"]));
+            ).toEqual(expect.arrayContaining(["Weight: 1.1 lbs", "Price: 160"]));
 
             expect(
                 rowsOf({
@@ -1453,15 +1454,17 @@ describe("a measured quantity carries its unit", () => {
                     sohl: { system: {} },
                 }).note,
                 type,
-            ).toEqual(expect.arrayContaining(["Weight: 1.1 lbs", "Price: 160d"]));
+            ).toEqual(expect.arrayContaining(["Weight: 1.1 lbs", "Price: 160"]));
         }
     });
 
-    it("declares the unit once, so both overlays read the same one", () => {
+    it("shares gear presentation while giving HM3 its pence unit", () => {
         for (const [name, entry] of Object.entries(GEAR_UNITS)) {
             expect(SOHL_FIELD_PRESENTATION[name], name).toEqual(entry);
             expect(NOTE_FIELD_PRESENTATION[name], name).toEqual(entry);
         }
+        expect(HM3_FIELD_PRESENTATION.weight).toEqual(GEAR_UNITS.weight);
+        expect(HM3_FIELD_PRESENTATION.value).toEqual({ label: "Price", unit: "d" });
     });
 });
 

@@ -201,8 +201,8 @@ export const VEHICLE_FIELDS = Object.freeze([
     field("buildTime", "number", "Labor in person-days.", {
         describe: "Finite nonnegative labor in person-days; fractional values are allowed.",
     }),
-    field("cost", "number", "Cost in pence.", {
-        describe: "Finite nonnegative cost in pence; fractional values are allowed.",
+    field("cost", "number", "Cost in the setting's unit.", {
+        describe: "Finite nonnegative cost in the setting's unit; fractional values are allowed.",
     }),
     field("rules", "address", "A lore Address for the rules.", {
         ref: "lore",

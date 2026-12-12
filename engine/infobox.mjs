@@ -249,15 +249,14 @@ export const DURATION_LABELS = Object.freeze({
 /**
  * What a gear item's two measured quantities are called, and measured in.
  *
- * Price is in pence and weight in pounds throughout the corpus, and the same
- * fact is authored under `data:` on one note and at its destination path on
- * another — so both overlays read the one declaration and a reader meets one
- * word and one unit whichever box the row landed in.
+ * Price is in the setting's unit and weight is in pounds. Both overlays read
+ * the same declaration whether a fact is authored under `data:` or at its
+ * destination path.
  *
- * @type {Readonly<Record<string, {label?: string, unit: string}>>}
+ * @type {Readonly<Record<string, {label?: string, unit?: string}>>}
  */
 export const GEAR_UNITS = Object.freeze({
-    value: Object.freeze({ label: "Price", unit: "d" }),
+    value: Object.freeze({ label: "Price" }),
     weight: Object.freeze({ unit: " lbs" }),
 });
 
@@ -980,14 +979,12 @@ function declaredKeyRows(fields, raw) {
  * One row, with its unit on it.
  *
  * **The unit goes on the value, not on the label**, because it belongs to the
- * quantity rather than to the name of the quantity. A price is 160d and a
- * weight is 1.1 lbs; splitting that across two cells — `Price (d)` beside
- * `160` — makes a reader reassemble one fact from two places, and reads worst
- * in the book, whose label column is a narrow small-caps rule.
+ * quantity rather than to the name of the quantity. A weight is 1.1 lbs;
+ * splitting that across two cells — `Weight (lbs)` beside `1.1` — makes a
+ * reader reassemble one fact from two places.
  *
- * A medium cannot supply it. Appending `d` to a price means knowing which row
- * is the price, which is the one thing a generic renderer must never know — so
- * the unit is declared here and travels as part of the value.
+ * A medium cannot supply it without knowing what the row measures, so the
+ * unit is declared here and travels as part of the value.
  *
  * The declared string is appended **verbatim**, which is what lets a symbol
  * hug its number (`160d`) and a word stand off it (`1.1 lbs`). The row's kind

@@ -408,7 +408,7 @@ const CRAFT_FIELDS = Object.freeze([
             default: null,
             describe:
                 to === "craftCost" ?
-                    "Crafting expense in pence; an authored value takes precedence, otherwise derived from the producer's rates and base value, or null when unknown."
+                    "Crafting expense in the setting's unit; an authored value takes precedence, otherwise derived from the producer's rates and base value, or null when unknown."
                 :   "Crafting time in hours; an authored value takes precedence, otherwise derived from the producer's rates and base value, or null when unknown.",
             validate: craftValidate(
                 (value) =>
@@ -474,7 +474,7 @@ const GEAR_COMMON = Object.freeze([
         ...AS_AUTHORED,
         kind: "number",
         default: 0,
-        describe: "Worth of one, in pence.",
+        describe: "Worth of one, in the setting's unit.",
     },
     {
         name: "data.quality",

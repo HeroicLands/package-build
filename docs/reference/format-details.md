@@ -206,14 +206,12 @@ Two things keep a fact off it:
   `data:` on one note and at its destination path on another, and a system box
   that stood down on the declaration alone would leave it on no surface at all.
 
-**A measured quantity carries its unit on its value** — `Price 160d`,
-`Weight 1.1 lbs`. The unit belongs to the quantity rather than to the name of
-the quantity, so it is not folded into the label: `Price (d)` beside `160` makes
-a reader reassemble one fact from two cells, and reads worst in the book, whose
-label column is a narrow small-caps rule. A medium cannot supply it either —
-appending `d` to a price means knowing which row is the price, which is the one
-thing a generic renderer must never know. A row carrying a unit is `text`,
-because a number with a unit is text for presentation.
+**A measured quantity carries its unit on its value**, as in `Weight 1.1 lbs`.
+The unit belongs to the quantity rather than its label. A medium cannot supply
+it without knowing what the row measures. A row carrying a unit is `text`,
+because a number with a unit is text for presentation. A price uses the
+setting's unit without an assumed coin symbol in shared and SoHL boxes. The
+HM3 box uses pence and shows the `d` symbol.
 
 **What a field is called** is a **presentation overlay** on that same
 declaration, per system. It carries two things a compiler's field list cannot,
@@ -6251,7 +6249,7 @@ A vehicle picture record pairs `portrait` and `portraitSettings` with an authore
 | `construction.methods`                  | Distinct nonblank methods.                     | A required nonempty list of distinct nonblank craft terms; the vocabulary is open.                                                                                                                                                                                                                                                                                                                     |
 | `construction.complexity`               | A positive complexity.                         | A finite positive construction complexity.                                                                                                                                                                                                                                                                                                                                                             |
 | `buildTime`                             | Labor in person-days.                          | Finite nonnegative labor in person-days; fractional values are allowed.                                                                                                                                                                                                                                                                                                                                |
-| `cost`                                  | Cost in pence.                                 | Finite nonnegative cost in pence; fractional values are allowed.                                                                                                                                                                                                                                                                                                                                       |
+| `cost`                                  | Cost in the setting's unit.                    | Finite nonnegative cost in the setting's unit; fractional values are allowed.                                                                                                                                                                                                                                                                                                                          |
 | `rules`                                 | A lore Address for the rules.                  | An optional Address resolving to a lore note explaining the rules.                                                                                                                                                                                                                                                                                                                                     |
 | `culture`                               | A culture lore Address.                        | An optional Address resolving to a lore note of subtype `culture`.                                                                                                                                                                                                                                                                                                                                     |
 

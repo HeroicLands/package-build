@@ -43,10 +43,11 @@ export const HM3_INFOBOX_TITLE = "HârnMaster 3";
  * under its own humanised name, so a field added to {@link HM3_ITEM_FIELDS}
  * reaches the box with no edit here.
  *
- * @type {Readonly<Record<string, {label?: string, withheld?: string}>>}
+ * @type {Readonly<Record<string, {label?: string, unit?: string, withheld?: string}>>}
  */
 export const HM3_FIELD_PRESENTATION = Object.freeze({
     ...GEAR_UNITS,
+    value: Object.freeze({ label: "Price", unit: "d" }),
     capacity: Object.freeze({ label: "Capacity", unit: " lbs" }),
     masteryLevel: Object.freeze({ label: "Mastery" }),
 });
