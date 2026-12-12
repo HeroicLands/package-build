@@ -33,6 +33,8 @@ types:
             - appearance.hair_style
             - appearance.facial_hair
             - appearance.face_shape
+            - appearance.ears
+            - appearance.gill_slits
             - appearance.nose
             - appearance.brow
             - appearance.mouth

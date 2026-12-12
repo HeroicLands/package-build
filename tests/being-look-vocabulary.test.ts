@@ -26,6 +26,7 @@ const CLOSED_FIELDS = [
     "appearance.hair_style",
     "appearance.facial_hair",
     "appearance.face_shape",
+    "appearance.ears",
     "appearance.nose",
     "appearance.brow",
     "appearance.mouth",
@@ -92,6 +93,14 @@ function valueAt(note: { raw: string }, field: string, index?: number) {
     const line = keyLine + 1 + index;
     return { line: line + 1, column: lines[line].indexOf("- ") + 3 };
 }
+
+describe("a being's visible gill count", () => {
+    it("accepts zero and a count per side and refuses invalid counts", () => {
+        for (const count of [0, 3]) expect(findingsOn("appearance.gill_slits", count)).toEqual([]);
+        for (const count of [-1, 1.5, "several"])
+            expect(findingsOn("appearance.gill_slits", count).length).toBeGreaterThan(0);
+    });
+});
 
 describe("a being's look takes its words from a closed vocabulary", () => {
     it("declares a described word list for every closed field", () => {

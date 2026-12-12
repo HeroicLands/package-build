@@ -244,17 +244,21 @@ A currency note, a `lore` note, defines its coins once in `data.currency`: each 
 
 A being's `data.gender`, `data.frame`, `data.appearance.eye_color`,
 `hair_color`, `skin_color`, `complexion`, `hair_texture`, `hair_style`,
-`facial_hair`, `face_shape`, `nose`, `brow` and `mouth` take their words from one
+`facial_hair`, `face_shape`, `ears`, `nose`, `brow` and `mouth` take their words from one
 closed vocabulary, and any other value is a located build error naming the words the
 field takes. `complexion` is a list, required once a being states an
-appearance. `data.appearance.extra_features` lists the being's visible
+appearance. `data.appearance.gill_slits` is an optional nonnegative whole number
+of visible breathing openings per side on the neck or body; zero or omission means
+none. `data.appearance.extra_features` lists the being's visible
 physical marks, each a short plain description of one. See
 [a being's look](docs/reference/format-details.md#a-beings-look).
 
 A `lore` note of `subType: culture` may state `data.appearanceProfile`: words
-of that vocabulary, each with a positive weight, for `frame`, `eye_color`,
-`skin_color` and `complexion`, optionally scalp hair color and the head and face
-features too, and a `height` range for at least `female` and `male`. `package-build npc new` draws a new npc of that culture
+of that vocabulary, each with a positive weight, for `frame`, `skin_color`
+and `complexion`, optionally eye color, hair color and head and face features
+including `ears`, and a `height` range for at least `female` and `male`.
+Scalp hair color is required with hair texture or a style with hair. Optional
+`gill_slits` states the number of visible breathing openings per side. `package-build npc new` draws a new npc of that culture
 from it. See
 [appearance profiles](docs/reference/format-details.md#appearance-profiles).
 

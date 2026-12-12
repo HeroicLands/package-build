@@ -106,6 +106,7 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             "height",
             "weight",
             "appearance.extra_features",
+            "appearance.gill_slits",
             "portrait.prompt",
             "items",
         ],
@@ -124,6 +125,7 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
                 weight: "85kg",
                 appearance: {
                     complexion: ["weathered"],
+                    gill_slits: 3,
                     extra_features: ["a burn scar on the left forearm"],
                 },
                 portrait: { prompt: "A weathered woman with braided dark hair." },

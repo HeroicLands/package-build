@@ -124,6 +124,36 @@ describe("a culture's appearance profile", () => {
         expect(lint(culture(profileLines()))).toEqual([]);
     });
 
+    it("accepts omitted eye color and weighted ear and facial features and a gill count", () => {
+        expect(
+            lint(
+                culture(
+                    profileLines({
+                        eye_color: "",
+                        ears: "        ears: { pointed: 1, fan: 1 }",
+                        gill_slits: "        gill_slits: 3",
+                        nose: "        nose: { none: 1 }",
+                        brow: "        brow: { long: 1, trailing: 1 }",
+                        mouth: "        mouth: { slit: 1 }",
+                    }),
+                ),
+            ),
+        ).toEqual([]);
+    });
+
+    it("accepts zero or a whole gill count and refuses negative or fractional counts", () => {
+        for (const count of [0, 3])
+            expect(
+                lint(culture(profileLines({ gill_slits: `        gill_slits: ${count}` }))),
+            ).toEqual([]);
+        for (const count of [-1, 1.5])
+            expect(
+                lint(culture(profileLines({ gill_slits: `        gill_slits: ${count}` }))).some(
+                    (finding) => finding.message.includes("gill_slits"),
+                ),
+            ).toBe(true);
+    });
+
     it("requires scalp color only for positive scalp hair", () => {
         const missing = { hair_color: "" };
         for (const features of [

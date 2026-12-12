@@ -49,6 +49,22 @@ describe("portrait prompt composition", () => {
             ),
         ).toBe(true);
     });
+    it("describes absent noses and gill counts", () => {
+        const { positive } = composePortrait({
+            ...base,
+            look: {
+                nose: "none",
+                ears: "fan",
+                gill_slits: 3,
+                mouth: "slit",
+                complexion: [],
+            },
+        });
+        expect(positive).toContain("no nose");
+        expect(positive).toContain("fan ears");
+        expect(positive).toContain("3 visible gill slits on each side");
+        expect(positive).not.toContain("none nose");
+    });
     it("expresses an explicitly hairless face", () => {
         const { positive } = composePortrait({
             ...base,

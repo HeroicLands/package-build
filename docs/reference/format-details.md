@@ -4959,7 +4959,9 @@ Being and vehicle notes may declare `data.movementProfiles` as a list of closed 
 | `appearance.hair_style`              | a word                                         | How the hair is worn — see [a being's look](#a-beings-look)                                                                                           |
 | `appearance.facial_hair`             | a word                                         | Facial hair, where the being has any — see [a being's look](#a-beings-look)                                                                           |
 | `appearance.face_shape`              | a word                                         | The shape of the face — see [a being's look](#a-beings-look)                                                                                          |
-| `appearance.nose`                    | a word                                         | The shape of the nose — see [a being's look](#a-beings-look)                                                                                          |
+| `appearance.ears`                    | a word                                         | The shape of the ears — see [a being's look](#a-beings-look)                                                                                          |
+| `appearance.gill_slits`              | nonnegative whole number                       | Visible breathing openings per side on the neck or body; zero or omission means none                                                                  |
+| `appearance.nose`                    | a word                                         | The feature at the center of the face — see [a being's look](#a-beings-look)                                                                          |
 | `appearance.brow`                    | a word                                         | The brow — see [a being's look](#a-beings-look)                                                                                                       |
 | `appearance.mouth`                   | a word                                         | The mouth — see [a being's look](#a-beings-look)                                                                                                      |
 | `portrait.prompt`                    | `string`                                       | The exact text the portrait was generated from; present only once a portrait exists — see [a being's portrait](#a-beings-portrait)                    |
@@ -5014,15 +5016,14 @@ misspelt or invented word is caught. `data.gender`, `data.frame`,
 `data.appearance.eye_color`, `data.appearance.hair_color` and
 `data.appearance.skin_color` each take one word from their own list, as do
 the features of head and face: `data.appearance.hair_texture`, `hair_style`,
-`facial_hair`, `face_shape`, `nose`, `brow` and `mouth`.
+`facial_hair`, `face_shape`, `ears`, `nose`, `brow` and `mouth`.
 Any other value — a word from another field's list, an unlisted spelling, or an empty string — is an error at the value, naming the
 words the field takes. Leave a field out when the fact is unrecorded.
 
 **The head and face are stated one feature at a time.** `hair_texture` says how
 the hair lies, `hair_style` how it is worn, `facial_hair` what the being grows
 on the face (`none` for a bare face; leave the field out for a being the fact
-does not apply to), and `face_shape`, `nose`, `brow` and `mouth` the face
-itself. Every one is optional. A hair style such as `bald` or `shaved` is a
+does not apply to). `face_shape`, `ears`, `nose`, `brow` and `mouth` describe the face; `nose: none` states that the centre of the face has no nose. `gill_slits` is the count per side of visible breathing openings at the sides of the neck or body, for air or water; `0` or omission means none. A culture whose slits lie below the ears on the neck may state `gill_slits: 3` for three on each side. Every one is optional. A hair style such as `bald` or `shaved` is a
 `hair_style` word, not an `extra_features` entry.
 
 **`data.appearance.complexion` is a list, and a being that states an appearance
@@ -5270,10 +5271,18 @@ The words, and what each means:
 | `angular` | Angular | Pronounced bones at cheek, brow and jaw.           |
 | `broad`   | Broad   | Wide across the cheeks and jaw.                    |
 
+**`data.appearance.ears`**
+
+| Word      | Label   | Meaning                           |
+| --------- | ------- | --------------------------------- |
+| `pointed` | Pointed | Ears that taper to a point.       |
+| `fan`     | Fan     | Broad fan-shaped ears with folds. |
+
 **`data.appearance.nose`**
 
 | Word       | Label    | Meaning                                          |
 | ---------- | -------- | ------------------------------------------------ |
+| `none`     | None     | No nose at the center of the face.               |
 | `straight` | Straight | A straight bridge of ordinary width.             |
 | `aquiline` | Aquiline | An arched bridge.                                |
 | `hooked`   | Hooked   | A strongly curved bridge, the tip bent downward. |
@@ -5285,22 +5294,25 @@ The words, and what each means:
 
 **`data.appearance.brow`**
 
-| Word       | Label    | Meaning                                 |
-| ---------- | -------- | --------------------------------------- |
-| `heavy`    | Heavy    | A thick, prominent ridge over the eyes. |
-| `bushy`    | Bushy    | Dense, untrimmed hair.                  |
-| `thin`     | Thin     | Sparse, fine hair.                      |
-| `arched`   | Arched   | A pronounced curve.                     |
-| `straight` | Straight | Level, without a curve.                 |
+| Word       | Label    | Meaning                                               |
+| ---------- | -------- | ----------------------------------------------------- |
+| `long`     | Long     | Long eyebrows.                                        |
+| `trailing` | Trailing | Very long eyebrows trailing at the sides of the face. |
+| `heavy`    | Heavy    | A thick, prominent ridge over the eyes.               |
+| `bushy`    | Bushy    | Dense, untrimmed hair.                                |
+| `thin`     | Thin     | Sparse, fine hair.                                    |
+| `arched`   | Arched   | A pronounced curve.                                   |
+| `straight` | Straight | Level, without a curve.                               |
 
 **`data.appearance.mouth`**
 
-| Word    | Label | Meaning                         |
-| ------- | ----- | ------------------------------- |
-| `full`  | Full  | Full lips.                      |
-| `thin`  | Thin  | Narrow lips.                    |
-| `wide`  | Wide  | Stretching far across the face. |
-| `small` | Small | A small mouth, set close.       |
+| Word    | Label | Meaning                            |
+| ------- | ----- | ---------------------------------- |
+| `slit`  | Slit  | A lipless slit mouth over no chin. |
+| `full`  | Full  | Full lips.                         |
+| `thin`  | Thin  | Narrow lips.                       |
+| `wide`  | Wide  | Stretching far across the face.    |
+| `small` | Small | A small mouth, set close.          |
 
 <!-- being-look:end -->
 
@@ -5356,14 +5368,15 @@ framing.
 
 The profile has required and optional keys:
 
-- `frame`, `eye_color`, `skin_color` and `complexion` each map
+- `frame`, `skin_color` and `complexion` each map
   words of that field's [vocabulary](#a-beings-look) to positive weights. A
   word's chance of being drawn is its weight over the sum of the weights in its
   map; a word left out is never drawn.
-- `hair_color`, `hair_texture`, `hair_style`, `facial_hair`, `face_shape`, `nose`, `brow` and
+- `eye_color`, `hair_color`, `hair_texture`, `hair_style`, `facial_hair`, `face_shape`, `ears`, `nose`, `brow` and
   `mouth` are weighted the same way and may be left out. Scalp `hair_color` is required with a hair texture or a style other than `bald` or `shaved`. Facial hair alone does not require it. A culture that states
   one draws it for each person, subject to the facial-hair eligibility list. A
   culture that leaves one out draws none of it and omits the property.
+- `gill_slits` is an optional nonnegative whole number of visible breathing openings per side at the sides of the neck or body, for air or water. Zero or omission means none; an authored being value takes precedence.
 - `facial_hair_genders` is required beside `facial_hair` weights and lists the
   eligible genders: `female`, `male`, `nonbinary`, `none`, and `other`. An empty
   list draws facial hair for nobody. Omit the list when there are no facial-hair
@@ -8712,7 +8725,7 @@ not a different cultural identity. See
 | `english.plural`                             | `string`                                                                      | The plural; unstated, the demonym with `s` added                                                                                                             |
 | `english.land`                               | `string`                                                                      | The English name of the people's land                                                                                                                        |
 | `appearanceProfile.frame`                    | map of `frame` words to positive weights, required                            | How often each frame is drawn                                                                                                                                |
-| `appearanceProfile.eye_color`                | map of `eye_color` words to positive weights, required                        | How often each eye color is drawn                                                                                                                            |
+| `appearanceProfile.eye_color`                | map of `eye_color` words to positive weights, optional                        | How often each eye color is drawn                                                                                                                            |
 | `appearanceProfile.hair_color`               | map of `hair_color` words to positive weights, conditional                    | Hair color; required with scalp texture or a style with hair                                                                                                 |
 | `appearanceProfile.skin_color`               | map of `skin_color` words to positive weights, required                       | How often each skin colour is drawn                                                                                                                          |
 | `appearanceProfile.complexion`               | map of `complexion` words to positive weights, required                       | How often each complexion is drawn                                                                                                                           |
@@ -8721,6 +8734,8 @@ not a different cultural identity. See
 | `appearanceProfile.facial_hair`              | map of `facial_hair` words to positive weights, optional                      | How often each facial hair word is drawn; a culture that omits it draws none                                                                                 |
 | `appearanceProfile.facial_hair_genders`      | list of gender words, required with facial-hair weights                       | Genders eligible for the weighted facial-hair draw                                                                                                           |
 | `appearanceProfile.face_shape`               | map of `face_shape` words to positive weights, optional                       | How often each face shape word is drawn; a culture that omits it draws none                                                                                  |
+| `appearanceProfile.ears`                     | map of `ears` words to positive weights, optional                             | How often each ear word is drawn                                                                                                                             |
+| `appearanceProfile.gill_slits`               | nonnegative whole number, optional                                            | Visible breathing openings per side; zero or omission means none                                                                                             |
 | `appearanceProfile.nose`                     | map of `nose` words to positive weights, optional                             | How often each nose word is drawn; a culture that omits it draws none                                                                                        |
 | `appearanceProfile.brow`                     | map of `brow` words to positive weights, optional                             | How often each brow word is drawn; a culture that omits it draws none                                                                                        |
 | `appearanceProfile.mouth`                    | map of `mouth` words to positive weights, optional                            | How often each mouth word is drawn; a culture that omits it draws none                                                                                       |

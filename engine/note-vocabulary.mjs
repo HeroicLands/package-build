@@ -565,7 +565,12 @@ export const BEING_LOOK_VOCABULARY = Object.freeze({
         ["angular", "Angular", "Pronounced bones at cheek, brow and jaw."],
         ["broad", "Broad", "Wide across the cheeks and jaw."],
     ]),
+    "appearance.ears": lookWords([
+        ["pointed", "Pointed", "Ears that taper to a point."],
+        ["fan", "Fan", "Broad fan-shaped ears with folds."],
+    ]),
     "appearance.nose": lookWords([
+        ["none", "None", "No nose at the center of the face."],
         ["straight", "Straight", "A straight bridge of ordinary width."],
         ["aquiline", "Aquiline", "An arched bridge."],
         ["hooked", "Hooked", "A strongly curved bridge, the tip bent downward."],
@@ -576,6 +581,8 @@ export const BEING_LOOK_VOCABULARY = Object.freeze({
         ["crooked", "Crooked", "Bent to one side, as from an old break."],
     ]),
     "appearance.brow": lookWords([
+        ["long", "Long", "Long eyebrows."],
+        ["trailing", "Trailing", "Very long eyebrows trailing at the sides of the face."],
         ["heavy", "Heavy", "A thick, prominent ridge over the eyes."],
         ["bushy", "Bushy", "Dense, untrimmed hair."],
         ["thin", "Thin", "Sparse, fine hair."],
@@ -583,6 +590,7 @@ export const BEING_LOOK_VOCABULARY = Object.freeze({
         ["straight", "Straight", "Level, without a curve."],
     ]),
     "appearance.mouth": lookWords([
+        ["slit", "Slit", "A lipless slit mouth over no chin."],
         ["full", "Full", "Full lips."],
         ["thin", "Thin", "Narrow lips."],
         ["wide", "Wide", "Stretching far across the face."],
@@ -656,7 +664,7 @@ const APPEARANCE_PROFILE_FIELD = Object.freeze({
     describe:
         "What this culture's people look like, for `package-build npc new`: " +
         `${wordList(profileLookKeys(BEING_LOOK_VOCABULARY)).replace(/ or (?!.* or )/, " and ")} ` +
-        "each map words of that field's vocabulary to positive weights, and `height` maps a " +
+        "each map words of that field's vocabulary to positive weights, `gill_slits` states visible breathing openings per side, and `height` maps a " +
         "gender to a `{min, max}` range. Height ranges for " +
         `${wordList([...requiredHeightGenders()]).replace(" or ", " and ")} are required. ` +
         "`facial_hair_genders` lists the genders eligible for a facial-hair draw when those " +
@@ -683,6 +691,13 @@ const APPEARANCE_PROFILE_FIELD = Object.freeze({
                 }),
             }),
         ),
+        Object.freeze({
+            name: "gill_slits",
+            kind: "integer",
+            shape: "a nonnegative whole number",
+            describe:
+                "Visible breathing openings per side at the sides of the neck or body, for air or water; 0 means none.",
+        }),
         Object.freeze({
             name: "facial_hair_genders",
             kind: "list",
@@ -2055,7 +2070,34 @@ export const NOTE_VOCABULARY = Object.freeze({
             lookField("appearance.hair_style", "How the hair is worn"),
             lookField("appearance.facial_hair", "Facial hair, where the being has any"),
             lookField("appearance.face_shape", "The shape of the face"),
-            lookField("appearance.nose", "The shape of the nose"),
+            lookField("appearance.ears", "The shape of the ears"),
+            {
+                name: "appearance.gill_slits",
+                kind: "integer",
+                shape: "a nonnegative whole number",
+                describe:
+                    "Visible breathing openings per side at the sides of the neck or body, for air or water; 0 means none.",
+                check: (note) => {
+                    const count = note?.fm?.data?.appearance?.gill_slits;
+                    if (count === undefined || (Number.isSafeInteger(count) && count >= 0))
+                        return [];
+                    return [
+                        {
+                            file: note.file,
+                            ...positionOfFrontmatterPath(note.raw ?? "", [
+                                "data",
+                                "appearance",
+                                "gill_slits",
+                            ]),
+                            severity: "error",
+                            rule: "frontmatter.data-field-shape",
+                            message:
+                                "`data.appearance.gill_slits` must be a nonnegative whole number",
+                        },
+                    ];
+                },
+            },
+            lookField("appearance.nose", "The feature at the center of the face"),
             lookField("appearance.brow", "The brow"),
             lookField("appearance.mouth", "The mouth"),
             {

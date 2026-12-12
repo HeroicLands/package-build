@@ -19,13 +19,14 @@
  * and `package-build npc new` draws a person from it. `npc new` refuses a
  * culture that states none.
  *
- * - `frame`, `eye_color`, `skin_color` and `complexion` each map
+ * - `frame`, `skin_color` and `complexion` each map
  *   a word of that field's vocabulary to a positive weight. A word's chance is
  *   its weight over the sum of the map's weights; a word left out is never
  *   drawn.
- * - `hair_color`, `hair_texture`, `hair_style`, `facial_hair`, `face_shape`, `nose`, `brow`
+ * - `eye_color`, `hair_color`, `hair_texture`, `hair_style`, `facial_hair`, `face_shape`, `ears`, `nose`, `brow`
  *   and `mouth` are weighted the same way and may be left out; a culture that
  *   leaves one out draws none of it.
+ * - `gill_slits` is an optional nonnegative count of visible breathing openings per side.
  * - `facial_hair_genders` lists the genders eligible for a facial-hair draw;
  *   it is required with facial-hair weights.
  * - `height` maps a gender word to a `{min, max}` range, each a height in
@@ -76,6 +77,8 @@ export function requiredHeightGenders() {
  */
 export function optionalProfileKeys() {
     return Object.freeze([
+        "eye_color",
+        "ears",
         "hair_color",
         "hair_texture",
         "hair_style",
@@ -167,7 +170,7 @@ export function profileProblems(profile, lookVocabulary) {
         return problems;
     }
     const lookKeys = profileLookKeys(lookVocabulary);
-    const known = [...lookKeys, "height", "facial_hair_genders"];
+    const known = [...lookKeys, "height", "facial_hair_genders", "gill_slits"];
     for (const key of Object.keys(profile)) {
         if (known.includes(key)) continue;
         const guess = nearest(key, known);
@@ -228,6 +231,15 @@ export function profileProblems(profile, lookVocabulary) {
                 );
         }
     }
+
+    if (
+        profile.gill_slits !== undefined &&
+        (!Number.isSafeInteger(profile.gill_slits) || profile.gill_slits < 0)
+    )
+        meaning(
+            ["gill_slits"],
+            "`data.appearanceProfile.gill_slits` must be a nonnegative whole number",
+        );
 
     const hasScalpHair = ["hair_texture", "hair_style"].some((key) => {
         const weights = profile[key];

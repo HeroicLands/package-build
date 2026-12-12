@@ -41,12 +41,13 @@
  *   digits, cut to twelve characters, with a counter replacing its tail where a
  *   being in the package already holds it.
  * - `type: being`, `subType: npc`, `tags: [generated, draft]`.
- * - `frame`, and `appearance.eye_color`, `skin_color` and
+ * - `frame`, and `appearance.skin_color` and
  *   `complexion` — weighted draws from the culture's appearance profile;
- *   `complexion` is a list of the one word drawn. `hair_color`, `hair_texture`, `hair_style`,
- *   `facial_hair`, `face_shape`, `nose`, `brow` and `mouth` are drawn the same
+ *   `complexion` is a list of the one word drawn. `eye_color`, `hair_color`, `hair_texture`, `hair_style`,
+ *   `facial_hair`, `face_shape`, `ears`, `nose`, `brow` and `mouth` are drawn the same
  *   way for each the profile states, and omitted for each it does not. Facial
  *   hair is drawn only for genders listed in the profile.
+ * - `appearance.gill_slits` — the profile count, unless the spec states one.
  * - `items` — independently drawn from culture and occupation item lists;
  *   omitted when no item is drawn.
  * - `height` — from the profile's range for the gender, in feet and inches.
@@ -327,7 +328,9 @@ function faceParts(look) {
         look.face_shape &&
             `${article(label("appearance.face_shape", look.face_shape))} ${label("appearance.face_shape", look.face_shape)} shape`,
         look.nose &&
-            `${article(label("appearance.nose", look.nose))} ${label("appearance.nose", look.nose)} nose`,
+            (look.nose === "none" ?
+                "no nose"
+            :   `${article(label("appearance.nose", look.nose))} ${label("appearance.nose", look.nose)} nose`),
         look.brow && `${label("appearance.brow", look.brow)} brows`,
         look.mouth &&
             `${article(label("appearance.mouth", look.mouth))} ${label("appearance.mouth", look.mouth)} mouth`,
@@ -378,6 +381,14 @@ export function appearanceParagraph({ name, age, gender, height, frame, appearan
 
     const facial = faceParts(look);
     if (facial.length) sentences.push(`${who.possessive} face has ${series(facial)}.`);
+
+    const headFeatures = [
+        look.ears && `${wordLabel("appearance.ears", look.ears).toLowerCase()} ears`,
+        Number.isSafeInteger(look.gill_slits) &&
+            look.gill_slits > 0 &&
+            `${look.gill_slits} visible gill ${look.gill_slits === 1 ? "slit" : "slits"} on each side`,
+    ].filter(Boolean);
+    if (headFeatures.length) sentences.push(`${who.subject} ${who.has} ${series(headFeatures)}.`);
 
     const features = (Array.isArray(look.extra_features) ? look.extra_features : []).filter(
         (f) => typeof f === "string" && f.trim(),
@@ -549,6 +560,8 @@ export function generateNpc(spec, context) {
         const word = weighted(profile[key], draw(`data.appearance.${key}`));
         appearance[key] = key === "complexion" ? [word] : word;
     }
+    if (!given(look.gill_slits) && given(profile.gill_slits))
+        appearance.gill_slits = profile.gill_slits;
     if (!given(look.extra_features)) appearance.extra_features = [];
 
     const items = [];
@@ -616,6 +629,7 @@ export function generateNpc(spec, context) {
             frame,
             appearance: ordered(appearance, [
                 ...profileLookKeys(BEING_LOOK_VOCABULARY).filter((k) => k !== "frame"),
+                "gill_slits",
                 "extra_features",
             ]),
         },

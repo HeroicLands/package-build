@@ -99,6 +99,49 @@ describe("a generated npc", () => {
         expect(override.body).toContain("red hair");
     });
 
+    it("draws optional ears and gill counts without inventing an eye color or nose", () => {
+        const { eye_color, ...profile } = PROFILE;
+        const result = split(
+            generateNpc(spec("Ahmetega Zekar"), {
+                ...CONTEXT,
+                profile: {
+                    ...profile,
+                    ears: { fan: 1 },
+                    gill_slits: 3,
+                    nose: { none: 1 },
+                    mouth: { slit: 1 },
+                },
+            }).text,
+        );
+        expect(result.fm.data.appearance).toMatchObject({
+            ears: "fan",
+            gill_slits: 3,
+            nose: "none",
+            mouth: "slit",
+        });
+        expect(result.fm.data.appearance).not.toHaveProperty("eye_color");
+        expect(result.body).toContain("no nose");
+        expect(result.body).toContain("He has fan ears and 3 visible gill slits on each side.");
+        expect(result.body).not.toMatch(/face has [^.]*slits/);
+        expect(result.body).not.toContain("none nose");
+        const override = split(
+            generateNpc(spec("Ahmetega Zekar", { appearance: { ears: "pointed" } }), {
+                ...CONTEXT,
+                profile: { ...profile, ears: { fan: 1 } },
+            }).text,
+        );
+        expect(override.fm.data.appearance.ears).toBe("pointed");
+        const zero = split(
+            generateNpc(spec("Ahmetega Zekar", { appearance: { gill_slits: 0 } }), {
+                ...CONTEXT,
+                profile: { ...profile, gill_slits: 3 },
+            }).text,
+        );
+        expect(zero.fm.data.appearance.gill_slits).toBe(0);
+        expect(zero.body).not.toContain("gill slit");
+        expect(eye_color).toBeDefined();
+    });
+
     it("is the same note for the same spec", () => {
         const a = generateNpc(spec("Ahmetega Zekar"), CONTEXT).text;
         const b = generateNpc(spec("Ahmetega Zekar"), CONTEXT).text;

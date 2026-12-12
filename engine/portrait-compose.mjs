@@ -178,7 +178,11 @@ export function composePortrait({
         look.facial_hair &&
             (look.facial_hair === "none" ? "no facial hair" : label(look.facial_hair)),
         look.face_shape && `${label(look.face_shape)} face`,
-        look.nose && `${label(look.nose)} nose`,
+        look.ears && `${label(look.ears)} ears`,
+        Number.isSafeInteger(look.gill_slits) &&
+            look.gill_slits > 0 &&
+            `${look.gill_slits} visible gill ${look.gill_slits === 1 ? "slit" : "slits"} on each side`,
+        look.nose && (look.nose === "none" ? "no nose" : `${label(look.nose)} nose`),
         look.brow && `${label(look.brow)} brows`,
         look.mouth && `${label(look.mouth)} mouth`,
         ...(look.complexion ?? []).map(label),
