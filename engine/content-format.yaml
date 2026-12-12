@@ -428,6 +428,7 @@ types:
     place:
         data:
             - events
+            - english
             - demonym
             - purpose
             - lore

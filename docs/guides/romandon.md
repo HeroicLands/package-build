@@ -29,13 +29,11 @@ Text an author marks is selected whole.
 
 - **A name span.** `[Khelathu]{.name}` carries `rmn` beside `name`. A name link
   is a link inside a name span, `[[place-khelathu|Khelathu]]{.name}`, and is
-  selected the same way. An unmarked name is a name in a tongue of the
-  setting. A name marked with a language takes that language's part:
-  `[Khelathu]{.name lang=khe}` carries `rmn` when `khe` is a language the
-  package configuration declares under `languages`, other than English, and a
-  name marked with any other language, such as `[Aachen]{.name lang=de}` or
-  `[The Gate]{.name lang=en}`, takes no class, and nothing inside it is
-  selected.
+  selected the same way. Every name span carries the class unless it explicitly
+  names English with `lang=en` (or an English language tag such as `en-US`).
+  `[Khelathu]{.name lang=khe}` and `[Khelathu]{.name lang=la}` both carry `rmn`;
+  `[The Gate]{.name lang=en}` takes no class, and nothing inside it is selected.
+  The name mark takes precedence over a matching `data.english` form.
 - **A span in one of the package's languages.** `[sathra]{lang=khe}` carries
   `rmn` when `khe` is a language the package configuration declares under
   `languages`, other than English, and the span is written in roman. A run set
@@ -52,8 +50,8 @@ A word in ordinary prose is selected when it equals a form a note declares as a
 name. The forms come from three places:
 
 - every form a note lists in `name` under a language code, every code but `en`;
-- the `name` of every `data.register` row of a language note, except a row
-  whose `tongue` is `translation`;
+- the `name` of every `data.register` row of a language note, regardless of its
+  `tongue` tag;
 - every `data.words` entry whose class is `name`, with its modifiers, and its
   variants.
 
@@ -62,9 +60,9 @@ A form is matched by these rules:
 - **Whole words only.** A word joined to another by an apostrophe or a hyphen is
   never cut: `Khelathi-born` is one word, and it is not the form `Khelathi`.
 - **Case and apostrophe do not matter**, but the text must begin with a capital.
-  A name in English prose is capitalized, so a form that is also an ordinary
-  lowercase word, such as a name `Dun` beside "a dun horse", is selected only
-  where it is written as a name.
+  Capitalization alone does not distinguish a name from a sentence-initial
+  English homograph: a declared `dun` also matches "Dun horses". The index has
+  no declaration identifying common-English homographs for a context check.
 - **The apostrophe form does not matter.** U+2019 and U+0027 match each other,
   so `Au’Khelathu` and `Au'Khelathu` are the same name.
 - **The longest form first.** Where `Tvurn` and `Tvurn Hal` are both declared,
@@ -83,12 +81,18 @@ and the text of a link.
 
 ### English words stay English
 
-A people's English words are declared in `data.english` on its culture, folk or
-polity note: the demonym, the adjective, the land, the plural, and the demonym
-with `s` added. They are English words and are never selected, in prose, as the
-whole text of a name span or an italic run, or inside a link. A word declared
-both as a name form and in `data.english`, a people whose English word is its
-own word unchanged, is English in body text and stays in the body face.
+A people's English words are declared in `data.english` on its culture, folk,
+polity, region or settlement note: the demonym, adjective, land and plural.
+When `plural` is omitted, the plural is the demonym with `s` added. An explicit
+plural replaces that default: `Nordman / Nordmen` does not declare `Nordmans`,
+and `Khelathi / Khelathi` does not declare `Khelathis`. The adjective defaults
+to the demonym, and land has no default or inheritance.
+
+These forms stay in the body face in ordinary prose, an italic citation or a
+link, even when a register also declares them. An explicit name mark overrides
+that choice: `[Khelathi]{.name}` carries `rmn`, while
+`[Khelathi]{.name lang=en}` stays in the body face. Register tags do not decide
+whether a word is English; `data.english` supplies that declaration.
 
 ## What is never selected
 
@@ -101,7 +105,7 @@ own word unchanged, is English in body text and stays in the body face.
 - A Foundry enricher in the text, such as `@UUID[…]{Khelathu}`,
   `@Compendium[…]{…}` or `@Embed[…]`: the whole expression, its label
   included, is left as written, so Foundry still reads it as a link.
-- A name span marked with a language the package configuration does not declare.
+- A name span marked with English, such as `[Khelathu]{.name lang=en}`.
 - An image's alternative text.
 - A run or a block in a script face or a generic font, and IPA.
 - Text already inside a selected span: it is never wrapped a second time, and a

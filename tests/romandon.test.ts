@@ -88,12 +88,13 @@ describe("the forms the rule reads", () => {
             "au'khelathu",
             "dun",
             "dunn",
+            "vilari",
         ])
             expect(selection.forms.has(form), form).toBe(true);
     });
 
-    it("leaves out English name forms, translation rows and common words", () => {
-        for (const form of ["tvurn gate", "the gate", "vilari", "sathra"])
+    it("leaves out English name forms and common words", () => {
+        for (const form of ["tvurn gate", "the gate", "sathra"])
             expect(selection.forms.has(form), form).toBe(false);
         expect(selection.words.has("sathra")).toBe(true);
         expect(selection.words.has("sathre")).toBe(true);
@@ -107,6 +108,36 @@ describe("the forms the rule reads", () => {
 
     it("selects the configured languages other than English, by code and tag", () => {
         expect([...selection.tongues].sort()).toEqual(["art-x-khe", "khe"]);
+    });
+
+    it.each([
+        ["Nordman", "Nordmen"],
+        ["Khelathi", "Khelathi"],
+    ])("uses the explicit plural of %s without adding s", (demonym, plural) => {
+        const declared = romandonSelection(
+            [{ ...vilari, data: { english: { demonym, plural, reading: "NORD-mun" } } }],
+            languages,
+        );
+        expect([...declared.english].sort()).toEqual(
+            [...new Set([demonym.toLowerCase(), plural.toLowerCase()])].sort(),
+        );
+        expect(declared.english.has(`${demonym.toLowerCase()}s`)).toBe(false);
+    });
+
+    it("does not inherit a land from a related culture", () => {
+        const declared = romandonSelection(
+            [
+                {
+                    ...vilari,
+                    data: {
+                        parents: [vilari.address.canonical],
+                        english: { demonym: "Vilerian", reading: "vih-LEER-ee-un" },
+                    },
+                },
+            ],
+            languages,
+        );
+        expect(declared.english.has("vileria")).toBe(false);
     });
 
     it("counts the words of the longest form", () => {
@@ -247,14 +278,124 @@ describe("rendered body text", () => {
         );
     });
 
-    it("never selects a data.english word, also inside a name span or a link", () => {
+    it("leaves declared English words in the body face in prose, links and italics", () => {
         for (const source of [
-            "[Vilerian]{.name} traders",
-            "[Tantsou]{.name} magistrates",
+            "Vilerian traders and Tantsou magistrates",
             "[Vilerian](https://example.org/vilari) traders",
             "_Vilerian_ traders",
         ])
             expect(foundry(source), source).not.toContain(ROMANDON_CLASS);
+    });
+
+    it.each(["Vilerian", "Tantsou", "the watcher"])(
+        "honors the author's name mark for %s on every target",
+        (name) => {
+            for (const render of [foundry, web]) {
+                expect(render(`[${name}]{.name}`)).toContain(
+                    `<span class="name rmn">${name}</span>`,
+                );
+                expect(render(`[${name}]{.name lang=en}`)).not.toContain(ROMANDON_CLASS);
+            }
+            expect(book(`[${name}]{.name}`)).toContain(
+                `#book-span(classes: ("name", "rmn"))[${name}]`,
+            );
+            expect(book(`[${name}]{.name lang=en}`)).not.toContain('"rmn"');
+        },
+    );
+
+    it("honors name marks with non-English languages while ordinary spans require configured languages", () => {
+        for (const lang of ["de", "la", "fr"]) {
+            for (const render of [foundry, web]) {
+                expect(render(`[Khelathu]{.name lang=${lang}}`)).toContain('class="name rmn"');
+                expect(render(`[ad astra]{lang=${lang}}`)).not.toContain(ROMANDON_CLASS);
+            }
+            expect(book(`[Khelathu]{.name lang=${lang}}`)).toContain('"name", "rmn"');
+            expect(book(`[ad astra]{lang=${lang}}`)).not.toContain('"rmn"');
+        }
+    });
+
+    it("selects a register name tagged translation on every target", () => {
+        for (const render of [foundry, web])
+            expect(render("The Vilari host.")).toContain('<span class="rmn">Vilari</span>');
+        expect(book("The Vilari host.")).toContain("#book-romandon[Vilari]");
+    });
+
+    it("gives declared English forms precedence over every register tag", () => {
+        const ctx = runContext(config, [
+            ...records,
+            {
+                ...tongue,
+                data: {
+                    register: [
+                        { name: "Vilerian", tongue: "translation" },
+                        { name: "Tantsou", tongue: "khelathi" },
+                    ],
+                },
+            },
+        ]);
+        for (const target of ["web", "foundry"])
+            expect(
+                createRenderer(target).render("Vilerian and Tantsou", { runs: ctx }),
+            ).not.toContain(ROMANDON_CLASS);
+        expect(markdownToTypst("Vilerian and Tantsou", { runs: ctx })).not.toContain(
+            "book-romandon",
+        );
+    });
+
+    it("preserves literal exclusions around explicit names on every target", () => {
+        for (const source of [
+            "[Tantsou]{.name .ipa}",
+            "`[Tantsou]{.name}`",
+            "```\n[Tantsou]{.name}\n```",
+            "::: {.verse lang=en}\n[Tantsou]{.name}\n:::",
+        ]) {
+            for (const render of [foundry, web])
+                expect(render(source), source).not.toContain('class="name rmn"');
+            expect(book(source), source).not.toContain('"name", "rmn"');
+        }
+    });
+
+    it("honors a raw HTML name mark and its English escape", () => {
+        for (const render of [foundry, web]) {
+            expect(render('<span class="name">Tantsou</span>')).toContain(
+                '<span class="name rmn">Tantsou</span>',
+            );
+            expect(render('<span class="name" lang="en">Tantsou</span>')).not.toContain(
+                ROMANDON_CLASS,
+            );
+            expect(render('<code><span class="name">Tantsou</span></code>')).not.toContain(
+                ROMANDON_CLASS,
+            );
+        }
+    });
+
+    it.each([
+        ["Nordman", "Nordmen"],
+        ["Khelathi", "Khelathi"],
+    ])("keeps the explicit plural of %s English on every target", (demonym, plural) => {
+        const ctx = runContext(config, [
+            { ...vilari, data: { english: { demonym, plural, reading: "NORD-mun" } } },
+            {
+                ...tongue,
+                data: {
+                    register: [demonym, plural, `${demonym}s`].map((name) => ({
+                        name,
+                        tongue: "khelathi",
+                    })),
+                },
+            },
+        ]);
+        for (const target of ["web", "foundry"]) {
+            const html = createRenderer(target).render(`${demonym}, ${plural}, ${demonym}s`, {
+                runs: ctx,
+            });
+            expect(html).toBe(
+                `<p>${demonym}, ${plural}, <span class="rmn">${demonym}s</span></p>\n`,
+            );
+        }
+        expect(markdownToTypst(`${demonym}, ${plural}, ${demonym}s`, { runs: ctx })).toBe(
+            `${demonym}, ${plural}, #book-romandon[${demonym}s]`,
+        );
     });
 
     it("selects a link's label but never its address", () => {
@@ -289,17 +430,13 @@ describe("rendered body text", () => {
         );
     });
 
-    it("never classes a name span marked with a language the package does not configure", () => {
+    it("leaves explicitly English name spans in the body face", () => {
         for (const source of [
             "[Khelathu]{.name lang=en}",
-            "[Khelathu]{.name lang=de}",
-            "[Khelathu]{.name lang=la}",
-            "[Khelathi Khelathu]{.name lang=fr}",
             "[[Khelathu](https://example.org/k)]{.name lang=en}",
-            "[[Khelathu](https://example.org/k)]{.name lang=de}",
         ])
             expect(foundry(source), source).not.toContain(ROMANDON_CLASS);
-        expect(web("[Khelathu]{.name lang=la}")).not.toContain(ROMANDON_CLASS);
+        expect(web("[Khelathu]{.name lang=en}")).not.toContain(ROMANDON_CLASS);
     });
 
     it("leaves a Foundry content link whole", () => {
@@ -355,7 +492,9 @@ describe("rendered body text", () => {
         const html = web("The road to [Khelathu]{.name} and the Khelathi host.");
         expect(html).toContain('<span class="name rmn">Khelathu</span>');
         expect(html).toContain('<span class="rmn">Khelathi</span> host');
-        expect(web("[Vilerian]{.name} traders")).not.toContain(ROMANDON_CLASS);
+        expect(web("[Vilerian]{.name} traders")).toContain(
+            '<span class="name rmn">Vilerian</span>',
+        );
     });
 
     it("sets a prose match in the book's hook and a name through book-span", () => {

@@ -2220,8 +2220,8 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ...TEXT,
                 describe:
                     "Unchecked, and a note leaves it out: the English word for a people is " +
-                    "`data.english` on its culture, folk or polity note, and the people's own word " +
-                    "is held by the note's name forms and the language register.",
+                    "`data.english` on its culture, folk, polity, region or settlement note, and " +
+                    "the people's own word is held by the note's name forms and the language register.",
             },
             ENGLISH_NAME_FIELD,
             {
@@ -3059,6 +3059,7 @@ export const NOTE_VOCABULARY = Object.freeze({
         check: checkPlace,
         data: Object.freeze([
             EVENTS_FIELD,
+            ENGLISH_NAME_FIELD,
             SITES_FIELD,
             {
                 name: "condition",
@@ -3077,8 +3078,8 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ...TEXT,
                 describe:
                     "Unchecked, and a note leaves it out: the English word for a people is " +
-                    "`data.english` on its culture, folk or polity note, and the people's own word " +
-                    "is held by the note's name forms and the language register.",
+                    "`data.english` on its culture, folk, polity, region or settlement note, and " +
+                    "the people's own word is held by the note's name forms and the language register.",
             },
             {
                 name: "purpose",

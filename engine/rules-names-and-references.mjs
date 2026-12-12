@@ -18,7 +18,7 @@ export const NAME_AND_REFERENCE_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "frontmatter.english-name-subtype",
         description:
-            "Only a culture or folk lore note, or a polity affiliation, declares an English name.",
+            "Only a culture or folk lore note, a polity affiliation, or a region or settlement place declares an English name.",
     },
     {
         code: "frontmatter.english-name-missing",
