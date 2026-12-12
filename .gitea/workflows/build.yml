@@ -84,6 +84,8 @@ jobs:
               run: npm run lint:markdown
             - name: Command documentation
               run: npm run lint:docs-commands
+            - name: API documentation
+              run: npm exec vitest run tests/api-documented.test.ts
             - name: Documentation links
               run: npm run lint:docs-links
             - name: Documentation links reject broken anchors

@@ -25,6 +25,7 @@ const spec = {
     runs: [
         "npm run format:check",
         "npm run lint:markdown",
+        "npm exec vitest run tests/api-documented.test.ts",
         "npm run lint:docs-links",
         "npm run lint:content-format",
         "node bin/package-build.mjs changelog check",
