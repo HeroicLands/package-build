@@ -496,3 +496,9 @@ data:
 A site note names its enclosing place in `data.parents`. Its fields merge with
 a same-name row in that place; conflicting facts need correction. A site whose
 existence is secret belongs in a GM note rather than a public row.
+
+A `cohort` note with a `sohl` block compiles an ordered `data.members` roster of
+actor shortcodes and roles, plus an optional `data.leader` selected from that
+roster. Referenced actors require import into the world; membership changes no
+member actor and shares no items automatically. See [cohort notes](reference/format-details.md#type-cohort)
+for validation, import, and explicit item sharing.

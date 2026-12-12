@@ -50,6 +50,13 @@ types:
     homepage:
         data: []
         subTypes: []
+    cohort:
+        data:
+            - tokenIcon
+            - templatePriority
+            - members
+            - leader
+        subTypes: []
     vehicle:
         data:
             - tokenIcon

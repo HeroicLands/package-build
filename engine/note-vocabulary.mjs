@@ -76,6 +76,7 @@ import { VEHICLE_LOOK_VOCABULARY } from "./vehicle-appearance-terms.mjs";
 import { checkVehicleAppearance, checkVehicleAppearanceProfile } from "./vehicle-appearance.mjs";
 import { MOVEMENT_PROFILE_FIELD } from "./movement-profile-terms.mjs";
 import { checkMovementProfiles } from "./movement-profiles.mjs";
+import { COHORT_FIELDS, checkCohortData } from "./cohort-data.mjs";
 import { VEHICLE_FIELDS } from "./vehicle-terms.mjs";
 import { checkVehiclePortrait } from "./vehicle-prompt.mjs";
 import { checkVehicleData } from "./vehicle-data.mjs";
@@ -1110,7 +1111,9 @@ const ANY = Object.freeze({ shape: "as authored" });
 const TEMPLATE_PRIORITY = Object.freeze({
     name: "templatePriority",
     ...NUM,
-    describe: "Template priority; unset means the note is not a template.",
+    shape: "A number or null.",
+    describe:
+        "Required when compiling a SoHL document: a number for a template, or null for a non-template document.",
 });
 
 /**
@@ -2118,6 +2121,12 @@ export const NOTE_VOCABULARY = Object.freeze({
                     "inside a word. See [a being's look](format-details.md#a-beings-look).",
             },
         ]),
+    }),
+
+    cohort: Object.freeze({
+        subTypes: Object.freeze([]),
+        check: checkCohortData,
+        data: Object.freeze([TOKEN_ICON, TEMPLATE_PRIORITY, ...COHORT_FIELDS]),
     }),
 
     vehicle: Object.freeze({

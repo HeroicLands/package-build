@@ -318,3 +318,9 @@ See [encodings](docs/reference/format-details.md#encodings) and
 [native spellings and parts](docs/reference/format-details.md#native-spellings-and-parts).
 
 Vehicle notes can list actual cargo and fittings in `data.items`; an item entry may name an item model or define an item inline, using the same fields, including `chance`, as a being’s items. A vehicle picture record pairs `data.portrait` and `data.portraitSettings` with an authored `data.icon` image or icon Address. The text-only [vehicle prompt command](docs/commands.md#package-build-vehicle) composes from indexed facts and items without writing the note.
+
+A `cohort` note authors an ordered roster of existing SoHL actors and an optional
+leader. The cohort and its members require import into the Foundry world. Items
+stay private unless a member's item explicitly names the cohort for sharing.
+See [cohort notes](docs/reference/format-details.md#type-cohort) for the complete
+example and validation rules.

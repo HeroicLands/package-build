@@ -6090,6 +6090,96 @@ content table, linked from this page like any other.
 The homepage uses the same top-level allowlist as every addressed note. It has
 no Foundry document id; a pinned `data.id` has no role on this type.
 
+### type: cohort
+
+| `data` property       | Shape                               | Meaning                                                                         |
+| --------------------- | ----------------------------------- | ------------------------------------------------------------------------------- |
+| `tokenIcon`           | An image or icon Address.           | The token picture; omission uses the actor picture.                             |
+| `templatePriority`    | A number or null.                   | Required explicitly: a number for a template, or null for an individual cohort. |
+| `members`             | An ordered list of member records.  | Required; each member names an actor and its role.                              |
+| `members[].shortcode` | A lowercase alphanumeric shortcode. | Required unique SoHL actor reference.                                           |
+| `members[].role`      | A cohort role.                      | Required: director, member, or subordinate.                                     |
+| `leader`              | A member shortcode.                 | Optional; omission means no leader.                                             |
+
+A `cohort` note with a `sohl` block compiles to a SoHL cohort Actor and its
+documentation journal. It records existing actors as an ordered roster. It
+creates no member actors and changes none of their attributes, skills, wounds,
+or items. SoHL cohorts are experimental.
+
+```yaml
+type: cohort
+shortcode: party
+name:
+  full: Traveling Party
+data:
+  templatePriority: null
+  members:
+    - shortcode: guide
+      role: director
+    - shortcode: guard
+      role: member
+    - shortcode: porter
+      role: subordinate
+  leader: guide
+sohl: {}
+```
+
+`data.members` is required and preserves authored order. Each entry requires a
+`shortcode` and a `role`: `director`, `member`, or `subordinate`. Each shortcode
+must identify exactly one SoHL Actor in the package or its declared dependencies.
+Use the actor's emitted `system.shortcode`: an explicit `sohl.system.shortcode`
+overrides the note's top-level `shortcode`. Both members and the leader use that
+runtime value; distinct notes emitting the same value are ambiguous.
+An Item, a note without a SoHL Actor, an unresolved reference, an ambiguous
+shortcode, a repeated member, or the cohort itself is an error. Shortcodes are
+lowercase ASCII letters and digits; member references take neither Addresses nor
+world UUIDs. Write `members: []` for an empty roster. Roster validation uses
+`cohort.roster-invalid`, which no diagnostic exception can waive.
+
+Set `data.templatePriority` explicitly to a number for a template or `null` for
+an individual cohort. Omitting template priority is an error.
+
+`data.leader` is optional and names one of the listed members, independently of
+its role. Omission emits `system.leaderCode: null`. A blank, null, or unlisted
+leader is an error. The compiler writes each roster row as
+`{ shortcodeOrUuid, role }` under `system.members`. The roster is authored only
+under `data`; `sohl.system.members` and `sohl.system.leaderCode` are errors.
+
+**Import the member actors into the Foundry world as well as the cohort.** Keep
+their shortcodes unique in that world. The roster contains shortcodes, and SoHL
+resolves them against world actors; merely installing the compendium does not
+supply those world actors. A leader with only mental attributes and skills is
+an independently authored being, with those embedded items and no gear. Each
+other being carries its own attributes, skills, wounds, and equipment.
+
+**Items stay private unless explicitly marked for sharing.** On the member
+actor, an embedded gear item's `system.sharedWithCohortIds` may list the cohort's
+shortcode. For example, the member's system block may contain:
+
+```yaml
+sohl:
+  items:
+    - type: miscgear
+      name: Lantern
+      system:
+        shortcode: lantern
+        sharedWithCohortIds: [party]
+    - type: miscgear
+      name: Purse
+      system:
+        shortcode: purse
+```
+
+The lantern is shared with `party`; the purse stays private. The gear remains
+on its member actor. Cohort membership copies no items and adds no sharing
+marks. A cohort's own compiled `items` list is empty.
+
+The normal actor art, folder, effects, flags, template priority, and anchored
+`appearance` and `dossier` prose apply. Member counts, health bands, and shared
+gear views are derived by SoHL. The pack supplies authored data only: it
+schedules no actions, moves no members, rolls no checks, and resolves no combat.
+SoHL assists people playing the game; players and the GM direct game actions.
+
 ### type: vehicle
 
 A vehicle note describes one size of conveyance. A non-stub vehicle requires

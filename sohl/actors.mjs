@@ -12,7 +12,7 @@
  */
 
 /**
- * **SoHL's Actor pass** compiles being and vehicle notes into Actors.
+ * **SoHL's Actor pass** compiles being, cohort, and vehicle notes into Actors.
  * Shared identity, embedded items, art and anchored prose are assembled here;
  * being-specific memberships and skill opening apply only to beings.
  *
@@ -51,6 +51,8 @@ import {
     folderField,
     resolveImg,
 } from "../engine/helpers.mjs";
+import fs from "node:fs";
+import { checkCohortData } from "../engine/cohort-data.mjs";
 import { openingMasteryLevel } from "./skill-base.mjs";
 import { SystemActorCompiler, renderSection } from "../engine/actor-compiler.mjs";
 import { Items } from "./items.mjs";
@@ -85,6 +87,7 @@ const SYSTEM = SOHL_DOCUMENT_SUBTYPES.block;
 // layout of the package that ships it.
 const DEFAULT_IMG = {
     being: "sohl/assets/icons/game-icons/delapouite/person.svg",
+    cohort: "sohl/assets/icons/game-icons/delapouite/person.svg",
     vehicle: "sohl/assets/icons/game-icons/delapouite/oldwagon.svg",
 };
 
@@ -199,7 +202,7 @@ export class Actors extends SystemActorCompiler {
             });
         }
 
-        if (fm.type !== "vehicle") {
+        if (fm.type === "being") {
             for (const embedded of this.buildMemberships(itemsMap, actorId, fm, ctx)) {
                 items.push(embedded);
             }
@@ -325,7 +328,7 @@ export class Actors extends SystemActorCompiler {
         );
         const art = this.actorArt(fm, resolveImg(defaultActorImg(subType)));
 
-        const items = this.buildEmbeddedItems(itemsMap, id, fm, ctx);
+        const items = fm.type === "cohort" ? [] : this.buildEmbeddedItems(itemsMap, id, fm, ctx);
 
         const { value: authoredFolder, isAddress } = folderField(fm);
         const folder = this.folderResolver(authoredFolder, { isAddress });
@@ -390,11 +393,37 @@ export class Actors extends SystemActorCompiler {
             system.defaultCombatGroup = defaultCombatGroup;
         }
 
-        // Whatever the note authors under `sohl.system`, at the DataModel's own
-        // paths. This pass has no field declaration, so it claims
-        // nothing: every authored path is the author's, and the fields above
-        // are what a note that authors none still gets.
+        // Native fields overlay the shared defaults at the DataModel's paths.
+        // Cohort membership comes only from the validated authored roster.
         mergeSystemData(system, fm, { block: SYSTEM });
+        if (fm.type === "cohort") {
+            const findings = checkCohortData(
+                {
+                    fm,
+                    file: this.currentNote?.absPath,
+                    raw:
+                        this.currentNote?.absPath ?
+                            fs.readFileSync(this.currentNote.absPath, "utf8")
+                        :   "",
+                },
+                { index: this.linkIndex },
+            );
+            for (const finding of findings) {
+                this.noteError(finding.message, {
+                    line: finding.line,
+                    column: finding.column,
+                    rule: finding.rule,
+                });
+                this.errorCount++;
+            }
+            if (findings.length)
+                throw Object.assign(new Error("Invalid cohort roster"), { alreadyReported: true });
+            system.members = fm.data.members.map(({ shortcode, role }) => ({
+                shortcodeOrUuid: shortcode,
+                role,
+            }));
+            system.leaderCode = fm.data.leader ?? null;
+        }
         this.reportUndeclaredSystemData(fm, SYSTEM, "Actor", subType);
         // And what this pass wrote itself. There is no field declaration for a
         // being at all, so *every* key here is a compiler emission — including

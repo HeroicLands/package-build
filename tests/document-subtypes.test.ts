@@ -238,8 +238,12 @@ describe("SOHL_DOCUMENT_SUBTYPES (the declaration this system ships)", () => {
         expect(noteTypesFor(SOHL_DOCUMENT_SUBTYPES, "Item")).toEqual([...itemTypes()].sort());
     });
 
-    it("declares being and vehicle Actor rows", () => {
-        expect(noteTypesFor(SOHL_DOCUMENT_SUBTYPES, "Actor")).toEqual(["being", "vehicle"]);
+    it("declares being, cohort, and vehicle Actor rows", () => {
+        expect(noteTypesFor(SOHL_DOCUMENT_SUBTYPES, "Actor")).toEqual([
+            "being",
+            "cohort",
+            "vehicle",
+        ]);
     });
 
     it("maps every row to the identical subtype", () => {
