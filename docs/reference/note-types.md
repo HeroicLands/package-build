@@ -39,6 +39,7 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 | Field             | Shape                                           | Meaning                                                                                                                                                                                    |
 | ----------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `data.category`   | string                                          | The note's free-form category for grouped lists and tables.                                                                                                                                |
 | `data.lang`       | a language code `languages:` declares, or `en`  | The language the note is in. Absent, the content index derives it: the note's culture's language, then its `data.parents`' nearest first, then `en`.                                       |
 | `data.seeAlso`    | list of `{ address, gloss? }`                   | Deliberate cross-references in reading order, with optional glosses; shown on the site, in journals and in books.                                                                          |
 | `data.calendar`   | an Address                                      | The calendar this note's dates print in, as a calendar lore note. Absent, the note takes its culture's calendar, then — for a place — its parents', then the configured `defaultCalendar`. |
@@ -417,17 +418,25 @@ These fields are accepted by every note type. A field's value can still be irrel
 | `data.value`            | number                                      | What the thing is worth.                                                                                                             |
 | `data.quality`          | number                                      | How well it is made.                                                                                                                 |
 | `data.durability`       | number                                      | How much wear it takes before it fails.                                                                                              |
+| `data.craft`            | a map of crafting inputs                    | The skills, expense and time needed to make the article.                                                                             |
 | `data.made`             | an Address of one event                     | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
 | `data.lost`             | an Address of one event                     | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
 | `data.unique`           | `true` or `false`                           | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
+| `data.armorType`        | string                                      | The armor's class.                                                                                                                   |
+| `data.material`         | string                                      | What the armor is made of.                                                                                                           |
+| `data.detailMaterial`   | string                                      | Material detail shown on the page.                                                                                                   |
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                    | Shape  | Required | Meaning                                          |
-| ---------------------- | ------ | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number | no       | How many of the item there are.                  |
-| `data.system.weight`   | number | no       | What the item weighs.                            |
+| Key                    | Shape                               | Required | Meaning                                          |
+| ---------------------- | ----------------------------------- | -------- | ------------------------------------------------ |
+| `data.system.subType`  | string                              | no       | The item's own genre within its kind, as a word. |
+| `data.system.quantity` | number                              | no       | How many of the item there are.                  |
+| `data.system.weight`   | number                              | no       | What the item weighs.                            |
+| `data.craft.skill`     | string                              | no       | Producer skill shortcode.                        |
+| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.                      |
+| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit.          |
+| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                          |
 
 **System mappings**
 
@@ -474,6 +483,7 @@ These fields are accepted by every note type. A field's value can still be irrel
 | `data.value`            | number                                      | What the thing is worth.                                                                                                             |
 | `data.quality`          | number                                      | How well it is made.                                                                                                                 |
 | `data.durability`       | number                                      | How much wear it takes before it fails.                                                                                              |
+| `data.craft`            | a map of crafting inputs                    | The skills, expense and time needed to make the article.                                                                             |
 | `data.made`             | an Address of one event                     | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
 | `data.lost`             | an Address of one event                     | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
 | `data.unique`           | `true` or `false`                           | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
@@ -483,11 +493,15 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                    | Shape  | Required | Meaning                                          |
-| ---------------------- | ------ | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number | no       | How many of the item there are.                  |
-| `data.system.weight`   | number | no       | What the item weighs.                            |
+| Key                    | Shape                               | Required | Meaning                                          |
+| ---------------------- | ----------------------------------- | -------- | ------------------------------------------------ |
+| `data.system.subType`  | string                              | no       | The item's own genre within its kind, as a word. |
+| `data.system.quantity` | number                              | no       | How many of the item there are.                  |
+| `data.system.weight`   | number                              | no       | What the item weighs.                            |
+| `data.craft.skill`     | string                              | no       | Producer skill shortcode.                        |
+| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.                      |
+| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit.          |
+| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                          |
 
 **System mappings**
 
@@ -515,6 +529,7 @@ These fields are accepted by every note type. A field's value can still be irrel
 | `data.value`            | number                                      | What the thing is worth.                                                                                                             |
 | `data.quality`          | number                                      | How well it is made.                                                                                                                 |
 | `data.durability`       | number                                      | How much wear it takes before it fails.                                                                                              |
+| `data.craft`            | a map of crafting inputs                    | The skills, expense and time needed to make the article.                                                                             |
 | `data.made`             | an Address of one event                     | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
 | `data.lost`             | an Address of one event                     | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
 | `data.unique`           | `true` or `false`                           | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
@@ -522,11 +537,15 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                    | Shape  | Required | Meaning                                          |
-| ---------------------- | ------ | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number | no       | How many of the item there are.                  |
-| `data.system.weight`   | number | no       | What the item weighs.                            |
+| Key                    | Shape                               | Required | Meaning                                          |
+| ---------------------- | ----------------------------------- | -------- | ------------------------------------------------ |
+| `data.system.subType`  | string                              | no       | The item's own genre within its kind, as a word. |
+| `data.system.quantity` | number                              | no       | How many of the item there are.                  |
+| `data.system.weight`   | number                              | no       | What the item weighs.                            |
+| `data.craft.skill`     | string                              | no       | Producer skill shortcode.                        |
+| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.                      |
+| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit.          |
+| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                          |
 
 **System mappings**
 
@@ -556,6 +575,7 @@ These fields are accepted by every note type. A field's value can still be irrel
 | `data.value`            | number                                      | What the thing is worth.                                                                                                             |
 | `data.quality`          | number                                      | How well it is made.                                                                                                                 |
 | `data.durability`       | number                                      | How much wear it takes before it fails.                                                                                              |
+| `data.craft`            | a map of crafting inputs                    | The skills, expense and time needed to make the article.                                                                             |
 | `data.made`             | an Address of one event                     | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
 | `data.lost`             | an Address of one event                     | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
 | `data.unique`           | `true` or `false`                           | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
@@ -563,11 +583,15 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                    | Shape  | Required | Meaning                                          |
-| ---------------------- | ------ | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number | no       | How many of the item there are.                  |
-| `data.system.weight`   | number | no       | What the item weighs.                            |
+| Key                    | Shape                               | Required | Meaning                                          |
+| ---------------------- | ----------------------------------- | -------- | ------------------------------------------------ |
+| `data.system.subType`  | string                              | no       | The item's own genre within its kind, as a word. |
+| `data.system.quantity` | number                              | no       | How many of the item there are.                  |
+| `data.system.weight`   | number                              | no       | What the item weighs.                            |
+| `data.craft.skill`     | string                              | no       | Producer skill shortcode.                        |
+| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.                      |
+| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit.          |
+| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                          |
 
 **System mappings**
 
@@ -656,6 +680,7 @@ These fields are accepted by every note type. A field's value can still be irrel
 | `data.value`            | number                                      | What the thing is worth.                                                                                                             |
 | `data.quality`          | number                                      | How well it is made.                                                                                                                 |
 | `data.durability`       | number                                      | How much wear it takes before it fails.                                                                                              |
+| `data.craft`            | a map of crafting inputs                    | The skills, expense and time needed to make the article.                                                                             |
 | `data.made`             | an Address of one event                     | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
 | `data.lost`             | an Address of one event                     | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
 | `data.unique`           | `true` or `false`                           | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
@@ -663,11 +688,15 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                    | Shape  | Required | Meaning                                          |
-| ---------------------- | ------ | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number | no       | How many of the item there are.                  |
-| `data.system.weight`   | number | no       | What the item weighs.                            |
+| Key                    | Shape                               | Required | Meaning                                          |
+| ---------------------- | ----------------------------------- | -------- | ------------------------------------------------ |
+| `data.system.subType`  | string                              | no       | The item's own genre within its kind, as a word. |
+| `data.system.quantity` | number                              | no       | How many of the item there are.                  |
+| `data.system.weight`   | number                              | no       | What the item weighs.                            |
+| `data.craft.skill`     | string                              | no       | Producer skill shortcode.                        |
+| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.                      |
+| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit.          |
+| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                          |
 
 **System mappings**
 
@@ -1013,17 +1042,22 @@ These fields are accepted by every note type. A field's value can still be irrel
 | `data.value`            | number                                      | What the thing is worth.                                                                                                             |
 | `data.quality`          | number                                      | How well it is made.                                                                                                                 |
 | `data.durability`       | number                                      | How much wear it takes before it fails.                                                                                              |
+| `data.craft`            | a map of crafting inputs                    | The skills, expense and time needed to make the article.                                                                             |
 | `data.made`             | an Address of one event                     | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
 | `data.lost`             | an Address of one event                     | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
 | `data.unique`           | `true` or `false`                           | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                    | Shape  | Required | Meaning                                          |
-| ---------------------- | ------ | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number | no       | How many of the item there are.                  |
-| `data.system.weight`   | number | no       | What the item weighs.                            |
+| Key                    | Shape                               | Required | Meaning                                          |
+| ---------------------- | ----------------------------------- | -------- | ------------------------------------------------ |
+| `data.system.subType`  | string                              | no       | The item's own genre within its kind, as a word. |
+| `data.system.quantity` | number                              | no       | How many of the item there are.                  |
+| `data.system.weight`   | number                              | no       | What the item weighs.                            |
+| `data.craft.skill`     | string                              | no       | Producer skill shortcode.                        |
+| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.                      |
+| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit.          |
+| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                          |
 
 **System mappings**
 

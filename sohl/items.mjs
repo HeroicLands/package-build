@@ -78,7 +78,7 @@ export class Items extends SystemItemCompiler {
         )
             return entry;
         const system = fm.sohl?.system ?? {};
-        const block = fm.sohl ?? {};
+        const craft = fm.data?.craft ?? {};
         const code = entry.system.craftSkillCode;
         if (!code) return entry;
         let expense;
@@ -108,13 +108,13 @@ export class Items extends SystemItemCompiler {
             expense = this.craftSkills(code);
         } catch (error) {
             error.keyPath =
-                Object.hasOwn(system, "craftSkillCode") ? ["sohl", "system", "craftSkillCode"]
-                : Object.hasOwn(block, "craft.skill") ? ["sohl", "craft.skill"]
-                : ["sohl", "craft", "skill"];
+                Object.hasOwn(system, "craftSkillCode") ?
+                    ["sohl", "system", "craftSkillCode"]
+                :   ["data", "craft", "skill"];
             throw error;
         }
-        const hasCost = Object.hasOwn(system, "craftCost") || Object.hasOwn(block, "craftCost");
-        const hasTime = Object.hasOwn(system, "craftTime") || Object.hasOwn(block, "craftTime");
+        const hasCost = Object.hasOwn(system, "craftCost") || Object.hasOwn(craft, "cost");
+        const hasTime = Object.hasOwn(system, "craftTime") || Object.hasOwn(craft, "time");
         const hasValue =
             Object.hasOwn(system, "valueBase") || Object.hasOwn(fm.data ?? {}, "value");
         const value = Object.hasOwn(system, "valueBase") ? system.valueBase : fm.data?.value;

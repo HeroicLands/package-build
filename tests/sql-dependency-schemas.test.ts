@@ -39,7 +39,7 @@ const OWN = [
         package: "thalorna",
         name: { full: "Sir Aldric" },
         address: { canonical: "thalorna-being-aldric", slug: "being-aldric" },
-        sohl: { kbcat: "knights" },
+        data: { category: "knights" },
     },
 ];
 

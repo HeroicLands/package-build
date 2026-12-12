@@ -14,12 +14,9 @@
 /**
  * A knowledgebase category derived from an item field.
  *
- * `kbcat` compiles into no document: it reaches a list because the content
- * index records a note's frontmatter and a published page carries it. An item
- * type whose registry declares a field with `kbcat: true` states its category once,
- * in that field, and this module writes the field's value as `<block>.kbcat`
- * on the copy of the frontmatter the index and the page read. The note is
- * never written to.
+ * An item type whose registry declares a field with `kbcat: true` states its
+ * category once in that field. This module writes its value to `data.category`
+ * on the frontmatter copy read by the content index and published page.
  *
  * **The blocks asked are the registries' systems.** A build declaring one
  * registry per system asks each system's block of that system's registry. A
@@ -80,7 +77,7 @@ function acceptedBy(field, value, context) {
 }
 
 /**
- * Each block a note's knowledgebase category may be derived into, paired with
+ * Each block a note's knowledgebase category may be derived from, paired with
  * the declaration of the note's type that the block compiles against.
  *
  * @param {string} type - The note's type.
@@ -89,7 +86,7 @@ function acceptedBy(field, value, context) {
  */
 function declarationsFor(type, tables) {
     const bySystem = tables.itemFieldsBySystem ?? {};
-    const systems = Object.keys(bySystem);
+    const systems = Object.keys(bySystem).sort();
     if (systems.length) {
         return systems.flatMap((system) => {
             const fields = bySystem[system]?.[type];
@@ -104,13 +101,14 @@ function declarationsFor(type, tables) {
  * Write the knowledgebase category a note's item field states, in place.
  *
  * For each block the note carries whose declaration has a `kbcat` field, the
- * field's value, resolved as the builder resolves it, becomes `<block>.kbcat`
- * when it is a non-blank string the field's `validate` accepts and the block
- * authors no `kbcat` of its own. Anything else leaves the note as it is: a
+ * field's value, resolved as the builder resolves it, becomes `data.category`
+ * when it is a non-blank string the field's `validate` accepts and the note
+ * authors no category of its own. When multiple systems supply a valid
+ * value, the system whose identifier sorts first in UTF-16 code unit order
+ * wins. Anything else leaves the note as it is: a
  * value the field refuses, such as one outside its closed list, is listed
  * under no category and is the compiler's and the frontmatter check's to
- * report at the authored line, and an authored `kbcat` is the field's
- * `validate` to compare.
+ * report at the authored line.
  *
  * @param {object} fm - The frontmatter to derive onto, a copy the caller owns.
  * @param {ItemFieldTables|undefined} tables - The configuration's item field
@@ -121,12 +119,13 @@ export function applyDerivedKbcat(fm, tables) {
     if (!tables || !isPlainObject(fm) || typeof fm.type !== "string") return;
     for (const [block, fields] of declarationsFor(fm.type, tables)) {
         const declared = fm[block];
-        if (!isPlainObject(declared) || declared.kbcat !== undefined) continue;
+        if (!isPlainObject(declared) || fm.data?.category !== undefined) continue;
         const field = kbcatField(fields);
         if (!field) continue;
         const { value, from } = resolveFieldValue(field, fm, { block });
         if (from === "default" || typeof value !== "string" || value.trim() === "") continue;
         if (!acceptedBy(field, value, { fm, field, from, block })) continue;
-        declared.kbcat = value;
+        if (!isPlainObject(fm.data)) fm.data = {};
+        fm.data.category = value;
     }
 }

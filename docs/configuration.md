@@ -566,7 +566,7 @@ nonempty `to`, except author-only metadata, which uses an empty `to`:
 
 > ``package-build config: `itemBuilders.<type>.fields[<index>].to` must be a non-empty string.``
 
-One field of a type gives its knowledgebase category; a second field
+One field of a type may derive `data.category` when no category is authored; a second field
 declaring `kbcat: true` is refused at its own `kbcat`, naming the first:
 
 > ``package-build config: `itemBuilders.<type>.fields[<index>].kbcat` must be unset, because `itemBuilders.<type>.fields[<first>]` already gives the type's knowledgebase category.``

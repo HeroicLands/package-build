@@ -109,7 +109,7 @@ Add `gm` to `tags` for a note intended for the Game Master. The website publishe
 A note can also produce a system document: an Actor, Item, Scene, or Macro according to its type and system blocks. The `sohl:` and `hm3:` blocks supply game-specific mechanics and overrides; they do not create separate prose. The JournalEntry is shared between systems.
 
 **Gear crafting inputs.** Every SoHL gear type accepts crafting expense in the setting's unit at
-`sohl.system.craftCost` and crafting time in hours at `sohl.system.craftTime`.
+`data.craft.cost` and crafting time in hours at `data.craft.time`.
 Each value is a finite nonnegative number or `null`. Fractions and zero are
 valid; quoted numbers, negative values, and nonfinite numbers are errors.
 An omitted expense or time is derived from the producer's indexed daily rates
@@ -117,18 +117,18 @@ when both rates and the article's base value are known; otherwise it compiles to
 `null`, meaning unknown. An explicit value, including `null` or zero, takes
 precedence independently for each field.
 The base value is `sohl.system.valueBase` when authored, or `data.value`
-otherwise. An authored `sohl.craftCost` or `sohl.craftTime` also takes
+otherwise. Explicit `sohl.system.craftCost` or `sohl.system.craftTime` overrides also take
 precedence over derivation.
 
-The producer skill at `sohl.craft.skill` compiles to `system.craftSkillCode`.
-The ordered secondary skills at `sohl.craft.secondary` compile to
+The producer skill at `data.craft.skill` compiles to `system.craftSkillCode`.
+The ordered secondary skills at `data.craft.secondary` compile to
 `system.craftSecondarySkillCodes`. Supplied skills must be nonblank strings;
 secondary skills must be an array of such strings. Spelling, order, and repeated
 entries are preserved. Omitted skills compile to an empty string and an empty
 array, respectively. An explicit `sohl.system.craftSkillCode` or
-`sohl.system.craftSecondarySkillCodes` takes precedence over its `sohl.craft`
-value and follows the same validation. The `sohl.craft` block is a map accepting
-only `skill` and `secondary`; malformed blocks and unknown keys are errors in
+`sohl.system.craftSecondarySkillCodes` takes precedence over its `data.craft`
+value and follows the same validation. The `data.craft` block is a map accepting
+only `skill`, `secondary`, `cost`, and `time`; malformed blocks and unknown keys are errors in
 both lint and compilation.
 
 Lint also requires the producer skill to name an existing skill note in the
@@ -143,13 +143,12 @@ Secondary skills receive shape validation, but neither lint nor compilation
 checks their spelling or reference existence.
 
 ```yaml
-sohl:
+data:
   craft:
     skill: wpnc
     secondary: [mtlc, mnrl]
-  system:
-    craftCost: 12
-    craftTime: 240
+    cost: 12
+    time: 240
 ```
 
 These inputs apply to `armorgear`, `concoctiongear`, `containergear`, `miscgear`,
@@ -179,8 +178,8 @@ family at `sohl.system.weaponCategory`, from the closed list `axe`, `bow`,
 `hold`, `press`, `trip`, `limbblock`, `claw`, `talon`, `tail`, `gore`, `sting`,
 `constrict`, `breath` and `trample`. Any other value is an error in both lint
 and compilation, located at the authored line; an omitted category compiles to
-`null`. The category is also the note's `kbcat`, so a weapon that states it
-writes no `kbcat`; one written beside it must name the same category.
+`null`. The note's free-form `data.category` independently controls its
+listing category.
 
 A `skill` note may list the combat maneuvers it teaches at
 `sohl.system.combatManeuvers`. Each maneuver states a `shortcode` of lowercase

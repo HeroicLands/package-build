@@ -20,7 +20,11 @@ import { authoredFields } from "../engine/field-spec.mjs";
 import { compareFields } from "../engine/schema-check.mjs";
 import { NOTE_FIELD_PRESENTATION } from "../engine/infobox.mjs";
 import { SOHL_FIELD_PRESENTATION } from "../sohl/infobox.mjs";
-import { BEING_ARCHETYPES, BEING_LOOK_VOCABULARY } from "../engine/note-vocabulary.mjs";
+import {
+    BEING_ARCHETYPES,
+    BEING_LOOK_VOCABULARY,
+    NOTE_VOCABULARY,
+} from "../engine/note-vocabulary.mjs";
 import { EXPRESSION_HELPERS } from "../engine/markdown-expressions.mjs";
 import { PAGE_LIST_ATTRIBUTES } from "../engine/page-lists.mjs";
 import { ASSET_RECORD_FIELDS } from "../engine/asset-index.mjs";
@@ -783,8 +787,50 @@ const GEAR_TYPES = [
 ];
 const CRAFT_TARGETS = ["craftCost", "craftTime", "craftSkillCode", "craftSecondarySkillCodes"];
 
+it("projects shared armor material into the system document", () => {
+    expect(build("armorgear", {}, { data: { material: "leather" } }).material).toBe("leather");
+    expect(
+        build("armorgear", { system: { material: "mail" } }, { data: { material: "leather" } })
+            .material,
+    ).toBe("mail");
+});
+
+describe.each(GEAR_TYPES)("%s shared crafting inputs", (type) => {
+    it("projects the shared fields without changing their values", () => {
+        expect(
+            build(
+                type,
+                type === "concoctiongear" ? { subType: "mundane" }
+                : type === "projectilegear" ? { subType: "arrow" }
+                : {},
+                {
+                    data: { craft: { skill: "wpnc", secondary: ["mtlc"], cost: 0, time: null } },
+                },
+            ),
+        ).toMatchObject({
+            craftSkillCode: "wpnc",
+            craftSecondarySkillCodes: ["mtlc"],
+            craftCost: 0,
+            craftTime: null,
+        });
+    });
+
+    it.each(["cost", "time"])("rejects a negative %s at the shared path", (key) => {
+        expect(() => build(type, {}, { data: { craft: { [key]: -1 } } })).toThrow(
+            expect.objectContaining({ keyPath: ["data", "craft", key] }),
+        );
+    });
+});
+
 describe.each(GEAR_TYPES)("%s crafting fields", (type) => {
-    const gear = (sohl: object = {}) => build(type, { subType: "potion", ...sohl });
+    const gear = (sohl: any = {}) => {
+        const { craft, ...system } = sohl;
+        return build(
+            type,
+            { subType: "potion", ...system },
+            { data: craft === undefined ? {} : { craft } },
+        );
+    };
 
     it("keeps unknown expenses distinct from zero and defaults skills independently", () => {
         const first = gear();
@@ -876,7 +922,7 @@ describe.each(GEAR_TYPES)("%s crafting fields", (type) => {
             (value) => {
                 expect(() => gear({ craft: { [name]: value } })).toThrow(
                     expect.objectContaining({
-                        keyPath: ["sohl", "craft", name],
+                        keyPath: ["data", "craft", name],
                     }),
                 );
                 expect(() =>
@@ -907,10 +953,9 @@ describe.each(GEAR_TYPES)("%s crafting fields", (type) => {
                 raw: "",
                 fm: {
                     type,
-                    data: { kind: "miscgear" },
+                    data: { kind: "miscgear", craft: { skill: "wpnc", secondary: ["mtlc"] } },
                     sohl: {
                         subType: "potion",
-                        craft: { skill: "wpnc", secondary: ["mtlc"] },
                         system: { craftCost: 0.5, craftTime: null },
                     },
                 },
@@ -930,7 +975,12 @@ describe.each(GEAR_TYPES)("%s crafting fields", (type) => {
         const reference = renderItemFieldReference({
             config: { itemTypes: [type], itemFields: { [type]: fields } } as any,
         });
-        for (const name of ["craftCost", "craftTime", "craft.skill", "craft.secondary"]) {
+        for (const name of [
+            "data.craft.cost",
+            "data.craft.time",
+            "data.craft.skill",
+            "data.craft.secondary",
+        ]) {
             expect(reference).toContain(`\`${name}\``);
         }
     });
@@ -965,16 +1015,64 @@ describe("crafting validation shared by lint and compilation", () => {
         expect(contexts[0]).toMatchObject({ fm, field, block: "sohl", from: "system" });
     });
 
+    it("checks craft keys for a custom skill-only validator", () => {
+        const raw = [
+            "---",
+            "type: miscgear",
+            "shortcode: gear",
+            "name: {full: Gear}",
+            "data:",
+            "  craft:",
+            "    skil: wpnc",
+            "sohl: {}",
+            "---",
+        ].join("\n");
+        const fm = readMatter(raw).data;
+        const findings: any[] = lintNote(
+            { file: "Gear.md", type: "miscgear", raw, fm } as any,
+            {
+                schemas: {
+                    miscgear: [
+                        {
+                            name: "data.craft.skill",
+                            to: "craftSkillCode",
+                            validate: (value: unknown) => {
+                                if (value !== undefined && typeof value !== "string")
+                                    throw new Error("invalid skill");
+                            },
+                        },
+                    ],
+                },
+                vocabulary: NOTE_VOCABULARY,
+            } as any,
+        );
+        expect(findings).toContainEqual(
+            expect.objectContaining({
+                line: 7,
+                severity: "error",
+                message: expect.stringContaining("skil"),
+            }),
+        );
+    });
+
     const lint = (lines: string[], type = "concoctiongear") => {
+        const systemAt = lines.indexOf("  system:");
+        const craftLines =
+            lines[0]?.startsWith("  craft:") ?
+                lines.slice(0, systemAt < 0 ? lines.length : systemAt)
+            :   [];
+        const systemLines = craftLines.length ? lines.slice(craftLines.length) : lines;
         const raw = [
             "---",
             `type: ${type}`,
             "shortcode: gear",
             "name: {full: Gear}",
-            "data: {kind: miscgear}",
+            "data:",
+            "  kind: miscgear",
+            ...craftLines,
             "sohl:",
             "  subType: potion",
-            ...lines,
+            ...systemLines,
             "---",
         ].join("\n");
         const fm = readMatter(raw).data;
@@ -982,6 +1080,7 @@ describe("crafting validation shared by lint and compilation", () => {
             { file: "Gear.md", type, raw, fm } as any,
             {
                 schemas: NOTE_SCHEMAS,
+                vocabulary: NOTE_VOCABULARY,
                 index: {
                     notes: [],
                     shortcodeHit: (kind: string, code: string) =>
@@ -1032,7 +1131,7 @@ describe("crafting validation shared by lint and compilation", () => {
             for (const field of ["craftCost", "craftTime"]) {
                 const { fm, findings } = lint(["  system:", `    ${field}: ${rawValue}`]);
                 expect(findings).toHaveLength(1);
-                expect(findings[0]).toMatchObject({ file: "Gear.md", line: 9, severity: "error" });
+                expect(findings[0]).toMatchObject({ file: "Gear.md", line: 10, severity: "error" });
                 expect(findings[0].message).toContain(`Invalid gear ${field}: ${shown};`);
                 expect(() => ITEM_BUILDERS.concoctiongear.system(fm as object)).toThrow(
                     `Invalid gear ${field}: ${shown};`,
@@ -1059,7 +1158,7 @@ describe("crafting validation shared by lint and compilation", () => {
             expect(findings).toHaveLength(1);
             expect(findings[0]).toMatchObject({
                 file: "Gear.md",
-                line: lines.length === 1 ? 8 : 7 + lines.length,
+                line: 6 + lines.length,
                 severity: "error",
             });
             expect(() => ITEM_BUILDERS[type].system(fm)).toThrow(/Invalid gear craft/);
@@ -1071,11 +1170,22 @@ describe("crafting validation shared by lint and compilation", () => {
         ['secondary: [mtlc, ""]', "craftSecondarySkillCodes"],
     ])("rejects %s during lint", (entry, target) => {
         const { findings } = lint(["  craft:", `    ${entry}`]);
-        expect(findings[0]).toMatchObject({ file: "Gear.md", line: 9, severity: "error" });
+        expect(findings[0]).toMatchObject({ file: "Gear.md", line: 8, severity: "error" });
         expect(findings[0].message).toContain(`Invalid gear ${target}`);
     });
 
     it("uses explicit system precedence during lint", () => {
+        expect(
+            lint([
+                "  craft:",
+                '    cost: "12"',
+                "    time: -1",
+                "  system:",
+                "    craftCost: null",
+                "    craftTime: 0",
+            ]).findings,
+        ).toEqual([]);
+        expect(lint(["  craft:", '    cost: "12"', "    time: -1"]).findings).toHaveLength(2);
         expect(
             lint([
                 "  craft:",
@@ -1089,7 +1199,7 @@ describe("crafting validation shared by lint and compilation", () => {
         expect(
             lint(["  craft:", "    skill: wpnc", "  system:", "    craftSkillCode: null"])
                 .findings[0],
-        ).toMatchObject({ line: 11 });
+        ).toMatchObject({ line: 12 });
     });
 
     it("checks producer references and syntax while leaving secondary references unchecked", () => {

@@ -48,8 +48,8 @@ ${forbid ? "forbidGeneratedArt: true\n" : ""}`,
     fs.writeFileSync(
         path.join(root, "assets", "content", "Bowl.md"),
         "---\nname:\n  full: Bowl\ndescription: A bowl.\nid: bowlxxxxxxxxxxxx\n" +
-            "shortcode: bowl\ntype: miscgear\nsohl:\n  templatePriority: 0\n  quality: 0\n" +
-            "  durability: 2\n  kbcat: cooking\n  value: 6\n  weight: 3\n---\n\nProse.\n",
+            "shortcode: bowl\ntype: miscgear\ndata: {category: cooking}\nsohl:\n  templatePriority: 0\n  quality: 0\n" +
+            "  durability: 2\n  value: 6\n  weight: 3\n---\n\nProse.\n",
     );
     fs.writeFileSync(path.join(root, "assets", "icons", "anvil.svg"), "<svg/>");
     fs.writeFileSync(path.join(root, "assets", "icons", "provenance.yaml"), "ai: true\n");

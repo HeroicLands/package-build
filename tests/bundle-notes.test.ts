@@ -268,11 +268,11 @@ name:
 description: A ${name.toLowerCase()}.
 shortcode: ${code}
 type: miscgear
+data: {category: cooking}
 sohl:
   templatePriority: 0
   quality: 0
   durability: 2
-  kbcat: cooking
   value: 6
   weight: 3
 ---

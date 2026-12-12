@@ -30,11 +30,11 @@ type: miscgear
 description: A ${name.toLowerCase()}.
 data:
   id: ${code.padEnd(16, "x")}
+  category: ${cat}
 sohl:
   templatePriority: 0
   quality: 0
   durability: 2
-  kbcat: ${cat}
   value: ${value}
   weight: ${weight}
 ---
@@ -55,12 +55,12 @@ Gear of the Reed Flats.
 
 \`\`\`sql
 SELECT address.slug AS _ref,
-       sohl.kbcat   AS _section,
+       data.category   AS _section,
        name.full    AS "Name",
        sohl.weight  AS "Weight"
 FROM notes
 WHERE type = 'miscgear'
-ORDER BY sohl.kbcat, name.full
+ORDER BY data.category, name.full
 \`\`\`
 
 After the table.

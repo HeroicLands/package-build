@@ -61,7 +61,7 @@ import { nearest } from "./near-miss.mjs";
  * @typedef {object} InnerKeySpec
  * @property {string} name - The key as an author writes it.
  * @property {string} [kind] - Its value's shape: `string`, `date`, `number`,
- *   `integer`, `boolean`, `address`, `address-or-string`, `list`, `map`, `scalar-or-map`,
+ *   `integer`, `nonnegative-number`, `boolean`, `address`, `address-or-string`, `list`, `map`, `scalar-or-map`,
  *   `string-or-list`, `string-list-or-map` or `list-or-map` — see {@link fitsKind}. Absent, the check
  *   makes no claim about the value.
  * @property {readonly (string|boolean)[]} [allowed] - The closed set a present value is
@@ -138,6 +138,8 @@ export function fitsKind(value, kind) {
                 :   typeof value === "string" &&
                         value.trim() !== "" &&
                         Number.isFinite(Number(value));
+        case "nonnegative-number":
+            return typeof value === "number" && Number.isFinite(value) && value >= 0;
         case "integer":
             return fitsKind(value, "number") && Number.isInteger(Number(value));
         case "boolean":

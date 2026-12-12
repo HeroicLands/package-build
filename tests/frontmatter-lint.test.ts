@@ -44,6 +44,32 @@ const indexOf = (...addresses: string[]) => ({
 const messages = (findings: Array<{ message: string }>) =>
     findings.map((f) => f.message).join("\n");
 
+describe("shared craft expenses", () => {
+    const craftFindings = (cost: unknown, time: unknown) =>
+        lintNote(note("miscgear", {}, { data: { craft: { cost, time } } }), {
+            schemas: { miscgear: [] },
+            vocabulary: NOTE_VOCABULARY,
+        } as any).filter((finding) => finding.message.includes("data.craft."));
+
+    it.each([-1, "12", "bad", Infinity, -Infinity, NaN, false, []].map((value) => ({ value })))(
+        "rejects $value once for each expense",
+        ({ value }) => {
+            const findings = craftFindings(value, value);
+            expect(findings).toHaveLength(2);
+            expect(findings.map((finding) => finding.rule)).toEqual([
+                "data-key.shape",
+                "data-key.shape",
+            ]);
+            expect(findings[0].message).toContain("data.craft.cost");
+            expect(findings[1].message).toContain("data.craft.time");
+        },
+    );
+
+    it.each([null, 0, 0.5])("accepts %s for each expense", (value) => {
+        expect(craftFindings(value, value)).toEqual([]);
+    });
+});
+
 describe("GM note secret markup", () => {
     it("locates secret blocks, sections and spans in GM notes", () => {
         const body = "# Hidden {.secret}\n\n:::secret\nHidden.\n:::\n\n[Hidden]{.secret}\n";
@@ -306,12 +332,60 @@ describe("keys every type accepts", () => {
         expect(findings).toEqual([]);
     });
 
-    it("includes kbcat, which no compiler reads but the knowledgebase does", () => {
-        // The check's calibration depends on this: a note's frontmatter feeds a
-        // knowledgebase and a website as well as a pack, so "the vocabulary" is
-        // wider than "what the builder emits".
-        expect(UNIVERSAL_KEYS.has("kbcat")).toBe(true);
+    it.each([
+        ["miscgear", "kbcat", "data.category"],
+        ["armorgear", "armorType", "data.armorType"],
+        ["armorgear", "detailMaterial", "data.detailMaterial"],
+        ["armorgear", "craftCost", "data.craft.cost"],
+        ["armorgear", "craftTime", "data.craft.time"],
+    ])("locates %s block key %s and names %s", (type, key, replacement) => {
+        const raw = `---\ntype: ${type}\nsohl:\n  ${key}: example\n---\n`;
+        const findings = lintNote(
+            { ...note(type, { [key]: "example" }), raw },
+            { schemas: NOTE_SCHEMAS },
+        ).filter((finding) => finding.message.includes(`sohl.${key}`));
+        expect(findings).toHaveLength(1);
+        expect(findings[0]).toMatchObject({
+            rule: "frontmatter.data-misplaced",
+            severity: "error",
+            line: 4,
+            column: 3,
+            message: expect.stringContaining(replacement),
+        });
     });
+
+    it("does not accept the retired system category key", () => {
+        expect(UNIVERSAL_KEYS.has("kbcat")).toBe(false);
+    });
+
+    it.each(["armorType", "detailMaterial", "craftCost", "craftTime"])(
+        "reports %s as unknown on an unrelated SoHL type",
+        (key) => {
+            const findings = lintNote(note("skill", { [key]: "example" }), {
+                schemas: NOTE_SCHEMAS,
+            });
+            expect(findings.filter((finding) => finding.message.includes(key))).toEqual([
+                expect.objectContaining({ rule: "frontmatter.system-key" }),
+            ]);
+        },
+    );
+
+    it.each(["kbcat", "armorType", "detailMaterial", "craftCost", "craftTime"])(
+        "checks %s against another system's vocabulary",
+        (key) => {
+            const source = { ...note("armorgear"), fm: { type: "armorgear", hm3: { [key]: "x" } } };
+            const options = { schemas: NOTE_SCHEMAS, systems: { hm3: { known: [] } } };
+            const findings = lintNote(source, options);
+            expect(findings.filter((finding) => finding.message.includes(key))).toEqual([
+                expect.objectContaining({ rule: "frontmatter.system-key" }),
+            ]);
+            const accepted = lintNote(source, {
+                ...options,
+                systems: { hm3: { known: [key] } },
+            });
+            expect(accepted.filter((finding) => finding.message.includes(key))).toEqual([]);
+        },
+    );
 });
 
 describe("NOTE_SCHEMAS covers what the package compiles", () => {

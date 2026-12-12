@@ -294,6 +294,9 @@ export const GEAR_UNITS = Object.freeze({
  *   unit?: string, group?: string, phrase?: (value: any) => string}>>}
  */
 export const NOTE_FIELD_PRESENTATION = Object.freeze({
+    category: Object.freeze({ withheld: "listing machinery, not a subject fact" }),
+    craft: Object.freeze({ withheld: "crafting machinery, presented by the system fields" }),
+    detailMaterial: Object.freeze({ label: "Material detail" }),
     seeAlso: Object.freeze({
         withheld: "navigation machinery, rendered in its own reading section",
     }),

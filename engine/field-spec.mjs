@@ -118,6 +118,10 @@ export { setPath };
  *   reject it. An error's optional `keyPath` names the authored YAML path for
  *   a located finding. Compilation and frontmatter lint both call this
  *   callback; neither mutates the value. Constant `value` fields skip it.
+ * @property {"craft"} [validatesDataContainer] - Declares that this field's
+ *   validator checks the complete shape and keys of `data.craft`, with member
+ *   values checked by the schema's field validators using resolved precedence.
+ *   The generic data check delegates `data.craft` only when declared here.
  * @property {(raw: any, ctx: FieldReadContext) => any} [read] -
  *   How the validated raw value becomes the emitted one. Identity if absent.
  *   Receives the same resolution context as `validate`; neither callback
@@ -242,9 +246,9 @@ export { setPath };
  * @property {boolean} [kbcat] - **The field's value is the note's
  *   knowledgebase category.** A note of the type that authors a non-blank
  *   string the field's `validate` accepts, at any position the builder reads
- *   it from, carries it as `<block>.kbcat` in the content index and on its
- *   published page, so a list grouped by `kbcat` groups by this field without
- *   the note stating the category twice. A `kbcat` the note authors itself is
+ *   it from, carries it as `data.category` in the content index and on its
+ *   published page, so a list grouped by `data.category` groups by this field without
+ *   the note stating the category twice. A category the note authors itself is
  *   left as written; whether the two must agree is the field's own `validate`.
  *   At most one field of a type declares it; the configuration refuses a
  *   second.

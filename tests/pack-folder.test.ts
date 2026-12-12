@@ -89,12 +89,12 @@ shortcode: ${code}
 type: miscgear
 data:
   id: ${code.padEnd(16, "x")}
+  category: cooking
 ${folderKey === "folder" ? `folder: ${folderValue}` : `  ${folderKey}: ${folderValue}`}
 sohl:
   templatePriority: 0
   quality: 0
   durability: 2
-  kbcat: cooking
   value: 6
   weight: 3
 ---

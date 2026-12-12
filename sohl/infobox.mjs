@@ -156,7 +156,6 @@ export const SOHL_FIELD_PRESENTATION = Object.freeze({
     flexloc: Object.freeze({ label: "Flexible locations" }),
     rigidloc: Object.freeze({ label: "Rigid locations" }),
     perceptionPenaltyBase: Object.freeze({ label: "Perception penalty" }),
-    detailMaterial: Object.freeze({ label: "Material detail" }),
     maxCapacity: Object.freeze({ label: "Max capacity", unit: " lbs" }),
     scoreBase: Object.freeze({ label: "Score" }),
     masteryLevelBase: Object.freeze({ label: "Mastery" }),

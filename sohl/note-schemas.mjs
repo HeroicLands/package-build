@@ -139,25 +139,6 @@ const MAP_FIELDS = Object.freeze([]);
  * @type {Readonly<Record<string, readonly import("../engine/field-spec.mjs").FieldSpec[]>>}
  */
 const PRESENTATION_FIELDS = Object.freeze({
-    armorgear: Object.freeze([
-        {
-            name: "armorType",
-            ...STRING,
-            describe: "Armor class, for knowledgebase grouping.",
-        },
-        {
-            name: "detailMaterial",
-            ...AS_AUTHORED,
-            describe: "Material detail shown on the knowledgebase page.",
-        },
-    ]),
-    weapongear: Object.freeze([
-        {
-            name: "weaponType",
-            ...STRING,
-            describe: "Weapon class, for site grouping.",
-        },
-    ]),
     projectilegear: Object.freeze([
         {
             name: "traits",

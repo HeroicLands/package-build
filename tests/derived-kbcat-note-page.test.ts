@@ -3,8 +3,7 @@
 
 /**
  * The note-page render hands its resolved configuration to the page it
- * builds, so a weapon rendered on its own carries the knowledgebase category
- * its `weaponCategory` gives, as it does in the site build.
+ * builds and keeps an authored category independently of weaponCategory.
  */
 
 import fs from "node:fs";
@@ -31,8 +30,8 @@ const WEAPONS = {
     "Gear/weapongear-lngsw.md": [
         "shortcode: lngsw",
         "name: {full: Longsword}",
+        "data: {category: blades}",
         "sohl:",
-        "  kbcat: sword",
         "  system:",
         "    weaponCategory: sword",
     ],
@@ -75,19 +74,17 @@ async function renderedBlock(note: string) {
         .mock.results.map((result) => result.value)
         .find((value) => value?.page?.file?.endsWith(note));
     expect(made?.page).toBeDefined();
-    return made.page.fm.sohl;
+    return made.page.fm;
 }
 
-it("carries the kbcat a weapon's category gives", async () => {
-    expect(await renderedBlock("Gear/weapongear-brsw.md")).toEqual({
-        kbcat: "sword",
-        system: { weaponCategory: "sword" },
-    });
+it("does not derive a listing category from weaponCategory", async () => {
+    const fm = await renderedBlock("Gear/weapongear-brsw.md");
+    expect(fm.data?.category).toBeUndefined();
+    expect(fm.sohl.system.weaponCategory).toBe("sword");
 }, 60_000);
 
-it("leaves a written kbcat naming the same category as written", async () => {
-    expect(await renderedBlock("Gear/weapongear-lngsw.md")).toEqual({
-        kbcat: "sword",
-        system: { weaponCategory: "sword" },
-    });
+it("carries an authored category independently of weaponCategory", async () => {
+    const fm = await renderedBlock("Gear/weapongear-lngsw.md");
+    expect(fm.data.category).toBe("blades");
+    expect(fm.sohl.system.weaponCategory).toBe("sword");
 }, 60_000);

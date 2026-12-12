@@ -18,7 +18,7 @@
  * frontmatter — the pack compilers, the site build, and the content-table
  * expander each do it — and every one of them throws the result away when it
  * finishes. So nothing outside a build can ask a question about the content:
- * "which beings carry no `kbcat`?", "what does this table actually select?",
+ * "which beings carry no `data.category`?", "what does this table actually select?",
  * "did that type rename leave anything behind?" have no answer short of writing
  * a throwaway script that re-walks the tree. Eight dead Bestiary tables shipped
  * for weeks behind exactly that gap.

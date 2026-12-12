@@ -61,8 +61,8 @@ packs:
     );
     const note = (name: string, code: string) =>
         `---\nname:\n  full: ${name}\ndescription: A ${name}.\nid: ${code.padEnd(16, "x")}\n` +
-        `shortcode: ${code}\ntype: miscgear\nsohl:\n  templatePriority: 0\n  quality: 0\n` +
-        `  durability: 2\n  kbcat: cooking\n  value: 6\n  weight: 3\n---\n\nProse.\n`;
+        `shortcode: ${code}\ntype: miscgear\ndata: {category: cooking}\nsohl:\n  templatePriority: 0\n  quality: 0\n` +
+        `  durability: 2\n  value: 6\n  weight: 3\n---\n\nProse.\n`;
     fs.writeFileSync(path.join(root, "assets", "content", "Bowl.md"), note("Bowl", "bowl"));
     // A note the configured scope excludes, so a command that ignores the
     // scope reads a file it was told not to.
@@ -214,8 +214,8 @@ describe("a note the content index cannot record", () => {
         fs.writeFileSync(
             bad,
             "---\nname:\n  full: Legacy\ndescription: A legacy note.\n" +
-                "id: legacyxxxxxxxxxx\nshortcode: legacy\ntype: miscgear\npackage: sohl\n" +
-                "sohl:\n  templatePriority: 0\n  quality: 0\n  durability: 2\n  kbcat: cooking\n" +
+                "id: legacyxxxxxxxxxx\nshortcode: legacy\ntype: miscgear\npackage: sohl\ndata: {category: cooking}\n" +
+                "sohl:\n  templatePriority: 0\n  quality: 0\n  durability: 2\n" +
                 "  value: 6\n  weight: 3\n---\n\nProse.\n",
         );
     });

@@ -1275,6 +1275,11 @@ export const NOTE_TOP_LEVEL_KEY_SET = Object.freeze(new Set(NOTE_TOP_LEVEL_KEYS)
  */
 export const SHARED_DATA_FIELDS = Object.freeze([
     Object.freeze({
+        name: "category",
+        ...TEXT,
+        describe: "The note's free-form category for grouped lists and tables.",
+    }),
+    Object.freeze({
         name: "lang",
         kind: "string",
         shape: "a language code `languages:` declares, or `en`",
@@ -1429,6 +1434,38 @@ const GEAR = Object.freeze([
     { name: "value", ...NUM, describe: "What the thing is worth." },
     { name: "quality", ...NUM, describe: "How well it is made." },
     { name: "durability", ...NUM, describe: "How much wear it takes before it fails." },
+    {
+        name: "craft",
+        kind: "map",
+        shape: "a map of crafting inputs",
+        describe: "The skills, expense and time needed to make the article.",
+        fields: Object.freeze([
+            { name: "skill", ...TEXT, describe: "Producer skill shortcode." },
+            {
+                name: "secondary",
+                kind: "list",
+                shape: "list of skill shortcodes",
+                entries: Object.freeze({ kind: "string", shape: "a skill shortcode" }),
+                describe: "Secondary skill shortcodes.",
+            },
+            {
+                name: "cost",
+                ...NUM,
+                kind: "nonnegative-number",
+                nullable: true,
+                shape: "a nonnegative finite number or null",
+                describe: "Crafting expense in the setting's unit.",
+            },
+            {
+                name: "time",
+                ...NUM,
+                kind: "nonnegative-number",
+                nullable: true,
+                shape: "a nonnegative finite number or null",
+                describe: "Crafting time in hours.",
+            },
+        ]),
+    },
     {
         name: "made",
         ...EVENT_ADDRESS,
@@ -2391,7 +2428,18 @@ export const NOTE_VOCABULARY = Object.freeze({
         check: checkItemNote,
         // Quantity is always one, so the specification refuses the key rather
         // than defaulting it.
-        data: Object.freeze([TEMPLATE_PRIORITY, ...ITEM_NOTE_FIELDS, ...GEAR]),
+        data: Object.freeze([
+            TEMPLATE_PRIORITY,
+            ...ITEM_NOTE_FIELDS,
+            ...GEAR,
+            { name: "armorType", ...TEXT, describe: "The armor's class." },
+            { name: "material", ...TEXT, describe: "What the armor is made of." },
+            {
+                name: "detailMaterial",
+                ...TEXT,
+                describe: "Material detail shown on the page.",
+            },
+        ]),
     }),
 
     armorlocation: Object.freeze({

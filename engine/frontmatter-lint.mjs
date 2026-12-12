@@ -127,34 +127,20 @@ import { checkSystemItemKeys } from "./item-entries.mjs";
 /**
  * `sohl:` keys every type accepts, whatever its schema says.
  *
- * Neither is part of a type's vocabulary — both are read for *any* note, by
- * passes that run before a builder sees it — so neither appears in a field
- * declaration and both would otherwise be reported as unknown on every note
- * that uses them.
- *
- * - `packFolder` — the folder note the document is filed in.
- * - `pack` — which compendium of the note's document type receives it, for a
- *   repository shipping several.
- * - `templatePriority` — which of several templates the Create dialog offers.
- * - `kbcat` — the knowledgebase category a note is grouped under.
- *
- * `kbcat` is the one that matters for what this check *is*. **The pack build is
- * not the only reader of a note's frontmatter.** A note also feeds a
- * knowledgebase and a website, and those surfaces consume classification the
- * compiler never emits — `kbcat` alone is read 51 times across SoHL's
- * knowledgebase layouts. A check that equated "the vocabulary" with "what the
- * builder compiles" would report every one of those as an unknown property and
- * turn a correct tree red, which is exactly what it did on first run: 4,241
- * findings against SoHL's own content, none of them a defect.
- *
- * So a type's schema declares what a note **may write**, which is broader than
- * what any one consumer reads.
+ * These directives apply to every note, independent of its item schema:
+ * `packFolder`, `pack`, and `templatePriority`.
  *
  * @type {ReadonlySet<string>}
  */
-export const UNIVERSAL_KEYS = Object.freeze(
-    new Set(["packFolder", "pack", "templatePriority", "kbcat"]),
-);
+export const UNIVERSAL_KEYS = Object.freeze(new Set(["packFolder", "pack", "templatePriority"]));
+
+const RETIRED_BLOCK_KEYS = Object.freeze({
+    kbcat: "data.category",
+    armorType: "data.armorType",
+    detailMaterial: "data.detailMaterial",
+    craftCost: "data.craft.cost",
+    craftTime: "data.craft.time",
+});
 
 /**
  * The system blocks a build checks, and what each accepts beyond the shared
@@ -1884,7 +1870,23 @@ export function lintNote(
     // to recognise it would be worse than not checking.
     const entry = vocabulary?.[type];
     if (entry) {
-        const fields = dataFields(type, vocabulary) ?? [];
+        const fields = (dataFields(type, vocabulary) ?? []).map((field) => {
+            // The item schema validates the complete craft map and each resolved
+            // input, including explicit system overrides. Avoid a second, divergent
+            // shape check when that validator is present; other schemas retain
+            // the shared vocabulary's normal validation.
+            if (
+                field.name === "craft" &&
+                schema.some(
+                    (item) =>
+                        item.validatesDataContainer === field.name &&
+                        typeof item.validate === "function",
+                )
+            ) {
+                return { ...field, kind: undefined, fields: undefined };
+            }
+            return field;
+        });
         findings.push(
             ...checkDataContainer(note, {
                 type,
@@ -1996,8 +1998,20 @@ export function lintNote(
                 .map((field) => field.name.slice("data.".length).split(".")[0]),
         );
         const block = systemBlock(fm, blockName);
+        const reported = new Set();
         for (const key of Object.keys(block ?? {})) {
-            if (!misplaced.has(key)) continue;
+            const retired =
+                blockName === "sohl" &&
+                !accepted.has(key) &&
+                Object.hasOwn(RETIRED_BLOCK_KEYS, key) &&
+                (key === "kbcat" ||
+                    (["armorType", "detailMaterial"].includes(key) && type === "armorgear") ||
+                    (["craftCost", "craftTime"].includes(key) &&
+                        fields.some((field) => field.name === RETIRED_BLOCK_KEYS[key])));
+            const replacement =
+                (retired && RETIRED_BLOCK_KEYS[key]) || (misplaced.has(key) ? `data.${key}` : null);
+            if (!replacement) continue;
+            reported.add(key);
             findings.push({
                 file: note.file,
                 ...positionOfFrontmatterPath(raw(), [blockName, key], { key: true }),
@@ -2005,11 +2019,11 @@ export function lintNote(
                 ...ruleFields("frontmatter.data-misplaced"),
                 message:
                     `\`${blockName}.${key}\` is a \`data:\` property of a ${type}; ` +
-                    `write it at \`data.${key}\` — the block does not read it`,
+                    `write it at \`${replacement}\` — the block does not read it`,
             });
         }
         for (const key of unknownBlockKeys(fm, blockName, { known: accepted })) {
-            if (misplaced.has(key)) continue;
+            if (reported.has(key)) continue;
             const guess = nearest(key, [...accepted, ...SYSTEM_BLOCK_KEYS]);
             findings.push({
                 file: note.file,
@@ -2132,9 +2146,9 @@ export function lintNote(
                 index?.shortcodeMatches?.(codeType, value).length > 1
             ) {
                 const keyPath =
-                    from === "system" ? ["sohl", "system", "craftSkillCode"]
-                    : Object.hasOwn(fm.sohl ?? {}, "craft.skill") ? ["sohl", "craft.skill"]
-                    : ["sohl", "craft", "skill"];
+                    from === "system" ?
+                        ["sohl", "system", "craftSkillCode"]
+                    :   ["data", "craft", "skill"];
                 findings.push({
                     file: note.file,
                     ...positionOfFrontmatterPath(raw(), keyPath),

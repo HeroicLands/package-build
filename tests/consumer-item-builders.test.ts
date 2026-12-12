@@ -427,8 +427,8 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
             const { NOTE_SCHEMAS } = await import(${JSON.stringify(pathToFileURL(path.join(PACKAGE_ROOT, "sohl/note-schemas.mjs")).href)});
             const index = buildLinkIndex(loadPackConfig().paths.content, { skipDirectories: [] });
             const check = (skill) => lintNote({ file: "Gear.md", type: "miscgear", raw: "",
-                fm: { type: "miscgear", shortcode: "gear", data: { kind: "miscgear" },
-                    sohl: { craft: { skill, secondary: ["mtlc", "mnrl", "unknown"] } } },
+                fm: { type: "miscgear", shortcode: "gear", data: { kind: "miscgear", craft: { skill, secondary: ["mtlc", "mnrl", "unknown"] } },
+                    sohl: {} },
             }, { schemas: NOTE_SCHEMAS, index }).filter((finding) => /craft/.test(finding.message));
             process.stdout.write(JSON.stringify({ valid: check("wpnc"), missing: check("unknown"), malformed: check(" wpnc ") }));
         `,
@@ -467,13 +467,10 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                         `type: ${type}`,
                         `shortcode: gear${index}`,
                         "name: {full: Gear}",
-                        "data: {kind: miscgear, weight: 3}",
+                        "data: {kind: miscgear, weight: 3, craft: {skill: wpnc, secondary: [mtlc, mnrl, mtlc]}}",
                         "sohl:",
                         "  subType: potion",
                         "  templatePriority: null",
-                        "  craft:",
-                        "    skill: wpnc",
-                        "    secondary: [mtlc, mnrl, mtlc]",
                         "  system:",
                         "    craftCost: 12",
                         "    craftTime: 240",
@@ -535,9 +532,8 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                 const secondary = ["mtlc", "mnrl", "mtlc"];
                 const fm = {
                     id: "AAAAAAAAAAAAAAA" + index, type, shortcode: "gear" + index,
-                    name: { full: "Gear" }, data: { kind: "miscgear", weight: 3 },
+                    name: { full: "Gear" }, data: { kind: "miscgear", weight: 3, craft: { skill: "wpnc", secondary } },
                     sohl: { subType: "potion", templatePriority: null,
-                        craft: { skill: "wpnc", secondary },
                         system: { craftCost: 0, craftTime: 0.5 } },
                 };
                 const first = items.buildEntry(fm, "");
@@ -546,7 +542,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                 const override = items.buildEntry({ ...fm, sohl: { ...fm.sohl,
                     system: { craftCost: null, craftTime: 0, craftSkillCode: "wdwc", craftSecondarySkillCodes: [] },
                 } }, "");
-                const bare = items.buildEntry({ ...fm, sohl: { subType: "potion", templatePriority: null } }, "");
+                const bare = items.buildEntry({ ...fm, data: { kind: "miscgear", weight: 3 }, sohl: { subType: "potion", templatePriority: null } }, "");
                 return { second, secondary, override, bare };
             });
             process.stdout.write(JSON.stringify(output));
@@ -610,8 +606,8 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                     items.linkIndex.foreign = loadForeignIndexes(config, ["relics"]).index;
                     items.corpus = { records: [], config: { ...loadPackConfig(), contentPackage: "relics" } };
                     const result = items.buildEntry({ id: "AAAAAAAAAAAAAAAA", type: "miscgear", shortcode: "gear",
-                        name: { full: "Gear" }, data: { kind: "miscgear", value: 2.5 },
-                        sohl: { templatePriority: null, craft: { skill: "glas" } } }, "");
+                        name: { full: "Gear" }, data: { kind: "miscgear", value: 2.5, craft: { skill: "glas" } },
+                        sohl: { templatePriority: null } }, "");
                     process.stdout.write(JSON.stringify(result.system));
                 } finally { fs.rmSync(root, { recursive: true, force: true }); }
             `,
@@ -638,8 +634,8 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                     config: { ...loadPackConfig(), contentPackage: "relics" },
                 };
                 const result = items.buildEntry({ id: "BBBBBBBBBBBBBBBB", type: "weapongear", shortcode: "blade",
-                    name: { full: "Blade" }, data: { value: 2.5 },
-                    sohl: { templatePriority: null, craft: { skill: "wpnc" }, system: { weaponCategory: "sword" } } }, "");
+                    name: { full: "Blade" }, data: { value: 2.5, craft: { skill: "wpnc" } },
+                    sohl: { templatePriority: null, system: { weaponCategory: "sword" } } }, "");
                 process.stdout.write(JSON.stringify(result.system));
             `,
             );
@@ -692,10 +688,9 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                     "type: miscgear",
                     "shortcode: gear",
                     "name: {full: Gear}",
-                    "data: {kind: miscgear, value: 9}",
+                    "data: {kind: miscgear, value: 9, craft: {skill: glas}}",
                     "sohl:",
                     "  templatePriority: null",
-                    "  craft: {skill: glas}",
                     "---",
                     "Gear.",
                 ].join("\n"),
@@ -801,8 +796,8 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                 config,
                 `${PREAMBLE}
                 const entry = items.buildEntry({ id: "AAAAAAAAAAAAAAAA", type: "miscgear", shortcode: "gear",
-                    name: { full: "Gear" }, data: { kind: "miscgear", value: 9 },
-                    sohl: { templatePriority: null, craft: { skill: "missing" } } }, "");
+                    name: { full: "Gear" }, data: { kind: "miscgear", value: 9, craft: { skill: "missing" } },
+                    sohl: { templatePriority: null } }, "");
                 process.stdout.write(JSON.stringify(entry.system));
             `,
             );
@@ -844,10 +839,9 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                     "type: miscgear",
                     "shortcode: gear",
                     "name: {full: Gear}",
-                    "data: {kind: miscgear, value: 9}",
+                    "data: {kind: miscgear, value: 9, craft: {skill: cmcs}}",
                     "sohl:",
                     "  templatePriority: null",
-                    "  craft: {skill: cmcs}",
                     "---",
                     "An article of gear.",
                 ].join("\n"),
@@ -920,11 +914,11 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                 ].join("\n"),
             );
             for (const [name, tags, data] of [
-                ["publicgear", "", "data: {kind: miscgear, value: 9}"],
+                ["publicgear", "", "data: {kind: miscgear, value: 9, craft: {skill: cmcs}}"],
                 [
                     "privategear",
                     "tags: [gm]",
-                    "data: {kind: miscgear, value: 9, pack: privateitems}",
+                    "data: {kind: miscgear, value: 9, pack: privateitems, craft: {skill: cmcs}}",
                 ],
             ]) {
                 fs.writeFileSync(
@@ -938,7 +932,6 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                         data,
                         "sohl:",
                         "  templatePriority: null",
-                        "  craft: {skill: cmcs}",
                         "---",
                         "Gear.",
                     ]
@@ -1029,10 +1022,9 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                     "type: miscgear",
                     "shortcode: gear",
                     "name: {full: Gear}",
-                    "data: {kind: miscgear, value: 9, pack: none}",
+                    "data: {kind: miscgear, value: 9, pack: none, craft: {skill: cmcs}}",
                     "sohl:",
                     "  templatePriority: null",
-                    "  craft: {skill: cmcs}",
                     "---",
                     "Gear.",
                 ].join("\n"),
@@ -1091,7 +1083,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                 items.corpus = { config: { ...loadPackConfig(), contentPackage: "relics" }, records: [{ type: "skill", subType: "craft", shortcode: "cmcs", tags: ["gm"],
                     sohl: { craft: { expense: { valuePerDay: 6, costPerDay: 3, hoursPerDay: 10 } } } }] };
                 const base = { id: "AAAAAAAAAAAAAAAA", type: "miscgear", shortcode: "gear", name: { full: "Gear" },
-                    data: { kind: "miscgear", value: 9 }, sohl: { templatePriority: null, craft: { skill: "cmcs" },
+                    data: { kind: "miscgear", value: 9, craft: { skill: "cmcs" } }, sohl: { templatePriority: null,
                         system: { craftCost: null, craftTime: 0 } } };
                 items.populationAudience = "all";
                 const privateOutput = items.buildEntry(base, "").system;
@@ -1115,16 +1107,17 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                 `${PREAMBLE}
             items.corpus = { config: { ...loadPackConfig(), contentPackage: "relics" }, records: [{ type: "skill", subType: "craft", shortcode: "cmcs", sohl: { craft: { expense: { valuePerDay: 6, costPerDay: 3, hoursPerDay: 10 } } } }] };
             const base = { id: "AAAAAAAAAAAAAAAA", type: "miscgear", shortcode: "gear", name: { full: "Gear" },
-                data: { kind: "miscgear", value: 9 }, sohl: { templatePriority: null, craft: { skill: "cmcs" } } };
+                data: { kind: "miscgear", value: 9, craft: { skill: "cmcs" } }, sohl: { templatePriority: null } };
             const build = (fm) => items.buildEntry(fm, "").system;
             const unknown = { ...base, data: { kind: "miscgear" } };
             const explicit = { ...base, sohl: { ...base.sohl, system: { craftCost: null } } };
             const zero = { ...base, sohl: { ...base.sohl, system: { craftTime: 0 } } };
             const fractional = { ...base, sohl: { ...base.sohl, system: { craftCost: 0.25 } } };
+            const shared = { ...base, data: { ...base.data, craft: { skill: "cmcs", cost: null, time: 0 } } };
             const before = JSON.stringify(base);
-            const output = [build(base), build(unknown), build(explicit), build(zero), build(fractional)];
+            const output = [build(base), build(unknown), build(explicit), build(zero), build(fractional), build(shared)];
             const invalid = ["9", -1].map((value) => {
-                try { build({ ...base, data: { kind: "miscgear", value } }); return null; }
+                try { build({ ...base, data: { ...base.data, value } }); return null; }
                 catch (error) { return error.message; }
             });
             process.stdout.write(JSON.stringify({ output, invalid, unchanged: before === JSON.stringify(base) }));
@@ -1136,6 +1129,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
             expect(result.output[2]).toMatchObject({ craftCost: null, craftTime: 15 });
             expect(result.output[3]).toMatchObject({ craftCost: 4.5, craftTime: 0 });
             expect(result.output[4]).toMatchObject({ craftCost: 0.25, craftTime: 15 });
+            expect(result.output[5]).toMatchObject({ craftCost: null, craftTime: 0 });
             expect(result.invalid).toEqual([
                 expect.stringMatching(/finite nonnegative/),
                 expect.stringMatching(/finite nonnegative/),
@@ -1150,36 +1144,36 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
             const configPath = stockConsumerRepo();
             const content = path.join(path.dirname(configPath), "vault/notes");
             const cases = [
-                { lines: ["  system:", "    craftCost: -1"], line: 10, shown: "craftCost: -1;" },
+                { lines: ["  system:", "    craftCost: -1"], line: 11, shown: "craftCost: -1;" },
                 {
                     lines: ["  system:", '    craftCost: "12"'],
-                    line: 10,
+                    line: 11,
                     shown: 'craftCost: "12";',
                 },
                 {
                     lines: ["  system:", "    craftTime: .inf"],
-                    line: 10,
+                    line: 11,
                     shown: "craftTime: Infinity;",
                 },
-                { lines: ["  system:", "    craftTime: .nan"], line: 10, shown: "craftTime: NaN;" },
-                { lines: ["  craft:", "    skill: ' '"], line: 10, shown: 'craftSkillCode: " ";' },
+                { lines: ["  system:", "    craftTime: .nan"], line: 11, shown: "craftTime: NaN;" },
+                { lines: ["  craft:", "    skill: ' '"], line: 8, shown: 'craftSkillCode: " ";' },
                 {
                     lines: ["  craft:", "    secondary: [mtlc, '']"],
-                    line: 10,
+                    line: 8,
                     shown: "craftSecondarySkillCodes:",
                 },
                 {
                     lines: ["  system:", "    craftSkillCode: null"],
-                    line: 10,
+                    line: 11,
                     shown: "craftSkillCode: null;",
                 },
                 {
                     lines: ["  system:", "    craftSecondarySkillCodes: [null]"],
-                    line: 10,
+                    line: 11,
                     shown: "craftSecondarySkillCodes:",
                 },
-                { lines: ["  craft: wpnc"], line: 9, shown: "craft:" },
-                { lines: ["  craft:", "    skil: wpnc"], line: 10, shown: "craft.skil:" },
+                { lines: ["  craft: wpnc"], line: 7, shown: "craft:" },
+                { lines: ["  craft:", "    skil: wpnc"], line: 8, shown: "craft.skil:" },
             ];
             cases.forEach(({ lines }, index) =>
                 fs.writeFileSync(
@@ -1189,11 +1183,13 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                         "type: concoctiongear",
                         `shortcode: gear${index}`,
                         "name: {full: Gear}",
-                        "data: {kind: concoction}",
+                        "data:",
+                        "  kind: concoction",
+                        ...(lines[0].startsWith("  craft:") ? lines : []),
                         "sohl:",
                         "  subType: potion",
                         "  templatePriority: null",
-                        ...lines,
+                        ...(lines[0].startsWith("  system:") ? lines : []),
                         "---",
                     ].join("\n"),
                 ),

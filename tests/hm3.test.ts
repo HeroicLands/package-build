@@ -953,9 +953,9 @@ A small pouch.
         () => {
             const root = dualRepo(
                 {
-                    "Bag.md": pouch(
-                        "  craft:\n    skill: wpnc\n    secondary: [mtlc, mnrl, mtlc]\n  system:\n    craftCost: 0\n    craftTime: 0.5",
-                        "",
+                    "Bag.md": pouch("", "").replace(
+                        "  capacity: 10",
+                        "  capacity: 10\n  craft: {skill: wpnc, secondary: [mtlc, mnrl, mtlc], cost: 0, time: 0.5}",
                     ),
                     "Aldric.md": KNIGHT,
                     "Weaponcraft.md":

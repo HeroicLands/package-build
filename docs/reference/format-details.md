@@ -998,6 +998,7 @@ noticed:
 
 | shared `data` property | Values                        | Description                                                                                |
 | ---------------------- | ----------------------------- | ------------------------------------------------------------------------------------------ |
+| `category`             | `string`                      | Free-form category for grouped lists and tables.                                           |
 | `seeAlso`              | list of `{ address, gloss? }` | Deliberate cross-references in reading order, shown on the site, in journals and in books. |
 | `seeAlso[].address`    | a note `Address`              | Required; the whole note to read next.                                                     |
 | `seeAlso[].gloss`      | `string`                      | An optional short phrase saying why to follow the reference.                               |
@@ -1467,78 +1468,26 @@ One folder note and one Address supply every pack that references it.
 
 #### The knowledgebase category
 
-`kbcat` names the group a note is listed under on the knowledgebase and the
-website. It is written in the system block:
+`data.category` names the free-form group a note is listed under on the
+knowledgebase and website. It is independent of `subType` and of any compiled
+system field. For example:
 
 ```yaml
-sohl:
-  kbcat: poisontoxin
+data:
+  category: poisontoxin
 ```
 
-**It compiles into no document.** No pack compiler reads it and no `system`
-field receives it. It reaches a published page because a note's frontmatter is
-copied onto that page, where a list layout groups by `sohl.kbcat` — so `kbcat`
-is the one key in this section that answers _where does this appear_ for the
-web rather than for Foundry. `pack` and `packFolder` place a document in a
-compendium; `kbcat` places a page in a list.
+A list layout can supply titles and ordering for known values. Unknown values
+are grouped under their own humanized heading; a note without a category does
+not appear in a category-grouped list. Content tables can select
+`data.category AS _section` for the same grouping.
 
-That is also why it is specified here rather than in a type's table. A type's
-fields say what the **builder** compiles, and `kbcat` is never compiled — but
-what a note **may write** is broader than what any one consumer reads, and a
-check that equated the two reported thousands of correctly authored properties
-as unknown.
-
-**It is editorial, and deliberately independent of `subType`.** The two are not
-alternative spellings of one classification and neither is derived from the
-other. `kbcat` both _subdivides_ a subtype — `trauma`/`physcond` is listed as
-`physdisability`, `physfeature` or `physprivations` — and _renames_ one for
-display, as `trauma`/`fear` listed under `phobias`. Most notes that carry a
-`kbcat` declare no `subType` at all. So the two are stated separately where both
-apply, and a reviewer should not read a disagreement between them as an error.
-
-**The value is free-form, and nothing validates it**, except where an item
-field states it, as a weapon's category does below. There is no configured
-list of categories. The frontmatter check knows `kbcat` is a key every type may
-write and says nothing whatever about its value. A layout supplies display
-titles and an explicit order for the values it knows about, and appends any
-other value as its own group, titled by humanizing it.
-
-The consequence is worth stating plainly, because it is the failure mode this
-key has: **a misspelled category is not a build error and is not dropped — it
-silently becomes a group of one**, sorted in after the known ones.
-
-**A note that writes none is dropped from the list entirely.** Grouping is by
-the key, so a page carrying no value falls in no group and is absent from the
-list page — not listed last, not listed under a fallback heading, absent, with
-nothing reported at either build. Every note of a listed type in SoHL's tree
-carries one today, and nothing in this package enforces that; the content index
-is where the question _which notes carry no `kbcat`?_ is answered.
-
-**A weapon's category states it.** A `weapongear` note that writes
-`weaponCategory` carries that value as its `kbcat` in the content index and on
-its page, so the category is written once, and a misspelling is a build error
-because `weaponCategory` takes only the closed list of weapon categories; a
-value outside that list gives the weapon no `kbcat` in the index or on its
-page. The note itself is not rewritten: the derived value is on the copy the
-index and the page read. A `kbcat` written beside `weaponCategory` must name
-the same category, or the compile and the frontmatter check refuse the note at
-the `kbcat` line. A weapon that writes no `weaponCategory` keeps the `kbcat` it
-writes.
-
-```yaml
-sohl:
-  system:
-    weaponCategory: sword # listed under sword; no kbcat written
-```
-
-What makes a field the category is `kbcat: true` on its declaration in the
-item-type registry, so a consumer's own registry can name a field of its own
-types the same way. One field of a type gives its category: the configuration
-refuses a second field declaring `kbcat: true` at that field's `kbcat`.
-
-**It is also what a content table sections on.** `sohl.kbcat AS _section` in a
-`sql` fence is the ordinary case of _Content tables_ below, and the same
-free-form value decides the headings there.
+A consumer's item field declaration may set `kbcat: true` to derive
+`data.category` from that field on the content index and published page when
+no category is authored. The authored category takes precedence. When multiple
+systems provide a valid category, the system identifier that sorts first in
+UTF-16 code unit order takes precedence. In each registry, at most one field
+per item type may declare `kbcat: true`.
 
 ### Addresses
 
@@ -3645,12 +3594,12 @@ SQL fences query the content index through DuckDB. The SQL dialect is DuckDB's.
 ````markdown
 ```sql
 SELECT address.slug AS _ref,
-       sohl.kbcat   AS _section,
+       data.category   AS _section,
        name.full    AS "Name",
        sohl.weight  AS "Weight"
 FROM notes
 WHERE type = 'miscgear'
-ORDER BY sohl.kbcat, name.full
+ORDER BY data.category, name.full
 ```
 ````
 
@@ -4202,7 +4151,7 @@ the language name:
 
 ````markdown
 ```sql {section-level=3 allow-empty=true}
-SELECT name.full AS "Name", sohl.kbcat AS _section
+SELECT name.full AS "Name", data.category AS _section
 FROM notes WHERE type = 'affliction'
 ```
 ````
@@ -6907,6 +6856,14 @@ Note: `data.quantity` may not be specified. Quantity is always 1.
 | `value`            | `number`                                  | Gear value                                                                                            |
 | `quality`          | `number`                                  | Gear quality                                                                                          |
 | `durability`       | `number`                                  | Gear durability                                                                                       |
+| `craft`            | map                                       | Skills, expense and time needed to make the item.                                                     |
+| `craft.skill`      | skill shortcode                           | Producer skill.                                                                                       |
+| `craft.secondary`  | list of skill shortcodes                  | Secondary skills.                                                                                     |
+| `craft.cost`       | nonnegative number or null                | Crafting expense in the setting's unit.                                                               |
+| `craft.time`       | nonnegative number or null                | Crafting time in hours.                                                                               |
+| `armorType`        | `string`                                  | Armor class.                                                                                          |
+| `material`         | `string`                                  | What the armor is made of.                                                                            |
+| `detailMaterial`   | `string`                                  | Material detail shown on the page.                                                                    |
 | `made`             | an event Address                          | The event in which it was made — `lore-forging`, or `place-ironfells#raising`                         |
 | `lost`             | an event Address                          | The event in which it was lost — `lore-flood`, or `place-ironfells#sack`                              |
 | `unique`           | `boolean`                                 | `true` for a one-of-a-kind item; its note links a place or a being                                    |
@@ -6986,6 +6943,11 @@ if a `sohl` property is present, a SoHL item of type "attribute" is created.
 | `value`            | `number`                                  | Gear value                                                                                            |
 | `quality`          | `number`                                  | Gear quality                                                                                          |
 | `durability`       | `number`                                  | Gear durability                                                                                       |
+| `craft`            | map                                       | Skills, expense and time needed to make the item.                                                     |
+| `craft.skill`      | skill shortcode                           | Producer skill.                                                                                       |
+| `craft.secondary`  | list of skill shortcodes                  | Secondary skills.                                                                                     |
+| `craft.cost`       | nonnegative number or null                | Crafting expense in the setting's unit.                                                               |
+| `craft.time`       | nonnegative number or null                | Crafting time in hours.                                                                               |
 | `made`             | an event Address                          | The event in which it was made — `lore-forging`, or `place-ironfells#raising`                         |
 | `lost`             | an event Address                          | The event in which it was lost — `lore-flood`, or `place-ironfells#sack`                              |
 | `unique`           | `boolean`                                 | `true` for a one-of-a-kind item; its note links a place or a being                                    |
@@ -7024,6 +6986,11 @@ Note: `data.quantity` may not be specified; quantity is always set to 1.
 | `value`            | `number`                                  | Gear value                                                                                            |
 | `quality`          | `number`                                  | Gear quality                                                                                          |
 | `durability`       | `number`                                  | Gear durability                                                                                       |
+| `craft`            | map                                       | Skills, expense and time needed to make the item.                                                     |
+| `craft.skill`      | skill shortcode                           | Producer skill.                                                                                       |
+| `craft.secondary`  | list of skill shortcodes                  | Secondary skills.                                                                                     |
+| `craft.cost`       | nonnegative number or null                | Crafting expense in the setting's unit.                                                               |
+| `craft.time`       | nonnegative number or null                | Crafting time in hours.                                                                               |
 | `made`             | an event Address                          | The event in which it was made — `lore-forging`, or `place-ironfells#raising`                         |
 | `lost`             | an event Address                          | The event in which it was lost — `lore-flood`, or `place-ironfells#sack`                              |
 | `unique`           | `boolean`                                 | `true` for a one-of-a-kind item; its note links a place or a being                                    |
@@ -7059,6 +7026,11 @@ SoHL reads a container’s capacity in pounds from `sohl.maxCapacity`.
 | `value`            | `number`                                  | Gear value                                                                                            |
 | `quality`          | `number`                                  | Gear quality                                                                                          |
 | `durability`       | `number`                                  | Gear durability                                                                                       |
+| `craft`            | map                                       | Skills, expense and time needed to make the item.                                                     |
+| `craft.skill`      | skill shortcode                           | Producer skill.                                                                                       |
+| `craft.secondary`  | list of skill shortcodes                  | Secondary skills.                                                                                     |
+| `craft.cost`       | nonnegative number or null                | Crafting expense in the setting's unit.                                                               |
+| `craft.time`       | nonnegative number or null                | Crafting time in hours.                                                                               |
 | `made`             | an event Address                          | The event in which it was made — `lore-forging`, or `place-ironfells#raising`                         |
 | `lost`             | an event Address                          | The event in which it was lost — `lore-flood`, or `place-ironfells#sack`                              |
 | `unique`           | `boolean`                                 | `true` for a one-of-a-kind item; its note links a place or a being                                    |
@@ -7193,6 +7165,11 @@ the item’s base mastery and level from `sohl.masteryLevelBase` and
 | `value`            | `number`                                  | Gear value                                                                                            |
 | `quality`          | `number`                                  | Gear quality                                                                                          |
 | `durability`       | `number`                                  | Gear durability                                                                                       |
+| `craft`            | map                                       | Skills, expense and time needed to make the item.                                                     |
+| `craft.skill`      | skill shortcode                           | Producer skill.                                                                                       |
+| `craft.secondary`  | list of skill shortcodes                  | Secondary skills.                                                                                     |
+| `craft.cost`       | nonnegative number or null                | Crafting expense in the setting's unit.                                                               |
+| `craft.time`       | nonnegative number or null                | Crafting time in hours.                                                                               |
 | `made`             | an event Address                          | The event in which it was made — `lore-forging`, or `place-ironfells#raising`                         |
 | `lost`             | an event Address                          | The event in which it was lost — `lore-flood`, or `place-ironfells#sack`                              |
 | `unique`           | `boolean`                                 | `true` for a one-of-a-kind item; its note links a place or a being                                    |
@@ -8420,6 +8397,11 @@ Note: `data.quantity` may not be specified. Quantity is always 1.
 | `value`            | `number`                                  | Gear value                                                                                            |
 | `quality`          | `number`                                  | Gear quality                                                                                          |
 | `durability`       | `number`                                  | Gear durability                                                                                       |
+| `craft`            | map                                       | Skills, expense and time needed to make the item.                                                     |
+| `craft.skill`      | skill shortcode                           | Producer skill.                                                                                       |
+| `craft.secondary`  | list of skill shortcodes                  | Secondary skills.                                                                                     |
+| `craft.cost`       | nonnegative number or null                | Crafting expense in the setting's unit.                                                               |
+| `craft.time`       | nonnegative number or null                | Crafting time in hours.                                                                               |
 | `made`             | an event Address                          | The event in which it was made — `lore-forging`, or `place-ironfells#raising`                         |
 | `lost`             | an event Address                          | The event in which it was lost — `lore-flood`, or `place-ironfells#sack`                              |
 | `unique`           | `boolean`                                 | `true` for a one-of-a-kind item; its note links a place or a being                                    |

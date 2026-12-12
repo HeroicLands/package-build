@@ -295,14 +295,9 @@ function authoredKeyPath(field, { fm, from, block }) {
  * A weapon's family, from the closed list of {@link WEAPON_CATEGORIES}, or
  * `null` for a weapon that belongs to none.
  *
- * It is also the weapon's knowledgebase category: `kbcat: true` has the
- * content index and the site write it as `<block>.kbcat` on a note that states
- * one. A `kbcat` the note authors beside it must name the same category, or
- * the note would be listed under one family and compiled under another.
  */
 const WEAPON_CATEGORY = Object.freeze({
     shape: `one of ${WEAPON_CATEGORIES.join(", ")}, or unset`,
-    kbcat: true,
     validate: (value, context) => {
         if (value == null) return;
         if (!WEAPON_CATEGORIES.includes(value)) {
@@ -312,15 +307,6 @@ const WEAPON_CATEGORY = Object.freeze({
                     `Invalid weapongear weaponCategory ${shown}; expected one of ${WEAPON_CATEGORIES.join(", ")}`,
                 ),
                 { keyPath: authoredKeyPath(context.field, context) },
-            );
-        }
-        const kbcat = context.fm?.[context.block]?.kbcat;
-        if (kbcat !== undefined && kbcat !== value) {
-            throw Object.assign(
-                new Error(
-                    `weapongear kbcat ${JSON.stringify(kbcat)} disagrees with its weaponCategory "${value}"; a weapon's knowledgebase category is derived from its weaponCategory, so delete kbcat`,
-                ),
-                { keyPath: [context.block, "kbcat"] },
             );
         }
     },
@@ -371,24 +357,28 @@ function craftValidate(check) {
 }
 
 /** The producer field validates the shared craft container once. */
-function validateCraftBlock(fm, block) {
-    const declared = fm[block];
+function validateCraftBlock(fm) {
+    const declared = fm.data;
     if (!declared || !Object.hasOwn(declared, "craft")) return;
     const craft = declared.craft;
     if (!craft || typeof craft !== "object" || Array.isArray(craft)) {
         throw Object.assign(
-            new Error(`Invalid gear craft: expected a map with skill and secondary keys`),
+            new Error(
+                `Invalid gear craft: expected a map with skill, secondary, cost and time keys`,
+            ),
             {
-                keyPath: [block, "craft"],
+                keyPath: ["data", "craft"],
             },
         );
     }
     for (const key of Object.keys(craft)) {
-        if (key !== "skill" && key !== "secondary") {
+        if (!["skill", "secondary", "cost", "time"].includes(key)) {
             throw Object.assign(
-                new Error(`Invalid gear craft.${key}: unknown key; expected skill or secondary`),
+                new Error(
+                    `Invalid gear craft.${key}: unknown key; expected skill, secondary, cost or time`,
+                ),
                 {
-                    keyPath: [block, "craft", key],
+                    keyPath: ["data", "craft", key],
                 },
             );
         }
@@ -400,9 +390,8 @@ const validateCraftSkill = craftValidate((value, from) => from === "default" || 
 const CRAFT_FIELDS = Object.freeze([
     ...["craftCost", "craftTime"].map((to) =>
         Object.freeze({
-            name: to,
+            name: to === "craftCost" ? "data.craft.cost" : "data.craft.time",
             to,
-            topLevelMeans: "Crafting inputs belong to the SoHL system block.",
             kind: "number",
             shape: "a nonnegative finite number or null",
             default: null,
@@ -418,9 +407,9 @@ const CRAFT_FIELDS = Object.freeze([
         }),
     ),
     Object.freeze({
-        name: "craft.skill",
+        name: "data.craft.skill",
+        validatesDataContainer: "craft",
         to: "craftSkillCode",
-        topLevelMeans: "The producer skill belongs to sohl.craft.",
         kind: "string",
         code: "skill",
         shape: "a nonblank skill shortcode",
@@ -428,14 +417,13 @@ const CRAFT_FIELDS = Object.freeze([
         describe:
             "The producer skill; lint requires an existing skill shortcode. Empty when unauthored.",
         validate: (value, context) => {
-            validateCraftBlock(context.fm, context.block);
+            validateCraftBlock(context.fm);
             validateCraftSkill(value, context);
         },
     }),
     Object.freeze({
-        name: "craft.secondary",
+        name: "data.craft.secondary",
         to: "craftSecondarySkillCodes",
-        topLevelMeans: "Secondary skills belong to sohl.craft.",
         kind: "list",
         shape: "an ordered array of nonblank skill shortcodes",
         default: Object.freeze([]),
@@ -809,7 +797,7 @@ export const ITEM_FIELDS = Object.freeze({
             describe: "Worn state set during play, never authored.",
         },
         {
-            name: "material",
+            name: "data.material",
             to: "material",
             ...AS_AUTHORED,
             default: "",
@@ -1350,7 +1338,7 @@ export const ITEM_FIELDS = Object.freeze({
             ...WEAPON_CATEGORY,
             default: null,
             describe:
-                "The weapon's family, from the closed list of weapon categories; unset for a weapon that belongs to none. It is also the note's knowledgebase category.",
+                "The weapon's family, from the closed list of weapon categories; unset for a weapon that belongs to none.",
         },
         {
             name: "strikeModes",

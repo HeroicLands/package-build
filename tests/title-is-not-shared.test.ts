@@ -190,31 +190,18 @@ describe("the fields that keep the shared top-level position", () => {
                 .map((f) => `${type}.${f.name}`),
         );
         expect([...exempted].sort()).toEqual(
-            [
-                "affiliation.title",
-                "affiliation.commonSkills",
-                ...GEAR_TYPES.flatMap((type) =>
-                    ["craftCost", "craftTime", "craft.skill", "craft.secondary"].map(
-                        (name) => `${type}.${name}`,
-                    ),
-                ),
-                "skill.craft",
-            ].sort(),
+            ["affiliation.title", "affiliation.commonSkills", "skill.craft"].sort(),
         );
     });
 
-    it.each(GEAR_TYPES)("keeps %s crafting inputs inside its system block", (type) => {
-        const fm = {
-            craftCost: 12,
-            craftTime: 240,
-            craft: { skill: "wpnc", secondary: ["mtlc"] },
-        };
+    it.each(GEAR_TYPES)("reads %s crafting inputs from shared data", (type) => {
+        const fm = { data: { craft: { cost: 12, time: 240, skill: "wpnc", secondary: ["mtlc"] } } };
         const fields = ITEM_FIELDS[type];
         for (const [name, value] of [
-            ["craftCost", null],
-            ["craftTime", null],
-            ["craft.skill", ""],
-            ["craft.secondary", []],
+            ["data.craft.cost", 12],
+            ["data.craft.time", 240],
+            ["data.craft.skill", "wpnc"],
+            ["data.craft.secondary", ["mtlc"]],
         ] as const) {
             const field = fields.find((entry) => entry.name === name);
             expect(field, name).toBeDefined();

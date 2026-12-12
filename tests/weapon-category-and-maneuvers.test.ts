@@ -8,14 +8,10 @@
 /**
  * A weapon's `weaponCategory` and a skill's `combatManeuvers` are declared in
  * the stock item fields, checked against their closed lists and shape in both
- * compilation and the frontmatter check, and a weapon's category is its
- * knowledgebase category in the content index and on its page.
+ * compilation and the frontmatter check.
  */
 
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { ITEM_FIELDS } from "../sohl/item-fields.mjs";
 import { ITEM_BUILDERS } from "../sohl/item-builders.mjs";
@@ -30,8 +26,6 @@ import {
 } from "../sohl/combat-maneuver-shape.mjs";
 import * as sohl from "../sohl/index.mjs";
 import { applyDerivedKbcat, kbcatField } from "../engine/derived-kbcat.mjs";
-import { collectContentIndex } from "../engine/content-index.mjs";
-import { contentPage } from "../engine/site-page.mjs";
 import { lintNote } from "../engine/frontmatter-lint.mjs";
 import { readMatter } from "../engine/note-matter.mjs";
 
@@ -88,10 +82,10 @@ describe("the closed lists", () => {
 });
 
 describe("a weapon's weaponCategory", () => {
-    it("is declared once on weapon gear, as the type's knowledgebase category", () => {
+    it("is declared once on weapon gear without deriving a listing category", () => {
         const fields = ITEM_FIELDS.weapongear as readonly any[];
         expect(fields.filter((field) => field.to === "weaponCategory")).toHaveLength(1);
-        expect(kbcatField(fields)?.to).toBe("weaponCategory");
+        expect(kbcatField(fields)).toBeUndefined();
         for (const [type, declared] of Object.entries(ITEM_FIELDS)) {
             if (type === "weapongear") continue;
             expect(kbcatField(declared as readonly any[]), type).toBeUndefined();
@@ -140,29 +134,6 @@ describe("a weapon's weaponCategory", () => {
             /Invalid weapongear weaponCategory "sabre"/,
         );
         expect(lint("weapongear", ["  system:", "    weaponCategory: sword"]).findings).toEqual([]);
-    });
-
-    it("accepts a kbcat naming the same category and refuses one naming another", () => {
-        expect(
-            build("weapongear", { kbcat: "sword", system: { weaponCategory: "sword" } })
-                .weaponCategory,
-        ).toBe("sword");
-        expect(build("weapongear", { kbcat: "blown" }).weaponCategory).toBeNull();
-        expect(() =>
-            build("weapongear", { kbcat: "club", system: { weaponCategory: "sword" } }),
-        ).toThrow(
-            expect.objectContaining({
-                message: expect.stringContaining("disagrees with its weaponCategory"),
-                keyPath: ["sohl", "kbcat"],
-            }),
-        );
-        const { findings } = lint("weapongear", [
-            "  kbcat: club",
-            "  system:",
-            "    weaponCategory: sword",
-        ]);
-        expect(findings).toHaveLength(1);
-        expect(findings[0]).toMatchObject({ line: 7, severity: "error" });
     });
 });
 
@@ -279,158 +250,9 @@ describe("a skill's combatManeuvers", () => {
 });
 
 describe("the derived knowledgebase category", () => {
-    const tables = { itemFields: ITEM_FIELDS, itemFieldsBySystem: {} };
-
-    it("writes a weapon's category as its kbcat, from whichever position states it", () => {
-        const fromSystem: any = { type: "weapongear", sohl: { system: { weaponCategory: "axe" } } };
-        applyDerivedKbcat(fromSystem, tables);
-        expect(fromSystem.sohl.kbcat).toBe("axe");
-        const fromBlock: any = { type: "weapongear", sohl: { weaponCategory: "bow" } };
-        applyDerivedKbcat(fromBlock, tables);
-        expect(fromBlock.sohl.kbcat).toBe("bow");
-    });
-
-    it("leaves an authored kbcat, an unstated category and other types alone", () => {
-        const authored: any = {
-            type: "weapongear",
-            sohl: { kbcat: "blown", system: { weaponCategory: "axe" } },
-        };
-        applyDerivedKbcat(authored, tables);
-        expect(authored.sohl.kbcat).toBe("blown");
-        for (const fm of [
-            { type: "weapongear", sohl: {} },
-            { type: "weapongear", sohl: { system: { weaponCategory: "" } } },
-            { type: "weapongear", sohl: { system: { weaponCategory: null } } },
-            { type: "armorgear", sohl: { system: { weaponCategory: "axe" } } },
-        ] as any[]) {
-            applyDerivedKbcat(fm, tables);
-            expect(fm.sohl).not.toHaveProperty("kbcat");
-        }
-        const noBlock: any = { type: "weapongear", weaponCategory: "axe" };
-        applyDerivedKbcat(noBlock, tables);
-        expect(noBlock).toEqual({ type: "weapongear", weaponCategory: "axe" });
-        const noTables: any = { type: "weapongear", sohl: { weaponCategory: "axe" } };
-        applyDerivedKbcat(noTables, undefined);
-        expect(noTables.sohl).not.toHaveProperty("kbcat");
-    });
-
-    it("derives nothing from a category outside the closed list", () => {
-        for (const fm of [
-            { type: "weapongear", sohl: { system: { weaponCategory: "sabre" } } },
-            { type: "weapongear", sohl: { weaponCategory: "Sword" } },
-        ] as any[]) {
-            applyDerivedKbcat(fm, tables);
-            expect(fm.sohl).not.toHaveProperty("kbcat");
-        }
-    });
-
-    it("asks each system's block of that system's registry", () => {
-        const fm: any = {
-            type: "weapongear",
-            sohl: { weaponCategory: "axe" },
-            hm3: { weaponCategory: "club" },
-        };
-        applyDerivedKbcat(fm, {
-            itemFields: {},
-            itemFieldsBySystem: { hm3: { weapongear: ITEM_FIELDS.weapongear } },
-        });
-        expect(fm.hm3.kbcat).toBe("club");
-        expect(fm.sohl).not.toHaveProperty("kbcat");
-    });
-
-    describe("in the content index", () => {
-        const roots: string[] = [];
-        afterAll(() => roots.forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
-
-        it("records the derived kbcat and keeps the authored frontmatter", () => {
-            const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "derived-kbcat-")));
-            roots.push(root);
-            const file = path.join(root, "Broadsword.md");
-            fs.writeFileSync(
-                file,
-                [
-                    "---",
-                    "type: weapongear",
-                    "shortcode: brsw",
-                    "name: {full: Broadsword}",
-                    "sohl:",
-                    "  system:",
-                    "    weaponCategory: sword",
-                    "---",
-                    "A broad, straight blade.",
-                    "",
-                ].join("\n"),
-            );
-            const parsed = new Map();
-            const records = collectContentIndex(root, {
-                contentPackage: "demo",
-                skipDirectories: [],
-                parsed,
-                problems: [],
-                itemFieldTables: tables,
-            });
-            const record = records.find((entry: any) => entry.shortcode === "brsw");
-            expect(record?.sohl?.kbcat).toBe("sword");
-            expect(parsed.get(file)?.frontmatter.sohl).not.toHaveProperty("kbcat");
-        });
-    });
-
-    describe("on a content page", () => {
-        /**
-         * The page `contentPage` publishes one weapon as, under the configuration
-         * given, the item field tables when none is given; an explicit
-         * `undefined` is no configuration.
-         */
-        function page(sohlBlock: object, ...given: [config?: object | undefined]) {
-            const config = given.length ? given[0] : tables;
-            const made = contentPage(
-                {
-                    fm: {
-                        type: "weapongear",
-                        shortcode: "brsw",
-                        name: { full: "Broadsword" },
-                        sohl: sohlBlock,
-                    },
-                    body: "A broad, straight blade.\n",
-                    bodyLine: 8,
-                },
-                {
-                    file: "Gear/Broadsword.md",
-                    fileBase: "Broadsword.md",
-                    relPath: "Gear/Broadsword.md",
-                    folder: "Gear",
-                    base: "/demo/",
-                    packages: new Set(["demo"]),
-                    contentPackage: "demo",
-                    sectionPages: new Map(),
-                    config,
-                },
-            );
-            expect(made?.page).toBeDefined();
-            return made!.page!;
-        }
-
-        it("carries the kbcat the weapon's category gives", () => {
-            const published = page({ system: { weaponCategory: "sword" } });
-            expect(published.fm.sohl.kbcat).toBe("sword");
-            expect(published.fm.sohl.system).toEqual({ weaponCategory: "sword" });
-        });
-
-        it("leaves a written kbcat naming the same category as written", () => {
-            const published = page({ kbcat: "sword", system: { weaponCategory: "sword" } });
-            expect(published.fm.sohl).toEqual({
-                kbcat: "sword",
-                system: { weaponCategory: "sword" },
-            });
-        });
-
-        it("carries no kbcat without the configuration or from a category outside the list", () => {
-            expect(
-                page({ system: { weaponCategory: "sword" } }, undefined).fm.sohl,
-            ).not.toHaveProperty("kbcat");
-            expect(page({ system: { weaponCategory: "sabre" } }).fm.sohl).not.toHaveProperty(
-                "kbcat",
-            );
-        });
+    it("does not derive a listing category from a weapon's system category", () => {
+        const fm: any = { type: "weapongear", sohl: { system: { weaponCategory: "sword" } } };
+        applyDerivedKbcat(fm, { itemFields: ITEM_FIELDS });
+        expect(fm.data?.category).toBeUndefined();
     });
 });

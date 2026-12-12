@@ -37,7 +37,8 @@ const RECORDS = [
             name: "Bowl_ceramic",
         },
         tags: ["cooking"],
-        sohl: { kbcat: "cooking", weight: 3, value: 6 },
+        data: { category: "cooking" },
+        sohl: { weight: 3, value: 6 },
     },
     {
         type: "miscgear",
@@ -48,7 +49,8 @@ const RECORDS = [
         address: { canonical: "sohl-miscgear-pence", slug: "miscgear-pence" },
         file: { path: "Misc_Gear/Cash/Pence.md", folder: "Misc_Gear/Cash", name: "Pence" },
         tags: ["cash"],
-        sohl: { kbcat: "cash", weight: 0.0033, value: 1 },
+        data: { category: "cash" },
+        sohl: { weight: 0.0033, value: 1 },
     },
     {
         type: "skill",
@@ -245,7 +247,7 @@ describe("querying the index", () => {
         const result = await runSqlQuery(
             db,
             `SELECT name.full AS "Name", sohl.weight AS "Weight" FROM notes
-             WHERE type = 'miscgear' AND sohl.kbcat = 'cooking'`,
+             WHERE type = 'miscgear' AND data.category = 'cooking'`,
         );
 
         expect(result.rows).toHaveLength(1);
@@ -256,7 +258,7 @@ describe("querying the index", () => {
     it("unions the fields of every note type, so a missing block reads NULL", async () => {
         const result = await runSqlQuery(
             db,
-            `SELECT name.full AS "Name", sohl.kbcat AS "Cat" FROM notes
+            `SELECT name.full AS "Name", data.category AS "Cat" FROM notes
              WHERE type = 'skill'`,
         );
 
@@ -338,8 +340,8 @@ describe("rendering a result", () => {
         // The near-identical blocks `Rules/Gear.md` would otherwise need are one
         // query: the authored ORDER BY decides the section order too.
         const md = await render(
-            `SELECT sohl.kbcat AS _section, name.full AS "Name" FROM notes
-             WHERE type = 'miscgear' ORDER BY sohl.kbcat, name.full`,
+            `SELECT data.category AS _section, name.full AS "Name" FROM notes
+             WHERE type = 'miscgear' ORDER BY data.category, name.full`,
         );
 
         expect(md.indexOf("## cash")).toBeLessThan(md.indexOf("## cooking"));
@@ -351,8 +353,8 @@ describe("rendering a result", () => {
         const md = renderSqlTable(
             await runSqlQuery(
                 db,
-                `SELECT sohl.kbcat AS _section, name.full AS "Name" FROM notes
-                 WHERE type = 'miscgear' ORDER BY sohl.kbcat`,
+                `SELECT data.category AS _section, name.full AS "Name" FROM notes
+                 WHERE type = 'miscgear' ORDER BY data.category`,
             ),
             { sectionLevel: 4 },
         );
@@ -371,7 +373,7 @@ describe("rendering a result", () => {
 
     it("renders an absent value as an em dash rather than `null`", async () => {
         const md = await render(
-            `SELECT name.full AS "Name", sohl.kbcat AS "Cat" FROM notes WHERE type = 'skill'`,
+            `SELECT name.full AS "Name", data.category AS "Cat" FROM notes WHERE type = 'skill'`,
         );
 
         expect(md).toContain("| Climbing | — |");
@@ -403,8 +405,8 @@ describe("rendering a result", () => {
     });
 
     it("is byte-identical between runs", async () => {
-        const sql = `SELECT sohl.kbcat AS _section, name.full AS "Name" FROM notes
-                     WHERE type = 'miscgear' ORDER BY sohl.kbcat, name.full`;
+        const sql = `SELECT data.category AS _section, name.full AS "Name" FROM notes
+                     WHERE type = 'miscgear' ORDER BY data.category, name.full`;
 
         expect(await render(sql)).toBe(await render(sql));
     });
