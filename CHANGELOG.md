@@ -1,5 +1,34 @@
 # @heroiclands/package-build
 
+## 25.13.12
+
+**Languages and scripts**
+
+- Name endings use their own meanings; mixed-language names and dictionary etymologies use each piece's stated language, defaulting to the row's language or, when unstated, the containing language.
+
+**Content and notes**
+
+- Culture appearance profiles may omit eye color and describe ears, visible gill counts per side, a face without a nose, and additional brow and mouth shapes.
+- Calendar profiles omit encoded epochs, and chronology lists place undated events by their links and show reference-calendar dates beside local dates.
+- Cohorts ship ordered rosters and an optional leader; members need world import and share items only when specified, while profiles without scalp hair may omit its color.
+- Malformed culture, affiliation, family, tongue and glossary references are invalid; references to undeclared packages are unresolved, and charset exceptions apply to their selected notes.
+- Actor diagnostics identify dropped local items and their first unwaived cause; waived errors stay hidden and incomplete output remains rejected.
+- Gear crafting, armor details and listing categories are shared across systems, and prices use the setting's unit without an assumed coin symbol.
+- Language registers link events to their owning notes, and settlement tables display plain-text holders without marking them as names.
+- Skill specializations name their parent once, and compiled skills retain that relationship.
+- Set names that are common English words in Rómandon only when the page links their note or the author marks the name.
+
+**Rendering and sites**
+
+- Regions and settlements accept English people names with readings, adjectives, plurals and land names; declared English forms use the body face and explicit plurals override regular ones.
+- Explicit names use the Rómandon face unless marked `lang=en`; authored sections align with generated sections, and one-day routes use the singular.
+
+**Upgrading**
+
+- Move English people names from `data.demonym` to `data.english`; the old field is rejected on culture, folk, polity, region and settlement notes.
+- Move crafting inputs to `data.craft`, armor details to `data`, and listing categories to `data.category`; update grouped lists and tables accordingly.
+- Rename `data.parentSkill` to `data.parent`, omit it for root skills, and remove authored `sohl.system.parentSkillCode`, including empty values; the build derives it.
+
 ## 25.13.11
 
 **Content and notes**
