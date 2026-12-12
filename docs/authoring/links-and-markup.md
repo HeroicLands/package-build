@@ -2276,7 +2276,9 @@ A built piece can name a language element by its `form` or one of its
 `variants`; its `sense` prints beside the piece. An affix can also be named by
 its `front` form. Words and affixes take precedence over elements in the same
 language, and the language is searched before its ancestors. Exact spellings
-are checked before ignoring joining hyphens; case and accents are preserved.
+are checked across the lineage before ignoring joining hyphens. A closing ending
+such as `-a` cannot match a link element such as `-a-` through this fallback;
+other eligible words, affixes and elements can match. Case and accents are preserved.
 A piece matching several word classes shows their glosses together, with each
 class inherited from its nearest declaration.
 

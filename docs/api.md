@@ -4339,8 +4339,11 @@ The wildcard engine subpath exposes `pieceGlosses` from
 Pass language `data` objects nearest first, in `lineageChain` order. Each
 language contributes words, affixes and elements, in that order. Words and
 affixes supply `gloss`, including an affix matched by its `front` form. Elements
-supply `sense` and match their `form` and `variants`. Exact matches precede matches without joining hyphens; case and
-accents are preserved. A missing gloss returns `null`.
+supply `sense` and match their `form` and `variants`. Exact matches across the
+lineage precede matches without joining hyphens; case and accents are preserved.
+For a closing ending, the fallback excludes link elements and their variants,
+while words, affixes and other elements remain eligible. A missing gloss returns
+`null`.
 
 ### `engine.encoding`
 

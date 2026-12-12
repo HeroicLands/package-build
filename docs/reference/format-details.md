@@ -7726,8 +7726,10 @@ italics and its own asterisk.
 words, then affixes, then elements of its language, followed by each ancestor
 in `data.family` order. An element matches its `form` or an entry in `variants`
 and supplies its `sense` as the gloss. A piece written with different joining
-hyphens still matches (`am-` finds the word `am`); an exact spelling is checked
-first. An affix also matches its declared front-vowel form, `front`. Case and
+hyphens still matches (`am-` finds the word `am`); exact spellings throughout
+the lineage are checked first. A closing ending such as `-a` cannot match a
+link element such as `-a-` through this fallback, but can match another eligible
+word, affix or element. An affix also matches its declared front-vowel form, `front`. Case and
 accents remain significant.
 
 **A gloss is one sense or a list of them.** A list states one sense per entry,

@@ -140,6 +140,27 @@ describe("a daughter's built pieces", () => {
 });
 
 describe("built elements", () => {
+    it("resolves closing endings without borrowing a link element's fallback", () => {
+        const glossOf = pieceGlosses(
+            { elements: [{ form: "-a-", variants: ["-e-"], position: "link", sense: "link" }] },
+            {
+                affixes: [{ form: "a-", gloss: "ending" }],
+                elements: [{ form: "-e", position: "closing", sense: "exact ending" }],
+            },
+        );
+        expect(glossOf("-a-")).toBe("link");
+        expect(glossOf("a")).toBe("link");
+        expect(glossOf("-a")).toBe("ending");
+        expect(glossOf("-e")).toBe("exact ending");
+        expect(glossOf("-e-")).toBe("link");
+        expect(
+            pieceGlosses({ elements: [{ form: "-a-", position: "link", sense: "link" }] })("-a"),
+        ).toBeNull();
+        expect(
+            pieceGlosses({ elements: [{ form: "-a-", position: "closing", sense: "name" }] })("-a"),
+        ).toBe("name");
+    });
+
     it("uses declared variant spelling without folding case or accents", () => {
         const glossOf = pieceGlosses({
             elements: [{ form: "él", variants: ["Él"], sense: "star" }],

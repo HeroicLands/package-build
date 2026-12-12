@@ -107,7 +107,8 @@ const bare = (form) => String(form).replace(/^-+|-+$/g, "");
  * words, then its affixes and elements, then the next language's. A piece
  * matches an exact spelling across the lineage first, and failing that one
  * written with the same letters and different joining hyphens, so
- * `wulf-` finds the word `wulf`. Within a language a word's own gloss wins over
+ * `wulf-` finds the word `wulf`. A closing ending does not fall back to a
+ * link element. Within a language a word's own gloss wins over
  * an affix's, and both precede an element's sense. Elements also match their
  * declared variants; affixes also match their front-vowel forms. Spelling,
  * including case and accents, is preserved. Matching word classes keep their
@@ -119,8 +120,9 @@ const bare = (form) => String(form).replace(/^-+|-+$/g, "");
 export function pieceGlosses(...datas) {
     const exact = new Map();
     const loose = new Map();
+    const closingLoose = new Map();
     const inherited = inheritedWordEntries(datas.map((data) => data?.words));
-    const take = (entries, key = "gloss", alternateKey = "", words = false) => {
+    const take = (entries, key = "gloss", alternateKey = "", words = false, elements = false) => {
         for (const entry of Array.isArray(entries) ? entries : []) {
             if (!isMap(entry) || typeof entry.form !== "string") continue;
             const gloss = glossText(entry[key]);
@@ -133,6 +135,9 @@ export function pieceGlosses(...datas) {
                 for (const [map, spelling] of [
                     [exact, normalized],
                     [loose, bare(normalized)],
+                    ...(elements && entry.position === "link" ?
+                        []
+                    :   [[closingLoose, bare(normalized)]]),
                 ]) {
                     if (!map.has(spelling))
                         map.set(spelling, { words, form: normalized, glosses: [] });
@@ -155,11 +160,13 @@ export function pieceGlosses(...datas) {
             true,
         );
         take(data?.affixes, "gloss", "front");
-        take(data?.elements, "sense", "variants");
+        take(data?.elements, "sense", "variants", false, true);
     }
     return (piece) => {
         const normalized = piece.normalize("NFC");
-        const found = exact.get(normalized) ?? loose.get(bare(normalized));
+        const fallback =
+            normalized.startsWith("-") && !normalized.endsWith("-") ? closingLoose : loose;
+        const found = exact.get(normalized) ?? fallback.get(bare(normalized));
         return found?.glosses.join("; ") ?? null;
     };
 }
