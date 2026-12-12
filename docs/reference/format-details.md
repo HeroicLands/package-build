@@ -5356,12 +5356,12 @@ framing.
 
 The profile has required and optional keys:
 
-- `frame`, `eye_color`, `hair_color`, `skin_color` and `complexion` each map
+- `frame`, `eye_color`, `skin_color` and `complexion` each map
   words of that field's [vocabulary](#a-beings-look) to positive weights. A
   word's chance of being drawn is its weight over the sum of the weights in its
   map; a word left out is never drawn.
-- `hair_texture`, `hair_style`, `facial_hair`, `face_shape`, `nose`, `brow` and
-  `mouth` are weighted the same way and may be left out. A culture that states
+- `hair_color`, `hair_texture`, `hair_style`, `facial_hair`, `face_shape`, `nose`, `brow` and
+  `mouth` are weighted the same way and may be left out. Scalp `hair_color` is required with a hair texture or a style other than `bald` or `shaved`. Facial hair alone does not require it. A culture that states
   one draws it for each person, subject to the facial-hair eligibility list. A
   culture that leaves one out draws none of it and omits the property.
 - `facial_hair_genders` is required beside `facial_hair` weights and lists the
@@ -8555,7 +8555,7 @@ not a different cultural identity. See
 | `english.land`                               | `string`                                                                      | The English name of the people's land                                                                                                                        |
 | `appearanceProfile.frame`                    | map of `frame` words to positive weights, required                            | How often each frame is drawn                                                                                                                                |
 | `appearanceProfile.eye_color`                | map of `eye_color` words to positive weights, required                        | How often each eye color is drawn                                                                                                                            |
-| `appearanceProfile.hair_color`               | map of `hair_color` words to positive weights, required                       | How often each hair colour is drawn                                                                                                                          |
+| `appearanceProfile.hair_color`               | map of `hair_color` words to positive weights, conditional                    | Hair color; required with scalp texture or a style with hair                                                                                                 |
 | `appearanceProfile.skin_color`               | map of `skin_color` words to positive weights, required                       | How often each skin colour is drawn                                                                                                                          |
 | `appearanceProfile.complexion`               | map of `complexion` words to positive weights, required                       | How often each complexion is drawn                                                                                                                           |
 | `appearanceProfile.hair_texture`             | map of `hair_texture` words to positive weights, optional                     | How often each hair texture word is drawn; a culture that omits it draws none                                                                                |

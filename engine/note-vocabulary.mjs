@@ -669,7 +669,9 @@ const APPEARANCE_PROFILE_FIELD = Object.freeze({
                 required: !optionalProfileKeys().includes(key),
                 describe:
                     `Weighted \`${key}\` words; a word left out is never drawn.` +
-                    (optionalProfileKeys().includes(key) ?
+                    (key === "hair_color" ?
+                        " Required with scalp hair texture or a style with hair; otherwise optional."
+                    : optionalProfileKeys().includes(key) ?
                         " May be left out, and then none is drawn."
                     :   ""),
                 values: Object.freeze({

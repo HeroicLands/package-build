@@ -253,7 +253,7 @@ physical marks, each a short plain description of one. See
 
 A `lore` note of `subType: culture` may state `data.appearanceProfile`: words
 of that vocabulary, each with a positive weight, for `frame`, `eye_color`,
-`hair_color`, `skin_color` and `complexion`, optionally the head and face
+`skin_color` and `complexion`, optionally scalp hair color and the head and face
 features too, and a `height` range for at least `female` and `male`. `package-build npc new` draws a new npc of that culture
 from it. See
 [appearance profiles](docs/reference/format-details.md#appearance-profiles).
