@@ -483,7 +483,8 @@ const GEAR_COMMON = Object.freeze([
     {
         to: "sharedWithCohortIds",
         value: () => [],
-        describe: "Cohorts sharing the article. Possession state, never authored.",
+        describe:
+            "Cohorts sharing the article. Empty by default; a member actor’s embedded item may explicitly name cohort shortcodes.",
     },
     {
         to: "containerId",

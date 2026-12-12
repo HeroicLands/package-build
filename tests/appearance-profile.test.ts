@@ -124,6 +124,33 @@ describe("a culture's appearance profile", () => {
         expect(lint(culture(profileLines()))).toEqual([]);
     });
 
+    it("requires scalp color only for positive scalp hair", () => {
+        const missing = { hair_color: "" };
+        for (const features of [
+            {},
+            { hair_style: "        hair_style: { bald: 1, shaved: 2 }" },
+            {
+                facial_hair: "        facial_hair: { full_beard: 1 }",
+                facial_hair_genders: "        facial_hair_genders: [male]",
+            },
+        ])
+            expect(lint(culture(profileLines({ ...missing, ...features })))).toEqual([]);
+        for (const features of [
+            { hair_texture: "        hair_texture: { straight: 1 }" },
+            { hair_style: "        hair_style: { bald: 1, braided: 1 }" },
+        ]) {
+            const note = culture(profileLines({ ...missing, ...features }));
+            expect(lint(note)).toEqual([
+                expect.objectContaining({
+                    rule: "appearance.profile-value",
+                    message: expect.stringContaining("must state `hair_color`"),
+                    ...at(note.raw, "appearanceProfile:"),
+                }),
+            ]);
+            expect(lint(culture(profileLines(features)))).toEqual([]);
+        }
+    });
+
     it("requires a valid gender list exactly when facial hair is weighted", () => {
         const weights = "        facial_hair: { full_beard: 1 }";
         for (const list of ["[]", "[female, male, nonbinary, none, other]"]) {

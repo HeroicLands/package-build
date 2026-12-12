@@ -61,8 +61,9 @@ import { nearest } from "./near-miss.mjs";
  * @typedef {object} InnerKeySpec
  * @property {string} name - The key as an author writes it.
  * @property {string} [kind] - Its value's shape: `string`, `date`, `number`,
- *   `integer`, `nonnegative-number`, `boolean`, `address`, `address-or-string`, `list`, `map`, `scalar-or-map`,
- *   `string-or-list`, `string-list-or-map` or `list-or-map` — see {@link fitsKind}. Absent, the check
+ *   `integer`, `nonnegative-number`, `boolean`, `address`, `address-or-string`,
+ *   `list`, `map`, `scalar-or-map`, `string-or-map`, `string-or-list`,
+ *   `string-list-or-map` or `list-or-map` — see {@link fitsKind}. Absent, the check
  *   makes no claim about the value.
  * @property {readonly (string|boolean)[]} [allowed] - The closed set a present value is
  *   one of, where the key takes a fixed word.
@@ -154,6 +155,8 @@ export function fitsKind(value, kind) {
             );
         case "scalar-or-map":
             return isScalar(value) || fitsKind(value, "map");
+        case "string-or-map":
+            return typeof value === "string" || isPlainMap(value);
         case "string-or-list":
             return isScalar(value) || Array.isArray(value);
         // One value, a list of them described by `entries`, or a map of them

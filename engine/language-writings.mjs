@@ -150,7 +150,9 @@ function findWritings(data, enc, font) {
         const word = words[index];
         const own = nativeText(word?.native, enc, font);
         if (own !== undefined) return { text: own, source: "own" };
-        const pieces = listOf(word?.built).filter((piece) => typeof piece === "string");
+        const pieces = listOf(word?.built);
+        // A named source supplies an etymology, not this language's native spelling.
+        if (pieces.some((piece) => typeof piece !== "string")) return { missing: true };
         if (!pieces.length || visiting.has(index)) return { missing: true };
         const inner = new Set(visiting).add(index);
         let text = "";

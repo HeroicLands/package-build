@@ -13,7 +13,8 @@
 
 import { completeAddress, ownDocumentSystem, renderAddress } from "./address.mjs";
 import { NOTE_SYSTEM } from "./systems.mjs";
-import { JOURNAL_TYPES } from "./ids.mjs";
+import { sohlActorShortcode } from "./actor-shortcode.mjs";
+import { JOURNAL_TYPES, packForType } from "./ids.mjs";
 import { hasDocEntry } from "./item-docs.mjs";
 import { standingsDigest } from "./standings.mjs";
 import { currencyDigest } from "./currencies.mjs";
@@ -75,6 +76,9 @@ export function buildReferenceTargets(records, published = new Map(), config) {
                 ...targets.get(key),
                 ...value,
                 ...(entry.uuid ? { uuid: entry.uuid } : {}),
+                ...(system === "sohl" && packForType(record.type).docType === "Actor" ?
+                    { actorShortcode: sohlActorShortcode(record) }
+                :   {}),
             });
         }
     }

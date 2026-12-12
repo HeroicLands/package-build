@@ -79,6 +79,26 @@ const vocabularyKey = (key: string) =>
     Object.keys(BEING_LOOK_VOCABULARY).find((name) => name.split(".").at(-1) === key) as string;
 
 describe("a generated npc", () => {
+    it("omits absent scalp color while preserving draws and explicit overrides", () => {
+        const { hair_color, ...profile } = PROFILE;
+        const input = spec("Ahmetega Zekar");
+        const original = split(generateNpc(input, { ...CONTEXT, seed: "one" }).text);
+        const hairless = split(generateNpc(input, { ...CONTEXT, profile, seed: "one" }).text);
+        expect(hairless.fm.data.appearance).not.toHaveProperty("hair_color");
+        expect(hairless.body).not.toMatch(/\bhair\b/);
+        const { hair_color: drawn, ...otherAppearance } = original.fm.data.appearance;
+        expect(hairless.fm.data.appearance).toEqual(otherAppearance);
+        expect(hair_color).toHaveProperty(drawn);
+        const override = split(
+            generateNpc(spec("Ahmetega Zekar", { appearance: { hair_color: "red" } }), {
+                ...CONTEXT,
+                profile,
+            }).text,
+        );
+        expect(override.fm.data.appearance.hair_color).toBe("red");
+        expect(override.body).toContain("red hair");
+    });
+
     it("is the same note for the same spec", () => {
         const a = generateNpc(spec("Ahmetega Zekar"), CONTEXT).text;
         const b = generateNpc(spec("Ahmetega Zekar"), CONTEXT).text;

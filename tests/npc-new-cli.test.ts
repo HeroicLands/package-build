@@ -98,6 +98,11 @@ packs:
     );
     culture("Khelathi", "khelathi", "  lang: khelathi\n" + PROFILE);
     culture(
+        "Hairless",
+        "hairless",
+        "  lang: khelathi\n" + PROFILE.replace("    hair_color: { black: 6, dark_brown: 3 }\n", ""),
+    );
+    culture(
         "Equipped",
         "equipped",
         "  lang: khelathi\n" +
@@ -479,6 +484,18 @@ describe("package-build npc new", () => {
             expect(r.stderr).toContain("data.culture");
             expect(r.stderr).toContain("data.gender");
             expect(r.stdout).toBe("");
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "generates a person without scalp hair color",
+        () => {
+            const input = { ...SPEC, data: { ...SPEC.data, culture: "hairless" } };
+            const result = run("npc", "new", "--spec", JSON.stringify(input));
+            expect(result.status).toBe(0);
+            expect(frontmatterOf(result.stdout).data.appearance).not.toHaveProperty("hair_color");
+            expect(result.stdout).not.toMatch(/\bhair\b/);
         },
         SUBPROCESS_TEST_TIMEOUT,
     );

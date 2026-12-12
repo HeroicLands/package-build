@@ -40,6 +40,7 @@
  */
 
 import { requirePathToken, versionMessage } from "./path-token.mjs";
+import { sohlActorShortcode } from "./actor-shortcode.mjs";
 import { buildReferenceTargets } from "./reference-targets.mjs";
 
 import { completeAddress, renderAddress } from "./address.mjs";
@@ -687,6 +688,9 @@ export function loadForeignIndexes(config, localPackages, bases = PACKAGE_BASE) 
                     : parts.type === HOMEPAGE_TYPE ? base
                     : resolvePackageUrl(`${record.address.slug}/`, base),
                 uuid: foundry?.uuid,
+                ...(record.foundry?.sohl?.uuid?.includes(".Actor.") ?
+                    { actorShortcode: sohlActorShortcode(record) }
+                :   {}),
                 doc: record.documentation ?? undefined,
                 anchors: foundry?.anchors,
                 type: parts.type,

@@ -447,7 +447,7 @@ export class SystemActorCompiler extends BasePackCompiler {
      * @returns {{img: string, token: string}} The two paths.
      */
     actorArt(fm, fallback) {
-        const address = fm.type === "vehicle" ? null : beingDefaultArt(fm);
+        const address = fm.type === "being" ? beingDefaultArt(fm) : null;
         const byTag = address ? this.artPathOf(address, "icon", "icon") : null;
         const base = byTag ?? fallback;
         // A note that names no art takes the default.

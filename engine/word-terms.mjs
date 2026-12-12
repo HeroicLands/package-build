@@ -29,6 +29,34 @@ export const LANGUAGE_SUBTYPE = "language";
 /** The `data` keys a language note states its words in, beside `names`. */
 export const WORD_DATA_KEYS = Object.freeze(["classModifiers", "fields", "words", "affixes"]);
 
+/** A built piece is a spelling, or a spelling with its source language. */
+export const BUILT_PIECE = Object.freeze({
+    kind: "string-or-map",
+    shape: "a nonempty string or a map with form and language",
+    fields: Object.freeze([
+        Object.freeze({
+            name: "form",
+            kind: "string",
+            required: true,
+            shape: "a nonempty string",
+            describe: "The piece's spelling, including its joining hyphens.",
+        }),
+        Object.freeze({
+            name: "language",
+            kind: "address",
+            required: true,
+            shape: "a language note's Address",
+            describe: "The language whose words, affixes and elements gloss the piece.",
+        }),
+    ]),
+});
+
+/** A built piece's spelling, or null when it has no nonempty string form. */
+export function builtPieceForm(piece) {
+    const form = typeof piece === "string" ? piece : piece?.form;
+    return typeof form === "string" && form.trim() ? form : null;
+}
+
 /**
  * Where a word comes from. `borrowed` names the tongue it was taken from;
  * `inherited`, `kept` and `worn` name the ancient form where the note gives
@@ -219,10 +247,10 @@ export const WORD_FIELDS = Object.freeze([
         name: "built",
         kind: "list",
         shape: "a list of pieces",
-        entries: Object.freeze({ kind: "string", shape: "a string" }),
+        entries: BUILT_PIECE,
         describe:
-            "The pieces the word is built from, in order, as the language's words and affixes " +
-            "write them; absent for a root word.",
+            "The pieces the word is built from, in order: strings in this language, or " +
+            "maps with form and language for a named source; absent for a root word.",
     }),
     Object.freeze({
         name: "note",
