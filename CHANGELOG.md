@@ -1,5 +1,11 @@
 # @heroiclands/package-build
 
+## 25.13.14
+
+**Builds and commands**
+
+- PDF asset listings produce valid JSON even when content exceptions are configured.
+
 ## 25.13.13
 
 **Content and notes**
