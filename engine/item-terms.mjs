@@ -64,6 +64,16 @@ export const ITEM_NOTE_TYPES = Object.freeze([
     "mysticalability",
 ]);
 
+/**
+ * The item note types that are gear: the physical things a person carries,
+ * which a scenario's `data.items` names.
+ *
+ * @type {readonly string[]}
+ */
+export const GEAR_NOTE_TYPES = Object.freeze(
+    ITEM_NOTE_TYPES.filter((type) => type.endsWith("gear")),
+);
+
 /** The keys of an entry's `system` block, shared with an item note's. */
 const SYSTEM_FIELDS = Object.freeze([
     Object.freeze({

@@ -487,6 +487,8 @@ types:
             - locations
             - cast
             - factions
+            - lore
+            - items
             - follows
             - party.size
             - party.archetypes

@@ -431,7 +431,7 @@ export function inScope(record, address, scope) {
         values("addresses").has(address) ||
         any("folders", data.packFolder) ||
         any("cultures", data.culture) ||
-        any("lore", data.lore) ||
+        (record.type !== "scenario" && any("lore", data.lore)) ||
         any("parents", data.parents)
     );
 }

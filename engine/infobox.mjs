@@ -303,6 +303,8 @@ export const NOTE_FIELD_PRESENTATION = Object.freeze({
     ...DURATION_LABELS,
     ...GEAR_UNITS,
     items: Object.freeze({ withheld: "list machinery, which no infobox row draws on" }),
+    // A scenario's items are Addresses of gear notes, drawn as links.
+    "scenario.items": Object.freeze({ label: "Items" }),
     ...Object.fromEntries(
         ITEM_NOTE_TYPES.flatMap((type) =>
             ["kind", "name", "img", "system"].map((key) => [

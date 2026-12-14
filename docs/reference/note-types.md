@@ -876,7 +876,7 @@ These fields are accepted by every note type. A field's value can still be irrel
 | `data.retired[].why`                      | a string                                                                                        | yes      | Why the setting does not write it.                                                                                                                                                                                                                                                                                                                                                   |
 | `data.scope.folders`                      | a list of folder Addresses                                                                      | no       | Every note whose `data.packFolder` is one of these folders.                                                                                                                                                                                                                                                                                                                          |
 | `data.scope.cultures`                     | a list of culture Addresses                                                                     | no       | Every note whose `data.culture` is one of these cultures.                                                                                                                                                                                                                                                                                                                            |
-| `data.scope.lore`                         | a list of lore Addresses                                                                        | no       | Every note whose `data.lore` names one of these notes.                                                                                                                                                                                                                                                                                                                               |
+| `data.scope.lore`                         | a list of lore Addresses                                                                        | no       | Every being, affiliation or place whose `data.lore` names one of these notes. A scenario's `data.lore` is not counted.                                                                                                                                                                                                                                                               |
 | `data.scope.parents`                      | a list of Addresses                                                                             | no       | Every note whose `data.parents` names one of these notes.                                                                                                                                                                                                                                                                                                                            |
 | `data.scope.addresses`                    | a list of Addresses                                                                             | no       | These notes themselves.                                                                                                                                                                                                                                                                                                                                                              |
 | `data.scope.types`                        | a list of note types                                                                            | no       | The note types the register covers; where stated, a note of another type is out of scope whatever else catches it.                                                                                                                                                                                                                                                                   |
@@ -1368,15 +1368,17 @@ Lore records in-world knowledge. A `culture` describes a people; a `custom` desc
 
 **Subtypes:** `campaign`, `adventure`, `encounter`.
 
-| Field                   | Shape             | Meaning                                          |
-| ----------------------- | ----------------- | ------------------------------------------------ |
-| `data.parents`          | list of Addresses | Scenarios this one sits within.                  |
-| `data.locations`        | list of Addresses | Places the scenario takes place in.              |
-| `data.cast`             | list of Addresses | Beings who appear in it.                         |
-| `data.factions`         | list of Addresses | Affiliations with a stake in it.                 |
-| `data.follows`          | list of Addresses | Scenarios that should be played before this one. |
-| `data.party.size`       | string            | `solo`, `small`, `standard`, `large` or `host`.  |
-| `data.party.archetypes` | list of strings   | Archetypes the scenario is written for.          |
+| Field                   | Shape             | Meaning                                                                                                 |
+| ----------------------- | ----------------- | ------------------------------------------------------------------------------------------------------- |
+| `data.parents`          | list of Addresses | Scenarios this one sits within.                                                                         |
+| `data.locations`        | list of Addresses | Places the scenario takes place in.                                                                     |
+| `data.cast`             | list of Addresses | Beings who appear in it.                                                                                |
+| `data.factions`         | list of Addresses | Affiliations with a stake in it.                                                                        |
+| `data.lore`             | list of Addresses | Lore notes that belong to or inform it, such as its handouts.                                           |
+| `data.items`            | list of Addresses | Gear notes that belong to it — its weapons, armor, containers, concoctions, projectiles and other gear. |
+| `data.follows`          | list of Addresses | Scenarios that should be played before this one.                                                        |
+| `data.party.size`       | string            | `solo`, `small`, `standard`, `large` or `host`.                                                         |
+| `data.party.archetypes` | list of strings   | Archetypes the scenario is written for.                                                                 |
 
 ### doc
 

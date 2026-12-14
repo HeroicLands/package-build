@@ -304,7 +304,8 @@ export const SCOPE_FIELDS = Object.freeze([
         kind: "list",
         shape: "a list of lore Addresses",
         entries: Object.freeze({ kind: "address", shape: "a lore Address" }),
-        describe: "Every note whose `data.lore` names one of these notes.",
+        describe:
+            "Every being, affiliation or place whose `data.lore` names one of these notes. A scenario's `data.lore` is not counted.",
     }),
     Object.freeze({
         name: "parents",

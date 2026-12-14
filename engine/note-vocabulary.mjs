@@ -130,7 +130,7 @@ import { checkNoteEvents } from "./note-events.mjs";
 // list the compiled Item is held to, so the lint and the compile cannot differ.
 import { AFFILIATION_STANDINGS } from "../sohl/affiliation-standings.mjs";
 import { EVENT_ENTRY } from "./note-event-terms.mjs";
-import { itemsField, ITEM_NOTE_FIELDS } from "./item-terms.mjs";
+import { GEAR_NOTE_TYPES, itemsField, ITEM_NOTE_FIELDS } from "./item-terms.mjs";
 import { checkItems, checkCultureItems, checkItemNote } from "./item-entries.mjs";
 import { SECRET_REFERENCE_FIELDS } from "./secret-reference-terms.mjs";
 import { cultureField } from "./culture-terms.mjs";
@@ -3256,6 +3256,21 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ref: "affiliation",
                 accepts: ["affiliation"],
                 describe: "Affiliations with a stake in it.",
+            },
+            {
+                name: "lore",
+                ...LINKS,
+                ref: "lore",
+                accepts: ["lore"],
+                describe: "Lore notes that belong to or inform it, such as its handouts.",
+            },
+            {
+                name: "items",
+                ...LINKS,
+                accepts: GEAR_NOTE_TYPES,
+                describe:
+                    "Gear notes that belong to it — its weapons, armor, containers, " +
+                    "concoctions, projectiles and other gear.",
             },
             {
                 name: "follows",
