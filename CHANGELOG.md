@@ -1,5 +1,11 @@
 # @heroiclands/package-build
 
+## 25.13.15
+
+**Content and notes**
+
+- A lore note can be a `handout`: one in-world document an adventure gives the players to read.
+
 ## 25.13.14
 
 **Builds and commands**
