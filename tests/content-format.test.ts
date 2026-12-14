@@ -593,6 +593,13 @@ describe("lore declares a genre for a scheduled public occasion", () => {
         expect(NOTE_VOCABULARY.lore.subTypes).toContain("literature");
     });
 
+    // One in-world document an adventure hands to the players: a letter, a
+    // ledger page, a tally. It is a page the table holds, not a work a people
+    // keeps, so it is held apart from `literature`.
+    it("declares `handout`", () => {
+        expect(NOTE_VOCABULARY.lore.subTypes).toContain("handout");
+    });
+
     it("does not spell it `festival` or `event`", () => {
         expect(NOTE_VOCABULARY.lore.subTypes).not.toContain("festival");
         expect(NOTE_VOCABULARY.lore.subTypes).not.toContain("event");

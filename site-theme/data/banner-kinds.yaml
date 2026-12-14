@@ -52,6 +52,7 @@ kinds:
         economy: default
         folk: default
         gathering: default
+        handout: default
         history: default
         law: default
         literature: default

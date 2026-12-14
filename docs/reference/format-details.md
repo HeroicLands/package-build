@@ -8623,6 +8623,11 @@ the setting itself, rather than instructions or other apparatus for the GM.
   chronicle, told, sung or written. Held apart from `history`, which states what happened: a
   legend is literature whether or not its events took place, and a chronicle is literature as a
   work even where its events are also history.
+- handout: One in-world document an adventure puts in the players' hands — a letter, a ledger
+  page, a tally, a roll entry, a petition — given as the page itself reads, for the GM to print
+  and hand to the table. Held apart from `literature`, which is a work a people keeps and
+  performs: a handout is a single object in one scene, and what it reveals stays in the
+  adventure that links to it.
 
 Each note a work names in `data.subjects` lists that work on its own site page, under **In
 song and story**, with the work's `form` beside its title; the subject note writes nothing.

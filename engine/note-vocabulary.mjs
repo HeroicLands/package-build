@@ -2945,6 +2945,7 @@ export const NOTE_VOCABULARY = Object.freeze({
             "bestiary", // A kind of creature that is not a people.
             "gathering", // A recurring public assembly, such as a fair or tournament.
             "literature", // A work a people tells, sings, or writes, such as an epic or legend.
+            "handout", // One in-world document an adventure gives the players, printed as its own page.
         ]),
         // A lore note is prose, and what it *is* about is its subType — with
         // two exceptions. A calendar is a division of the year, and a division
