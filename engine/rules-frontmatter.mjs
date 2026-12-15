@@ -41,11 +41,21 @@ export const FRONTMATTER_RULES = ownedBy(
         { code: "frontmatter.name-full", description: "A name has a nonempty full form." },
         {
             code: "frontmatter.name-language-forms",
-            description: "Language forms are lists of nonempty strings.",
+            description:
+                "Language forms are a list of nonempty strings, or a map for a configured language.",
+        },
+        {
+            code: "frontmatter.name-language-map",
+            description: "A language's map of names holds valid full, demonym and other forms.",
+        },
+        { code: "frontmatter.name-demonym", description: "A demonym is a nonempty string." },
+        {
+            code: "frontmatter.name-demonym-scope",
+            description: "Only a note that stands for a people states a demonym.",
         },
         {
             code: "frontmatter.name-duplicate-full",
-            description: "English forms do not repeat the full name.",
+            description: "An en form does not repeat the full name.",
         },
         { code: "frontmatter.name-sort", description: "A sort name is a nonempty string." },
         {

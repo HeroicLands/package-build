@@ -69,7 +69,13 @@ import {
 } from "./settlement-tables.mjs";
 import { listed, nearest } from "./near-miss.mjs";
 import { checkDataKeys, fitsKind, isPlainMap, pathLabel } from "./data-keys.mjs";
-import { FALLBACK_LANGUAGE, normalizeName } from "./name-forms.mjs";
+import {
+    DEMONYM_SUBTYPES,
+    FALLBACK_LANGUAGE,
+    LANGUAGE_NAME_KEYS,
+    isLanguageNameMap,
+    normalizeName,
+} from "./name-forms.mjs";
 import {
     authoredNoteKeys,
     CHARACTER_NAME_KEYS,
@@ -1256,6 +1262,75 @@ function authoredValue(fm, key, { inData = false, blockCollides = false } = {}) 
 }
 
 /**
+ * Findings for a language's map of names, `name.<code>` written as
+ * `{full?, demonym?, other?}`.
+ *
+ * The map is for a configured language: English forms are a list under `en`.
+ * `full` and `demonym` are nonempty strings, `other` a list of nonempty
+ * strings, and the map states `full` or `demonym`. `other` holds the forms
+ * after the standard one, so it needs `full`.
+ *
+ * @param {string} file - The note's path.
+ * @param {string} raw - The note's full contents.
+ * @param {string} code - The language code.
+ * @param {Record<string, unknown>} map - The authored map.
+ * @param {(rule: string) => object} ruleFields - The note's rule and address fields.
+ * @returns {object[]} The findings, each at its own key.
+ */
+function languageNameMapFindings(file, raw, code, map, ruleFields) {
+    const at = (path) => positionOfFrontmatterPath(raw, ["name", code, ...path], { key: true });
+    const finding = (path, message) => ({
+        file,
+        ...at(path),
+        severity: "error",
+        ...ruleFields("frontmatter.name-language-map"),
+        message,
+    });
+    if (code === FALLBACK_LANGUAGE)
+        return [
+            finding(
+                [],
+                `\`name.${code}\` must be a list of nonempty strings: a map of \`full\`, ` +
+                    "`demonym` and `other` names a configured language's own forms",
+            ),
+        ];
+    const findings = [];
+    const allowed = new Set(LANGUAGE_NAME_KEYS);
+    for (const key of Object.keys(map)) {
+        if (allowed.has(key)) continue;
+        findings.push(
+            finding(
+                [key],
+                `\`name.${code}.${key}\` is not valid: a language's map of names holds ` +
+                    `${LANGUAGE_NAME_KEYS.map((name) => `\`${name}\``).join(", ")}`,
+            ),
+        );
+    }
+    const isForm = (value) => typeof value === "string" && value.trim() !== "";
+    for (const key of ["full", "demonym"]) {
+        if (Object.hasOwn(map, key) && !isForm(map[key]))
+            findings.push(finding([key], `\`name.${code}.${key}\` must be a nonempty string`));
+    }
+    if (Object.hasOwn(map, "other")) {
+        if (!Array.isArray(map.other) || !map.other.every(isForm))
+            findings.push(
+                finding(["other"], `\`name.${code}.other\` must be a list of nonempty strings`),
+            );
+        else if (!Object.hasOwn(map, "full"))
+            findings.push(
+                finding(
+                    ["other"],
+                    `\`name.${code}.other\` lists the forms after the standard one, so ` +
+                        `\`name.${code}.full\` must state it`,
+                ),
+            );
+    }
+    if (!Object.hasOwn(map, "full") && !Object.hasOwn(map, "demonym"))
+        findings.push(finding([], `\`name.${code}\` must state \`full\`, \`demonym\` or both`));
+    return findings;
+}
+
+/**
  * Two embedded items on one actor may not share `(type, shortcode)`.
  *
  * SoHL treats `(type, shortcode)` as a **logical identity**, not a lookup
@@ -1544,9 +1619,55 @@ export function lintNote(
                     message: "`name.full` must be a nonempty string",
                 });
             }
+            if (
+                Object.hasOwn(name, "demonym") &&
+                (typeof name.demonym !== "string" || !name.demonym.trim())
+            ) {
+                findings.push({
+                    file: note.file,
+                    ...nameAt(["demonym"]),
+                    severity: "error",
+                    ...ruleFields("frontmatter.name-demonym"),
+                    message: "`name.demonym` must be a nonempty string",
+                });
+            }
+            const demonymScope = DEMONYM_SUBTYPES[type]?.includes(fm.subType) ?? false;
+            if (!demonymScope) {
+                const scopes = Object.entries(DEMONYM_SUBTYPES)
+                    .map(([owner, subTypes]) => `${owner} ${subTypes.join(" or ")}`)
+                    .join(", ");
+                const stated = [
+                    ...(Object.hasOwn(name, "demonym") ? [["demonym"]] : []),
+                    ...Object.keys(name)
+                        .filter(
+                            (code) =>
+                                codes.has(code) &&
+                                !allowed.has(code) &&
+                                isLanguageNameMap(name[code]) &&
+                                Object.hasOwn(name[code], "demonym"),
+                        )
+                        .map((code) => [code, "demonym"]),
+                ];
+                for (const path of stated)
+                    findings.push({
+                        file: note.file,
+                        ...nameAt(path),
+                        severity: "error",
+                        ...ruleFields("frontmatter.name-demonym-scope"),
+                        message:
+                            `\`name.${path.join(".")}\` is not valid for this note: only a note ` +
+                            `that stands for a people states a demonym (${scopes})`,
+                    });
+            }
             for (const code of Object.keys(name)) {
                 if (!codes.has(code) || allowed.has(code)) continue;
                 const forms = name[code];
+                if (isLanguageNameMap(forms)) {
+                    findings.push(
+                        ...languageNameMapFindings(note.file, raw(), code, forms, ruleFields),
+                    );
+                    continue;
+                }
                 if (
                     !Array.isArray(forms) ||
                     forms.some((form) => typeof form !== "string" || !form.trim())
@@ -1556,7 +1677,11 @@ export function lintNote(
                         ...nameAt([code]),
                         severity: "error",
                         ...ruleFields("frontmatter.name-language-forms"),
-                        message: `\`name.${code}\` must be a list of nonempty strings`,
+                        message:
+                            code === FALLBACK_LANGUAGE ?
+                                `\`name.${code}\` must be a list of nonempty strings`
+                            :   `\`name.${code}\` must be a list of nonempty strings, or a map ` +
+                                "of `full`, `demonym` and `other`",
                     });
                     continue;
                 }
@@ -1569,9 +1694,7 @@ export function lintNote(
                         ...positionOfFrontmatterPath(raw(), ["name", code, i]),
                         severity: "error",
                         ...ruleFields("frontmatter.name-duplicate-full"),
-                        message:
-                            `\`name.${code}\` repeats \`name.full\` (${form}); \`full\` is ` +
-                            "already an English form, so leave it out",
+                        message: `\`name.${code}\` repeats \`name.full\` (${form}); leave it out`,
                     });
                 });
             }

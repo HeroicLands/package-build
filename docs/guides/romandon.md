@@ -47,13 +47,38 @@ Text an author marks is selected whole.
 ### Declared forms in prose
 
 A word in ordinary prose is selected when it equals a form a note declares as a
-name. The forms come from three places:
+name or a demonym. The forms come from four places:
 
-- every form a note lists in `name` under a language code, every code but `en`;
+- every form a note lists in `name` under a language code, every code but `en`,
+  whether the language's names are a list or a map (its `full` and `other`);
+- every demonym a note's `name` states, its own `demonym` and the `demonym` of
+  each language's map of names, with its regular plural: the demonym plus `s`,
+  unless it already ends in `s`;
 - the `name` of every `data.register` row of a language note, regardless of its
   `tongue` tag;
 - every `data.words` entry whose class is `name`, with its modifiers, and its
   variants.
+
+A demonym is selected the way a name is, but it is not a name: it never
+resolves a link label or a name span, and many notes may state the same
+demonym without making a name ambiguous. A culture note that states
+
+```yaml
+name:
+  full: Viléria
+  demonym: Vilérian
+  aelw: { full: Vileira, demonym: Vileiran }
+```
+
+declares `Vilérian`, `Vilérians`, `Vileira`, `Vileiran` and `Vileirans` as
+forms, so "the Vilérian court", "the Vilérians" and "a Vileiran envoy" each
+select the demonym as a run. The plural is added whatever the people's own
+plural is: `Khelathi` declares `Khelathi` and `Khelathis`, and a demonym that
+already ends in `s` declares no second `s`.
+
+A matching `data.english` form takes precedence: while a note also declares the
+same spelling in `data.english`, that word stays in the body face, as the next
+section describes.
 
 A form is matched by these rules:
 
@@ -89,8 +114,10 @@ and the text of a link.
 
 ### English words stay English
 
-A people's English words are declared in `data.english` on its culture, folk,
-polity, region or settlement note: the demonym, adjective, land and plural.
+`data.english` is deprecated: a people's demonym is `name.demonym`, a Rómandon
+word, and a new note states no `data.english`. A note that still carries the
+block declares an English respelling on its culture, folk, polity, region or
+settlement note: the respelled demonym, adjective, land and plural.
 When `plural` is omitted, the plural is the demonym with `s` added. An explicit
 plural replaces that default: `Nordman / Nordmen` does not declare `Nordmans`,
 and `Khelathi / Khelathi` does not declare `Khelathis`. The adjective defaults
@@ -130,7 +157,7 @@ only by a package this one depends on is selected where an author marks it.
 ## A worked example
 
 A Khelathi language note declares its register, and a culture note declares the
-English word for a neighbouring people:
+demonym of a neighbouring people:
 
 ```yaml
 # skill-khelathilng.md
@@ -142,15 +169,14 @@ data:
     - { form: sathra, class: n, gloss: river }
 
 # lore-vilari.md
-data:
-  english: { demonym: Vilerian, reading: vih-LEER-ee-un }
+name: { full: Viléria, demonym: Vilérian }
 ```
 
 This prose:
 
 ```markdown
 The Khelathi legions crossed the _sathra_ into [Khelathu]{.name}, and
-**Khelathu's** Vilerian traders fled.
+**Khelathu's** Vilérian traders fled.
 ```
 
 renders on the website as:
@@ -159,12 +185,13 @@ renders on the website as:
 <p>
   The <span class="rmn">Khelathi</span> legions crossed the
   <em><span class="rmn">sathra</span></em> into <span class="name rmn">Khelathu</span>, and
-  <strong><span class="rmn">Khelathu</span>’s</strong> Vilerian traders fled.
+  <strong><span class="rmn">Khelathu</span>’s</strong>
+  <span class="rmn">Vilérian</span> traders fled.
 </p>
 ```
 
-`Vilerian` is English and takes no class, and the possessive stays outside the
-run.
+`Vilérian` is a demonym and takes the class, and the possessive stays outside
+the run.
 
 ## What each target writes
 

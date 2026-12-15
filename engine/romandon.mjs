@@ -28,9 +28,11 @@
  *    whole text is a word a language note declares in `data.words`, which is
  *    how a note cites a lexicon word.
  * 2. **Declared forms, as whole words.** Every form a note lists under a
- *    tongue's code in `name`, every code but `en`; every `data.register`
- *    row's `name`; and every `data.words` entry whose class base is `name`,
- *    with its variants. A form matches
+ *    tongue's code in `name`, every code but `en`; every demonym a note's
+ *    `name` states, its own `demonym` and each language's, with its regular
+ *    plural (the demonym plus `s`, unless it already ends in `s`); every
+ *    `data.register` row's `name`; and every `data.words` entry whose class
+ *    base is `name`, with its variants. A form matches
  *    whatever its case and apostrophe, the longest form first, only where the
  *    text begins with a capital, never inside a word joined by an apostrophe
  *    or a hyphen, and with a possessive `'s` left outside. Forms that stand
@@ -66,7 +68,21 @@ import { WIKILINK, parseWikilink } from "./wikilink-syntax.mjs";
 import { isAddressTuple, parseAddress, readCanonicalKey, renderAddress } from "./address.mjs";
 import { parseWordClass } from "./word-classes.mjs";
 import { englishNameForms } from "./english-names.mjs";
-import { FALLBACK_LANGUAGE, nameFormLists } from "./name-forms.mjs";
+import { FALLBACK_LANGUAGE, demonymsOf, nameFormLists } from "./name-forms.mjs";
+
+/**
+ * A demonym and its regular plural: the demonym plus `s`, unless it already
+ * ends in `s`. A demonym whose plural is the same word selects that word
+ * either way.
+ *
+ * @param {unknown} demonym - A declared demonym.
+ * @returns {string[]} The forms to select; empty for a non-string.
+ */
+export function demonymForms(demonym) {
+    if (typeof demonym !== "string" || !demonym.trim()) return [];
+    const form = demonym.trim();
+    return /s$/iu.test(form) ? [form] : [form, `${form}s`];
+}
 
 /** The class every selected run carries. */
 export const ROMANDON_CLASS = "rmn";
@@ -240,6 +256,7 @@ export function romandonSelection(records, languages) {
             if (code === FALLBACK_LANGUAGE) continue;
             for (const form of list) addName(form);
         }
+        for (const form of demonymsOf(record.name).flatMap(demonymForms)) addName(form);
         const data = isMap(record.data) ? record.data : {};
         for (const form of englishNameForms(data.english)) add(english, form);
         if (!isLanguageRecord(record)) continue;
@@ -315,8 +332,14 @@ export function romandonPageSelection(selection, source, contentPackage, foreign
             english.add(key);
             longest = Math.max(longest, key.split(" ").length);
         }
-        for (const [code, list] of Object.entries(foreign.forms ?? {})) {
-            if (code === FALLBACK_LANGUAGE) continue;
+        // A dependency's demonyms are selected with its non-English forms.
+        const lists = Object.entries(foreign.forms ?? {})
+            .filter(([code]) => code !== FALLBACK_LANGUAGE)
+            .map(([, list]) => list);
+        lists.push(
+            [foreign.demonym, ...Object.values(foreign.demonyms ?? {})].flatMap(demonymForms),
+        );
+        for (const list of lists) {
             for (const form of Array.isArray(list) ? list : []) {
                 if (typeof form !== "string") continue;
                 const key = romandonKey(form);
@@ -366,7 +389,7 @@ function foreignNoteForms(index) {
     if (cached) return cached;
     const notes = new Map();
     for (const [key, entry] of index) {
-        if (!entry?.forms || entry.gm) continue;
+        if (!(entry?.forms || entry?.demonym || entry?.demonyms) || entry.gm) continue;
         const address = readCanonicalKey(key);
         if (!address) continue;
         const note = renderAddress({ ...address, system: "note" });

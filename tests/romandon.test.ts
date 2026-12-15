@@ -108,6 +108,57 @@ describe("the forms the rule reads", () => {
         );
     });
 
+    it("gathers a note's demonym and each language's names as Rómandon forms", () => {
+        const declared = romandonSelection(
+            [
+                {
+                    ...vilari,
+                    name: {
+                        full: "Viléria",
+                        demonym: "Vilérian",
+                        khe: { full: "Vileira", demonym: "Vileiran", other: ["Vileir"] },
+                    },
+                    data: {},
+                },
+            ],
+            languages,
+        );
+        for (const form of ["vilérian", "vilérians", "vileira", "vileiran", "vileirans", "vileir"])
+            expect(declared.forms.has(form), form).toBe(true);
+        expect(declared.english.size).toBe(0);
+        const text = "A Vilérian met a Vileiran.";
+        expect(
+            selectRomandonRuns(text, declared).map(({ start, end }) => text.slice(start, end)),
+        ).toEqual(["Vilérian", "Vileiran"]);
+    });
+
+    it("selects a demonym's regular plural, also for an invariant demonym, and no second s", () => {
+        const declared = romandonSelection(
+            [
+                { ...vilari, name: { full: "Viléria", demonym: "Vilérian" }, data: {} },
+                {
+                    ...tantsou,
+                    name: { full: "Khelathu", demonym: "Khelathi" },
+                    data: {},
+                },
+                {
+                    ...tantsou,
+                    shortcode: "bethuas",
+                    address: { canonical: "demo-note-lore-bethuas" },
+                    name: { full: "Bethua", demonym: "Bethuas" },
+                    data: {},
+                },
+            ],
+            languages,
+        );
+        const text = "The Vilérians and a Vilérian met the Khelathi and the Bethuas.";
+        expect(
+            selectRomandonRuns(text, declared).map(({ start, end }) => text.slice(start, end)),
+        ).toEqual(["Vilérians", "Vilérian", "Khelathi", "Bethuas"]);
+        expect(declared.forms.has("khelathis")).toBe(true);
+        expect(declared.forms.has("bethuass")).toBe(false);
+    });
+
     it("selects the configured languages other than English, by code and tag", () => {
         expect([...selection.tongues].sort()).toEqual(["art-x-khe", "khe"]);
     });
@@ -356,6 +407,25 @@ describe("page-local name context", () => {
         expect(
             selectRomandonRuns("Dun", romandonPageSelection(shared, "No links", "demo", foreign)),
         ).toEqual([]);
+    });
+
+    it("uses the demonyms of a linked dependency note", () => {
+        const foreign = new Map([
+            [
+                "other-note-lore-vileria",
+                { type: "lore", demonym: "Vilérian", demonyms: { khe: "Vileiran" } },
+            ],
+        ]);
+        const selected = romandonPageSelection(
+            shared,
+            "[[other-note-lore-vileria|Viléria]]",
+            "demo",
+            foreign,
+        );
+        const text = "Vilérians and Vileiran";
+        expect(
+            selectRomandonRuns(text, selected).map(({ start, end }) => text.slice(start, end)),
+        ).toEqual(["Vilérians", "Vileiran"]);
     });
 
     it("preserves declared English forms on linked dependency notes", () => {

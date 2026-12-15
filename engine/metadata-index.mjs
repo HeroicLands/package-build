@@ -71,7 +71,7 @@ import {
 import { HOMEPAGE_TYPE } from "./homepage.mjs";
 import { isGmNote } from "./note-vocabulary.mjs";
 import { currencyDigest } from "./currencies.mjs";
-import { nameFormLists } from "./name-forms.mjs";
+import { languageDemonyms, nameFormLists } from "./name-forms.mjs";
 
 /** Selects the completed index inside a dependency cache. */
 const STAMP = ".complete";
@@ -683,6 +683,13 @@ export function loadForeignIndexes(
                         Object.fromEntries(nameFormLists(record.name))
                     :   undefined,
                 lang: typeof record.lang === "string" ? record.lang : undefined,
+                // The note's demonym, and each language's, where it states one.
+                ...(typeof record.name?.demonym === "string" && record.name.demonym.trim() ?
+                    { demonym: record.name.demonym }
+                :   {}),
+                ...(languageDemonyms(record.name).length ?
+                    { demonyms: Object.fromEntries(languageDemonyms(record.name)) }
+                :   {}),
                 ...(record.data?.english ? { english: record.data.english } : {}),
                 // Absent where the package publishes no page for it. A consumer
                 // must tolerate that rather than invent an href, exactly as it

@@ -32,7 +32,19 @@ reads `[]` as an empty map. A data field can require specific entries when it is
 present as a map; the checker accepts `[]` without checking those entries. A
 populated array is not a map; use named entries for a populated map.
 
-`name` is a map with a required, nonempty `full` display name: the English name a page, a compendium entry and an index print. Every other name the subject goes by is listed under the code of its language, a code [`languages:`](../configuration.md#languages) declares, or `en`, which needs no declaration. `full` already counts as an English form, so `en` lists only the other English names and never repeats `full`. The first form in each list is that language's standard form. Any other key under `name` is an error at its line. The note infobox lists every form directly beneath the full name.
+`name` is a map with a required, nonempty `full` display name: the name a page, a compendium entry and an index print. Every other name the subject goes by is listed under the code of its language, a code [`languages:`](../configuration.md#languages) declares, or `en`, which needs no declaration. `en` never repeats `full`. The first form in each list is that language's standard form. Besides `full`, the language codes and `sort`, `name` accepts `demonym`, and a character's `given` and `clan`; any other key under `name` is an error at its line. The note infobox lists every form directly beneath the full name.
+
+`demonym` is the Rómandon word for one of the people a note stands for, as `Vilérian` beside `Viléria`. Only a note that stands for a people states it: a `lore` note of subType `culture` or `folk`, an `affiliation` of subType `polity`, or a `place` of subType `region` or `settlement`; on any other note it is an error at its line. A demonym is searched, shown in the infobox's `Demonym` row and set as Rómandon text in body prose, but it is not a name: it never resolves a link or a name span, and many notes may state the same demonym without making a name ambiguous.
+
+A configured language that has a demonym of its own writes its names as a map instead of a list: `full`, the name as that language writes it; `demonym`, its word for one of the people; and `other`, any further forms. The map states `full`, `demonym` or both, and `other` needs `full`. Its forms are `full` followed by `other`, so `vyl: [Vileira, Vileir]` and `vyl: {full: Vileira, other: [Vileir]}` list the same forms. `en` takes a list only. A language's demonym follows the same scope rule as `demonym`. See [format details](../reference/format-details.md#frontmatter-has-three-regions).
+
+```yaml
+name:
+  full: Viléria
+  demonym: Vilérian
+  vyl: { full: Vileira, demonym: Vileiran, other: [Vileir] }
+  tar: [Vilerra]
+```
 
 `sort` gives the form the name takes in an index, such as `Black Flame, The` or `Hilvan, Doran`. `sort` files the note wherever notes are ordered by name — the book index, page lists, generated lists of related notes, and the `nameSort` column of the `entries` relation — and is the note's entry text in the book index. Every other list still displays the `full` name. A note with no `sort` files and indexes by its `full` name. For `name: {full: The Black Flame, sort: "Black Flame, The"}`, the book index prints _Black Flame, The_ under **B**, and a page list prints _The Black Flame_ at the same place.
 
@@ -42,7 +54,7 @@ A person with nicknames lists them in the language they are said in:
 name: { full: Johnathan Lewis, en: [John, Long John], vyla: [juan juis] }
 ```
 
-A people with a name of its own gives its English name as `full` and its own name first under its language. Another people's name for it, an exonym, goes under that people's language:
+A people with a name of its own gives its name as `full` and its own name first under its language. Another people's name for it, an exonym, goes under that people's language:
 
 ```yaml
 name: { full: Grass People, tenl: [tenlaya], kiic: [kitchek] }

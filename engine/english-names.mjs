@@ -12,14 +12,13 @@
  */
 
 /**
- * **A people's English name**: `data.english`, the exonym English uses for a
- * people, beside the people's own words.
+ * **A people's English respelling**: `data.english`, deprecated. The people's
+ * demonym is `name.demonym`, a Rómandon word; this block holds an English
+ * respelling kept in the body face as a reading aid.
  *
- * English names peoples with words of its own, the way it says "Japanese" where
- * the Japanese say "Nihonjin". A declared English form is therefore an English
- * word: it follows English spelling and carries no diacritic, and it carries its
- * English reading beside it. The people's own words stay in the registers and
- * the note's name forms.
+ * A declared English form follows English spelling, carries no diacritic, and
+ * carries its English reading beside it. The people's own words stay in
+ * `name`, the registers and the note's name forms.
  *
  * The key is declared once and accepted on the notes that stand for a people: a
  * `lore` note of subType `culture` or `folk`, an `affiliation` of subType
@@ -39,17 +38,15 @@
  */
 
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
+import { DEMONYM_SUBTYPES } from "./name-forms.mjs";
 
 /**
- * The subTypes that may state `data.english`, by note type.
+ * The subTypes that may state `data.english`, by note type: the notes that
+ * stand for a people, which are the notes that may state a demonym.
  *
  * @type {Readonly<Record<string, readonly string[]>>}
  */
-export const ENGLISH_NAME_SUBTYPES = Object.freeze({
-    lore: Object.freeze(["culture", "folk"]),
-    affiliation: Object.freeze(["polity"]),
-    place: Object.freeze(["region", "settlement"]),
-});
+export const ENGLISH_NAME_SUBTYPES = DEMONYM_SUBTYPES;
 
 /** The inner keys that hold an English word, each held to the English letters. */
 export const ENGLISH_WORD_KEYS = Object.freeze(["demonym", "adjective", "plural", "land"]);
@@ -88,8 +85,8 @@ const ENGLISH_NAME_KEYS = Object.freeze([
         required: true,
         allowEmpty: true,
         describe:
-            "The English word for one of the people, written in the letters A to Z " +
-            "with no diacritic — Vylarian, Nordman.",
+            "Deprecated: an English respelling of the demonym, written in the letters " +
+            "A to Z with no diacritic — Vylarian, Nordman. The demonym is `name.demonym`.",
     },
     {
         name: "reading",
@@ -373,7 +370,8 @@ export const ENGLISH_NAME_FIELD = Object.freeze({
     fields: ENGLISH_NAME_KEYS,
     check: checkEnglishNames,
     describe:
-        "`culture`, `folk`, `polity`, `region` and `settlement` only: the English name " +
-        "of the people, an English word with no diacritic, and its reading. See " +
+        "Deprecated: state the demonym in `name.demonym`. `culture`, `folk`, `polity`, " +
+        "`region` and `settlement` only: an English respelling of the people's " +
+        "demonym with no diacritic, kept in the body face, and its reading. See " +
         "[English names of peoples](format-details.md#english-names-of-peoples).",
 });

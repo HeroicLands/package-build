@@ -138,10 +138,12 @@ Item link.
 order** — the very table each `### type:` section below states. There is no
 second list, so a key added to a type appears in the book, on the website and
 in a compendium journal with no further edit. A `Name` row stands first on
-every note, because every note has one. An `Other names` row follows it when
-the note's `name` lists any forms, preserving their authored order. The website
-omits a form equal to the page title and capitalizes the first letter of proper
-names.
+every note, because every note has one. A `Demonym` row follows it when the
+note's `name` states a `demonym`. An `Other names` row follows when the note's
+`name` lists any forms, preserving their authored order, and an `Other
+demonyms` row after it lists the demonyms the note's languages state. The
+website omits a form equal to the page title and capitalizes the first letter
+of proper names.
 
 A few keys carry no row, and the reason in each case is one of exactly three —
 the key is **machinery**, steering a build or an interface rather than
@@ -394,13 +396,19 @@ Any other top-level key is an error. To keep an author-only note beside the
 content, comment out its YAML lines with `#`. Comments remain valid YAML text
 and do not become data in the JSONL index, generated pages, or Foundry documents.
 
-`name` is a map with a required nonempty `full` string when present: the
-English name a page, a compendium entry and an index print. Every other name
-the subject goes by is an ordered list of nonempty strings under the code of
-its language, a code [`languages:`](../configuration.md#languages) declares or
-`en`. `full` counts as an English form, so a form under `en` that repeats it,
-ignoring case, is an error at the form. The first form in each list is that
-language's standard form. `name` may also contain `sort`, a nonempty
+`name` is a map with a required nonempty `full` string when present: the name a
+page, a compendium entry and an index print. Every other name the subject goes
+by is an ordered list of nonempty strings under the code of its language, a
+code [`languages:`](../configuration.md#languages) declares or `en`. A form
+under `en` that repeats `full`, ignoring case, is an error at the form. The
+first form in each list is that language's standard form. `name` may also
+contain `demonym`, a nonempty string naming one of the people the note stands
+for, a Rómandon word like `full` (`Vilérian` beside `Viléria`); a note states
+it, and nothing derives it from `full`. Only a note that stands for a people
+states a demonym: a `lore` note of subType `culture` or `folk`, an
+`affiliation` of subType `polity`, or a `place` of subType `region` or
+`settlement`. A demonym on any other note, as `name.demonym` or in a language's
+map, is an error at its key. `name` may also contain `sort`, a nonempty
 string giving the form the name takes in an index, such as `Black Flame, The` or
 `Hilvan, Doran`. `sort` files the note wherever notes are ordered by name (page
 lists, generated lists of related notes, the book index, the `nameSort` column)
@@ -415,6 +423,44 @@ NPC, the first English form is its nickname. A being's homes belong in
 ```yaml
 name: { full: Johnathan Lewis, en: [John, Long John], vyla: [juan juis] }
 ```
+
+**A configured language's names may be a map instead of a list.** A language
+that has a demonym of its own writes its names as a map of `full`, the name as
+that language writes it; `demonym`, its word for one of the people; and
+`other`, a list of any further forms. The map states `full`, `demonym` or both;
+`full` and `demonym` are nonempty strings, `other` is a list of nonempty
+strings, and `other` needs `full`, because it lists the forms after the
+standard one. Any other key in the map is an error at the key. The map's forms
+are `full` followed by `other`, so `vyl: [Vileira, Vileir]` and
+`vyl: { full: Vileira, other: [Vileir] }` list the same forms, and every reader
+of a note's forms (the infobox, search, the name catalog, the book index) reads
+them the same way. The map is for a language a configuration declares; `en`
+takes a list only, and a map under it is an error at the key. A language with
+no demonym of its own keeps the list.
+
+```yaml
+name:
+  full: Viléria
+  demonym: Vilérian
+  aelw: { full: Vileira, demonym: Vileiran, other: [Vileir] }
+  tar: [Vilerra]
+```
+
+**A demonym is a word the reader sees, not a name.** The note's own `demonym`
+and each language's `demonym` are searched with the note's names, are carried in
+the metadata index as `demonym` and `demonyms` (a map of language code to
+demonym), and are selected as [Rómandon text](../guides/romandon.md) in body
+prose, with the regular plural (the demonym plus `s`, unless it already ends in
+`s`). A demonym never resolves a link label or a name span, takes no first-use
+name mark, and never makes a name ambiguous: many notes may state the same
+demonym, as a culture, its polity and its homeland each state `Khelathi`.
+
+**A language written as a list on one note and a map on another reads as JSON
+in SQL.** The index's notes are one relation, so where the notes of a package
+write `name.<code>` both ways, that column holds JSON rather than a list of
+strings, and indexing it or taking its `len` reads the JSON text. A query of
+such a column uses DuckDB's JSON operators: `name.vyl ->> '$.full'` reads a
+map's `full` as text, and `name.vyl ->> '$[0]'` a list's standard form.
 
 Names match whatever their case: matching folds case, and a page displays a
 name as the note writes it. Two notes whose forms differ only by case are one
@@ -6493,7 +6539,7 @@ rank names the standing, and the standing says.
 | `templatePriority`                              | `number`                                                                  | Template priority, _null_ = not a template                                                                                  |
 | `events`                                        | event entries — see [Events](#events)                                     | What happened to or at this subject: dated, attributed events                                                               |
 | `english`                                       | `{ demonym, reading, adjective?, plural?, land? }`                        | `polity` only: the English name of the people it is named for — see [English names of peoples](#english-names-of-peoples)   |
-| `english.demonym`                               | `string`, required                                                        | The English word for one of the people, in the letters A to Z with no diacritic                                             |
+| `english.demonym`                               | `string`, required                                                        | Deprecated: an English respelling of the demonym, in the letters A to Z with no diacritic; the demonym is `name.demonym`    |
 | `english.reading`                               | `string`, required                                                        | How the demonym is said in English, as a respelling                                                                         |
 | `english.adjective`                             | `string`                                                                  | The adjective, where English uses one besides the demonym; unstated, the demonym                                            |
 | `english.plural`                                | `string`                                                                  | The plural; unstated, the demonym with `s` added                                                                            |
@@ -8724,7 +8770,7 @@ not a different cultural identity. See
 | `appearanceProfile`                          | `{ frame, eye_color, hair_color, skin_color, complexion, height, … }`         | `culture` only: what its people look like, for `package-build npc new` — see [appearance profiles](#appearance-profiles)                                     |
 | `householdSize`                              | number                                                                        | Culture only: a positive average number of people per household.                                                                                             |
 | `english`                                    | `{ demonym, reading, adjective?, plural?, land? }`                            | `culture` and `folk` only: the English name of the people — see [English names of peoples](#english-names-of-peoples)                                        |
-| `english.demonym`                            | `string`, required                                                            | The English word for one of the people, in the letters A to Z with no diacritic                                                                              |
+| `english.demonym`                            | `string`, required                                                            | Deprecated: an English respelling of the demonym, in the letters A to Z with no diacritic; the demonym is `name.demonym`                                     |
 | `english.reading`                            | `string`, required                                                            | How the demonym is said in English, as a respelling                                                                                                          |
 | `english.adjective`                          | `string`                                                                      | The adjective, where English uses one besides the demonym; unstated, the demonym                                                                             |
 | `english.plural`                             | `string`                                                                      | The plural; unstated, the demonym with `s` added                                                                                                             |
@@ -8759,12 +8805,18 @@ not a different cultural identity. See
 
 #### English names of peoples
 
-**English names a people with a word of its own.** The people's own words, their
-endonyms, live in the registers of their tongue and in the note's name forms, and
-are read by the rules of the setting's pronunciation guide. English says
-"Japanese" where the Japanese say "Nihonjin", and a setting's English prose does
-the same: `data.english` declares the English word, the exonym, on the note that
-stands for the people. It is accepted on a `lore` note of subType `culture` or
+**A people's demonym is `name.demonym`, a Rómandon word.** Every name and
+every demonym has one written spelling, the setting's own, read by the rules of
+its pronunciation guide: the note's `name.demonym` (`Vilérian` beside
+`Viléria`), described with the rest of `name` under
+[Frontmatter has three regions](#frontmatter-has-three-regions). That is the
+spelling a reader sees in text, links, titles and search.
+
+**`data.english` is deprecated.** It declares an English respelling of the
+demonym, kept in the body face as a reading aid; it is not the people's
+demonym. Do not add it to a note: state the demonym in `name.demonym`, and give
+a pronunciation in the pronunciation guide. A note that still carries the block
+is read as follows. It is accepted on a `lore` note of subType `culture` or
 `folk`, an `affiliation` of subType `polity`, and a `place` of subType `region`
 or `settlement`; written on any other note it is an error at the key. Places
 use the same block for the English name of their inhabitants. The block is
@@ -8801,12 +8853,11 @@ data:
 A settlement also accepts this shape. Other place subtypes, including districts
 and sites, do not accept `data.english`.
 
-- **`demonym`** (required) is one of the people, as English says it. It is an
-  English word, so it is written in the letters A to Z with no diacritic: an
-  adopted word follows English spelling, not the setting's guide. `Vilerian` is
-  a demonym and `Vilérian` is an error at the `é`. Besides the letters, a form
-  may hold single spaces, hyphens (`-`, U+2010, U+2011) and apostrophes (`'` or
-  `’`). It begins with a capital letter, as an English name does, and ends with
+- **`demonym`** (required) is the English respelling of one of the people. It
+  is written in the letters A to Z with no diacritic: `Vylarian` is accepted
+  and `Vylárian` is an error at the `á`. Besides the letters, a form may hold
+  single spaces, hyphens (`-`, U+2010, U+2011) and apostrophes (`'` or `’`).
+  It begins with a capital letter, as an English name does, and ends with
   a letter (`Gorge-folk`, `Canopy Forager`): `nordman`, `-folk`, `-` and
   `Nordman ` are errors at their first or last character. One separator stands
   between letters, so two spaces in a row, `Gorge--folk` and `Gorge- folk` are
@@ -8833,12 +8884,13 @@ left out rather than stated empty, and `demonym` states a value. The required
 key inside `data.english` is an error at that key, and so is `english:` with no
 value, on every note.
 
-A note declares its people's English word in `data.english` and the people's
-own word through its name forms and the language register.
+A note declares its people's demonym in `name.demonym`, and its names through
+its name forms and the language register; `data.english` holds only the English
+respelling.
 
 **The infobox labels each row as English**, so it stands apart from the note's
-own name forms: English demonym, English reading, English adjective, English
-plural and English name of the land.
+`Demonym` row and its name forms: English demonym, English reading, English
+adjective, English plural and English name of the land.
 
 **A sub-culture states the block without `land`.** `data.english` is not
 inherited through `data.parents`: a culture whose people go by their parent's
@@ -9366,7 +9418,7 @@ in their parent's **Within** section under **Districts** and **Routes**.
 | --------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `events`                          | event entries — see [Events](#events)                                              | What happened to or at this subject: dated, attributed events                                                                   |
 | `english`                         | `{ demonym, reading, adjective?, plural?, land? }`                                 | `region` and `settlement` only: the English name of the inhabitants — see [English names of peoples](#english-names-of-peoples) |
-| `english.demonym`                 | `string`, required                                                                 | The English word for one of the people, in the letters A to Z with no diacritic                                                 |
+| `english.demonym`                 | `string`, required                                                                 | Deprecated: an English respelling of the demonym, in the letters A to Z with no diacritic; the demonym is `name.demonym`        |
 | `english.reading`                 | `string`, required                                                                 | How the demonym is said in English, as a respelling                                                                             |
 | `english.adjective`               | `string`                                                                           | The adjective; unstated, the demonym                                                                                            |
 | `english.plural`                  | `string`                                                                           | The plural; unstated, the demonym with `s` added                                                                                |

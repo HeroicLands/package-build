@@ -144,7 +144,7 @@ import {
 } from "./standings.mjs";
 import { AddressEntries } from "./address-values.mjs";
 import { noteCalendar } from "./note-calendars.mjs";
-import { nameFormsOf } from "./name-forms.mjs";
+import { languageDemonyms, nameFormsOf, normalizeName } from "./name-forms.mjs";
 import { currencyRows } from "./currencies.mjs";
 
 /**
@@ -1126,8 +1126,20 @@ function noteBox(
     const shown = new Set();
     const name = fm?.name?.full;
     if (hasValue(name)) rows.push({ label: "Name", kind: "text", value: String(name) });
+    const demonym = fm?.name?.demonym;
+    if (hasValue(demonym)) rows.push({ label: "Demonym", kind: "text", value: String(demonym) });
     const forms = nameFormsOf(fm?.name);
     if (forms.length) rows.push({ label: "Other names", kind: "list", value: forms });
+    // A language's demonym spelled as the note's own is already in `Demonym`.
+    const own = hasValue(demonym) ? normalizeName(String(demonym)) : null;
+    const demonyms = [
+        ...new Set(
+            languageDemonyms(fm?.name)
+                .map(([, form]) => form)
+                .filter((form) => normalizeName(form) !== own),
+        ),
+    ];
+    if (demonyms.length) rows.push({ label: "Other demonyms", kind: "list", value: demonyms });
     if (fm?.type === "being" && Object.hasOwn(BEING_SUBTYPE_LABELS, fm.subType)) {
         rows.push({ label: "Type", kind: "text", value: BEING_SUBTYPE_LABELS[fm.subType] });
     }

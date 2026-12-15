@@ -76,13 +76,16 @@ fix is to rename the file: `A_Sílhari_Manual.md` becomes `A_Silhari_Manual.md`,
 and no address changes, because the `shortcode` carries a note's identity. See
 [file and folder names](docs/content-format.md#file-and-folder-names).
 
-A note's `name` is `{full, <code>: [forms]}`. `full` is the English name the
-page, the compendium entry and the index print. Every other name is listed
-under the code of its language: a code `languages:` declares, or `en`. `full`
-counts as an English form, so `en` never repeats it, and the first form of each
-list is that language's standard form. Any other key under `name` is a located
-build error. Names match whatever their case, and two notes whose forms differ
-only by case are one ambiguous name. See
+A note's `name` is `{full, demonym?, sort?, <code>: [forms]}`. `full` is the
+name the page, the compendium entry and the index print. A note that stands for
+a people (a lore culture or folk, a polity, a region or a settlement) may state
+its `demonym`. Every other name is listed under the code of its language: a
+code `languages:` declares, or `en`. The first form of each list is that
+language's standard form, and `en` never repeats `full`. A configured language
+may write a map of `full`, `demonym` and `other` instead of a list. A key
+`name` does not declare is a located build error. Names match whatever their
+case, and two notes whose forms differ only by case are one ambiguous name; a
+demonym is no name and never makes one ambiguous. See
 [frontmatter](docs/authoring/frontmatter.md).
 
 Every note is in one language. `data.lang` states it as a code `languages:`

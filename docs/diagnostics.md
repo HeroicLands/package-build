@@ -264,7 +264,7 @@ resolves it. The rules are under
 ## A worked case: names and a note's language
 
 A note's `name` lists its other names under language codes. A key that is
-neither `full`, `sort`, a character's `given` or `clan`, nor a code
+neither `full`, `demonym`, `sort`, a character's `given` or `clan`, nor a code
 `languages:` declares or `en` is an error at the key, `aliases` among them:
 
 ```text
@@ -275,7 +275,7 @@ A list that is not a list of nonempty strings is an error at its key, and a form
 under `en` that repeats `full`, ignoring case, is an error at the form:
 
 ```text
-assets/content/Beings/Ada.md:3:30: error: `name.en` repeats `name.full` (ada vale); `full` is already an English form, so leave it out
+assets/content/Beings/Ada.md:3:30: error: `name.en` repeats `name.full` (ada vale); leave it out
 ```
 
 The other three come from deriving each note's language into the content index,

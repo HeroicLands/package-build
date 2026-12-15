@@ -358,6 +358,30 @@ describe("resolving foreign addresses from cached indexes", () => {
         ).toMatchObject({ english: { demonym: "Dun", reading: "dun" } });
     });
 
+    it("retains a dependency's demonyms, the note's own and each language's", () => {
+        cacheIndex("thalorna", "0.1.0", [
+            record({
+                type: "lore",
+                subType: "culture",
+                shortcode: "people",
+                name: {
+                    full: "Viléria",
+                    demonym: "Vilérian",
+                    vyl: { full: "Vileira", demonym: "Vileiran" },
+                },
+                address: { canonical: "thalorna-note-lore-people", slug: "lore-people" },
+            }),
+        ]);
+        expect(
+            loadForeignIndexes(config(), ["sohl"]).index.get("thalorna-note-lore-people"),
+        ).toMatchObject({
+            name: "Viléria",
+            demonym: "Vilérian",
+            demonyms: { vyl: "Vileiran" },
+            forms: { vyl: ["Vileira"] },
+        });
+    });
+
     it("retains published being movement profiles in dependency metadata", () => {
         const being = record({
             type: "being",

@@ -430,6 +430,44 @@ describe("the note box's fields are the type's own vocabulary", () => {
         );
     });
 
+    it("shows the demonym beside the name, and each language's demonym after the forms", () => {
+        const box = noteInfobox({
+            type: "lore",
+            subType: "culture",
+            name: {
+                full: "Viléria",
+                demonym: "Vilérian",
+                vyl: { full: "Vileira", demonym: "Vileiran", other: ["Vileir"] },
+            },
+        });
+        expect(box.sections[0].rows.slice(0, 4)).toEqual([
+            { label: "Name", kind: "text", value: "Viléria" },
+            { label: "Demonym", kind: "text", value: "Vilérian" },
+            { label: "Other names", kind: "list", value: ["Vileira", "Vileir"] },
+            { label: "Other demonyms", kind: "list", value: ["Vileiran"] },
+        ]);
+    });
+
+    it("leaves out of Other demonyms a language demonym spelled as the note's own", () => {
+        const box = noteInfobox({
+            type: "lore",
+            subType: "culture",
+            name: {
+                full: "Viléria",
+                demonym: "Vilérian",
+                vyl: { demonym: "vilérian" },
+                tar: { demonym: "Vilerran" },
+            },
+        });
+        const rows = box.sections[0].rows;
+        expect(rows.filter((row: any) => row.label === "Demonym")).toHaveLength(1);
+        expect(rows.find((row: any) => row.label === "Other demonyms")).toEqual({
+            label: "Other demonyms",
+            kind: "list",
+            value: ["Vilerran"],
+        });
+    });
+
     it("shows every listed form below the full name in authored order on every output", () => {
         for (const type of Object.keys(NOTE_VOCABULARY)) {
             const box = noteInfobox({

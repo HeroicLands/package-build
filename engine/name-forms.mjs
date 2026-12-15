@@ -14,14 +14,27 @@
 /**
  * A note's names, by language.
  *
- * `name` is `{full, <code>: [forms]}`. `full` is the English name a page,
- * a compendium entry and an index print. Every other name the subject goes by
- * is listed under the code of its language: a code `languages:` declares, or
- * `en`, which needs no declaration. The first form of a list is that
- * language's standard form, and `full` counts as an English form.
+ * `name` is `{full, demonym?, <code>: [forms] | {full?, demonym?, other?}}`.
+ * `full` is the name a page, a compendium entry and an index print, and
+ * `demonym` is the one word for a member of the people the note stands for.
+ * Every other name the subject goes by is listed under the code of its
+ * language: a code `languages:` declares, or `en`, which needs no declaration.
  *
- * `sort`, and a character's `given` and `clan`, are single strings and no
- * language's forms, so a configured language may not take one of those names.
+ * A language's names take one of two shapes. A list holds its forms, the first
+ * being that language's standard form. A map, accepted under a configured
+ * language and never under `en`, holds the name as that language writes it in
+ * `full`, its demonym in `demonym`, and any further forms in `other`; its
+ * forms are `full` followed by `other`, so the list `[A, B]` and the map
+ * `{full: A, other: [B]}` name the same forms.
+ *
+ * A demonym is no name form: it never resolves a link or a name span and never
+ * makes a name ambiguous, so {@link nameFormLists} leaves it out. Only a note
+ * that stands for a people, of a type and subType in {@link DEMONYM_SUBTYPES},
+ * states one.
+ *
+ * `sort`, `demonym`, and a character's `given` and `clan`, are single strings
+ * and no language's forms, so a configured language may not take one of those
+ * names.
  *
  * A leaf module, importing nothing.
  *
@@ -55,7 +68,7 @@ export function displayName(text) {
 export const FALLBACK_LANGUAGE = "en";
 
 /** The single-string name keys every note accepts, in display order. */
-export const NOTE_NAME_KEYS = Object.freeze(["full", "sort"]);
+export const NOTE_NAME_KEYS = Object.freeze(["full", "demonym", "sort"]);
 
 /** Additional name components accepted by an individual character. */
 export const CHARACTER_NAME_KEYS = Object.freeze(["given", "clan"]);
@@ -66,8 +79,51 @@ export const NAME_STRING_KEYS = Object.freeze([...NOTE_NAME_KEYS, ...CHARACTER_N
 const STRING_KEYS = new Set(NAME_STRING_KEYS);
 
 /**
+ * The subTypes, by note type, whose notes stand for a people and so may state a
+ * demonym.
+ *
+ * @type {Readonly<Record<string, readonly string[]>>}
+ */
+export const DEMONYM_SUBTYPES = Object.freeze({
+    lore: Object.freeze(["culture", "folk"]),
+    affiliation: Object.freeze(["polity"]),
+    place: Object.freeze(["region", "settlement"]),
+});
+
+/** The keys of a language's map of names, in display order. */
+export const LANGUAGE_NAME_KEYS = Object.freeze(["full", "demonym", "other"]);
+
+/** A nonempty string. */
+const isForm = (value) => typeof value === "string" && value.trim() !== "";
+
+/**
+ * Whether a value is a language's map of names rather than a list of forms.
+ *
+ * @param {unknown} value - A value under a language code of `name`.
+ * @returns {boolean} True for a plain map.
+ */
+export function isLanguageNameMap(value) {
+    return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * A language's forms in authored order: the list itself, or a map's `full`
+ * followed by its `other` forms.
+ *
+ * @param {unknown} value - A value under a language code of `name`.
+ * @returns {string[]} The nonempty string forms.
+ */
+function languageForms(value) {
+    if (Array.isArray(value)) return value.filter(isForm);
+    if (!isLanguageNameMap(value)) return [];
+    const other = Array.isArray(value.other) ? value.other : [];
+    return [value.full, ...other].filter(isForm);
+}
+
+/**
  * A note's form lists, in authored order: each key of `name` that is not one
- * of {@link NAME_STRING_KEYS} and holds a list, with its string forms.
+ * of {@link NAME_STRING_KEYS} and holds a list or a language's map of names,
+ * with its string forms.
  *
  * Read without the configuration, so a reader of an index gets every list a
  * note states; which codes a note may state is the frontmatter lint's
@@ -81,8 +137,8 @@ export function nameFormLists(name) {
     if (!name || typeof name !== "object" || Array.isArray(name)) return [];
     const out = [];
     for (const [code, value] of Object.entries(name)) {
-        if (STRING_KEYS.has(code) || !Array.isArray(value)) continue;
-        const forms = value.filter((form) => typeof form === "string" && form.trim() !== "");
+        if (STRING_KEYS.has(code)) continue;
+        const forms = languageForms(value);
         if (forms.length) out.push([code, forms]);
     }
     return out;
@@ -96,4 +152,34 @@ export function nameFormLists(name) {
  */
 export function nameFormsOf(name) {
     return nameFormLists(name).flatMap(([, forms]) => forms);
+}
+
+/**
+ * The demonyms each language's map of names states, in authored order.
+ *
+ * @param {unknown} name - A note's `name`.
+ * @returns {Array<[string, string]>} `[code, demonym]` pairs; a demonym that is
+ *   not a nonempty string is left out.
+ */
+export function languageDemonyms(name) {
+    if (!name || typeof name !== "object" || Array.isArray(name)) return [];
+    const out = [];
+    for (const [code, value] of Object.entries(name)) {
+        if (STRING_KEYS.has(code) || !isLanguageNameMap(value)) continue;
+        if (isForm(value.demonym)) out.push([code, value.demonym]);
+    }
+    return out;
+}
+
+/**
+ * Every demonym a note's name states: `demonym` first, then each language's,
+ * in authored order, without repeating a spelling.
+ *
+ * @param {unknown} name - A note's `name`.
+ * @returns {string[]} The demonyms; empty where it states none.
+ */
+export function demonymsOf(name) {
+    if (!name || typeof name !== "object" || Array.isArray(name)) return [];
+    const all = [name.demonym, ...languageDemonyms(name).map(([, demonym]) => demonym)];
+    return [...new Set(all.filter(isForm))];
 }

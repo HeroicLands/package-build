@@ -1065,8 +1065,8 @@ real language needs no entry: `lang=la` is read as its tag. The name is the
 language's code everywhere a note names a language: `lang=` on a run, a note's
 [`data.lang`](reference/format-details.md#a-notes-language), and the key a
 note's `name` lists the language's forms under. `en` needs no entry for any of
-these. A name may not be `full`, `sort`, `given` or `clan`, the `name` keys
-that hold a single string.
+these. A name may not be `full`, `demonym`, `sort`, `given` or `clan`, the
+`name` keys that hold a single string.
 
 **`tag`** is the BCP 47 tag the language's text carries. A real language takes
 its own tag (`la`, `grc`). A constructed language takes `art-x-<name>`: `art`

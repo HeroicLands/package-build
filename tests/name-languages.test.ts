@@ -25,6 +25,8 @@ import { createNameCatalog } from "../engine/names.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 import { configFromData } from "../engine/pack-config.mjs";
 import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
+import { demonymsOf, languageDemonyms, nameFormLists } from "../engine/name-forms.mjs";
+import { searchMetadata } from "../engine/site-search.mjs";
 
 /**
  * A note's `name` is `{full, <code>: [forms]}`. The codes are the configured
@@ -80,6 +82,141 @@ describe("the name keys", () => {
         const found = nameFindings("type: lore\nname: {full: Ada Vale, en: [Ada, ada vale]}");
         expect(found).toHaveLength(1);
         expect(found[0].message).toContain("name.full");
+    });
+});
+
+describe("demonyms and a language's map of names", () => {
+    it("accepts name.demonym and a configured language's full, demonym and other", () => {
+        expect(
+            nameFindings(
+                "type: lore\nsubType: culture\nname:\n  full: Viléria\n  demonym: Vilérian\n" +
+                    "  vyl: {full: Vileira, demonym: Vileiran, other: [Vileir]}\n" +
+                    "  tar: [Vilerra]",
+            ),
+        ).toEqual([]);
+        expect(
+            nameFindings(
+                "type: lore\nsubType: culture\nname: {full: Viléria, vyl: {demonym: Vileiran}}",
+            ),
+        ).toEqual([]);
+    });
+
+    it("refuses an empty or non-string demonym at the key", () => {
+        for (const value of ["''", "[Vilérian]", "3"]) {
+            const found = nameFindings(
+                `type: lore\nsubType: culture\nname: {full: Viléria, demonym: ${value}}`,
+            );
+            expect(found, value).toHaveLength(1);
+            expect(found[0]).toMatchObject({ rule: "frontmatter.name-demonym", line: 4 });
+        }
+    });
+
+    it("accepts a demonym only on a note that stands for a people", () => {
+        for (const [type, subType] of [
+            ["lore", "culture"],
+            ["lore", "folk"],
+            ["affiliation", "polity"],
+            ["place", "region"],
+            ["place", "settlement"],
+        ])
+            expect(
+                nameFindings(
+                    `type: ${type}\nsubType: ${subType}\nname: {full: Viléria, demonym: Vilérian}`,
+                ),
+                `${type} ${subType}`,
+            ).toEqual([]);
+        for (const head of [
+            "type: lore",
+            "type: lore\nsubType: history",
+            "type: place\nsubType: site",
+        ]) {
+            const found = nameFindings(
+                `${head}\nname: {full: Viléria, demonym: Vilérian, vyl: {full: Vileira, demonym: Vileiran}}`,
+            );
+            expect(found, head).toHaveLength(2);
+            expect(
+                found.map((finding: any) => finding.rule),
+                head,
+            ).toEqual(["frontmatter.name-demonym-scope", "frontmatter.name-demonym-scope"]);
+            expect(found[0].message).toContain("name.demonym");
+            expect(found[1].message).toContain("name.vyl.demonym");
+        }
+    });
+
+    it("refuses a map of names under en", () => {
+        const found = nameFindings(
+            "type: lore\nsubType: culture\nname: {full: Viléria, en: {full: Vileria}}",
+        );
+        expect(found).toHaveLength(1);
+        expect(found[0]).toMatchObject({ rule: "frontmatter.name-language-map" });
+        expect(found[0].message).toContain("name.en");
+    });
+
+    it("refuses an unknown key, an empty form and a malformed other", () => {
+        const cases: Array<[string, string]> = [
+            ["{full: Vileira, gloss: x}", "name.vyl.gloss"],
+            ["{full: ''}", "name.vyl.full"],
+            ["{full: Vileira, demonym: ''}", "name.vyl.demonym"],
+            ["{full: Vileira, other: Vileir}", "name.vyl.other"],
+            ["{full: Vileira, other: [Vileir, '']}", "name.vyl.other"],
+        ];
+        for (const [map, key] of cases) {
+            const found = nameFindings(
+                `type: lore\nsubType: culture\nname: {full: Viléria, vyl: ${map}}`,
+            );
+            expect(found, map).toHaveLength(1);
+            expect(found[0], map).toMatchObject({ rule: "frontmatter.name-language-map" });
+            expect(found[0].message, map).toContain(key);
+        }
+    });
+
+    it("requires full or demonym, and full beside other", () => {
+        const empty = nameFindings("type: lore\nsubType: culture\nname: {full: Viléria, vyl: {}}");
+        expect(empty).toHaveLength(1);
+        expect(empty[0].message).toContain("must state `full`, `demonym` or both");
+        const other = nameFindings(
+            "type: lore\nsubType: culture\nname: {full: Viléria, vyl: {demonym: Vileiran, other: [Vileir]}}",
+        );
+        expect(other).toHaveLength(1);
+        expect(other[0].message).toContain("name.vyl.full");
+    });
+
+    it("reads a map's forms as full then other, beside the list shape", () => {
+        const name = {
+            full: "Viléria",
+            demonym: "Vilérian",
+            vyl: { full: "Vileira", demonym: "Vileiran", other: ["Vileir"] },
+            tar: ["Vilerra"],
+            prv: { demonym: "Vilérian" },
+        };
+        expect(nameFormLists(name)).toEqual([
+            ["vyl", ["Vileira", "Vileir"]],
+            ["tar", ["Vilerra"]],
+        ]);
+        expect(languageDemonyms(name)).toEqual([
+            ["vyl", "Vileiran"],
+            ["prv", "Vilérian"],
+        ]);
+        expect(demonymsOf(name)).toEqual(["Vilérian", "Vileiran"]);
+    });
+
+    it("lets search find a note by its demonyms", () => {
+        const { names } = searchMetadata(
+            {
+                type: "lore",
+                name: { full: "Viléria", demonym: "Vilérian", vyl: { demonym: "Vileiran" } },
+            },
+            { geography: () => ({ continents: [], regions: [] }) },
+        );
+        expect(names).toEqual(["Viléria", "Vilérian", "Vileiran"]);
+    });
+
+    it("refuses a map under a code the configuration does not declare", () => {
+        const found = nameFindings(
+            `type: lore\nsubType: culture\nname: {full: Viléria, ${UNDECLARED}: {full: X}}`,
+        );
+        expect(found).toHaveLength(1);
+        expect(found[0]).toMatchObject({ rule: "frontmatter.name-key" });
     });
 });
 
@@ -149,6 +286,28 @@ describe("matching ignores case", () => {
                 key: "test-note-place-arden",
                 full: "Arden Vale",
             });
+    });
+
+    it("keeps a demonym out of the catalog: it resolves nothing and makes nothing ambiguous", () => {
+        const [, code] = CODES;
+        const source = fixture([
+            {
+                type: "lore",
+                subType: "culture",
+                shortcode: "khelathi",
+                name: { full: "Khelathu", demonym: "Khelathi", [code]: { demonym: "Khelathin" } },
+            },
+            {
+                type: "affiliation",
+                subType: "polity",
+                shortcode: "khelathimpr",
+                name: { full: "Khelathi Realm", demonym: "Khelathi" },
+            },
+        ]);
+        const catalog = createNameCatalog(source);
+        expect(catalog.recognize("Khelathi")).toBeUndefined();
+        expect(catalog.recognize("Khelathin")).toBeUndefined();
+        expect(catalog.recognize("Khelathu")).toMatchObject({ key: "test-note-lore-khelathi" });
     });
 
     it("reports two notes whose forms differ only by case as an ambiguous name", () => {

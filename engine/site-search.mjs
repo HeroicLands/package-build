@@ -38,7 +38,7 @@
 
 import { placeShortcodes } from "./map-places.mjs";
 import { resolveInfoboxRef } from "./site-index.mjs";
-import { nameFormsOf } from "./name-forms.mjs";
+import { demonymsOf, nameFormsOf } from "./name-forms.mjs";
 import { isSecretReference } from "./secret-references.mjs";
 
 /** The filters a note's page carries, in the order a reader is offered them. */
@@ -159,6 +159,8 @@ export function searchMetadata(fm, { geography, index }) {
         values: values[name].filter(Boolean),
     })).filter((filter) => filter.values.length);
     const name = isMapping(fm?.name) ? fm.name : {};
-    const names = [text(name.full), ...nameFormsOf(name).map(text)].filter(Boolean);
+    const names = [text(name.full), ...nameFormsOf(name), ...demonymsOf(name)]
+        .map(text)
+        .filter(Boolean);
     return { filters, names: [...new Set(names)] };
 }
