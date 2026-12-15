@@ -1,5 +1,29 @@
 # @heroiclands/package-build
 
+## 25.13.16
+
+**Content and notes**
+
+- A culture, folk, polity, region or settlement note may state `name.demonym`, the Rómandon word for one of its people.
+- A demonym is searched and shown, but never resolves a link or makes a name ambiguous.
+- A configured language's names may be a map of `full`, `demonym` and `aliases` instead of a list, so a language can state its own demonym; a list keeps working unchanged.
+- The infobox shows a `Demonym` row after `Name`, and an `Other demonyms` row after `Other names` for the demonyms the note's languages state.
+- Site search finds a note by its demonyms, and the metadata index carries them as `demonym` and `demonyms`.
+- Demonyms, with their regular plural, and a language's map forms are set as Rómandon text in body prose.
+- `data.english` is deprecated: the people's demonym is `name.demonym`.
+- Linting refuses an empty demonym, or a demonym on a note that does not stand for a people.
+- Linting refuses a map with an unknown key, an empty form, or none of `full`, `demonym` and `aliases`.
+- A note may leave out `name.full` and print its one configured language's name instead.
+- A note naming its subject in several languages prints the name in its own language (`data.lang`, its culture or its parents); an `en` form is never the note's name.
+- Pages and their link labels, the site infobox, compendium entries and folders, indexes, tables of contents, search and SQL `name.full` all read that name, and the note's file is never rewritten to hold it.
+- A note with neither `name.full` nor a name in its language is an error at `name` (`frontmatter.name-unresolved`).
+- `lint` warns when `name.full` only repeats the name in the note's language (`frontmatter.name-full-redundant`), and prints the content index's other warnings with it.
+- A language's further names in a map are `aliases`, which may stand without `full`; `name.en` may be a map of `aliases` alone, and `full` or `demonym` under `en` is refused, because the English title is `name.full`.
+- A scenario note can list the lore notes that belong to it, such as its handouts, in `data.lore`, and its infobox links them.
+- A scenario note can list the gear that belongs to it in `data.items`, and its infobox links it.
+- Linting refuses a scenario's `data.lore` entry that names no lore note, and a `data.items` entry that names no gear note.
+- A scenario's `data.lore` does not put its entries into a language's `data.scope.lore`; only beings, affiliations and places do.
+
 ## 25.13.15
 
 **Content and notes**
