@@ -69,7 +69,7 @@ import { emitDiagnostic } from "./diagnostics.mjs";
 // The corpus every pass runs over, derived once.
 import { buildCompileCorpus } from "./compile-corpus.mjs";
 // The record accessors only — see `engine/index-records.mjs`.
-import { isNoteRecord, noteFile } from "./index-records.mjs";
+import { isNoteRecord, noteFile, withIndexedName } from "./index-records.mjs";
 import { loadPackConfig } from "./pack-config.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { NEVER_PACKED_TYPES, unclaimedNoteFindings } from "./note-claims.mjs";
@@ -888,9 +888,14 @@ export async function generatePacksJson({
                     )
                     .map((record) => {
                         const absPath = noteFile(contentBase, record);
+                        // The authored frontmatter, with the name the index
+                        // derived where the note leaves `full` out.
                         return {
                             frontmatter: decodeNoteAddresses(
-                                structuredClone(corpus.parsed.get(absPath).frontmatter),
+                                withIndexedName(
+                                    structuredClone(corpus.parsed.get(absPath).frontmatter),
+                                    record,
+                                ),
                                 noteAddressContext(config),
                             ),
                             absPath,

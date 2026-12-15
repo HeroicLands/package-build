@@ -855,6 +855,155 @@ describe("prepared content-index publication", () => {
         expect(publication.foundryBodies.get(source).markdown).toBe(actual.markdown);
     });
 
+    /**
+     * A tree with a note whose title comes only from an inherited language,
+     * `Tora`, and one private note whose heading links it. Returns the page
+     * ids the index records and the compile publish for the private note's
+     * stamp, on its own document and on its documentation journal.
+     */
+    async function derivedNameTree(
+        name: string,
+        privateNote: Record<string, unknown>,
+        heading: string,
+    ) {
+        const repo = configure(name, {
+            itemBuilders: ["sohl"],
+            systems: { sohl: { compatibility: { verified: "0.9.0" } } },
+            languages: {
+                vyl: { tag: "art-x-vyl", note: "skill-vyllng" },
+                tar: { tag: "art-x-tar" },
+            },
+            packs: [
+                { name: "items", type: "Item", system: "sohl", default: true },
+                { name: "journals", type: "JournalEntry", default: true },
+                { name: "gm-journals", type: "JournalEntry", private: true },
+            ],
+        });
+        const content = repo.config.paths.content;
+        write(
+            path.join(content, "Vyl.md"),
+            note({
+                type: "skill",
+                subType: "language",
+                shortcode: "vyllng",
+                name: { full: "Vyl" },
+                data: {
+                    roman: "abcdefghijklmnopqrstuvwxyz",
+                    fields: [{ name: "Nature", holds: "Natural things." }],
+                    words: [{ form: "men", class: "n", field: "Nature", gloss: "stone" }],
+                },
+            }),
+        );
+        write(
+            path.join(content, "Realm.md"),
+            note({
+                type: "lore",
+                shortcode: "realm",
+                name: { full: "Realm" },
+                data: { lang: "vyl" },
+            }),
+        );
+        // Named in two languages, its title comes from the language its parent states.
+        write(
+            path.join(content, "Town.md"),
+            note({
+                type: "lore",
+                shortcode: "town",
+                name: { vyl: ["Tora"], tar: ["Kesh"] },
+                data: { parents: ["lore-realm"] },
+            }),
+        );
+        write(
+            path.join(content, "Private.md"),
+            note(
+                privateNote,
+                `# Opening\n\nAn opening.\n\n# ${heading}\n\nRead [the stamp]{#town-stamp} here.`,
+            ),
+        );
+        const corpus = await buildCompileCorpus({
+            config: repo.config,
+            contentBase: content,
+            skipDirectories: [],
+            router: foundryIdentities(repo.config).packRouter,
+        });
+        expect(corpus.problems).toEqual([]);
+        expect(recordFor(corpus.records, "town").name.full).toBe("Tora");
+        const shortcode = String(privateNote.shortcode);
+        const compiled = corpus.audiences.all.linkIndex.byShortcode.get(
+            `${privateNote.type}/${shortcode}`,
+        );
+        return {
+            repo,
+            compiled: compiled.anchorUuids?.["town-stamp"],
+            compiledDoc: compiled.docAnchorUuids?.["town-stamp"],
+            indexed: recordFor(corpus.records, shortcode).foundry?.note?.anchors?.["town-stamp"],
+            indexedDoc: recordFor(corpus.records, shortcode, true)?.foundry?.note?.anchors?.[
+                "town-stamp"
+            ],
+        };
+    }
+
+    const gmGuide = {
+        type: "doc",
+        shortcode: "guide",
+        name: { full: "Guide" },
+        tags: ["gm"],
+        data: { pack: "gm-journals" },
+    };
+
+    it.each([
+        ["the dash form", "derivedname", "[[lore-town|]]"],
+        ["the slash form", "derivedslash", "[[lore/town|]]"],
+    ])(
+        "publishes the compile's page ids and label for a private page linking by %s",
+        async (_form, name, link) => {
+            const derived = await derivedNameTree(name, gmGuide, `Visiting ${link}`);
+            expect(derived.compiled).toBeTruthy();
+            expect(derived.indexed).toBe(derived.compiled);
+            const published = parse(emit(derived.repo, await prepare(derived.repo)).file);
+            expect(recordFor(published, "guide").foundry.note.anchors["town-stamp"]).toBe(
+                derived.compiled,
+            );
+            // The label is the derived name: the same tree, the page written with it.
+            const labelled = await derivedNameTree(name, gmGuide, "Visiting [[lore-town|Tora]]");
+            expect(derived.compiled).toBe(labelled.compiled);
+        },
+    );
+
+    it("publishes the compile's page ids for a GM item's documentation journal", async () => {
+        const item = {
+            type: "skill",
+            subType: "physical",
+            shortcode: "lore",
+            name: { full: "Lore" },
+            tags: ["gm"],
+            sohl: { subType: "physical", templatePriority: null },
+        };
+        const derived = await derivedNameTree("deriveditem", item, "Visiting [[lore-town|]]");
+        expect(derived.compiledDoc).toBeTruthy();
+        expect(derived.indexedDoc).toBe(derived.compiledDoc);
+        const labelled = await derivedNameTree("deriveditem", item, "Visiting [[lore-town|Tora]]");
+        expect(derived.compiledDoc).toBe(labelled.compiledDoc);
+    });
+
+    it("keeps the compile's page ids for a private page with a glossary section", async () => {
+        const folk = {
+            type: "lore",
+            subType: "culture",
+            shortcode: "folk",
+            name: { full: "The Folk" },
+            tags: ["gm"],
+            data: {
+                pack: "gm-journals",
+                lang: "vyl",
+                glossary: [{ name: "men", definition: "a stone raised to mark a meeting" }],
+            },
+        };
+        const derived = await derivedNameTree("derivedglossary", folk, "Visiting [[lore-town|]]");
+        expect(derived.compiled).toBeTruthy();
+        expect(derived.indexed).toBe(derived.compiled);
+    });
+
     it("publishes a web-only note whose SQL selects GM rows", async () => {
         const repo = configure("webonlygm");
         const query = `SELECT name.full AS "Entry" FROM notes WHERE shortcode = 'gmonly'`;

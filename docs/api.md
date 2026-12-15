@@ -984,6 +984,12 @@ Emitting this package's cross-package link manifest. `engine/content-address.mjs
 | `foundryIdentities`     | `function foundryIdentities(config?)`                             | `{contentPackage: string, foundryPackageId: string, packRouter: object, web: boolean, skipDirectories: readonly string[]}`                                               | The identities an emission runs against, from configuration.        |
 | `entryContext`          | `entryContext(config?)`                                           | `{contentPackage: string, foundryPackageId: string, packRouter: object, web: boolean, skipDirectories: readonly string[], foreignReferences: () => Map<string, object>}` | The identities and dependency references an emission runs against.  |
 
+`collectFoundryEntries` walks the content files rather than reading the
+content index, and no build command calls it. A note whose `name.full` comes
+only from an inherited language is named after its file there, and a private
+journal linking such a note keeps the link's literal text as its label; the
+content index records carry the derived names.
+
 `ctx.pageSource` supplies captured source provenance for a private journal; `ctx.file` and `ctx.bodyLine` locate diagnostics. `anchorsOf` accepts the same optional provenance as its final argument. A private journal route requires captured source.
 
 A generated dictionary headword maps to its containing page's UUID followed

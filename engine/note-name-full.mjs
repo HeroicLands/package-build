@@ -44,6 +44,7 @@
 
 import fs from "node:fs";
 
+import { replaceOutsideCode } from "./code-fences.mjs";
 import { formatDiagnostic, positionOfFrontmatterPath } from "./diagnostics.mjs";
 import { isNoteRecord, noteFile } from "./index-records.mjs";
 import { asciiName } from "./name-sort.mjs";
@@ -55,6 +56,7 @@ import {
     synthesizedNameFull,
 } from "./name-forms.mjs";
 import { statedNoteLanguage } from "./note-language.mjs";
+import { WIKILINK, authoredLabel, parseWikilink } from "./wikilink-syntax.mjs";
 
 const STRING_KEYS = new Set(NAME_STRING_KEYS);
 
@@ -212,4 +214,30 @@ export function synthesizeNameFulls(records, { contentBase, problems, warnings, 
             located: true,
         });
     return records;
+}
+
+/**
+ * Whether a body holds a link whose label two resolvers give differently: a
+ * link with an empty label, which takes its target's `name.full`, outside
+ * code. Every form an Address is written in is read, the slash form and a
+ * documentation journal's included, because each target goes to the resolvers
+ * as written.
+ *
+ * @param {string} body - A note body.
+ * @param {(target: string) => string|undefined} before - The labels the first
+ *   pass gave.
+ * @param {(target: string) => string|undefined} after - The labels the records
+ *   give.
+ * @returns {boolean} Whether any label differs.
+ */
+export function relabelsLinks(body, before, after) {
+    let differs = false;
+    replaceOutsideCode(String(body ?? ""), WIKILINK, (literal, inner) => {
+        if (differs) return literal;
+        const link = parseWikilink(inner, literal);
+        if (link.labelled && authoredLabel(link) === null && link.target)
+            differs = before(link.target) !== after(link.target);
+        return literal;
+    });
+    return differs;
 }

@@ -268,6 +268,37 @@ describe("compiling a note that names its folder by address", () => {
     );
 
     it(
+        "names a folder note that leaves full out by the name in its language",
+        () => {
+            const root = folderRepo({
+                "folders/Gear.md": folderNote("gear", "Gear"),
+                "folders/Cookware.md": `---
+name:
+  en: [Pots]
+  vyl: [Kochwar]
+shortcode: cookware
+type: folder
+data:
+  parent: gear
+---
+`,
+                "ByAddress.md": gear("Bowl By Address", "bowladdr", "packFolder", "cookware"),
+            });
+            roots.push(root);
+            const config = path.join(root, "package-build.config.yaml");
+            fs.appendFileSync(config, "languages:\n    vyl: { tag: art-x-vyl }\n");
+            const result = compile(root);
+            const items = packDocs(root, "items");
+
+            expect(result.errors, result.output).toBe(0);
+            expect(items["Kochwar"]).toMatchObject({ type: "Item" });
+            expect(items["Cookware"]).toBeUndefined();
+            expect(items["Bowl By Address"].folder).toBe(items["Kochwar"]._id);
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
         "files the documentation journal in the same folder, in the journals pack",
         () => {
             // The defect this removes. Under the path form this fails unless a

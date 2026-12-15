@@ -52,7 +52,7 @@ describe("lint with a shared content session", () => {
     it.each([["lint"], ["content", "run", "lint"]])(
         "%s prints the index's warnings, a full name repeating the language form among them",
         (...args) => {
-            const input = fixture(0);
+            const input = fixture(8);
             try {
                 write(
                     path.join(input.config.paths.content, "River.md"),
@@ -68,6 +68,7 @@ describe("lint with a shared content session", () => {
                     encoding: "utf8",
                 });
                 const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+                expect(result.status, output).toBe(0);
                 expect(output.match(/\[frontmatter\.name-full-redundant\]/g)).toHaveLength(1);
                 expect(output).toMatch(/River\.md:\d+:\d+: warning: `name\.full` repeats/);
             } finally {

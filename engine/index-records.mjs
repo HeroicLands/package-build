@@ -163,7 +163,8 @@ export function authoredFrontmatter(record) {
  * @returns {Record<string, any>|null|undefined} The same frontmatter.
  */
 export function withIndexedName(fm, record) {
-    if (fm && record?.nameFullDerived === true && record.name) fm.name = record.name;
+    if (fm && record?.nameFullDerived === true && record.name)
+        fm.name = structuredClone(record.name);
     return fm;
 }
 

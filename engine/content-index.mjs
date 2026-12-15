@@ -96,7 +96,7 @@ import { mergeSitePopulations } from "./site-tables.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import { configFileIn, resolveNoteCalendars } from "./note-calendars.mjs";
 import { resolveNoteLanguages } from "./note-language.mjs";
-import { synthesizeNameFulls } from "./note-name-full.mjs";
+import { relabelsLinks, synthesizeNameFulls } from "./note-name-full.mjs";
 import { nameFormLists, nameFullOf } from "./name-forms.mjs";
 import { cultureInheritance, reportCultureParents } from "./culture-parents.mjs";
 import {
@@ -1565,20 +1565,25 @@ export function collectContentIndex(
     // A note that leaves `name.full` out prints the form in its language, read
     // once every note's language is resolved.
     synthesizeNameFulls(records, { contentBase, problems, warnings, parsed });
+    // Link labels from here on read the records, as the compile does, so a
+    // name derived from an inherited language labels a link the same way in
+    // the index and in the pack.
+    const recordReferenceName = sourceReferenceNames(records.filter(isNoteRecord), {
+        contentPackage,
+        docEntryTypes: manifest?.docEntryTypes,
+        addressContext: manifest?.addressContext ?? addressContext,
+        packages: manifest?.packages,
+        noIndexPackages: manifest?.noIndexPackages,
+        foreignReferences: manifest?.foreignReferences,
+    });
     if (manifest)
         refreshPrivateFoundryBlocks(records, {
             contentBase,
             contentPackage,
             manifest,
             parsed,
-            referenceContext: {
-                contentPackage,
-                docEntryTypes: manifest.docEntryTypes,
-                addressContext: manifest.addressContext ?? addressContext,
-                packages: manifest.packages,
-                noIndexPackages: manifest.noIndexPackages,
-                foreignReferences: manifest.foreignReferences,
-            },
+            firstPassReferenceName: referenceName,
+            referenceName: recordReferenceName,
         });
     resolveCultures(records, { contentPackage, contentBase, foreignRecord, problems, parsed });
     // A district stating no government falls under its parent's.
@@ -1654,7 +1659,8 @@ export function collectContentIndex(
                 source: body,
                 file,
                 bodyLine: parsed.get(file)?.bodyLine,
-                referenceName: (target) => (target ? referenceName(target) : record.name?.full),
+                referenceName: (target) =>
+                    target ? recordReferenceName(target) : record.name?.full,
             },
             syntax,
         });
@@ -1714,11 +1720,14 @@ export function collectContentIndex(
  * pass could not know reaches them.
  *
  * A private journal's page ids are seeded from its page names, and a page
- * names a link by its target's `name.full`. The first pass reads each note's
- * frontmatter alone, so a `name.full` derived from an inherited language is
- * unknown to it, while the compile reads the record that carries it. Where
- * any record's derived name differs from what its own frontmatter gives, each
- * private journal's block is derived again from the records, so the index and
+ * names a link with an empty label by its target's `name.full`. The first
+ * pass reads each note's frontmatter alone, so a `name.full` derived from an
+ * inherited language is unknown to it, while the compile reads the record
+ * that carries it. A private journal is derived again from the records when
+ * its own derived name differs from what its frontmatter gives, or when a
+ * link in its body takes a different label from the records than it took in
+ * the first pass; an item's documentation journal is derived with it. Every
+ * other journal keeps its first-pass block, cached or not, so the index and
  * the compiled pack publish the same page ids.
  *
  * @param {Array<Record<string, any>>} records - Index records, after
@@ -1729,30 +1738,43 @@ export function collectContentIndex(
  * @param {object} options.manifest - The manifest context the first pass used.
  * @param {Map<string, {body: string, bodyLine: number, frontmatter: object}>} options.parsed -
  *   Notes as read, keyed by file.
- * @param {Parameters<typeof sourceReferenceNames>[1]} options.referenceContext -
- *   The context the first pass resolved link labels in.
+ * @param {(target: string) => string|undefined} options.firstPassReferenceName -
+ *   Link labels as the first pass read them, from the files.
+ * @param {(target: string) => string|undefined} options.referenceName - Link
+ *   labels read from the records.
  */
 function refreshPrivateFoundryBlocks(
     records,
-    { contentBase, contentPackage, manifest, parsed, referenceContext },
+    { contentBase, contentPackage, manifest, parsed, firstPassReferenceName, referenceName },
 ) {
     const notes = records.filter(isNoteRecord);
-    const differs = notes.some((record) => {
-        if (record.nameFullDerived !== true) return false;
+    const renamed = new Set();
+    for (const record of notes) {
+        if (record.nameFullDerived !== true) continue;
         const authored = parsed.get(noteFile(contentBase, record))?.frontmatter;
-        return nameFullOf(authored?.name, authored?.data?.lang) !== record.name.full;
-    });
-    if (!differs) return;
-    const referenceName = sourceReferenceNames(notes, referenceContext);
+        if (nameFullOf(authored?.name, authored?.data?.lang) !== record.name.full)
+            renamed.add(record);
+    }
+    if (!renamed.size) return;
+    const docRecords = new Map(
+        records
+            .filter((record) => record?.documents && record.address?.canonical)
+            .map((record) => [encodeAddresses(record.address.canonical), record]),
+    );
     const router = manifest.packRouter;
     for (const record of notes) {
         if (!record.address || !record.foundry) continue;
-        const fm = authoredFrontmatter(record);
-        const journalPack = router?.resolveOrNull?.(fm, "JournalEntry");
-        if (!(router?.privateOf?.(journalPack) || isGmNote(fm))) continue;
         const file = noteFile(contentBase, record);
         const note = parsed.get(file);
         if (!note) continue;
+        const fm = authoredFrontmatter(record);
+        const journalPack = router?.resolveOrNull?.(fm, "JournalEntry");
+        if (!(router?.privateOf?.(journalPack) || isGmNote(fm))) continue;
+        if (
+            !renamed.has(record) &&
+            !relabelsLinks(note.body, firstPassReferenceName, referenceName)
+        )
+            continue;
         const entries = foundryEntries({
             frontmatter: fm,
             address: noteAddress(fm, contentPackage),
@@ -1764,6 +1786,8 @@ function refreshPrivateFoundryBlocks(
             },
         });
         record.foundry = foundryBlock(entries?.own, ownDocumentSystem(record.type));
+        const docRecord = entries?.doc?.key && docRecords.get(encodeAddresses(entries.doc.key));
+        if (docRecord) docRecord.foundry = foundryBlock(entries.doc, NOTE_SYSTEM);
     }
 }
 

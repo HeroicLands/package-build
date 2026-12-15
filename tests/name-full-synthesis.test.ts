@@ -22,6 +22,7 @@ import { collectContentPages } from "../engine/site-build.mjs";
 import { buildSiteIndex, wikiContext } from "../engine/site-index.mjs";
 import { resolveWebWikilinks } from "../engine/wikilinks.mjs";
 import { buildReferenceTargets } from "../engine/reference-targets.mjs";
+import { relabelsLinks } from "../engine/note-name-full.mjs";
 
 /**
  * A note that leaves `name.full` out prints its one language's standard form,
@@ -307,6 +308,29 @@ describe("a reference label read from raw frontmatter", () => {
         const undecided = targets({ [FIRST]: ["Tora"], [SECOND]: ["Kesh"] });
         expect(undecided.length).toBeGreaterThan(0);
         for (const target of undecided) expect(target.name).toBeUndefined();
+    });
+});
+
+describe("a body whose links a derived name relabels", () => {
+    const before = (target: string) => (target.includes("town") ? undefined : "Same");
+    const after = (target: string) => (target.includes("town") ? "Tora" : "Same");
+
+    it("is found through every form an Address is written in", () => {
+        for (const link of [
+            "[[lore-town|]]",
+            "[[lore/town|]]",
+            "[[names-note-lore-town|]]",
+            "[[docskill-town|]]",
+        ])
+            expect(relabelsLinks(`# Visiting ${link}`, before, after), link).toBe(true);
+    });
+
+    it("is not found where a link carries its own label, sits in code, or names an unchanged note", () => {
+        expect(relabelsLinks("# Visiting [[lore-town|Tora]]", before, after)).toBe(false);
+        expect(relabelsLinks("`[[lore-town|]]`\n\n```\n[[lore-town|]]\n```", before, after)).toBe(
+            false,
+        );
+        expect(relabelsLinks("# Visiting [[lore-realm|]]", before, after)).toBe(false);
     });
 });
 

@@ -409,6 +409,13 @@ export function entriesForNote(fm, name, address, body, ctx) {
  * address would put an entry in the manifest asserting a page that does not
  * exist.
  *
+ * **It reads the files, not the content index.** A note's name is its
+ * `name.full`, or the name its own frontmatter gives through
+ * {@link module:engine/name-forms.nameFullOf}; a note whose title comes only
+ * from an inherited language is named after its file, and a private journal
+ * linking one keeps that link's literal text as its label. No build command
+ * calls it: the content index derives every published entry from its records.
+ *
  * @param {string} contentBase - Absolute path to the content tree.
  * @param {object} ctx - `{ contentPackage, foundryPackageId, packRouter }`, with optional captured `foreignReferences`.
  * @returns {{entries: Array<object>, notes: number,
