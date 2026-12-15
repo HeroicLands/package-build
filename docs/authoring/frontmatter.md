@@ -32,17 +32,28 @@ reads `[]` as an empty map. A data field can require specific entries when it is
 present as a map; the checker accepts `[]` without checking those entries. A
 populated array is not a map; use named entries for a populated map.
 
-`name` is a map with a required, nonempty `full` display name: the name a page, a compendium entry and an index print. Every other name the subject goes by is listed under the code of its language, a code [`languages:`](../configuration.md#languages) declares, or `en`, which needs no declaration. `en` never repeats `full`. The first form in each list is that language's standard form. Besides `full`, the language codes and `sort`, `name` accepts `demonym`, and a character's `given` and `clan`; any other key under `name` is an error at its line. The note infobox lists every form directly beneath the full name.
+`name` is a map. Its `full` is the display name: the name a page, a compendium entry and an index print, a nonempty string where the note writes it. It is the title English text uses: a Rómandon name for an in-world subject, an English one for an English-named subject. Every other name the subject goes by is listed under the code of its language, a code [`languages:`](../configuration.md#languages) declares, or `en`, which needs no declaration. The first form in a configured language's list is that language's standard form. Every form under `en` is an English alias of `full`; an alias is a declared name form, matched and searched as any form is, and `en` never repeats `full`. Besides `full`, the language codes and `sort`, `name` accepts `demonym`, and a character's `given` and `clan`; any other key under `name` is an error at its line. The note infobox lists every form directly beneath the full name.
+
+A note may leave `full` out and print the name in its language instead: the standard form of its one configured language, or, where it names its subject in several, the standard form under the note's own language, which `data.lang`, its culture or its parents state (below). `en` is never the note's name: an English-named subject writes `full`. A note with neither `full` nor a name in its language is an error at `name`, never a guess. A `full` that repeats the name the note would print without it is a warning: leave it out. The content index carries the name as `name.full`, so every page, table and query reads it there, and the note's file keeps what it says.
+
+```yaml
+name: { vyl: [Andara, Andar] } # prints Andara
+```
+
+```yaml
+name: { vyl: [Tora], tar: [Kesh] } # prints Kesh
+data: { lang: tar }
+```
 
 `demonym` is the Rómandon word for one of the people a note stands for, as `Vilérian` beside `Viléria`. Only a note that stands for a people states it: a `lore` note of subType `culture` or `folk`, an `affiliation` of subType `polity`, or a `place` of subType `region` or `settlement`; on any other note it is an error at its line. A demonym is searched, shown in the infobox's `Demonym` row and set as Rómandon text in body prose, but it is not a name: it never resolves a link or a name span, and many notes may state the same demonym without making a name ambiguous.
 
-A configured language that has a demonym of its own writes its names as a map instead of a list: `full`, the name as that language writes it; `demonym`, its word for one of the people; and `other`, any further forms. The map states `full`, `demonym` or both, and `other` needs `full`. Its forms are `full` followed by `other`, so `vyl: [Vileira, Vileir]` and `vyl: {full: Vileira, other: [Vileir]}` list the same forms. `en` takes a list only. A language's demonym follows the same scope rule as `demonym`. See [format details](../reference/format-details.md#frontmatter-has-three-regions).
+A configured language may write its names as a map instead of a list: `full`, the name as that language writes it; `demonym`, its word for one of the people; and `aliases`, its further declared name forms. The map states at least one of the three, and `aliases` stands without `full` where the title comes from `name.full`. Its forms are `full` followed by `aliases`, so `vyl: [Vileira, Vileir]` and `vyl: {full: Vileira, aliases: [Vileir]}` list the same forms. Under `en` the map holds `aliases` alone, so `en: [The Harbor]` and `en: {aliases: [The Harbor]}` say the same; `full` or `demonym` under `en` is an error, because the English title is `name.full` and the English demonym `name.demonym`. There is no `name.aliases`. A language's demonym follows the same scope rule as `demonym`. See [format details](../reference/format-details.md#frontmatter-has-three-regions).
 
 ```yaml
 name:
   full: Viléria
   demonym: Vilérian
-  vyl: { full: Vileira, demonym: Vileiran, other: [Vileir] }
+  vyl: { full: Vileira, demonym: Vileiran, aliases: [Vileir] }
   tar: [Vilerra]
 ```
 

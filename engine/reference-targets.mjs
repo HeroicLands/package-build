@@ -19,6 +19,7 @@ import { hasDocEntry } from "./item-docs.mjs";
 import { standingsDigest } from "./standings.mjs";
 import { currencyDigest } from "./currencies.mjs";
 import { isGmNote } from "./note-vocabulary.mjs";
+import { nameFullOf } from "./name-forms.mjs";
 
 /**
  * Names and published destinations for reference presentation.
@@ -45,7 +46,13 @@ export function buildReferenceTargets(records, published = new Map(), config) {
         const standings = standingsDigest(record);
         const currency = currencyDigest(record);
         const value = {
-            name: record.name?.full ?? record.name,
+            // Raw frontmatter as well as records reach here, so the name is
+            // read through the normalizer a record's `name.full` came from: a
+            // string, or nothing where only an inherited language decides it.
+            name:
+                typeof record.name === "string" ?
+                    record.name
+                :   nameFullOf(record.name, record.data?.lang),
             ...(record.subType !== undefined ? { subType: record.subType } : {}),
             ...(standings ? { standings } : {}),
             ...(currency ? { currency } : {}),

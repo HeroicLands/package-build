@@ -38,7 +38,7 @@ export const FRONTMATTER_RULES = ownedBy(
             code: "frontmatter.name-key",
             description: "A name contains only declared keys and language codes.",
         },
-        { code: "frontmatter.name-full", description: "A name has a nonempty full form." },
+        { code: "frontmatter.name-full", description: "A written full name is nonempty." },
         {
             code: "frontmatter.name-language-forms",
             description:
@@ -46,7 +46,7 @@ export const FRONTMATTER_RULES = ownedBy(
         },
         {
             code: "frontmatter.name-language-map",
-            description: "A language's map of names holds valid full, demonym and other forms.",
+            description: "A language's map of names holds valid full, demonym and aliases forms.",
         },
         { code: "frontmatter.name-demonym", description: "A demonym is a nonempty string." },
         {
@@ -55,7 +55,7 @@ export const FRONTMATTER_RULES = ownedBy(
         },
         {
             code: "frontmatter.name-duplicate-full",
-            description: "An en form does not repeat the full name.",
+            description: "An English alias does not repeat the full name.",
         },
         { code: "frontmatter.name-sort", description: "A sort name is a nonempty string." },
         {

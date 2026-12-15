@@ -90,7 +90,7 @@ describe("demonyms and a language's map of names", () => {
         expect(
             nameFindings(
                 "type: lore\nsubType: culture\nname:\n  full: Viléria\n  demonym: Vilérian\n" +
-                    "  vyl: {full: Vileira, demonym: Vileiran, other: [Vileir]}\n" +
+                    "  vyl: {full: Vileira, demonym: Vileiran, aliases: [Vileir]}\n" +
                     "  tar: [Vilerra]",
             ),
         ).toEqual([]);
@@ -143,22 +143,62 @@ describe("demonyms and a language's map of names", () => {
         }
     });
 
-    it("refuses a map of names under en", () => {
-        const found = nameFindings(
-            "type: lore\nsubType: culture\nname: {full: Viléria, en: {full: Vileria}}",
-        );
-        expect(found).toHaveLength(1);
-        expect(found[0]).toMatchObject({ rule: "frontmatter.name-language-map" });
-        expect(found[0].message).toContain("name.en");
+    it("accepts a map of aliases alone under en, as the list says them", () => {
+        expect(
+            nameFindings(
+                "type: lore\nsubType: culture\nname: {full: Viléria, en: {aliases: [Vilery]}}",
+            ),
+        ).toEqual([]);
+        expect(
+            nameFindings("type: lore\nsubType: culture\nname: {full: Viléria, en: [Vilery]}"),
+        ).toEqual([]);
+        expect(nameFormLists({ full: "Viléria", en: { aliases: ["Vilery"] } })).toEqual([
+            ["en", ["Vilery"]],
+        ]);
     });
 
-    it("refuses an unknown key, an empty form and a malformed other", () => {
+    it("refuses full or demonym under en: the English title is name.full", () => {
+        for (const key of ["full", "demonym"]) {
+            const found = nameFindings(
+                `type: lore\nsubType: culture\nname: {full: Viléria, en: {${key}: Vileria}}`,
+            );
+            expect(found, key).toHaveLength(1);
+            expect(found[0]).toMatchObject({ rule: "frontmatter.name-language-map" });
+            expect(found[0].message).toContain(`\`name.en.${key}\` is not valid: the English`);
+            expect(found[0].message).toContain(`\`name.${key}\``);
+        }
+        const empty = nameFindings("type: lore\nsubType: culture\nname: {full: Viléria, en: {}}");
+        expect(empty.map((finding: any) => finding.message)).toEqual([
+            "`name.en` must state `aliases`",
+        ]);
+    });
+
+    it("refuses an English alias repeating full, in a list or a map", () => {
+        for (const en of ["[viléria]", "{aliases: [viléria]}"]) {
+            const found = nameFindings(
+                `type: lore\nsubType: culture\nname: {full: Viléria, en: ${en}}`,
+            );
+            expect(found, en).toHaveLength(1);
+            expect(found[0], en).toMatchObject({ rule: "frontmatter.name-duplicate-full" });
+        }
+    });
+
+    it("refuses aliases at the top of name", () => {
+        const found = nameFindings(
+            "type: lore\nsubType: culture\nname: {full: Viléria, aliases: [Vilery]}",
+        );
+        expect(found).toHaveLength(1);
+        expect(found[0]).toMatchObject({ rule: "frontmatter.name-key" });
+    });
+
+    it("refuses an unknown key, an empty form and malformed aliases", () => {
         const cases: Array<[string, string]> = [
             ["{full: Vileira, gloss: x}", "name.vyl.gloss"],
             ["{full: ''}", "name.vyl.full"],
             ["{full: Vileira, demonym: ''}", "name.vyl.demonym"],
-            ["{full: Vileira, other: Vileir}", "name.vyl.other"],
-            ["{full: Vileira, other: [Vileir, '']}", "name.vyl.other"],
+            ["{full: Vileira, aliases: Vileir}", "name.vyl.aliases"],
+            ["{full: Vileira, aliases: [Vileir, '']}", "name.vyl.aliases"],
+            ["{full: Vileira, other: [Vileir]}", "name.vyl.other"],
         ];
         for (const [map, key] of cases) {
             const found = nameFindings(
@@ -170,22 +210,30 @@ describe("demonyms and a language's map of names", () => {
         }
     });
 
-    it("requires full or demonym, and full beside other", () => {
+    it("requires full, demonym or aliases, and takes aliases without full", () => {
         const empty = nameFindings("type: lore\nsubType: culture\nname: {full: Viléria, vyl: {}}");
         expect(empty).toHaveLength(1);
-        expect(empty[0].message).toContain("must state `full`, `demonym` or both");
-        const other = nameFindings(
-            "type: lore\nsubType: culture\nname: {full: Viléria, vyl: {demonym: Vileiran, other: [Vileir]}}",
-        );
-        expect(other).toHaveLength(1);
-        expect(other[0].message).toContain("name.vyl.full");
+        expect(empty[0].message).toContain("must state `full`, `demonym` or `aliases`");
+        expect(
+            nameFindings(
+                "type: lore\nsubType: culture\nname: {full: Viléria, vyl: {demonym: Vileiran, aliases: [Vileir]}}",
+            ),
+        ).toEqual([]);
+        expect(
+            nameFindings(
+                "type: lore\nsubType: culture\nname: {full: Viléria, vyl: {aliases: [Vileir]}}",
+            ),
+        ).toEqual([]);
+        expect(nameFormLists({ full: "Viléria", vyl: { aliases: ["Vileir"] } })).toEqual([
+            ["vyl", ["Vileir"]],
+        ]);
     });
 
-    it("reads a map's forms as full then other, beside the list shape", () => {
+    it("reads a map's forms as full then aliases, beside the list shape", () => {
         const name = {
             full: "Viléria",
             demonym: "Vilérian",
-            vyl: { full: "Vileira", demonym: "Vileiran", other: ["Vileir"] },
+            vyl: { full: "Vileira", demonym: "Vileiran", aliases: ["Vileir"] },
             tar: ["Vilerra"],
             prv: { demonym: "Vilérian" },
         };

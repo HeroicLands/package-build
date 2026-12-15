@@ -1332,8 +1332,11 @@ function lintCommand() {
                 session.assertContext({ config, contentBase: root });
                 const { problems: corpusProblems, parsed, records } = session;
                 const indexMs = performance.now() - indexStarted;
+                // The index's warnings, a `name.full` repeating the note's
+                // language form among them, are printed and fail nothing.
                 if (!argv[PREPARATION_REPORTED])
-                    for (const problem of corpusProblems) emitDiagnostic(problem);
+                    for (const finding of [...corpusProblems, ...(session.warnings ?? [])])
+                        emitDiagnostic(finding);
                 // An error whatever the command's own strictness: the note is
                 // absent from every answer below, so reporting it and exiting 0
                 // would call the tree clean while silently omitting a note.
@@ -2490,6 +2493,7 @@ function contentRunCommand() {
                     if (!problems.has(problem)) emitDiagnostic(problem);
                     process.exitCode = 1;
                 }
+                for (const warning of session.warnings ?? []) emitDiagnostic(warning);
                 for (const target of targets) {
                     if (preparationFailed && (target === "index" || target === "compile")) continue;
                     if (target === "index") await contentIndexCommand().handler(shared);

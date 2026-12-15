@@ -76,13 +76,20 @@ fix is to rename the file: `A_Sílhari_Manual.md` becomes `A_Silhari_Manual.md`,
 and no address changes, because the `shortcode` carries a note's identity. See
 [file and folder names](docs/content-format.md#file-and-folder-names).
 
-A note's `name` is `{full, demonym?, sort?, <code>: [forms]}`. `full` is the
-name the page, the compendium entry and the index print. A note that stands for
+A note's `name` is `{full?, demonym?, sort?, <code>: [forms]}`. `full` is the
+name the page, the compendium entry and the index print. A note that leaves it
+out prints the standard form of its one configured language, never an `en`
+form, or, naming its subject in
+several, the form in the note's own language (`data.lang`, its culture, its
+parents); with neither it is a located build error, and the content index
+carries the name it prints as `name.full`. A note that stands for
 a people (a lore culture or folk, a polity, a region or a settlement) may state
 its `demonym`. Every other name is listed under the code of its language: a
 code `languages:` declares, or `en`. The first form of each list is that
-language's standard form, and `en` never repeats `full`. A configured language
-may write a map of `full`, `demonym` and `other` instead of a list. A key
+language's standard form; every form under `en` is an English alias of `full`
+and never repeats it. A language may write a map of `full`, `demonym` and
+`aliases` instead of a list, and `en` a map of `aliases` alone; an alias is a
+declared name form. A key
 `name` does not declare is a located build error. Names match whatever their
 case, and two notes whose forms differ only by case are one ambiguous name; a
 demonym is no name and never makes one ambiguous. See

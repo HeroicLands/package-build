@@ -64,6 +64,7 @@ import { isAddressSegment } from "./address-charset.mjs";
 import { renderAddress } from "./address-render.mjs";
 import { matchAllOutsideCode } from "./code-fences.mjs";
 import { formatLocator, positionInFrontmatter } from "./diagnostics.mjs";
+import { nameFullOf } from "./name-forms.mjs";
 import { NOTE_SYSTEM } from "./systems.mjs";
 
 /**
@@ -349,8 +350,8 @@ function positionOfType(file) {
  *
  * The one defaulted value on the page, and it defaults to the package's own
  * `packageBuild.manifest.title` — the name Foundry already shows for the
- * package — so a homepage that adds nothing to it need not restate it. An
- * authored `name.full` wins, because a front page may greet a reader
+ * package — so a homepage that adds nothing to it need not restate it. The
+ * note's own name, `name.full` or the name in its language, wins, because a front page may greet a reader
  * differently from a package browser.
  *
  * A package with no manifest title — a `documentation` package has no manifest
@@ -363,7 +364,7 @@ function positionOfType(file) {
  * @returns {string} The title.
  */
 export function homepageTitle(fm, config) {
-    const authored = fm?.name?.full;
+    const authored = nameFullOf(fm?.name, fm?.data?.lang);
     if (typeof authored === "string" && authored.trim()) return authored;
     const manifest = /** @type {Record<string, unknown>|undefined} */ (
         config?.packageBuild?.manifest

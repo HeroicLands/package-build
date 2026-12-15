@@ -116,7 +116,7 @@ describe("the forms the rule reads", () => {
                     name: {
                         full: "Viléria",
                         demonym: "Vilérian",
-                        khe: { full: "Vileira", demonym: "Vileiran", other: ["Vileir"] },
+                        khe: { full: "Vileira", demonym: "Vileiran", aliases: ["Vileir"] },
                     },
                     data: {},
                 },

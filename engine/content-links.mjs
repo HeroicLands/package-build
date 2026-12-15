@@ -259,6 +259,9 @@ export function buildLinkIndex(
         // note of, which the glossary and `npc new` read.
         if (typeof record.lang === "string") note.lang = record.lang;
         if (typeof record.languageCode === "string") note.languageCode = record.languageCode;
+        // Whether the index derived `name.full`, so a check of the written
+        // name reads it without.
+        if (record.nameFullDerived === true) note.nameFullDerived = true;
         const hierarchyProblems = cultureRecordProblems(record);
         const cultureSource = resolvedCultureSource(record);
         if (cultureSource) {

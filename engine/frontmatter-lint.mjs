@@ -75,6 +75,7 @@ import {
     LANGUAGE_NAME_KEYS,
     isLanguageNameMap,
     normalizeName,
+    writtenName,
 } from "./name-forms.mjs";
 import {
     authoredNoteKeys,
@@ -1263,12 +1264,12 @@ function authoredValue(fm, key, { inData = false, blockCollides = false } = {}) 
 
 /**
  * Findings for a language's map of names, `name.<code>` written as
- * `{full?, demonym?, other?}`.
+ * `{full?, demonym?, aliases?}`.
  *
- * The map is for a configured language: English forms are a list under `en`.
- * `full` and `demonym` are nonempty strings, `other` a list of nonempty
- * strings, and the map states `full` or `demonym`. `other` holds the forms
- * after the standard one, so it needs `full`.
+ * `full` and `demonym` are nonempty strings, `aliases` a list of nonempty
+ * strings, and the map states at least one of them. Under `en` the map holds
+ * `aliases` alone: the English title is `name.full` and the English demonym
+ * `name.demonym`.
  *
  * @param {string} file - The note's path.
  * @param {string} raw - The note's full contents.
@@ -1286,47 +1287,51 @@ function languageNameMapFindings(file, raw, code, map, ruleFields) {
         ...ruleFields("frontmatter.name-language-map"),
         message,
     });
-    if (code === FALLBACK_LANGUAGE)
-        return [
-            finding(
-                [],
-                `\`name.${code}\` must be a list of nonempty strings: a map of \`full\`, ` +
-                    "`demonym` and `other` names a configured language's own forms",
-            ),
-        ];
+    const english = code === FALLBACK_LANGUAGE;
+    const allowed = new Set(english ? ["aliases"] : LANGUAGE_NAME_KEYS);
     const findings = [];
-    const allowed = new Set(LANGUAGE_NAME_KEYS);
     for (const key of Object.keys(map)) {
         if (allowed.has(key)) continue;
+        if (english && (key === "full" || key === "demonym")) {
+            findings.push(
+                finding(
+                    [key],
+                    `\`name.${code}.${key}\` is not valid: the English ` +
+                        `${key === "full" ? "title" : "demonym"} is \`name.${key}\`, and ` +
+                        `\`name.${code}\` holds only \`aliases\``,
+                ),
+            );
+            continue;
+        }
         findings.push(
             finding(
                 [key],
                 `\`name.${code}.${key}\` is not valid: a language's map of names holds ` +
-                    `${LANGUAGE_NAME_KEYS.map((name) => `\`${name}\``).join(", ")}`,
+                    `${[...allowed].map((name) => `\`${name}\``).join(", ")}`,
             ),
         );
     }
     const isForm = (value) => typeof value === "string" && value.trim() !== "";
     for (const key of ["full", "demonym"]) {
-        if (Object.hasOwn(map, key) && !isForm(map[key]))
+        if (allowed.has(key) && Object.hasOwn(map, key) && !isForm(map[key]))
             findings.push(finding([key], `\`name.${code}.${key}\` must be a nonempty string`));
     }
-    if (Object.hasOwn(map, "other")) {
-        if (!Array.isArray(map.other) || !map.other.every(isForm))
-            findings.push(
-                finding(["other"], `\`name.${code}.other\` must be a list of nonempty strings`),
-            );
-        else if (!Object.hasOwn(map, "full"))
-            findings.push(
-                finding(
-                    ["other"],
-                    `\`name.${code}.other\` lists the forms after the standard one, so ` +
-                        `\`name.${code}.full\` must state it`,
-                ),
-            );
-    }
-    if (!Object.hasOwn(map, "full") && !Object.hasOwn(map, "demonym"))
-        findings.push(finding([], `\`name.${code}\` must state \`full\`, \`demonym\` or both`));
+    if (
+        Object.hasOwn(map, "aliases") &&
+        (!Array.isArray(map.aliases) || !map.aliases.every(isForm))
+    )
+        findings.push(
+            finding(["aliases"], `\`name.${code}.aliases\` must be a list of nonempty strings`),
+        );
+    if (!findings.length && ![...allowed].some((key) => Object.hasOwn(map, key)))
+        findings.push(
+            finding(
+                [],
+                english ?
+                    `\`name.${code}\` must state \`aliases\``
+                :   `\`name.${code}\` must state \`full\`, \`demonym\` or \`aliases\``,
+            ),
+        );
     return findings;
 }
 
@@ -1411,7 +1416,9 @@ function checkEmbeddedShortcodes(note, blockName, contentPackage) {
 /**
  * Check one note against its type's schema.
  *
- * @param {object} note - A note from the link index (`{fm, file, raw, type}`).
+ * @param {object} note - A note from the link index (`{fm, file, raw, type}`),
+ *   with `nameFullDerived: true` where the content index derived `fm.name.full`
+ *   from the note's language forms; the name checks read the name without it.
  * @param {object} opts
  * @param {Record<string, readonly object[]>} opts.schemas - Type → declaration.
  * @param {string} [opts.currentDate="720.1"] - Setting-wide neutral date for age checks.
@@ -1582,7 +1589,9 @@ export function lintNote(
         }
     }
     if (Object.hasOwn(fm, "name")) {
-        const name = fm.name;
+        // The name as written: a `full` the content index derived is no
+        // author's, and repeats a form by construction.
+        const name = writtenName(fm.name, note.nameFullDerived === true);
         const nameAt = (path) => positionOfFrontmatterPath(raw(), ["name", ...path], { key: true });
         if (!name || typeof name !== "object" || Array.isArray(name)) {
             findings.push({
@@ -1590,7 +1599,7 @@ export function lintNote(
                 ...positionOfFrontmatterPath(raw(), ["name"], { key: true }),
                 severity: "error",
                 ...ruleFields("frontmatter.name-map"),
-                message: "`name` must be a map with a nonempty `full` string",
+                message: "`name` must be a map",
             });
         } else {
             const allowed = new Set(NOTE_NAME_KEYS);
@@ -1610,10 +1619,16 @@ export function lintNote(
                         `under a language code \`languages:\` declares, or \`${FALLBACK_LANGUAGE}\``,
                 });
             }
-            if (typeof name.full !== "string" || !name.full.trim()) {
+            // A `name` without `full` prints the form in the note's language,
+            // which only the content index resolves; it reports a name that
+            // resolves to none.
+            if (
+                Object.hasOwn(name, "full") &&
+                (typeof name.full !== "string" || !name.full.trim())
+            ) {
                 findings.push({
                     file: note.file,
-                    ...(Object.hasOwn(name, "full") ? nameAt(["full"]) : nameAt([])),
+                    ...nameAt(["full"]),
                     severity: "error",
                     ...ruleFields("frontmatter.name-full"),
                     message: "`name.full` must be a nonempty string",
@@ -1642,6 +1657,7 @@ export function lintNote(
                         .filter(
                             (code) =>
                                 codes.has(code) &&
+                                code !== FALLBACK_LANGUAGE &&
                                 !allowed.has(code) &&
                                 isLanguageNameMap(name[code]) &&
                                 Object.hasOwn(name[code], "demonym"),
@@ -1659,6 +1675,32 @@ export function lintNote(
                             `that stands for a people states a demonym (${scopes})`,
                     });
             }
+            /**
+             * Each English alias that repeats `name.full`, which is the
+             * English title already.
+             *
+             * @param {unknown[]} aliases - The aliases.
+             * @param {Array<string|number>} keyPath - Where they are written.
+             * @param {string} label - Their key under `name`.
+             * @returns {object[]} The findings.
+             */
+            const repeatsFull = (aliases, keyPath, label) => {
+                if (typeof name.full !== "string") return [];
+                const full = normalizeName(name.full);
+                return aliases.flatMap((form, i) =>
+                    typeof form === "string" && normalizeName(form) === full ?
+                        [
+                            {
+                                file: note.file,
+                                ...positionOfFrontmatterPath(raw(), [...keyPath, i]),
+                                severity: "error",
+                                ...ruleFields("frontmatter.name-duplicate-full"),
+                                message: `\`name.${label}\` repeats \`name.full\` (${form}); leave it out`,
+                            },
+                        ]
+                    :   [],
+                );
+            };
             for (const code of Object.keys(name)) {
                 if (!codes.has(code) || allowed.has(code)) continue;
                 const forms = name[code];
@@ -1666,6 +1708,14 @@ export function lintNote(
                     findings.push(
                         ...languageNameMapFindings(note.file, raw(), code, forms, ruleFields),
                     );
+                    if (code === FALLBACK_LANGUAGE && Array.isArray(forms.aliases))
+                        findings.push(
+                            ...repeatsFull(
+                                forms.aliases,
+                                ["name", code, "aliases"],
+                                `${code}.aliases`,
+                            ),
+                        );
                     continue;
                 }
                 if (
@@ -1679,24 +1729,15 @@ export function lintNote(
                         ...ruleFields("frontmatter.name-language-forms"),
                         message:
                             code === FALLBACK_LANGUAGE ?
-                                `\`name.${code}\` must be a list of nonempty strings`
+                                `\`name.${code}\` must be a list of nonempty strings, or a map ` +
+                                "of `aliases`"
                             :   `\`name.${code}\` must be a list of nonempty strings, or a map ` +
-                                "of `full`, `demonym` and `other`",
+                                "of `full`, `demonym` and `aliases`",
                     });
                     continue;
                 }
-                if (code !== FALLBACK_LANGUAGE || typeof name.full !== "string") continue;
-                const full = normalizeName(name.full);
-                forms.forEach((form, i) => {
-                    if (normalizeName(form) !== full) return;
-                    findings.push({
-                        file: note.file,
-                        ...positionOfFrontmatterPath(raw(), ["name", code, i]),
-                        severity: "error",
-                        ...ruleFields("frontmatter.name-duplicate-full"),
-                        message: `\`name.${code}\` repeats \`name.full\` (${form}); leave it out`,
-                    });
-                });
+                if (code === FALLBACK_LANGUAGE)
+                    findings.push(...repeatsFull(forms, ["name", code], code));
             }
             if (
                 Object.hasOwn(name, "sort") &&

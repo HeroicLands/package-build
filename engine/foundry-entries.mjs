@@ -58,6 +58,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { loadForeignIndexes } from "./metadata-index.mjs";
+import { nameFullOf } from "./name-forms.mjs";
 import { noteAddressContext } from "./note-addresses.mjs";
 import { isGmNote } from "./note-vocabulary.mjs";
 import { canonicalKey, packageAddress } from "./content-address.mjs";
@@ -452,7 +453,7 @@ export function collectFoundryEntries(contentBase, ctx) {
         // no index.
         if (isHomepage(fm)) continue;
 
-        const name = fm.name?.full ?? path.basename(absPath, ".md");
+        const name = nameFullOf(fm.name, fm.data?.lang) ?? path.basename(absPath, ".md");
 
         let address;
         try {

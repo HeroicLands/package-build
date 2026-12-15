@@ -48,4 +48,32 @@ describe("lint with a shared content session", () => {
         },
         subprocessTimeout(2),
     );
+
+    it.each([["lint"], ["content", "run", "lint"]])(
+        "%s prints the index's warnings, a full name repeating the language form among them",
+        (...args) => {
+            const input = fixture(0);
+            try {
+                write(
+                    path.join(input.config.paths.content, "River.md"),
+                    note({
+                        type: "lore",
+                        shortcode: "river",
+                        name: { full: "Andara", tongue: ["Andara"] },
+                    }),
+                );
+                const result = spawnSync(process.execPath, [CLI, ...args], {
+                    cwd: input.root,
+                    env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                    encoding: "utf8",
+                });
+                const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+                expect(output.match(/\[frontmatter\.name-full-redundant\]/g)).toHaveLength(1);
+                expect(output).toMatch(/River\.md:\d+:\d+: warning: `name\.full` repeats/);
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        subprocessTimeout(2),
+    );
 });

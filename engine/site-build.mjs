@@ -75,7 +75,7 @@ import { mergeSitePopulations } from "./site-tables.mjs";
 import { settlementNoteAddress } from "./settlement-tables.mjs";
 import { normalizeCurrentDate } from "./current-date.mjs";
 import { reckoningContext } from "./reckoning-markers.mjs";
-import { authoredFrontmatter, isNoteRecord, noteFile } from "./index-records.mjs";
+import { authoredFrontmatter, isNoteRecord, noteFile, withIndexedName } from "./index-records.mjs";
 import { artPathname, assetAddressIndex } from "./art-fields.mjs";
 import { embedRole } from "./content-embeds.mjs";
 import { checkHomepageCount, homepageFrontmatter, homepageTitle, isHomepage } from "./homepage.mjs";
@@ -205,6 +205,7 @@ export function collectContentPages(contentBase, ctx) {
         if (ctx.only && file !== ctx.only) continue;
         const note = readNote(file, ctx);
         if (!note) continue;
+        withIndexedName(note.fm, indexedNotes.get(file));
         const data = effective.get(file)?.data;
         if (data && note.fm?.data) {
             if (data.population !== undefined) note.fm.data.population = data.population;
@@ -940,7 +941,7 @@ export function buildSite({
         fm: page.fm,
         body: page.body,
         pkg: resolved.contentPackage,
-        name: page.fm.name?.full ?? homepageTitle(page.fm, resolved),
+        name: homepageTitle(page.fm, resolved),
         title: homepageTitle(page.fm, resolved),
         slug: addressSlug(page.fm),
         base: path.basename(page.file),

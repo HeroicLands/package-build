@@ -45,6 +45,8 @@ import { isAddressTuple } from "./address.mjs";
  * matching the expander's `file.*`. `officeHolders` lists, on a body, the
  * living beings whose own standing names each of its offices.
  * `authoredItems` preserves item entries as written, with canonical Addresses.
+ * `nameFullDerived` is `true` on a record whose `name.full` the index derived
+ * from the note's language forms rather than read.
  * `namedImages` lists, on a note that names any, the Addresses (published as
  * Address objects) of the package's images it names through an art slot, an embed or a body image.
  *
@@ -60,6 +62,7 @@ export const DERIVED_KEYS = Object.freeze([
     "address",
     "anchors",
     "nameAscii",
+    "nameFullDerived",
     "formsAscii",
     "lang",
     "languageCode",
@@ -145,6 +148,22 @@ export function authoredFrontmatter(record) {
     for (const [key, value] of Object.entries(record ?? {})) {
         if (!DERIVED_KEYS.includes(key)) fm[key] = value;
     }
+    return fm;
+}
+
+/**
+ * A note's frontmatter, read from its file, given the `name` its index record
+ * carries where the index derived `name.full`. A reader that parses a note's
+ * file for display, as the site does, calls this, so a note that leaves
+ * `full` out is titled as the index titles it. The frontmatter is changed in
+ * memory only.
+ *
+ * @param {Record<string, any>|null|undefined} fm - Frontmatter parsed from the file.
+ * @param {Record<string, any>|undefined} record - The note's index record.
+ * @returns {Record<string, any>|null|undefined} The same frontmatter.
+ */
+export function withIndexedName(fm, record) {
+    if (fm && record?.nameFullDerived === true && record.name) fm.name = record.name;
     return fm;
 }
 

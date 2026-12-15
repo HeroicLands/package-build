@@ -1315,6 +1315,18 @@ rules](reference/format-details.md#dictionaries-and-glossaries).
 | `isAssetRecord`       | `isAssetRecord(record)`                                  | `boolean`                                                      | telling a record that addresses a file apart from one that addresses a note; the `asset` block is what marks it                                                                                              |
 | `recordPath`          | `recordPath(record)`                                     | `string` — the path the record names inside its package        | ordering or reporting across both record shapes: a note names the `.md` it was parsed from, an asset the file it is                                                                                          |
 
+A note record's `name.full` is the title the note prints, written or derived:
+where a note leaves `full` out, the index derives it from the note's language
+forms and the record carries `nameFullDerived: true`. A consumer reads the
+title from the record's `name.full`, the published content index included. The
+functions that derive it are internal and outside the supported contract:
+`nameFullOf(name, lang?)`, `synthesizedNameFull(name, lang?)`,
+`standardForm(value)` and `writtenName(name, derived)` in `engine/name-forms`,
+`synthesizeNameFulls(records, options?)` in `engine/note-name-full`,
+`statedNoteLanguage(record)` in `engine/note-language`, and
+`withIndexedName(fm, record)`, which gives frontmatter parsed from a file the
+record's derived `name`.
+
 ### `engine.assetTypes`
 
 The asset types — `icon`, `image` and `audio` — and the three roots they are walked from. An asset is addressed exactly as a note is; what differs is that a `.webp` carries no frontmatter and has nowhere to say what it is, so the root supplies the type and the list of roots is closed.
@@ -3808,6 +3820,7 @@ one of them a status:
 | `engine/note-frontmatter`                 | internal  |
 | `engine/note-ids`                         | supported |
 | `engine/note-language`                    | internal  |
+| `engine/note-name-full`                   | internal  |
 | `engine/note-matter`                      | internal  |
 | `engine/note-package`                     | supported |
 | `engine/note-page`                        | supported |

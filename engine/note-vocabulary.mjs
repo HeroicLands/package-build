@@ -1222,10 +1222,11 @@ export const NOTE_TOP_LEVEL_FIELDS = Object.freeze([
     Object.freeze({
         name: "name",
         describe:
-            "The display names — a required `full`; an optional `demonym`, the word for " +
-            "one of the people; the other names under the code of their language, as a " +
-            "list of forms or, for a configured language, a map of `full`, `demonym` " +
-            "and `other`; and any `sort`.",
+            "The display names — `full`, the title, which a note may leave to the name " +
+            "in its language; an optional `demonym`, the word for one of the people; " +
+            "the other names under the code of their language, as a list of forms or a " +
+            "map of `full`, `demonym` and `aliases` (under `en`, English aliases only); " +
+            "and any `sort`.",
     }),
     Object.freeze({
         name: "type",

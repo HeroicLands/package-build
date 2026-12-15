@@ -32,7 +32,7 @@ import path from "node:path";
 import { expandContentTables } from "./content-tables.mjs";
 import { scanFigures } from "./content-figures.mjs";
 import { embedRole } from "./content-embeds.mjs";
-import { isNoteRecord, noteFile } from "./index-records.mjs";
+import { isNoteRecord, noteFile, withIndexedName } from "./index-records.mjs";
 import { figureIndexKeys } from "./site-index.mjs";
 import { drawSiteMaps } from "./site-maps.mjs";
 import { NoteInputsChanged, READ_ATTEMPTS, noteTree } from "./note-cache.mjs";
@@ -214,6 +214,7 @@ function linkedFigures(targets, { contentBase, textOf, sqlTables, config, assets
     for (const record of targets) {
         const file = noteFile(contentBase, record);
         const note = parseNote(textOf(file), file, { config });
+        withIndexedName(note?.fm, record);
         const shortcode = note?.fm?.shortcode;
         if (typeof shortcode !== "string" || !shortcode) continue;
         const { markdown } = expandContentTables(note.body, {
@@ -324,6 +325,14 @@ function renderNote(
         });
         return done();
     }
+    withIndexedName(
+        note.fm,
+        records.find(
+            (record) =>
+                isNoteRecord(record) &&
+                path.resolve(noteFile(contentBase, record)) === path.resolve(file),
+        ),
+    );
 
     // A linked note's anchors are those its own page emits, generated
     // sections included, wherever its answers are in hand.

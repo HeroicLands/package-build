@@ -300,9 +300,27 @@ at the entry naming the next; a note naming itself is a cycle of one:
 assets/content/Places/West.md:4:19: error: data.parents.0 names place-east, which closes a parents cycle; a note is never its own ancestor
 ```
 
-Like a culture conflict, each fails the index and every command that reads it
-without collecting problems. The rules are under
-[a note's language](reference/format-details.md#a-notes-language).
+A note that writes no `name.full` prints the name in its language, which the
+index resolves once every note's language is known. A note with neither, here
+naming its subject in two languages and stating none, is an error at `name`
+(`frontmatter.name-unresolved`):
+
+```text
+assets/content/Places/Pass.md:4:1: error: neither name.full nor a name in the note's language: the note names its subject in vyl and tar but states no language; write `name.full`, or state data.lang on the note, its culture or a parent
+```
+
+Like a culture conflict, each of these errors fails the index and every command
+that reads it without collecting problems. The rules are under
+[a note's language](reference/format-details.md#a-notes-language) and
+[names](reference/format-details.md#frontmatter-has-three-regions).
+
+A `name.full` that repeats the name the note would print without it is a
+warning at `name.full` (`frontmatter.name-full-redundant`); the fix is to leave
+it out:
+
+```text
+assets/content/Places/River.md:4:9: warning: `name.full` repeats the note's name under `name.vyl` (Andara); leave it out
+```
 
 ## Book page-break findings
 

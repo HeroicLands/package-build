@@ -53,8 +53,10 @@ describe("the name contract", () => {
         ).toHaveLength(1);
     });
 
-    it("requires a nonempty full name and validates optional values", () => {
-        expect(nameFindings("type: lore\nname: {en: []}")).toHaveLength(1);
+    it("requires a written full name to be nonempty and validates optional values", () => {
+        // A name without `full` is the content index's to resolve.
+        expect(nameFindings("type: lore\nname: {en: []}")).toHaveLength(0);
+        expect(nameFindings("type: lore\nname: {en: [Legend]}")).toHaveLength(0);
         expect(nameFindings("type: lore\nname: {full: ''}")).toHaveLength(1);
         expect(nameFindings("type: lore\nname: Legend")).toHaveLength(1);
         expect(nameFindings("type: lore\nname: {full: Legend, en: [Alias, '']}")).toHaveLength(1);

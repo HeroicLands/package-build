@@ -43,6 +43,14 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A note's language is a code the package declares.",
     },
     {
+        code: "frontmatter.name-unresolved",
+        description: "A note writes name.full or names its subject in the note's language.",
+    },
+    {
+        code: "frontmatter.name-full-redundant",
+        description: "A full name does not repeat the name in the note's language.",
+    },
+    {
         code: "frontmatter.parents-cycle",
         description: "A note is never its own ancestor through its parents.",
     },

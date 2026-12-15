@@ -96,7 +96,8 @@ import { mergeSitePopulations } from "./site-tables.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import { configFileIn, resolveNoteCalendars } from "./note-calendars.mjs";
 import { resolveNoteLanguages } from "./note-language.mjs";
-import { nameFormLists } from "./name-forms.mjs";
+import { synthesizeNameFulls } from "./note-name-full.mjs";
+import { nameFormLists, nameFullOf } from "./name-forms.mjs";
 import { cultureInheritance, reportCultureParents } from "./culture-parents.mjs";
 import {
     formatDiagnostic,
@@ -354,7 +355,7 @@ function foundryEntries({ frontmatter, address, body, manifest }) {
         // published path as a string and builds its `url` from it.
         entries = entriesForNote(
             frontmatter,
-            frontmatter?.name?.full ?? "",
+            nameFullOf(frontmatter?.name, frontmatter?.data?.lang) ?? "",
             address.slug,
             body ?? "",
             manifest,
@@ -1186,7 +1187,8 @@ export function resolveCultures(
  *   walking a bare content fixture wants, and what an asset-free package gets
  *   anyway.
  * @param {Record<string, any>[]} [options.masterRecords] - Prepared private-master asset records.
- * @param {object[]} [options.warnings] - Receives nonfatal asset findings.
+ * @param {object[]} [options.warnings] - Receives nonfatal findings: asset
+ *   findings, and a `name.full` that repeats the name in the note's language.
  * @param {object} [options.manifest] - The package manifest, which the Foundry
  *   entries are derived against.
  * @param {object} [options.addressContext] - Address resolution context.
@@ -1560,6 +1562,24 @@ export function collectContentIndex(
         problems,
         parsed,
     });
+    // A note that leaves `name.full` out prints the form in its language, read
+    // once every note's language is resolved.
+    synthesizeNameFulls(records, { contentBase, problems, warnings, parsed });
+    if (manifest)
+        refreshPrivateFoundryBlocks(records, {
+            contentBase,
+            contentPackage,
+            manifest,
+            parsed,
+            referenceContext: {
+                contentPackage,
+                docEntryTypes: manifest.docEntryTypes,
+                addressContext: manifest.addressContext ?? addressContext,
+                packages: manifest.packages,
+                noIndexPackages: manifest.noIndexPackages,
+                foreignReferences: manifest.foreignReferences,
+            },
+        });
     resolveCultures(records, { contentPackage, contentBase, foreignRecord, problems, parsed });
     // A district stating no government falls under its parent's.
     inheritDistrictGovernments(records, { foreignRecord });
@@ -1687,6 +1707,64 @@ export function collectContentIndex(
     );
     phaseEnd?.();
     return decoded;
+}
+
+/**
+ * Derive the Foundry blocks of private journals again where a name the first
+ * pass could not know reaches them.
+ *
+ * A private journal's page ids are seeded from its page names, and a page
+ * names a link by its target's `name.full`. The first pass reads each note's
+ * frontmatter alone, so a `name.full` derived from an inherited language is
+ * unknown to it, while the compile reads the record that carries it. Where
+ * any record's derived name differs from what its own frontmatter gives, each
+ * private journal's block is derived again from the records, so the index and
+ * the compiled pack publish the same page ids.
+ *
+ * @param {Array<Record<string, any>>} records - Index records, after
+ *   {@link synthesizeNameFulls}.
+ * @param {object} options - Options.
+ * @param {string} options.contentBase - The content tree.
+ * @param {string} options.contentPackage - The package the records belong to.
+ * @param {object} options.manifest - The manifest context the first pass used.
+ * @param {Map<string, {body: string, bodyLine: number, frontmatter: object}>} options.parsed -
+ *   Notes as read, keyed by file.
+ * @param {Parameters<typeof sourceReferenceNames>[1]} options.referenceContext -
+ *   The context the first pass resolved link labels in.
+ */
+function refreshPrivateFoundryBlocks(
+    records,
+    { contentBase, contentPackage, manifest, parsed, referenceContext },
+) {
+    const notes = records.filter(isNoteRecord);
+    const differs = notes.some((record) => {
+        if (record.nameFullDerived !== true) return false;
+        const authored = parsed.get(noteFile(contentBase, record))?.frontmatter;
+        return nameFullOf(authored?.name, authored?.data?.lang) !== record.name.full;
+    });
+    if (!differs) return;
+    const referenceName = sourceReferenceNames(notes, referenceContext);
+    const router = manifest.packRouter;
+    for (const record of notes) {
+        if (!record.address || !record.foundry) continue;
+        const fm = authoredFrontmatter(record);
+        const journalPack = router?.resolveOrNull?.(fm, "JournalEntry");
+        if (!(router?.privateOf?.(journalPack) || isGmNote(fm))) continue;
+        const file = noteFile(contentBase, record);
+        const note = parsed.get(file);
+        if (!note) continue;
+        const entries = foundryEntries({
+            frontmatter: fm,
+            address: noteAddress(fm, contentPackage),
+            body: note.body,
+            manifest: {
+                ...manifest,
+                referenceName,
+                pageSource: { source: note.body ?? "", file, bodyLine: note.bodyLine },
+            },
+        });
+        record.foundry = foundryBlock(entries?.own, ownDocumentSystem(record.type));
+    }
 }
 
 /**
@@ -1834,7 +1912,8 @@ function dependencyAddresses(config) {
  * @param {Map<string, object>} [opts.foreignReferences] - Captured dependency names, including stubs; defaults to the supplied address view or lazy cache lookup.
  * @param {ReturnType<typeof import("./content-timings.mjs").createContentTimings>} [opts.timings] -
  *   Invocation stage accounting.
- * @param {object[]} [opts.warnings] - Receives nonfatal asset findings.
+ * @param {object[]} [opts.warnings] - Receives nonfatal findings: asset
+ *   findings, and a `name.full` that repeats the name in the note's language.
  * @param {NoteDerivationCache} [opts.cache] - Earlier parses and per-note
  *   records to answer from; see {@link collectContentIndex}.
  * @returns {object[]} One record per note, plus one per documentation entry.

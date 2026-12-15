@@ -50,7 +50,7 @@ A word in ordinary prose is selected when it equals a form a note declares as a
 name or a demonym. The forms come from four places:
 
 - every form a note lists in `name` under a language code, every code but `en`,
-  whether the language's names are a list or a map (its `full` and `other`);
+  whether the language's names are a list or a map (its `full` and `aliases`);
 - every demonym a note's `name` states, its own `demonym` and the `demonym` of
   each language's map of names, with its regular plural: the demonym plus `s`,
   unless it already ends in `s`;

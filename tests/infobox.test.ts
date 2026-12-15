@@ -437,7 +437,7 @@ describe("the note box's fields are the type's own vocabulary", () => {
             name: {
                 full: "Viléria",
                 demonym: "Vilérian",
-                vyl: { full: "Vileira", demonym: "Vileiran", other: ["Vileir"] },
+                vyl: { full: "Vileira", demonym: "Vileiran", aliases: ["Vileir"] },
             },
         });
         expect(box.sections[0].rows.slice(0, 4)).toEqual([

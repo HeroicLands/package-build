@@ -1128,7 +1128,9 @@ function noteBox(
     if (hasValue(name)) rows.push({ label: "Name", kind: "text", value: String(name) });
     const demonym = fm?.name?.demonym;
     if (hasValue(demonym)) rows.push({ label: "Demonym", kind: "text", value: String(demonym) });
-    const forms = nameFormsOf(fm?.name);
+    // A title derived from a language's form is that form, shown once as Name.
+    const title = hasValue(name) ? normalizeName(String(name)) : null;
+    const forms = nameFormsOf(fm?.name).filter((form) => normalizeName(form) !== title);
     if (forms.length) rows.push({ label: "Other names", kind: "list", value: forms });
     // A language's demonym spelled as the note's own is already in `Demonym`.
     const own = hasValue(demonym) ? normalizeName(String(demonym)) : null;

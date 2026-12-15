@@ -73,6 +73,23 @@ function isCultureNote(record) {
     return record?.type === "lore" && String(record.subType ?? "").toLowerCase() === "culture";
 }
 
+/** The language each record states, by record, for the passes that run after this one. */
+const statedLanguages = new WeakMap();
+
+/**
+ * The language a note record states through its own `data.lang`, its culture
+ * or its parents, as {@link resolveNoteLanguages} found it. Unlike the
+ * record's `lang`, it is never the fallback: a note that states no language
+ * has none here.
+ *
+ * @param {Record<string, any>} record - A note record the resolver has walked.
+ * @returns {string|undefined} The code, or `undefined` where the note states
+ *   none.
+ */
+export function statedNoteLanguage(record) {
+    return statedLanguages.get(record);
+}
+
 /**
  * Write each note's language onto its record as `lang`, and each configured
  * language note's code onto its record as `languageCode`.
@@ -237,7 +254,10 @@ export function resolveNoteLanguages(
         const own = notes.get(
             canonicalKey(contentPackage, NOTE_SYSTEM, record.type, record.shortcode),
         );
-        record.lang = memo.get(own) ?? FALLBACK_LANGUAGE;
+        const stated = memo.get(own);
+        if (stated) statedLanguages.set(record, stated);
+        else statedLanguages.delete(record);
+        record.lang = stated ?? FALLBACK_LANGUAGE;
     }
 
     // Each configured language note carries its code.

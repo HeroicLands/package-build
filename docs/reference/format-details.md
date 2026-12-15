@@ -396,14 +396,20 @@ Any other top-level key is an error. To keep an author-only note beside the
 content, comment out its YAML lines with `#`. Comments remain valid YAML text
 and do not become data in the JSONL index, generated pages, or Foundry documents.
 
-`name` is a map with a required nonempty `full` string when present: the name a
-page, a compendium entry and an index print. Every other name the subject goes
-by is an ordered list of nonempty strings under the code of its language, a
-code [`languages:`](../configuration.md#languages) declares or `en`. A form
-under `en` that repeats `full`, ignoring case, is an error at the form. The
-first form in each list is that language's standard form. `name` may also
-contain `demonym`, a nonempty string naming one of the people the note stands
-for, a Rómandon word like `full` (`Vilérian` beside `Viléria`); a note states
+`name` is a map. Its `full`, a nonempty string, is the name a page, a
+compendium entry and an index print; a note may leave it out, and the name it
+prints is then the name in its language (below). `full` is the title English
+text uses: a Rómandon name for an in-world subject, an English one for an
+English-named subject. Every other name the subject goes by is listed under the
+code of its language, a code [`languages:`](../configuration.md#languages)
+declares or `en`, as an ordered list of nonempty strings or a map (below). The
+first form in a configured language's list is that language's standard form.
+Every form under `en` is an English alias of `full`: an alias is a declared
+name form, matched and searched as any form is, and never the note's title. An
+English alias that repeats `full`, ignoring case, is an error at the form.
+`name` may also contain `demonym`, a nonempty string naming one of the people
+the note stands for, a Rómandon word as every language form is (`Vilérian`
+beside `Viléria`); a note states
 it, and nothing derives it from `full`. Only a note that stands for a people
 states a demonym: a `lore` note of subType `culture` or `folk`, an
 `affiliation` of subType `polity`, or a `place` of subType `region` or
@@ -424,25 +430,78 @@ NPC, the first English form is its nickname. A being's homes belong in
 name: { full: Johnathan Lewis, en: [John, Long John], vyla: [juan juis] }
 ```
 
-**A configured language's names may be a map instead of a list.** A language
-that has a demonym of its own writes its names as a map of `full`, the name as
-that language writes it; `demonym`, its word for one of the people; and
-`other`, a list of any further forms. The map states `full`, `demonym` or both;
-`full` and `demonym` are nonempty strings, `other` is a list of nonempty
-strings, and `other` needs `full`, because it lists the forms after the
-standard one. Any other key in the map is an error at the key. The map's forms
-are `full` followed by `other`, so `vyl: [Vileira, Vileir]` and
-`vyl: { full: Vileira, other: [Vileir] }` list the same forms, and every reader
-of a note's forms (the infobox, search, the name catalog, the book index) reads
-them the same way. The map is for a language a configuration declares; `en`
-takes a list only, and a map under it is an error at the key. A language with
-no demonym of its own keeps the list.
+**A note that leaves `full` out prints the name in its language.** The name a
+page, a compendium entry, an index, a table of contents, a search entry and an
+SQL `name.full` column read is the first of:
+
+1. `full`, where the note writes it;
+2. the standard form of the note's one configured language: the first form of
+   a list, or a map's `full`;
+3. where several configured languages state a standard form, the one in the
+   note's language, which [a note's language](#a-notes-language) resolves
+   through `data.lang`, the note's culture and its parents.
+
+`en` is never a note's name: its forms are aliases of `full`, so an
+English-named subject writes `full`, and a note naming its subject in one
+configured language and in `en` prints the configured language's form.
+
+A note that writes no `full`, naming its subject in several languages with
+none of them its language, or naming it in no language, is an error at `name`
+(`frontmatter.name-unresolved`): neither `name.full` nor a name in the note's
+language. The name is never guessed. The content index writes the name onto the
+note's record, so every reader of the index, the SQL relations included, reads
+`name.full`; the note's file keeps what its author wrote, and no command writes
+the derived name into it.
+
+A river named only in its own language prints `Andara`:
+
+```yaml
+name: { vyl: [Andara, Andar] }
+```
+
+A note naming its subject in two languages prints the form in its own, `Kesh`:
+
+```yaml
+name: { vyl: [Tora], tar: [Kesh] }
+data: { lang: tar }
+```
+
+An English title for an in-world subject is written as `full`, and wins:
+
+```yaml
+name: { full: Giant Badger, vyl: [Brokha] }
+data: { lang: vyl }
+```
+
+A `full` that repeats the name the note would print without it, ignoring case,
+is a warning at `name.full` (`frontmatter.name-full-redundant`): leave it out.
+`name: {full: Andara, vyl: [Andara]}` is the river above written twice. A `full`
+repeating an English alias is the alias rule's error instead.
+
+**A language's names may be a map instead of a list.** A configured language
+writes its names as a map of `full`, the name as that language writes it;
+`demonym`, its word for one of the people; and `aliases`, a list of its further
+declared name forms. The map states at least one of the three; `full` and
+`demonym` are nonempty strings and `aliases` is a list of nonempty strings.
+`aliases` stands without `full` where the note's title comes from `name.full`.
+Any other key in the map is an error at the key. The map's forms are `full`
+followed by `aliases`, so `vyl: [Vileira, Vileir]` and
+`vyl: { full: Vileira, aliases: [Vileir] }` list the same forms, and every
+reader of a note's forms (the infobox, search, the name catalog, the book
+index) reads them the same way. A language with no demonym of its own may keep
+the list.
+
+Under `en` the map holds `aliases` alone: `en: [The Harbor]` and
+`en: { aliases: [The Harbor] }` say the same. The English title is `name.full`
+and the English demonym `name.demonym`, so `full` or `demonym` under `en` is an
+error at the key. There is no `name.aliases`: aliases sit under the code of
+their language.
 
 ```yaml
 name:
   full: Viléria
   demonym: Vilérian
-  aelw: { full: Vileira, demonym: Vileiran, other: [Vileir] }
+  aelw: { full: Vileira, demonym: Vileiran, aliases: [Vileir] }
   tar: [Vilerra]
 ```
 

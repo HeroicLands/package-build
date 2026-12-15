@@ -668,7 +668,7 @@ describe("an authored empty art value", () => {
 
     it("says nothing about a page heading, which is not an art path", () => {
         // A page's heading is `name.full`, and a blank one there is a finding
-        // of its own — a harder one, because the name is required.
+        // of its own: a written full name is never empty.
         const findings = lintNote(note("skill", {}, { name: { full: "" } }), { schemas });
 
         expect(findings.filter((f) => /not a valid art value/.test(f.message))).toHaveLength(0);
