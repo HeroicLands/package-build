@@ -247,6 +247,11 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A body states a range only when it has no seat.",
     },
     {
+        code: "place.location-coordinate",
+        description:
+            "A place's location.lat and location.long are null or numbers in range with at most five decimals.",
+    },
+    {
         code: "place.purpose-subtype",
         description: "Only a settlement, site or structure states a purpose.",
     },

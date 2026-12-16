@@ -47,6 +47,10 @@ describe("polity settlement contract", () => {
             "households",
             "economicFocus",
             "generatorSource",
+            "lat",
+            "long",
+            "shortcode",
+            "tributeTo",
         ]);
         expect(SETTLEMENTS_FIELD.kind).toBe("list");
     });

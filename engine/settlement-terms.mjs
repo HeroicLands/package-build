@@ -123,6 +123,17 @@ export function populationField(name) {
     };
 }
 
+/**
+ * What a polity's settlement list without any of the location keys reports.
+ * `off` reports nothing; `warning` or `error` reports each such row once the
+ * content has migrated. A list that carries some of the keys always errors on
+ * rows that lack the rest.
+ */
+export const SETTLEMENT_LOCATION_KEYS_UNMIGRATED = "off";
+
+/** The row keys that locate a settlement and tie it to its overlord. */
+export const SETTLEMENT_LOCATION_KEYS = Object.freeze(["lat", "long", "shortcode", "tributeTo"]);
+
 /** Fields declared by each settlement row. */
 export const SETTLEMENT_ROW_FIELDS = Object.freeze(
     [
@@ -182,6 +193,39 @@ export const SETTLEMENT_ROW_FIELDS = Object.freeze(
         HOUSEHOLDS_FIELD,
         ECONOMIC_FOCUS_FIELD,
         GENERATOR_SOURCE_FIELD,
+        {
+            name: "lat",
+            kind: "number",
+            nullable: true,
+            table: false,
+            shape: "a latitude in degrees from -90 to 90 with at most five decimals, or null",
+            describe: "Latitude in degrees; null until placed. Every row states the key.",
+        },
+        {
+            name: "long",
+            kind: "number",
+            nullable: true,
+            table: false,
+            shape: "a longitude in degrees above -180 and up to 180 with at most five decimals, or null",
+            describe: "Longitude in degrees; null until placed. Every row states the key.",
+        },
+        {
+            name: "shortcode",
+            kind: "string",
+            table: false,
+            shape: "a lowercase ASCII shortcode",
+            describe:
+                "A stable identity for the row, unique across all rows and note shortcodes, and the note's shortcode if the row is promoted to a note.",
+        },
+        {
+            name: "tributeTo",
+            kind: "string",
+            nullable: true,
+            table: false,
+            shape: "the shortcode of another row in this list or of a settlement note, or null",
+            describe:
+                "The shortcode of the castle or settlement this row pays tribute to; null for the polity's own seat.",
+        },
     ].map(Object.freeze),
 );
 /** Columns in the generated table. */

@@ -112,6 +112,33 @@ export const SETTLEMENT_RULES = ownedBy(
             description: "A settlement entry contains only declared fields.",
         },
         {
+            code: "settlement.row-location-keys",
+            description:
+                "A settlement row states lat, long, shortcode and tributeTo once its list carries any of them.",
+        },
+        {
+            code: "settlement.row-coordinate",
+            description:
+                "A settlement row's lat and long are null or numbers in range with at most five decimals.",
+        },
+        {
+            code: "settlement.row-shortcode",
+            description: "A settlement row's shortcode is lowercase ASCII text.",
+        },
+        {
+            code: "settlement.row-shortcode-duplicate",
+            description: "A settlement row's shortcode is used by no other row or note.",
+        },
+        {
+            code: "settlement.tribute-to",
+            description:
+                "A row's tributeTo is null or names another row of its list or a settlement note.",
+        },
+        {
+            code: "settlement.tribute-cycle",
+            description: "A row's tribute chain does not return to the row.",
+        },
+        {
             code: "settlement.heading",
             description: "A note has at most one Settlements heading with its standard anchor.",
         },

@@ -322,7 +322,15 @@ A polity (`affiliation`, `subType: polity`) lists settlements without notes in
 Location, holder and short notes may be omitted; supplied location is a place Address,
 and polity and holder accept an Address or a plain name. Fortification and stronghold
 may be omitted or null. Rows may also state households, economicFocus and generatorSource;
-settlement notes may state households and economicFocus. Culture notes may state a
+settlement notes may state households and economicFocus.
+
+Each row also carries `lat` and `long` (degrees, up to five decimals, or null), a `shortcode`
+and `tributeTo`. Latitude runs from -90 to 90 and longitude from above -180 to 180. A row's
+shortcode is lowercase ASCII and unique across all rows and all note shortcodes. `tributeTo` is
+null, the shortcode of another row in the same list, or the shortcode of a settlement note, and
+the chain never loops. A list that carries any of these four keys must carry all four on every
+row; a list that carries none stays valid until the content migrates. Place notes may state
+`data.location.lat` and `data.location.long` under the same rules. Culture notes may state a
 positive householdSize.
 
 A settlement with a note states its own facts in `data`, with `government`

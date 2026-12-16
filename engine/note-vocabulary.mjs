@@ -94,6 +94,7 @@ import { packForType } from "./ids.mjs";
 // What a place is next to and reachable from — the two relation lists and
 // the checks that hold them to their closed sets and to each other.
 import { checkBorders, checkRoutes } from "./place-relations.mjs";
+import { placeCoordinateCheck } from "./geo-coordinates.mjs";
 import { BORDER_FIELDS, ROUTE_FIELDS } from "./place-relation-terms.mjs";
 import {
     CALENDAR_FIELDS,
@@ -3193,6 +3194,22 @@ export const NOTE_VOCABULARY = Object.freeze({
                 : field.name === "households" ? { ...field, kind: "number" }
                 : field,
             ),
+            {
+                name: "location.lat",
+                kind: "number",
+                shape: "a latitude in degrees from -90 to 90 with at most five decimals, or null",
+                check: placeCoordinateCheck("lat"),
+                describe:
+                    "Latitude in degrees, at most five decimals (about one meter); null or absent when not placed.",
+            },
+            {
+                name: "location.long",
+                kind: "number",
+                shape: "a longitude in degrees above -180 and up to 180 with at most five decimals, or null",
+                check: placeCoordinateCheck("long"),
+                describe:
+                    "Longitude in degrees, at most five decimals (about one meter); null or absent when not placed.",
+            },
             {
                 name: "borders",
                 ...LIST,

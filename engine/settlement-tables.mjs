@@ -46,9 +46,12 @@ import { isGmNote, NOTE_VOCABULARY } from "./note-vocabulary.mjs";
 import {
     SETTLEMENT_COLUMNS,
     SETTLEMENT_ROW_FIELDS,
+    SETTLEMENT_LOCATION_KEYS,
+    SETTLEMENT_LOCATION_KEYS_UNMIGRATED,
     GENERATOR_SOURCE_FIELD,
     populationField,
 } from "./settlement-terms.mjs";
+import { coordinateProblem, placeCoordinateCheck, writtenNumber } from "./geo-coordinates.mjs";
 export {
     SETTLEMENTS_HEADING,
     SETTLEMENT_COLUMNS,
@@ -134,6 +137,8 @@ function corpusOf(index, charge = () => {}) {
     if (corpusCache.has(index)) return corpusCache.get(index);
     const nodes = new Map();
     const byRecord = new Map();
+    const noteShortcodes = new Map();
+    const rowShortcodes = new Map();
     const localNotes = index.notes ?? [];
     charge(localNotes.length + (index.foreign?.index?.size ?? 0));
     const notes = [...localNotes, ...(index.foreign?.index?.values() ?? [])];
@@ -184,6 +189,8 @@ function corpusOf(index, charge = () => {}) {
             const node = { key, note, fm, names: namesOf(fm), parents: [], direct: [] };
             nodes.set(key, node);
             byRecord.set(fm, node);
+            if (!noteShortcodes.has(fm.shortcode)) noteShortcodes.set(fm.shortcode, []);
+            noteShortcodes.get(fm.shortcode).push(node);
         }
     }
     const resolve = (value, type, sourcePackage) => {
@@ -308,6 +315,7 @@ function corpusOf(index, charge = () => {}) {
             if (!map(row)) continue;
             const name = nameKey(row.settlement);
             addTo(listedRows, name, context(row, node.fm.package));
+            if (typeof row.shortcode === "string") addTo(rowShortcodes, row.shortcode, node);
         }
         if (polity(node.fm)) {
             const above = ancestors(node.key);
@@ -332,6 +340,8 @@ function corpusOf(index, charge = () => {}) {
     const corpus = {
         nodes,
         byRecord,
+        noteShortcodes,
+        rowShortcodes,
         keyOf,
         resolve,
         ancestors,
@@ -835,6 +845,102 @@ export function checkSettlementTables(
                 );
         }
     };
+    const checkLocationKeys = (row, at, i, rows) => {
+        const migrated = rows.some(
+            (other) =>
+                map(other) && SETTLEMENT_LOCATION_KEYS.some((key) => Object.hasOwn(other, key)),
+        );
+        const missing = SETTLEMENT_LOCATION_KEYS.filter((key) => !Object.hasOwn(row, key));
+        if (missing.length && (migrated || SETTLEMENT_LOCATION_KEYS_UNMIGRATED !== "off"))
+            report(
+                "settlement.row-location-keys",
+                "settlements shape",
+                at,
+                `a row states ${SETTLEMENT_LOCATION_KEYS.join(", ")}; this row lacks ${missing.join(", ")}`,
+                migrated ? "error" : SETTLEMENT_LOCATION_KEYS_UNMIGRATED,
+            );
+        for (const axis of ["lat", "long"]) {
+            const path = [...at, axis];
+            const problem = coordinateProblem(
+                axis,
+                row[axis],
+                writtenNumber(note.raw ?? "", [...path]),
+            );
+            if (problem) report("settlement.row-coordinate", "settlement field", path, problem);
+        }
+        const code = row.shortcode;
+        if (code !== undefined && (typeof code !== "string" || !isAddressSegment(code)))
+            report(
+                "settlement.row-shortcode",
+                "settlement field",
+                [...at, "shortcode"],
+                "shortcode is lowercase ASCII letters and digits",
+            );
+        else if (typeof code === "string") {
+            const rowsWith = corpus.rowShortcodes.get(code) ?? [];
+            const inList = rows.filter((other) => map(other) && other.shortcode === code).length;
+            const elsewhere = rowsWith.filter((node) => node.fm !== fm).length;
+            const notes = corpus.noteShortcodes.get(code) ?? [];
+            if (inList > 1 || elsewhere > 0 || notes.length > 0)
+                report(
+                    "settlement.row-shortcode-duplicate",
+                    "duplicate settlement",
+                    [...at, "shortcode"],
+                    `shortcode ${code} is also used by ${
+                        notes.length ? "a note" : "another settlement row"
+                    }; row and note shortcodes are unique`,
+                );
+        }
+        const target = row.tributeTo;
+        if (target === undefined || target === null) return;
+        if (typeof target !== "string" || !target) {
+            report(
+                "settlement.tribute-to",
+                "settlement field",
+                [...at, "tributeTo"],
+                "tributeTo is a shortcode or null",
+            );
+            return;
+        }
+        const firstOf = new Map();
+        rows.forEach((other, j) => {
+            if (map(other) && typeof other.shortcode === "string" && !firstOf.has(other.shortcode))
+                firstOf.set(other.shortcode, j);
+        });
+        if (target === code) {
+            report(
+                "settlement.tribute-cycle",
+                "settlement field",
+                [...at, "tributeTo"],
+                "tributeTo names this row itself",
+            );
+            return;
+        }
+        if (!firstOf.has(target)) {
+            if (!(corpus.noteShortcodes.get(target) ?? []).some((node) => settlement(node.fm)))
+                report(
+                    "settlement.tribute-to",
+                    "settlement field",
+                    [...at, "tributeTo"],
+                    `tributeTo ${target} names no other row of this list and no settlement note`,
+                );
+            return;
+        }
+        const seen = new Set([i]);
+        let next = firstOf.get(target);
+        while (next !== undefined && !seen.has(next)) {
+            seen.add(next);
+            const onward = rows[next].tributeTo;
+            next = typeof onward === "string" ? firstOf.get(onward) : undefined;
+        }
+        if (next === i)
+            report(
+                "settlement.tribute-cycle",
+                "settlement field",
+                [...at, "tributeTo"],
+                `the tribute chain from ${code ?? "this row"} through ${target} returns to this row`,
+            );
+    };
     if (declaration !== undefined) {
         if (!polity(fm) || !Array.isArray(declaration)) {
             report(
@@ -867,6 +973,7 @@ export function checkSettlementTables(
                         `a row carries only ${SETTLEMENT_ROW_FIELDS.map((f) => f.name).join(", ")}`,
                     );
                 checkFacts(row, at, true);
+                checkLocationKeys(row, at, i, declaration);
                 const name = nameKey(row.settlement);
                 const named = corpus.resolve(row.settlement, "place", fm.package);
                 const context = corpus.context(row, fm.package);
@@ -1177,6 +1284,9 @@ export function assertSettlementRecords(
             },
         };
         return [
+            ...(note.fm.type === "place" ?
+                ["lat", "long"].flatMap((axis) => placeCoordinateCheck(axis)(note))
+            :   []),
             ...checkSettlementTables(note, {
                 index,
                 settlementExceptions: tracker,

@@ -3761,6 +3761,7 @@ one of them a status:
 | `engine/frontmatter`                      | supported |
 | `engine/generate`                         | supported |
 | `engine/generated-sections`               | internal  |
+| `engine/geo-coordinates`                  | internal  |
 | `engine/glossary-entries`                 | supported |
 | `engine/glossary-language`                | internal  |
 | `engine/heading-attributes`               | internal  |

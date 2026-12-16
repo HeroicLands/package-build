@@ -455,6 +455,8 @@ types:
             - notes
             - households
             - economicFocus
+            - location.lat
+            - location.long
             - borders
             - routes
             - world.equatorialCircumferenceKm
