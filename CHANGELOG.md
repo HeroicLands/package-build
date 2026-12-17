@@ -1,5 +1,28 @@
 # @heroiclands/package-build
 
+## 25.13.18
+
+**Content and notes**
+
+- Authors can list occupations once per culture and reuse their names and descriptions in character creation notes.
+- Players can choose an origin, a household livelihood and a trade, or roll on tables with separate odds for households and adventurers.
+- SQL queries can show the choices and roll ranges and list character creation notes separately from setting guides.
+- A polity's `data.seat` may now be the shortcode of a row in its own `data.settlements` list as well as a place note, and the row is read first.
+- A seat that names neither a row nor a note is still reported, and only a non-null `tributeTo` on the seat row triggers `settlement.seat-tribute`.
+- A seat row's population counts once in the polity's total, and a town, city or metropolis seat counts toward the urban share.
+- The content index adds `seatRow` to a polity whose seat is a row, readable from `sql` fences, and public output omits it for a secret seat.
+- A seat row's location places the polity in the generated currency tables.
+- A polity's `data.settlements` rows may state `estates` (a nonnegative whole number), `ruralPop` (a nonnegative number) and `district` (nonempty text). A settlement note may state `estates` and `ruralPop` (`settlement.estates`, `settlement.rural-pop`, `settlement.district`).
+- A polity may state `data.settlementMode`, either `full` or `index`, and `data.unit`, nonempty text naming the culture's own term for its unit (`settlement.mode`, `settlement.unit`).
+- A `full` polity with settlements now warns when its settlements, their populations and `ruralPop` figures account for under 90 percent or over 110 percent of its territorial population (`settlement.accounted-share`).
+- An `index` polity now warns about each row that is not a town, city or metropolis or that has fewer than 10,000 people (`settlement.index-row`).
+- An index polity's urban total sums its towns, cities and metropolises, subordinate polities' included, and the rural remainder is the territorial population minus it; neither is stored.
+- The complete population policy now counts `ruralPop` for a `full` polity and no longer requires an `index` polity to reach its minimum.
+- A culture note may list its measures in `data.units` as `{ term, kind, metric }` entries, and a lore note with the shortcode `commonmeasures` may list the measures every culture shares.
+- A region note may list crop yields in `data.yield`, and the lint reports a unit or area term that resolves nowhere or has the wrong kind.
+- A yield reads its terms from the culture named by `units`, or from the region's governing culture if `units` is omitted, and for each term that culture lacks it looks only in `commonmeasures`.
+- The content index adds `yields` to a region record with each weight-unit crop's `yieldKgPerHa`, readable from `sql` fences, and publishes `data.yield[].units` as a qualified Address.
+
 ## 25.13.17
 
 **Content and notes**
