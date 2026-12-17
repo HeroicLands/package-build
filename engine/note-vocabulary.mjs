@@ -2347,7 +2347,8 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ...SECRET_LINK,
                 ref: "place",
                 accepts: ["place"],
-                describe: "Where the affiliation's authority sits.",
+                describe:
+                    "Where the affiliation's authority sits: a place note, or on a polity the bare shortcode of a row in its own `data.settlements`, which is read before any note. A seat row has a null `tributeTo`.",
             },
             {
                 name: "range",

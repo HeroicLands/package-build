@@ -50,6 +50,7 @@ import {
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
 import { fitsKind, isPlainMap } from "./data-keys.mjs";
 import { isSecretReference, referenceValue } from "./secret-references.mjs";
+import { seatRowOf } from "./settlement-seat.mjs";
 
 export {
     COIN_FIELDS,
@@ -547,9 +548,15 @@ export function currencyTableMarkdown(
 
     const regionOf = (polity) => {
         const data = polity.data ?? {};
+        const hidden = isSecretReference(data.seat) && audience !== "all";
+        const row = hidden ? undefined : seatRowOf(polity, polity.package ?? contentPackage);
+        // A seat that names a row sits where that row's location says.
         const seat =
-            isSecretReference(data.seat) && audience !== "all" ?
-                undefined
+            hidden ? undefined
+            : row ?
+                isSecretReference(row.location) && audience !== "all" ?
+                    undefined
+                :   referenceValue(row.location)
             :   referenceValue(data.seat);
         const start = seat ?? (Array.isArray(data.range) ? data.range[0] : undefined);
         if (start === undefined || start === null || start === "") return undefined;

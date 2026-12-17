@@ -476,6 +476,17 @@ null when the two differ; a dependent package cannot recover that actual figure
 from the public index. See the [population authoring guide](authoring/frontmatter.md#population-figures) for private delivery
 and examples.
 
+A polity's `data.seat` is either a place note or the shortcode of a row in the polity's own
+`data.settlements` list, written bare. The build looks for the row first. Row and note shortcodes
+are unique, so a shortcode names one or the other. A seat that names neither is an error. A seat
+row has `tributeTo` null; any other value is `settlement.seat-tribute`. A seat row counts once in
+the polity's accounted total and its population is the row's `population.actual`, so the urban
+share and completeness rules read the row as they read a seat note. A superior polity lists a
+subordinate's seat row as a direct subject. When the row later becomes a settlement note with the
+same shortcode, the seat needs no change. The content index adds `seatRow`, the row's shortcode,
+to the record of a polity whose seat is a row, and leaves `data.seat` as the published Address on
+every polity. A `sql` fence tests `seatRow IS NOT NULL` to tell a row seat from a note seat.
+
 `data.population` on an affiliation counts its members. A polity's separate
 `data.territorial_population` counts inhabitants: listed and noted settlements
 throughout its subordinate chain must not exceed that total. Towns, cities, and metropolises must not exceed the configured urban share, ten percent by default.

@@ -56,6 +56,7 @@ import {
     ACCOUNTED_SHARE_MAX,
     populationField,
 } from "./settlement-terms.mjs";
+import { seatRowOf } from "./settlement-seat.mjs";
 import { coordinateProblem, placeCoordinateCheck, writtenNumber } from "./geo-coordinates.mjs";
 export {
     SETTLEMENTS_HEADING,
@@ -328,7 +329,12 @@ function corpusOf(index, charge = () => {}) {
             addTo(owners, node.key, node);
             for (const key of above) addTo(owners, key, node);
             for (const key of node.direct) addTo(children, key, node);
-            const seat = resolve(referenceValue(node.fm.data?.seat), "place", node.fm.package);
+            // A seat naming a row of the polity's own list is counted with
+            // that list; only a seat note joins the polity's noted settlements.
+            const seat =
+                seatRowOf(node.fm, node.fm.package) ? undefined : (
+                    resolve(referenceValue(node.fm.data?.seat), "place", node.fm.package)
+                );
             if (seat && settlement(seat.fm)) addTo(notedByOwner, node.key, seat);
         }
         if (settlement(node.fm)) {
@@ -1007,6 +1013,17 @@ export function checkSettlementTables(
                     );
                 checkFacts(row, at, true);
                 checkLocationKeys(row, at, i, declaration);
+                if (
+                    seatRowOf(fm, fm.package ?? index.contentPackage) === row &&
+                    row.tributeTo !== undefined &&
+                    row.tributeTo !== null
+                )
+                    report(
+                        "settlement.seat-tribute",
+                        "settlement field",
+                        [...at, "tributeTo"],
+                        `${row.shortcode} is this polity's seat, so its tributeTo is null`,
+                    );
                 const name = nameKey(row.settlement);
                 const named = corpus.resolve(row.settlement, "place", fm.package);
                 const context = corpus.context(row, fm.package);
@@ -1426,8 +1443,19 @@ function sameRow(corpus, a, b) {
 function directRows(corpus, owner) {
     const rows = rowsOf(corpus, owner, false);
     for (const child of corpus.children.get(owner.key) ?? []) {
-        const seat = corpus.resolve(referenceValue(child.fm.data?.seat), "place", child.fm.package);
-        if (seat && settlement(seat.fm)) {
+        const seatRow = seatRowOf(child.fm, child.fm.package);
+        const seat =
+            seatRow ? undefined : (
+                corpus.resolve(referenceValue(child.fm.data?.seat), "place", child.fm.package)
+            );
+        if (seatRow) {
+            if (!rows.some((r) => r.source === child && r.shortcode === seatRow.shortcode))
+                rows.push({
+                    ...seatRow,
+                    polity: seatRow.polity ?? child.key,
+                    source: child,
+                });
+        } else if (seat && settlement(seat.fm)) {
             if (!rows.some((r) => r.noted && r.settlement === seat.key))
                 rows.push({
                     ...seat.fm.data,

@@ -52,6 +52,7 @@
  * @module
  */
 
+import { seatRowOf } from "./settlement-seat.mjs";
 import { createExceptionTracker } from "./diagnostic-rules.mjs";
 import { createPackageDiagnosticRuleRegistry } from "./rule-registry.mjs";
 import { documentationMetadataProblems } from "./documentation-commands.mjs";
@@ -782,6 +783,10 @@ function checkDataReferences(note, field, value, segments, context, index) {
                 rule = "content.address-note-system";
             } else if (
                 index?.addressHit &&
+                !(
+                    field.name === "seat" &&
+                    seatRowOf(note.fm, index.contentPackage ?? context?.package)
+                ) &&
                 (!slot || slot.declines !== undefined) &&
                 !index.addressHit(renderAddress(tuple))
             ) {

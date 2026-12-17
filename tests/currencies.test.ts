@@ -850,6 +850,67 @@ describe("the table's audiences", () => {
         }
     });
 
+    it("places a polity whose seat is a row at that row's location", () => {
+        const location = { settlement: "Keep", shortcode: "keep", location: "place-vale" };
+        const f = tree({
+            extra: [
+                polity("rowseat", {
+                    seat: "keep",
+                    settlements: [location],
+                    currency: [{ address: "coin" }],
+                }),
+                polity("secretrow", {
+                    seat: "hold",
+                    settlements: [
+                        {
+                            settlement: "Hold",
+                            shortcode: "hold",
+                            location: { ref: "place-vale", secret: true },
+                        },
+                    ],
+                    currency: [{ address: "coin" }],
+                }),
+            ],
+        });
+        try {
+            const records = indexRecordsFor({ contentBase: f.root, skipDirectories: [] });
+            const row = (name: string, audience: "public" | "all") =>
+                currencyTableMarkdown(records, { contentPackage: "sohl", audience })
+                    .split("\n")
+                    .find((line) => line.startsWith(`| [[sohl-note-affiliation-${name}|]]`));
+            expect(row("rowseat", "public")).toContain("| [[sohl-note-place-vale|]] |");
+            expect(row("secretrow", "public")).toContain("| — | — |");
+            expect(row("secretrow", "all")).toContain("| [[sohl-note-place-vale|]] |");
+        } finally {
+            f.dispose();
+        }
+    });
+
+    it("does not follow a secret seat row to its location in public output", () => {
+        const f = tree({
+            extra: [
+                polity("veiled", {
+                    seat: { ref: "keep", secret: true },
+                    settlements: [
+                        { settlement: "Keep", shortcode: "keep", location: "place-vale" },
+                    ],
+                    currency: [{ address: "coin" }],
+                }),
+            ],
+        });
+        try {
+            const records = indexRecordsFor({ contentBase: f.root, skipDirectories: [] });
+            const row = (audience: "public" | "all") =>
+                currencyTableMarkdown(records, { contentPackage: "sohl", audience })
+                    .split("\n")
+                    .find((line) => line.startsWith("| [[sohl-note-affiliation-veiled|]]"));
+            expect(row("public")).toContain("| — | — |");
+            expect(row("all")).toContain("| [[sohl-note-place-vale|]] |");
+        } finally {
+            f.dispose();
+        }
+    });
+
     it("gives a public note no GM-tagged polity or currency note, and a GM note all of them", () => {
         const f = tree({
             gmBody: REQUEST,

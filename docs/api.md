@@ -3957,6 +3957,7 @@ one of them a status:
 | `engine/settlement-placement`             | internal  |
 | `engine/settlement-population`            | internal  |
 | `engine/settlement-rules`                 | internal  |
+| `engine/settlement-seat`                  | internal  |
 | `engine/settlement-selection`             | internal  |
 | `engine/settlement-source`                | internal  |
 | `engine/settlement-tables`                | supported |

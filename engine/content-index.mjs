@@ -165,6 +165,7 @@ import { derivedSections } from "./derived-sections.mjs";
 import { officeBodyKey, officeHolders } from "./office-holders.mjs";
 import { inheritDistrictGovernments } from "./holdings.mjs";
 import { computeYields, measureLookup } from "./measures.mjs";
+import { seatRowOf } from "./settlement-seat.mjs";
 // One reader for a note's anchors, shared with the link checker and with the
 // builds that emit a link. Re-exported because this is where callers
 // have always addressed it.
@@ -805,6 +806,24 @@ function attachYields(records, { contentPackage, foreignRecord, addressContext }
 }
 
 /**
+ * Give each polity whose `data.seat` names a row of its own `data.settlements`
+ * list the `seatRow` the index derives: that row's shortcode.
+ *
+ * `data.seat` itself stays a published Address on every polity, so a column
+ * reads one shape; `seatRow` tells a consumer that the Address names a row, not
+ * a place note.
+ *
+ * @param {object[]} records - The index records.
+ */
+function attachSeatRows(records) {
+    for (const record of records) {
+        if (!isNoteRecord(record) || record.documents) continue;
+        const row = seatRowOf(record, record.package);
+        if (row) record.seatRow = row.shortcode;
+    }
+}
+
+/**
  * Derive every index record belonging to one parsed note.
  * @param {Parameters<typeof buildIndexRecord>[0]} options - Authored note and its context.
  */
@@ -1115,7 +1134,10 @@ export function resolveCultures(
 
         if (type !== "affiliation" || subType !== POLITY_SUBTYPE) return NO_CULTURE;
         const seatRef = referenceValue(record.data?.seat);
-        const seat = addressKey(seatRef) ? seatRef : undefined;
+        // A seat that names a row of the polity's own list is no place, so it
+        // contributes no culture.
+        const seat =
+            addressKey(seatRef) && !seatRowOf(record, record.package) ? seatRef : undefined;
         const seatRecord = seat ? recordOf(seat) : undefined;
         const places = [
             ...(seat ? [seat] : []),
@@ -1623,6 +1645,7 @@ export function collectContentIndex(
     // A district stating no government falls under its parent's.
     inheritDistrictGovernments(records, { foreignRecord });
     attachYields(records, { contentPackage, foreignRecord, addressContext });
+    attachSeatRows(records);
     const cultureNotes = records
         .filter((record) => isNoteRecord(record) && record.type === "lore")
         .map((record) => ({

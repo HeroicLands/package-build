@@ -12,6 +12,7 @@
  */
 
 /** Assemble on-demand settlement calculations from one captured content session. @module */
+import { seatRowOf } from "./settlement-seat.mjs";
 import { isSecretReference, referenceValue } from "./secret-references.mjs";
 import { fitsKind } from "./data-keys.mjs";
 import { populationActual } from "./population-values.mjs";
@@ -325,7 +326,11 @@ export function prepareSettlementInputs(
                 );
             }
         }
-        if (record.type === "affiliation" && record.data?.seat != null) {
+        if (
+            record.type === "affiliation" &&
+            record.data?.seat != null &&
+            !seatRowOf(record, record.package)
+        ) {
             const value = referenceValue(record.data.seat);
             const written =
                 value instanceof AddressLink ? value.target

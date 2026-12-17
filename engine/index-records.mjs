@@ -53,6 +53,9 @@ import { isAddressTuple } from "./address.mjs";
  * `yields` lists, on a region that states `data.yield`, each crop yield the
  * index computed in kilograms per hectare.
  *
+ * `seatRow` is, on a polity whose `data.seat` names a row of its own
+ * `data.settlements` list, that row's shortcode. `data.seat` stays an Address.
+ *
  * Both are checked rather than assumed: `folder` is real frontmatter on most
  * notes, so the neighbouring names are close enough to a real key that a silent
  * overwrite is a plausible future rather than a hypothetical one.
@@ -82,6 +85,7 @@ export const DERIVED_KEYS = Object.freeze([
     "namedImages",
     "authoredItems",
     "yields",
+    "seatRow",
 ]);
 
 /**

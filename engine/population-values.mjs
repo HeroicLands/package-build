@@ -166,6 +166,8 @@ export function projectPopulationFrontmatter(fm, audience = "public", options = 
                     return row;
                 return { ...row, population: projectPopulation(row.population, audience) };
             });
+    // The seat row names the secret seat when the seat itself is withheld.
+    if (audience === "public" && hasPrivateMarker(data.seat)) delete visible.seatRow;
     return { ...visible, data: projected };
 }
 
