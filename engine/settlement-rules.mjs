@@ -76,6 +76,36 @@ export const SETTLEMENT_RULES = ownedBy(
             description: "Households is a nonnegative whole number or null.",
         },
         {
+            code: "settlement.estates",
+            description: "Estates is a nonnegative whole number.",
+        },
+        {
+            code: "settlement.rural-pop",
+            description: "Rural population is a nonnegative number.",
+        },
+        {
+            code: "settlement.district",
+            description: "A settlement row's district is nonempty text.",
+        },
+        {
+            code: "settlement.mode",
+            description: "A polity's settlement mode is full or index.",
+        },
+        {
+            code: "settlement.unit",
+            description: "A polity's unit term is nonempty text.",
+        },
+        {
+            code: "settlement.accounted-share",
+            description:
+                "A full polity accounts for 90 to 110 percent of its territorial population.",
+        },
+        {
+            code: "settlement.index-row",
+            description:
+                "An index polity lists only towns and cities of at least the cut-off (10,000).",
+        },
+        {
             code: "settlement.economic-focus",
             description: "Economic focus is nonempty text.",
         },

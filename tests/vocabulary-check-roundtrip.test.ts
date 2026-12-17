@@ -44,7 +44,15 @@ function kindAndCheckFields() {
  * one small fetched corpus rather than each inventing its own.
  */
 const HITS: Record<string, unknown> = {
-    "thalorna-note-lore-cultureone": { subType: "culture" },
+    "thalorna-note-lore-cultureone": {
+        subType: "culture",
+        data: {
+            units: [
+                { term: "mu", kind: "area", metric: 0.5 },
+                { term: "dan", kind: "weight", metric: 60 },
+            ],
+        },
+    },
     "thalorna-note-lore-calendarone": { subType: "calendar" },
     "thalorna-note-skill-languageone": { subType: "language" },
     "thalorna-note-skill-languagetwo": { type: "skill", subType: "language" },
@@ -153,6 +161,8 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             "borders",
             "routes",
             "english",
+            "location.lat",
+            "location.long",
         ],
         fm: () => ({
             type: "place",
@@ -177,6 +187,19 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
                 english: { demonym: "Vylarian", reading: "vy-LAIR-ee-un", land: "Vylaria" },
                 borders: [{ to: "korrath", bearing: "N" }],
                 routes: [{ to: "tolvern", bearing: "N", mode: "land", days: 5 }],
+                location: { lat: 10.5, long: -20.25 },
+            },
+        }),
+    },
+    "place:region": {
+        covers: ["yield"],
+        fm: () => ({
+            type: "place",
+            subType: "region",
+            shortcode: "vylarplain",
+            data: {
+                culture: "cultureone",
+                yield: [{ crop: "wheat", value: 12, unit: "dan", per: "mu" }],
             },
         }),
     },
@@ -263,6 +286,7 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             "items",
             "householdSize",
             "english",
+            "units",
         ],
         fm: () => ({
             type: "lore",
@@ -271,6 +295,7 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             data: {
                 parents: [],
                 householdSize: 4.5,
+                units: [{ term: "mu", kind: "area", metric: 0.5, plural: "mus" }],
                 english: { demonym: "Nordman", reading: "NORD-mun", plural: "Nordmen" },
                 items: [{ model: "miscgear-rope", chance: 40 }],
                 vehicleAppearanceProfile: [

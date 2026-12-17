@@ -112,6 +112,8 @@ types:
             - population
             - territorial_population
             - settlements
+            - settlementMode
+            - unit
             - economy
             - currency
             - lore
@@ -456,6 +458,8 @@ types:
             - notes
             - households
             - economicFocus
+            - estates
+            - ruralPop
             - location.lat
             - location.long
             - yield

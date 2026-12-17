@@ -118,7 +118,8 @@ import {
 import { checkDatedOffices } from "./office-holders.mjs";
 import { checkUniqueItem } from "./unique-items.mjs";
 import { checkPlaceKind } from "./place-kinds.mjs";
-import { checkUnits, checkYield, UNIT_FIELDS, YIELD_FIELDS } from "./measures.mjs";
+import { checkUnits, checkYield } from "./measures.mjs";
+import { UNIT_FIELDS, YIELD_FIELDS } from "./measure-fields.mjs";
 import { checkAffiliationRankFloor, checkRankLadder } from "./rank-ladder.mjs";
 import { COIN_FIELDS, POLITY_CURRENCY_FIELDS } from "./currency-terms.mjs";
 import {
@@ -188,6 +189,8 @@ import { checkSettlementTables } from "./settlement-tables.mjs";
 import { checkMarket } from "./market-class.mjs";
 import {
     SETTLEMENTS_FIELD,
+    SETTLEMENT_MODE_FIELD,
+    POLITY_UNIT_FIELD,
     SETTLEMENT_ROW_FIELDS,
     SETTLEMENT_TYPES,
     populationField,
@@ -2362,6 +2365,8 @@ export const NOTE_VOCABULARY = Object.freeze({
                     "A polity's territorial population, separate from its membership; required with a seat, a governed settlement, or subordinate polities, and not with a null seat alone. Listed settlements must not exceed it, and towns, cities, and metropolises must meet the configured urban-share limit. Complete mode instead requires the listed total within five percent.",
             },
             SETTLEMENTS_FIELD,
+            SETTLEMENT_MODE_FIELD,
+            POLITY_UNIT_FIELD,
             {
                 name: "economy",
                 ...LINKS,
@@ -3194,6 +3199,8 @@ export const NOTE_VOCABULARY = Object.freeze({
                     "notes",
                     "households",
                     "economicFocus",
+                    "estates",
+                    "ruralPop",
                 ].includes(field.name),
             ).map(({ required, ...field }) =>
                 field.name === "type" ?
@@ -3205,7 +3212,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                             "The type of settlement or site; allowed values depend on the place subtype.",
                     }
                 : field.name === "market" ? { ...field, allowed: undefined, check: checkMarket }
-                : field.name === "households" ? { ...field, kind: "number" }
+                : ["households", "estates"].includes(field.name) ? { ...field, kind: "number" }
                 : field,
             ),
             {

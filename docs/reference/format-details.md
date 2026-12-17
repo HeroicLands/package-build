@@ -6657,6 +6657,11 @@ rank names the standing, and the standing says.
 | `settlements[].long`                            | `number` or null                                                          | Longitude in degrees above -180 and up to 180, at most five decimals; required like `lat`.                                                                                     |
 | `settlements[].shortcode`                       | lowercase ASCII text                                                      | Stable identity of the row; unique across all rows and all note shortcodes, and the note's shortcode if the row is promoted.                                                   |
 | `settlements[].tributeTo`                       | shortcode or null                                                         | The shortcode of another row in this list or of a settlement note that this settlement pays; null for the polity's own seat. A row never pays itself, and a chain never loops. |
+| `settlements[].estates`                         | nonnegative whole number                                                  | Dependent holdings around the settlement; optional.                                                                                                                            |
+| `settlements[].ruralPop`                        | nonnegative `number`                                                      | Rural population in the settlement's lands and on its estates; optional.                                                                                                       |
+| `settlements[].district`                        | nonempty text                                                             | The culture's own name for the grouping the settlement lies in; optional.                                                                                                      |
+| `settlementMode`                                | `full` or `index`                                                         | How completely the polity lists its settlements; optional. See [a polity's settlements table](#a-politys-settlements-table).                                                   |
+| `unit`                                          | nonempty text                                                             | The culture's own term for the polity's unit, such as province, district, tribute or shire; optional.                                                                          |
 | `economy`                                       | `Address[]`                                                               | Economic life: `affiliation` or `lore` Addresses, with an explicit type and no default                                                                                         |
 | `currency`                                      | `{ address, code?, par?, comments? }[]` or `[{ none }]`                   | The currencies a polity uses — see [currencies](#currencies)                                                                                                                   |
 | `currency[].address`                            | `Address`                                                                 | The currency note, a `lore` note stating `data.currency`                                                                                                                       |
@@ -9513,6 +9518,8 @@ in their parent's **Within** section under **Districts** and **Routes**.
 | `population.apparent`             | `number` or null, optional                                                         | The public figure; omitted uses actual, and null means unknown.                                                                                                                                                                                    |
 | `households`                      | nonnegative whole number or null                                                   | Exact household count; null means unknown.                                                                                                                                                                                                         |
 | `economicFocus`                   | text                                                                               | The settlement's primary livelihood.                                                                                                                                                                                                               |
+| `estates`                         | nonnegative whole number                                                           | Dependent holdings around the settlement: manors, farms, villages or whatever the culture calls them.                                                                                                                                              |
+| `ruralPop`                        | nonnegative `number`                                                               | Rural population living in the settlement's lands and on its estates.                                                                                                                                                                              |
 | `government`                      | `Address`, `{ref: Address, secret: true}`, or `null` (default type: `affiliation`) | Governing affiliation; explicit null means complete anarchy. Omission warns only for positive population.                                                                                                                                          |
 | `government.ref`                  | `Address`, required in the secret form                                             | Actual government, with default target type `affiliation`                                                                                                                                                                                          |
 | `government.secret`               | literal `true`, required in the secret form                                        | Keeps the relationship private                                                                                                                                                                                                                     |
@@ -9842,6 +9849,62 @@ constant. A settlement's `economicFocus` names its primary livelihood, such as
 `agrarian`, `fishing`, `hunting`, `trapping`, `mining`, `trading`, or
 `subsistence`. This vocabulary is open. A mining settlement on savannah is
 valid; its livelihood does not assert a mineral deposit.
+
+A listed row may state `estates`, a nonnegative whole number counting the dependent
+holdings around the settlement (manors, farms, villages or whatever the culture
+calls them), `ruralPop`, a nonnegative number for the rural population living in
+its lands and on those estates, and `district`, nonempty text naming the grouping
+the settlement lies in in the culture's own words. A settlement note may state
+`estates` and `ruralPop` as well.
+
+A polity may state `data.settlementMode` as `full` or `index`, and `data.unit` as
+nonempty text for the culture's own term for its unit. A `full` polity lists key
+settlements with their estates and detailed population. When it has settlements,
+the polity's accounted population is the actual population of every listed and
+noted settlement of the polity and its subordinate polities plus every `ruralPop`
+figure; `settlement.accounted-share` warns when that is under 90 percent or over
+110 percent of its territorial population. The complete population policy counts the
+same way. An `index` polity lists only towns, cities and metropolises of at least
+10,000 people. Its urban total is the sum of the actual populations of every town, city and
+metropolis listed or noted for the polity and for its subordinate polities, the same
+sum the urban-share limit reads. Its rural remainder is the territorial population
+minus that total, and neither figure is stored. The example below stays within the
+default urban-share limit of 10 percent. The complete policy does not require an index polity to reach its
+minimum. `settlement.index-row` warns about a row that is not a town, city or
+metropolis or that has an actual population under 10,000. A polity with no mode, or
+with no settlements, gets neither warning.
+
+A full polity:
+
+```yaml
+data:
+  settlementMode: full
+  unit: shire
+  territorial_population: { actual: 1000 }
+  settlements:
+    - settlement: Ash Ford
+      polity: affiliation-council
+      type: village
+      population: { actual: 100 }
+      market: local
+      estates: 6
+      ruralPop: 880
+      district: Ash Hundred
+```
+
+An index polity:
+
+```yaml
+data:
+  settlementMode: index
+  territorial_population: { actual: 200000 }
+  settlements:
+    - settlement: Highport
+      polity: affiliation-council
+      type: city
+      population: { actual: 20000 }
+      market: regional
+```
 
 A listed row's optional `generatorSource` identifies its map origin with a
 nonempty `mapId`, `kind` of `cell` or `burg`, and a nonnegative integer `id`.

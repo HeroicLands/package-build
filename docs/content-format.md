@@ -329,7 +329,66 @@ and `tributeTo`. Latitude runs from -90 to 90 and longitude from above -180 to 1
 shortcode is lowercase ASCII and unique across all rows and all note shortcodes. `tributeTo` is
 null, the shortcode of another row in the same list, or the shortcode of a settlement note, and
 the chain never loops. A list that carries any of these four keys must carry all four on every
-row; a list that carries none stays valid until the content migrates. Place notes may state
+row; a list that carries none stays valid until the content migrates.
+
+A row may also state `estates` (a nonnegative whole number: the dependent holdings around
+the settlement, such as manors, farms or villages), `ruralPop` (a nonnegative number: the rural
+population in its lands and on those estates) and `district` (nonempty text: the culture's
+own name for the grouping the settlement lies in). A settlement note may state `estates` and
+`ruralPop` too.
+
+A polity may state `data.settlementMode`, either `full` or `index`, and `data.unit`, the
+culture's own term for the polity's unit (province, district, tribute, shire), as nonempty text.
+In `full` mode the polity lists key settlements with estates and detailed population. A full
+polity with settlements warns when its accounted population is below 90 percent or above 110
+percent of its territorial population (`settlement.accounted-share`). The accounted population
+is the actual population of every listed and noted settlement of the polity and its subordinate
+polities plus every `ruralPop`; the complete population policy counts the same way.
+
+In `index` mode the polity lists only towns, cities and metropolises of at least 10,000 people.
+Its urban total is the sum of the actual populations of every town, city and metropolis listed
+or noted for the polity and for its subordinate polities, the same sum the urban-share limit
+reads. Its rural remainder is the territorial population minus that total. Neither figure is
+stored. The urban total of 20,000 in the example below stays within the default urban-share limit
+of 10 percent of 200,000. The complete
+population policy does not require an index polity to reach its minimum, since the rural
+remainder stays unlisted. An index polity warns for each row that is not a town, city or
+metropolis, or that has an actual population under 10,000 (`settlement.index-row`). A polity
+with no mode, or with no settlements, gets neither warning.
+
+A full polity:
+
+```yaml
+data:
+  settlementMode: full
+  unit: shire
+  territorial_population: { actual: 1000 }
+  settlements:
+    - settlement: Ash Ford
+      polity: affiliation-council
+      type: village
+      population: { actual: 100 }
+      market: local
+      estates: 6
+      ruralPop: 880
+      district: Ash Hundred
+```
+
+An index polity:
+
+```yaml
+data:
+  settlementMode: index
+  territorial_population: { actual: 200000 }
+  settlements:
+    - settlement: Highport
+      polity: affiliation-council
+      type: city
+      population: { actual: 20000 }
+      market: regional
+```
+
+Place notes may state
 `data.location.lat` and `data.location.long` under the same rules. Culture notes may state a
 positive householdSize.
 

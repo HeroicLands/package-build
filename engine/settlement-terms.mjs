@@ -57,6 +57,65 @@ export const ECONOMIC_FOCUS_FIELD = Object.freeze({
     describe: "The settlement's primary livelihood.",
     table: false,
 });
+/** The count of dependent holdings around a settlement. */
+export const ESTATES_FIELD = Object.freeze({
+    name: "estates",
+    kind: "integer",
+    kindChecked: true,
+    shape: "a nonnegative whole number",
+    describe:
+        "How many dependent holdings lie around the settlement: manors, farms, villages or whatever the culture calls them.",
+    table: false,
+});
+/** The rural population living in a settlement's lands and on its estates. */
+export const RURAL_POP_FIELD = Object.freeze({
+    name: "ruralPop",
+    kind: "number",
+    kindChecked: true,
+    shape: "a nonnegative number",
+    describe: "Rural population living in the settlement's lands and on its estates.",
+    table: false,
+});
+/** The culture's own name for the grouping a settlement lies in. */
+export const DISTRICT_FIELD = Object.freeze({
+    name: "district",
+    kind: "string",
+    kindChecked: true,
+    shape: "a nonempty name",
+    describe: "The culture's own name for the grouping the settlement lies in.",
+    table: false,
+});
+
+/** The settlement modes a polity declares. */
+export const SETTLEMENT_MODES = Object.freeze(["full", "index"]);
+/** A polity's settlement mode: how fully its settlements are listed. */
+export const SETTLEMENT_MODE_FIELD = Object.freeze({
+    name: "settlementMode",
+    kind: "string",
+    kindChecked: true,
+    shape: "full or index",
+    describe:
+        "How completely the polity lists its settlements. `full` lists key settlements with estates and detailed population; `index` states a realm total, an urban total and a flat list of cities and towns above the cut-off, with no villages.",
+});
+/** A polity's own term for its unit. */
+export const POLITY_UNIT_FIELD = Object.freeze({
+    name: "unit",
+    kind: "string",
+    kindChecked: true,
+    shape: "nonempty text",
+    describe:
+        "The culture's own term for this polity's unit (province, district, tribute, shire), used in generated text and tables.",
+});
+
+/** The settlement types an `index` polity may list. */
+export const INDEX_SETTLEMENT_TYPES = Object.freeze(["town", "city", "metropolis"]);
+/** The least population an `index` polity lists for a settlement. */
+export const INDEX_CUTOFF = 10000;
+/** The least share of a `full` polity's territorial population its settlements account for. */
+export const ACCOUNTED_SHARE_MIN = 0.9;
+/** The most a `full` polity's accounted population may exceed its territorial population. */
+export const ACCOUNTED_SHARE_MAX = 1.1;
+
 /** Map identity associated with a generated settlement row. */
 export const GENERATOR_SOURCE_FIELD = Object.freeze({
     name: "generatorSource",
@@ -193,6 +252,9 @@ export const SETTLEMENT_ROW_FIELDS = Object.freeze(
         HOUSEHOLDS_FIELD,
         ECONOMIC_FOCUS_FIELD,
         GENERATOR_SOURCE_FIELD,
+        ESTATES_FIELD,
+        RURAL_POP_FIELD,
+        DISTRICT_FIELD,
         {
             name: "lat",
             kind: "number",

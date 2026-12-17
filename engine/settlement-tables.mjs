@@ -49,6 +49,11 @@ import {
     SETTLEMENT_LOCATION_KEYS,
     SETTLEMENT_LOCATION_KEYS_UNMIGRATED,
     GENERATOR_SOURCE_FIELD,
+    SETTLEMENT_MODES,
+    INDEX_SETTLEMENT_TYPES,
+    INDEX_CUTOFF,
+    ACCOUNTED_SHARE_MIN,
+    ACCOUNTED_SHARE_MAX,
     populationField,
 } from "./settlement-terms.mjs";
 import { coordinateProblem, placeCoordinateCheck, writtenNumber } from "./geo-coordinates.mjs";
@@ -739,6 +744,34 @@ export function checkSettlementTables(
                 [...at, "economicFocus"],
                 "economicFocus is nonempty text",
             );
+        if (row.estates !== undefined && !(Number.isSafeInteger(row.estates) && row.estates >= 0))
+            report(
+                "settlement.estates",
+                "settlement field",
+                [...at, "estates"],
+                "estates is a nonnegative whole number",
+            );
+        if (
+            row.ruralPop !== undefined &&
+            !(
+                typeof row.ruralPop === "number" &&
+                Number.isFinite(row.ruralPop) &&
+                row.ruralPop >= 0
+            )
+        )
+            report(
+                "settlement.rural-pop",
+                "settlement field",
+                [...at, "ruralPop"],
+                "ruralPop is a nonnegative number",
+            );
+        if (listed && row.district !== undefined && !text(row.district))
+            report(
+                "settlement.district",
+                "settlement field",
+                [...at, "district"],
+                "district is nonempty text",
+            );
         if (listed && row.generatorSource !== undefined && !map(row.generatorSource))
             report(
                 "settlement.generator-source-map",
@@ -1031,6 +1064,30 @@ export function checkSettlementTables(
     if (!polity(fm) || !self) return findings;
     for (const [i, parent] of (Array.isArray(fm.data?.parents) ? fm.data.parents : []).entries())
         checkRef(parent, ["affiliation"], ["data", "parents", i], true);
+    const mode = fm.data?.settlementMode;
+    if (mode !== undefined && !SETTLEMENT_MODES.includes(mode))
+        report(
+            "settlement.mode",
+            "settlement field",
+            ["data", "settlementMode"],
+            `settlementMode is ${SETTLEMENT_MODES.join(" or ")}`,
+        );
+    if (fm.data?.unit !== undefined && !text(fm.data.unit))
+        report("settlement.unit", "settlement field", ["data", "unit"], "unit is nonempty text");
+    if (mode === "index" && Array.isArray(declaration))
+        for (const [i, row] of declaration.entries()) {
+            if (!map(row)) continue;
+            const stated = actualOf(row.population);
+            const small = Number.isFinite(stated) && stated < INDEX_CUTOFF;
+            if (!INDEX_SETTLEMENT_TYPES.includes(row.type) || small)
+                report(
+                    "settlement.index-row",
+                    "territorial population",
+                    [...base, i],
+                    `an index polity lists only ${INDEX_SETTLEMENT_TYPES.join(", ")} of at least ${INDEX_CUTOFF.toLocaleString("en-US")} people; ${row.settlement ?? "this row"} is ${row.type ?? "of no type"}${small ? ` with ${stated.toLocaleString("en-US")} people` : ""}`,
+                    "warning",
+                );
+        }
     if (corpus.ancestors(self.key).has(self.key))
         report(
             "settlement.polity-cycle",
@@ -1109,18 +1166,41 @@ export function checkSettlementTables(
             );
             const format = (n) => n.toLocaleString("en-US");
             const name = typeof fm.name === "string" ? fm.name : (fm.name?.full ?? fm.shortcode);
+            const rural = rows.reduce(
+                (sum, row) =>
+                    sum +
+                    (typeof row.ruralPop === "number" && Number.isFinite(row.ruralPop) ?
+                        Math.max(0, row.ruralPop)
+                    :   0),
+                0,
+            );
+            // A full polity accounts for its rural residents as well; an index
+            // polity lists only large places and leaves the rest unlisted.
+            const accounted = mode === "full" ? sum + rural : sum;
+            if (mode === "full" && rows.length) {
+                const low = accounted < total * ACCOUNTED_SHARE_MIN;
+                if (low || accounted > total * ACCOUNTED_SHARE_MAX)
+                    report(
+                        "settlement.accounted-share",
+                        "territorial population",
+                        ["data", "territorial_population"],
+                        `${name}: settlements account for ${format(accounted)} people (${format(sum)} in settlements and ${format(rural)} rural) against territorial population ${format(total)}, ${format((accounted / total) * 100)} percent; a full polity accounts for ${format(ACCOUNTED_SHARE_MIN * 100)} to ${format(ACCOUNTED_SHARE_MAX * 100)} percent`,
+                        "warning",
+                    );
+            }
             if (settlementPopulation.mode === "complete") {
                 if (
-                    sum - total > total * 0.05 ||
-                    (!state.duplicates &&
+                    accounted - total > total * 0.05 ||
+                    (mode !== "index" &&
+                        !state.duplicates &&
                         rows.every((row) => Number.isFinite(actualOf(row.population))) &&
-                        total - sum > total * 0.05)
+                        total - accounted > total * 0.05)
                 )
                     report(
                         "settlement.complete-population",
                         "territorial population",
                         ["data", "territorial_population"],
-                        `${name}: settlements account for ${format(sum)} people against territorial population ${format(total)}; the allowed difference is five percent; list the settlements or declare a reasoned exceptions entry for that polity.`,
+                        `${name}: settlements account for ${format(accounted)} people against territorial population ${format(total)}; the allowed difference is five percent; list the settlements or declare a reasoned exceptions entry for that polity.`,
                     );
             } else {
                 const share = settlementPopulation.urbanShare ?? 0.1;

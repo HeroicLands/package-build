@@ -1783,14 +1783,14 @@ function refreshPrivateFoundryBlocks(
     { contentBase, contentPackage, manifest, parsed, firstPassReferenceName, referenceName },
 ) {
     const notes = records.filter(isNoteRecord);
-    const renamed = new Set();
+    const retitled = new Set();
     for (const record of notes) {
         if (record.nameFullDerived !== true) continue;
         const authored = parsed.get(noteFile(contentBase, record))?.frontmatter;
         if (nameFullOf(authored?.name, authored?.data?.lang) !== record.name.full)
-            renamed.add(record);
+            retitled.add(record);
     }
-    if (!renamed.size) return;
+    if (!retitled.size) return;
     const docRecords = new Map(
         records
             .filter((record) => record?.documents && record.address?.canonical)
@@ -1806,7 +1806,7 @@ function refreshPrivateFoundryBlocks(
         const journalPack = router?.resolveOrNull?.(fm, "JournalEntry");
         if (!(router?.privateOf?.(journalPack) || isGmNote(fm))) continue;
         if (
-            !renamed.has(record) &&
+            !retitled.has(record) &&
             !relabelsLinks(note.body, firstPassReferenceName, referenceName)
         )
             continue;

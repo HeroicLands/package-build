@@ -24,6 +24,9 @@
 
 import { isAddressTuple, parseAddress, renderAddress } from "./address.mjs";
 import { locatedFinding } from "./diagnostics.mjs";
+import { UNIT_FIELDS, YIELD_FIELDS } from "./measure-fields.mjs";
+
+export { UNIT_FIELDS, YIELD_FIELDS };
 
 /** The shortcode of the lore note that supplies measures every culture shares. */
 export const COMMON_MEASURES_SHORTCODE = "commonmeasures";
@@ -375,86 +378,3 @@ export function computeYields(region, lookup) {
     }
     return rows;
 }
-
-/** The fields of one `data.units` entry. */
-export const UNIT_FIELDS = Object.freeze(
-    [
-        {
-            name: "term",
-            kind: "string",
-            required: true,
-            shape: "a unit term",
-            describe: "The word the culture uses for the unit, written as a yield names it: `mu`.",
-        },
-        {
-            name: "kind",
-            kind: "string",
-            required: true,
-            shape: "one of weight, volume, length, area",
-            describe:
-                "What the unit measures. Its metric value counts kilograms for a weight, litres for a volume, metres for a length and hectares for an area.",
-        },
-        {
-            name: "metric",
-            kind: "number",
-            required: true,
-            shape: "a positive number",
-            describe:
-                "The metric equivalent of one unit, in the unit of its kind: kilograms, litres, metres or hectares. `{ term: mu, kind: area, metric: 0.5 }` is half a hectare.",
-        },
-        {
-            name: "plural",
-            kind: "string",
-            shape: "text",
-            describe: "The plural of the term, where it is not the term itself.",
-        },
-        {
-            name: "gloss",
-            kind: "string",
-            shape: "text",
-            describe: "A short English gloss of the unit.",
-        },
-    ].map(Object.freeze),
-);
-
-/** The fields of one `data.yield` entry. */
-export const YIELD_FIELDS = Object.freeze(
-    [
-        {
-            name: "crop",
-            kind: "string",
-            required: true,
-            shape: "a crop name",
-            describe: "The crop: `wheat`.",
-        },
-        {
-            name: "value",
-            kind: "number",
-            required: true,
-            shape: "a positive number",
-            describe: "How many crop units one land unit yields.",
-        },
-        {
-            name: "unit",
-            kind: "string",
-            required: true,
-            shape: "a weight or volume unit term",
-            describe: "The term of the weight or volume unit the crop is counted in.",
-        },
-        {
-            name: "per",
-            kind: "string",
-            required: true,
-            shape: "an area unit term",
-            describe: "The term of the area unit the yield is counted over.",
-        },
-        {
-            name: "units",
-            kind: "address",
-            accepts: Object.freeze(["lore"]),
-            shape: "a culture note Address",
-            describe:
-                "The culture note whose `data.units` supplies the terms. Left out, the terms come from the region's governing culture, then from the common measures note.",
-        },
-    ].map(Object.freeze),
-);
