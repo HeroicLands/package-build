@@ -209,6 +209,50 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
         description: "Only a culture note states a household size.",
     },
     {
+        code: "units.scope",
+        description: "Only a culture note or the common measures note states units.",
+    },
+    {
+        code: "units.kind",
+        description: "A unit's kind is weight, volume, length or area.",
+    },
+    {
+        code: "units.metric",
+        description: "A unit's metric value is a positive number.",
+    },
+    {
+        code: "units.term-duplicate",
+        description: "A unit term is defined once within its note.",
+    },
+    {
+        code: "yield.scope",
+        description: "Only a region note states a crop yield.",
+    },
+    {
+        code: "yield.value",
+        description: "A crop yield's value is a positive number.",
+    },
+    {
+        code: "yield.units-address",
+        description: "A yield's units address names a culture note.",
+    },
+    {
+        code: "yield.units-culture",
+        description: "A yield's units address names a culture lore note.",
+    },
+    {
+        code: "yield.term-unresolved",
+        description: "A yield's unit and per terms are defined in the units it reads.",
+    },
+    {
+        code: "yield.unit",
+        description: "A yield's unit term names a weight or volume unit.",
+    },
+    {
+        code: "yield.per",
+        description: "A yield's per term names an area unit.",
+    },
+    {
         code: "culture.parents-note-type",
         description: "Only a culture lore note states parents.",
     },

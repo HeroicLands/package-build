@@ -3805,6 +3805,7 @@ one of them a status:
 | `engine/markdownlint-run`                 | internal  |
 | `engine/market-class`                     | supported |
 | `engine/markup-validation`                | supported |
+| `engine/measures`                         | internal  |
 | `engine/metadata-index`                   | supported |
 | `engine/metre-declaration`                | internal  |
 | `engine/movement-profile-terms`           | internal  |

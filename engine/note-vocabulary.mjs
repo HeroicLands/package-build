@@ -118,6 +118,7 @@ import {
 import { checkDatedOffices } from "./office-holders.mjs";
 import { checkUniqueItem } from "./unique-items.mjs";
 import { checkPlaceKind } from "./place-kinds.mjs";
+import { checkUnits, checkYield, UNIT_FIELDS, YIELD_FIELDS } from "./measures.mjs";
 import { checkAffiliationRankFloor, checkRankLadder } from "./rank-ladder.mjs";
 import { COIN_FIELDS, POLITY_CURRENCY_FIELDS } from "./currency-terms.mjs";
 import {
@@ -3043,6 +3044,19 @@ export const NOTE_VOCABULARY = Object.freeze({
                 },
             },
             {
+                name: "units",
+                ...LIST,
+                shape: "list of `{ term, kind, metric, plural?, gloss? }`",
+                entries: Object.freeze({
+                    kind: "map",
+                    shape: "a unit — `{ term, kind, metric, plural?, gloss? }`",
+                    fields: UNIT_FIELDS,
+                }),
+                check: (note) => checkUnits(note),
+                describe:
+                    "The measures a culture uses, each with its metric equivalent: weight in kilograms, volume in litres, length in metres or area in hectares per one unit. Terms are unique within the note. A lore note with the shortcode `commonmeasures` states the measures every culture shares.",
+            },
+            {
                 name: "vehicleAppearanceProfile",
                 kind: "list",
                 shape: "A list of vehicle appearance profile rows.",
@@ -3209,6 +3223,19 @@ export const NOTE_VOCABULARY = Object.freeze({
                 check: placeCoordinateCheck("long"),
                 describe:
                     "Longitude in degrees, at most five decimals (about one meter); null or absent when not placed.",
+            },
+            {
+                name: "yield",
+                ...LIST,
+                shape: "list of `{ crop, value, unit, per, units? }`",
+                entries: Object.freeze({
+                    kind: "map",
+                    shape: "a crop yield — `{ crop, value, unit, per, units? }`",
+                    fields: YIELD_FIELDS,
+                }),
+                check: (note, opts) => checkYield(note, opts),
+                describe:
+                    "Region only: what its crops yield per unit of land. `unit` is a weight or volume term and `per` an area term, read from the culture note `units` names, else the region's governing culture (the first culture its `data.culture` lists, else that of the nearest ancestor through `data.parents`), else the common measures note. The index computes `yields` in kilograms per hectare for weight units.",
             },
             {
                 name: "borders",

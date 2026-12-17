@@ -164,6 +164,7 @@ import { eventNoteIndex } from "./event-fields.mjs";
 import { derivedSections } from "./derived-sections.mjs";
 import { officeBodyKey, officeHolders } from "./office-holders.mjs";
 import { inheritDistrictGovernments } from "./holdings.mjs";
+import { computeYields, measureLookup } from "./measures.mjs";
 // One reader for a note's anchors, shared with the link checker and with the
 // builds that emit a link. Re-exported because this is where callers
 // have always addressed it.
@@ -768,6 +769,39 @@ function buildDocRecord({ frontmatter, address, entry, file, contentPackage, anc
             file,
         })
     );
+}
+
+/**
+ * Give each region that states `data.yield` the `yields` the index derives: its
+ * computable crop yields in kilograms per hectare.
+ *
+ * @param {object[]} records - The index records.
+ * @param {object} options - `contentPackage`, `foreignRecord` and the address context.
+ */
+function attachYields(records, { contentPackage, foreignRecord, addressContext }) {
+    const byKey = new Map();
+    for (const record of records) {
+        if (!isNoteRecord(record) || record.documents || !record.shortcode) continue;
+        const key = canonicalKey(
+            record.package ?? contentPackage,
+            "note",
+            record.type,
+            record.shortcode,
+        );
+        if (!byKey.has(key)) byKey.set(key, record);
+    }
+    const lookup = measureLookup({
+        hit: (key) => byKey.get(key) ?? foreignRecord?.(key),
+        package: contentPackage,
+        types: addressContext?.types ?? new Set(["place", "lore", "affiliation"]),
+        packages: addressContext?.packages,
+    });
+    for (const record of byKey.values()) {
+        if (record.type !== "place" || record.subType !== "region") continue;
+        if (!Array.isArray(record.data?.yield)) continue;
+        const yields = computeYields(record, lookup);
+        if (yields.length) record.yields = yields;
+    }
 }
 
 /**
@@ -1588,6 +1622,7 @@ export function collectContentIndex(
     resolveCultures(records, { contentPackage, contentBase, foreignRecord, problems, parsed });
     // A district stating no government falls under its parent's.
     inheritDistrictGovernments(records, { foreignRecord });
+    attachYields(records, { contentPackage, foreignRecord, addressContext });
     const cultureNotes = records
         .filter((record) => isNoteRecord(record) && record.type === "lore")
         .map((record) => ({

@@ -333,6 +333,33 @@ row; a list that carries none stays valid until the content migrates. Place note
 `data.location.lat` and `data.location.long` under the same rules. Culture notes may state a
 positive householdSize.
 
+## Units and yield
+
+A culture note (`lore`, `subType: culture`) may list the measures its people use in `data.units`.
+Each entry is `{ term, kind, metric }` with an optional `plural` and `gloss`. `kind` is `weight`,
+`volume`, `length` or `area`. `metric` is a positive number counting kilograms, litres, metres or
+hectares for one unit, so `{ term: mu, kind: area, metric: 0.5 }` is half a hectare. A term is
+defined once within its note. A lore note with the shortcode `commonmeasures` may state units in
+the same shape; its terms (mile, league, acre, pound, ton, bushel) are the ones every culture
+shares. When no such note exists, the lookup finds nothing.
+
+A region note (`place`, `subType: region`) may list crop yields in `data.yield`. Each entry is
+`{ crop, value, unit, per, units? }`: `crop` is a nonempty name, `value` a positive number,
+`unit` the term of a weight or volume unit, and `per` the term of an area unit. `units` is the
+Address of a culture note; a note of any other kind is an error. Choose the culture named by `units`, or the region's governing culture if
+`units` is omitted. The governing culture is the first culture the region's `data.culture` lists,
+or, when it states none, the first culture of the nearest ancestor reached through `data.parents`
+that states one. For each term missing from that culture, look only in `commonmeasures`. A term
+that resolves nowhere is an error, and so is a `unit` that is not a weight or volume or a `per`
+that is not an area.
+
+The content index adds `yields` to the record of a region that states `data.yield`: one
+`{ crop, yieldKgPerHa }` entry for each crop whose `unit` is a weight and whose terms resolve,
+where `yieldKgPerHa = value * unit.metric / per.metric`. Twelve `shi` of 60 kilograms per `mu` of
+half a hectare gives 1440 kilograms per hectare. A crop counted in a volume unit has no kilogram
+value and is left out of `yields` without a finding. A `sql` fence reads `yields` as a column of
+the region's note record.
+
 A settlement with a note states its own facts in `data`, with `government`
 naming its governing polity or lineage and `parents` naming its enclosing places. A settlement
 governed by a polity has no authored row in that polity. The build merges the two sources into a Settlements table

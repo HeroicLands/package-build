@@ -157,6 +157,13 @@ export const STRUCTURED_ADDRESSES = Object.freeze([
     },
     {
         noteType: "place",
+        path: ["data", "yield", "*", "units"],
+        shape: "value",
+        type: "lore",
+        accepts: ["lore"],
+    },
+    {
+        noteType: "place",
         path: ["data", "routes", "*", "to"],
         shape: "value",
         type: "place",

@@ -14,7 +14,7 @@ import { P1A_FRONTMATTER_RULES } from "../engine/rules-p1a-frontmatter.mjs";
 
 const engine = fileURLToPath(new URL("../engine/", import.meta.url));
 const families =
-    /^(frontmatter-|note-|culture-|place-|being-|population|appearance-|portrait-|names|occupation|holdings|item|market|social|standings|unique|english-names)/;
+    /^(frontmatter-|note-|culture-|place-|being-|population|appearance-|portrait-|names|occupation|holdings|item|market|social|standings|unique|english-names|measures|geo-coordinates)/;
 
 describe("frontmatter, note, culture, place and being rule codes", () => {
     const registry = createPackageDiagnosticRuleRegistry();

@@ -50,6 +50,9 @@ import { isAddressTuple } from "./address.mjs";
  * `namedImages` lists, on a note that names any, the Addresses (published as
  * Address objects) of the package's images it names through an art slot, an embed or a body image.
  *
+ * `yields` lists, on a region that states `data.yield`, each crop yield the
+ * index computed in kilograms per hectare.
+ *
  * Both are checked rather than assumed: `folder` is real frontmatter on most
  * notes, so the neighbouring names are close enough to a real key that a silent
  * overwrite is a plausible future rather than a hypothetical one.
@@ -78,6 +81,7 @@ export const DERIVED_KEYS = Object.freeze([
     "officeHolders",
     "namedImages",
     "authoredItems",
+    "yields",
 ]);
 
 /**

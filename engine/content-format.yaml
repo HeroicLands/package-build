@@ -403,6 +403,7 @@ types:
             - english
             - appearanceProfile
             - householdSize
+            - units
             - vehicleAppearanceProfile
             - glossary
         subTypes:
@@ -457,6 +458,7 @@ types:
             - economicFocus
             - location.lat
             - location.long
+            - yield
             - borders
             - routes
             - world.equatorialCircumferenceKm
