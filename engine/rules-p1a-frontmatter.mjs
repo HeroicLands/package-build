@@ -175,6 +175,90 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
         description: "An occupation note names a being of the npc subtype.",
     },
 
+    // Character creation.
+    {
+        code: "chargen.scope",
+        description:
+            "Occupation catalogs belong to culture notes, and character creation selections belong to chargen notes.",
+    },
+    {
+        code: "chargen.shape",
+        description: "Character creation fields use their declared maps and lists.",
+    },
+    {
+        code: "chargen.key",
+        description:
+            "A catalog, origin or table entry has a nonempty local key without surrounding whitespace.",
+    },
+    {
+        code: "chargen.duplicate-key",
+        description: "Local keys are unique within their catalog, origin list or table list.",
+    },
+    {
+        code: "chargen.text",
+        description: "Required character creation text is nonempty.",
+    },
+    {
+        code: "chargen.culture",
+        description: "A character creation companion names its culture.",
+    },
+    {
+        code: "chargen.target",
+        description: "A character creation Address names a note of the required type and subtype.",
+    },
+    {
+        code: "chargen.unresolved",
+        description: "Each character creation Address resolves to a note.",
+    },
+    {
+        code: "chargen.guide-culture",
+        description: "A companion and its setting guide name the same culture.",
+    },
+    {
+        code: "chargen.visibility",
+        description: "Public character creation data uses only public, completed source notes.",
+    },
+    {
+        code: "chargen.rows",
+        description: "A character creation table has a nonempty list of rows.",
+    },
+    {
+        code: "chargen.kind",
+        description: "A table's kind is origin, household or occupation.",
+    },
+    {
+        code: "chargen.purpose",
+        description: "A weighted table declares a population or adventurer purpose.",
+    },
+    {
+        code: "chargen.die",
+        description: "A weighted table's die size is a positive safe integer.",
+    },
+    {
+        code: "chargen.weight",
+        description: "Weighted rows have positive safe integer weights, and choice rows have none.",
+    },
+    {
+        code: "chargen.weight-total",
+        description: "A table's row weights total its die size.",
+    },
+    {
+        code: "chargen.origin-ref",
+        description: "A table condition names an origin in its companion.",
+    },
+    {
+        code: "chargen.row-ref",
+        description: "A row names a local origin or an occupation in the selected culture.",
+    },
+    {
+        code: "chargen.index",
+        description: "Normalizing referenced character creation data uses an Address resolver.",
+    },
+    {
+        code: "chargen.identity",
+        description: "Normalized character creation data has a canonical source Address.",
+    },
+
     // Cultures.
     {
         code: "culture.choice-not-culture",
@@ -182,11 +266,12 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
     },
     {
         code: "culture.choice-setting-guide-only",
-        description: "Only a setting guide states a culture on a doc note.",
+        description:
+            "Only setting guides and character creation companions state a culture on a doc note.",
     },
     {
         code: "culture.choice-setting-guide-missing",
-        description: "A setting guide states the culture it introduces.",
+        description: "A setting guide or character creation companion states its culture.",
     },
     {
         code: "culture.choice-names-another-note",

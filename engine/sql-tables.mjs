@@ -35,7 +35,7 @@ import { parseAddress, readCanonicalKey, renderAddress, isAddressTuple } from ".
 import { collectAnchors } from "./anchors.mjs";
 import { keyCaseCollisionDiagnostics } from "./key-case-collisions.mjs";
 import { expandContentTables } from "./content-tables.mjs";
-import { NOTE_VOCABULARY, isGmNote } from "./note-vocabulary.mjs";
+import { NOTE_VOCABULARY, isGmNote, isDraftNote } from "./note-vocabulary.mjs";
 import { encodeAddresses, flattenPublishedAddresses } from "./address-values.mjs";
 import { EVENT_COLUMNS, EVENT_SORT_COLUMNS, eventCalendars, eventRows } from "./event-rows.mjs";
 import { reckoningContext } from "./reckoning-markers.mjs";
@@ -468,8 +468,48 @@ async function openDatabase(
     const complete = mergeSitePopulations(records, foreign).map((record) =>
         sqlRecord(encodeAddresses(projectPopulationRecord(record, populationAudience))),
     );
+    const allChargenSources = [...complete, ...dependencyRecords.flatMap(({ records }) => records)];
+    const chargenVisibleAddresses = new Set(
+        publicContentRecords(allChargenSources)
+            .filter((record) => !isDraftNote(record))
+            .flatMap((record) => [
+                noteAddressOf(record),
+                encodeAddresses(record.address?.canonical),
+            ]),
+    );
+    for (const record of allChargenSources)
+        if (isGmNote(record) || isDraftNote(record)) {
+            chargenVisibleAddresses.delete(noteAddressOf(record));
+            chargenVisibleAddresses.delete(encodeAddresses(record.address?.canonical));
+        }
     // Hidden providers remain resolution context, never public backing rows.
-    const encoded = audience === "public" ? publicContentRecords(complete) : complete;
+    const projectChargen = (record) => {
+        const { chargen, publicChargen, ...rest } = record;
+        const selected = audience === "public" ? publicChargen : chargen;
+        if (!selected) return rest;
+        if (audience === "public") {
+            const sources = [
+                noteAddressOf(record),
+                selected.cultureAddress,
+                selected.guideAddress,
+                ...Object.keys(CHARGEN_RELATIONS)
+                    .flatMap((key) => selected[key] ?? [])
+                    .flatMap((row) => [
+                        row.sourceAddress,
+                        row.placeAddress,
+                        row.occupationNote,
+                        ...(row.skills ?? []),
+                        ...(row.affiliations ?? []),
+                    ]),
+            ];
+            if (sources.some((address) => address && !chargenVisibleAddresses.has(address)))
+                return rest;
+        }
+        return { ...rest, chargen: selected };
+    };
+    const encoded = (audience === "public" ? publicContentRecords(complete) : complete).map(
+        projectChargen,
+    );
     const base = path.resolve(
         shared?.base ?? dir ?? fs.mkdtempSync(path.join(os.tmpdir(), "content-sql-")),
     );
@@ -546,6 +586,7 @@ async function openDatabase(
             audience,
         );
         await createWordRelations(connection, path.join(base, "notes"), complete, "", audience);
+        await createChargenRelations(connection, path.join(base, "chargen"), encoded, "", audience);
 
         // One schema per declared dependency, so `FROM sohl.notes` reads the notes
         // that package published. Quoted, because a package id may carry a hyphen
@@ -561,11 +602,14 @@ async function openDatabase(
                 base,
                 `dependency-${String(dep.id).replace(/[^a-z0-9]/gi, "_")}.jsonl`,
             );
-            const depComplete = dependency.map((record) =>
-                sqlRecord(projectPopulationRecord(record, populationAudience)),
-            );
-            const depRecords =
-                audience === "public" ? publicContentRecords(depComplete) : depComplete;
+            const depComplete = dependency.map((record) => {
+                const projected = sqlRecord(projectPopulationRecord(record, populationAudience));
+                return { ...projected, publicChargen: projected.chargen };
+            });
+            const depRecords = (
+                audience === "public" ?
+                    publicContentRecords(depComplete)
+                :   depComplete).map(projectChargen);
             await createRelations(connection, flat, depRecords, `${schema}.`, audience, shared);
             await createEventRelation(
                 connection,
@@ -599,6 +643,13 @@ async function openDatabase(
                 connection,
                 flat.replace(/\.jsonl$/, ""),
                 depComplete,
+                `${schema}.`,
+                audience,
+            );
+            await createChargenRelations(
+                connection,
+                flat.replace(/\.jsonl$/, "-chargen"),
+                depRecords,
                 `${schema}.`,
                 audience,
             );
@@ -1193,12 +1244,13 @@ async function createNativeRelation(connection, file, records, prefix, audience)
  * @param {readonly string[]} columns - Its columns, in order.
  * @param {readonly string[]} integers - The columns that are `BIGINT`; the
  *   rest are `VARCHAR`.
+ * @param {Readonly<Record<string, string>>} [types] - Explicit overrides for column types.
  * @returns {Promise<void>}
  */
-async function createTypedRelation(connection, file, name, rows, columns, integers) {
+async function createTypedRelation(connection, file, name, rows, columns, integers, types = {}) {
     const columnTypes = columns.map((column) => [
         column,
-        integers.includes(column) ? "BIGINT" : "VARCHAR",
+        types[column] ?? (integers.includes(column) ? "BIGINT" : "VARCHAR"),
     ]);
     if (!rows.length) {
         const nulls = columnTypes.map(([column, type]) => `NULL::${type} AS "${column}"`);
@@ -1379,6 +1431,77 @@ async function createWordRelations(connection, stem, records, prefix, audience) 
             columns,
             LANGUAGE_COLUMN_TYPES[name],
         );
+}
+
+const CHARGEN_RELATIONS = {
+    occupations: [
+        "cultureAddress",
+        "key",
+        "ordinal",
+        "name",
+        "description",
+        "occupationNote",
+        "skills",
+        "affiliations",
+    ],
+    origins: ["chargenAddress", "key", "ordinal", "placeAddress", "name"],
+    tables: [
+        "chargenAddress",
+        "cultureAddress",
+        "key",
+        "ordinal",
+        "kind",
+        "purpose",
+        "originKey",
+        "die",
+    ],
+    rows: [
+        "chargenAddress",
+        "cultureAddress",
+        "tableKey",
+        "ordinal",
+        "ref",
+        "sourceAddress",
+        "name",
+        "description",
+        "placeAddress",
+        "occupationNote",
+        "skills",
+        "affiliations",
+        "weight",
+        "rangeStart",
+        "rangeEnd",
+    ],
+};
+
+async function createChargenRelations(connection, stem, records, prefix, audience) {
+    const visible =
+        audience === "public" ?
+            publicContentRecords(records).filter((record) => !isDraftNote(record))
+        :   records;
+    for (const [name, columns] of Object.entries(CHARGEN_RELATIONS)) {
+        const rows = visible.flatMap((record) => {
+            const data = record.chargen;
+            if (!data || (name === "occupations" ? record.type !== "lore" : record.type !== "doc"))
+                return [];
+            const all = data[name] ?? [];
+            return all.map((row) =>
+                Object.fromEntries(columns.map((column) => [column, row[column] ?? null])),
+            );
+        });
+        await createTypedRelation(
+            connection,
+            `${stem}-${name}.jsonl`,
+            `${prefix}chargen_${name}`,
+            rows,
+            columns,
+            ["ordinal", "die", "weight", "rangeStart", "rangeEnd"],
+            {
+                skills: "VARCHAR[]",
+                affiliations: "VARCHAR[]",
+            },
+        );
+    }
 }
 
 /**

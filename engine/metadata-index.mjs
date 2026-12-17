@@ -69,7 +69,7 @@ import {
     resolvePackageUrl,
 } from "./content-address.mjs";
 import { HOMEPAGE_TYPE } from "./homepage.mjs";
-import { isGmNote } from "./note-vocabulary.mjs";
+import { isGmNote, isDraftNote } from "./note-vocabulary.mjs";
 import { currencyDigest } from "./currencies.mjs";
 import { languageDemonyms, nameFormLists } from "./name-forms.mjs";
 
@@ -708,7 +708,10 @@ export function loadForeignIndexes(
                 doc: record.documentation ?? undefined,
                 anchors: foundry?.anchors,
                 type: parts.type,
+                shortcode: parts.shortcode,
+                tags: record.tags,
                 gm: isGmNote(record),
+                draft: isDraftNote(record),
                 // What the note *is*, not only where it lives. A consumer
                 // grouping a reference by the family its target declares —
                 // an infobox sorting a being's skills — has no other way to
@@ -756,8 +759,11 @@ export function loadForeignIndexes(
                             appearanceProfile: record.data?.appearanceProfile,
                             vehicleAppearanceProfile: record.data?.vehicleAppearanceProfile,
                             items: record.data?.items,
+                            occupations: record.data?.occupations,
+                            culture: record.data?.culture,
                         },
                     }
+                : parts.type === "doc" ? { data: { culture: record.data?.culture } }
                 : parts.type === "vehicle" ? { data: record.data }
                 : parts.type === "being" ?
                     {

@@ -755,9 +755,9 @@ The exact-day conversion functions use the corpus reckoning context. `dateFromCa
 `doc` vocabularies.
 `checkCultureChoice(note, { index })` checks that the Address resolves to a
 culture note. `checkCultureSubType(note, { index })` scopes the field by
-subtype: a `doc` of `subType: settingguide` must state it, any other `doc`
-subtype must not, and a `lore` note of `subType: culture` may state only its own
-Address, compared in canonical form. The vocabulary invokes both during
+subtype. The `doc` subtypes `settingguide` and `chargen` require it. Other
+`doc` subtypes reject it. A `lore` note of `subType: culture` may state only
+its own Address, compared in canonical form. The vocabulary invokes both during
 frontmatter lint, which reads each note from its index record, so both see the
 resolved value: the culture a place or affiliation inherits through
 `data.parents`, written into the record by `resolveCultures`, documented under
@@ -1204,6 +1204,64 @@ at the earliest reported actual use, and returns no warning for an empty report.
 Collecting and publishing this package's content index. Records describe note frontmatter, assets, prose and event anchors, and the document targets those notes produce. Dynamic publication prepares generated Markdown and scalar expressions for the selected audience. The published index materializes the effective apparent population in every record, including GM records, and sets actual to null when it differs from apparent; local complete records retain actual figures.
 
 For a note whose journal routes to a private pack, public metadata represents a heading containing an expression by its literal `{#id}`: the id is both the target and its published name. A dynamic heading without an explicit id has no public heading target. Other safely declared anchors on the private page remain resolvable. Public metadata does not expose the concealed expression or query text; private rendering retains complete values.
+
+The index derives `record.chargen` for culture and character creation notes.
+A culture supplies `cultureAddress` and `occupations`. A companion also
+supplies `chargenAddress`, an optional `guideAddress`, `origins`, `tables` and
+`rows`. A companion's `occupations` come from the selected culture.
+
+For player-facing output, `collectContentIndex` supplies `record.publicChargen`.
+It omits this field on GM-only and draft notes. If a public occupation
+catalog or companion uses a GM-only or draft source, the index reports a
+`chargen.visibility` error. With a `problems` array, `collectContentIndex`
+adds the finding to that array and omits `publicChargen` on the affected
+record. Without the array, it throws and the build fails.
+
+`serializeContentIndex` writes the public result as `chargen` in JSON Lines
+and omits the field when no public result exists.
+
+In the published index, each Address is an object with `address`, `anchor`
+and `anchorKind`. For example, the culture in the
+[worked companion](guides/reference-pages.md#write-a-character-creation-companion)
+has the following `cultureAddress` value.
+
+```json
+{ "address": "thalorna-note-lore-khelathiclt", "anchor": null, "anchorKind": null }
+```
+
+In SQL, `cultureAddress` holds the canonical string `thalorna-note-lore-khelathiclt`.
+The same conversion applies to each Address, including those in `skills`
+and `affiliations`. Local keys remain strings and belong to one note and
+collection. Each `ordinal` starts at 1 within its list.
+
+- `chargen_occupations` reads the culture's catalog once. Each entry has
+  `cultureAddress`, `key`, `ordinal`, `name`, `description`, `occupationNote`,
+  `skills` and `affiliations`. The pair `(cultureAddress, key)` identifies
+  the occupation across label changes.
+- `chargen_origins` has `chargenAddress`, `key`, `ordinal`, `placeAddress`
+  and `name`. The place supplies the default name.
+- `chargen_tables` has `chargenAddress`, `cultureAddress`, `key`, `ordinal`,
+  `kind`, `purpose`, `originKey` and `die`. An absent `when.origin` gives
+  a null `originKey`.
+- `chargen_rows` has `chargenAddress`, `cultureAddress`, `tableKey`,
+  `ordinal`, `ref`, `sourceAddress`, `name`, `description`, `placeAddress`,
+  `occupationNote`, `skills`, `affiliations`, `weight`, `rangeStart` and
+  `rangeEnd`. An origin's source is its place. A livelihood or trade's source
+  is its culture. Both endpoints are inclusive. Choice lists have null
+  weights and endpoints.
+
+These four relations have fixed SQL types even when a column contains
+only nulls or empty lists. `ordinal`, `die`, `weight`, `rangeStart` and
+`rangeEnd` are `BIGINT`. Both `skills` and `affiliations` are `VARCHAR[]`.
+All other columns are `VARCHAR`. DuckDB infers the nested field types in
+`notes.chargen` and `entries.chargen` from the records it reads. Use the
+dedicated relations for queries that need consistent types across packages.
+
+Join a row to its table on `chargenAddress` and `tableKey = key`. Use
+`ordinal` to keep row order. For a public query, open the notes database
+with `audience: "public"`. The character creation relations omit records
+with hidden sources as a unit so a weighted table never loses individual
+outcomes. See the [worked SQL fences](guides/reference-pages.md#write-a-character-creation-companion).
 
 Own-note records carry derived `names` entries in source order as
 `{name, type, subType, ref, line, column}`. Missing classifications and an
@@ -3659,6 +3717,7 @@ one of them a status:
 | `engine/changelog-group`                  | internal  |
 | `engine/changelog-labels`                 | internal  |
 | `engine/changelog-lint`                   | internal  |
+| `engine/chargen`                          | internal  |
 | `engine/code-fences`                      | supported |
 | `engine/cohort-data`                      | internal  |
 | `engine/cohort-vocabulary`                | internal  |

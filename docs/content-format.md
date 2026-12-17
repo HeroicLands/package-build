@@ -559,7 +559,9 @@ for a complete example, parent ordering and findings.
 
 Every note is in one language, a code `languages:` declares or `en`. A note states it in `data.lang`; one that does not takes its culture's language, then its `data.parents`', nearest first, then `en`, and the content index publishes the result on the note's record as `lang`. A note's other names are listed in `name` under the code of their language, beside the English `full`: `name: {full: Johnathan Lewis, en: [John], vyla: [juan juis]}`. Names match whatever their case. See [a note's language](reference/format-details.md#a-notes-language) and [frontmatter](authoring/frontmatter.md).
 
-Places, affiliations, lore, beings and vehicles may name their culture in `data.culture`, and a `doc` of `subType: settingguide` must. A place or affiliation that names none inherits the culture of its parents. See [culture in the index](reference/format-details.md#culture-in-the-index).
+Places, affiliations, lore, beings and vehicles may name their culture in `data.culture`. A `doc` must name its culture if its subtype is `settingguide` or `chargen`. A place or affiliation that names none inherits the culture of its parents. See [culture in the index](reference/format-details.md#culture-in-the-index).
+
+A culture can describe local trades in `data.occupations`. A [character creation companion](guides/reference-pages.md#write-a-character-creation-companion) can use those occupations in choice lists and weighted tables for households and adventurers.
 
 An affiliation may state the trade, temple or order tongue it keeps as its own `data.lang`. An affiliation that reaches no culture is a warning, in a tree holding a culture note. A language needs no culture and no affiliation. See [type: affiliation](reference/format-details.md#type-affiliation).
 

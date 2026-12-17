@@ -388,6 +388,7 @@ types:
         subTypes: []
     lore:
         data:
+            - occupations
             - parents
             - epoch
             - months
@@ -514,6 +515,9 @@ types:
             - mappings
             - rules
             - culture
+            - guide
+            - origins
+            - tables
             - concepts
             - date
             - author
@@ -526,6 +530,7 @@ types:
             - howto
             - concept
             - settingguide
+            - chargen
             - post
     macro:
         data: []

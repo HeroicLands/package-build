@@ -18,11 +18,11 @@ import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
  * - a `lore` note of `subType: culture` is the culture: it may omit the field
  *   or name itself, in any form the Address parser reads, and naming anything
  *   else is an error at the value;
- * - a `doc` of `subType: settingguide` requires it; every other `doc` subtype
- *   refuses it.
+ * - setting guides and character creation companions require it; every other
+ *   `doc` subtype refuses it.
  */
 const CULTURE_TYPES = ["place", "affiliation", "lore", "being", "doc"] as const;
-const REQUIRED_ON = { doc: "settingguide" } as const;
+const REQUIRED_ON = { doc: ["settingguide", "chargen"] } as Record<string, string[]>;
 const SELF_ON = { lore: ["culture"] } as Record<string, string[]>;
 
 const file = "assets/content/Notes/Example.md";
@@ -123,7 +123,7 @@ function violations(vocabulary: object): string[] {
     for (const type of CULTURE_TYPES) {
         for (const subType of subTypesOf(type, vocabulary)) {
             const label = `${type}${subType ? ` subType ${subType}` : ""}`;
-            const required = REQUIRED_ON[type as keyof typeof REQUIRED_ON] === subType;
+            const required = (REQUIRED_ON[type] ?? []).includes(subType ?? "");
             const self = (SELF_ON[type] ?? []).includes(subType ?? "");
             const refused = type === "doc" && !required;
 

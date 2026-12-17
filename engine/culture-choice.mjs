@@ -16,8 +16,8 @@
  * `subType: culture`.
  *
  * One declaration serves every type that takes the field. Where a type's
- * subtypes differ on it — a setting guide requires it, other `doc` genres
- * refuse it, and a culture note names only itself — {@link checkCultureSubType}
+ * subtypes differ on it: setting guides and chargen companions require it,
+ * other doc genres refuse it, and a culture note names only itself. {@link checkCultureSubType}
  * scopes it, because
  * `DataFieldSpec` declares the keys a type accepts and not the subType that may
  * write them.
@@ -41,7 +41,7 @@ export const CULTURE_FIELD = cultureField(checkCultureChoice);
 /** The `lore` subType a culture names, and the one whose culture is itself. */
 const CULTURE_SUBTYPE = "culture";
 
-/** The `doc` subType that requires a culture; every other `doc` subType refuses it. */
+/** The document subtype for a culture's setting guide. */
 const SETTING_GUIDE_SUBTYPE = "settingguide";
 
 /**
@@ -139,9 +139,8 @@ export function checkCultureChoice(note, { index } = {}) {
 /**
  * Scope `data.culture` to the subtypes that take it.
  *
- * A `doc` of `subType: settingguide` introduces one culture's setting and must
- * name it; a missing value is an error at the `subType:` line. Every other `doc`
- * subType refuses a written value, as an error at the key.
+ * Setting guides and chargen companions must name their culture. A missing
+ * value is an error at the `subType:` line. Other doc subtypes refuse the field.
  *
  * A `lore` note of `subType: culture` is itself the culture. It may omit the
  * field or name itself, in any form the Address parser reads; a value naming any
@@ -172,7 +171,7 @@ export function checkCultureSubType(note, { index } = {}) {
     });
 
     if (type === "doc") {
-        if (subType === SETTING_GUIDE_SUBTYPE) {
+        if (subType === SETTING_GUIDE_SUBTYPE || subType === "chargen") {
             if (written) return [];
             return [
                 {
@@ -183,7 +182,7 @@ export function checkCultureSubType(note, { index } = {}) {
                     severity: "error",
                     rule: "culture.choice-setting-guide-missing",
                     message:
-                        "a setting guide introduces one culture, so this note must state " +
+                        "a setting guide or character creation note must state " +
                         "`data.culture`, naming a culture lore note",
                 },
             ];
@@ -191,8 +190,8 @@ export function checkCultureSubType(note, { index } = {}) {
         if (!written) return [];
         return [
             atKey(
-                `\`data.culture\` is stated by a setting guide, and this note's \`subType\` ` +
-                    `is not \`${SETTING_GUIDE_SUBTYPE}\``,
+                `\`data.culture\` is stated by a setting guide or character creation note, and this note's \`subType\` ` +
+                    `is neither \`${SETTING_GUIDE_SUBTYPE}\` nor \`chargen\``,
             ),
         ];
     }

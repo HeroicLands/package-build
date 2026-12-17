@@ -85,6 +85,8 @@ export const DERIVED_KEYS = Object.freeze([
     "namedImages",
     "authoredItems",
     "yields",
+    "chargen",
+    "publicChargen",
     "seatRow",
 ]);
 

@@ -134,6 +134,7 @@ import { checkNoteEvents } from "./note-events.mjs";
 import { AFFILIATION_STANDINGS } from "../sohl/affiliation-standings.mjs";
 import { EVENT_ENTRY } from "./note-event-terms.mjs";
 import { GEAR_NOTE_TYPES, itemsField, ITEM_NOTE_FIELDS } from "./item-terms.mjs";
+import { checkOccupations, checkChargen } from "./chargen.mjs";
 import { checkItems, checkCultureItems, checkItemNote } from "./item-entries.mjs";
 import { SECRET_REFERENCE_FIELDS } from "./secret-reference-terms.mjs";
 import { cultureField } from "./culture-terms.mjs";
@@ -2802,28 +2803,154 @@ export const NOTE_VOCABULARY = Object.freeze({
             "howto",
             "concept",
             "settingguide",
+            "chargen",
             POST_SUBTYPE,
         ]),
-        // A setting guide introduces one culture and names it, and a post
-        // states the day it was published and who wrote it; no other genre
-        // states either.
-        check: (note, context) => [
-            ...checkCitedPopulations(note, context),
-            ...checkCultureSubType(note, context),
-            ...checkPostFields(note),
-        ],
+        // Setting guides and character creation companions name their culture.
+        // Posts state the publication day and author.
+        check: (note, context) => {
+            const cultureFindings = checkCultureSubType(note, context);
+            return [
+                ...checkCitedPopulations(note, context),
+                ...cultureFindings,
+                ...checkChargen(note, context).filter(
+                    (finding) => finding.rule !== "chargen.culture" || cultureFindings.length === 0,
+                ),
+                ...checkPostFields(note),
+            ];
+        },
         data: Object.freeze([
             ...ENCODING_NOTE_FIELDS.map((field) =>
                 field.name === "script" ? { ...field, check: checkEncodingScript } : field,
             ),
+            {
+                name: "guide",
+                ...LINK,
+                ref: "doc",
+                accepts: ["doc"],
+                describe: "The setting guide for this culture.",
+            },
+            {
+                name: "origins",
+                ...LIST,
+                shape: "list of origins",
+                describe: "Character creation origins and their places.",
+                entries: {
+                    kind: "map",
+                    shape: "an origin",
+                    fields: [
+                        {
+                            name: "key",
+                            ...TEXT,
+                            required: true,
+                            describe: "Stable local key unique within this companion's origins.",
+                        },
+                        {
+                            name: "place",
+                            ...LINK,
+                            ref: "place",
+                            accepts: ["place"],
+                            required: true,
+                            describe: "The place that supplies the origin's underlying facts.",
+                        },
+                        {
+                            name: "name",
+                            ...TEXT,
+                            describe: "An optional display label. Defaults to the place's name.",
+                        },
+                    ],
+                },
+            },
+            {
+                name: "tables",
+                ...LIST,
+                shape: "list of tables",
+                describe: "Character creation choice and weighted tables.",
+                entries: {
+                    kind: "map",
+                    shape: "a table",
+                    fields: [
+                        {
+                            name: "key",
+                            ...TEXT,
+                            required: true,
+                            describe: "Stable local key unique within this companion's tables.",
+                        },
+                        {
+                            name: "kind",
+                            ...TEXT,
+                            allowed: ["origin", "household", "occupation"],
+                            required: true,
+                            describe:
+                                "Whether rows select origins, household livelihoods or character occupations.",
+                        },
+                        {
+                            name: "purpose",
+                            ...TEXT,
+                            allowed: ["population", "adventurer"],
+                            describe:
+                                "What the distribution represents. Required for a weighted table.",
+                        },
+                        {
+                            name: "die",
+                            kind: "number",
+                            shape: "a positive integer",
+                            describe:
+                                "Die size equaling the sum of the row weights. Omit for a choice list.",
+                        },
+                        {
+                            name: "when",
+                            kind: "map",
+                            shape: "an origin condition",
+                            describe: "The local origin to which this whole table applies.",
+                            fields: [
+                                {
+                                    name: "origin",
+                                    ...TEXT,
+                                    required: true,
+                                    describe: "A key from this companion's origins.",
+                                },
+                            ],
+                        },
+                        {
+                            name: "rows",
+                            ...LIST,
+                            required: true,
+                            shape: "list of rows",
+                            describe:
+                                "Nonempty selections in authored order, shared by picking and rolling.",
+                            entries: {
+                                kind: "map",
+                                shape: "a row",
+                                fields: [
+                                    {
+                                        name: "ref",
+                                        ...TEXT,
+                                        required: true,
+                                        describe:
+                                            "A local origin key, or an occupation key in the selected culture.",
+                                    },
+                                    {
+                                        name: "weight",
+                                        kind: "number",
+                                        shape: "a positive integer",
+                                        describe:
+                                            "The number of die results assigned to this row. Omit for a choice list.",
+                                    },
+                                ],
+                            },
+                        },
+                    ],
+                },
+            },
             CONCEPTS_FIELD,
             POST_DATE_FIELD,
             POST_AUTHOR_FIELD,
             {
                 ...CULTURE_FIELD,
                 describe:
-                    "The culture a setting guide introduces, as a culture lore note. " +
-                    "Required on `settingguide`; no other subType states it.",
+                    "The culture a setting guide introduces or a character creation companion serves, as a culture lore note. " +
+                    "Required on `settingguide` and `chargen`.",
             },
             {
                 name: "sounds",
@@ -2972,9 +3099,64 @@ export const NOTE_VOCABULARY = Object.freeze({
             ...checkCultureSubType(note, context),
             ...checkGlossary(note, context),
             ...checkCultureItems(note),
+            ...checkOccupations(note, context),
         ],
         data: Object.freeze([
             ...CALENDAR_FIELDS,
+            {
+                name: "occupations",
+                ...LIST,
+                shape: "list of occupations",
+                describe: "Culture occupations shared by character creation tables.",
+                entries: {
+                    kind: "map",
+                    shape: "an occupation",
+                    fields: [
+                        {
+                            name: "key",
+                            ...TEXT,
+                            required: true,
+                            describe:
+                                "Stable local key unique within this culture's occupation catalog.",
+                        },
+                        {
+                            name: "name",
+                            ...TEXT,
+                            required: true,
+                            describe:
+                                "Shared occupation label displayed wherever this entry is selected.",
+                        },
+                        {
+                            name: "description",
+                            ...TEXT,
+                            required: true,
+                            describe: "Short description of the occupation's work.",
+                        },
+                        {
+                            name: "occupationNote",
+                            ...LINK,
+                            ref: "being",
+                            accepts: ["being"],
+                            describe:
+                                "Optional being/npc occupation template that supplies mechanical details.",
+                        },
+                        {
+                            name: "skills",
+                            ...LINKS,
+                            ref: "skill",
+                            accepts: ["skill"],
+                            describe: "Skill notes associated with this occupation.",
+                        },
+                        {
+                            name: "affiliations",
+                            ...LINKS,
+                            ref: "affiliation",
+                            accepts: ["affiliation"],
+                            describe: "Affiliations associated with this occupation.",
+                        },
+                    ],
+                },
+            },
             {
                 name: "parents",
                 ...LINKS,

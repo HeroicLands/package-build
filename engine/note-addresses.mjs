@@ -45,6 +45,19 @@ export {
 
 /** Structured positions whose Address is nested inside a declared container. */
 export const STRUCTURED_ADDRESSES = Object.freeze([
+    ...[
+        ["lore", ["data", "occupations", "*", "occupationNote"], "being", "value"],
+        ["lore", ["data", "occupations", "*", "skills"], "skill", "list"],
+        ["lore", ["data", "occupations", "*", "affiliations"], "affiliation", "list"],
+        ["doc", ["data", "origins", "*", "place"], "place", "value"],
+    ].map(([noteType, path, type, shape]) => ({
+        noteType,
+        path,
+        type,
+        accepts: [type],
+        shape,
+        lenient: true,
+    })),
     {
         noteType: "vehicle",
         path: ["data", "occupants", "*", "address"],

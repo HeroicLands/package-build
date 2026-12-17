@@ -98,6 +98,7 @@ import { configFileIn, resolveNoteCalendars } from "./note-calendars.mjs";
 import { resolveNoteLanguages } from "./note-language.mjs";
 import { relabelsLinks, synthesizeNameFulls } from "./note-name-full.mjs";
 import { nameFormLists, nameFullOf } from "./name-forms.mjs";
+import { normalizeOccupations, normalizeChargen } from "./chargen.mjs";
 import { cultureInheritance, reportCultureParents } from "./culture-parents.mjs";
 import {
     formatDiagnostic,
@@ -944,8 +945,8 @@ function cultureTuple(value) {
  * - for a `polity` affiliation, else the resolved cultures of its places: its
  *   `data.seat` pooled with every place whose `data.government` names it, as
  *   one set;
- * - else nothing. A `being`, a `doc` and any other `lore` note have their own
- *   value only; every other type has none.
+ * - else nothing. Beings, setting guides, chargen companions and other lore
+ *   notes have only their own value; other types and doc subtypes have none.
  *
  * A parent's culture is its own resolved culture, found recursively; a parent
  * resolving to nothing is ignored, as is one in another package that its index
@@ -1113,7 +1114,8 @@ export function resolveCultures(
         if (type === "lore" && subType === CULTURE_SUBTYPE)
             return { culture: readCanonicalKey(pageKey.get(record)), errored: false };
         if (!OWN_CULTURE_TYPES.has(type) && !INHERITING_TYPES.has(type)) return NO_CULTURE;
-        if (type === "doc" && subType !== SETTING_GUIDE_SUBTYPE) return NO_CULTURE;
+        if (type === "doc" && subType !== SETTING_GUIDE_SUBTYPE && subType !== "chargen")
+            return NO_CULTURE;
         const own = cultureTuple(record.data?.culture);
         if (own) return { culture: own, errored: false, source: resolvedCultureSource(record) };
         if (!INHERITING_TYPES.has(type)) return NO_CULTURE;
@@ -1769,6 +1771,60 @@ export function collectContentIndex(
             decodeIndexAddresses(record, addressContext ?? { package: contentPackage }),
         ),
     );
+    const chargenSource = (record) => {
+        const file = contentBase ? noteFile(contentBase, record) : record.file?.path;
+        return { fm: record, file, raw: parsed?.get(file)?.raw ?? "" };
+    };
+    const chargenNotes = new Map(
+        decoded
+            .filter(isNoteRecord)
+            .map((record) => [
+                canonicalKey(record.package, NOTE_SYSTEM, record.type, record.shortcode),
+                chargenSource(record),
+            ]),
+    );
+    for (const record of decoded.filter(isNoteRecord)) {
+        const canonical = encodeAddresses(record.address?.canonical);
+        if (typeof canonical === "string") chargenNotes.set(canonical, chargenSource(record));
+    }
+    const chargenIndex = {
+        contentPackage,
+        types: addressContext?.types,
+        packages: addressContext?.packages,
+        addressHit: (key) => chargenNotes.get(key) ?? foreignRecord?.(key),
+    };
+    const chargenFindings = [];
+    for (const record of decoded) {
+        if (!isNoteRecord(record)) continue;
+        const normalize =
+            record.type === "lore" && record.subType === "culture" ? normalizeOccupations
+            : record.type === "doc" && record.subType === "chargen" ? normalizeChargen
+            : null;
+        if (!normalize) continue;
+        const source = chargenSource(record);
+        const result = normalize(source, { index: chargenIndex });
+        chargenFindings.push(...result.findings);
+        if (!result.findings.length) {
+            const { findings, hidden, ...data } = result;
+            record.chargen = data;
+        }
+        const publicResult = normalize(source, {
+            index: chargenIndex,
+            isPublic: (source) =>
+                !isGmNote(source.fm ?? source) && !isDraftNote(source.fm ?? source),
+        });
+        if (!publicResult.hidden && !publicResult.findings.length) {
+            const { findings, hidden, ...data } = publicResult;
+            record.publicChargen = data;
+        }
+        if (!result.findings.length && !publicResult.hidden && publicResult.findings.length)
+            chargenFindings.push(...publicResult.findings);
+    }
+    if (problems) problems.push(...chargenFindings);
+    else if (chargenFindings.length)
+        throw Object.assign(new Error(chargenFindings.map(formatDiagnostic).join("\n")), {
+            located: true,
+        });
     phaseEnd?.();
     return decoded;
 }
@@ -1849,6 +1905,29 @@ function refreshPrivateFoundryBlocks(
     }
 }
 
+/** Give normalized character creation Addresses the published Address encoding. */
+function chargenAddressValues(value) {
+    if (Array.isArray(value)) return value.map(chargenAddressValues);
+    if (!value || typeof value !== "object") return value;
+    const single = [
+        "cultureAddress",
+        "chargenAddress",
+        "guideAddress",
+        "sourceAddress",
+        "placeAddress",
+        "occupationNote",
+    ];
+    return Object.fromEntries(
+        Object.entries(value).map(([key, entry]) => [
+            key,
+            single.includes(key) && entry != null ? readCanonicalKey(entry)
+            : ["skills", "affiliations"].includes(key) && Array.isArray(entry) ?
+                entry.map(readCanonicalKey)
+            :   chargenAddressValues(entry),
+        ]),
+    );
+}
+
 /**
  * Serialize records as JSON Lines. Asset alternatives use canonical Address
  * strings; other Address positions use the standard published encoding.
@@ -1862,7 +1941,10 @@ export function serializeContentIndex(records, foreign) {
     assertPublicOfficePrivacy(records);
     if (records.length === 0) return "";
     const lines = mergeSitePopulations(records, foreign).map((record) => {
-        const published = publishAddresses(projectPopulationRecord(record));
+        const { chargen, publicChargen, ...rest } = record;
+        const safe =
+            publicChargen ? { ...rest, chargen: chargenAddressValues(publicChargen) } : rest;
+        const published = publishAddresses(projectPopulationRecord(safe));
         if (record.asset?.nonAiAlternative != null)
             published.asset.nonAiAlternative = encodeAddresses(record.asset.nonAiAlternative);
         return JSON.stringify(sortKeysDeep(published));

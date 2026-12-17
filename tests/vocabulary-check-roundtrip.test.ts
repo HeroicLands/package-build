@@ -5,6 +5,7 @@ import { NOTE_VOCABULARY, dataFields } from "../engine/note-vocabulary.mjs";
 import { decodeNoteAddresses } from "../engine/note-addresses.mjs";
 import { isAddressTuple } from "../engine/address.mjs";
 import { portraitFromData, resolvePortraitItems } from "../engine/portrait-prompt.mjs";
+import { checkChargen, checkOccupations } from "../engine/chargen.mjs";
 
 /**
  * Every `data.` field, across every note type, that declares both a `kind`
@@ -45,16 +46,21 @@ function kindAndCheckFields() {
  */
 const HITS: Record<string, unknown> = {
     "thalorna-note-lore-cultureone": {
+        type: "lore",
         subType: "culture",
+        shortcode: "cultureone",
         data: {
             units: [
+                { term: "sack", kind: "weight", metric: 50 },
+                { term: "acre", kind: "area", metric: 0.4 },
                 { term: "mu", kind: "area", metric: 0.5 },
                 { term: "dan", kind: "weight", metric: 60 },
             ],
+            occupations: [{ key: "porter", name: "Porter", description: "Carries goods." }],
         },
     },
     "thalorna-note-lore-calendarone": { subType: "calendar" },
-    "thalorna-note-skill-languageone": { subType: "language" },
+    "thalorna-note-skill-languageone": { type: "skill", subType: "language" },
     "thalorna-note-skill-languagetwo": { type: "skill", subType: "language" },
     "thalorna-note-skill-semaronscrpt": { type: "skill", subType: "script" },
     "thalorna-note-being-ally": true,
@@ -199,7 +205,10 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             shortcode: "vylarplain",
             data: {
                 culture: "cultureone",
-                yield: [{ crop: "wheat", value: 12, unit: "dan", per: "mu" }],
+                yield: [
+                    { crop: "wheat", value: 12, unit: "dan", per: "mu" },
+                    { crop: "grain", value: 4, unit: "sack", per: "acre", units: "cultureone" },
+                ],
             },
         }),
     },
@@ -295,7 +304,10 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             data: {
                 parents: [],
                 householdSize: 4.5,
-                units: [{ term: "mu", kind: "area", metric: 0.5, plural: "mus" }],
+                units: [
+                    { term: "sack", kind: "weight", metric: 50 },
+                    { term: "mu", kind: "area", metric: 0.5, plural: "mus" },
+                ],
                 english: { demonym: "Nordman", reading: "NORD-mun", plural: "Nordmen" },
                 items: [{ model: "miscgear-rope", chance: 40 }],
                 vehicleAppearanceProfile: [
@@ -501,6 +513,51 @@ describe("every field declaring both a kind and a check", () => {
             addressHit: () => ({ type: "being", subType: "character" }),
         };
         expect(field.check(note, { index: wrongTarget })).toHaveLength(1);
+    });
+
+    it("checks chargen nested links after decoding while preserving local keys", () => {
+        const culture = decodeNoteAddresses(
+            {
+                type: "lore",
+                subType: "culture",
+                shortcode: "cultureone",
+                data: {
+                    occupations: [
+                        {
+                            key: "porter",
+                            name: "Porter",
+                            description: "Carries goods.",
+                            occupationNote: "porter",
+                            skills: ["languageone"],
+                        },
+                    ],
+                },
+            },
+            { package: "thalorna", system: "note" },
+        );
+        expect(isAddressTuple(culture.data.occupations[0].occupationNote)).toBe(true);
+        expect(isAddressTuple(culture.data.occupations[0].skills[0])).toBe(true);
+        expect(checkOccupations({ fm: culture }, { index })).toEqual([]);
+        const companion = decodeNoteAddresses(
+            {
+                type: "doc",
+                subType: "chargen",
+                shortcode: "creating",
+                data: {
+                    culture: "cultureone",
+                    origins: [{ key: "border", place: "korrath" }],
+                    tables: [
+                        { key: "home", kind: "origin", rows: [{ ref: "border" }] },
+                        { key: "work", kind: "occupation", rows: [{ ref: "porter" }] },
+                    ],
+                },
+            },
+            { package: "thalorna", system: "note" },
+        );
+        expect(isAddressTuple(companion.data.origins[0].place)).toBe(true);
+        expect(companion.data.tables[0].rows[0].ref).toBe("border");
+        expect(companion.data.tables[1].rows[0].ref).toBe("porter");
+        expect(checkChargen({ fm: companion }, { index })).toEqual([]);
     });
 
     it("accepts its own documented form once the note boundary has decoded it", () => {

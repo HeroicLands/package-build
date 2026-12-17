@@ -394,6 +394,9 @@ The guide can include SQL tables for lists drawn from indexed notes and
 `:::secret` blocks for GM passages. Its address is
 `doc-reedflatsguide`, following the same rule as every `doc` note.
 
+Use `subType: chargen` for a separate [character creation companion](reference-pages.md#write-a-character-creation-companion).
+It names the same culture and can link to the guide in `data.guide`.
+
 An image stands in its own paragraph. Its directive accepts a named size and a
 position together:
 

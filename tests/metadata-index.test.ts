@@ -34,6 +34,8 @@ import { PACKAGEBUILD_PACKAGE } from "../engine/packages.mjs";
 import { loadPackConfig } from "../engine/pack-config.mjs";
 import { checkCohortData } from "../engine/cohort-data.mjs";
 import { craftSkillExpense } from "../sohl/craft-expense.mjs";
+import { normalizeChargen } from "../engine/chargen.mjs";
+import { isGmNote, isDraftNote } from "../engine/note-vocabulary.mjs";
 
 const LATEST = "https://github.com/HeroicLands/sohl/releases/latest/download/system.json";
 
@@ -316,6 +318,108 @@ describe("resolving foreign addresses from cached indexes", () => {
      */
     const fetched = (index: Map<string, { package?: string }>) =>
         [...index].filter(([, entry]) => entry.package !== PACKAGEBUILD_PACKAGE);
+
+    it.each(["public", "gm", "draft"])(
+        "preserves fetched character creation sources and visibility %s",
+        (tag) => {
+            const authoredTags = tag === "public" ? [] : [tag];
+            const source = (type: string, shortcode: string, more: any = {}) =>
+                record({
+                    type,
+                    shortcode,
+                    address: {
+                        canonical: `thalorna-note-${type}-${shortcode}`,
+                        slug: `${type}-${shortcode}`,
+                    },
+                    ...more,
+                });
+            cacheIndex("thalorna", "0.1.0", [
+                source("lore", "folk", {
+                    subType: "culture",
+                    tags: authoredTags,
+                    data: {
+                        occupations: [
+                            {
+                                key: "porter",
+                                name: "Grain porter",
+                                description: "Carries grain.",
+                                occupationNote: {
+                                    address: "thalorna-note-being-porter",
+                                    anchor: null,
+                                    anchorKind: null,
+                                },
+                                skills: [
+                                    {
+                                        address: "thalorna-note-skill-lifting",
+                                        anchor: null,
+                                        anchorKind: null,
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                }),
+                source("doc", "guide", {
+                    subType: "settingguide",
+                    data: {
+                        culture: {
+                            address: "thalorna-note-lore-folk",
+                            anchor: null,
+                            anchorKind: null,
+                        },
+                    },
+                }),
+                source("place", "town", { name: { full: "Granary town" } }),
+                source("being", "porter", { subType: "npc" }),
+                source("skill", "lifting", { subType: "physical" }),
+            ]);
+            const foreign = loadForeignIndexes(config(), ["local"]).index;
+            const culture = foreign.get("thalorna-note-lore-folk") as any;
+            expect(culture).toMatchObject({
+                shortcode: "folk",
+                tags: authoredTags,
+                gm: authoredTags.includes("gm"),
+                draft: authoredTags.includes("draft"),
+            });
+            const note = {
+                fm: {
+                    type: "doc",
+                    subType: "chargen",
+                    shortcode: "creating",
+                    data: {
+                        culture: "thalorna-note-lore-folk",
+                        guide: "thalorna-note-doc-guide",
+                        origins: [{ key: "home", place: "thalorna-note-place-town" }],
+                        tables: [{ key: "work", kind: "occupation", rows: [{ ref: "porter" }] }],
+                    },
+                },
+            };
+            const result = normalizeChargen(note, {
+                index: {
+                    contentPackage: "local",
+                    types: new Set(Object.keys(NOTE_VOCABULARY)),
+                    packages: new Set(["local", "thalorna"]),
+                    addressHit: (key: string) => foreign.get(key),
+                },
+                isPublic: (entry: any) =>
+                    !isGmNote(entry.fm ?? entry) && !isDraftNote(entry.fm ?? entry),
+            });
+            if (authoredTags.length) {
+                expect(result.rows).toEqual([]);
+                expect(
+                    result.findings.some((finding: any) => finding.rule === "chargen.visibility"),
+                ).toBe(true);
+            } else {
+                expect(result.findings).toEqual([]);
+                expect(result.origins[0].name).toBe("Granary town");
+                expect(result.rows[0]).toMatchObject({
+                    name: "Grain porter",
+                    occupationNote: "thalorna-note-being-porter",
+                    skills: ["thalorna-note-skill-lifting"],
+                });
+            }
+        },
+    );
 
     it("retains craft skill expense rates from a declared dependency index", () => {
         const expense = { valuePerDay: 6, costPerDay: 2.5, hoursPerDay: 10 };

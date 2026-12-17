@@ -71,6 +71,183 @@ references, but publishes no page address or anchors. Supply content before
 publishing; use `draft` for prose still in progress. The [stub rules](../reference/format-details.md#a-stub-is-a-note-with-an-empty-body)
 and [pack routing](packs.md) cover these cases.
 
+## Write a character creation companion
+
+A `doc` with `subType: chargen` describes the choices a player can make for one
+culture. The culture note holds the occupations. The companion sets the odds
+for each question. A household might earn its living carrying grain even if
+the character keeps the granary accounts.
+
+### Describe each occupation once
+
+These two notes illustrate choices in the `thalorna` package. The weights are
+examples. On an existing culture note, add `occupations` alongside its other
+`data` fields.
+
+```markdown
+---
+shortcode: khelathiclt
+name: { full: Khelathi }
+type: lore
+subType: culture
+tags: []
+data:
+  occupations:
+    - key: porter
+      name: Grain porter
+      description: Moves sacks between the quay and the granary.
+    - key: tallyclerk
+      name: Granary tally clerk
+      description: Records how much grain reaches the storehouse.
+---
+
+The granaries employ both porters and clerks.
+```
+
+Give each occupation a unique `key` within its culture. Keep that key when
+you change the name or description. Changing `name: Grain porter` to
+`name: Quay porter` updates both tables below. Each row still says `ref: porter`.
+
+An optional `occupationNote` names a `being` of `subType: npc` that supplies
+the mechanical details. The optional lists `skills` and `affiliations` hold
+Addresses of skill and affiliation notes. A local trade can stand alone.
+
+### Give the player choices
+
+The companion uses two existing place notes, a settlement (`anlaghzetun`)
+and a region (`aukhelathrgq`). The region lets a player choose a village
+without a separate note for it. The example also links to the public
+setting guide `khelathuadvguide` for this culture. Omit `guide` if the culture
+has none. The optional `packFolder` names the shared compendium folder.
+
+````markdown
+---
+shortcode: khelathichargen
+name: { full: Creating a Khelathi Character }
+type: doc
+subType: chargen
+tags: []
+data:
+  culture: khelathiclt
+  packFolder: adventurersguides
+  guide: khelathuadvguide
+  origins:
+    - { key: granaries, place: anlaghzetun, name: Granary district }
+    - { key: valley, place: aukhelathrgq, name: A farming village along the river }
+  tables:
+    - key: home
+      kind: origin
+      rows: [{ ref: granaries }, { ref: valley }]
+    - key: household
+      kind: household
+      purpose: population
+      when: { origin: granaries }
+      die: 100
+      rows: [{ ref: porter, weight: 80 }, { ref: tallyclerk, weight: 20 }]
+    - key: trade
+      kind: occupation
+      purpose: adventurer
+      when: { origin: granaries }
+      die: 20
+      rows: [{ ref: porter, weight: 12 }, { ref: tallyclerk, weight: 8 }]
+---
+
+Choose where you grew up.
+
+```sql
+SELECT name AS "Home"
+FROM chargen_rows
+WHERE chargenAddress = 'thalorna-note-doc-khelathichargen' AND tableKey = 'home'
+ORDER BY ordinal
+```
+
+If you chose the granary district, choose how your household made a living
+or roll a hundred-sided die.
+
+```sql
+SELECT rangeStart || '–' || rangeEnd AS "Roll", name AS "Household livelihood"
+FROM chargen_rows
+WHERE chargenAddress = 'thalorna-note-doc-khelathichargen' AND tableKey = 'household'
+ORDER BY ordinal
+```
+
+For your own trade in the granary district, choose an occupation or roll a
+twenty-sided die.
+
+```sql
+SELECT rangeStart || '–' || rangeEnd AS "Roll", name AS "Occupation"
+FROM chargen_rows
+WHERE chargenAddress = 'thalorna-note-doc-khelathichargen' AND tableKey = 'trade'
+ORDER BY ordinal
+```
+````
+
+Each query selects one companion by its full Address and one table by its
+local key. `ORDER BY ordinal` keeps the order of the rows in the note. The
+trade query prints the following table.
+
+| Roll  | Occupation          |
+| ----- | ------------------- |
+| 1–12  | Grain porter        |
+| 13–20 | Granary tally clerk |
+
+The first weight covers rolls 1 through 12. The next eight results start at
+13 and end at 20. The household table uses the same occupations with ranges
+of 1–80 and 81–100. Players can choose any result on either table. The
+tables never roll dice or change an Actor. Record the character's home, job
+and skill values on the character.
+
+### Check the tables
+
+- A companion requires `data.culture`, the Address of a `lore/culture` note.
+  A companion can contain just prose. A culture needs neither a companion
+  nor an occupation list.
+- Use public, finished sources for a public occupation catalog or companion.
+  A GM-only or draft source in the character creation data causes a
+  `chargen.visibility` error and stops the build. For example, check the
+  place named by each origin.
+- Give each origin a unique key and a place Address. Its optional `name`
+  labels the choice. Each table has a unique key and at least one row.
+- An `origin` row names a local origin in `ref`. A `household` or `occupation`
+  row names a key from the selected culture's occupations. A key from
+  another culture cannot select its trade here.
+- `when.origin` limits the entire table to one local origin. Explain the
+  procedure and exceptions in the note body.
+- Omit `die` and all weights for a choice list. To allow rolls, state
+  `purpose: population` or `purpose: adventurer` and give a positive integer
+  `die`. Give every row a positive integer `weight`. The weights must add
+  up to the die size.
+
+`package-build lint` points to the field that needs attention. For example,
+a row with `ref: porters` fails because this culture lists `porter`. A weight
+of 9 on the second trade row makes the total 21, so the error points to
+`rows`. Restore 8 to cover the twenty possible rolls.
+
+### List companions separately
+
+The Adventurer's Guide index selects `type = 'doc' AND subType = 'settingguide'`.
+A separate list selects `chargen`. Filtering on `data.culture` alone includes
+both kinds of page. The following fence links to the companions for one culture,
+including those with no tables.
+
+````markdown
+```sql
+SELECT address.slug AS _ref, name.full AS "Character creation"
+FROM notes
+WHERE type = 'doc' AND subType = 'chargen'
+  AND data.culture = 'thalorna-note-lore-khelathiclt'
+  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'gm')
+ORDER BY nameSort
+```
+````
+
+Keep the visibility filters in a `notes` listing because a site can also
+include GM pages and drafts. For the choices themselves, use the dedicated
+[character creation relations](../authoring/links-and-markup.md#what-a-query-can-read).
+Their public results exclude GM-only and draft material. Their column types
+stay the same even when every occupation omits its skills. DuckDB infers the
+types inside `notes.chargen` and `entries.chargen` from the available data.
+
 ## Link to the intended target
 
 An Address identifies a package, system, type, and shortcode. In a normal
