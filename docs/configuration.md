@@ -77,6 +77,7 @@ authoring.
 | [`stats`](#stats)                                 | object                                                                     | yes; refused in a `documentation` package                                                          | —                                                                   |
 | [`itemBuilders`](#itembuilders)                   | object, or list of `{system, builders}` (or a name/list of names, in YAML) | no; refused in a `documentation` package                                                           | `{}`                                                                |
 | [`art`](#artmasterroots)                          | object with `masterRoots`, `componentRoots`, `archives` and `packages`     | no                                                                                                 | `{masterRoots: [], componentRoots: [], archives: [], packages: []}` |
+| [`fonts`](#fonts)                                 | object with `url` and `sha256`                                             | no                                                                                                 | `null`                                                              |
 | [`paths`](#paths)                                 | object                                                                     | no                                                                                                 | see [`paths`](#paths)                                               |
 | [`skipDirectories`](#skipdirectories)             | string[]                                                                   | no                                                                                                 | `[]`                                                                |
 | [`forbidGeneratedArt`](#forbidgeneratedart)       | boolean                                                                    | no                                                                                                 | `false`                                                             |
@@ -101,7 +102,7 @@ authoring.
 
 Any key outside this list is refused:
 
-> `` `<key>` is not a recognized option (expected one of: rootDir, contentPackage, currentDate, defaultCalendar, foundryPackage, homepage, authors, packageKind, stats, itemBuilders, paths, art, skipDirectories, forbidGeneratedArt, requirePolityCurrency, userAgentUrl, userAgentEmail, userAgentEmailHosts, icons, languages, packs, docs, site, pdf, compatibility, relationships, systems, requiresSystem, packageBuild, publish, sql, romandon). ``
+> `` `<key>` is not a recognized option (expected one of: rootDir, contentPackage, currentDate, defaultCalendar, foundryPackage, homepage, authors, packageKind, stats, itemBuilders, paths, art, fonts, skipDirectories, forbidGeneratedArt, requirePolityCurrency, userAgentUrl, userAgentEmail, userAgentEmailHosts, icons, languages, packs, docs, site, pdf, compatibility, relationships, systems, requiresSystem, packageBuild, publish, sql, romandon). ``
 
 (`rootDir` appears in that list because it is a key `defineConfig` itself
 accepts — an `.mjs` configuration authors it directly. A YAML configuration
@@ -212,7 +213,7 @@ build writes its `name` as `params.author`. `null` when `authors` is empty.
 as an unknown key, at the key's own line, because `authors` is the one list a
 package names its people in:
 
-> ``package-build config: `author` is not a recognized option (expected one of: rootDir, contentPackage, currentDate, defaultCalendar, foundryPackage, homepage, authors, packageKind, stats, itemBuilders, paths, art, skipDirectories, forbidGeneratedArt, userAgentUrl, userAgentEmail, userAgentEmailHosts, icons, languages, packs, docs, site, pdf, compatibility, relationships, systems, requiresSystem, packageBuild, publish, sql).``
+> ``package-build config: `author` is not a recognized option (expected one of: rootDir, contentPackage, currentDate, defaultCalendar, foundryPackage, homepage, authors, packageKind, stats, itemBuilders, paths, art, fonts, skipDirectories, forbidGeneratedArt, userAgentUrl, userAgentEmail, userAgentEmailHosts, icons, languages, packs, docs, site, pdf, compatibility, relationships, systems, requiresSystem, packageBuild, publish, sql).``
 
 `package.json`'s own `author` is npm's and is not read.
 
@@ -806,6 +807,93 @@ An overlap with an input or output names the role and both paths:
 
 > `private master root <root> overlaps output <path>; move one of them`
 
+### `fonts`
+
+**Type:** object · **Optional** · default `null`.
+
+`fonts` pins the release zip of the HeroicLands fonts. The zip supplies every
+face a package sets text in: the faces `font=` and encoding documents name, the
+[Rómandon face](#romandon), and the font files the site, the Foundry module and
+the book ship. The entry names the zip's HTTPS `url` and its lowercase
+`sha256`:
+
+```yaml
+fonts:
+  url: https://github.com/example/fonts/releases/download/v2.2.0/fonts-2.2.0.zip
+  sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+```
+
+Each fonts release attaches the zip, named `fonts-<version>.zip`, and a
+`.sha256` file beside it. The `.sha256` file holds the digest to copy into the
+entry.
+
+[`package-build deps fetch`](commands.md#package-build-deps-fetch) downloads
+the zip through the shared download cache and checks its SHA-256. It then
+extracts the zip into `<paths.metadataCache>/.fonts/<sha256>/`, which is
+`build/cache/metadata/.fonts/<sha256>/` by default. A second fetch of the same
+pin downloads nothing. Builds read the extracted directory and never reach the
+network. A zip is limited to 268,435,456 bytes.
+
+The zip holds these members at its top level:
+
+- `fonts.json`, the manifest that lists each face, its files and the code
+  points it draws;
+- `fonts/`, with each face's TrueType and WOFF2 files;
+- `fonts.css`, the stylesheet the site and the Foundry module load;
+- `LICENSE` and `README.md`;
+- `charts/`, the character charts.
+
+A zip without `fonts.json` is refused. The site serves the fonts under a
+directory named for their version. The version is the `<version>` of a zip
+named `fonts-<version>.zip`. For a zip with any other name, the version is the
+first twelve digits of its `sha256`.
+
+The fonts are released only as this zip, and the `@heroiclands/fonts` npm
+package receives no new versions. A package with no `fonts` entry still reads
+an installed `@heroiclands/fonts`, from its own `node_modules`. When a package
+has both, the pinned zip is read and the installed package is ignored.
+
+| Key            | Type                      | Required |
+| -------------- | ------------------------- | -------- |
+| `fonts.url`    | string (an HTTPS URL)     | yes      |
+| `fonts.sha256` | string (64 lowercase hex) | yes      |
+
+The `url` carries no user information. Any other key, and any other shape, is
+refused:
+
+> ``package-build config: `fonts` must be an object.``
+
+> ``package-build config: `fonts.url` must be an HTTPS URL.``
+
+> ``package-build config: `fonts.url` must be an HTTPS URL without user information.``
+
+> ``package-build config: `fonts.sha256` must be a lowercase SHA-256 digest.``
+
+> ``package-build config: `fonts.<key>` is not a recognized option (expected one of: url, sha256).``
+
+A fetch that fails is an error located at the entry, and nothing is extracted:
+
+```
+package-build.config.yaml:14:1: error: fonts: download SHA-256 does not match: https://github.com/example/fonts/releases/download/v2.2.0/fonts-2.2.0.zip (HTTP 200)
+```
+
+> `fonts: download request failed: <url> (HTTP <status>)`
+
+> `fonts: download SHA-256 does not match: <url> (HTTP <status>)`
+
+> ``fonts: the fonts zip pinned at <url> holds no `fonts.json` at its top level``
+
+> `fonts: the fonts zip pinned at <url> is not a readable zip: <reason>`
+
+> `fonts: the fonts zip pinned at <url> cannot be extracted: <reason>`
+
+> `fonts: the fonts zip pinned at <url> failed verification after download`
+
+A command that reads the faces stops at the entry when the pin has not been
+fetched:
+
+> ``fonts: the fonts zip pinned at <url> has not been fetched. Run `package-build deps fetch` first.``
+
 ### `paths`
 
 **Type:** object · **Optional** · every key defaults to the conventional
@@ -1103,7 +1191,7 @@ passage of it goes in a
 [`scroll` fence](authoring/links-and-markup.md#scrolls). On the site, in the
 preview and in Foundry, the fence is set with `writing-mode: vertical-rl` in a
 panel that scrolls sideways from the right. In the book, its panels are images
-drawn from the face's TrueType file, which the installed fonts package lists
+drawn from the face's TrueType file, which the package's fonts list
 under `files.ttf`. A
 [verse div](authoring/links-and-markup.md#verse-in-a-script-written-in-columns)
 in that face sets each line as a column in the same way, its Roman
@@ -2726,14 +2814,16 @@ states `lang=en`; ordinary language spans select only languages declared by the
 package. Declared English forms, including those on regions and settlements,
 stay in the body face in ordinary prose.
 
-The face is applied where the package's installed `@heroiclands/fonts`
-registers it as a text face, as it registers Andika, and the package's notes
+The package's fonts are the zip pinned under [`fonts`](#fonts), or else an
+installed `@heroiclands/fonts`.
+The face is applied where the package's fonts
+register it as a text face, as they register Andika, and the package's notes
 have at least one run the target selects by the Rómandon rule (see
 [when the face ships](guides/romandon.md#when-the-face-ships)): the site and the Foundry
 module then carry the face's WOFF2 files and its licence, and their fonts
 stylesheet ends with a rule for the `rmn` class; the book's `book-romandon`
-hook sets the face, and the compiler finds its TrueType files in the fonts
-package. See [The face](guides/romandon.md#the-face) for the rule each target
+hook sets the face, and the compiler finds its TrueType files in the fonts.
+See [The face](guides/romandon.md#the-face) for the rule each target
 writes.
 
 | Key              | Type                                    | Required | Default                                              |
@@ -2760,15 +2850,17 @@ romandon:
     Libertinus Serif: 0.95
 ```
 
-The default face is optional: a package whose installed fonts package does not
-register Andika, or that installs none, sets its Rómandon text in the body
-face, and nothing is refused. Any other face must be one the installed fonts
-package registers; a site build, a stage or a book refuses it otherwise, with
-`config.romandon-face-unregistered`:
+The default face is optional: a package whose fonts do not register Andika, or
+that has no fonts, sets its Rómandon text in the body face, and nothing is
+refused. Any other face must be one the package's fonts register; a site
+build, a stage or a book refuses it otherwise, with
+`config.romandon-face-unregistered`. The first message names the fonts as
+``the fonts zip <name> pinned under `fonts` `` for a pin, and as
+`@heroiclands/fonts <version>` for an installed package:
 
-> `` `romandon.face` names `<face>`, which @heroiclands/fonts <version> does not register as a text face (it registers `Andika`)``
+> `` `romandon.face` names `<face>`, which <fonts> does not register as a text face (it registers `Andika`)``
 
-> `` `romandon.face` names `<face>`, and the package installs no @heroiclands/fonts to register it; install it, or name a face it registers``
+> `` `romandon.face` names `<face>`, and the package pins no fonts under `fonts` and installs no @heroiclands/fonts to register it; pin the fonts release zip under `fonts`, or name a face it registers``
 
 Every factor is a number from 0.5 to 2. A value of another shape is refused:
 

@@ -2160,6 +2160,7 @@ is never followed, and a cycle ends at the first module fetched twice),
 the **item catalogue** of those that additionally declare `itemCatalog: true`,
 the pinned **index of every picture package** declared under
 [`art.packages`](configuration.md#artpackages),
+the pinned **fonts zip** declared under [`fonts`](configuration.md#fonts),
 and the **site navigation** —
 `https://www.heroiclands.org/nav.json`, the header menu every package site
 renders, fetched for every package because every package publishes a site.
@@ -2178,13 +2179,21 @@ bytes do not, with the error located at the entry:
 package-build.config.yaml:14:7: error: art.packages[0]: download SHA-256 does not match: https://github.com/example/art-sample/releases/download/v1.0.0/artsample-metadata.jsonl
 ```
 
+The fonts zip is pinned the same way, by its URL and SHA-256 under `fonts`. It
+is downloaded through the shared download cache and refused when its bytes do
+not match the pin. It is then extracted into
+`<paths.metadataCache>/.fonts/<sha256>/`, and an extraction already there for
+the pinned digest is kept, so a second fetch downloads nothing. A zip without
+`fonts.json` at its top level is refused. Each failure is located at the
+`fonts` entry.
+
 For a pinned release, dependency fetch makes no network request for a dependency whose stored index is current: the saved receipt matches the dependency, version, manifest, forge, index URL and mirror, the stored manifest matches its recorded checksum, and the cached index bytes pass SHA-256 verification. Otherwise it reads the manifest and makes one release lookup per dependency, sending the stored entity tag when the forge returned one, and takes the SHA-256 of the exact content-index asset from the release metadata. The shared download cache verifies every hit. Forge availability and rate limits affect that lookup; a missing or invalid asset digest stops the fetch. A local `--from` artifact is read directly.
 
 **Releases without a digest.** A GitHub asset without a digest stops the fetch. A Gitea release that publishes none is trusted on first use over HTTPS: the checksum of the first download is recorded in a pin receipt under `<paths.metadataCache>/.pins/`, which is `build/cache/metadata/.pins/` by default, one receipt per forge, build mirror, dependency and declared manifest URL. A Gitea fetch writes the receipt on its first successful use whatever the source of the checksum, a forge digest included, so a forge that later drops its digest stays held to it. Every later fetch of that identity must match it, and is refused, naming the receipt, when the downloaded bytes differ (the index is downloaded and rejected), the advertised index URL changes, the manifest reports another version, the forge starts publishing a different digest, or the receipt is unreadable, empty, over 16 KiB, a symbolic link or for another release. When it refuses, no index, pin or release record is kept; a fetch that loses a race leaves the winner's pin in place. Two fetches that race to their first use create the receipt exclusively, and the one that loses is refused unless it saw the same bytes. To accept a legitimately republished release, delete the named pin receipt and fetch again.
 
 The pin guards against later changes, not against altered bytes at the first download. `package-build clean`, removing `build/` and a fresh checkout delete every pin receipt, and the next fetch is then a first use; a CI job that does not restore the metadata cache never has a pin. A dependency id, `compatibility.verified`, the version a manifest reports, each Item pack name, the `_id` of each document in an Item pack and a local index file name each become part of a cache path and must be one plain token (letters, digits, `.`, `+`, `_`, `-`, starting with a letter or digit, no `..`); anything else is refused naming the dependency and the manifest or local artifact it came from, on GitHub as on a Gitea forge. A version written as an unquoted number in the configuration is refused with a note to quote it. A manifest pack path that resolves outside the unpacked archive, symbolic links included, is refused.
 
-**Choosing the forge.** The `PACKAGE_BUILD_FORGE_URL` environment variable names the forge the release lookup and downloads use. Unset or empty, it is GitHub, so a CI line that forwards an organization variable defaults to GitHub where the variable is absent. It is read only from the environment, never from `package-build.config.yaml`, so the committed configuration builds the same way for every contributor: set it in the shell profile, or as a CI organization variable, never in a committed file. The value is one HTTPS origin with no credentials, path, query or fragment; `github.com` and `api.github.com` name GitHub, and any other host must answer Gitea's unauthenticated `GET /api/v1/version` (one request per process, no token, no redirects) or the fetch stops with an error naming the variable; a host whose name contains `github` other than those two is refused without a request. A Gitea forge receives the declared GitHub release URLs as the same `/<owner>/<repo>/releases/download/<tag>/<file>` path on its own origin and is queried at `/api/v1/repos/<owner>/<repo>/releases/tags/<tag>`. A bad value stops the fetch with an error naming the variable. The picture indexes under [`art.packages`](configuration.md#artpackages) are read from their configured `url` as written, whatever `PACKAGE_BUILD_FORGE_URL` says; they are never moved to the forge.
+**Choosing the forge.** The `PACKAGE_BUILD_FORGE_URL` environment variable names the forge the release lookup and downloads use. Unset or empty, it is GitHub, so a CI line that forwards an organization variable defaults to GitHub where the variable is absent. It is read only from the environment, never from `package-build.config.yaml`, so the committed configuration builds the same way for every contributor: set it in the shell profile, or as a CI organization variable, never in a committed file. The value is one HTTPS origin with no credentials, path, query or fragment; `github.com` and `api.github.com` name GitHub, and any other host must answer Gitea's unauthenticated `GET /api/v1/version` (one request per process, no token, no redirects) or the fetch stops with an error naming the variable; a host whose name contains `github` other than those two is refused without a request. A Gitea forge receives the declared GitHub release URLs as the same `/<owner>/<repo>/releases/download/<tag>/<file>` path on its own origin and is queried at `/api/v1/repos/<owner>/<repo>/releases/tags/<tag>`. A bad value stops the fetch with an error naming the variable. The picture indexes under [`art.packages`](configuration.md#artpackages) and the fonts zip under [`fonts`](configuration.md#fonts) are read from their configured `url` as written, whatever `PACKAGE_BUILD_FORGE_URL` says; they are never moved to the forge.
 
 The token variable depends on the forge: `PACKAGE_BUILD_GITHUB_API_TOKEN` for GitHub (a GitHub-issued read-only token) and `PACKAGE_BUILD_FORGE_TOKEN` for a Gitea forge (sent as `Authorization: token <token>`, and refused when empty). The GitHub token goes only to `https://api.github.com`. The Gitea token goes to the forge's API and to the manifest, archive and index downloads whose URL is on the forge's own origin, with redirects held to that origin; a URL on any other host is read without it. `PACKAGE_BUILD_FORGE_TOKEN_FILE` is a different variable: it supplies the token of a private build mirror, a mirror download uses it instead of `PACKAGE_BUILD_FORGE_TOKEN`, and the forge API never receives it. Neither is logged. A rate-limit error names the forge and the variable to set. See [dependency configuration](configuration.md#relationships).
 
@@ -2215,7 +2224,8 @@ except for loopback HTTP hosts. Authenticated redirects stay on the mirror origi
 
 `lint`, `links`, `site`, `pdf`, `map`, `reachability`, `package compile`,
 `content run`, `content build`, `npc` and `vehicle` check the declared dependencies' content-index cache before reading notes or
-writing output. A cold cache produces a diagnostic at the package configuration
+writing output. Those that check it also check that a pinned fonts zip has
+been fetched. A cold cache produces a diagnostic at the package configuration
 file naming `deps fetch`. These checks only read local files; `deps fetch` is
 the separate step that reaches the network.
 
@@ -2229,8 +2239,8 @@ testing a dependency change against its consumers possible before any of it
 ships; `--id` names which declared dependency `--from` supplies, needed only
 when the repository declares more than one, and picture packages under
 `art.packages` do not count. `--from` fills that one dependency's caches and
-fetches the pinned picture indexes, which are downloaded from their pinned
-URLs whatever artifact `--from` names. The navigation is not an artifact of
+fetches the pinned picture indexes and the pinned fonts zip, which are
+downloaded from their pinned URLs whatever artifact `--from` names. The navigation is not an artifact of
 any dependency, and is fetched by a plain `deps fetch`.
 
 **OPTIONS**

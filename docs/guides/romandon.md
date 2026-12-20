@@ -211,15 +211,29 @@ names the face for Rómandon text, Andika unless a package names another, and
 the size factor it takes beside each body face, so that its lowercase letters
 stand as high as the body text's.
 
-The face comes from `@heroiclands/fonts`, which registers Andika as a text
-face in its `fonts.json` and ships its regular, italic, bold and bold italic
-styles with SIL's licence. A package that installs the fonts package in
-`devDependencies`, and whose notes have at least one run the rule selects,
-gets the face on every target:
+The face comes from the HeroicLands fonts. Their `fonts.json` registers
+Andika as a text face, and they ship its regular, italic, bold and bold italic
+styles with SIL's licence. A package gets the fonts by pinning their release
+zip under [`fonts`](../configuration.md#fonts) and fetching it:
+
+```yaml
+fonts:
+  url: https://github.com/example/fonts/releases/download/v2.2.0/fonts-2.2.0.zip
+  sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+```
 
 ```bash
-npm install --save-dev @heroiclands/fonts
+package-build deps fetch
 ```
+
+The digest is the one in the `.sha256` file the release attaches beside the
+zip. The fonts are released only as this zip, and the `@heroiclands/fonts` npm
+package receives no new versions. A package with no pin still reads an
+installed `@heroiclands/fonts`, added with
+`npm install --save-dev @heroiclands/fonts`.
+
+A package with the fonts, and whose notes have at least one run the rule
+selects, gets the face on every target:
 
 - **Site.** `package-build site build` copies the face's WOFF2 files and its
   licence with the fonts stylesheet to `fonts/heroiclands/<version>/`, and the
@@ -229,7 +243,7 @@ npm install --save-dev @heroiclands/fonts
   `fonts/heroiclands/` in the package, and the manifest names the stylesheet
   in `styles`. A journal is set in the world's own body face, which the
   package does not know, so the Foundry rule sets the face at factor 1.
-- **Book.** The compiler finds the face's TrueType files in the fonts package,
+- **Book.** The compiler finds the face's TrueType files in the fonts,
   and `book-romandon` sets the face at the factor stated for the book's serif,
   `pdf.fonts.serif`.
 
@@ -255,14 +269,14 @@ so a name inside bold text is set in Andika's bold and a name in italic prose
 in its italic. The body face follows the face in each font list, for any
 character the face does not draw.
 
-The default face is optional. A package whose installed fonts package does not
-register Andika, or that installs none, applies no face: its `rmn` runs stay in
-the body face, no face file ships, and `book-romandon` returns the run as it
-is. A package whose notes have no selected run ships no face file and writes
-no rule, whatever its fonts package registers, and its book's `book-romandon`
-returns the run as it is. A face the section names other than Andika must be a
-text face the installed fonts package registers; a site build, a stage and a
-book refuse any other with `config.romandon-face-unregistered`.
+The default face is optional. A package whose fonts do not register Andika, or
+that has no fonts, applies no face: its `rmn` runs stay in the body face, no
+face file ships, and `book-romandon` returns the run as it is. A package whose
+notes have no selected run ships no face file and writes no rule, whatever its
+fonts register, and its book's `book-romandon` returns the run as it is. A face
+the section names other than Andika must be a text face the package's fonts
+register; a site build, a stage and a book refuse any other with
+`config.romandon-face-unregistered`.
 
 ### When the face ships
 

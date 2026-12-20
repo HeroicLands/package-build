@@ -271,24 +271,26 @@ part of the site.
 
 ## Show marked text in its font
 
-A site shows native text marked with `enc=` in one of the faces of
-`@heroiclands/fonts` in that face once the package installs the fonts package
-in `devDependencies`, as the
+A site shows native text marked with `enc=` in one of the faces of the
+HeroicLands fonts in that face once the package has the fonts, as the
 [authoring guide](../authoring/links-and-markup.md#marking-language-font-and-encoding)
-describes. Nothing else is configured: the build reads which faces the notes use
+describes. A package gets the fonts by pinning their release zip under
+[`fonts`](../configuration.md#fonts) and running `package-build deps fetch`.
+The `@heroiclands/fonts` npm package receives no new versions; a package with
+no pin still reads an installed copy of it. Nothing else is configured: the build reads which faces the notes use
 from explicit `font=` overrides or opted-in language defaults.
 
 `package-build site build` copies the font stylesheet, the WOFF2 files and the
-licence to a path that names the fonts package's version,
+licence to a path that names the fonts' version,
 `fonts/heroiclands/<version>/` beside the pages, and the theme links the
 stylesheet from every page. The copied stylesheet lists only the WOFF2
 sources, since the TrueType files are not copied. `package-build site-root` gives that path a
-one-year, immutable cache lifetime in `_headers`. A package that has not
-installed the fonts, or whose notes set no text in a face and have no
-selected Rómandon run, ships no font files and its pages carry no link. `font=serif`, `sans` and `mono` need no fonts package.
+one-year, immutable cache lifetime in `_headers`. A package that has no
+fonts, or whose notes set no text in a face and have no
+selected Rómandon run, ships no font files and its pages carry no link. `font=serif`, `sans` and `mono` need no fonts.
 
 The same stylesheet carries the face for [Rómandon text](romandon.md#the-face)
-when the installed fonts package registers it, as it registers Andika, and the
+when the package's fonts register it, as they register Andika, and the
 notes have at least one run the site's renderer selects by the Rómandon rule
 (see [when the face ships](romandon.md#when-the-face-ships)): the face's WOFF2
 files and licence are copied with it, and it ends with the rule for the `rmn`

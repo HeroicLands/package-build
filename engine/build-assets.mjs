@@ -200,9 +200,9 @@ export async function stagePackageBuildAssets({
             files += staged.files;
         }
 
-        // The installed fonts, when the package has installed the fonts
-        // package and either a note sets text in one of its faces, or the
-        // fonts package registers the Rómandon face and the Foundry
+        // The package's fonts, pinned under `fonts` or installed, when either
+        // a note sets text in one of their faces, or the fonts register the
+        // Rómandon face and the Foundry
         // renderer selects a Rómandon run, which a declared form, a cited
         // word or a non-English language always counts as (see
         // `romandonSelected`): the stylesheet, the WOFF2 files and the

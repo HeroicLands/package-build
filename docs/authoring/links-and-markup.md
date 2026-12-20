@@ -822,7 +822,7 @@ and the face's family. Emphasis follows the script's convention as in a scroll.
 An editorial gap (`lang=zxx`) is one empty cell, whatever the length of the
 text it stands for. The columns carry the characters and their emphasis only: a
 speaker's styling and footnote markers in the script's line are not drawn in
-the book, and a paired div keeps them in its Roman lines. A face that the fonts package lists with no TrueType file is set in
+the book, and a paired div keeps them in its Roman lines. A face that the fonts list with no TrueType file is set in
 lines in the book.
 
 ### Scrolls
@@ -1010,14 +1010,24 @@ see [a mapped run's words](#an-encoded-runs-words).
 
 `font=` is one of:
 
-- **a face of the `@heroiclands/fonts` package this package installs**, named
-  by its class without `hl-`: the face whose class is `hl-semaron-kuriale` is
-  `font=semaron-kuriale`. package-build does not depend on the fonts package;
-  a package that sets text in a face adds it to its own `devDependencies`:
+- **a face of the HeroicLands fonts this package uses**, named by its class
+  without `hl-`: the face whose class is `hl-semaron-kuriale` is
+  `font=semaron-kuriale`. A package that sets text in a face pins the fonts
+  release zip under [`fonts`](../configuration.md#fonts) and fetches it:
+
+  ```yaml
+  fonts:
+    url: https://github.com/example/fonts/releases/download/v2.2.0/fonts-2.2.0.zip
+    sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  ```
 
   ```bash
-  npm install --save-dev @heroiclands/fonts
+  package-build deps fetch
   ```
+
+  The `@heroiclands/fonts` npm package receives no new versions. A package
+  with no pin still reads an installed copy of it, added with
+  `npm install --save-dev @heroiclands/fonts`.
 
 - **`mono`, `serif` or `sans`**, the generic families. On the site `serif` and
   `mono` are the site's own body and code faces and `sans` is the reader's
@@ -1369,22 +1379,22 @@ Each of these is an error at its line and column, reported by `lint`, the site
 build, the Foundry compile and the book, except the last row, which is a warning
 that `lint` reports and that fails nothing:
 
-| Message                                                                                                                                                   | Fix                                                                                                                       |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `` `q` is not a declared language (`languages` in package-build.config.yaml) or a BCP 47 tag ``                                                           | Declare the name, or write a real language's tag. A near name is suggested.                                               |
-| `` `semaron-kurial` is not a font: `font=` names an installed face, or `mono`, `serif` or `sans`; did you mean `semaron-kuriale`? ``                      | Write an installed face or a generic family.                                                                              |
-| `` `semaron-kuriale` is not a font: `font=` names `mono`, `serif` or `sans`, or a face of @heroiclands/fonts, which this package has not installed ``     | Install `@heroiclands/fonts`.                                                                                             |
-| `` `semron` is not an encoding document ``                                                                                                                | Write the name an installed encoding declares.                                                                            |
-| `` `ch` encodes to U+F0299 in `semaron`, which the font `semaron-kuriale` does not draw ``                                                                | Select a compatible face or correct the encoding row.                                                                     |
-| `` `zaron` is written U+F0299 by the lexicon of `vyl` for the encoding `semaron`, which the font `semaron-kuriale` does not draw ``                       | Correct the word's `native` text.                                                                                         |
-| ``The encoding cannot capitalize the native writing of `orlan`; author `Orlan` with its own native entry``                                                | Record the capitalized word with its own native writing.                                                                  |
-| `` `thiruthrimar` is not a word of the `vyl` lexicon, a registered name, or a regular form of one; coin it in the lexicon (or register the name) first `` | Coin the word in the language note's `data.words`, register the name in its own `data.register`, or correct the spelling. |
-| `` `thuravark-carved` is not a font of encoding `semaron`; it is for `semaron-kuriale` ``                                                                 | Set the run in a face the encoding lists, or list the face in the encoding definition's `fonts`.                          |
-| ``a span in non-English language `vyl` holds no bold or italic markup``                                                                                   | Remove the markup, or escape its delimiter characters.                                                                    |
-| `` `vyl` marks emphasis with a word, not a mark; write the word ``                                                                                        | Remove the emphasis marks and write the word the language stresses with.                                                  |
-| ``a div marked `lang=vyl font=semaron-kuriale enc=vylsemaronenc` holds paragraphs and line breaks only, not a list``                                      | Move the list out of the div.                                                                                             |
-| `` `font=` is read on a span, a div or a verse div, not on a secret block ``                                                                              | Put a marked div inside the secret block.                                                                                 |
-| `` `vly` is read as a BCP 47 tag; did you mean the declared language `vyl`? `` (a warning)                                                                | Write the declared name, or ignore it when the tag is meant.                                                              |
+| Message                                                                                                                                                                                  | Fix                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `` `q` is not a declared language (`languages` in package-build.config.yaml) or a BCP 47 tag ``                                                                                          | Declare the name, or write a real language's tag. A near name is suggested.                                               |
+| `` `semaron-kurial` is not a font: `font=` names an installed face, or `mono`, `serif` or `sans`; did you mean `semaron-kuriale`? ``                                                     | Write an installed face or a generic family.                                                                              |
+| `` `semaron-kuriale` is not a font: `font=` names `mono`, `serif` or `sans`, or a face of the fonts, which this package neither pins under `fonts` nor installs as @heroiclands/fonts `` | Pin the fonts release zip under `fonts`, and run `package-build deps fetch`.                                              |
+| `` `semron` is not an encoding document ``                                                                                                                                               | Write the name an installed encoding declares.                                                                            |
+| `` `ch` encodes to U+F0299 in `semaron`, which the font `semaron-kuriale` does not draw ``                                                                                               | Select a compatible face or correct the encoding row.                                                                     |
+| `` `zaron` is written U+F0299 by the lexicon of `vyl` for the encoding `semaron`, which the font `semaron-kuriale` does not draw ``                                                      | Correct the word's `native` text.                                                                                         |
+| ``The encoding cannot capitalize the native writing of `orlan`; author `Orlan` with its own native entry``                                                                               | Record the capitalized word with its own native writing.                                                                  |
+| `` `thiruthrimar` is not a word of the `vyl` lexicon, a registered name, or a regular form of one; coin it in the lexicon (or register the name) first ``                                | Coin the word in the language note's `data.words`, register the name in its own `data.register`, or correct the spelling. |
+| `` `thuravark-carved` is not a font of encoding `semaron`; it is for `semaron-kuriale` ``                                                                                                | Set the run in a face the encoding lists, or list the face in the encoding definition's `fonts`.                          |
+| ``a span in non-English language `vyl` holds no bold or italic markup``                                                                                                                  | Remove the markup, or escape its delimiter characters.                                                                    |
+| `` `vyl` marks emphasis with a word, not a mark; write the word ``                                                                                                                       | Remove the emphasis marks and write the word the language stresses with.                                                  |
+| ``a div marked `lang=vyl font=semaron-kuriale enc=vylsemaronenc` holds paragraphs and line breaks only, not a list``                                                                     | Move the list out of the div.                                                                                             |
+| `` `font=` is read on a span, a div or a verse div, not on a secret block ``                                                                                                             | Put a marked div inside the secret block.                                                                                 |
+| `` `vly` is read as a BCP 47 tag; did you mean the declared language `vyl`? `` (a warning)                                                                                               | Write the declared name, or ignore it when the tag is meant.                                                              |
 
 A character the face does not draw is reported once per run, at its first
 place; through a map it is located at the start of the matched `from`.

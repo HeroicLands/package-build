@@ -20,7 +20,7 @@ import { positionOfFrontmatterPath, positionOfYamlPath } from "./diagnostics.mjs
 import { isNoteRecord } from "./index-records.mjs";
 import { addressSuffixes } from "./address-render.mjs";
 import { languageRecordsByName } from "./encoding-lexicon.mjs";
-import { faceSlug } from "./script-fonts.mjs";
+import { FONTS_ABSENT, FONTS_PACKAGE, faceSlug } from "./script-fonts.mjs";
 import { SHARED_SOUND_CODES } from "./encoding-standard.mjs";
 
 function codePointPosition(raw, position) {
@@ -82,7 +82,12 @@ export function fontCodes(fonts, font) {
         });
     };
     const face = fonts?.manifest?.families?.find((entry) => faceSlug(entry) === font);
-    if (!face) failure(`Font \`${font}\` is not installed from @heroiclands/fonts`);
+    if (!face)
+        failure(
+            fonts ?
+                `Font \`${font}\` is not a face of ${fonts.source ?? FONTS_PACKAGE}`
+            :   `Font \`${font}\` is not a face of the fonts, ${FONTS_ABSENT}`,
+        );
     const codes = Object.create(null);
     for (const [pointIndex, point] of (face.codepoints ?? []).entries()) {
         if (typeof point.code !== "string" || !/^[A-Za-z0-9_]+$/.test(point.code))

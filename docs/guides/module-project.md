@@ -698,23 +698,26 @@ package-build: Cannot stage assets — these paths do not exist:
 ### Fonts for marked text
 
 A module shows native text selected with an `enc=` document Address in one of the faces of
-`@heroiclands/fonts` in that face once the package installs the fonts package
-in `devDependencies`. Nothing is configured: the build reads which faces the
+the HeroicLands fonts in that face once the package has the fonts. A package
+gets them by pinning their release zip under
+[`fonts`](../configuration.md#fonts) and running `package-build deps fetch`.
+The `@heroiclands/fonts` npm package receives no new versions; a package with
+no pin still reads an installed copy of it. Nothing else is configured: the build reads which faces the
 notes use from explicit `font=` overrides or opted-in language defaults.
 
 `package-build assets` then stages the font stylesheet, the WOFF2 files and the
 licence under `fonts/heroiclands/` in the package; the staged stylesheet lists
 only the WOFF2 sources, since the TrueType files are not staged. The generated manifest
 names the stylesheet in `styles`, after the shared base sheet and before the
-package's own. A package that has not installed the fonts, or whose notes set
+package's own. A package that has no fonts, or whose notes set
 no text in a face and have no selected Rómandon run, stages nothing and its
-manifest names nothing. The stage refuses a fonts package that lacks its
-stylesheet, its licence or a file its manifest lists, with a finding
-at the fonts package's `fonts.json`.
+manifest names nothing. The stage refuses fonts that lack their
+stylesheet, their licence or a file their manifest lists, with a finding
+at the fonts' `fonts.json`.
 
 The staged stylesheet also carries the face for
-[Rómandon text](romandon.md#the-face) when the installed fonts package
-registers it, as it registers Andika, and the notes have at least one run the
+[Rómandon text](romandon.md#the-face) when the package's fonts
+register it, as they register Andika, and the notes have at least one run the
 Foundry renderer selects by the Rómandon rule (see
 [when the face ships](romandon.md#when-the-face-ships)): the face's WOFF2 files
 and licence are staged with it, and it ends with the rule for the `rmn` class.

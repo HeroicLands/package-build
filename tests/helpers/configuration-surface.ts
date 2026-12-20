@@ -314,6 +314,11 @@ const KEY_PROBES: { path: string; probe: () => string[] }[] = [
             ),
     },
     {
+        path: "fonts",
+        probe: () =>
+            allowedKeys(() => defineConfig(minimal({ fonts: { __unrecognised__: true } }))),
+    },
+    {
         path: "packageBuild.proseLint",
         probe: () =>
             allowedKeys(() =>

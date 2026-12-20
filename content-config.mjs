@@ -728,6 +728,8 @@ export function publishesContentPages(config) {
  *                                          inputs names the optional local input provider.
  * @property {PathsInput} [paths]           Layout overrides. See {@link DEFAULT_PATHS}.
  * @property {{masterRoots?: string[], componentRoots?: string[], archives?: {url:string, sha256:string}[], packages?: {package:string, url:string, sha256:string}[]}} [art] Private roots or pinned original artwork archives, and the pinned indexes of picture packages whose masters this package accepts.
+ * @property {{url: string, sha256: string}} [fonts] The fonts release zip,
+ *                                          pinned by its HTTPS URL and SHA-256.
  * @property {string[]} [skipDirectories]   Directory names the content walk ignores
  *                                          wherever they appear (e.g. Obsidian's
  *                                          `Templates`). Default `[]`.
@@ -801,6 +803,9 @@ export function publishesContentPages(config) {
  *                                     inputs is the local provider path or an empty string.
  * @property {Readonly<ResolvedPaths>} paths
  * @property {Readonly<{masterRoots: readonly string[], componentRoots: readonly string[], archives: readonly {url:string, sha256:string}[], packages: readonly {package:string, url:string, sha256:string}[]}>} art Artwork inputs.
+ * @property {Readonly<{url: string, sha256: string}>|null} fonts  The pinned
+ *                                     fonts release zip, or `null` when none is
+ *                                     pinned.
  * @property {Readonly<StatsSpec>|null} stats  `null` for a `documentation`
  *                                     package, which stamps no `_stats`.
  * @property {Readonly<Record<string, Function>>} itemBuilders  Derived: the
@@ -896,6 +901,7 @@ const CONFIG_KEYS = [
     "itemBuilders",
     "paths",
     "art",
+    "fonts",
     "skipDirectories",
     "forbidGeneratedArt",
     "requirePolityCurrency",
@@ -1781,6 +1787,26 @@ function requirePinnedDownload(entry, label) {
         );
     if (typeof entry.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(entry.sha256))
         fail(`${label}.sha256`, "must be a lowercase SHA-256 digest", "config.archive-sha256");
+}
+
+/**
+ * The `fonts` entry: the fonts release zip, pinned by its HTTPS URL and
+ * SHA-256.
+ *
+ * @param {unknown} value - The authored `fonts` value.
+ * @returns {Readonly<{url: string, sha256: string}>|null} The pin, or `null`
+ *   when none is stated.
+ */
+function normalizeFonts(value) {
+    if (value === undefined) return null;
+    if (!isPlainObject(value)) fail("fonts", "must be an object", "config.mapping");
+    const entry = /** @type {Record<string, unknown>} */ (value);
+    rejectUnknownKeys(entry, ["url", "sha256"], "fonts.");
+    requirePinnedDownload(entry, "fonts");
+    return Object.freeze({
+        url: /** @type {string} */ (entry.url),
+        sha256: /** @type {string} */ (entry.sha256),
+    });
 }
 
 /**
@@ -4027,6 +4053,7 @@ export function defineConfig(config) {
             requiresSystem: input.requiresSystem,
             packs: input.packs,
         }),
+        fonts: normalizeFonts(input.fonts),
         // The package-wide system, derived. A **system** package is its
         // own system, which is true by construction and needs no declaration. A
         // **module** takes the one it requires, or the one system it declares

@@ -40,7 +40,7 @@
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
 import { isNoteRecord } from "./index-records.mjs";
 import { nearest } from "./near-miss.mjs";
-import { FONTS_PACKAGE } from "./script-fonts.mjs";
+import { FONTS_ABSENT } from "./script-fonts.mjs";
 import {
     EMPHASIS_CONVENTIONS,
     LANGUAGE_EMPHASES,
@@ -287,9 +287,7 @@ export function checkScriptNoteFonts(note, ctx) {
             rule: "script.font-uninstalled",
             message:
                 `\`${slug}\` is not a font: \`data.script.fonts[${at}]\` names ` +
-                (faces.size ? "an installed face" : (
-                    `a face of ${FONTS_PACKAGE}, which this package has not installed`
-                )) +
+                (faces.size ? "an installed face" : `a face of the fonts, ${FONTS_ABSENT}`) +
                 (near ? `; did you mean \`${near}\`?` : ""),
         });
     });

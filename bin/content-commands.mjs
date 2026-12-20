@@ -79,6 +79,7 @@ import {
     unaddressableForeignPackages,
     formatUnaddressableFinding,
 } from "../engine/metadata-index.mjs";
+import { cachedPinnedFontsDir, fetchPinnedFonts } from "../engine/fonts-pin.mjs";
 import { DEPLOY_ROOT, fetchNavigation } from "../engine/site-config.mjs";
 import { renderItemFieldReference, renderItemFieldsPage } from "../engine/field-reference.mjs";
 import { checkDocLinks, checkDocIndex } from "../engine/docs-checks.mjs";
@@ -733,7 +734,10 @@ function withSiteExceptions(command, stage) {
     };
 }
 
-/** Check declared dependency indexes before an index-consuming command does any work. */
+/**
+ * Check declared dependency indexes, and the pinned fonts zip, before an
+ * index-consuming command does any work.
+ */
 function withIndexPreflight(command, shouldCheck = () => true) {
     const handler = command.handler;
     return {
@@ -742,7 +746,10 @@ function withIndexPreflight(command, shouldCheck = () => true) {
             let config;
             try {
                 config = argv[CONTENT_CONFIG] ?? loadPackConfig();
-                if (shouldCheck(config, argv)) cachedMetadataIndexes(config);
+                if (shouldCheck(config, argv)) {
+                    cachedMetadataIndexes(config);
+                    if (config.fonts) cachedPinnedFontsDir(config);
+                }
             } catch (err) {
                 if (config) {
                     emitDiagnostic({
@@ -3910,7 +3917,8 @@ function depsCommand() {
         command: "deps <action>",
         describe:
             "Manage build-time dependencies on other packages: their content indexes, " +
-            "item catalogues and the picture indexes pinned under `art.packages`",
+            "item catalogues, the picture indexes pinned under `art.packages` and the " +
+            "fonts zip pinned under `fonts`",
         builder: (yargs) => {
             // Required, for the reason `package <action>` is: an optional
             // action exits 0 having done nothing.
@@ -3920,14 +3928,16 @@ function depsCommand() {
                 choices: ["fetch"],
             });
             yargs.epilog(
-                "`deps fetch` also downloads every picture index pinned under `art.packages` " +
-                    "and refuses one whose SHA-256 differs from its pin; `--from` fetches them " +
-                    "too. PACKAGE_BUILD_FORGE_URL names the forge dependency releases are read " +
-                    "from, an HTTPS origin such as https://git.example.org; unset or empty, " +
+                "`deps fetch` also downloads every picture index pinned under `art.packages`, " +
+                    "and the fonts zip pinned under `fonts`, which it extracts into the cache; " +
+                    "it refuses one whose SHA-256 differs from its pin, and `--from` fetches " +
+                    "them too. PACKAGE_BUILD_FORGE_URL names the forge dependency releases are " +
+                    "read from, an HTTPS origin such as https://git.example.org; unset or empty, " +
                     "it is GitHub. PACKAGE_BUILD_GITHUB_API_TOKEN is the token for GitHub and " +
                     "PACKAGE_BUILD_FORGE_TOKEN the token for a Gitea forge, sent only to URLs on " +
-                    "that forge's own origin. The picture indexes under art.packages are read " +
-                    "from their configured URLs, whatever PACKAGE_BUILD_FORGE_URL says. " +
+                    "that forge's own origin. The picture indexes under art.packages and the " +
+                    "fonts zip under fonts are read from their configured URLs, whatever " +
+                    "PACKAGE_BUILD_FORGE_URL says. " +
                     "PACKAGE_BUILD_FORGE_TOKEN_FILE is separate: it names a private token file " +
                     "for authenticated build mirrors, and a mirror download uses it instead of " +
                     "PACKAGE_BUILD_FORGE_TOKEN.",
@@ -3956,6 +3966,7 @@ function depsCommand() {
                     await fetchFromLocalArtifact(config, argv);
                     const pinned = await fetchArtPackageIndexes(config);
                     if (pinned) log.info(`Fetched ${pinned} picture package index(es).`);
+                    if (await fetchPinnedFonts(config)) log.info("Fetched the pinned fonts.");
                     return;
                 }
                 // First, because every package needs it and it depends on
@@ -3970,9 +3981,11 @@ function depsCommand() {
                 if (indexes) log.info(`Fetched ${indexes} dependency content index(es).`);
                 const pictures = await fetchArtPackageIndexes(config);
                 if (pictures) log.info(`Fetched ${pictures} picture package index(es).`);
+                const fonts = await fetchPinnedFonts(config);
+                if (fonts) log.info("Fetched the pinned fonts.");
                 const count = await fetchAllCatalogs(config);
                 if (count) log.info(`Fetched ${count} dependency catalogue(s).`);
-                if (!indexes && !count && !pictures) {
+                if (!indexes && !count && !pictures && !fonts) {
                     // Distinguished from a package declaring nothing at all: a
                     // relationship may still be declared, just narrowed to the
                     // Foundry manifest by `contentIndex: false` — reporting

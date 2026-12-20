@@ -522,9 +522,12 @@ the font registry.
 
 ### Fonts for marked text
 
-Native text marked with `enc=` in one of the faces of `@heroiclands/fonts` is set in
-that face once the package installs the fonts package in `devDependencies`.
-The build then adds the fonts package's `fonts/` directory, which holds the
+Native text marked with `enc=` in one of the faces of the HeroicLands fonts is
+set in that face once the package has the fonts. A package gets them by
+pinning their release zip under [`fonts`](../configuration.md#fonts) and
+running `package-build deps fetch`. The `@heroiclands/fonts` npm package
+receives no new versions; a package with no pin still reads an installed copy
+of it. The build then adds the fonts' `fonts/` directory, which holds the
 TrueType files, to the compiler's font search path after the shipped faces and
 `fonts.path`. `font=serif`, `sans` and `mono` set the book's own serif, sans and
 mono. See
@@ -532,7 +535,7 @@ mono. See
 
 Rómandon text, the runs the [Rómandon rule](romandon.md) selects, is set in
 the Rómandon face, Andika unless the `romandon` section names another, when
-the installed fonts package registers that face and the notes have at least
+the package's fonts register that face and the notes have at least
 one run the book's renderer selects (see
 [when the face ships](romandon.md#when-the-face-ships)). The build adds the same `fonts/` directory to the search
 path, where the face's TrueType files are, and `book-romandon` sets the face

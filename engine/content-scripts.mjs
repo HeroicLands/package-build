@@ -55,7 +55,8 @@ import { isLanguageTag } from "./language-tag.mjs";
 import { distance, nearest } from "./near-miss.mjs";
 import { emphasesFromRecords, languageEmphasesOf } from "./script-emphasis.mjs";
 import { EMPHASIS_CLASSES } from "./script-emphasis-terms.mjs";
-import { FONTS_PACKAGE, resolveScriptFonts } from "./script-fonts.mjs";
+import { FONTS_FIELD } from "./fonts-pin.mjs";
+import { FONTS_ABSENT, resolveScriptFonts } from "./script-fonts.mjs";
 import {
     fontProblem,
     languageRecordsByName,
@@ -185,6 +186,8 @@ const withEncodings = new WeakMap();
  * @returns {RunContext} Its languages, the faces installed where it sits, and
  *   the encodings. A fonts package that cannot be read gives no faces; a run naming
  *   one is reported.
+ * @throws {Error} Located at the `fonts` entry, when the configuration pins
+ *   a fonts zip that has not been fetched.
  */
 export function runContext(config, records, { referenceName: indexedName } = {}) {
     const withReferences = (context) =>
@@ -196,9 +199,12 @@ export function runContext(config, records, { referenceName: indexedName } = {})
         let fonts;
         if (config.rootDir) {
             try {
-                fonts = resolveScriptFonts(config.rootDir);
+                fonts = resolveScriptFonts(config.rootDir, config);
                 faces = fonts?.faces;
-            } catch {
+            } catch (err) {
+                // A pin that has not been fetched stops the build at the
+                // `fonts` entry, naming the command that fetches it.
+                if (/** @type {{field?: string}} */ (err)?.field === FONTS_FIELD) throw err;
                 faces = undefined;
             }
         }
@@ -1154,7 +1160,7 @@ function analyseRuns(source, ctx, syntax) {
                 `\`${font}\` is not a font: \`font=\` names ` +
                     (faces.size ?
                         "an installed face, or `mono`, `serif` or `sans`"
-                    :   `\`mono\`, \`serif\` or \`sans\`, or a face of ${FONTS_PACKAGE}, which this package has not installed`) +
+                    :   `\`mono\`, \`serif\` or \`sans\`, or a face of the fonts, ${FONTS_ABSENT}`) +
                     (near ? `; did you mean \`${near}\`?` : ""),
                 "content.run-font-unknown",
             );

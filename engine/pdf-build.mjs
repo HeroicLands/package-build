@@ -796,8 +796,8 @@ export async function buildPdf({
         // table is only ever read from the books it describes.
         const toRender = compile ? buildable : buildable.filter((b) => b.wanted);
 
-        // A face the `romandon` section names and no installed fonts package
-        // registers is refused once for the package, as on the site and in
+        // A face the `romandon` section names and the package's fonts do not
+        // register is refused once for the package, as on the site and in
         // the module, whatever the number of books.
         if (toRender.length) findings.push(...romandonFaceFindings(resolved));
 

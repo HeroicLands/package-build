@@ -29,7 +29,8 @@
  * - **the configuration**: the configuration file's bytes and the resolved
  *   configuration;
  * - **the dependencies**: the bytes of every fetched content index, and the
- *   installed script fonts' version and manifest;
+ *   script fonts' directory, version and manifest, from the pinned zip or the
+ *   installed package;
  * - **the tree**: every note's path and the hash of its text, and the
  *   package's asset records.
  *
@@ -404,17 +405,18 @@ export function toolchainFingerprint() {
 /**
  * The configuration and dependencies a cached answer was derived with: the
  * configuration file's bytes, the resolved configuration, every fetched
- * content index's bytes, and the installed script fonts.
+ * content index's bytes, and the script fonts. A pinned fonts zip is extracted
+ * to a directory named for its digest, so changing the pin changes the key.
  *
  * @param {object} config - The resolved configuration.
  * @returns {string} Its hash.
- * @throws {Error} When a declared dependency has not been fetched, naming
- *   `package-build deps fetch`.
+ * @throws {Error} When a declared dependency or the pinned fonts zip has not
+ *   been fetched, naming `package-build deps fetch`.
  */
 function packageFingerprint(config) {
     const configFile = configFileIn(config.rootDir, CONFIG_FILENAMES);
     const resolved = resolvedText(config);
-    const fonts = resolveScriptFonts(config.rootDir);
+    const fonts = resolveScriptFonts(config.rootDir, config);
     return digest(
         configFile ? fs.readFileSync(configFile) : "",
         resolved,

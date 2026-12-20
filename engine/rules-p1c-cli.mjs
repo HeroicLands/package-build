@@ -365,8 +365,7 @@ export const CLI_DIAGNOSTIC_RULES = ownedBy(
         },
         {
             code: "config.romandon-face-unregistered",
-            description:
-                "A named Rómandon face is a text face the installed fonts package registers.",
+            description: "A named Rómandon face is a text face the package's fonts register.",
         },
         {
             code: "config.romandon-family-blank",

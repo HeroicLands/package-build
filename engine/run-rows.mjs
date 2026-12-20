@@ -93,14 +93,15 @@ export function recordRuns(body, { context, bodyLine = 1, bodyColumn = 1, syntax
  *
  * @param {Record<string, any>[]} records - The package's index records; each
  *   note record's `runs` is updated in place.
- * @param {{languages?: Readonly<Record<string, {tag: string, note?: string}>>, contentPackage?: string, rootDir?:string, paths?:{content?:string}}} config -
- *   The configured languages, whose `note` names each language note.
+ * @param {{languages?: Readonly<Record<string, {tag: string, note?: string}>>, contentPackage?: string, rootDir?:string, fonts?: {url: string, sha256: string}|null, paths?:{content?:string, metadataCache?: string}}} config -
+ *   The configured languages, whose `note` names each language note, and the
+ *   pinned fonts zip with the metadata cache it is extracted under.
  */
 export function fillEncodingRuns(records, config) {
     const { encodings } = encodingsFromRecords(
         records,
         config,
-        config?.rootDir ? resolveScriptFonts(config.rootDir) : undefined,
+        config?.rootDir ? resolveScriptFonts(config.rootDir, config) : undefined,
     );
     for (const record of records) {
         if (!record || !isNoteRecord(record) || !Array.isArray(record.runs)) continue;

@@ -14,16 +14,17 @@
 /**
  * **The face Rómandon text is set in.** The `romandon` section of the
  * configuration names a family; the face is applied when the consumer's
- * installed `@heroiclands/fonts` registers that family under `textFaces` in its
- * `fonts.json`. Then the site and the Foundry module carry its files and a
- * `.rmn` rule in the staged fonts stylesheet, and the book's `book-romandon`
+ * fonts register that family under `textFaces` in their `fonts.json`. Then the
+ * site and the Foundry module carry its files and a `.rmn` rule in the staged
+ * fonts stylesheet, and the book's `book-romandon`
  * hook sets the family, each at the size factor the section states against
  * that target's body face.
  *
- * The default face is optional: where no installed fonts package registers it,
+ * The default face is optional: where the package's fonts do not register it,
  * no face is applied and `rmn` runs stay in the body face. Any other face the
- * section names is refused with `config.romandon-face-unregistered` unless an
- * installed fonts package registers it.
+ * section names is refused with `config.romandon-face-unregistered` unless the
+ * package's fonts register it. The fonts are the zip pinned under `fonts`, or
+ * else an installed `@heroiclands/fonts` (see {@link module:engine/script-fonts}).
  *
  * @module
  */
@@ -34,7 +35,7 @@ import { DEFAULT_ROMANDON_FACE } from "../content-config.mjs";
 import { romandonSizeFactor } from "./romandon.mjs";
 import { FONTS_MANIFEST, FONTS_PACKAGE, resolveScriptFonts } from "./script-fonts.mjs";
 
-/** The rule a face the installed fonts package does not register is refused with. */
+/** The rule a face the package's fonts do not register is refused with. */
 export const ROMANDON_FACE_RULE = "config.romandon-face-unregistered";
 
 /**
@@ -80,7 +81,7 @@ const familyKey = (family) =>
         .toLowerCase();
 
 /**
- * The text face the installed fonts package registers under a family.
+ * The text face the package's fonts register under a family.
  *
  * @param {import("./script-fonts.mjs").ScriptFonts|undefined} installed - The
  *   fonts package.
@@ -102,16 +103,16 @@ export function registeredTextFace(installed, family) {
  * @param {import("./script-fonts.mjs").ScriptFonts} [installed] - The fonts
  *   package, already resolved; resolved from `config.rootDir` when omitted.
  * @returns {TextFace|undefined} The registered face, or `undefined` without a
- *   `romandon` section, a root, an installed fonts package or a registration.
+ *   `romandon` section, a root, fonts or a registration.
  */
 export function romandonFace(config, installed) {
     if (!config?.romandon || !config.rootDir) return undefined;
-    const fonts = installed ?? resolveScriptFonts(config.rootDir);
+    const fonts = installed ?? resolveScriptFonts(config.rootDir, config);
     return registeredTextFace(fonts, config.romandon.face);
 }
 
 /**
- * The refusal of a named face no installed fonts package registers.
+ * The refusal of a named face the package's fonts do not register.
  *
  * Nothing is refused without a `romandon` section or a root, or for the
  * default face, which is applied only where it is registered.
@@ -126,7 +127,7 @@ export function romandonFaceFindings(config, installed) {
     if (!config?.romandon || !config.rootDir) return [];
     const { face } = config.romandon;
     if (familyKey(face) === familyKey(DEFAULT_ROMANDON_FACE)) return [];
-    const fonts = installed ?? resolveScriptFonts(config.rootDir);
+    const fonts = installed ?? resolveScriptFonts(config.rootDir, config);
     if (!fonts) {
         return [
             {
@@ -134,8 +135,9 @@ export function romandonFaceFindings(config, installed) {
                 file: path.join(config.rootDir, "package.json"),
                 severity: /** @type {const} */ ("error"),
                 message:
-                    `\`romandon.face\` names \`${face}\`, and the package installs no ` +
-                    `${FONTS_PACKAGE} to register it; install it, or name a face it registers`,
+                    `\`romandon.face\` names \`${face}\`, and the package pins no fonts under ` +
+                    `\`fonts\` and installs no ${FONTS_PACKAGE} to register it; pin the fonts ` +
+                    "release zip under `fonts`, or name a face it registers",
             },
         ];
     }
@@ -149,7 +151,7 @@ export function romandonFaceFindings(config, installed) {
             file: path.join(fonts.root, FONTS_MANIFEST),
             severity: /** @type {const} */ ("error"),
             message:
-                `\`romandon.face\` names \`${face}\`, which ${FONTS_PACKAGE} ${fonts.version} ` +
+                `\`romandon.face\` names \`${face}\`, which ${fonts.source} ` +
                 `does not register as a text face (it registers ` +
                 `${registered.length ? registered.map((family) => `\`${family}\``).join(", ") : "none"})`,
         },

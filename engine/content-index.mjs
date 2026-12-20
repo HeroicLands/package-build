@@ -1263,6 +1263,11 @@ export function resolveCultures(
  *   unknown `defaultCalendar` is reported.
  * @param {string} [options.rootDir] - Consumer package root for loading installed
  *   encodings when filling language native-writing defaults.
+ * @param {{url: string, sha256: string}|null} [options.fonts] - The fonts zip
+ *   the configuration pins, whose extraction supplies the faces in place of an
+ *   installed `@heroiclands/fonts`.
+ * @param {string} [options.metadataCache] - The metadata cache the pinned
+ *   fonts are extracted under; required with `fonts`.
  * @param {Readonly<Record<string, {tag: string}>>} [options.languages] - The
  *   configured languages, which give each run's `lang=` its tag.
  * @param {(key: string) => (Record<string, any>|undefined)} [options.foreignRecord] -
@@ -1299,6 +1304,8 @@ export function collectContentIndex(
         defaultCalendar,
         configFile,
         rootDir,
+        fonts,
+        metadataCache,
         languages,
         skipDirectories,
         assetsBase,
@@ -1595,7 +1602,13 @@ export function collectContentIndex(
     // A run marked with a language alone takes its language's script, which
     // is read once every language note is recorded.
     phase("index encoding runs");
-    fillEncodingRuns(records, { languages, contentPackage, rootDir });
+    fillEncodingRuns(records, {
+        languages,
+        contentPackage,
+        rootDir,
+        fonts,
+        paths: { metadataCache },
+    });
 
     // Every note record exists and every Address in it is a tuple, so a parent
     // is found by its canonical address. Before the sort, which reads nothing
@@ -2141,6 +2154,8 @@ export function indexRecordsFor({
     const notes = parsed ?? new Map();
     const records = collectContentIndex(tree, {
         rootDir: resolved.rootDir,
+        fonts: resolved.fonts,
+        metadataCache: resolved.paths.metadataCache,
         itemFieldTables: {
             itemFields: resolved.itemFields,
             itemFieldsBySystem: resolved.itemFieldsBySystem,

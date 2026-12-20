@@ -386,7 +386,7 @@ describe("marking text with lang=, font= and enc=", () => {
     it("knows only the generic families and tags with no configuration", () => {
         expect(scanRuns("[x]{lang=en font=serif}", {}).errors).toEqual([]);
         expect(findings("[x]{font=semaron-kuriale lang=en}", {})).toEqual([
-            "1:10: `semaron-kuriale` is not a font: `font=` names `mono`, `serif` or `sans`, or a face of @heroiclands/fonts, which this package has not installed",
+            "1:10: `semaron-kuriale` is not a font: `font=` names `mono`, `serif` or `sans`, or a face of the fonts, which this package neither pins under `fonts` nor installs as @heroiclands/fonts",
         ]);
         expect(findings("[x]{enc=semaron lang=en font=serif}", {})).toHaveLength(1);
         expect(findings("[x]{lang=q}", {})).toHaveLength(1);

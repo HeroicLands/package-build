@@ -635,7 +635,7 @@ describe("the faces a script note lists", () => {
                 ),
             ),
         ).toEqual([
-            "10:9: `semaron-kuriale` is not a font: `data.script.fonts[0]` names a face of @heroiclands/fonts, which this package has not installed",
+            "10:9: `semaron-kuriale` is not a font: `data.script.fonts[0]` names a face of the fonts, which this package neither pins under `fonts` nor installs as @heroiclands/fonts",
         ]);
     });
 });

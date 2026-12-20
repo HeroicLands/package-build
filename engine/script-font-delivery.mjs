@@ -12,15 +12,17 @@
  */
 
 /**
- * **Delivering the installed faces to each target.** A consumer that installs
- * `@heroiclands/fonts` and sets text in one of its faces, with `font=` or by a
- * encoding document's `data.font`, gets the fonts on the site, in the Foundry
- * module and in its books. A consumer whose Rómandon face the installed
- * package registers as a text face (see {@link module:engine/romandon-face}),
- * and whose notes have at least one run a target's renderer selects by the
- * Rómandon rule (see {@link module:engine/romandon} and
- * {@link romandonSelected}), gets that face on that target the same way.
- * Without the package, or with neither, nothing ships and nothing links to it.
+ * **Delivering the consumer's faces to each target.** A consumer's fonts are
+ * the zip it pins under `fonts`, or else an installed `@heroiclands/fonts`
+ * (see {@link module:engine/script-fonts}). A consumer that sets text in one of
+ * their faces, with `font=` or by a encoding document's `data.font`, gets the
+ * fonts on the site, in the Foundry module and in its books. A consumer whose
+ * Rómandon face its fonts register as a text face (see
+ * {@link module:engine/romandon-face}), and whose notes have at least one run a
+ * target's renderer selects by the Rómandon rule (see
+ * {@link module:engine/romandon} and {@link romandonSelected}), gets that face
+ * on that target the same way. Without fonts, or with neither, nothing ships
+ * and nothing links to it.
  *
  * Every decision point reads the same input: the notes under the content tree
  * outside `skipDirectories`, from a session's captured sources or from disk.
@@ -414,7 +416,7 @@ export function romandonSelected(config, session, target = "site") {
  */
 function delivered(config, session, target) {
     if (!config?.rootDir) return undefined;
-    const installed = resolveScriptFonts(config.rootDir);
+    const installed = resolveScriptFonts(config.rootDir, config);
     if (!installed?.manifest) return undefined;
     const scripts = facesUsed(config, installed, session).size > 0;
     const face = romandonFace(config, installed);
@@ -615,7 +617,7 @@ export function checkScriptFonts(config, session, target = "foundry") {
             file: manifest,
             severity: /** @type {const} */ ("error"),
             message:
-                `@heroiclands/fonts ${installed.version} does not ship \`${file}\`, ` +
+                `${installed.source} does not ship \`${file}\`, ` +
                 "which the package's fonts depend on",
         }));
     return [...refusals, ...missing];

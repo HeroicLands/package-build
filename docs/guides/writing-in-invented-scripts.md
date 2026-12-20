@@ -394,9 +394,9 @@ the run is not then checked against a face or a lexicon it cannot reach.
 
 > `` `thuravark-carved` is not a font of encoding `semaron`; it is for `semaron-kuriale` ``
 
-> `` `semaron-kuriale` is not a font: `font=` names `mono`, `serif` or `sans`, or a face of @heroiclands/fonts, which this package has not installed ``
+> `` `semaron-kuriale` is not a font: `font=` names `mono`, `serif` or `sans`, or a face of the fonts, which this package neither pins under `fonts` nor installs as @heroiclands/fonts ``
 
-The last one means `@heroiclands/fonts` is not installed. A near miss of a
+The last one means the package neither pins nor installs the fonts. A near miss of a
 declared language is a warning that fails nothing:
 
 > `` `vly` is read as a BCP 47 tag; did you mean the declared language `vyl`? ``
@@ -898,7 +898,7 @@ Readers install nothing. When a note uses a face, the fonts are served from the
 package's own output: the site copies `fonts.css`, the WOFF2 files and the
 licence to `fonts/heroiclands/<version>/` beside the pages and links them from
 every page; Foundry stages the same files; the book adds the TrueType files to
-the typesetter's font search path. A package that has not installed the fonts, or
+the typesetter's font search path. A package that has no fonts, or
 whose notes select no native face, ships none of it.
 
 Names and words of a tongue written in roman letters carry the `rmn` class in
@@ -958,6 +958,11 @@ Install the fonts, then write the configuration:
 ```bash
 npm install --save-dev @heroiclands/fonts
 ```
+
+A package can instead pin the fonts release zip under `fonts` and fetch it with
+`package-build deps fetch`, as the
+[configuration reference](../configuration.md#fonts) describes. New fonts
+releases ship only as that zip.
 
 **`package-build.config.yaml`**
 

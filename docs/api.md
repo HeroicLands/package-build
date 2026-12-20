@@ -3172,8 +3172,10 @@ stored answer is keyed by a hash of its inputs, which are
 - package-build's version and the bytes of its own modules, the Node.js
   version and the DuckDB version;
 - the configuration file's bytes and the resolved configuration;
-- the bytes of every fetched dependency index, and the installed
-  `@heroiclands/fonts` version and manifest;
+- the bytes of every fetched dependency index, and the fonts' directory,
+  version and manifest: the zip pinned under
+  [`fonts`](configuration.md#fonts), extracted to a directory named for its
+  digest, or else the installed `@heroiclands/fonts`;
 - every note's path and the hash of its text, the package's asset records,
   and fingerprints of the configured private master inputs.
 
@@ -3812,6 +3814,7 @@ one of them a status:
 | `engine/first-use`                        | supported |
 | `engine/folder-notes`                     | supported |
 | `engine/font-outlines`                    | internal  |
+| `engine/fonts-pin`                        | internal  |
 | `engine/foreign-catalog`                  | internal  |
 | `engine/forge-url`                        | internal  |
 | `engine/format-generated`                 | supported |
