@@ -18,7 +18,9 @@ import {
     decodeText,
     EncodingError,
     validateSource,
+    markerFree,
 } from "./encoding.mjs";
+import { STANDARD_CONTROLS } from "./encoding-standard.mjs";
 import { writingsOf } from "./language-writings.mjs";
 import { foldWord } from "./word-forms.mjs";
 import { WORD } from "./word-pattern.mjs";
@@ -50,11 +52,25 @@ function optionsFor(enc, options) {
 /** The rows' pieces for a span, or `undefined` where the rows cannot write it. */
 function rowPieces(enc, text, options, start, end) {
     try {
-        return encodePieces(enc, text, { font: options.font, verse: options.verse, start, end });
+        return encodePieces(enc, text, {
+            font: options.font,
+            verse: options.verse,
+            marks: options.marks,
+            start,
+            end,
+        });
     } catch (error) {
         if (!(error instanceof EncodingError)) throw error;
         return undefined;
     }
+}
+/** The capital markers a word's leading capitals need, or undefined when its capitals are not a prefix. */
+function capitalMarkers(word) {
+    const letters = [...word].filter((char) => /\p{L}/u.test(char));
+    const isUpper = (char) => char !== char.toLowerCase();
+    const leading = letters.findIndex((char) => !isUpper(char));
+    const count = leading < 0 ? letters.length : leading;
+    return letters.slice(count).some(isUpper) ? undefined : STANDARD_CONTROLS.capital.repeat(count);
 }
 function initialCapital(word) {
     const first = cp(word, 0);
@@ -252,7 +268,12 @@ function encodeProjected(enc, text, options) {
                 text: "",
                 pieces: [],
                 findings: [
-                    finding("encoding.source-unencodable", text, error.offset ?? 0, error.message),
+                    finding(
+                        error.rule ?? "encoding.source-unencodable",
+                        text,
+                        error.offset ?? 0,
+                        error.message,
+                    ),
                 ],
             };
         }
@@ -263,14 +284,19 @@ function encodeProjected(enc, text, options) {
     // Codes-only lexicons supply native words; encodePieces checks the remaining spans.
     if (enc.template && (!options.lexicon || [...enc.accepted].some((char) => letter.test(char)))) {
         try {
-            validateSource(enc, text, { font: options.font });
+            validateSource(enc, text, { font: options.font, marks: options.marks });
         } catch (error) {
             if (!(error instanceof EncodingError)) throw error;
             return {
                 text: "",
                 pieces,
                 findings: [
-                    finding("encoding.source-unencodable", text, error.offset ?? 0, error.message),
+                    finding(
+                        error.rule ?? "encoding.source-unencodable",
+                        text,
+                        error.offset ?? 0,
+                        error.message,
+                    ),
                 ],
             };
         }
@@ -285,6 +311,7 @@ function encodeProjected(enc, text, options) {
                     ...encodePieces(enc, text, {
                         font: options.font,
                         verse: options.verse,
+                        marks: options.marks,
                         start: cursor,
                         end: to,
                     }),
@@ -293,13 +320,21 @@ function encodeProjected(enc, text, options) {
             } catch (error) {
                 if (!(error instanceof EncodingError)) throw error;
                 const offset = error.offset ?? cursor;
-                findings.push(finding("encoding.source-unencodable", text, offset, error.message));
+                findings.push(
+                    finding(
+                        error.rule ?? "encoding.source-unencodable",
+                        text,
+                        offset,
+                        error.message,
+                    ),
+                );
                 if (offset > cursor) {
                     try {
                         pieces.push(
                             ...encodePieces(enc, text, {
                                 font: options.font,
                                 verse: options.verse,
+                                marks: options.marks,
                                 start: cursor,
                                 end: offset,
                             }),
@@ -320,6 +355,8 @@ function encodeProjected(enc, text, options) {
     for (const match of text.matchAll(WORD)) {
         const start = match.index;
         if (start < at) continue;
+        // The digits of an ordinal belong to the notation, not to a word.
+        if (options.marks && text[start - 1] === "#" && /^[0-9]/.test(match[0])) continue;
         // Literal contents belong to the encoding's codes, not to a language lexicon.
         const open = text.lastIndexOf("⟦", start),
             close = text.lastIndexOf("⟧", start);
@@ -405,7 +442,12 @@ function encodeProjected(enc, text, options) {
                     match[0] === initialCapital(match[0].toLowerCase()) ?
                         capitalWriting(enc, match[0], native, options.font)
                     :   undefined;
-                if (capital === undefined) {
+                const marked =
+                    options.marks && markerFree(enc, "capital") ?
+                        capitalMarkers(match[0])
+                    :   undefined;
+                if (capital === undefined && marked !== undefined) native = marked + native;
+                else if (capital === undefined) {
                     findings.push(
                         finding(
                             "encoding.capital-unwritable",
@@ -416,8 +458,7 @@ function encodeProjected(enc, text, options) {
                     );
                     at = start + match[0].length;
                     continue;
-                }
-                native = capital;
+                } else native = capital;
             }
             pieces.push({
                 from: match[0],
@@ -613,7 +654,18 @@ export function decodeWithLanguage(enc, text, options = {}) {
     };
     const readingOf = (entry) =>
         entry.sense === undefined ? entry.form : `[${entry.form}]{sense=${entry.sense}}`;
+    // A marker applies to the first letters, or digits, written after it.
+    const marked = [];
     while (at < text.length) {
+        const marker = ["capital", "ordinal"]
+            .filter((kind) => markerFree(enc, kind))
+            .map((kind) => STANDARD_CONTROLS[kind])
+            .find((control) => text.startsWith(control, at));
+        if (marker) {
+            marked.push({ at: out.length, ordinal: marker === STANDARD_CONTROLS.ordinal });
+            at += marker.length;
+            continue;
+        }
         if (text.startsWith(OPEN, at)) {
             const end = literalEnd(text, at);
             const literal = plain(text.slice(at, end), at);
@@ -719,6 +771,31 @@ export function decodeWithLanguage(enc, text, options = {}) {
                 ),
             );
         }
+    }
+    for (let index = marked.length - 1; index >= 0; index--) {
+        const mark = marked[index];
+        const chars = [...out.slice(mark.at)];
+        const head = out.slice(0, mark.at);
+        if (mark.ordinal) {
+            const digit = chars.findIndex((char) => /[0-9]/.test(char));
+            out =
+                head +
+                (digit < 0 ?
+                    chars.join("")
+                :   [...chars.slice(0, digit), "#", ...chars.slice(digit)].join(""));
+            continue;
+        }
+        // Markers at one place capitalize successive letters.
+        const same = marked.filter((other) => !other.ordinal && other.at === mark.at);
+        if (same[0] !== mark) continue;
+        let left = same.length;
+        out =
+            head +
+            chars
+                .map((char) =>
+                    left > 0 && /\p{L}/u.test(char) ? (left--, char.toUpperCase()) : char,
+                )
+                .join("");
     }
     return { text: out, findings };
 }

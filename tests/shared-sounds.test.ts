@@ -93,6 +93,8 @@ describe("shared sound registry", () => {
             literalOpen: "\u{E0112}",
             literalClose: "\u{E0113}",
             literalEscape: "\u{E0115}",
+            capital: "\u{E014B}",
+            ordinal: "\u{E014C}",
         });
     });
 });

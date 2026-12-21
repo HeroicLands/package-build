@@ -40,6 +40,10 @@ export const STANDARD_CONTROLS = Object.freeze({
     literalOpen: "\u{E0112}",
     literalClose: "\u{E0113}",
     literalEscape: "\u{E0115}",
+    /** Written before each capital letter of a name in a script with no capitals. */
+    capital: "\u{E014B}",
+    /** Written before a number a script has no distinct ordinal form for. */
+    ordinal: "\u{E014C}",
 });
 
 /** Shared sound metadata. Keys are IPA values, never positions in the guide. */

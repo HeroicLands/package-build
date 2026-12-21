@@ -14,6 +14,7 @@
 /** Pure encoding-note compiler and script execution. No files or Node APIs are needed. */
 import { soundAt, spellSounds } from "./encoding-sounds.mjs";
 import { templateProgram } from "./encoding-template.mjs";
+import { STANDARD_CONTROLS } from "./encoding-standard.mjs";
 const OPEN = "⟦";
 const CLOSE = "⟧";
 const OPEN_MARK = "\u{E0112}";
@@ -49,6 +50,8 @@ const CONTROL_KEYS = new Set([
     "literalOpen",
     "literalClose",
     "literalEscape",
+    "capital",
+    "ordinal",
 ]);
 const compiled = new WeakSet();
 const templateReaders = new WeakMap();
@@ -83,11 +86,12 @@ const wordy = (char) => char !== undefined && WORD.test(char);
  * A schema fault or text refusal. Text offsets are UTF-16; columns count code points.
  */
 export class EncodingError extends Error {
-    /** @param {string} message @param {{text?: string, offset?: number, key?: string}} [details] */
-    constructor(message, { text, offset = 0, key } = {}) {
+    /** @param {string} message @param {{text?: string, offset?: number, key?: string, rule?: string}} [details] */
+    constructor(message, { text, offset = 0, key, rule } = {}) {
         super(message);
         this.name = "EncodingError";
         if (key !== undefined) this.key = key;
+        if (rule !== undefined) this.rule = rule;
         if (text !== undefined) {
             this.offset = offset;
             this.line = text.slice(0, offset).split("\n").length;
@@ -857,17 +861,188 @@ function sourceDetails(enc, text, options) {
  * @returns {void} Throws EncodingError at the authored UTF-16 offset and code-point column.
  */
 export function validateSource(enc, text, options = {}) {
+    if (options.marks) {
+        const { start = 0, end = text.length } = options;
+        const lowered = foldCapitals(text, start, end);
+        for (const part of markRanges(text, start, end))
+            if (!part.ordinal && part.to > part.from)
+                validateSource(enc, lowered, {
+                    ...options,
+                    marks: false,
+                    start: part.from,
+                    end: part.to,
+                });
+        return;
+    }
     if (enc.sound) encodePieces(enc, text, options);
     else sourceDetails(enc, text, options);
+}
+
+const ownedOutputs = new WeakMap();
+/**
+ * Whether a shared marker control is free in this encoding: an encoding that
+ * writes the control as an output of its own rows keeps that meaning, and
+ * reads no marker there.
+ * @param {ReturnType<typeof compileRows>} enc - Compiled encoding.
+ * @param {"capital"|"ordinal"} kind - The marker.
+ * @returns {boolean}
+ */
+export function markerFree(enc, kind) {
+    if (!ownedOutputs.has(enc)) {
+        const owned = new Set();
+        const take = (tier) => {
+            for (const row of tier?.rows ?? []) for (const char of row.to ?? "") owned.add(char);
+        };
+        take(enc.shared);
+        take(enc.codes);
+        for (const face of enc.faces?.values() ?? []) take(face);
+        ownedOutputs.set(enc, owned);
+    }
+    return !ownedOutputs.get(enc).has(STANDARD_CONTROLS[kind]);
+}
+
+const isCapital = (char) =>
+    char !== char.toLowerCase() && char.toLowerCase().length === char.length;
+
+/** The text with each capital lowered, leaving literal codage as written. */
+function foldCapitals(text, start, end) {
+    let out = text.slice(0, start);
+    let at = start;
+    while (at < end) {
+        if (text.startsWith(OPEN, at)) {
+            const close = span(text.slice(0, end), at, OPEN, CLOSE);
+            out += text.slice(at, close + CLOSE.length);
+            at = close + CLOSE.length;
+            continue;
+        }
+        const char = firstAt(text, at);
+        out += isCapital(char) ? char.toLowerCase() : char;
+        at += char.length;
+    }
+    return out + text.slice(end);
+}
+
+/**
+ * Split a range into text and ordinal tokens: `#` immediately before digits.
+ * Literal codage is never read for the notation.
+ */
+function markRanges(text, start, end) {
+    const parts = [];
+    let from = start;
+    for (let at = start; at < end;) {
+        if (text.startsWith(OPEN, at)) {
+            at = span(text.slice(0, end), at, OPEN, CLOSE) + CLOSE.length;
+            continue;
+        }
+        const ordinal = text[at] === "#" ? /^#[0-9]+/.exec(text.slice(at, end)) : null;
+        if (ordinal) {
+            parts.push({ from, to: at, ordinal: false });
+            parts.push({ from: at, to: at + ordinal[0].length, ordinal: true });
+            at += ordinal[0].length;
+            from = at;
+            continue;
+        }
+        at += firstAt(text, at).length;
+    }
+    parts.push({ from, to: end, ordinal: false });
+    return parts;
+}
+
+function ordinalPieces(enc, text, part, options) {
+    const token = text.slice(part.from, part.to);
+    const groups = tiers(enc, options.font);
+    const refuse = (message) =>
+        new EncodingError(message, {
+            text,
+            offset: part.from,
+            rule: "encoding.ordinal-unwritable",
+        });
+    const row = rowAt(enc, groups, token, 0);
+    if (row?.from === token) return [piece(token, row.to, part.from, part.to, row)];
+    for (const digit of token.slice(1)) {
+        const written = rowAt(enc, groups, digit, 0);
+        if (written?.from !== digit)
+            throw refuse(
+                `The \`${enc.language ?? enc.name}\` encoding has no ordinal form or marker for the number ${token.slice(1)}`,
+            );
+    }
+    if (!markerFree(enc, "ordinal"))
+        throw refuse(
+            `The \`${enc.language ?? enc.name}\` encoding writes U+E014C itself, so it has no ordinal marker for the number ${token.slice(1)}`,
+        );
+    return [
+        piece("#", STANDARD_CONTROLS.ordinal, part.from, part.from + 1, null),
+        ...encodePieces(enc, text, {
+            ...options,
+            marks: false,
+            start: part.from + 1,
+            end: part.to,
+        }),
+    ];
+}
+
+function capitalPieces(enc, text, lowered, from, to, options) {
+    const inner = { ...options, marks: false, start: from, end: to };
+    const plain = encodePieces(enc, lowered, inner);
+    if (lowered.slice(from, to) === text.slice(from, to)) return plain;
+    let own = [];
+    try {
+        own = encodePieces(enc, text, inner);
+    } catch (error) {
+        if (!(error instanceof EncodingError)) throw error;
+    }
+    const written = new Map(own.map((one) => [`${one.start}:${one.end}`, one]));
+    return plain.map((one) => {
+        const source = text.slice(one.start, one.end);
+        const letters = [...source].filter((char) => /\p{L}/u.test(char));
+        const leading = letters.findIndex((char) => !isCapital(char));
+        const count = leading < 0 ? letters.length : leading;
+        if (!letters.some(isCapital)) return { ...one, from: source };
+        const kept = written.get(`${one.start}:${one.end}`);
+        if (kept && kept.to !== one.to) return kept;
+        if (!markerFree(enc, "capital"))
+            throw new EncodingError(
+                `The \`${enc.language ?? enc.name}\` encoding writes U+E014B itself, so it has no capital marker for \`${source}\``,
+                { text, offset: one.start, rule: "encoding.capital-unwritable" },
+            );
+        if (letters.slice(count).some(isCapital))
+            throw new EncodingError(
+                `The capital letters of \`${source}\` must begin it: a capital marker precedes a sound or letter`,
+                { text, offset: one.start, rule: "encoding.capital-unwritable" },
+            );
+        return { ...one, from: source, to: STANDARD_CONTROLS.capital.repeat(count) + one.to };
+    });
+}
+
+function encodeMarked(enc, text, options) {
+    const { start = 0, end = text?.length } = options;
+    const plainOptions = { ...options, marks: false };
+    if (
+        typeof text !== "string" ||
+        !Number.isInteger(start) ||
+        !Number.isInteger(end) ||
+        start < 0 ||
+        end < start ||
+        end > text.length
+    )
+        return encodePieces(enc, text, plainOptions);
+    const lowered = foldCapitals(text, start, end);
+    return markRanges(text, start, end).flatMap((part) =>
+        part.ordinal ? ordinalPieces(enc, text, part, options)
+        : part.to > part.from ? capitalPieces(enc, text, lowered, part.from, part.to, options)
+        : [],
+    );
 }
 
 /**
  * Encode matched pieces while preserving offsets into the original source.
  * @param {ReturnType<typeof compileEncoding>} enc - Compiled encoding note.
  * @param {string} text - Authored Roman source.
- * @param {{font?: string, verse?: boolean, start?: number, end?: number}} [options] - Source bounds and presentation.
+ * @param {{font?: string, verse?: boolean, start?: number, end?: number, marks?: boolean}} [options] - Source bounds
+ *   and presentation. `marks` reads the capital and ordinal notation of a name span.
  */
 export function encodePieces(enc, text, options = {}) {
+    if (options.marks) return encodeMarked(enc, text, options);
     if (!enc?.template) return encodeRawPieces(enc, text, options);
     if (enc.sound) {
         const { normalized, sourceAt, begin, bound } = sourceProjection(enc, text, options);
@@ -1034,11 +1209,78 @@ function decodeRawText(enc, text, { font } = {}) {
  * @returns {string} Roman source, with literals kept between their visible markers.
  */
 export function decodeText(enc, text, options = {}) {
+    if (
+        typeof text === "string" &&
+        ((text.includes(STANDARD_CONTROLS.capital) && markerFree(enc, "capital")) ||
+            (text.includes(STANDARD_CONTROLS.ordinal) && markerFree(enc, "ordinal")))
+    )
+        return decodeMarked(enc, text, options);
+    return decodeBare(enc, text, options);
+}
+
+/** Decode text with no marker outside its literal spans. */
+function decodeBare(enc, text, options) {
     if (enc?.sound) return decodeSoundText(enc, text, options);
     if (!enc?.template) return decodeRawText(enc, text, options);
     return decodeTemplatePieces(enc, text, options)
         .map((one) => one.from)
         .join("");
+}
+
+/**
+ * Decode text holding capital and ordinal markers: each marker applies to the
+ * decoded text that follows it, and literal codage is never searched for them.
+ */
+function decodeMarked(enc, text, options) {
+    let out = "";
+    let from = 0;
+    let capitals = 0;
+    let ordinal = false;
+    const flush = (to) => {
+        if (to === from) return;
+        const decoded = decodeBare(enc, text.slice(from, to), options);
+        if (ordinal) {
+            if (!/^[0-9]/.test(decoded))
+                textError(text, from, "An ordinal marker must precede a number");
+            out += "#" + decoded;
+        } else if (capitals) {
+            let left = capitals;
+            out += [...decoded]
+                .map((char) =>
+                    left > 0 && /\p{L}/u.test(char) ? (left--, char.toUpperCase()) : char,
+                )
+                .join("");
+            if (left > 0) textError(text, from, "A capital marker must precede letters");
+        } else out += decoded;
+        capitals = 0;
+        ordinal = false;
+        from = to;
+    };
+    for (let at = 0; at < text.length;) {
+        if (text.startsWith(OPEN_MARK, at)) {
+            at = span(text, at, OPEN_MARK, CLOSE_MARK) + CLOSE_MARK.length;
+            continue;
+        }
+        const kind =
+            text.startsWith(STANDARD_CONTROLS.capital, at) && markerFree(enc, "capital") ? "capital"
+            : text.startsWith(STANDARD_CONTROLS.ordinal, at) && markerFree(enc, "ordinal") ?
+                "ordinal"
+            :   null;
+        if (!kind) {
+            at += firstAt(text, at).length;
+            continue;
+        }
+        flush(at);
+        if ((kind === "capital" && ordinal) || (kind === "ordinal" && (capitals || ordinal)))
+            textError(text, at, "A marker must precede text of its own kind");
+        if (kind === "capital") capitals++;
+        else ordinal = true;
+        at += STANDARD_CONTROLS[kind].length;
+        from = at;
+    }
+    flush(text.length);
+    if (capitals || ordinal) textError(text, text.length, "A marker has no text after it");
+    return out;
 }
 
 function decodeTemplatePieces(enc, text, options = {}) {

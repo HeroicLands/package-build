@@ -114,9 +114,12 @@ export function romanInventoriesOf(records, languages = {}) {
  *   the state the text closes in. Its unclosed quotations are left for
  *   {@link romanUnclosedQuotations} at the end of the stream. Without it the
  *   text is a stream of its own and its unclosed quotations are reported.
+ * @param {{marks?: boolean}} [options] - `marks` reads the notation of a name
+ *   span: a capital is the letter the inventory lists in lowercase, and `#`
+ *   immediately before digits marks an ordinal.
  * @returns {Array<{offset: number, message: string, rule: string}>}
  */
-export function romanTextProblems(text, inventory, stream) {
+export function romanTextProblems(text, inventory, stream, { marks = false } = {}) {
     const out = [];
     if (!inventory.characters) return out;
     const decomposed = new Map(
@@ -224,7 +227,16 @@ export function romanTextProblems(text, inventory, stream) {
                 "`^` is line-start indentation; elsewhere it must be a declared language addition in `data.roman`",
                 "content.roman-caret",
             );
-        } else if (!STANDARD.has(char) && !inventory.characters.has(char)) {
+        } else if (
+            !STANDARD.has(char) &&
+            !inventory.characters.has(char) &&
+            !(
+                marks &&
+                inventory.characters.has(char.toLowerCase()) &&
+                char !== char.toLowerCase()
+            ) &&
+            !(marks && char === "#" && /^[0-9]/.test(text.slice(offset + 1)))
+        ) {
             report(
                 offset,
                 `\`${char}\` (${codeName(char)}) is not in \`${inventory.language}\`'s \`data.roman\` inventory`,

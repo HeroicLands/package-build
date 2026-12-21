@@ -113,10 +113,10 @@ export function soundProgram(data, options, fault) {
     }
     for (const [from, code] of Object.entries(data.mappings)) {
         const roman = from.toLowerCase();
-        if (!inventory.has(roman) && !/^\d$/u.test(from))
+        if (!inventory.has(roman) && !/^(?:\d|#\d+)$/u.test(from))
             fault(
                 `mappings.${from}`,
-                "Map only declared guide sounds, their capital forms, and digits",
+                "Map only declared guide sounds, their capital forms, digits, and ordinal forms such as #6",
             );
         const to = resolve(from, code);
         if (/[\u{E0100}-\u{E01EF}]/u.test(to) && !shared.has(to))

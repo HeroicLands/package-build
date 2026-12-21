@@ -193,6 +193,67 @@ renders on the website as:
 `Vilérian` is a demonym and takes the class, and the possessive stays outside
 the run.
 
+## Capitals and ordinals in a name span
+
+A span with a `lang` tag holds a name or phrase of that language. Two notations
+apply inside such a span, and nowhere else.
+
+### Capitals
+
+A Rómandon name keeps its capitals. `[Gar-Au Meqes]{.name lang="khel"}` is
+written with a capital on each part of the name. A capital at the start of an
+English sentence is grammar, not part of a name, and carries no notation.
+
+A script may have no capital letters. When a span is encoded into such a
+script, the encoder writes an invisible capital marker, U+E014B, before each
+capital letter. The marker draws nothing. Decoding reads it as "the next letter
+is a capital". `Gar-Au` carries two markers, one for `G` and one for `A`. A
+script that has capitals of its own writes them and needs no marker.
+
+Lexicon lookups and the encoders compare words with case folded, so a capital
+never hides a word from the lexicon.
+
+### Ordinals
+
+In Rómandon, a number by itself is a cardinal. A number with `#` immediately
+before its digits is an ordinal. `[gar-au meqes #6]{.name lang="khel"}` is "Gar-Au
+Meqes the sixth". Roman numerals are not used for regnal numbers.
+
+The notation is shown as written, in the Rómandon face. These places keep `#6`
+as plain characters:
+
+- the label of a wikilink, so `[[address|gar-au meqes #6]]` shows `#6`;
+- a span with no `lang` tag;
+- code.
+
+The marker is not part of automatic form matching. A declared form still cannot
+contain `#`.
+
+When a span is encoded into a script, the encoder writes the ordinal the way the
+script writes ordinals:
+
+- A script with a distinct ordinal form for the number supplies it as a mapping
+  named `#6`, beside its digit mappings. The ordinal then encodes to that form.
+- A script with no distinct form writes the shared ordinal marker, U+E014C,
+  before the number. The marker draws nothing. Decoding reads it as "the next
+  number is an ordinal".
+
+Either way, decoding the script text gives `#6` back. A number whose digits the
+script cannot write is a finding, `encoding.ordinal-unwritable`, that names the
+language and the number. The encoder never guesses a form.
+
+A name span that uses both notations looks like this, and encodes to a script
+with no capitals as two capital markers, the name's sounds, the ordinal marker
+and the digit:
+
+```markdown
+[Gar-Au Meqes #6]{.name lang="khel"}
+```
+
+The inventory check on a span's Roman text accepts a capital where the language
+lists the lowercase letter in `data.roman`, and accepts `#` immediately before
+digits.
+
 ## What each target writes
 
 | Target  | A prose match or a citation | A marked span                               |

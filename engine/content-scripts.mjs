@@ -656,6 +656,15 @@ function unescapeRoman(core) {
     return { text, offsets };
 }
 
+/**
+ * A selection that reads the capital and ordinal notation of a name span.
+ * Only a span with a language tag carries it; a block, a wikilink label and a
+ * span with no language keep their text as written.
+ */
+function withMarks(selection, marks) {
+    return selection && marks ? { ...selection, marks: true } : selection;
+}
+
 /** Apply a selected encoding, retaining source text only for recoverable rendering. */
 function applyEncoding(encoding, text, options = {}) {
     if (!encoding)
@@ -710,6 +719,7 @@ function setText(raw, selection, lineStart) {
             const encoded = applyEncoding(selection?.encoding, plain.text, {
                 font: selection?.font,
                 lexicon: selection?.lexicon,
+                marks: selection?.marks,
             });
             for (const piece of encoded.pieces)
                 pieces.push({
@@ -748,6 +758,7 @@ function setScrollText(raw, selection) {
     return applyEncoding(selection?.encoding, plain.text, {
         font: selection?.font,
         lexicon: selection?.lexicon,
+        marks: selection?.marks,
     });
 }
 
@@ -1542,7 +1553,13 @@ function analyseRuns(source, ctx, syntax) {
             face: font === undefined ? undefined : faces.get(font),
             generic: font === undefined ? undefined : GENERIC_FONTS[font],
             encoding: enc === undefined ? undefined : encodings.get(enc),
-            selection: enc === undefined ? undefined : encodingFor(ctx, { enc, font, lang }),
+            selection:
+                enc === undefined ? undefined : (
+                    withMarks(
+                        encodingFor(ctx, { enc, font, lang }),
+                        construct.kind === "span" && construct.keys.lang !== undefined,
+                    )
+                ),
             holes: new Map(),
             body: undefined,
             verseModel: construct.kind === "span" ? construct.node.verseModel : undefined,
@@ -1822,10 +1839,13 @@ function analyseRuns(source, ctx, syntax) {
      */
     const checkStream = (entry, roman, source) => {
         const state = openingState(entry);
-        const problems = romanTextProblems(roman, entry.inventory, state).map((problem) => ({
-            ...problem,
-            offset: source(problem.offset),
-        }));
+        const marks = entry.detail?.run.kind === "span" && entry.lang !== undefined;
+        const problems = romanTextProblems(roman, entry.inventory, state, { marks }).map(
+            (problem) => ({
+                ...problem,
+                offset: source(problem.offset),
+            }),
+        );
         for (const quote of state.quotes) quote.source ??= source(quote.offset);
         if (!entry.continued)
             problems.push(
@@ -1987,6 +2007,7 @@ function analyseRuns(source, ctx, syntax) {
             font: owner.selection.font,
             lexicon: owner.selection.lexicon,
             selections: projection.selections,
+            marks: owner.selection.marks,
         });
         const opaque = projection.spans.filter((span) => !span.included);
         const braces = new Map(

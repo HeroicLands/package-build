@@ -115,6 +115,11 @@ export const PUBLISHING_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A configured language names a language note in the package.",
     },
     {
+        code: "encoding.ordinal-unwritable",
+        description:
+            "The encoding writes the ordinal number a name span uses, with its own form or the shared ordinal marker.",
+    },
+    {
         code: "encoding.roman-spelling-invalid",
         description: "A native writing's Roman form is valid spelling for its encoding.",
     },

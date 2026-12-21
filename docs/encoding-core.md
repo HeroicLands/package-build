@@ -100,6 +100,11 @@ leading or trailing joining hyphens. Shared invisible sound characters use
 U+E0118 through U+E0148. The registry exports `SHARED_SOUNDS`, keyed by IPA,
 `SHARED_SOUND_CONTROLS` and `SHARED_SOUND_CODES` from
 `engine/encoding-standard`. Rising and falling tone use U+E0149 and U+E014A.
+The standard controls also hold two markers for the name notation of a span
+with a `lang` tag. The capital marker U+E014B precedes each capital letter in a
+script that has no capitals, and the ordinal marker U+E014C precedes a number
+the script has no distinct ordinal form for. Neither draws anything. A sound
+encoding can declare its own ordinal form as a mapping named `#6`.
 `SHARED_SOUND_CODES` maps all sound aliases and `STRESS`, `SHORT`,
 `COMPOUND_BOUNDARY`, `TONE_RISING` and `TONE_FALLING` to their allocated
 characters. Each sound’s
