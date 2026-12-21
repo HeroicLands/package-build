@@ -1942,6 +1942,11 @@ files, invoke rsync without deletion, and clean up after success or failure.
 `fetch` and `transfer(args)` can be supplied for isolated tests; the default
 transfer executes rsync with batch SSH and strict host-key checking.
 
+`cdn publish` plans from a website image ZIP, not from `planCdnPublish`: the
+internal `engine/website-images` module writes the ZIP (`writeWebsiteZip`),
+reads it back strictly (`readWebsiteZip`) and plans its members for
+`publishToCdn` (`planCdnFromWebsite`).
+
 `s3Store(credentials)` retains signed S3/R2 requests. `publicStore(host, fetch)`
 provides read-only HTTP comparisons. `CANONICAL_CDN_ORIGIN`, exported from
 `engine/site-config`, names the owned public CDN origin used by pathname
@@ -3676,6 +3681,7 @@ one of them a status:
 | `engine/anchors`                          | internal  |
 | `engine/appearance-features`              | internal  |
 | `engine/appearance-profile`               | internal  |
+| `engine/archive-date`                     | internal  |
 | `engine/art-alternatives`                 | internal  |
 | `engine/art-archive`                      | internal  |
 | `engine/art-being-ratio`                  | internal  |
@@ -4076,6 +4082,7 @@ one of them a status:
 | `engine/verse-metre`                      | internal  |
 | `engine/verse-regions`                    | internal  |
 | `engine/walk-files`                       | internal  |
+| `engine/website-images`                   | internal  |
 | `engine/wikilink-pattern`                 | supported |
 | `engine/wikilink-syntax`                  | supported |
 | `engine/wikilinks`                        | supported |

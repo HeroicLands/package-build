@@ -18,6 +18,11 @@
  * Internal publication uses the same plan with an atlas rsync writer and public
  * HTTPS reads. Cloudflare publication keeps the S3-compatible transport.
  *
+ * **The pictures come from the website image ZIP.** `cdn publish` reads the ZIP
+ * a release attaches ({@link module:engine/website-images}) and publishes its
+ * members; it does not build a set of its own. {@link planCdnPublish} works out
+ * the set that ZIP holds.
+ *
  * **The layout is the deployed one.** Each icon and image is uploaded flat, as
  * `icons/<basename>` or `images/<basename>`, under the selected CDN's package
  * root. Cloudflare uses `site.assets`; internal uses `INTERNAL_CDN_HOST`.
@@ -500,6 +505,53 @@ const artworkReaders = new WeakMap();
  */
 
 /**
+ * The set file for a list of uploads: every picture the package leaves out.
+ *
+ * @param {object} opts
+ * @param {readonly CdnUpload[]} opts.uploads - Every picture, shipped or not.
+ * @param {string} opts.cdnRoot - `<site.assets>/<package>/`.
+ * @param {string} opts.contentPackage - The content package.
+ * @param {string} opts.setFile - The set file's name.
+ * @param {string} opts.setName - The set's display name.
+ * @returns {{key: string, body: Buffer, set: object}} The set file.
+ */
+export function cdnSetPlan({ uploads, cdnRoot, contentPackage, setFile, setName }) {
+    const set = {
+        name: setName,
+        package: contentPackage,
+        assets: uploads
+            .filter((upload) => !upload.shipped)
+            .map((upload) => ({
+                address: upload.address,
+                source: `${cdnRoot}${upload.target}`,
+                target: upload.target,
+                size: upload.size,
+            }))
+            .sort((a, b) => (a.target < b.target ? -1 : 1)),
+    };
+    return {
+        key: `${contentPackage}/${setFile}`,
+        body: Buffer.from(`${JSON.stringify(set, null, 4)}\n`, "utf8"),
+        set,
+    };
+}
+
+/**
+ * The bytes of one planned picture.
+ *
+ * @param {CdnUpload} upload - An upload from {@link planCdnPublish}.
+ * @returns {Buffer} Its bytes, read from the captured source when it has one.
+ * @throws {Error} When the upload has no valid byte source or its bytes changed.
+ */
+export function uploadBytes(upload) {
+    const reader = artworkReaders.get(upload);
+    const body = reader ? reader() : upload.body;
+    if (!Buffer.isBuffer(body))
+        throw new Error(`CDN upload has no valid byte source for ${upload.address}`);
+    return body;
+}
+
+/**
  * Work out what a publish uploads.
  *
  * @param {object} opts
@@ -582,28 +634,11 @@ export function planCdnPublish({
         })
         .sort((a, b) => (a.key < b.key ? -1 : 1));
 
-    const set = {
-        name: setName,
-        package: contentPackage,
-        assets: uploads
-            .filter((upload) => !upload.shipped)
-            .map((upload) => ({
-                address: upload.address,
-                source: `${cdnRoot}${upload.target}`,
-                target: upload.target,
-                size: upload.size,
-            }))
-            .sort((a, b) => (a.target < b.target ? -1 : 1)),
-    };
     return {
         findings,
         records,
         uploads,
-        set: {
-            key: `${contentPackage}/${setFile}`,
-            body: Buffer.from(`${JSON.stringify(set, null, 4)}\n`, "utf8"),
-            set,
-        },
+        set: cdnSetPlan({ uploads, cdnRoot, contentPackage, setFile, setName }),
         cdnRoot,
     };
 }

@@ -1264,7 +1264,10 @@ states it a second time. It also publishes the content index the manifest
 advertises (`flags.metadataUrl`), its filename-bound SHA-256 sidecar, and, when the stage carries one,
 `schema.json` — a repository that names `build/schema.json` in
 `packageBuild.assets` gets it released beside the archive; one that does not
-gets none. When the stage carries `asset-sets/default.json`, it writes
+gets none. When the package has pictures, it writes the website image set too:
+`<package>-website-<version>.zip` and its `.sha256` file (see
+[`package-build website-images`](#package-build-website-images)). When the
+stage carries `asset-sets/default.json`, it writes
 `icons.zip` and `images.zip` too, one per picture root the stage holds, each
 with that set. When the content tree holds notes beyond its homepage, it
 also builds the content-tree book (see `package-build pdf`) and reports it
@@ -1278,7 +1281,8 @@ a manual error fails the release even with `--no-pdf`. The stage and manual
 output trees must be disjoint.
 
 Reads the staged package and (for the book) the content tree; writes
-`<artifact>.zip` and, unless skipped, the book, both under `build/dist`.
+`<artifact>.zip`, the website image ZIP with its checksum and, unless skipped,
+the book, all under `build/dist`.
 
 **OPTIONS**
 
@@ -1402,42 +1406,107 @@ Deployed stage 'test' successfully.
 `package-build container <stage> <action>`, `package-build e2e <action>`,
 [Configuration](configuration.md).
 
+### `package-build website-images`
+
+**NAME**
+
+Build the website image set into a ZIP with a SHA-256 file.
+
+**SYNOPSIS**
+
+```
+package-build website-images [--out <dir>]
+```
+
+**DESCRIPTION**
+
+Builds every picture the package has under the `website` image profile (see
+[Image profiles](reference/image-profiles.md)) and writes
+`<contentPackage>-website-<version>.zip` and `<contentPackage>-website-<version>.zip.sha256`.
+The version is `package.json`'s `version`. `release` runs the same build and
+writes both files beside the release archive, so a release attaches them.
+The images are not stored in the repository.
+
+The website profile allows AI masters, so the ZIP holds the pictures the Foundry
+package ships and the ones it leaves out. Each picture has the bytes the Foundry
+stage writes: `packageBuild.assetTransform` applied, and art masters rendered
+by the same step. The set has the Foundry stage's size, because no
+separate screen size is defined yet.
+
+The ZIP holds `website-images.json` first, then the pictures as `icons/<name>`
+and `images/<name>`. The manifest names the package and version, and lists each
+picture's address, its path in the ZIP, its source path, its size, its SHA-256
+and whether the Foundry package ships it. The `.sha256` file is
+`<digest>  <zip name>`, the form `sha256sum -c` reads.
+
+The ZIP is reproducible. Members are in path order, every entry has one date
+(`SOURCE_DATE_EPOCH` when set, otherwise 1980-01-01 UTC), permissions are fixed,
+and the compression level is fixed. The same pictures give the same SHA-256 on
+macOS and Linux with the same Node.js release. A package with no pictures
+writes no ZIP.
+
+**OPTIONS**
+
+| Option  | Type   | Default      | Description                                            |
+| ------- | ------ | ------------ | ------------------------------------------------------ |
+| `--out` | string | `build/dist` | The directory the ZIP and its checksum are written to. |
+
+**EXIT STATUS**
+
+1 when a picture's file has no address, a provenance record cannot be read, or
+the output directory lies inside a private art root. Otherwise 0.
+
+**EXAMPLES**
+
+```
+$ package-build website-images
+✅ Website images: build/dist/thalorna-website-1.0.0.zip (582 pictures, 41.2 MB, sha256 3f1c…)
+```
+
+**SEE ALSO**
+
+`package-build release`, `package-build cdn publish`,
+[Image profiles](reference/image-profiles.md).
+
 ### `package-build cdn publish`
 
 **NAME**
 
-Upload every picture the package has to the CDN, and publish the art the
+Upload the pictures in a website image ZIP to the CDN, and publish the art the
 package leaves out as a named asset set.
 
 **SYNOPSIS**
 
 ```
-package-build cdn publish [--dest internal|cloudflare] --set <file> --name <display name> [--dry-run]
+package-build cdn publish [--dest internal|cloudflare] --zip <file> --set <file> --name <display name> [--dry-run]
 ```
 
 **DESCRIPTION**
 
 Publication is manual and separate from site building and deployment. No build
-or release runs it. `--dest internal` is the default: pictures go to
+or release runs it. It publishes the contents of the website image ZIP that
+`package-build website-images` writes and a release attaches; it builds no
+pictures of its own. The `.sha256` file must sit beside the ZIP, and the ZIP
+must match it and belong to the package. `--dest internal` is the default: pictures go to
 `atlas:/srv/preview/cdn`, served at `https://cdn.internal.heroiclands.org`.
 `--dest cloudflare` uses the existing R2 bucket served at configured `site.assets`
 (normally `https://cdn.heroiclands.org`). Each destination uses the same planner,
 transforms, object keys and publication rules.
 
-Every icon and image under the package's picture roots is uploaded flat, as
-`icons/<basename>` or `images/<basename>` — shipped and left-out pictures
-alike, because the website draws every one of them from the same address the
-site build gives it. `packageBuild.assetTransform` runs on each file exactly
-as `package-build assets` runs it, so a picture on the CDN holds the bytes the
-staged package holds. SVG is served as `image/svg+xml`.
+Every member of the ZIP is uploaded as it is named there, `icons/<basename>` or
+`images/<basename>` — shipped and left-out pictures alike, because the website
+draws every one of them from the same address the site build gives it. The
+members hold the bytes the staged package holds, since `website-images` applied
+`packageBuild.assetTransform` when it built them. SVG is served as
+`image/svg+xml`.
 
 An object's key is its path below the selected CDN origin. For Cloudflare, `thalorna/images/thorn.webp` is
 `https://cdn.heroiclands.org/thalorna/images/thorn.webp`.
 
 `--set` names the set file, written at `<selected CDN origin>/<contentPackage>/<file>`.
 It lists only the pictures the package leaves out — an address a set does not
-list resolves to the shipped copy — chosen by the same rule the stage applies,
-`packageBuild.shippingLicenses` included. Its shape is the shipped set's, with
+list resolves to the shipped copy — taken from the ZIP's manifest, which
+recorded the stage's rule, `packageBuild.shippingLicenses` included. Its shape is the shipped set's, with
 each `source` the file's absolute CDN address:
 
 ```json
@@ -1467,10 +1536,12 @@ picture transfer marks the whole staged batch failed and withholds the set
 file, even if rsync copied some pictures before failing. The set file is
 published only when all its pictures are confirmed on the CDN.
 
-**Refusals and reports.** A file under `icons/` or `images/` whose name is no
-address — a basename that is not a shortcode, or two files claiming one — and
-a provenance record that cannot be read stop the run before anything is
-uploaded, each reported against its file. A note naming a picture the package
+**Refusals and reports.** A ZIP with no checksum file, a checksum that does not
+match, no `website-images.json`, another package's pictures, a member the
+manifest does not list, or a member whose bytes differ from the manifest stops
+the run before anything is uploaded. A file under `icons/` or `images/` whose
+name is no address, and a provenance record that cannot be read, are refused
+when `website-images` builds the set. A note naming a picture the package
 does not have, and a note naming left-out art that is not on the CDN when the
 run ends, are warnings at the note's line and column: an art slot under
 `data:`, an embed, or a body image.
@@ -1515,16 +1586,17 @@ upload is refused. Internal publication ignores all four R2 settings.
 
 **OPTIONS**
 
-| Option      | Type    | Default    | Description                                                                 |
-| ----------- | ------- | ---------- | --------------------------------------------------------------------------- |
-| `--dest`    | string  | `internal` | `internal` for atlas; `cloudflare` for the configured R2 bucket.            |
-| `--set`     | string  | —          | Required. The set file's name under the package's CDN root, a `.json` file. |
-| `--name`    | string  | —          | Required. The set's display name.                                           |
-| `--dry-run` | boolean | `false`    | List what would upload and what is skipped; write nothing.                  |
+| Option      | Type    | Default    | Description                                                                    |
+| ----------- | ------- | ---------- | ------------------------------------------------------------------------------ |
+| `--dest`    | string  | `internal` | `internal` for atlas; `cloudflare` for the configured R2 bucket.               |
+| `--zip`     | string  | —          | Required. The website image ZIP to publish; its `.sha256` file sits beside it. |
+| `--set`     | string  | —          | Required. The set file's name under the package's CDN root, a `.json` file.    |
+| `--name`    | string  | —          | Required. The set's display name.                                              |
+| `--dry-run` | boolean | `false`    | List what would upload and what is skipped; write nothing.                     |
 
 **EXIT STATUS**
 
-1 when a picture's file has no address, when a picture fails to upload, when
+1 when the ZIP or its checksum file is missing, unreadable or wrong, when a picture fails to upload, when
 `--set` is `default.json` or a path, when Cloudflare `site.assets` is undeclared, when an internal destination or
 planned relative key is unsafe, and when an upload lacks access to its store. Warnings about notes do not change
 it. Otherwise 0.
@@ -1532,20 +1604,20 @@ it. Otherwise 0.
 **EXAMPLES**
 
 ```
-$ package-build cdn publish --set alt-art.json --name "Thalorna — illustrated" --dry-run
-Dry run: comparing 582 pictures against https://cdn.internal.heroiclands.org, read-only.
+$ package-build cdn publish --zip build/dist/thalorna-website-1.0.0.zip --set alt-art.json --name "Thalorna — illustrated" --dry-run
+Dry run: comparing 582 pictures from thalorna-website-1.0.0.zip against https://cdn.internal.heroiclands.org, read-only.
   would upload thalorna/icons/anvilbdg.svg (969 bytes)
   …
   would upload thalorna/alt-art.json (582 assets)
 Would upload 582, skipped 0, failed 0; https://cdn.internal.heroiclands.org/thalorna/alt-art.json lists 582 left-out pictures (would change).
 
-$ package-build cdn publish --set default.json --name Shipped
+$ package-build cdn publish --zip build/dist/thalorna-website-1.0.0.zip --set default.json --name Shipped
 package-build: `--set default.json` is refused: `default.json` is the shipped set's name, the fallback every other set is read against. Name the set for its art
 ```
 
 **SEE ALSO**
 
-`package-build assets`, `package-build release`,
+`package-build website-images`, `package-build release`,
 [Configuration](configuration.md#site),
 [Release and deploy](guides/release-and-deploy.md#publish-pictures-to-the-cdn).
 

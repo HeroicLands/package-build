@@ -6,13 +6,25 @@ A build makes its pictures from masters. A master is an original image held in t
 
 An **image profile** names one set of derivatives. It fixes three things: whether machine-generated (AI) masters may appear, the resolution class, and where the derivatives go. The profiles live in `engine/image-profiles`.
 
-| Profile   | AI masters | Resolution | Output                                                     |
-| --------- | ---------- | ---------- | ---------------------------------------------------------- |
-| `foundry` | refused    | `screen`   | inside the system ZIP                                      |
-| `website` | allowed    | `screen`   | a ZIP with a `.sha256` file, which `cdn publish` will read |
-| `book`    | allowed    | `book`     | made while the PDF is built, then thrown away              |
+| Profile   | AI masters | Resolution | Output                                                 |
+| --------- | ---------- | ---------- | ------------------------------------------------------ |
+| `foundry` | refused    | `screen`   | inside the system ZIP                                  |
+| `website` | allowed    | `screen`   | a ZIP with a `.sha256` file, which `cdn publish` reads |
+| `book`    | allowed    | `book`     | made while the PDF is built, then thrown away          |
 
 The `resolution` is a class name, `screen` or `book`. The profile does not yet state pixel sizes.
+
+## The website set
+
+`package-build website-images` builds the `website` profile into `<package>-website-<version>.zip`, with `<package>-website-<version>.zip.sha256` beside it. A release writes both beside the release archive and attaches them. The images are not stored in the repository.
+
+The set holds every picture the package has, AI masters included. No separate screen size is defined, so each picture has the bytes the Foundry stage writes. Composing and resizing pictures is a later change.
+
+The ZIP's first member is `website-images.json`. It lists the package, the version, and for each picture its address, its path in the ZIP, its source path, its size, its SHA-256 and whether the Foundry package ships it. The pictures follow in path order, as `icons/<name>` and `images/<name>`.
+
+The ZIP is reproducible. Every entry carries one date (`SOURCE_DATE_EPOCH` when set, otherwise 1980-01-01 UTC) and fixed permissions, and the compression level is fixed. The same pictures give the same SHA-256 on macOS and Linux with the same Node.js release.
+
+`package-build cdn publish --zip <file>` reads the ZIP and publishes its members. It builds no pictures of its own. It refuses a ZIP whose checksum file is missing or wrong, that belongs to another package, or whose members differ from the manifest.
 
 ## Unknown AI status counts as non-AI
 

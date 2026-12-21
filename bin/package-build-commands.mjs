@@ -53,7 +53,6 @@ import { loadAssetTransform, stagePackageBuildAssets } from "../engine/build-ass
 import { createContentSession } from "../engine/content-session.mjs";
 import { privateArtRoots } from "../engine/art-inputs.mjs";
 import { assertPrivateArtRoots, shippingAssetRecords } from "../engine/art-masters.mjs";
-import { artSource } from "../engine/art-source.mjs";
 import { artPackageNames } from "../engine/art-packages.mjs";
 import { renderArtMasters } from "../engine/art-master-render.mjs";
 import {
@@ -74,12 +73,18 @@ import {
     cdnCredentials,
     noteArtFindings,
     noteArtReferences,
-    planCdnPublish,
     publicStore,
     publishToCdn,
     s3Store,
     setFileProblem,
 } from "../engine/cdn-publish.mjs";
+import {
+    planCdnFromWebsite,
+    planWebsiteImages,
+    readWebsiteZip,
+    verifyWebsiteChecksum,
+    writeWebsiteZip,
+} from "../engine/website-images.mjs";
 import { buildSchemaArtifact } from "../engine/schema-extract.mjs";
 import { emitCalendarArtifacts } from "../engine/calendar-artifacts.mjs";
 import { dateFromCalendar, dateToCalendar } from "../engine/date-conversion.mjs";
@@ -1363,6 +1368,144 @@ function bundleCommand() {
 }
 
 /**
+ * Build the website image set into a directory.
+ *
+ * Runs the same content session and art rendering the stage uses, so each
+ * picture's bytes are the bytes the Foundry package holds. Findings are
+ * reported and set the exit status.
+ *
+ * @param {object} opts
+ * @param {object} opts.config - The package-build configuration.
+ * @param {object} opts.packConfig - The pack configuration.
+ * @param {string} opts.outDir - Where the ZIP and its checksum are written.
+ * @param {string} opts.version - The version in the ZIP's name.
+ * @returns {Promise<{zip: string, sha256File: string, sha256: string, bytes: number,
+ *   count: number}|null>} What was written, or `null` when the package has no
+ *   pictures or a finding stopped the build.
+ */
+async function buildWebsiteImageSet({ config, packConfig, outDir, version }) {
+    if (!packConfig.contentPackage) return null;
+    const roots = privateArtRoots(packConfig);
+    assertPrivateArtRoots(roots, [packConfig.paths.assets], { role: "input" });
+    assertPrivateArtRoots(roots, [
+        path.join(config.rootDir, "build", "art"),
+        path.join(config.rootDir, "build", ".cache", "art"),
+        outDir,
+    ]);
+    let artSession;
+    try {
+        let artRecords;
+        let preparedMasters;
+        if (packConfig.art?.masterRoots?.length || packConfig.art?.archives?.length) {
+            const session = (artSession = await createContentSession({ config: packConfig }));
+            if (session.problems.length) {
+                reportFindings(session.problems, {});
+                process.exitCode = 1;
+                return null;
+            }
+            preparedMasters = await renderArtMasters(
+                session.masters,
+                session.records,
+                path.join(config.rootDir, "build", "art"),
+                path.join(config.rootDir, "build", ".cache", "art"),
+            );
+            artRecords = shippingAssetRecords(session.records);
+        }
+        const plan = planWebsiteImages({
+            assetsBase: packConfig.paths.assets,
+            contentPackage: packConfig.contentPackage,
+            transform: await loadAssetTransform(config),
+            shippingLicenses: config.shippingLicenses,
+            records: artRecords,
+            preparedMasters,
+            picturePackages: artPackageNames(packConfig),
+        });
+        if (plan.findings.length) {
+            reportFindings(
+                plan.findings.map((finding) => ({
+                    ...finding,
+                    file:
+                        path.isAbsolute(finding.file) ?
+                            path.relative(process.cwd(), finding.file)
+                        :   finding.file,
+                })),
+                {},
+            );
+            process.exitCode = 1;
+            return null;
+        }
+        if (!plan.members.length) return null;
+        const written = await writeWebsiteZip({
+            contentPackage: packConfig.contentPackage,
+            version,
+            members: plan.members,
+            outDir,
+        });
+        return { ...written, count: plan.members.length };
+    } finally {
+        await artSession?.dispose();
+    }
+}
+
+/**
+ * The version `package.json` declares, which names the website ZIP.
+ *
+ * @param {string} rootDir - The repository root.
+ * @returns {string} The version.
+ */
+function packageVersion(rootDir) {
+    const version = JSON.parse(fs.readFileSync(path.join(rootDir, "package.json"), "utf8")).version;
+    if (typeof version !== "string" || !version) die("package.json declares no `version`");
+    return version;
+}
+
+/**
+ * Report a written website ZIP.
+ *
+ * @param {object} config - The package-build configuration.
+ * @param {{zip: string, sha256: string, bytes: number, count: number}} written - What was written.
+ */
+function reportWebsiteSet(config, written) {
+    console.log(
+        `✅ Website images: ${path.relative(config.rootDir, written.zip)} ` +
+            `(${written.count} pictures, ${(written.bytes / 1024 / 1024).toFixed(1)} MB, ` +
+            `sha256 ${written.sha256})`,
+    );
+}
+
+/**
+ * `website-images` — build the website image set into a ZIP with a checksum.
+ *
+ * @returns {object} The yargs command module.
+ */
+function websiteImagesCommand() {
+    return {
+        command: "website-images",
+        describe: "Build the website image set into a ZIP with a .sha256 file",
+        builder: (y) =>
+            y.option("out", {
+                type: "string",
+                default: "build/dist",
+                describe: "The directory the ZIP and its checksum are written to",
+            }),
+        handler: handler(async (argv) => {
+            const config = loadPackageBuildConfig();
+            const packConfig = loadPackConfig();
+            await loadEnvironment(config);
+            const written = await buildWebsiteImageSet({
+                config,
+                packConfig,
+                outDir: path.resolve(config.rootDir, argv.out),
+                version: packageVersion(config.rootDir),
+            });
+            if (written) reportWebsiteSet(config, written);
+            else if (!process.exitCode)
+                console.log("No pictures, so no website images were built.");
+        }),
+    };
+}
+
+/**
  * `release` — zip the staged package for a GitHub release.
  *
  * The artifact name is derived from `packageKind`: Foundry installs a system
@@ -1400,6 +1543,15 @@ function releaseCommand() {
                     `${path.relative(config.rootDir, zip)} ` +
                     `(${(bytes / 1024 / 1024).toFixed(1)} MB)`,
             );
+            // Beside the archive, so the release attaches both the website
+            // image set and its checksum.
+            const website = await buildWebsiteImageSet({
+                config,
+                packConfig: loadPackConfig(),
+                outDir: path.dirname(zip),
+                version,
+            });
+            if (website) reportWebsiteSet(config, website);
             // Reported, never fatal: the archive above is the release, and a
             // book that would not set is a problem to fix rather than a reason
             // to have published nothing.
@@ -1505,10 +1657,11 @@ function deployCommand() {
 }
 
 /**
- * `cdn publish` — upload every picture the package has to the CDN, and the art
- * the package leaves out as a named asset set.
+ * `cdn publish` — upload the members of a website image ZIP to the CDN, and the
+ * art the package leaves out as a named asset set.
  *
- * Run manually, separate from builds and releases. Internal uses rsync to atlas
+ * Run manually, separate from builds and releases. The ZIP is the one
+ * `website-images` writes and a release attaches; nothing is built here. Internal uses rsync to atlas
  * and public HTTPS reads. Cloudflare uses the existing `CDN_*` R2 credentials;
  * without those credentials its dry run compares against `site.assets`.
  *
@@ -1517,7 +1670,8 @@ function deployCommand() {
 function cdnPublishCommand() {
     return {
         command: "publish",
-        describe: "Upload every picture to the CDN and write a named asset set",
+        describe:
+            "Upload the pictures in a website image ZIP to the CDN and write a named asset set",
         builder: (y) =>
             y
                 .option("dest", {
@@ -1525,6 +1679,12 @@ function cdnPublishCommand() {
                     choices: ["internal", "cloudflare"],
                     default: "internal",
                     describe: "CDN destination: atlas or Cloudflare R2",
+                })
+                .option("zip", {
+                    type: "string",
+                    demandOption: true,
+                    describe:
+                        "The website image ZIP to publish; its .sha256 file must sit beside it",
                 })
                 .option("set", {
                     type: "string",
@@ -1571,119 +1731,92 @@ function cdnPublishCommand() {
                 );
             }
 
-            const roots = privateArtRoots(packConfig);
-            assertPrivateArtRoots(roots, [packConfig.paths.assets], { role: "input" });
-            assertPrivateArtRoots(roots, [
-                path.join(config.rootDir, "build", "art"),
-                path.join(config.rootDir, "build", ".cache", "art"),
-            ]);
-            let artRecords;
-            let preparedMasters;
-            let artSession;
+            const zipArg = String(args.zip ?? "").trim();
+            if (!zipArg) die("`--zip` names no file");
+            const zipPath = path.resolve(zipArg);
+            const zipName = path.basename(zipPath);
+            let zipBytes;
+            let checksumText;
             try {
-                if (packConfig.art?.masterRoots?.length || packConfig.art?.archives?.length) {
-                    const session = (artSession = await createContentSession({
-                        config: packConfig,
-                    }));
-                    if (session.problems.length) {
-                        reportFindings(session.problems, {});
-                        process.exitCode = 1;
-                        return;
-                    }
-                    preparedMasters = await renderArtMasters(
-                        session.masters,
-                        session.records,
-                        path.join(config.rootDir, "build", "art"),
-                        path.join(config.rootDir, "build", ".cache", "art"),
-                    );
-                    artRecords = shippingAssetRecords(session.records);
-                }
-                const plan = planCdnPublish({
-                    assetsBase: packConfig.paths.assets,
-                    contentPackage: packConfig.contentPackage,
-                    host,
-                    setFile: args.set,
-                    setName: name,
-                    transform: await loadAssetTransform(config),
-                    shippingLicenses: config.shippingLicenses,
-                    records: artRecords,
-                    preparedMasters,
-                    picturePackages: artPackageNames(packConfig),
-                });
-                if (plan.findings.length) {
-                    const located = plan.findings.map((finding) => ({
-                        ...finding,
-                        file:
-                            path.isAbsolute(finding.file) ?
-                                path.relative(process.cwd(), finding.file)
-                            :   finding.file,
-                    }));
-                    reportFindings(located, {});
-                    process.exitCode = 1;
-                    return;
-                }
-                const excluded = new Set(
-                    plan.uploads.filter((upload) => !upload.shipped).map((upload) => upload.record),
-                );
-                const references = noteArtReferences({
-                    contentBase: packConfig.paths.content,
-                    skipDirectories: packConfig.skipDirectories,
-                    contentPackage: packConfig.contentPackage,
-                    records: plan.records,
-                });
-
-                const store =
-                    args.dest === "internal" ?
-                        args.dryRun ?
-                            publicStore(host)
-                        :   internalStore({ destination: process.env.CDN_INTERNAL_DESTINATION })
-                    : credentials ? s3Store(credentials)
-                    : publicStore(host);
-                console.log(
-                    `${args.dryRun ? "Dry run: comparing" : "Publishing"} ${plan.uploads.length} ` +
-                        `pictures against ${store.describe}.`,
-                );
-                const result = await publishToCdn(plan, {
-                    store,
-                    dryRun: args.dryRun,
-                    log: (line) => console.log(`  ${line}`),
-                });
-                const failures = result.failed.map(({ upload, message }) => ({
-                    file: path.relative(
-                        process.cwd(),
-                        artSource(upload.record, packConfig.paths.assets),
-                    ),
-                    severity: "error",
-                    rule: "art.upload-failed",
-                    message: `${upload.key} did not upload: ${message}`,
-                }));
-                const failedCount = reportFindings(
-                    [
-                        ...failures,
-                        ...noteArtFindings(references, {
-                            contentPackage: packConfig.contentPackage,
-                            published: result.published,
-                            excluded,
-                        }),
-                    ],
-                    {},
-                );
-                if (failedCount > 0) process.exitCode = 1;
-                const set = /** @type {NonNullable<typeof plan.set>} */ (plan.set);
-                const setState =
-                    result.set === "skipped" ? "unchanged"
-                    : result.set === "withheld" ? "withheld"
-                    : args.dryRun ? "would change"
-                    : "written";
-                console.log(
-                    `${args.dryRun ? "Would upload" : "Uploaded"} ${result.uploaded.length}, ` +
-                        `skipped ${result.skipped.length}, failed ${result.failed.length}; ` +
-                        `${plan.cdnRoot}${args.set} lists ` +
-                        `${set.set.assets.length} left-out pictures (${setState}).`,
-                );
-            } finally {
-                await artSession?.dispose();
+                zipBytes = fs.readFileSync(zipPath);
+            } catch (cause) {
+                die(`cannot read ${zipArg}: ${cause.message}`);
             }
+            try {
+                checksumText = fs.readFileSync(`${zipPath}.sha256`, "utf8");
+            } catch (cause) {
+                die(`cannot read the checksum file ${zipArg}.sha256: ${cause.message}`);
+            }
+            let members;
+            try {
+                verifyWebsiteChecksum(zipBytes, checksumText, zipName);
+                ({ members } = readWebsiteZip(zipBytes, packConfig.contentPackage));
+            } catch (cause) {
+                die(cause.message);
+            }
+            const plan = planCdnFromWebsite({
+                members,
+                contentPackage: packConfig.contentPackage,
+                host,
+                setFile: args.set,
+                setName: name,
+            });
+            const excluded = new Set(
+                plan.uploads.filter((upload) => !upload.shipped).map((upload) => upload.record),
+            );
+            const references = noteArtReferences({
+                contentBase: packConfig.paths.content,
+                skipDirectories: packConfig.skipDirectories,
+                contentPackage: packConfig.contentPackage,
+                records: plan.records,
+            });
+
+            const store =
+                args.dest === "internal" ?
+                    args.dryRun ?
+                        publicStore(host)
+                    :   internalStore({ destination: process.env.CDN_INTERNAL_DESTINATION })
+                : credentials ? s3Store(credentials)
+                : publicStore(host);
+            console.log(
+                `${args.dryRun ? "Dry run: comparing" : "Publishing"} ${plan.uploads.length} ` +
+                    `pictures from ${zipName} against ${store.describe}.`,
+            );
+            const result = await publishToCdn(plan, {
+                store,
+                dryRun: args.dryRun,
+                log: (line) => console.log(`  ${line}`),
+            });
+            const failures = result.failed.map(({ upload, message }) => ({
+                file: path.relative(process.cwd(), zipPath),
+                severity: "error",
+                rule: "art.upload-failed",
+                message: `${upload.key} did not upload: ${message}`,
+            }));
+            const failedCount = reportFindings(
+                [
+                    ...failures,
+                    ...noteArtFindings(references, {
+                        contentPackage: packConfig.contentPackage,
+                        published: result.published,
+                        excluded,
+                    }),
+                ],
+                {},
+            );
+            if (failedCount > 0) process.exitCode = 1;
+            const set = /** @type {NonNullable<typeof plan.set>} */ (plan.set);
+            const setState =
+                result.set === "skipped" ? "unchanged"
+                : result.set === "withheld" ? "withheld"
+                : args.dryRun ? "would change"
+                : "written";
+            console.log(
+                `${args.dryRun ? "Would upload" : "Uploaded"} ${result.uploaded.length}, ` +
+                    `skipped ${result.skipped.length}, failed ${result.failed.length}; ` +
+                    `${plan.cdnRoot}${args.set} lists ` +
+                    `${set.set.assets.length} left-out pictures (${setState}).`,
+            );
         }),
     };
 }
@@ -1937,6 +2070,7 @@ registerContentCommands(
             .command(changelogCommand())
             .command(bundleCommand())
             .command(releaseCommand())
+            .command(websiteImagesCommand())
             .command(deployCommand())
             .command(cdnCommand())
             .command(containerCommand())

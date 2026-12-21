@@ -199,18 +199,22 @@ port of its deploy too, so a remote stage sets its SSH port with
 
 ## Publish pictures to the CDN
 
-Run `package-build cdn publish` manually after pictures or their provenance change.
-It uploads every icon and image flat, a picture package's pictures under
-`<icons|images>/<package>/`, applies the stage's transformations, skips
+A release writes the website image set beside the release archive:
+`<package>-website-<version>.zip` and its `.sha256` file. `package-build
+website-images` writes the same two files without a release. The set holds
+every picture, AI images included, and is attached to the release.
+
+Run `package-build cdn publish --zip <file>` manually after a release. It
+checks the ZIP against its checksum file, uploads the ZIP's members, skips
 pictures already present at the same size, and writes a named set listing the
-pictures the Foundry package leaves out. Site builds and releases do not publish
-pictures.
+pictures the Foundry package leaves out. It builds no pictures. Site builds and
+releases do not publish pictures.
 
 The default destination is atlas at `https://cdn.internal.heroiclands.org`:
 
 ```bash
-package-build cdn publish --set alt-art.json --name "Thalorna — illustrated" --dry-run
-package-build cdn publish --set alt-art.json --name "Thalorna — illustrated"
+package-build cdn publish --zip build/dist/thalorna-website-1.0.0.zip --set alt-art.json --name "Thalorna — illustrated" --dry-run
+package-build cdn publish --zip build/dist/thalorna-website-1.0.0.zip --set alt-art.json --name "Thalorna — illustrated"
 ```
 
 Connect to the LAN or VPN. Install rsync and use your verified `atlas` SSH account
@@ -223,7 +227,7 @@ An internal dry run only reads HTTPS; it never opens SSH or uses R2 credentials.
 To publish to the public CDN, select Cloudflare explicitly:
 
 ```bash
-package-build cdn publish --dest cloudflare --set alt-art.json --name "Thalorna — illustrated"
+package-build cdn publish --dest cloudflare --zip build/dist/thalorna-website-1.0.0.zip --set alt-art.json --name "Thalorna — illustrated"
 ```
 
 This retains the existing R2 transport and configured `site.assets` origin,

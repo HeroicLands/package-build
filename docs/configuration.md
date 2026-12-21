@@ -1510,8 +1510,8 @@ an explicit `--root`, or configured `site.assets`, in that order. If none is
 provided, it derives `https://cdn.internal.heroiclands.org` from the default
 root. Every relative asset resolves against that effective host.
 
-`package-build cdn publish --dest cloudflare` manually uploads pictures under
-this host, at `<site.assets>/<contentPackage>/icons/<basename>` and
+`package-build cdn publish --dest cloudflare` manually uploads the pictures of a
+website image ZIP under this host, at `<site.assets>/<contentPackage>/icons/<basename>` and
 `…/images/<basename>`. The R2 bucket is served at `site.assets`, so an object's
 key is its path below this value. The default `--dest internal` instead publishes
 the same keys to atlas, served at `https://cdn.internal.heroiclands.org`; its set

@@ -23,6 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
 import YAML from "yaml";
 
 import {
@@ -219,7 +220,7 @@ function environment(repo: string, extra: Record<string, string>) {
 }
 
 /** Run the command line asynchronously, so the stub in this process can answer. */
-function run(repo: string, args: string[], env: Record<string, string>) {
+function spawnCli(repo: string, args: string[], env: Record<string, string>) {
     return new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve) => {
         const child = spawn(process.execPath, [CLI, ...args], {
             cwd: repo,
@@ -231,6 +232,24 @@ function run(repo: string, args: string[], env: Record<string, string>) {
         child.stderr.on("data", (chunk) => (stderr += chunk));
         child.on("close", (status) => resolve({ status, stdout, stderr }));
     });
+}
+
+const WEBSITE_ZIP = `build/dist/${PKG}-website-1.0.0.zip`;
+
+/**
+ * Run the command line. A `cdn publish` without `--zip` first builds the website
+ * image set with `website-images`, as a release does, and publishes that ZIP.
+ */
+async function run(repo: string, args: string[], env: Record<string, string>) {
+    const publishing =
+        args[0] === "cdn" &&
+        args[1] === "publish" &&
+        !args.includes("--zip") &&
+        !args.includes("--help");
+    if (!publishing) return spawnCli(repo, args, env);
+    const built = await spawnCli(repo, ["website-images"], env);
+    if (built.status !== 0) return built;
+    return spawnCli(repo, [...args, "--zip", WEBSITE_ZIP], env);
 }
 
 const PUBLISH = [
@@ -432,7 +451,7 @@ describe(
                 const out = await run(repo, PUBLISH, { ...credentials, CDN_ENDPOINT: empty.url });
                 expect(out.status).toBe(1);
                 expect(out.stderr).toMatch(
-                    /^assets\/images\/people\/hero\.png: error: tpkg\/images\/hero\.png did not upload: PUT tpkg\/images\/hero\.png answered 500/m,
+                    /^build\/dist\/tpkg-website-1\.0\.0\.zip: error: tpkg\/images\/hero\.png did not upload: PUT tpkg\/images\/hero\.png answered 500/m,
                 );
                 expect(out.stderr).toMatch(
                     /^assets\/content\/bolt-being\.md:11:1: warning: `tpkg-none-image-hero` is left out of the package and is not on the CDN/m,
@@ -1069,4 +1088,130 @@ it("reports installed rrsync's executable-prefixed refusal safely", async () => 
     await expect(
         store.write!("tpkg/art.json", Buffer.from("{}"), "application/json"),
     ).rejects.toThrow("exit 12: rrsync error: invalid path [redacted]");
+});
+
+describe("website image set", () => {
+    let repo: string;
+
+    beforeAll(() => {
+        repo = makeRepo("package-build-website-", "https://cdn.example.test");
+    });
+
+    const zipMembers = async (file: string) => {
+        const { unzipSync } = await import("fflate");
+        return unzipSync(new Uint8Array(fs.readFileSync(file)));
+    };
+
+    it(
+        "writes the ZIP and a checksum file, with the manifest first and every picture in it",
+        async () => {
+            const out = await run(repo, ["website-images"], {});
+            expect(out.stderr).toBe("");
+            expect(out.status).toBe(0);
+            const zip = path.join(repo, WEBSITE_ZIP);
+            const entries = await zipMembers(zip);
+            expect(Object.keys(entries)).toEqual([
+                "website-images.json",
+                ...ALL_KEYS.map((key) => key.slice(PKG.length + 1)),
+            ]);
+            const manifest = JSON.parse(Buffer.from(entries["website-images.json"]).toString());
+            expect(manifest.package).toBe(PKG);
+            expect(manifest.version).toBe("1.0.0");
+            expect(manifest.profile).toBe("website");
+            expect(
+                manifest.assets.filter((asset: { shipped: boolean }) => !asset.shipped),
+            ).toHaveLength(3);
+            expect(Buffer.from(entries["icons/anvil.svg"]).toString()).toBe(
+                '<svg fill="currentColor">anvil</svg>',
+            );
+            const digest = createHash("sha256").update(fs.readFileSync(zip)).digest("hex");
+            expect(fs.readFileSync(`${zip}.sha256`, "utf8")).toBe(
+                `${digest}  ${PKG}-website-1.0.0.zip\n`,
+            );
+        },
+        subprocessTimeout(1),
+    );
+
+    it(
+        "gives the same bytes on a second build in another directory and time zone",
+        async () => {
+            const first = await run(repo, ["website-images", "--out", "one"], {});
+            const second = await run(repo, ["website-images", "--out", "two"], {
+                TZ: "Pacific/Auckland",
+            });
+            expect(first.status).toBe(0);
+            expect(second.status).toBe(0);
+            const name = `${PKG}-website-1.0.0.zip`;
+            expect(
+                fs
+                    .readFileSync(path.join(repo, "one", name))
+                    .equals(fs.readFileSync(path.join(repo, "two", name))),
+            ).toBe(true);
+            expect(fs.readFileSync(path.join(repo, "one", `${name}.sha256`), "utf8")).toBe(
+                fs.readFileSync(path.join(repo, "two", `${name}.sha256`), "utf8"),
+            );
+        },
+        subprocessTimeout(2),
+    );
+
+    it(
+        "is published by `cdn publish --zip`, which builds nothing itself",
+        async () => {
+            const copy = path.join(repo, "elsewhere");
+            fs.mkdirSync(copy);
+            const name = `${PKG}-website-1.0.0.zip`;
+            for (const file of [name, `${name}.sha256`]) {
+                fs.copyFileSync(path.join(repo, "one", file), path.join(copy, file));
+            }
+            // The pictures are gone, so a build from the Foundry selection would
+            // find nothing to publish.
+            fs.rmSync(path.join(repo, "assets", "images"), { recursive: true, force: true });
+            fs.rmSync(path.join(repo, "assets", "icons"), { recursive: true, force: true });
+            const out = await run(
+                repo,
+                [...PUBLISH, "--dry-run", "--zip", path.join(copy, name)],
+                credentials,
+            );
+            expect(out.status).toBe(0);
+            expect(out.stdout).toContain("pictures from tpkg-website-1.0.0.zip");
+            for (const key of ALL_KEYS) {
+                expect(out.stdout).toMatch(new RegExp(`(would upload|skipped) ${key}`));
+            }
+        },
+        subprocessTimeout(1),
+    );
+
+    it(
+        "is refused by `cdn publish` when its checksum file is missing or wrong",
+        async () => {
+            const name = `${PKG}-website-1.0.0.zip`;
+            const zip = path.join(repo, "two", name);
+            fs.writeFileSync(`${zip}.sha256`, `${"0".repeat(64)}  ${name}\n`);
+            const wrong = await run(repo, [...PUBLISH, "--dry-run", "--zip", zip], credentials);
+            expect(wrong.status).not.toBe(0);
+            expect(wrong.stderr).toContain("does not match its checksum file");
+            fs.rmSync(`${zip}.sha256`);
+            const missing = await run(repo, [...PUBLISH, "--dry-run", "--zip", zip], credentials);
+            expect(missing.status).not.toBe(0);
+            expect(missing.stderr).toContain(".sha256");
+        },
+        subprocessTimeout(2),
+    );
+
+    it(
+        "is written beside the release archive by `release`",
+        async () => {
+            const fresh = makeRepo("package-build-website-release-", "https://cdn.example.test");
+            const stage = path.join(fresh, "build", "stage");
+            fs.mkdirSync(stage, { recursive: true });
+            fs.writeFileSync(path.join(stage, "module.json"), JSON.stringify({ version: "1.0.0" }));
+            const out = await run(fresh, ["release", "--no-pdf"], {});
+            expect(out.status).toBe(0);
+            expect(out.stdout).toContain("Website images:");
+            expect(fs.existsSync(path.join(fresh, "build", "dist", "module.zip"))).toBe(true);
+            expect(fs.existsSync(path.join(fresh, WEBSITE_ZIP))).toBe(true);
+            expect(fs.existsSync(path.join(fresh, `${WEBSITE_ZIP}.sha256`))).toBe(true);
+        },
+        subprocessTimeout(1),
+    );
 });

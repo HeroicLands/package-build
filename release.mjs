@@ -53,23 +53,7 @@ import { configSourcePath } from "./engine/pack-config.mjs";
 import { formatDiagnostic } from "./engine/diagnostics.mjs";
 import { SCHEMA_ARTIFACT_FILE } from "./engine/foreign-catalog.mjs";
 import { DEPLOYED_ASSET_TYPES, SHIPPED_SET_FILE } from "./engine/asset-shipping.mjs";
-
-/** The earliest instant a zip entry's date field can hold. */
-const ZIP_EPOCH_MS = Date.UTC(1980, 0, 1);
-
-/**
- * The timestamp stamped on every archive entry: `SOURCE_DATE_EPOCH` (seconds)
- * when set to a number, otherwise 1980-01-01T00:00:00Z. A value earlier than
- * 1980 is raised to it, which is as early as a zip can record.
- *
- * @returns {Date}
- */
-function archiveDate() {
-    const seconds = Number(process.env.SOURCE_DATE_EPOCH);
-    const ms =
-        process.env.SOURCE_DATE_EPOCH && Number.isFinite(seconds) ? seconds * 1000 : ZIP_EPOCH_MS;
-    return new Date(Math.max(ms, ZIP_EPOCH_MS));
-}
+import { archiveDate } from "./engine/archive-date.mjs";
 
 /**
  * Append a directory tree to an archive in path order, with a fixed date and
