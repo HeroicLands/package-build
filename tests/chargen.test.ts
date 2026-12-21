@@ -171,6 +171,7 @@ describe("chargen catalogs and tables", () => {
             package: "thalorna",
             system: "note",
             type: "lore",
+            types: options.index.types,
         });
         expect(normalizeChargen(chargen, options).rows[1]).toMatchObject({
             ref: "porter",

@@ -18,7 +18,7 @@ function fixture() {
         fs.writeFileSync(path.join(root, file), `---\n${body}\n---\n\nText.\n`);
     note(
         "culture.md",
-        `type: lore\nsubType: culture\nshortcode: folk\nname: {full: Folk}\ndata:\n  occupations:\n    - {key: porter, name: Grain porter, description: Carries grain., occupationNote: porter, skills: [lifting], affiliations: [guild]}\n    - {key: clerk, name: Tally clerk, description: Counts grain.}`,
+        `type: lore\nsubType: culture\nshortcode: folk\nname: {full: Folk}\ndata:\n  lang: en\n  occupations:\n    - {key: porter, name: Grain porter, description: Carries grain., occupationNote: porter, skills: [lifting], affiliations: [guild]}\n    - {key: clerk, name: Tally clerk, description: Counts grain.}`,
     );
     note(
         "guide.md",
@@ -37,7 +37,7 @@ function fixture() {
     );
     note(
         "secondculture.md",
-        `type: lore\nsubType: culture\nshortcode: coast\nname: {full: Coast Folk}\ndata:\n  occupations: [{key: porter, name: Dock porter, description: Carries cargo.}]`,
+        `type: lore\nsubType: culture\nshortcode: coast\nname: {full: Coast Folk}\ndata:\n  lang: en\n  occupations: [{key: porter, name: Dock porter, description: Carries cargo.}]`,
     );
     note(
         "secondchargen.md",

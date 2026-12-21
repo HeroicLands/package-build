@@ -40,7 +40,6 @@ const isChargen = (note) => {
 /** Whether a guide is available to players. */
 function publicGuide(note) {
     const fm = frontmatter(note);
-    if (fm.gm === true || fm.draft === true) return false;
     const tags = fm.tags;
     return !(Array.isArray(tags) ? tags : [tags]).some(
         (tag) =>
