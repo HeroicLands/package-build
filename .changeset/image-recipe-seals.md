@@ -5,10 +5,6 @@
 
 **Builds and commands**
 
-- A composed image recipe can now stamp seals with `seals`. A seal has a position, a size, a shape (`square`, `round`, `oval` or `cartouche`), a cut (`intaglio`, with the glyphs reversed out of the paste, or `relief`, with the glyphs in the paste), glyphs set in a pinned face from encoded text or code points, a paste colour and an edge `wear`. Seeded noise breaks up the edges and mottles the paste.
-- A text layer can now take an ink `texture`. Seeded noise lowers the ink's opacity as grain and as mottling. A `seed` is required, so a render repeats exactly on the same image library build.
-- A seal whose box leaves the recipe's `size` raises the new rule `image-recipe.seal-outside`. A seal's font and encoding raise the same findings as a text layer's.
-
-**Documentation**
-
-- The "Image recipes" reference page describes seals, ink texture and the new rule.
+- A composed image recipe can stamp seals with `seals`: a shape, an intaglio or relief cut, glyphs set in a pinned face, a paste colour, and seeded edge wear.
+- A text layer can take an ink `texture`, a seeded grain and mottling of the ink's opacity.
+- A seal whose box leaves the recipe's `size` raises the new rule `image-recipe.seal-outside`.
