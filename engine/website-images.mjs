@@ -114,7 +114,7 @@ export function websiteZipName(contentPackage, version) {
 /**
  * The pictures of the website set.
  *
- * @param {Omit<Parameters<typeof planCdnPublish>[0], "host"|"setFile"|"setName">} opts -
+ * @param {Omit<Parameters<typeof planCdnPublish>[0], "host"|"setFile"|"setName"> & {recipes?: readonly WebsiteRecipe[]}} opts -
  *   What {@link planCdnPublish} takes, less the CDN host and set file, which the
  *   ZIP does not use.
  *   Also `recipes`, the image recipes of the package, whose records `records`
