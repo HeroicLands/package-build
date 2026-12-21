@@ -725,3 +725,156 @@ describe("rendering a set of recipes", () => {
         expect(findings.map((finding) => finding.rule)).toEqual(["image-recipe.master-ai-refused"]);
     });
 });
+
+describe("ink texture and seals", () => {
+    const render = async (extra: object, out: string, profile = "foundry", config?: any) => {
+        const { master, reference } = await writeMaster("oak-door", false);
+        const pinned = config ?? pinFonts();
+        return renderImageRecipe(recipeOf(base(reference, extra)), profile, {
+            rootDir: root,
+            config: pinned,
+            masters: [master],
+            encodings: config ? undefined : compileEncodings(pinned),
+            outDir: path.join(root, out),
+        });
+    };
+    const raw = async (file: string) => (await sharp(file).raw().toBuffer()) as Buffer;
+    const changed = (a: Buffer, b: Buffer) => {
+        let count = 0;
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) count++;
+        return count;
+    };
+    const sum = (a: Buffer) => a.reduce((total, value) => total + value, 0);
+    const glyphLayer = (extra: object = {}) =>
+        lettering({ lines: [{ codes: ["F1013"] }], encoding: undefined, ...extra });
+    const texture = (extra: object = {}) => ({ seed: 7, depth: 0.5, mottleDepth: 0.3, ...extra });
+    const seal = (extra: object = {}) => ({
+        font: "teng-chou",
+        codes: ["F1013"],
+        x: 100,
+        y: 125,
+        width: 90,
+        height: 110,
+        size: 70,
+        color: "#b03e2c",
+        seed: 3,
+        ...extra,
+    });
+
+    it("textures the ink so it lightens in places, the same way each run", async () => {
+        const plain = await render({ text: [glyphLayer()] }, "plain");
+        const textured = (out: string, seed = 7) =>
+            render({ text: [glyphLayer({ texture: texture({ seed }) })] }, out);
+        const first = await textured("a");
+        const second = await textured("b");
+        const other = await textured("c", 8);
+        expect(first.findings).toEqual([]);
+        expect(first.output!.sha256).toBe(second.output!.sha256);
+        expect(first.output!.sha256).not.toBe(plain.output!.sha256);
+        expect(first.output!.sha256).not.toBe(other.output!.sha256);
+        expect(sum(await raw(first.output!.file))).toBeGreaterThan(
+            sum(await raw(plain.output!.file)),
+        );
+    });
+
+    it("leaves ink with a depth of zero as untextured ink", async () => {
+        const without = await render({ text: [glyphLayer()] }, "a");
+        const zero = await render(
+            { text: [glyphLayer({ texture: { seed: 1, depth: 0, mottleDepth: 0 } })] },
+            "b",
+        );
+        expect(changed(await raw(without.output!.file), await raw(zero.output!.file))).toBe(0);
+    });
+
+    it("stamps a seal only inside its box", async () => {
+        const none = await render({}, "none");
+        const sealed = await render({ seals: [seal()] }, "sealed");
+        expect(sealed.findings).toEqual([]);
+        expect(
+            changed(await raw(none.output!.file), await raw(sealed.output!.file)),
+        ).toBeGreaterThan(500);
+        expect(await pixel(sealed.output!.file, 5, 5)).toEqual(
+            await pixel(none.output!.file, 5, 5),
+        );
+        expect(await pixel(sealed.output!.file, 195, 245)).toEqual([0, 0, 255]);
+        const [r, g, b] = await pixel(sealed.output!.file, 100, 85);
+        expect(r).toBeGreaterThan(g);
+        expect(r).toBeGreaterThan(b);
+    });
+
+    it("differs between an intaglio seal and a relief seal", async () => {
+        const intaglio = await render({ seals: [seal({ cut: "intaglio", wear: 0 })] }, "i");
+        const relief = await render({ seals: [seal({ cut: "relief", wear: 0 })] }, "r");
+        expect(
+            changed(await raw(intaglio.output!.file), await raw(relief.output!.file)),
+        ).toBeGreaterThan(500);
+        // The right edge of the box is paste in both cuts, over the blue ground.
+        const ground = await render({}, "n");
+        const edge = await pixel(ground.output!.file, 138, 125);
+        expect(await pixel(intaglio.output!.file, 138, 125)).not.toEqual(edge);
+        expect(await pixel(relief.output!.file, 138, 125)).not.toEqual(edge);
+    });
+
+    it("gives every seal shape its own outline, and wears edges by seed", async () => {
+        const hashes = new Set<string>();
+        for (const shape of ["square", "round", "oval", "cartouche"]) {
+            const box = shape === "round" ? { height: 90 } : {};
+            const result = await render({ seals: [seal({ shape, ...box })] }, `s-${shape}`);
+            expect(result.findings).toEqual([]);
+            hashes.add(result.output!.sha256);
+        }
+        expect(hashes.size).toBe(4);
+        const worn = (seed: number, wear: number, out: string) =>
+            render({ seals: [seal({ seed, wear })] }, out);
+        const a = await worn(1, 0.5, "w1");
+        const b = await worn(1, 0.5, "w2");
+        const c = await worn(2, 0.5, "w3");
+        const d = await worn(1, 0, "w4");
+        expect(a.output!.sha256).toBe(b.output!.sha256);
+        expect(a.output!.sha256).not.toBe(c.output!.sha256);
+        expect(a.output!.sha256).not.toBe(d.output!.sha256);
+    });
+
+    it("sets seal text through an encoding, and renders the same bytes twice", async () => {
+        const make = (out: string) =>
+            render(
+                {
+                    text: [glyphLayer({ texture: texture() })],
+                    seals: [
+                        seal({ codes: undefined, text: "ab", encoding: "demo-note-doc-tengenc" }),
+                    ],
+                },
+                out,
+                "book",
+            );
+        const first = await make("one");
+        const second = await make("two");
+        expect(first.findings).toEqual([]);
+        expect(first.output).toMatchObject({ width: 400, height: 500 });
+        expect(first.output!.sha256).toBe(second.output!.sha256);
+        expect(
+            fs.readFileSync(first.output!.file).equals(fs.readFileSync(second.output!.file)),
+        ).toBe(true);
+    });
+
+    it("finds a seal with no fonts pin, an unknown face, an unknown encoding and a missing glyph", async () => {
+        const noPin = await render({ seals: [seal()] }, "a", "foundry", unpinned());
+        expect(noPin.findings[0]).toMatchObject({ rule: "image-recipe.fonts-pin-missing" });
+        const face = await render({ seals: [seal({ font: "no-such-face" })] }, "b");
+        expect(face.findings[0]).toMatchObject({ rule: "image-recipe.font-unknown" });
+        expect(face.findings[0].message).toContain("seals[0].font");
+        const encoding = await render(
+            { seals: [seal({ codes: undefined, text: "ab", encoding: "demo-note-doc-absent" })] },
+            "c",
+        );
+        expect(encoding.findings[0]).toMatchObject({ rule: "image-recipe.encoding-unknown" });
+        const failing = await render(
+            { seals: [seal({ codes: undefined, text: "az", encoding: "demo-note-doc-tengenc" })] },
+            "d",
+        );
+        expect(failing.findings[0]).toMatchObject({ rule: "image-recipe.encoding-failed" });
+        const glyph = await render({ seals: [seal({ codes: ["E000"] })] }, "e");
+        expect(glyph.findings[0]).toMatchObject({ rule: "image-recipe.glyph-missing" });
+        expect(glyph.output).toBeUndefined();
+    });
+});

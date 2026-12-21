@@ -177,6 +177,130 @@ describe("a composed recipe", () => {
     });
 });
 
+const seal = (extra: object = {}) => ({
+    font: "teng-chou",
+    text: "ab",
+    x: 50,
+    y: 60,
+    width: 30,
+    height: 50,
+    size: 20,
+    color: "#B03E2C",
+    ...extra,
+});
+
+describe("an ink texture", () => {
+    it("is read with its defaults filled in", () => {
+        const { recipe, findings } = check(
+            composed({ text: [layer({ texture: { seed: 4213, depth: 0.4 } })] }),
+        );
+        expect(findings).toEqual([]);
+        expect(recipe!.text![0].texture).toEqual({
+            seed: 4213,
+            grain: 1,
+            depth: 0.4,
+            mottle: 12,
+            mottleDepth: 0.15,
+        });
+        expect(check(composed({ text: [layer()] })).recipe!.text![0].texture).toBeUndefined();
+    });
+
+    it("names a missing seed, an unknown key and a bad value", () => {
+        const texturing = (texture: unknown) => rules(composed({ text: [layer({ texture })] }));
+        expect(texturing({})).toEqual(["image-recipe.key-required"]);
+        expect(texturing({ seed: 1, speckle: 1 })).toEqual(["image-recipe.key-unknown"]);
+        expect(texturing({ seed: 1.5 })).toEqual(["image-recipe.value-invalid"]);
+        expect(texturing({ seed: -1 })).toEqual(["image-recipe.value-invalid"]);
+        expect(texturing({ seed: 2 ** 32 })).toEqual(["image-recipe.value-invalid"]);
+        expect(texturing({ seed: 1, depth: 1.5 })).toEqual(["image-recipe.value-invalid"]);
+        expect(texturing({ seed: 1, mottleDepth: -0.1 })).toEqual(["image-recipe.value-invalid"]);
+        expect(texturing({ seed: 1, grain: 0 })).toEqual(["image-recipe.value-invalid"]);
+        expect(texturing({ seed: 1, mottle: "wide" })).toEqual(["image-recipe.value-invalid"]);
+        expect(texturing("rough")).toEqual(["image-recipe.object-invalid"]);
+    });
+});
+
+describe("a seal", () => {
+    it("is read with its defaults filled in", () => {
+        const { recipe, findings } = check(composed({ seals: [seal()] }));
+        expect(findings).toEqual([]);
+        expect(recipe!.seals).toEqual([
+            {
+                font: "teng-chou",
+                encoding: "default",
+                line: { text: "ab" },
+                x: 50,
+                y: 60,
+                width: 30,
+                height: 50,
+                shape: "square",
+                cut: "intaglio",
+                size: 20,
+                color: "#b03e2c",
+                opacity: 0.9,
+                wear: 0.3,
+                seed: 0,
+            },
+        ]);
+    });
+
+    it("reads explicit code points, and every shape and cut", () => {
+        const { recipe, findings } = check(
+            composed({
+                seals: [
+                    seal({ text: undefined, codes: ["F1013", "F1014"], shape: "cartouche" }),
+                    seal({ shape: "round", height: 30, cut: "relief", wear: 0, seed: 9 }),
+                    seal({ shape: "oval" }),
+                ],
+            }),
+        );
+        expect(findings).toEqual([]);
+        expect(recipe!.seals![0].line).toEqual({ codes: [0xf1013, 0xf1014] });
+        expect(recipe!.seals!.map((entry) => entry.shape)).toEqual(["cartouche", "round", "oval"]);
+        expect(recipe!.seals![1]).toMatchObject({ cut: "relief", wear: 0, seed: 9 });
+    });
+
+    it("names every missing key, unknown key and bad value", () => {
+        const sealing = (extra: object) => rules(composed({ seals: [seal(extra)] }));
+        expect(sealing({ font: undefined })).toEqual(["image-recipe.key-required"]);
+        expect(sealing({ text: undefined })).toEqual(["image-recipe.key-required"]);
+        expect(sealing({ codes: ["F1013"] })).toEqual(["image-recipe.value-invalid"]);
+        expect(sealing({ text: "" })).toEqual(["image-recipe.value-invalid"]);
+        expect(sealing({ text: undefined, codes: ["xyz"] })).toEqual([
+            "image-recipe.value-invalid",
+        ]);
+        expect(sealing({ glow: 1 })).toEqual(["image-recipe.key-unknown"]);
+        expect(sealing({ shape: "star" })).toEqual(["image-recipe.value-invalid"]);
+        expect(sealing({ shape: "round" })).toEqual(["image-recipe.value-invalid"]);
+        expect(sealing({ cut: "embossed" })).toEqual(["image-recipe.value-invalid"]);
+        expect(sealing({ color: "red" })).toEqual(["image-recipe.value-invalid"]);
+        expect(sealing({ opacity: 0 })).toEqual(["image-recipe.value-invalid"]);
+        expect(sealing({ wear: 2 })).toEqual(["image-recipe.value-invalid"]);
+        expect(sealing({ seed: 0.5 })).toEqual(["image-recipe.value-invalid"]);
+        expect(sealing({ width: 0 })).toEqual(["image-recipe.value-invalid"]);
+        expect(rules(composed({ seals: "stamp" }))).toEqual(["image-recipe.value-invalid"]);
+        expect(rules(composed({ seals: ["stamp"] }))).toEqual(["image-recipe.object-invalid"]);
+    });
+
+    it("must lie inside the recipe's size", () => {
+        const sealing = (extra: object) => rules(composed({ seals: [seal(extra)] }));
+        expect(sealing({ x: 10 })).toEqual(["image-recipe.seal-outside"]);
+        expect(sealing({ y: 120 })).toEqual(["image-recipe.seal-outside"]);
+        expect(sealing({ x: 85, y: 100 })).toEqual([]);
+    });
+
+    it("belongs to a composed recipe", () => {
+        const drawn = {
+            kind: "drawn",
+            address: "demo-none-image-door",
+            size: { width: 10, height: 10 },
+            script: { interpreter: "node", file: "x.mjs" },
+            seals: [],
+        };
+        expect(rules(drawn)).toContain("image-recipe.key-unknown");
+    });
+});
+
 describe("a drawn recipe", () => {
     const drawn = (extra: object = {}) => ({
         kind: "drawn",
@@ -322,6 +446,7 @@ describe("the rule codes", () => {
             "image-recipe.master-ai-refused",
             "image-recipe.crop-outside",
             "image-recipe.crop-aspect",
+            "image-recipe.seal-outside",
             "image-recipe.fonts-pin-missing",
             "image-recipe.fonts-unfetched",
             "image-recipe.font-unknown",

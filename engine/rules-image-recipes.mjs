@@ -100,9 +100,13 @@ export const IMAGE_RECIPE_RULES = ownedBy(
                 "A composed recipe's crop box has the aspect of its size, to within one pixel.",
         },
         {
+            code: "image-recipe.seal-outside",
+            description: "A composed recipe's seals lie inside its size.",
+        },
+        {
             code: "image-recipe.fonts-pin-missing",
             description:
-                "A recipe that sets text or runs a script with a font builds with a pinned fonts zip.",
+                "A recipe that sets text or seals, or runs a script with a font, builds with a pinned fonts zip.",
         },
         {
             code: "image-recipe.fonts-unfetched",
@@ -114,15 +118,15 @@ export const IMAGE_RECIPE_RULES = ownedBy(
         },
         {
             code: "image-recipe.encoding-unknown",
-            description: "A text layer names an encoding the build has compiled.",
+            description: "A text layer or seal names an encoding the build has compiled.",
         },
         {
             code: "image-recipe.encoding-failed",
-            description: "A text layer's text is one its encoding accepts.",
+            description: "A text layer's or seal's text is one its encoding accepts.",
         },
         {
             code: "image-recipe.glyph-missing",
-            description: "The face draws every character of a text layer.",
+            description: "The face draws every character of a text layer or seal.",
         },
         {
             code: "image-recipe.script-failed",

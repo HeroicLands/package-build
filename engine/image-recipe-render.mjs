@@ -16,7 +16,8 @@
  *
  * {@link renderImageRecipe} renders one validated recipe for one image
  * profile and writes one file. A `composed` recipe cuts and resizes its
- * master, then sets each text layer in a face of the pinned fonts zip. A
+ * master, sets each text layer in a face of the pinned fonts zip, with an
+ * optional ink texture, and stamps its seals. A
  * `drawn` recipe runs its declared script and re-encodes what the script
  * writes.
  *
@@ -30,7 +31,8 @@
  * - **Determinism.** A composed recipe gives the same bytes for the same
  *   master, fonts, recipe, sizes and image library build: the crop, the
  *   Lanczos resize, the glyph paths, the blend and the encoders have no random
- *   or time-dependent step. Another build of the image library (libvips, and
+ *   or time-dependent step, and the noise of an ink texture or a seal comes
+ *   from the seed the recipe gives. Another build of the image library (libvips, and
  *   the SVG and WebP code inside it) may round differently. A drawn recipe is
  *   as deterministic as its script.
  *
@@ -46,6 +48,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import { encodeText } from "./encoding.mjs";
+import { sealPaste, textureInk } from "./image-recipe-effects.mjs";
 import { cachedPinnedFontsDir } from "./fonts-pin.mjs";
 import { masterChecksum } from "./art-master-identity.mjs";
 import { provenanceAi } from "./art-provenance-core.mjs";
@@ -206,9 +209,24 @@ const num = (value) => String(Math.round(value * 1000) / 1000);
  * @param {RenderContext} context - The render context.
  * @param {{width: number, height: number}} pixels - The rendered size.
  * @param {import("./image-recipes.mjs").RecipeFinding[]} findings - Receives findings.
+ * @param {{width: number, height: number}} [view] - The design box the SVG
+ *   covers; the recipe's size by default.
+ * @param {boolean} [fit] - True to space the cells of a vertical line evenly
+ *   down `view.height`, as a seal does, instead of by `layer.step`.
  * @returns {string} The SVG, at the rendered size and in design coordinates.
  */
-function textLayerSvg(recipe, profile, layer, where, fontFile, context, pixels, findings) {
+function textLayerSvg(
+    recipe,
+    profile,
+    layer,
+    where,
+    fontFile,
+    context,
+    pixels,
+    findings,
+    view = recipe.size,
+    fit = false,
+) {
     const outlines = fontOutlines(fontFile);
     const scale = layer.size / outlines.unitsPerEm;
     const encoding =
@@ -243,6 +261,7 @@ function textLayerSvg(recipe, profile, layer, where, fontFile, context, pixels, 
                 return;
             }
         }
+        const step = fit ? view.height / characters.length : layer.step;
         characters.forEach((character, cell) => {
             if (/\s/u.test(character)) return;
             const point = /** @type {number} */ (character.codePointAt(0));
@@ -264,13 +283,13 @@ function textLayerSvg(recipe, profile, layer, where, fontFile, context, pixels, 
             if (layer.direction === "vertical") {
                 const centre =
                     layer.x + (layer.progression === "rtl" ? -1 : 1) * lineIndex * layer.pitch;
-                const top = layer.y + cell * layer.step + (layer.step - layer.size) / 2;
+                const top = layer.y + cell * step + (step - layer.size) / 2;
                 originX = centre - (glyph.advance * scale) / 2;
                 baseline = top + glyph.top * scale;
             } else {
                 const centre = layer.y + lineIndex * layer.pitch;
-                const left = layer.x + cell * layer.step;
-                originX = left + (layer.step - glyph.advance * scale) / 2;
+                const left = layer.x + cell * step;
+                originX = left + (step - glyph.advance * scale) / 2;
                 baseline = centre - layer.size / 2 + glyph.top * scale;
             }
             marks.push(
@@ -280,7 +299,7 @@ function textLayerSvg(recipe, profile, layer, where, fontFile, context, pixels, 
     });
     return (
         `<svg xmlns="http://www.w3.org/2000/svg" width="${pixels.width}" height="${pixels.height}" ` +
-        `viewBox="0 0 ${recipe.size.width} ${recipe.size.height}">` +
+        `viewBox="0 0 ${view.width} ${view.height}" preserveAspectRatio="none">` +
         `<g fill="${layer.color}" fill-opacity="${num(layer.opacity)}">${marks.join("")}</g></svg>`
     );
 }
@@ -341,6 +360,28 @@ function writeOutput(recipe, profile, outDir, bytes, pixels) {
 }
 
 /**
+ * Where a seal lies in the rendered image.
+ *
+ * @param {import("./image-recipes.mjs").Seal} seal - The seal.
+ * @param {{width: number, height: number}} pixels - The rendered size.
+ * @param {number} scale - Rendered pixels per design pixel.
+ * @returns {{left: number, top: number, width: number, height: number}} The box in pixels,
+ *   kept inside the image.
+ */
+function sealBox(seal, pixels, scale) {
+    const width = Math.min(pixels.width, Math.max(1, Math.round(seal.width * scale)));
+    const height = Math.min(pixels.height, Math.max(1, Math.round(seal.height * scale)));
+    const left = Math.round((seal.x - seal.width / 2) * scale);
+    const top = Math.round((seal.y - seal.height / 2) * scale);
+    return {
+        left: Math.min(Math.max(0, left), pixels.width - width),
+        top: Math.min(Math.max(0, top), pixels.height - height),
+        width,
+        height,
+    };
+}
+
+/**
  * Render a composed recipe.
  *
  * @param {import("./image-recipes.mjs").ImageRecipe} recipe - The recipe.
@@ -394,20 +435,25 @@ async function renderComposed(recipe, profile, context) {
     }
 
     const layers = recipe.text ?? [];
+    const seals = recipe.seals ?? [];
     /** @type {Map<string, string>} */
     const faces = new Map();
-    if (layers.length) {
+    if (layers.length || seals.length) {
         const { fonts, finding: missing } = pinnedFonts(recipe, profile.name, context);
         if (!fonts) {
             findings.push(/** @type {any} */ (missing));
             return stop();
         }
-        layers.forEach((layer, index) => {
-            if (faces.has(layer.font)) return;
-            const face = faceFile(fonts, layer.font, recipe, profile.name, `text[${index}].font`);
-            if (face.file) faces.set(layer.font, face.file);
+        const needed = [
+            ...layers.map((layer, index) => [layer.font, `text[${index}].font`]),
+            ...seals.map((seal, index) => [seal.font, `seals[${index}].font`]),
+        ];
+        for (const [slug, where] of needed) {
+            if (faces.has(slug)) continue;
+            const face = faceFile(fonts, slug, recipe, profile.name, where);
+            if (face.file) faces.set(slug, face.file);
             else findings.push(/** @type {any} */ (face.finding));
-        });
+        }
         if (findings.length) return stop();
     }
 
@@ -455,7 +501,8 @@ async function renderComposed(recipe, profile, context) {
             .png({ compressionLevel: 0 })
             .toBuffer();
         const inputs = [];
-        layers.forEach((layer, index) => {
+        const scale = pixels.width / recipe.size.width;
+        for (const [index, layer] of layers.entries()) {
             const svg = textLayerSvg(
                 recipe,
                 profile.name,
@@ -466,8 +513,46 @@ async function renderComposed(recipe, profile, context) {
                 pixels,
                 findings,
             );
-            inputs.push({ input: Buffer.from(svg), blend: layer.blend, left: 0, top: 0 });
-        });
+            const ink = await textureInk(svg, layer.color, layer.texture, scale);
+            inputs.push({ ...ink, blend: layer.blend, left: 0, top: 0 });
+        }
+        for (const [index, seal] of seals.entries()) {
+            const box = sealBox(seal, pixels, scale);
+            const glyphs = textLayerSvg(
+                recipe,
+                profile.name,
+                {
+                    font: seal.font,
+                    encoding: seal.encoding,
+                    lines: [seal.line],
+                    direction: "vertical",
+                    progression: "rtl",
+                    x: seal.width / 2,
+                    y: 0,
+                    size: seal.size,
+                    step: seal.size,
+                    pitch: seal.size,
+                    color: "#ffffff",
+                    opacity: 1,
+                    blend: "over",
+                },
+                `seals[${index}]`,
+                /** @type {string} */ (faces.get(seal.font)),
+                context,
+                box,
+                findings,
+                seal,
+                true,
+            );
+            if (findings.length) continue;
+            inputs.push({
+                input: await sealPaste(seal, glyphs, box, scale),
+                raw: { width: box.width, height: box.height, channels: 4 },
+                blend: "over",
+                left: box.left,
+                top: box.top,
+            });
+        }
         if (findings.length) return stop();
         const composed = sharp(ground);
         if (inputs.length) composed.composite(inputs);

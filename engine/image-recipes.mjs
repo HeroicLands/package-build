@@ -17,8 +17,8 @@
  *
  * A recipe is one YAML or JSON mapping. Its `kind` is one of two:
  *
- * - `composed`: a master image, an optional crop, a resize, and text set in a
- *   font through an encoding;
+ * - `composed`: a master image, an optional crop, a resize, text set in a
+ *   font through an encoding with an optional ink texture, and seals;
  * - `drawn`: a script the build runs, with declared inputs and fonts, that
  *   writes the image.
  *
@@ -56,11 +56,20 @@ export const RECIPE_FORMATS = Object.freeze(["webp", "png"]);
 /** The blend modes a text layer may name. */
 export const TEXT_BLENDS = Object.freeze(["over", "multiply"]);
 
+/** The shapes a seal may have. */
+export const SEAL_SHAPES = Object.freeze(["square", "round", "oval", "cartouche"]);
+
+/** The ways a seal's glyphs are cut: reversed out of the paste, or raised in it. */
+export const SEAL_CUTS = Object.freeze(["intaglio", "relief"]);
+
+/** The largest seed a texture or a seal takes: an unsigned 32-bit integer. */
+export const MAX_SEED = 0xffffffff;
+
 /** The default `quality` of a `webp` output. */
 export const DEFAULT_QUALITY = 85;
 
 const COMMON_KEYS = ["kind", "address", "format", "quality", "profiles", "size"];
-const COMPOSED_KEYS = [...COMMON_KEYS, "master", "crop", "text"];
+const COMPOSED_KEYS = [...COMMON_KEYS, "master", "crop", "text", "seals"];
 const DRAWN_KEYS = [...COMMON_KEYS, "script", "requirements", "inputs", "fonts"];
 const SCRIPT_KEYS = ["interpreter", "file", "args"];
 const CROP_KEYS = ["left", "top", "width", "height"];
@@ -79,7 +88,27 @@ const TEXT_KEYS = [
     "color",
     "opacity",
     "blend",
+    "texture",
 ];
+const TEXTURE_KEYS = ["seed", "grain", "depth", "mottle", "mottleDepth"];
+const SEAL_KEYS = [
+    "font",
+    "encoding",
+    "text",
+    "codes",
+    "x",
+    "y",
+    "width",
+    "height",
+    "shape",
+    "cut",
+    "size",
+    "color",
+    "opacity",
+    "wear",
+    "seed",
+];
+const SEAL_REQUIRED = ["font", "x", "y", "width", "height", "size", "color"];
 const TEXT_REQUIRED = ["font", "lines", "direction", "x", "y", "size", "pitch", "color"];
 
 /** A name for an input or a font slug in a placeholder. */
@@ -127,6 +156,42 @@ const PLAIN_PLACEHOLDERS = Object.freeze(["output", "width", "height", "profile"
  * @property {string} color - `#rrggbb`.
  * @property {number} opacity - From above 0 to 1.
  * @property {"over"|"multiply"} blend - How the text meets the picture.
+ * @property {InkTexture} [texture] - How the ink takes on the paper.
+ */
+
+/**
+ * How ink takes on the paper: seeded noise that lowers the ink's opacity. A
+ * fine field of blurred noise gives the grain and a coarse one gives the
+ * mottling. Each field lowers the opacity by up to its depth.
+ *
+ * @typedef {object} InkTexture
+ * @property {number} seed - An integer from 0 to 4294967295 that fixes the noise.
+ * @property {number} grain - The fine field's blur, in design pixels.
+ * @property {number} depth - From 0 to 1: how far the grain lowers the opacity.
+ * @property {number} mottle - The coarse field's blur, in design pixels.
+ * @property {number} mottleDepth - From 0 to 1: how far the mottling lowers the opacity.
+ */
+
+/**
+ * One seal of a composed recipe: a stamped shape with glyphs cut in it.
+ *
+ * @typedef {object} Seal
+ * @property {string} font - The face's slug in the pinned fonts.
+ * @property {string} encoding - An encoding document's address, or `default`.
+ * @property {RecipeLine} line - The glyphs, set in one column down the seal.
+ * @property {number} x - The seal's centre, in design pixels.
+ * @property {number} y - The seal's centre, in design pixels.
+ * @property {number} width - The seal's width in design pixels.
+ * @property {number} height - The seal's height in design pixels.
+ * @property {"square"|"round"|"oval"|"cartouche"} shape - The seal's outline.
+ * @property {"intaglio"|"relief"} cut - Whether the glyphs are reversed out of
+ *   the paste or raised in it.
+ * @property {number} size - The glyphs' em size in design pixels.
+ * @property {string} color - The paste colour, `#rrggbb`.
+ * @property {number} opacity - The paste's greatest opacity, above 0 and at most 1.
+ * @property {number} wear - From 0 to 1: how far the edges break up.
+ * @property {number} seed - An integer from 0 to 4294967295 that fixes the wear
+ *   and the paste's mottling.
  */
 
 /**
@@ -147,6 +212,7 @@ const PLAIN_PLACEHOLDERS = Object.freeze(["output", "width", "height", "profile"
  * @property {{left: number, top: number, width: number, height: number}} [crop]
  *   - The box cut from the master, in master pixels.
  * @property {TextLayer[]} [text] - A composed recipe's text layers.
+ * @property {Seal[]} [seals] - A composed recipe's seals, stamped after the text.
  * @property {{interpreter: string, file: string, args: string[]}} [script] - A
  *   drawn recipe's script, its file relative to the package root.
  * @property {string} [requirements] - The requirements file the script
@@ -249,6 +315,18 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
         }
         return input;
     };
+    const fraction = (input, label) => {
+        if (typeof input !== "number" || !(input >= 0 && input <= 1)) {
+            invalid(label, "must be a number from 0 to 1");
+            return undefined;
+        }
+        return input;
+    };
+    const isCodeList = (input) =>
+        Array.isArray(input) &&
+        input.length > 0 &&
+        input.every((code) => typeof code === "string" && /^[0-9A-Fa-f]{4,6}$/u.test(code));
+    const codePoints = (input) => input.map((code) => Number.parseInt(code, 16));
     const dimensions = (input, label) => {
         const box = mapping(input, label);
         if (!box) return undefined;
@@ -365,6 +443,13 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
                     .map((layer, index) => validateTextLayer(layer, `text[${index}]`))
                     .filter((layer) => layer !== undefined);
         }
+        if (value.seals !== undefined) {
+            if (!Array.isArray(value.seals)) invalid("seals", "must be a list of seals");
+            else
+                recipe.seals = value.seals
+                    .map((seal, index) => validateSeal(seal, `seals[${index}]`))
+                    .filter((seal) => seal !== undefined);
+        }
     } else {
         const script = value.script === undefined ? undefined : mapping(value.script, "script");
         const inputs = {};
@@ -469,15 +554,9 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
                     else if (
                         isMapping(line) &&
                         Object.keys(line).join() === "codes" &&
-                        Array.isArray(line.codes) &&
-                        line.codes.length > 0 &&
-                        line.codes.every(
-                            (code) => typeof code === "string" && /^[0-9A-Fa-f]{4,6}$/u.test(code),
-                        )
+                        isCodeList(line.codes)
                     )
-                        lines.push({
-                            codes: line.codes.map((code) => Number.parseInt(code, 16)),
-                        });
+                        lines.push({ codes: codePoints(line.codes) });
                     else
                         invalid(
                             at,
@@ -524,7 +603,113 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
             if (TEXT_BLENDS.includes(layer.blend)) text.blend = layer.blend;
             else invalid(`${label}.blend`, `must be one of: ${TEXT_BLENDS.join(", ")}`);
         }
+        if (layer.texture !== undefined) {
+            const texture = validateTexture(layer.texture, `${label}.texture`);
+            if (texture) text.texture = texture;
+        }
         return findings.length === before ? /** @type {TextLayer} */ (text) : undefined;
+    }
+
+    /**
+     * Validate an ink texture.
+     *
+     * @param {unknown} input - The texture.
+     * @param {string} label - Its place in the recipe.
+     * @returns {InkTexture|undefined} The texture, or `undefined` when invalid.
+     */
+    function validateTexture(input, label) {
+        const box = mapping(input, label);
+        if (!box) return undefined;
+        const before = findings.length;
+        keys(box, TEXTURE_KEYS, `${label}.`);
+        required(box, ["seed"], `${label}.`);
+        const texture = /** @type {Record<string, any>} */ ({
+            grain: 1,
+            depth: 0.2,
+            mottle: 12,
+            mottleDepth: 0.15,
+        });
+        if (box.seed !== undefined) texture.seed = integer(box.seed, `${label}.seed`, 0, MAX_SEED);
+        for (const key of ["grain", "mottle"])
+            if (box[key] !== undefined)
+                texture[key] = finite(box[key], `${label}.${key}`, { positive: true });
+        for (const key of ["depth", "mottleDepth"])
+            if (box[key] !== undefined) texture[key] = fraction(box[key], `${label}.${key}`);
+        return findings.length === before ? /** @type {InkTexture} */ (texture) : undefined;
+    }
+
+    /**
+     * Validate one seal.
+     *
+     * @param {unknown} input - The seal.
+     * @param {string} label - Its place in the recipe.
+     * @returns {Seal|undefined} The seal, or `undefined` when invalid.
+     */
+    function validateSeal(input, label) {
+        const box = mapping(input, label);
+        if (!box) return undefined;
+        const before = findings.length;
+        keys(box, SEAL_KEYS, `${label}.`);
+        required(box, SEAL_REQUIRED, `${label}.`);
+        const seal = /** @type {Record<string, any>} */ ({
+            shape: "square",
+            cut: "intaglio",
+            opacity: 0.9,
+            wear: 0.3,
+            seed: 0,
+        });
+        if (box.font !== undefined) {
+            if (typeof box.font === "string" && NAME.test(box.font)) seal.font = box.font;
+            else invalid(`${label}.font`, "must be a face slug");
+        }
+        if (box.encoding !== undefined && (typeof box.encoding !== "string" || !box.encoding))
+            invalid(`${label}.encoding`, "must be an encoding document's address, or `default`");
+        seal.encoding = typeof box.encoding === "string" && box.encoding ? box.encoding : "default";
+        if (box.text !== undefined && box.codes !== undefined)
+            invalid(label, "takes `text` or `codes`, not both");
+        else if (box.text === undefined && box.codes === undefined)
+            add("image-recipe.key-required", `\`${label}.text\` or \`${label}.codes\` is required`);
+        else if (box.text !== undefined) {
+            if (typeof box.text === "string" && box.text !== "") seal.line = { text: box.text };
+            else invalid(`${label}.text`, "must be non-empty text");
+        } else if (isCodeList(box.codes)) seal.line = { codes: codePoints(box.codes) };
+        else invalid(`${label}.codes`, "must be a list of hexadecimal code points");
+        for (const key of ["x", "y"])
+            if (box[key] !== undefined) seal[key] = finite(box[key], `${label}.${key}`);
+        for (const key of ["width", "height", "size"])
+            if (box[key] !== undefined)
+                seal[key] = finite(box[key], `${label}.${key}`, { positive: true });
+        if (box.shape !== undefined) {
+            if (SEAL_SHAPES.includes(box.shape)) seal.shape = box.shape;
+            else invalid(`${label}.shape`, `must be one of: ${SEAL_SHAPES.join(", ")}`);
+        }
+        if (seal.shape === "round" && seal.width !== seal.height)
+            invalid(`${label}.shape`, "`round` needs a `width` equal to its `height`; use `oval`");
+        if (box.cut !== undefined) {
+            if (SEAL_CUTS.includes(box.cut)) seal.cut = box.cut;
+            else invalid(`${label}.cut`, `must be one of: ${SEAL_CUTS.join(", ")}`);
+        }
+        if (box.color !== undefined) {
+            if (typeof box.color === "string" && /^#[0-9a-fA-F]{6}$/u.test(box.color))
+                seal.color = box.color.toLowerCase();
+            else invalid(`${label}.color`, "must be written `#rrggbb`");
+        }
+        if (box.opacity !== undefined) {
+            if (typeof box.opacity === "number" && box.opacity > 0 && box.opacity <= 1)
+                seal.opacity = box.opacity;
+            else invalid(`${label}.opacity`, "must be above 0 and at most 1");
+        }
+        if (box.wear !== undefined) seal.wear = fraction(box.wear, `${label}.wear`);
+        if (box.seed !== undefined) seal.seed = integer(box.seed, `${label}.seed`, 0, MAX_SEED);
+        if (
+            findings.length === before &&
+            (seal.x - seal.width / 2 < 0 ||
+                seal.y - seal.height / 2 < 0 ||
+                seal.x + seal.width / 2 > size?.width ||
+                seal.y + seal.height / 2 > size?.height)
+        )
+            add("image-recipe.seal-outside", `\`${label}\` lies outside the recipe's \`size\``);
+        return findings.length === before ? /** @type {Seal} */ (seal) : undefined;
     }
 
     if (findings.length) return { recipe: null, findings };
