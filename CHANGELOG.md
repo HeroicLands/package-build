@@ -1,5 +1,25 @@
 # @heroiclands/package-build
 
+## 25.13.21
+
+**Builds and commands**
+
+- A text layer of a composed image recipe can vary each glyph with `jitter`, a seeded draw of size, rotation, ink density and, for brush lettering, position, `blur` and `gain`.
+- A text layer can thicken its strokes with `weight`, in design pixels.
+- A text layer can be mapped onto a slanted plane with `warp`, a convex four-corner `quad`, instead of placing single-glyph layers by hand.
+- A text layer can take carved-letter wear with `chip`: chipped edges, uneven bite and an optional light `lip`.
+- A text layer can centre each glyph's ink box in its cell with `centering: ink`, and a horizontal line can set its cells by advance width and spread to a `span`.
+- A warp quad outside the recipe's `size` raises the new rule `image-recipe.warp-outside`, and other invalid values in the new keys raise the existing recipe rules.
+- A composed image recipe can stamp seals with `seals`: a shape, an intaglio or relief cut, glyphs set in a pinned face, a paste colour, and seeded edge wear.
+- A text layer can take an ink `texture`, a seeded grain and mottling of the ink's opacity.
+- A seal whose box leaves the recipe's `size` raises the new rule `image-recipe.seal-outside`.
+- The Foundry stage, `package-build website-images` and the book build now render every image recipe, each under its own profile.
+- A recipe's picture is named `images/<shortcode>.<format>` from its address, and a note names it by that address or path like a committed picture.
+- The website ZIP's manifest entry for a recipe-built picture carries a `recipe` object with the recipe's address and master reference.
+- A recipe's provenance is derived from its master, its header's `# Rights:` line and `images/provenance.yaml`, and a recipe with no licence raises `image-recipe.provenance-missing`.
+- A recipe that needs a font raises a finding at the recipe when no fonts zip is pinned or fetched, and the other recipes still render.
+- A package with recipes builds the content session when it stages assets or builds website images, because the recipes' records and encodings come from the session.
+
 ## 25.13.20
 
 **Builds and commands**
