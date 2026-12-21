@@ -31,6 +31,7 @@ import { readCanonicalKey, renderAddress } from "./address.mjs";
 import { collectArtMasters } from "./art-masters.mjs";
 import { pictureReferences } from "./art-naming.mjs";
 import { provenanceAi } from "./art-provenance-core.mjs";
+import { isAiMaster } from "./image-profiles.mjs";
 import { positionOfLiteral } from "./diagnostics.mjs";
 import { downloadCached } from "./download-cache.mjs";
 import {
@@ -194,7 +195,7 @@ export function bindDependencyMasters(collected, config) {
             ["subject", master.record.subject, asset.subject],
             ["creator", master.record.creator ?? [], asset.attribution ?? []],
             ["license", master.record.license ?? "", asset.license ?? ""],
-            ["AI status", provenanceAi(master.record), asset.ai ?? null],
+            ["AI status", provenanceAi(master.record), isAiMaster(asset.ai)],
             ["width", master.dimensions?.width ?? "", asset.width ?? ""],
             ["height", master.dimensions?.height ?? "", asset.height ?? ""],
         ];
@@ -222,7 +223,7 @@ export function bindDependencyMasters(collected, config) {
             role: asset.role ?? "",
             attribution: asset.attribution ?? [],
             license: asset.license ?? "",
-            ai: asset.ai ?? null,
+            ai: isAiMaster(asset.ai),
             nonAiAlternative:
                 alternative == null ? null
                 : typeof alternative === "string" ? alternative

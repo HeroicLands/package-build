@@ -31,6 +31,12 @@ import {
 } from "./art-provenance-core.mjs";
 import { imageDimensions } from "./asset-types.mjs";
 import { copyArtSource, setArtSource } from "./art-source.mjs";
+import {
+    isMasterPath,
+    masterChecksum,
+    masterReference,
+    masterRepositoryPath,
+} from "./art-master-identity.mjs";
 
 /**
  * Refuse an ordinary asset source that reaches a private master root.
@@ -98,7 +104,58 @@ export function screenRasterFormat(bytes) {
 }
 
 /**
+ * Check that each identified AI master's alternative names an identified
+ * non-AI master by repository path.
+ * @param {Map<string, {file: string, identity: {path: string}, record: Record<string, any>}>} identified Identified masters.
+ * @returns {object[]} Findings at the master naming the alternative.
+ */
+function checkIdentifiedAlternatives(identified) {
+    const byPath = new Map(
+        [...identified.values()].map((master) => [master.identity.path, master]),
+    );
+    const findings = [];
+    for (const master of identified.values()) {
+        const alternative = master.record.nonAiAlternative;
+        if (alternative === undefined) continue;
+        const fail = (rule, message) =>
+            findings.push({ file: master.file, severity: "error", rule, message });
+        if (!isMasterPath(alternative)) {
+            fail(
+                "art.alternative-address-invalid",
+                `nonAiAlternative ${JSON.stringify(alternative)} must be the repository path of a master under assets/masters/`,
+            );
+            continue;
+        }
+        if (alternative === master.identity.path) {
+            fail(
+                "art.alternative-self-reference",
+                "hl:nonAiAlternative names the master itself; declare a different non-AI image or icon",
+            );
+            continue;
+        }
+        const target = byPath.get(alternative);
+        if (!target)
+            fail(
+                "art.alternative-address-invalid",
+                `hl:nonAiAlternative ${alternative} is not a master in these roots; supply it or name another master`,
+            );
+        else if (provenanceAi(target.record))
+            fail(
+                "art.alternative-not-human",
+                `hl:nonAiAlternative ${alternative} must name a non-AI master; choose a human-made image or icon`,
+            );
+    }
+    return findings;
+}
+
+/**
  * Read each PNG and SVG in the configured roots once.
+ *
+ * A master of the `art` repository layout, at `assets/masters/ai/` or
+ * `assets/masters/non-ai/` under its root, carries no address. It is collected
+ * into `identified`, keyed by its master reference (repository path and
+ * SHA-256), and an AI master's `hl:nonAiAlternative` must name another
+ * identified master by repository path. Every other master keeps its address.
  *
  * A master's address names the consuming package or one of the picture
  * packages it declares under `art.packages`; any other package is a finding at
@@ -110,7 +167,7 @@ export function screenRasterFormat(bytes) {
  * @param {{componentRoots?: readonly string[], dependencyPackages?: Iterable<string>}} [options]
  *   Unpublished component input roots, and the picture packages whose masters
  *   this package accepts.
- * @returns {{masters: Map<string, {file: string, publication?: "master"|"component", dependency?: boolean, indexed?: Record<string, any>, record: import('./art-provenance-core.mjs').ProvenanceRecord, dimensions?: {width: number, height: number}}>, components: Map<string, {file: string, publication?: "master"|"component", dependency?: boolean, indexed?: Record<string, any>, record: import("./art-provenance-core.mjs").ProvenanceRecord, dimensions?: {width: number, height: number}}>, findings: object[], paths: string[]}} Parsed masters, input paths and findings.
+ * @returns {{identified: Map<string, object>, masters: Map<string, {file: string, publication?: "master"|"component", dependency?: boolean, indexed?: Record<string, any>, record: import('./art-provenance-core.mjs').ProvenanceRecord, dimensions?: {width: number, height: number}}>, components: Map<string, {file: string, publication?: "master"|"component", dependency?: boolean, indexed?: Record<string, any>, record: import("./art-provenance-core.mjs").ProvenanceRecord, dimensions?: {width: number, height: number}}>, findings: object[], paths: string[]}} Parsed masters, input paths and findings.
  */
 export function collectArtMasters(
     roots,
@@ -125,6 +182,8 @@ export function collectArtMasters(
     const findings = [];
     const paths = [];
     const reported = new Set();
+    const identified = new Map();
+    let currentRoot = "";
     /** A refusal of one master, carrying its rule to the finding. */
     const refusal = (rule, message) => Object.assign(new Error(message), { rule });
     const add = (file, message, rule) => {
@@ -195,6 +254,22 @@ export function collectArtMasters(
                         "hl:address and dc:identifier differ",
                     );
                 const address = xmp.address ?? xmp.identifier ?? standard.address;
+                const identity = {
+                    path: masterRepositoryPath(currentRoot, file),
+                    sha256: masterChecksum(bytes),
+                };
+                if (!address && publication === "master" && isMasterPath(identity.path)) {
+                    if (provenanceAi(record) === true && record.nonAiAlternative === undefined)
+                        add(file, MISSING_ALTERNATIVE, "art.alternative-required");
+                    identified.set(masterReference(identity), {
+                        file,
+                        identity,
+                        record,
+                        screenFormat: format === "png" ? screenRasterFormat(bytes) : "svg",
+                        dimensions: imageDimensions(file, path.extname(file).toLowerCase(), bytes),
+                    });
+                    continue;
+                }
                 if (!address)
                     throw refusal("art.master-address-missing", "master address is missing");
                 const tuple = readCanonicalKey(address);
@@ -249,6 +324,7 @@ export function collectArtMasters(
                     :   "svg";
                 const master = {
                     screenFormat,
+                    identity,
                     file,
                     record,
                     publication,
@@ -273,10 +349,17 @@ export function collectArtMasters(
             }
         }
     };
-    for (const root of roots) visit(root, "master");
-    for (const root of componentRoots) visit(root, "component");
+    for (const root of roots) {
+        currentRoot = root;
+        visit(root, "master");
+    }
+    for (const root of componentRoots) {
+        currentRoot = root;
+        visit(root, "component");
+    }
     findings.push(...checkCompositionSources(all));
-    return { masters, components, findings, paths };
+    findings.push(...checkIdentifiedAlternatives(identified));
+    return { masters, components, identified, findings, paths };
 }
 
 /**

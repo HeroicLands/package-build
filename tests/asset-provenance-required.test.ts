@@ -84,7 +84,7 @@ describe("`ai` is a required provenance key", () => {
         expect(findingsFor(base)).toEqual([]);
     });
 
-    it("never reads an unstated `ai` as `false` — the emitter refuses the tree", () => {
+    it("refuses a record that states no `ai`", () => {
         const base = assetTree({
             "images/provenance.yaml": "attribution: A\nlicense: CC-BY-3.0\nsubject: graphic\n",
             "images/map.png": "x",

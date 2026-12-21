@@ -1485,14 +1485,13 @@ namespace properties do not supply the field. Duplicate properties and values
 other than one Address text element or RDF Description attribute are refused.
 Reads and writes accept its absence; `checkProvenance` reports it missing on a
 known-AI master, including one classified through its source type alone. An
-unknown AI status remains unknown. `undefined` preserves the field, a string
+unknown AI status counts as non-AI. `undefined` preserves the field, a string
 replaces it, and `null` removes it. Several masters may declare the same target,
 including a target in a required content dependency under `relationships.systems`
 or `relationships.requires`; optional `recommends` packages cannot supply it. `checkProvenance` refuses self
-references and targets among its checked masters whose status is not explicitly
-non-AI. Collection reports missing alternatives. The content index and session
+references and targets among its checked masters that are AI. Collection reports missing alternatives. The content index and session
 resolve every declared target after collecting own records and loading dependency indexes;
-they require an explicitly non-AI image or icon eligible for Foundry shipping.
+they require a non-AI image or icon eligible for Foundry shipping.
 This validation applies to every operation building the index: `package-build content-index`,
 `package-build content build`, `package-build site build`, `package-build pdf`,
 `package-build lint`, `package-build links`, and `package-build addresses diff`, as well
@@ -1897,7 +1896,7 @@ not inspect the dependency's image bytes.
 
 ### `engine.assetShipping`
 
-The deployed layout of a package's pictures, and which of them ship. A Foundry package holds its icons and images flat — `icons/<basename>`, `images/<basename>` — and the stage copies a picture only when its provenance says `ai: false` and its licence is on the shipping list. Its asset set, `asset-sets/default.json`, lists what it ships. The selection is one function, so the stage and any command publishing what the stage leaves out read the same answer.
+The deployed layout of a package's pictures, and which of them ship. A Foundry package holds its icons and images flat — `icons/<basename>`, `images/<basename>` — and the stage copies a picture unless its provenance says `ai: true`, and only when its licence is on the shipping list. A picture with no stated AI status counts as non-AI. See [image profiles](reference/image-profiles.md). Its asset set, `asset-sets/default.json`, lists what it ships. The selection is one function, so the stage and any command publishing what the stage leaves out read the same answer.
 
 | Export                    | Signature                                                                                                                                                                  | Returns                                                                                                                                  | Use it when                                                                                                                                                                                                   |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -3684,6 +3683,7 @@ one of them a status:
 | `engine/art-fields`                       | internal  |
 | `engine/art-index-input`                  | supported |
 | `engine/art-inputs`                       | supported |
+| `engine/art-master-identity`              | internal  |
 | `engine/art-master-render`                | internal  |
 | `engine/art-masters`                      | internal  |
 | `engine/art-naming`                       | internal  |
@@ -3832,6 +3832,7 @@ one of them a status:
 | `engine/homepage`                         | supported |
 | `engine/html-minify`                      | internal  |
 | `engine/ids`                              | supported |
+| `engine/image-profiles`                   | internal  |
 | `engine/index-records`                    | internal  |
 | `engine/index`                            | supported |
 | `engine/infobox-registry`                 | supported |

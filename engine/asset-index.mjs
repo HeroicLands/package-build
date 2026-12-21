@@ -183,7 +183,7 @@ export const ASSET_RECORD_FIELDS = Object.freeze([
         describe:
             "Whether the file is machine-generated — the YAML boolean `true` " +
             "or `false`, never a string. Required: a record that does not say " +
-            "is a finding, never read as `false`.",
+            "is a finding.",
     }),
     Object.freeze({
         name: "subject",
@@ -300,7 +300,7 @@ const PROVENANCE_FIELD_BY_KEY = new Map(
 const MISSING_KEY_CONSEQUENCE = Object.freeze({
     attribution: "no attribution",
     license: "no license",
-    ai: "no statement of whether it is machine-generated — and an unstated `ai` is never read as `false`, so none of them ships",
+    ai: "no statement of whether it is machine-generated, which counts as non-AI",
 });
 
 /**

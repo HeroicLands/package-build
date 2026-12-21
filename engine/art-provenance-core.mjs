@@ -85,7 +85,8 @@
  * ## Non-AI alternatives
  *
  * A known-AI master carries `nonAiAlternative` as `hl:nonAiAlternative`: a complete
- * canonical image or icon Address with system `none`. Raw reads and edits allow
+ * canonical image or icon Address with system `none`, or the repository path of
+ * a non-AI master under `assets/masters/` (see {@link module:engine/art-master-identity}). Raw reads and edits allow
  * the field to be absent; the provenance check reports its absence on an AI
  * master. The public asset index carries the Address, while derivative metadata
  * omits it. This field records the declared target without resolving eligibility.
@@ -187,6 +188,7 @@ import { __DOMHandler as XmpDomHandler } from "@xmldom/xmldom/lib/dom-parser.js"
 
 import { readCanonicalKey } from "./address.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
+import { isMasterPath } from "./art-master-identity.mjs";
 import { resolvePrimaryNote } from "./art-primary-note.mjs";
 
 /** The namespace of the custom XMP properties. */
@@ -287,7 +289,7 @@ const COMPLETE_ADDRESS = {
  *   affiliation note. Written as `hl:primarynote` in the XMP packet only, and
  *   independent of `name`.
  * @property {string} [nonAiAlternative] - The complete canonical Address of a non-AI
- *   image or icon, with system `none`. Stored as `hl:nonAiAlternative` on the
+ *   image or icon, with system `none`, or the repository path of a non-AI master. Stored as `hl:nonAiAlternative` on the
  *   master and projected into the public asset index. The provenance check
  *   requires it for known-AI masters; raw reads and writes allow it to be absent.
  * @property {string} [prompt] - The generating prompt, verbatim.
@@ -1826,7 +1828,7 @@ function readNonAiAlternative(packet) {
 /** Validate a declared alternative without resolving its target. */
 function validateNonAiAlternative(record) {
     const value = record.nonAiAlternative;
-    if (value === undefined) return;
+    if (value === undefined || isMasterPath(value)) return;
     const tuple = readCanonicalKey(value);
     if (
         typeof value !== "string" ||
@@ -1837,7 +1839,8 @@ function validateNonAiAlternative(record) {
         throw Object.assign(
             new Error(
                 `nonAiAlternative ${JSON.stringify(value)} must be a complete ` +
-                    "<package>-none-image-<shortcode> or <package>-none-icon-<shortcode> Address",
+                    "<package>-none-image-<shortcode> or <package>-none-icon-<shortcode> Address, " +
+                    "or the repository path of a master under assets/masters/",
             ),
             { rule: "art.alternative-address-invalid" },
         );
@@ -1845,11 +1848,12 @@ function validateNonAiAlternative(record) {
 
 /**
  * The AI classification supported by explicit metadata or a recognized source type.
+ * A record that states neither is non-AI.
  * @param {ProvenanceRecord} record Embedded provenance.
- * @returns {boolean|null} Unknown status remains null.
+ * @returns {boolean} `true` only for a master stated or classified as AI.
  */
 export function provenanceAi(record) {
-    return record.ai ?? sourceAi(record.digitalSourceType);
+    return record.ai ?? sourceAi(record.digitalSourceType) ?? false;
 }
 
 /** Classify only source types whose meaning states AI status. */
@@ -1864,7 +1868,7 @@ function sourceAi(source) {
 
 /** The author remedy shared by collection and provenance auditing. */
 export const MISSING_ALTERNATIVE =
-    "hl:nonAiAlternative is missing on an AI master; declare hl:nonAiAlternative with the Address of a non-AI image or icon licensed to ship in Foundry";
+    "hl:nonAiAlternative is missing on an AI master; declare hl:nonAiAlternative with the Address or repository path of a non-AI image or icon licensed to ship in Foundry";
 
 /** Refuse explicit status that conflicts with a recognized source type. */
 function validateAiClassification(record) {
@@ -3109,7 +3113,7 @@ export function formatFinding(finding) {
  * that differs from the being or affiliation note the image resolves to.
  *
  * Known-AI masters must declare a complete `nonAiAlternative` asset Address.
- * Targets among the checked masters must be distinct and explicitly non-AI.
+ * Targets among the checked masters must be distinct and non-AI.
  * Index publication checks dependency resolution and Foundry eligibility.
  * Derivative parent traces name the canonical master Address. With `index`,
  * derivative note fields must match a public indexed note; without it, they
@@ -3351,10 +3355,10 @@ export function checkProvenance(entries, options = {}) {
                 );
             else {
                 const targets = masterFiles.get(record.nonAiAlternative);
-                if (targets?.some((target) => provenanceAi(target.record) !== false))
+                if (targets?.some((target) => provenanceAi(target.record)))
                     add(
                         file,
-                        `hl:nonAiAlternative ${record.nonAiAlternative} must name an explicitly non-AI master; choose a human-made image or icon`,
+                        `hl:nonAiAlternative ${record.nonAiAlternative} must name a non-AI master; choose a human-made image or icon`,
                         "art.alternative-not-human",
                     );
             }

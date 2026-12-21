@@ -2985,15 +2985,15 @@ That is also why `attribution`, `license` and `ai` are **required in every
 record**: a key left out is not inherited from above, it is simply absent, so a
 record stating none leaves every file it covers with no rights holder, no terms,
 or no statement of whether a machine made it. Omitting one is a finding at the
-record, which an empty file is held to as well. An unstated `ai` is never read as
-`false`. `source`, `notes` and `role` stay optional, because a blank is a
+record, which an empty file is held to as well. A master or picture whose `ai` is
+not stated counts as non-AI, as [image profiles](image-profiles.md) define. `source`, `notes` and `role` stay optional, because a blank is a
 truthful answer for each of them.
 
 ##### What a package ships
 
 The repository keeps every picture; the Foundry package carries a filtered copy.
 `package-build assets` stages a file from `assets/icons/` or `assets/images/`
-only when its resolved record says `ai: false` **and** its `license` is one of:
+unless its resolved record says `ai: true`, and only when its `license` is one of:
 
 | License                      | Spelled                        |
 | ---------------------------- | ------------------------------ |

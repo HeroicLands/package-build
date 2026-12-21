@@ -30,8 +30,9 @@
  * never collides. Audio is not part of this layout.
  *
  * **What ships.** The stage copies a picture into the package only when its
- * resolved provenance record says `ai: false` and its `license` is on
- * {@link SHIPPING_LICENSES}. Everything else stays in the repository. The
+ * resolved provenance record does not say `ai: true` and its `license` is on
+ * {@link SHIPPING_LICENSES}. An unstated status counts as non-AI, as the
+ * Foundry profile of {@link module:engine/image-profiles} defines. Everything else stays in the repository. The
  * selection is {@link selectStagedAssets}, one function, so the stage and any
  * command that publishes what the stage leaves out read the same answer.
  *
@@ -71,6 +72,7 @@ import path from "node:path";
 
 import { collectAssetRecords } from "./asset-index.mjs";
 import { canonicalKey } from "./content-address.mjs";
+import { IMAGE_PROFILES, profileAdmits } from "./image-profiles.mjs";
 import { ASSET_SYSTEM, DEPLOYED_ASSET_TYPES, deployedSuffix } from "./asset-types.mjs";
 
 export { DEPLOYED_ASSET_TYPES, deployedSuffix } from "./asset-types.mjs";
@@ -150,9 +152,8 @@ export function deployedAssetPath(record, picturePackages = []) {
  * @returns {string} The reason, as a clause, or `""`.
  */
 export function exclusionReason(record, additions = []) {
-    const ai = record?.asset?.ai;
-    if (ai === true) return "it is machine-generated (`ai: true`)";
-    if (ai !== false) return "its provenance does not state `ai`";
+    if (!profileAdmits(IMAGE_PROFILES.foundry, record?.asset?.ai))
+        return "it is machine-generated (`ai: true`)";
     const license = record?.asset?.license;
     if (
         !SHIPPING_LICENSES.includes(/** @type {string} */ (license)) &&
@@ -170,7 +171,7 @@ export function exclusionReason(record, additions = []) {
  *
  * @param {object} record - An asset record.
  * @param {readonly string[]} [additions] - The package's added licences.
- * @returns {boolean} True for a deployed type with `ai: false` and a licence on
+ * @returns {boolean} True for a deployed type not marked `ai: true` and a licence on
  *   {@link SHIPPING_LICENSES} or in `additions`.
  */
 export function shipsAsset(record, additions = []) {

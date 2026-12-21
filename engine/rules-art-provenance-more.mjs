@@ -151,7 +151,8 @@ export const ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES = ownedBy(PIPELINE_STAGES, [
     { code: "art.xml-character-invalid", description: "Text uses characters XML can represent." },
     {
         code: "art.alternative-address-invalid",
-        description: "The non-AI alternative uses a complete image or icon address.",
+        description:
+            "The non-AI alternative is a complete image or icon address or the path of a master in the repository.",
     },
     {
         code: "art.source-type-invalid",

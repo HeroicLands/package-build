@@ -93,7 +93,6 @@ it.each([
     ["missing", target, null, /does not resolve/],
     ["self", source, null, /itself/],
     ["cycle", target, { ai: true, nonAiAlternative: source }, /non-AI/],
-    ["unknown", target, {}, /non-AI/],
     ["license", target, { ai: false, license: "unlisted" }, /license/],
 ] as const)(
     "refuses %s targets after collecting the full index",
@@ -317,7 +316,9 @@ it.each([false, undefined])(
         master(source, { ai, nonAiAlternative: target });
         master(target, { ai: false });
         const records = publicationIndexRecordsFor({ config: config() });
-        expect(records.find((record) => record.shortcode === "original").asset.ai).toBe(ai ?? null);
+        expect(records.find((record) => record.shortcode === "original").asset.ai).toBe(
+            ai ?? false,
+        );
         expect(records.find((record) => record.shortcode === "drawing").asset.ai).toBe(false);
     },
 );
@@ -326,8 +327,7 @@ for (const ai of [false, undefined]) {
         ["self", source, null, /itself/],
         ["missing", target, null, /does not resolve/],
         ["undeclared", "library-none-icon-drawing", null, /undeclared/],
-        ["unknown target", target, {}, /explicitly non-AI/],
-        ["AI target", target, { ai: true, nonAiAlternative: source }, /explicitly non-AI/],
+        ["AI target", target, { ai: true, nonAiAlternative: source }, /AI master/],
         ["license", target, { ai: false, license: "unlisted" }, /license/],
     ] as const)(
         `refuses %s declarations with source AI status ${ai ?? "unknown"}`,
@@ -350,7 +350,7 @@ it("refuses self and cyclic AI alternatives in a provenance audit", () => {
     expect(
         checkProvenance(
             [first, second].map((file) => ({ file, bytes: fs.readFileSync(file) })),
-        ).filter((finding) => /explicitly non-AI/.test(finding.message)),
+        ).filter((finding) => /non-AI master/.test(finding.message)),
     ).toHaveLength(2);
 });
 

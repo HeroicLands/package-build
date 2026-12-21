@@ -651,7 +651,7 @@ it("renders stable derivatives and preserves targets across a private master mov
     sessionAfter.dispose();
 });
 
-it("publishes GM note names and safely excludes unknown classification", async () => {
+it("publishes GM note names and ships an unknown classification as non-AI", async () => {
     const privateRoot = path.join(root, "private");
     fs.mkdirSync(privateRoot, { recursive: true });
     const svg =
@@ -674,7 +674,7 @@ it("publishes GM note names and safely excludes unknown classification", async (
         contentPackage: "sample",
         masterRecords: masterAssetRecords(master.masters),
     });
-    expect(records[0].asset.ai).toBeNull();
+    expect(records[0].asset.ai).toBe(false);
     const notes = [
         {
             type: "being",
@@ -703,8 +703,8 @@ it("publishes GM note names and safely excludes unknown classification", async (
         records,
         preparedMasters: prepared,
     });
-    expect(stage.staged).toHaveLength(0);
-    expect(stage.excluded).toHaveLength(1);
+    expect(stage.staged).toHaveLength(1);
+    expect(stage.excluded).toHaveLength(0);
 });
 
 it.each([
@@ -976,7 +976,7 @@ it("refuses a private root inside a build output before clearing it", () => {
 it.each([
     { ai: false, license: "CC-BY-SA-4.0", staged: true },
     { ai: true, license: "CC-BY-SA-4.0", staged: false },
-    { ai: undefined, license: "CC-BY-SA-4.0", staged: false },
+    { ai: undefined, license: "CC-BY-SA-4.0", staged: true },
     { ai: false, license: "unlisted", staged: false },
 ])(
     "applies shipping rules to independent AI status $ai and license $license",
@@ -1001,7 +1001,7 @@ it.each([
         const masters = collectArtMasters([privateRoot], "sample");
         expect(masters.findings).toEqual([]);
         const records = masterAssetRecords(masters.masters);
-        expect(records[0].asset.ai).toBe(ai ?? null);
+        expect(records[0].asset.ai).toBe(ai ?? false);
         const prepared = await renderArtMasters(
             masters.masters,
             [],
@@ -1078,7 +1078,7 @@ it("publishes alternative Addresses through standard JSONL without private sourc
         expect(isAddressTuple(record.asset.nonAiAlternative)).toBe(true);
         expect(renderAddress(record.asset.nonAiAlternative)).toBe(alternative);
     }
-    expect(assets.find((record) => record.shortcode === "unknown")!.asset.ai).toBeNull();
+    expect(assets.find((record) => record.shortcode === "unknown")!.asset.ai).toBe(false);
     expect(assets.filter((record) => record.asset.ai === true)).toHaveLength(2);
     const jsonl = serializeContentIndex(records);
     for (const value of [

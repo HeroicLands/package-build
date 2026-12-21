@@ -22,7 +22,7 @@ export const ART_PROVENANCE_DIAGNOSTIC_RULES = ownedBy(PIPELINE_STAGES, [
     { code: "art.address-missing", description: "An image declares its address." },
     {
         code: "art.alternative-not-human",
-        description: "The named alternative is explicitly non-AI.",
+        description: "The named alternative is not an AI master.",
     },
     {
         code: "art.alternative-required",

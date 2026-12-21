@@ -3141,9 +3141,9 @@ repository has to compute. Neither declares anything, both default to
 ### `packageBuild.shippingLicenses`
 
 Licences this package adds to the default shipping list. A picture ships in the
-Foundry package when its provenance says `ai: false` and its `license` is on the
+Foundry package when its provenance does not say `ai: true` and its `license` is on the
 default list or on this one; the default list is never replaced, and `ai: true`
-never ships. Each entry is spelled exactly as provenance spells the licence.
+never ships. A picture with no stated `ai` counts as non-AI. Each entry is spelled exactly as provenance spells the licence.
 
 ```yaml
 packageBuild:

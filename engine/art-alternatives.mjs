@@ -12,6 +12,7 @@
  */
 
 import { MISSING_ALTERNATIVE } from "./art-provenance-core.mjs";
+import { isAiMaster } from "./image-profiles.mjs";
 import { readCanonicalKey, renderAddress } from "./address.mjs";
 import { artSource, hasMasterSource } from "./art-source.mjs";
 import {
@@ -57,7 +58,7 @@ export function alternativeProblem(record, index, config) {
     const address = readCanonicalKey(record.address?.canonical);
     const targetAddress = readCanonicalKey(written);
     const remedy =
-        "declare nonAiAlternative on the master with the Address of a different, explicitly non-AI image or icon licensed to ship in Foundry";
+        "declare nonAiAlternative on the master with the Address of a different non-AI image or icon licensed to ship in Foundry";
     if (written == null) return MISSING_ALTERNATIVE;
     if (
         !targetAddress ||
@@ -79,8 +80,7 @@ export function alternativeProblem(record, index, config) {
         deployedAssetPath(target) === undefined
     )
         return `nonAiAlternative ${key} is not a deployable image or icon; ${remedy}`;
-    if (target.asset.ai !== false)
-        return `nonAiAlternative ${key} is not explicitly non-AI; ${remedy}`;
+    if (isAiMaster(target.asset.ai)) return `nonAiAlternative ${key} is an AI master; ${remedy}`;
     const additions =
         servedPackages(config).has(target.package) ?
             (config.packageBuild?.shippingLicenses ?? [])
