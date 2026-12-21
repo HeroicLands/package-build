@@ -1,5 +1,15 @@
 # @heroiclands/package-build
 
+## 25.13.19
+
+Character creation reads a guide's availability from its `gm` and `draft` tags only. It no longer reads top-level `gm` and `draft` keys, which the note format does not declare.
+
+**Builds and commands**
+
+- The `fonts` pin takes an optional `mirrors` list of further HTTPS URLs of the same zip. `package-build deps fetch` tries `url` and then each mirror in order, and keeps the first download whose SHA-256 is the pinned one, so a build no longer depends on a single host. When every source fails, the error names each URL and why it failed.
+- A package can pin the fonts release zip under `fonts`, by its URL and SHA-256. `package-build deps fetch` downloads and unpacks it once, and sites, books, Foundry modules and `font=` then take their faces from it.
+- The fonts are released only as that zip. Replace a `@heroiclands/fonts` devDependency with the pin; a package with no pin still reads an installed copy.
+
 ## 25.13.18
 
 **Content and notes**
