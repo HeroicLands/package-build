@@ -1,5 +1,53 @@
 # @heroiclands/package-build
 
+## 25.13.20
+
+**Builds and commands**
+
+- Pictures are now made under three image profiles: Foundry (no AI images), website and book (both allow AI images). Each profile states its AI rule, its resolution class and where its output goes.
+- A master that does not state whether a machine made it now counts as non-AI. The Foundry package and the CDN now ship such a picture, and it can serve as another master's non-AI alternative. Before, they left it out.
+- A `provenance.yaml` record must still state `ai`; a record that leaves it out is still an error.
+- A master under `assets/masters/ai/` or `assets/masters/non-ai/` needs no address. The collector names it by its repository path and the SHA-256 of its bytes and returns it in `identified`. Every collected master also gets an `identity` of path and checksum.
+- An AI master in that layout names its non-AI alternative in `hl:nonAiAlternative` by repository path. A master elsewhere still needs an address.
+- A package can now hold image recipes: YAML or JSON files that say how the build derives one of its images. A composed recipe cuts and resizes a master and sets text from a font and an encoding. A drawn recipe runs a declared script that draws the image. The build renders each recipe once for each image profile, so the Foundry, website and book sets differ in size and in their AI rule.
+- Text is set from the faces of the pinned fonts zip. A render with no `fonts` pin, or with a zip that has not been fetched, raises a finding and never uses a font installed on the machine.
+- A recipe whose master is an AI image is an error under the Foundry profile, and the finding names the recipe.
+- A recipe stops with a finding for an unknown master path, a checksum mismatch, an unknown encoding or a character the face does not draw. Each finding has a rule code under `image-recipe.`.
+- `package-build website-images` builds every picture the package has under the website image profile and writes `<package>-website-<version>.zip` with a `.sha256` file. The set allows AI images. Each picture has the bytes the Foundry stage writes, because no separate screen size is defined yet.
+- The ZIP is reproducible: members are in path order, every entry has one date, and permissions and compression are fixed. The same pictures give the same SHA-256 on macOS and Linux.
+- `package-build release` writes the website ZIP and its checksum beside the release archive in `build/dist`, so the release attaches both. A package with no pictures writes none.
+- `package-build cdn publish` publishes the members of that ZIP instead of building its own set from the Foundry selection.
+
+**Upgrading**
+
+- A picture whose `ai` was unstated in an embedded record now ships and is written to the published index as `ai: false`, where it was `null`.
+- A polity's `data.unit` is removed, and the `settlement.unit` rule with it. A note that still states `unit` reports an unknown field that points to `data.designation`. The field had no effect on any output, so deleting it needs no replacement.
+- `package-build cdn publish` now needs `--zip <file>`, the website ZIP from `website-images` or a release. Its `.sha256` file must sit beside it. Run `package-build website-images` before a publish that does not follow a release.
+
+**Configuration**
+
+- The new `images` entry names the directory of recipes, `images.recipes`, which defaults to `assets/image-recipes`. It also sets the pixel size of each resolution class as `images.sizes.<class>.longEdge`. The defaults are 1152 for `screen` and 2304 for `book`.
+
+**Documentation**
+
+- The new reference page "Image recipes" describes the recipe schema, the executor and its findings.
+
+**Content format**
+
+- A polity states the culture's own term for its kind of polity in `data.designation`. The term is one nonempty text and is not the polity's name. It must be a headword in the polity's `data.glossary` or in the glossary of its `data.culture`, and the glossary entry supplies its language and definition. Otherwise `settlement.designation` reports an error that names the glossary to add it to.
+
+**Content authoring**
+
+- In a span with a `lang` tag, `#` immediately before digits marks an ordinal: `[gar-au meqes #6]{.name lang="khel"}` reads "Gar-Au Meqes the sixth", and a bare number stays a cardinal. The notation is shown as written. It is not read in wikilink labels, in spans with no `lang`, or in code, and a declared form still cannot contain `#`.
+- A name span keeps its capitals. The Roman check accepts a capital where the language lists the lowercase letter, and a `#` before digits.
+
+**Encodings**
+
+- Encoding a span into a script writes an ordinal as the script's own ordinal form, a sound-encoding mapping named `#6`, or, where the script has none, as the shared ordinal marker U+E014C before the number. Decoding returns `#6`.
+- Encoding a span into a script with no capitals writes the shared capital marker U+E014B before each capital letter. The marker draws nothing, and decoding reads it as "the next letter is a capital". A script with a capital of its own needs no marker. Sentence-initial capitals outside a span carry none.
+- A number whose digits the encoding cannot write is reported as `encoding.ordinal-unwritable`, naming the language and the number. A capital that cannot be marked is `encoding.capital-unwritable`.
+- Text with neither notation encodes and decodes as before.
+
 ## 25.13.19
 
 Character creation reads a guide's availability from its `gm` and `draft` tags only. It no longer reads top-level `gm` and `draft` keys, which the note format does not declare.
