@@ -520,11 +520,9 @@ it("builds a site with archive artwork and closes its source session", async () 
             records: shippingAssetRecords(session.records),
             preparedMasters: rendered,
         });
-        expect(staged.staged.map((row: any) => row.shortcode)).toEqual(["standin"]);
-        expect(staged.excluded.map((item: any) => item.record.shortcode).sort()).toEqual([
-            "portrait",
-            "unknown",
-        ]);
+        // An icon whose AI status is not stated counts as non-AI, so it ships.
+        expect(staged.staged.map((row: any) => row.shortcode)).toEqual(["standin", "unknown"]);
+        expect(staged.excluded.map((item: any) => item.record.shortcode)).toEqual(["portrait"]);
         expect(fs.readFileSync(path.join(stage, "icons/standin.svg"))).toEqual(
             fs.readFileSync(rendered.get("sample-none-icon-standin")!),
         );

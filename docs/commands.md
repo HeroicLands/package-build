@@ -404,6 +404,17 @@ and the CDN plan receives the remaining derivatives. Master files stay private.
 When a master supersedes a public asset at the same Address, `content build`
 emits a warning naming the public file and Address.
 
+Every [image recipe](reference/image-recipes.md) is rendered under the
+`foundry` profile into `images/<name>` of the stage, beside the masters'
+derivatives, and `asset-sets/default.json` lists it. The recipe files are read
+from `images.recipes`, and the pictures are written under `build/recipes/foundry`
+first. A recipe whose `profiles` leave out `foundry` adds no picture. A recipe
+whose master is AI is an error under this profile. A recipe that needs a font
+raises a finding at the recipe when the configuration pins no fonts zip or the
+zip is not fetched; the other recipes still render. A package with recipes reads
+the content session, which holds the recipes' records and the encodings they
+use.
+
 The pictures are written beside whatever a `packageBuild.assets` row copied
 into `icons/` or `images/`, and nothing there is removed. A picture whose
 deployed path is already a file a row staged is an error, and no picture is
@@ -1430,14 +1441,22 @@ The images are not stored in the repository.
 The website profile allows AI masters, so the ZIP holds the pictures the Foundry
 package ships and the ones it leaves out. Each picture has the bytes the Foundry
 stage writes: `packageBuild.assetTransform` applied, and art masters rendered
-by the same step. The set has the Foundry stage's size, because no
+by the same step. These pictures have the Foundry stage's size, because no
 separate screen size is defined yet.
+
+The set also holds each [image recipe](reference/image-recipes.md) of the
+package, rendered under the `website` profile into `images/<name>`. A recipe
+whose `profiles` leave out `website` adds no picture. A recipe needs the content
+session, so the build reads the notes, the masters and the pinned fonts as the
+Foundry stage does.
 
 The ZIP holds `website-images.json` first, then the pictures as `icons/<name>`
 and `images/<name>`. The manifest names the package and version, and lists each
 picture's address, its path in the ZIP, its source path, its size, its SHA-256
-and whether the Foundry package ships it. The `.sha256` file is
-`<digest>  <zip name>`, the form `sha256sum -c` reads.
+and whether the Foundry package ships it. The entry of a picture a recipe built
+also has a `recipe` object. It holds the recipe's address and its master as
+`<repository path>#sha256:<digest>`, which is `null` for a drawn recipe. The
+`.sha256` file is `<digest>  <zip name>`, the form `sha256sum -c` reads.
 
 The ZIP is reproducible. Members are in path order, every entry has one date
 (`SOURCE_DATE_EPOCH` when set, otherwise 1980-01-01 UTC), permissions are fixed,
@@ -1453,8 +1472,9 @@ writes no ZIP.
 
 **EXIT STATUS**
 
-1 when a picture's file has no address, a provenance record cannot be read, or
-the output directory lies inside a private art root. Otherwise 0.
+1 when a picture's file has no address, a provenance record cannot be read, an
+image recipe raises a finding, or the output directory lies inside a private art
+root. Otherwise 0.
 
 **EXAMPLES**
 
@@ -3604,6 +3624,14 @@ or `build/dist`.
 The default `screen` edition uses the book's stem; `--edition print` adds
 `-print` before the version in the output name and uses a separate staging
 directory. `--list-assets` lists the selected edition.
+
+Each [image recipe](reference/image-recipes.md) of the package is rendered under
+the `book` profile, at the book's resolution class, into a scratch directory
+under the system temporary directory. A note names the recipe's picture by
+its address as it names a committed picture, and the book prints the rendered
+file. The scratch directory is removed when the build ends, whether the PDF is
+compiled or not, so the pictures are not kept. A finding of a recipe is an
+error, and the build stops before it writes a book.
 
 A book's `coverImage`, `document` and `front` files are checked first; a
 missing one is an error at its key in the configuration, and that book is not

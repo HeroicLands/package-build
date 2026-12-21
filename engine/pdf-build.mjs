@@ -92,6 +92,7 @@ import { createContentSession } from "./content-session.mjs";
 import { createPdfFindingFilter, pdfTableFindings } from "./pdf-exceptions.mjs";
 import { privateArtRoots } from "./art-inputs.mjs";
 import { renderArtMasters } from "./art-master-render.mjs";
+import { recipesFor, renderRecipeSet } from "./image-recipe-build.mjs";
 import { classifyBeingMasters } from "./art-being-ratio.mjs";
 import { assertPrivateArtRoots } from "./art-masters.mjs";
 import { ownDocumentSystem, readCanonicalKey, renderAddress } from "./address.mjs";
@@ -1302,6 +1303,33 @@ async function prepareWorld(
         }
 
         dir = fs.mkdtempSync(path.join(os.tmpdir(), "content-pdf-"));
+        // The pictures image recipes derive, at book resolution, in the scratch
+        // directory this build removes with the rest of `dir`. The book reads
+        // them as it reads a rendered screen picture.
+        const recipeSet = recipesFor(resolved, {
+            identified: session?.identified,
+            assetsBase: resolved.paths?.assets,
+        });
+        const recipeRender = await renderRecipeSet("book", {
+            config: resolved,
+            recipes: recipeSet.recipes,
+            identified: session?.identified,
+            records,
+            outDir: path.join(dir, "recipes"),
+        });
+        if (recipeRender.findings.length) {
+            findings.push(...recipeRender.findings);
+            fs.rmSync(dir, { recursive: true, force: true });
+            if (!suppliedSession) await session?.dispose();
+            return null;
+        }
+        for (const record of records) {
+            const file = recipeRender.files.get(addressText(record));
+            if (file && record.asset?.path)
+                screenByPath.set(`${record.package}/assets/${record.asset.path}`, () =>
+                    fs.readFileSync(file),
+                );
+        }
         // The one database over the corpus: the books' filters, the generated
         // sections and every authored query read it.
         const dependencies = await cachedDependencies(resolved);

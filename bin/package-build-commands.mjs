@@ -54,6 +54,7 @@ import { createContentSession } from "../engine/content-session.mjs";
 import { privateArtRoots } from "../engine/art-inputs.mjs";
 import { assertPrivateArtRoots, shippingAssetRecords } from "../engine/art-masters.mjs";
 import { artPackageNames } from "../engine/art-packages.mjs";
+import { hasImageRecipes, recipesFor, renderRecipeSet } from "../engine/image-recipe-build.mjs";
 import { renderArtMasters } from "../engine/art-master-render.mjs";
 import {
     emitDiagnostic,
@@ -1396,20 +1397,50 @@ async function buildWebsiteImageSet({ config, packConfig, outDir, version }) {
     try {
         let artRecords;
         let preparedMasters;
-        if (packConfig.art?.masterRoots?.length || packConfig.art?.archives?.length) {
+        let recipes = [];
+        const hasMasters = Boolean(
+            packConfig.art?.masterRoots?.length || packConfig.art?.archives?.length,
+        );
+        const hasRecipes = hasImageRecipes(packConfig);
+        if (hasMasters || hasRecipes) {
             const session = (artSession = await createContentSession({ config: packConfig }));
             if (session.problems.length) {
                 reportFindings(session.problems, {});
                 process.exitCode = 1;
                 return null;
             }
-            preparedMasters = await renderArtMasters(
-                session.masters,
-                session.records,
-                path.join(config.rootDir, "build", "art"),
-                path.join(config.rootDir, "build", ".cache", "art"),
-            );
+            if (hasMasters)
+                preparedMasters = await renderArtMasters(
+                    session.masters,
+                    session.records,
+                    path.join(config.rootDir, "build", "art"),
+                    path.join(config.rootDir, "build", ".cache", "art"),
+                );
             artRecords = shippingAssetRecords(session.records);
+            if (hasRecipes) {
+                // The website profile's render of each recipe joins the prepared
+                // set, so the ZIP holds the same pictures the recipes make.
+                recipes = recipesFor(packConfig, {
+                    identified: session.identified,
+                    assetsBase: packConfig.paths.assets,
+                }).recipes;
+                const outDir = path.join(config.rootDir, "build", "recipes", "website");
+                assertPrivateArtRoots(roots, [outDir]);
+                fs.rmSync(outDir, { recursive: true, force: true });
+                const rendered = await renderRecipeSet("website", {
+                    config: packConfig,
+                    recipes,
+                    identified: session.identified,
+                    records: session.records,
+                    outDir,
+                });
+                if (rendered.findings.length) {
+                    reportFindings(rendered.findings, {});
+                    process.exitCode = 1;
+                    return null;
+                }
+                preparedMasters = new Map([...(preparedMasters ?? []), ...rendered.files]);
+            }
         }
         const plan = planWebsiteImages({
             assetsBase: packConfig.paths.assets,
@@ -1419,6 +1450,7 @@ async function buildWebsiteImageSet({ config, packConfig, outDir, version }) {
             records: artRecords,
             preparedMasters,
             picturePackages: artPackageNames(packConfig),
+            recipes,
         });
         if (plan.findings.length) {
             reportFindings(

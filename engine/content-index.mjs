@@ -133,6 +133,7 @@ import { privateArtRoots } from "./art-inputs.mjs";
 import { checkArtAlternatives } from "./art-alternatives.mjs";
 import { assertPrivateArtRoots, masterAssetRecords } from "./art-masters.mjs";
 import { checkUnmasteredPictures, collectPackageArtMasters } from "./art-packages.mjs";
+import { recipesFor } from "./image-recipe-build.mjs";
 import { copyArtSource } from "./art-source.mjs";
 import { checkForeignAssetBindings } from "./asset-bindings.mjs";
 import { addressSlug, canonicalKey } from "./content-address.mjs";
@@ -2061,6 +2062,8 @@ function dependencyAddresses(config) {
  *
  * @param {object} [opts]
  * @param {Record<string, any>[]} [opts.masterRecords] - Prepared private-master asset records.
+ * @param {Map<string, object>} [opts.identifiedMasters] - The masters collected without an address,
+ *   by master reference, which an image recipe names as its master. Collected here when `masterRecords` is not supplied.
  * @param {Record<string, any>[]} [opts.assetRecords] - Verified own artwork records, replacing local image and icon collection.
  * @param {string} [opts.contentBase] - The tree, defaulting to the configured one.
  * @param {string} [opts.assetsBase] - The asset roots' parent, defaulting to
@@ -2110,6 +2113,7 @@ export function indexRecordsFor({
     timings,
     cache,
     masterRecords,
+    identifiedMasters,
     assetRecords,
     warnings,
 } = {}) {
@@ -2136,7 +2140,23 @@ export function indexRecordsFor({
             throw error;
         }
         masterRecords = masterAssetRecords(collected.masters);
+        identifiedMasters ??= collected.identified;
     }
+    // An image recipe's record stands for the picture the build derives, so a
+    // note names it by address as it names a committed picture.
+    const recipeSet = recipesFor(resolved, {
+        identified: identifiedMasters,
+        assetsBase: assetsBase ?? resolved.paths?.assets,
+    });
+    if (recipeSet.findings.length) {
+        if (problems) problems.push(...recipeSet.findings);
+        else {
+            const error = new Error(recipeSet.findings.map(formatDiagnostic).join("\n"));
+            error.located = true;
+            throw error;
+        }
+    }
+    if (recipeSet.records.length) masterRecords = [...(masterRecords ?? []), ...recipeSet.records];
     const tree = contentBase ?? resolved.paths.content;
     if (!fs.existsSync(tree) && needsContentTree(resolved)) {
         throw new Error(`no content tree at ${tree}`);

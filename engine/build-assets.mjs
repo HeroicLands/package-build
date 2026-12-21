@@ -28,6 +28,7 @@ import { privateArtRoots } from "./art-inputs.mjs";
 import { assertPrivateArtRoots, shippingAssetRecords } from "./art-masters.mjs";
 import { renderArtMasters } from "./art-master-render.mjs";
 import { artPackageNames } from "./art-packages.mjs";
+import { hasImageRecipes, recipesFor, renderRecipeSet } from "./image-recipe-build.mjs";
 
 /**
  * A finding for each `packageBuild.assets` row that would stage a picture root
@@ -129,7 +130,11 @@ export async function stagePackageBuildAssets({
     let artSession = session;
     let preparedMasters;
     try {
-        if (packConfig.art?.masterRoots?.length || packConfig.art?.archives?.length) {
+        const hasRecipes = hasImageRecipes(packConfig);
+        const hasMasters = Boolean(
+            packConfig.art?.masterRoots?.length || packConfig.art?.archives?.length,
+        );
+        if (hasMasters || hasRecipes) {
             artSession ??= await createContentSession({ config: packConfig });
             artSession.assertContext({ config: packConfig });
             if (artSession.problems.length) {
@@ -137,12 +142,40 @@ export async function stagePackageBuildAssets({
                 error.located = true;
                 throw error;
             }
+        }
+        if (hasMasters) {
             preparedMasters = await renderArtMasters(
                 artSession.masters,
                 artSession.records,
                 path.join(config.rootDir, "build", "art"),
                 path.join(config.rootDir, "build", ".cache", "art"),
             );
+        }
+        // The pictures the image recipes derive, under the Foundry profile,
+        // join the masters' derivatives in the prepared set.
+        let recipeAddresses = new Set();
+        if (hasRecipes) {
+            const recipeSet = recipesFor(packConfig, {
+                identified: artSession.identified,
+                assetsBase,
+            });
+            const outDir = path.join(config.rootDir, "build", "recipes", "foundry");
+            assertPrivateArtRoots(roots, [outDir]);
+            fs.rmSync(outDir, { recursive: true, force: true });
+            const rendered = await renderRecipeSet("foundry", {
+                config: packConfig,
+                recipes: recipeSet.recipes,
+                identified: artSession.identified,
+                records: artSession.records,
+                outDir,
+            });
+            if (rendered.findings.length) {
+                const error = new Error(rendered.findings.map(formatDiagnostic).join("\n"));
+                error.located = true;
+                throw error;
+            }
+            preparedMasters = new Map([...(preparedMasters ?? []), ...rendered.files]);
+            recipeAddresses = new Set(recipeSet.recipes.map((recipe) => recipe.address));
         }
 
         // `to:` is relative to the staged package root, so a
@@ -169,7 +202,14 @@ export async function stagePackageBuildAssets({
             transform,
             shippingLicenses: config.shippingLicenses,
             preparedMasters,
-            records: preparedMasters ? shippingAssetRecords(artSession.records) : undefined,
+            records:
+                preparedMasters && artSession ?
+                    shippingAssetRecords(artSession.records).filter(
+                        (record) =>
+                            !recipeAddresses.has(record.address.canonical) ||
+                            preparedMasters.has(record.address.canonical),
+                    )
+                :   undefined,
             picturePackages: artPackageNames(packConfig),
         });
         if (pictures.findings.length) {

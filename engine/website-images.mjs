@@ -23,7 +23,10 @@
  * profile allows AI masters, so the set holds every picture the package has:
  * the ones the Foundry package ships and the ones it leaves out. The bytes are
  * the bytes the Foundry stage writes (the repository's `assetTransform`
- * applied, art masters rendered by the same step). No new size is made here.
+ * applied, art masters rendered by the same step). The set also holds each
+ * image recipe, rendered under the `website` profile
+ * ({@link module:engine/image-recipe-build}); its manifest entry names the
+ * recipe and its master.
  *
  * **The ZIP holds `website-images.json` first.** It names the package and
  * version, and lists each picture's address, its path in the ZIP, its source path, its size and
@@ -95,6 +98,17 @@ export function websiteZipName(contentPackage, version) {
  * @property {string} source - Its path under the package's asset directory, which notes name it by.
  * @property {Buffer} body - Its bytes.
  * @property {boolean} shipped - Whether the Foundry package ships it.
+ * @property {WebsiteRecipe} [recipe] - Present when an image recipe built the
+ *   picture.
+ */
+
+/**
+ * The recipe that built a picture.
+ *
+ * @typedef {object} WebsiteRecipe
+ * @property {string} address - The recipe's image address.
+ * @property {string|null} master - A composed recipe's master, as
+ *   `<repository path>#sha256:<digest>`; `null` for a drawn recipe.
  */
 
 /**
@@ -103,25 +117,48 @@ export function websiteZipName(contentPackage, version) {
  * @param {Omit<Parameters<typeof planCdnPublish>[0], "host"|"setFile"|"setName">} opts -
  *   What {@link planCdnPublish} takes, less the CDN host and set file, which the
  *   ZIP does not use.
+ *   Also `recipes`, the image recipes of the package, whose records `records`
+ *   must hold. A recipe's picture is in the set when `preparedMasters` holds its
+ *   rendered file, and the Foundry package ships it only when its `profiles`
+ *   include `foundry`.
  * @returns {{findings: object[], members: WebsiteMember[]}} The members in path
  *   order, or the findings that stop the build.
  */
-export function planWebsiteImages(opts) {
+export function planWebsiteImages({ recipes = [], ...opts }) {
+    if (recipes.length && !opts.records)
+        throw new Error("the recipes' pictures need the records that stand for them");
+    const byAddress = new Map(recipes.map((recipe) => [recipe.address, recipe]));
     const plan = planCdnPublish({
         ...opts,
+        records: opts.records?.filter(
+            (record) =>
+                !byAddress.has(record.address.canonical) ||
+                opts.preparedMasters?.has(record.address.canonical),
+        ),
         host: "https://website.invalid",
         setFile: "website.json",
         setName: "website",
     });
     if (plan.findings.length) return { findings: plan.findings, members: [] };
     const members = plan.uploads
-        .map((upload) => ({
-            address: upload.address,
-            target: upload.target,
-            source: upload.record.asset.path,
-            body: uploadBytes(upload),
-            shipped: upload.shipped,
-        }))
+        .map((upload) => {
+            const recipe = byAddress.get(upload.address);
+            return {
+                address: upload.address,
+                target: upload.target,
+                source: upload.record.asset.path,
+                body: uploadBytes(upload),
+                shipped: upload.shipped && (!recipe || recipe.profiles.includes("foundry")),
+                ...(recipe ?
+                    {
+                        recipe: {
+                            address: recipe.address,
+                            master: recipe.master?.reference ?? null,
+                        },
+                    }
+                :   {}),
+            };
+        })
         .sort(byTarget);
     return { findings: [], members };
 }
@@ -147,6 +184,7 @@ function manifestBytes({ contentPackage, version, members }) {
             size: member.body.length,
             sha256: createHash("sha256").update(member.body).digest("hex"),
             shipped: member.shipped,
+            ...(member.recipe ? { recipe: member.recipe } : {}),
         })),
     };
     return Buffer.from(`${JSON.stringify(manifest, null, 4)}\n`, "utf8");
@@ -280,12 +318,22 @@ export function readWebsiteZip(bytes, contentPackage) {
             throw new Error(
                 `${WEBSITE_MANIFEST} lists \`${target}\` without an address, source or flag`,
             );
+        const recipe = asset.recipe;
+        if (
+            recipe !== undefined &&
+            (typeof recipe?.address !== "string" ||
+                !(recipe.master === null || typeof recipe.master === "string"))
+        )
+            throw new Error(
+                `${WEBSITE_MANIFEST} lists \`${target}\` with a recipe that has no address or master`,
+            );
         members.push({
             address: asset.address,
             target,
             source: asset.source,
             body,
             shipped: asset.shipped,
+            ...(recipe ? { recipe: { address: recipe.address, master: recipe.master } } : {}),
         });
     }
     for (const name of Object.keys(entries)) {

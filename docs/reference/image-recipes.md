@@ -182,6 +182,7 @@ Every problem is a finding with a rule code. A finding stops that recipe and pro
 | `image-recipe.kind-unknown`               | `kind` is neither `composed` nor `drawn`.                                 |
 | `image-recipe.address-invalid`            | The address is not a complete address of the building package.            |
 | `image-recipe.address-duplicate`          | Two recipes make the same image.                                          |
+| `image-recipe.provenance-missing`         | The header and `images/provenance.yaml` state no licence.                 |
 | `image-recipe.script-path-invalid`        | A script, requirements or input path is not inside the package root.      |
 | `image-recipe.script-placeholder-unknown` | A script argument names a placeholder the recipe does not declare.        |
 | `image-recipe.input-missing`              | A declared file does not exist.                                           |
@@ -201,11 +202,34 @@ Every problem is a finding with a rule code. A finding stops that recipe and pro
 | `image-recipe.script-output-invalid`      | The script writes no image, an unreadable image or one of the wrong size. |
 | `image-recipe.render-failed`              | The image library fails to render a composed recipe.                      |
 
+## In the builds
+
+Three commands render recipes, one for each profile. See [image profiles](image-profiles.md#where-each-profile-renders-recipes). Each builds the content session first, which holds the masters, the notes and the compiled encodings.
+
+**The picture's name.** A recipe's output is `images/<shortcode>.<format>` in the system package and in the website ZIP, so the address `thalorna-none-image-door` with the `webp` format is the file `images/door.webp`. The name comes from the address alone.
+
+**The picture's address.** The content index holds one asset record for each recipe, so a note names the picture by its address, or by `images/<name>`, as it names a committed picture. No sidecar `<file>.yaml` is needed. A committed file at the same address is superseded by the recipe, and the build warns.
+
+**The picture's provenance.** The record is built from the recipe and its master, because the recipe holds no rights keys:
+
+| Field             | Value                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `attribution`     | The master's creators, then the `attribution` of the package's `images/provenance.yaml`.                                             |
+| `license`         | The SPDX identifier on a `# Rights: <licence>.` line of the recipe's header comment, else the `license` of `images/provenance.yaml`. |
+| `ai`              | The master's AI status for a composed recipe, where an unstated status counts as non-AI. Always false for a drawn recipe.            |
+| `subject`         | The master's subject. A drawn recipe has `graphic`.                                                                                  |
+| `notes`           | The first sentence of the header comment, the recipe file and the master's repository path and licence.                              |
+| `width`, `height` | The size of the `screen` render.                                                                                                     |
+
+The header comment is the run of `#` lines before the first key. The SPDX line is not part of it. A recipe with no licence from either place is a finding, `image-recipe.provenance-missing`, and gets no record. A composed recipe whose master the build does not hold is a finding too.
+
+**The website manifest.** The entry of a recipe-built picture in `website-images.json` has a `recipe` object. Its `address` is the recipe's address, and its `master` is the master reference, or `null` for a drawn recipe.
+
 ## Using the executor
 
 `loadConfiguredImageRecipes(config)` reads and validates the recipes. `renderImageRecipe(recipe, profile, context)` renders one recipe for one profile. `renderImageRecipes(recipes, profile, context)` renders a list and collects the findings. The context holds `rootDir`, the resolved `config`, the collected `masters` (the `identified` map of `collectArtMasters`), the compiled `encodings` and the `outDir` to write into. Each render returns the file's path, size, SHA-256, pixel dimensions and, for a composed recipe, the master reference it used.
 
-The executor writes one file per recipe and profile into `outDir`. Where `outDir` is and what happens to the files, such as the system ZIP, the website ZIP or removal after the PDF, belongs to the caller.
+The executor writes one file per recipe and profile into `outDir`. Where `outDir` is and what happens to the files belongs to the caller. The builds use `renderRecipeSet(profile, {config, recipes, identified, records, outDir})` in `engine/image-recipe-build`, which compiles the encodings from the index records, renders every recipe and returns the files by address.
 
 ## Determinism
 

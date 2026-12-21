@@ -18,9 +18,9 @@ The `resolution` is a class name, `screen` or `book`. The profile does not yet s
 
 `package-build website-images` builds the `website` profile into `<package>-website-<version>.zip`, with `<package>-website-<version>.zip.sha256` beside it. A release writes both beside the release archive and attaches them. The images are not stored in the repository.
 
-The set holds every picture the package has, AI masters included. No separate screen size is defined, so each picture has the bytes the Foundry stage writes. Composing and resizing pictures is a later change.
+The set holds every picture the package has, AI masters included. A committed picture has the bytes the Foundry stage writes. The set also holds each [image recipe](image-recipes.md), rendered under the `website` profile at the `screen` size.
 
-The ZIP's first member is `website-images.json`. It lists the package, the version, and for each picture its address, its path in the ZIP, its source path, its size, its SHA-256 and whether the Foundry package ships it. The pictures follow in path order, as `icons/<name>` and `images/<name>`.
+The ZIP's first member is `website-images.json`. It lists the package, the version, and for each picture its address, its path in the ZIP, its source path, its size, its SHA-256 and whether the Foundry package ships it. The entry of a picture a recipe built also names the recipe's address and its master. The pictures follow in path order, as `icons/<name>` and `images/<name>`.
 
 The ZIP is reproducible. Every entry carries one date (`SOURCE_DATE_EPOCH` when set, otherwise 1980-01-01 UTC) and fixed permissions, and the compression level is fixed. The same pictures give the same SHA-256 on macOS and Linux with the same Node.js release.
 
@@ -40,6 +40,16 @@ Only an explicit `true` is AI. `isAiMaster(ai)` is the one function that decides
 - `selectMastersForProfile(masters, profile)` does the same for the map `collectArtMasters` returns. A master bound to a pinned index takes its status from the index row. Any other master takes it from its own record.
 
 The Foundry package stage uses the `foundry` profile through `exclusionReason`, so the stage and `cdn publish` ship the same pictures.
+
+## Where each profile renders recipes
+
+| Profile   | Where the build renders each recipe                                              | Fate of the file                                         |
+| --------- | -------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `foundry` | `package-build assets`, into `build/recipes/foundry`, then the stage's `images/` | Shipped in the system package.                           |
+| `website` | `package-build website-images`, into `build/recipes/website`                     | Written to the website ZIP.                              |
+| `book`    | `package-build pdf`, into a scratch directory in the system temporary directory  | Removed when the build ends, whether or not it compiles. |
+
+A recipe renders for a profile only when its `profiles` list names the profile. The Foundry package ships a recipe's picture only when the recipe renders under `foundry`.
 
 ## Naming a master: repository path and checksum
 

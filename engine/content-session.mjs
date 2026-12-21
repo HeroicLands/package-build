@@ -53,6 +53,7 @@ import { encodeAddresses } from "./address-values.mjs";
  * @property {object[]} warnings
  * @property {object[]} problems
  * @property {ReturnType<import("./art-masters.mjs").collectArtMasters>["masters"]} masters
+ * @property {ReturnType<import("./art-masters.mjs").collectArtMasters>["identified"]} identified - The masters named by repository path and checksum, which an image recipe uses.
  * @property {ReturnType<typeof loadForeignIndexes>} foreign
  * @property {ContentSyntax} syntax
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} exceptionStage
@@ -255,6 +256,7 @@ async function createContentSessionInternal(
             syntax,
             timings,
             masterRecords: artModule ? artModule.masterAssetRecords(art.masters) : [],
+            identifiedMasters: art.identified,
         }),
     );
     if (indexExceptionStage) {
@@ -309,6 +311,7 @@ async function createContentSessionInternal(
         problems,
         warnings,
         masters: art.masters,
+        identified: art.identified ?? new Map(),
         foreign,
         syntax,
         exceptionStage,
