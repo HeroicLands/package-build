@@ -14,7 +14,7 @@
 /** Pure encoding-note compiler and script execution. No files or Node APIs are needed. */
 import { soundAt, spellSounds } from "./encoding-sounds.mjs";
 import { templateProgram } from "./encoding-template.mjs";
-import { STANDARD_CONTROLS } from "./encoding-standard.mjs";
+import { ORDINAL_UNWRITABLE_RULE, STANDARD_CONTROLS } from "./encoding-standard.mjs";
 const OPEN = "⟦";
 const CLOSE = "⟧";
 const OPEN_MARK = "\u{E0112}";
@@ -955,7 +955,7 @@ function ordinalPieces(enc, text, part, options) {
         new EncodingError(message, {
             text,
             offset: part.from,
-            rule: "encoding.ordinal-unwritable",
+            rule: ORDINAL_UNWRITABLE_RULE,
         });
     const row = rowAt(enc, groups, token, 0);
     if (row?.from === token) return [piece(token, row.to, part.from, part.to, row)];
@@ -992,7 +992,30 @@ function capitalPieces(enc, text, lowered, from, to, options) {
         if (!(error instanceof EncodingError)) throw error;
     }
     const written = new Map(own.map((one) => [`${one.start}:${one.end}`, one]));
-    return plain.map((one) => {
+    // A row that matches the authored capitals writes them itself, whatever span it covers.
+    const stated = own.filter(
+        (one) =>
+            one.row &&
+            [...one.from].some(isCapital) &&
+            plain
+                .filter((low) => one.start <= low.start && low.end <= one.end)
+                .map((low) => low.to)
+                .join("") !== one.to,
+    );
+    const emitted = new Set();
+    const pieces = [];
+    for (const one of plain) {
+        const row = stated.find((a) => a.start <= one.start && one.end <= a.end);
+        if (!row) {
+            pieces.push(one);
+            continue;
+        }
+        if (emitted.has(row)) continue;
+        emitted.add(row);
+        pieces.push(row);
+    }
+    return pieces.map((one) => {
+        if (emitted.has(one)) return one;
         const source = text.slice(one.start, one.end);
         const letters = [...source].filter((char) => /\p{L}/u.test(char));
         const leading = letters.findIndex((char) => !isCapital(char));

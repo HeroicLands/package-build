@@ -192,3 +192,6 @@ export function validateGuideSounds(letters) {
     }
     return findings;
 }
+
+/** The rule code of the finding for an ordinal number the encoding cannot write. */
+export const ORDINAL_UNWRITABLE_RULE = "encoding.ordinal-unwritable";

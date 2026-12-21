@@ -1,3 +1,12 @@
+---
+shortcode: referenceimagerecipes
+name: { full: "Image recipes" }
+type: doc
+subType: reference
+texinfo:
+  parent: homepage-root
+---
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 
 # Image recipes
@@ -420,7 +429,7 @@ Every problem is a finding with a rule code. A finding stops that recipe and pro
 | `image-recipe.kind-unknown`               | `kind` is neither `composed` nor `drawn`.                                 |
 | `image-recipe.address-invalid`            | The address is not a complete address of the building package.            |
 | `image-recipe.address-duplicate`          | Two recipes make the same image.                                          |
-| `image-recipe.provenance-missing`         | The header and `images/provenance.yaml` state no licence.                 |
+| `image-recipe.provenance-missing`         | The header and `images/provenance.yaml` state no license.                 |
 | `image-recipe.script-path-invalid`        | A script, requirements or input path is not inside the package root.      |
 | `image-recipe.script-placeholder-unknown` | A script argument names a placeholder the recipe does not declare.        |
 | `image-recipe.input-missing`              | A declared file does not exist.                                           |
@@ -455,13 +464,13 @@ Three commands render recipes, one for each profile. See [image profiles](image-
 | Field             | Value                                                                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `attribution`     | The master's creators, then the `attribution` of the package's `images/provenance.yaml`.                                             |
-| `license`         | The SPDX identifier on a `# Rights: <licence>.` line of the recipe's header comment, else the `license` of `images/provenance.yaml`. |
+| `license`         | The SPDX identifier on a `# Rights: <license>.` line of the recipe's header comment, else the `license` of `images/provenance.yaml`. |
 | `ai`              | The master's AI status for a composed recipe, where an unstated status counts as non-AI. Always false for a drawn recipe.            |
 | `subject`         | The master's subject. A drawn recipe has `graphic`.                                                                                  |
-| `notes`           | The first sentence of the header comment, the recipe file and the master's repository path and licence.                              |
+| `notes`           | The first sentence of the header comment, the recipe file and the master's repository path and license.                              |
 | `width`, `height` | The size of the `screen` render.                                                                                                     |
 
-The header comment is the run of `#` lines before the first key. The SPDX line is not part of it. A recipe with no licence from either place is a finding, `image-recipe.provenance-missing`, and gets no record. A composed recipe whose master the build does not hold is a finding too.
+The header comment is the run of `#` lines before the first key. The SPDX line is not part of it. A recipe with no license from either place is a finding, `image-recipe.provenance-missing`, and gets no record. A composed recipe whose master the build does not hold is a finding too.
 
 **The website manifest.** The entry of a recipe-built picture in `website-images.json` has a `recipe` object. Its `address` is the recipe's address, and its `master` is the master reference, or `null` for a drawn recipe.
 

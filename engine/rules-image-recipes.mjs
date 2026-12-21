@@ -143,7 +143,7 @@ export const IMAGE_RECIPE_RULES = ownedBy(
         {
             code: "image-recipe.provenance-missing",
             description:
-                "An image recipe states a licence in its header, or the package's `images/provenance.yaml` does.",
+                "An image recipe states a license in its header, or the package's `images/provenance.yaml` does.",
         },
         {
             code: "image-recipe.render-failed",

@@ -1,3 +1,12 @@
+---
+shortcode: referenceimageprofiles
+name: { full: "Image profiles" }
+type: doc
+subType: reference
+texinfo:
+  parent: homepage-root
+---
+
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 
 # Image profiles

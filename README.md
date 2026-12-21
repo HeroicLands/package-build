@@ -167,6 +167,8 @@ The documentation lives in the Markdown files in this repository. Start with [th
 | Compendium routing and document builds            | [Packs](docs/guides/packs.md)                                             |
 | Website build and publication                     | [Site](docs/guides/site.md)                                               |
 | What the theme draws on a page                    | [Theme pages](docs/reference/theme-pages.md)                              |
+| Image profiles: which derivatives a build makes   | [Image profiles](docs/reference/image-profiles.md)                        |
+| Image recipes: images derived in the build        | [Image recipes](docs/reference/image-recipes.md)                          |
 | PDF book build                                    | [Book](docs/guides/book.md)                                               |
 | Icon generation and use                           | [Icons](docs/guides/icons.md)                                             |
 | Reference pages and content indexes               | [Reference pages](docs/guides/reference-pages.md)                         |
