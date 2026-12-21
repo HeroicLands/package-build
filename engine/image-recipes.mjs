@@ -62,6 +62,15 @@ export const SEAL_SHAPES = Object.freeze(["square", "round", "oval", "cartouche"
 /** The ways a seal's glyphs are cut: reversed out of the paste, or raised in it. */
 export const SEAL_CUTS = Object.freeze(["intaglio", "relief"]);
 
+/** How a text layer spaces the glyphs of a line: by a fixed step, or by advance width. */
+export const TEXT_SPACINGS = Object.freeze(["step", "advance"]);
+
+/** How a text layer centres a glyph in its cell: by the face's metrics, or by its ink box. */
+export const TEXT_CENTERINGS = Object.freeze(["metrics", "ink"]);
+
+/** The largest rotation a glyph jitter takes, in degrees. */
+export const MAX_JITTER_ROTATION = 45;
+
 /** The largest seed a texture or a seal takes: an unsigned 32-bit integer. */
 export const MAX_SEED = 0xffffffff;
 
@@ -89,7 +98,18 @@ const TEXT_KEYS = [
     "opacity",
     "blend",
     "texture",
+    "weight",
+    "centering",
+    "spacing",
+    "span",
+    "jitter",
+    "chip",
+    "warp",
 ];
+const JITTER_KEYS = ["seed", "size", "rotation", "density", "offsetX", "offsetY", "blur", "gain"];
+const CHIP_KEYS = ["seed", "depth", "wander", "soften", "edge", "bite", "biteGrain", "lip"];
+const LIP_KEYS = ["color", "opacity", "offset"];
+const WARP_KEYS = ["quad", "width", "height"];
 const TEXTURE_KEYS = ["seed", "grain", "depth", "mottle", "mottleDepth"];
 const SEAL_KEYS = [
     "font",
@@ -157,6 +177,67 @@ const PLAIN_PLACEHOLDERS = Object.freeze(["output", "width", "height", "profile"
  * @property {number} opacity - From above 0 to 1.
  * @property {"over"|"multiply"} blend - How the text meets the picture.
  * @property {InkTexture} [texture] - How the ink takes on the paper.
+ * @property {number} weight - How far each stroke grows on every side, in
+ *   design pixels; 0 leaves the face's own weight.
+ * @property {"metrics"|"ink"} centering - Whether a glyph is centred in its
+ *   cell by the face's metrics or by its ink box.
+ * @property {"step"|"advance"} spacing - Whether the cells of a line are
+ *   `step` apart, or each is as wide as its glyph's advance and the line is
+ *   spread to `span`.
+ * @property {number} [span] - With `advance` spacing, the length of a line in
+ *   design pixels.
+ * @property {GlyphJitter} [jitter] - Seeded variation in each glyph.
+ * @property {Carving} [chip] - Carved-letter wear.
+ * @property {Warp} [warp] - A perspective warp onto a quadrilateral.
+ */
+
+/**
+ * Seeded variation in each glyph of a text layer. Every amplitude is a
+ * greatest deviation: a glyph's draw lies between minus and plus that
+ * amplitude.
+ *
+ * @typedef {object} GlyphJitter
+ * @property {number} seed - An integer from 0 to 4294967295 that fixes the draws.
+ * @property {number} size - From 0 to 1: the fraction a glyph's size may vary by.
+ * @property {number} rotation - Degrees a glyph may turn, up to 45.
+ * @property {[number, number]} density - The least and greatest ink opacity
+ *   of a glyph, each above 0 and at most 1.
+ * @property {number} offsetX - Design pixels a glyph may move sideways.
+ * @property {number} offsetY - Design pixels a glyph may move down or up.
+ * @property {number} blur - The brush blur's sigma in design pixels; 0 for none.
+ * @property {number} gain - The factor the blurred ink's opacity is multiplied
+ *   by, clamped to full opacity; 1 for none.
+ */
+
+/**
+ * Carved-letter wear on a text layer.
+ *
+ * @typedef {object} Carving
+ * @property {number} seed - An integer from 0 to 4294967295 that fixes the noise.
+ * @property {number} depth - From 0 to 1: how far the coarse noise may eat
+ *   into the edge of a letter.
+ * @property {number} wander - The coarse noise's blur in design pixels: the
+ *   size of a chip.
+ * @property {number} soften - The blur, in design pixels, that softens a
+ *   letter before the noise cuts it.
+ * @property {number} edge - The blur, in design pixels, that smooths a chipped edge.
+ * @property {[number, number]} bite - The least and greatest fraction of ink
+ *   the fine noise leaves, from 0 to 1.
+ * @property {number} biteGrain - The fine noise's blur in design pixels.
+ * @property {{color: string, opacity: number, offset: number}} [lip] - A light
+ *   lip below the letters: its colour, its greatest opacity and the distance
+ *   below the cut in design pixels.
+ */
+
+/**
+ * A perspective warp: the layer is laid out in a straight rectangle and
+ * mapped onto a quadrilateral of the picture.
+ *
+ * @typedef {object} Warp
+ * @property {number[][]} quad - The corners in design pixels: upper left,
+ *   lower left, lower right, upper right.
+ * @property {number} width - The straight rectangle's width in design pixels.
+ * @property {number} height - The straight rectangle's height in design pixels.
  */
 
 /**
@@ -245,6 +326,26 @@ function isInsidePath(value) {
         .normalize(value)
         .split("/")
         .every((part) => part !== "..");
+}
+
+/**
+ * Whether four corners form a convex quadrilateral that spans an area.
+ *
+ * @param {number[][]} corners - The corners in order around the shape.
+ * @returns {boolean} True when every turn goes the same way.
+ */
+function isConvexQuad(corners) {
+    let sign = 0;
+    for (let i = 0; i < 4; i++) {
+        const [ax, ay] = corners[i];
+        const [bx, by] = corners[(i + 1) % 4];
+        const [cx, cy] = corners[(i + 2) % 4];
+        const cross = (bx - ax) * (cy - by) - (by - ay) * (cx - bx);
+        if (cross === 0) return false;
+        if (sign === 0) sign = Math.sign(cross);
+        else if (Math.sign(cross) !== sign) return false;
+    }
+    return true;
 }
 
 /**
@@ -607,6 +708,46 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
             const texture = validateTexture(layer.texture, `${label}.texture`);
             if (texture) text.texture = texture;
         }
+        text.weight = 0;
+        if (layer.weight !== undefined) {
+            if (typeof layer.weight === "number" && layer.weight >= 0 && layer.weight <= 20)
+                text.weight = layer.weight;
+            else invalid(`${label}.weight`, "must be a number from 0 to 20");
+        }
+        text.centering = "metrics";
+        if (layer.centering !== undefined) {
+            if (TEXT_CENTERINGS.includes(layer.centering)) text.centering = layer.centering;
+            else invalid(`${label}.centering`, `must be one of: ${TEXT_CENTERINGS.join(", ")}`);
+        }
+        text.spacing = "step";
+        if (layer.spacing !== undefined) {
+            if (!TEXT_SPACINGS.includes(layer.spacing))
+                invalid(`${label}.spacing`, `must be one of: ${TEXT_SPACINGS.join(", ")}`);
+            else if (layer.spacing === "advance" && layer.direction !== "horizontal")
+                invalid(`${label}.spacing`, "`advance` applies only to `horizontal` lines");
+            else text.spacing = layer.spacing;
+        }
+        if (layer.spacing === "advance") {
+            if (layer.span === undefined)
+                add(
+                    "image-recipe.key-required",
+                    `\`${label}.span\` is required with \`advance\` spacing`,
+                );
+            else text.span = finite(layer.span, `${label}.span`, { positive: true });
+        } else if (layer.span !== undefined)
+            invalid(`${label}.span`, "applies only with `advance` spacing");
+        if (layer.jitter !== undefined) {
+            const jitter = validateJitter(layer.jitter, `${label}.jitter`);
+            if (jitter) text.jitter = jitter;
+        }
+        if (layer.chip !== undefined) {
+            const chip = validateCarving(layer.chip, `${label}.chip`);
+            if (chip) text.chip = chip;
+        }
+        if (layer.warp !== undefined) {
+            const warp = validateWarp(layer.warp, `${label}.warp`);
+            if (warp) text.warp = warp;
+        }
         return findings.length === before ? /** @type {TextLayer} */ (text) : undefined;
     }
 
@@ -636,6 +777,173 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
         for (const key of ["depth", "mottleDepth"])
             if (box[key] !== undefined) texture[key] = fraction(box[key], `${label}.${key}`);
         return findings.length === before ? /** @type {InkTexture} */ (texture) : undefined;
+    }
+
+    /**
+     * Validate a layer's glyph jitter.
+     *
+     * @param {unknown} input - The jitter.
+     * @param {string} label - Its place in the recipe.
+     * @returns {GlyphJitter|undefined} The jitter, or `undefined` when invalid.
+     */
+    function validateJitter(input, label) {
+        const box = mapping(input, label);
+        if (!box) return undefined;
+        const before = findings.length;
+        keys(box, JITTER_KEYS, `${label}.`);
+        required(box, ["seed"], `${label}.`);
+        const jitter = /** @type {Record<string, any>} */ ({
+            size: 0,
+            rotation: 0,
+            density: [1, 1],
+            offsetX: 0,
+            offsetY: 0,
+            blur: 0,
+            gain: 1,
+        });
+        if (box.seed !== undefined) jitter.seed = integer(box.seed, `${label}.seed`, 0, MAX_SEED);
+        if (box.size !== undefined) jitter.size = fraction(box.size, `${label}.size`);
+        if (box.rotation !== undefined) {
+            if (
+                typeof box.rotation === "number" &&
+                box.rotation >= 0 &&
+                box.rotation <= MAX_JITTER_ROTATION
+            )
+                jitter.rotation = box.rotation;
+            else invalid(`${label}.rotation`, `must be a number from 0 to ${MAX_JITTER_ROTATION}`);
+        }
+        if (box.density !== undefined) {
+            const [low, high] = Array.isArray(box.density) ? box.density : [];
+            if (
+                !Array.isArray(box.density) ||
+                box.density.length !== 2 ||
+                !(typeof low === "number" && typeof high === "number") ||
+                !(low > 0 && low <= high && high <= 1)
+            )
+                invalid(
+                    `${label}.density`,
+                    "must list a least and a greatest opacity, above 0 and at most 1",
+                );
+            else jitter.density = [low, high];
+        }
+        for (const key of ["offsetX", "offsetY", "blur"])
+            if (box[key] !== undefined) {
+                if (typeof box[key] === "number" && box[key] >= 0 && Number.isFinite(box[key]))
+                    jitter[key] = box[key];
+                else invalid(`${label}.${key}`, "must be a number of at least 0");
+            }
+        if (box.gain !== undefined)
+            jitter.gain = finite(box.gain, `${label}.gain`, { positive: true });
+        return findings.length === before ? /** @type {GlyphJitter} */ (jitter) : undefined;
+    }
+
+    /**
+     * Validate a layer's carved-letter wear.
+     *
+     * @param {unknown} input - The carving.
+     * @param {string} label - Its place in the recipe.
+     * @returns {Carving|undefined} The carving, or `undefined` when invalid.
+     */
+    function validateCarving(input, label) {
+        const box = mapping(input, label);
+        if (!box) return undefined;
+        const before = findings.length;
+        keys(box, CHIP_KEYS, `${label}.`);
+        required(box, ["seed"], `${label}.`);
+        const chip = /** @type {Record<string, any>} */ ({
+            depth: 0.5,
+            wander: 1.5,
+            soften: 0.6,
+            edge: 0.25,
+            bite: [0.6, 1],
+            biteGrain: 0.4,
+        });
+        if (box.seed !== undefined) chip.seed = integer(box.seed, `${label}.seed`, 0, MAX_SEED);
+        if (box.depth !== undefined) chip.depth = fraction(box.depth, `${label}.depth`);
+        for (const key of ["wander", "soften", "edge", "biteGrain"])
+            if (box[key] !== undefined)
+                chip[key] = finite(box[key], `${label}.${key}`, { positive: true });
+        if (box.bite !== undefined) {
+            const [low, high] = Array.isArray(box.bite) ? box.bite : [];
+            if (
+                !Array.isArray(box.bite) ||
+                box.bite.length !== 2 ||
+                !(typeof low === "number" && typeof high === "number") ||
+                !(low >= 0 && low <= high && high <= 1)
+            )
+                invalid(`${label}.bite`, "must list a least and a greatest fraction, from 0 to 1");
+            else chip.bite = [low, high];
+        }
+        if (box.lip !== undefined) {
+            const lip = mapping(box.lip, `${label}.lip`);
+            if (lip) {
+                keys(lip, LIP_KEYS, `${label}.lip.`);
+                required(lip, ["color"], `${label}.lip.`);
+                const made = /** @type {Record<string, any>} */ ({ opacity: 0.6, offset: 1 });
+                if (lip.color !== undefined) {
+                    if (typeof lip.color === "string" && /^#[0-9a-fA-F]{6}$/u.test(lip.color))
+                        made.color = lip.color.toLowerCase();
+                    else invalid(`${label}.lip.color`, "must be written `#rrggbb`");
+                }
+                if (lip.opacity !== undefined) {
+                    if (typeof lip.opacity === "number" && lip.opacity > 0 && lip.opacity <= 1)
+                        made.opacity = lip.opacity;
+                    else invalid(`${label}.lip.opacity`, "must be above 0 and at most 1");
+                }
+                if (lip.offset !== undefined)
+                    made.offset = finite(lip.offset, `${label}.lip.offset`, { positive: true });
+                chip.lip = made;
+            }
+        }
+        return findings.length === before ? /** @type {Carving} */ (chip) : undefined;
+    }
+
+    /**
+     * Validate a layer's perspective warp.
+     *
+     * @param {unknown} input - The warp.
+     * @param {string} label - Its place in the recipe.
+     * @returns {Warp|undefined} The warp, or `undefined` when invalid.
+     */
+    function validateWarp(input, label) {
+        const box = mapping(input, label);
+        if (!box) return undefined;
+        const before = findings.length;
+        keys(box, WARP_KEYS, `${label}.`);
+        required(box, WARP_KEYS, `${label}.`);
+        const warp = /** @type {Record<string, any>} */ ({});
+        for (const key of ["width", "height"])
+            if (box[key] !== undefined)
+                warp[key] = finite(box[key], `${label}.${key}`, { positive: true });
+        if (box.quad !== undefined) {
+            const corners = box.quad;
+            if (
+                !Array.isArray(corners) ||
+                corners.length !== 4 ||
+                !corners.every(
+                    (corner) =>
+                        Array.isArray(corner) &&
+                        corner.length === 2 &&
+                        corner.every((part) => typeof part === "number" && Number.isFinite(part)),
+                )
+            )
+                invalid(
+                    `${label}.quad`,
+                    "must list four `[x, y]` corners: upper left, lower left, lower right, upper right",
+                );
+            else if (!isConvexQuad(corners))
+                invalid(`${label}.quad`, "must be a convex quadrilateral that spans an area");
+            else if (
+                size &&
+                corners.some(([x, y]) => x < 0 || y < 0 || x > size.width || y > size.height)
+            )
+                add(
+                    "image-recipe.warp-outside",
+                    `\`${label}.quad\` lies outside the recipe's \`size\``,
+                );
+            else warp.quad = corners.map(([x, y]) => [x, y]);
+        }
+        return findings.length === before ? /** @type {Warp} */ (warp) : undefined;
     }
 
     /**

@@ -26,8 +26,18 @@
  *   paste breaks on a worn stone, and a seeded field mottles the paste's
  *   opacity ({@link sealPaste}).
  *
+ * - **Glyph jitter** draws each glyph's size, rotation, ink density and
+ *   position from a seeded stream ({@link glyphJitter}); the layer's brush blur
+ *   and gain are applied to its pixels ({@link inkInputs}).
+ * - **Carved lettering** breaks the letters' edges against coarse noise, thins
+ *   them with fine noise and lays a light lip below them ({@link carve}).
+ * - **Perspective warp** maps a straight layer onto a quadrilateral
+ *   ({@link warpAlpha}).
+ *
  * Noise is drawn at the rendered pixel size, so a render at another
- * resolution has a different pattern of the same character.
+ * resolution has a different pattern of the same character. Every effect
+ * draws from its own stream of its own seed, so changing one effect leaves the
+ * others as they were.
  *
  * @module
  */
@@ -58,6 +68,48 @@ export function byteGenerator(seed) {
 }
 
 /**
+ * The generator seed of one stream of a seed.
+ *
+ * @param {number} seed - The seed, an unsigned 32-bit integer.
+ * @param {number} stream - The stream.
+ * @returns {number} An unsigned 32-bit integer.
+ */
+function streamSeed(seed, stream) {
+    return (seed + Math.imul(stream + 1, 0x9e3779b9)) >>> 0;
+}
+
+/** The stream that draws each glyph's jitter. */
+const JITTER_STREAM = 2;
+
+/** The stream of the coarse noise that chips a carved letter's edge. */
+const CHIP_STREAM = 3;
+
+/** The stream of the fine noise that thins a carved letter. */
+const BITE_STREAM = 4;
+
+/**
+ * The draws that jitter a layer's glyphs, one set per glyph in reading order.
+ * Every set holds all five draws, so changing one amplitude leaves the draws
+ * the other amplitudes scale as they were.
+ *
+ * @param {number} seed - The layer's jitter seed.
+ * @returns {() => {size: number, rotation: number, density: number, x: number, y: number}}
+ *   A function that returns the next glyph's draws: `size`, `rotation`, `x`
+ *   and `y` from -1 to 1, and `density` from 0 to 1.
+ */
+export function glyphJitter(seed) {
+    const next = byteGenerator(streamSeed(seed, JITTER_STREAM));
+    const unit = () => (next() + next() * 256 + next() * 65536 + next() * 16777216) / 4294967296;
+    return () => ({
+        size: unit() * 2 - 1,
+        rotation: unit() * 2 - 1,
+        density: unit(),
+        x: unit() * 2 - 1,
+        y: unit() * 2 - 1,
+    });
+}
+
+/**
  * A field of seeded noise, blurred and stretched to span 0 to 1.
  *
  * @param {number} width - Width in pixels.
@@ -68,7 +120,7 @@ export function byteGenerator(seed) {
  * @returns {Promise<Float32Array>} One value per pixel.
  */
 export async function noiseField(width, height, seed, stream, sigma) {
-    const next = byteGenerator((seed + Math.imul(stream + 1, 0x9e3779b9)) >>> 0);
+    const next = byteGenerator(streamSeed(seed, stream));
     const raw = Buffer.alloc(width * height);
     for (let i = 0; i < raw.length; i++) raw[i] = next();
     const blurred = await sharp(raw, { raw: { width, height, channels: 1 } })
@@ -147,6 +199,21 @@ function withColor(color, alpha) {
 export async function textureInk(svg, color, texture, scale) {
     if (!texture) return { input: Buffer.from(svg) };
     const { alpha, width, height } = await svgAlpha(svg);
+    await textureAlpha(alpha, width, height, texture, scale);
+    return { input: withColor(color, alpha), raw: { width, height, channels: 4 } };
+}
+
+/**
+ * Lower an alpha channel by an ink texture, in place.
+ *
+ * @param {Uint8Array} alpha - The coverage.
+ * @param {number} width - Its width.
+ * @param {number} height - Its height.
+ * @param {import("./image-recipes.mjs").InkTexture} texture - The texture.
+ * @param {number} scale - Rendered pixels per design pixel.
+ * @returns {Promise<void>}
+ */
+async function textureAlpha(alpha, width, height, texture, scale) {
     const fine = await noiseField(width, height, texture.seed, 0, texture.grain * scale);
     const coarse = await noiseField(width, height, texture.seed, 1, texture.mottle * scale);
     for (let i = 0; i < alpha.length; i++) {
@@ -154,7 +221,199 @@ export async function textureInk(svg, color, texture, scale) {
             (1 - texture.depth * (1 - fine[i])) * (1 - texture.mottleDepth * (1 - coarse[i]));
         alpha[i] = Math.round(alpha[i] * factor);
     }
-    return { input: withColor(color, alpha), raw: { width, height, channels: 4 } };
+}
+
+/** The factor by which a warped layer is drawn larger than it is sampled. */
+export const WARP_OVERSAMPLE = 2;
+
+/**
+ * Carve a layer's letters: break their edges against coarse noise, thin them
+ * with fine noise and find the light lip below them.
+ *
+ * The letters are softened, and each pixel is kept only where the softened
+ * coverage exceeds `depth` times a coarse noise field, so an edge recedes
+ * where the noise is high and the solid middle of a stroke stays whole. A
+ * small blur then smooths the chipped edge. A fine noise field scales what is
+ * left between the bite's low and high values. The lip is the carving's
+ * coverage shifted down by the lip's offset, less the carving itself.
+ *
+ * @param {Uint8Array} alpha - The letters' coverage.
+ * @param {number} width - Its width.
+ * @param {number} height - Its height.
+ * @param {import("./image-recipes.mjs").Carving} chip - The carving.
+ * @param {number} scale - Pixels of this coverage per design pixel.
+ * @returns {Promise<{ink: Uint8Array, lip: Uint8Array|null}>} The carved
+ *   coverage and the lip's coverage, `null` without a lip.
+ */
+export async function carve(alpha, width, height, chip, scale) {
+    const soft = await blurred(alpha, width, height, chip.soften * scale);
+    const coarse = await noiseField(width, height, chip.seed, CHIP_STREAM, chip.wander * scale);
+    const kept = new Uint8Array(alpha.length);
+    for (let i = 0; i < kept.length; i++)
+        kept[i] = soft[i] > 0 && soft[i] / 255 > chip.depth * coarse[i] ? alpha[i] : 0;
+    const edged = await blurred(kept, width, height, chip.edge * scale);
+    const fine = await noiseField(width, height, chip.seed, BITE_STREAM, chip.biteGrain * scale);
+    const [low, high] = chip.bite;
+    const ink = new Uint8Array(alpha.length);
+    for (let i = 0; i < ink.length; i++)
+        ink[i] = Math.round(edged[i] * (low + (high - low) * fine[i]));
+    if (!chip.lip) return { ink, lip: null };
+    const drop = Math.max(1, Math.round(chip.lip.offset * scale));
+    const lip = new Uint8Array(alpha.length);
+    for (let y = drop; y < height; y++)
+        for (let x = 0; x < width; x++) {
+            const at = y * width + x;
+            lip[at] = Math.round(Math.max(0, ink[at - drop * width] - ink[at]) * chip.lip.opacity);
+        }
+    return { ink, lip };
+}
+
+/**
+ * Solve a square linear system by Gauss-Jordan elimination.
+ *
+ * @param {number[][]} matrix - The rows, each with its right-hand side last.
+ * @returns {number[]|null} The solution, or `null` for a singular system.
+ */
+function solve(matrix) {
+    const n = matrix.length;
+    for (let i = 0; i < n; i++) {
+        let pivot = i;
+        for (let r = i + 1; r < n; r++)
+            if (Math.abs(matrix[r][i]) > Math.abs(matrix[pivot][i])) pivot = r;
+        if (Math.abs(matrix[pivot][i]) < 1e-12) return null;
+        [matrix[i], matrix[pivot]] = [matrix[pivot], matrix[i]];
+        for (let r = 0; r < n; r++) {
+            if (r === i) continue;
+            const factor = matrix[r][i] / matrix[i][i];
+            for (let c = i; c <= n; c++) matrix[r][c] -= factor * matrix[i][c];
+        }
+    }
+    return matrix.map((row, i) => row[n] / row[i]);
+}
+
+/**
+ * Warp a straight layer onto a quadrilateral.
+ *
+ * Each output pixel is sampled four times. Each sample reads the straight
+ * layer through the perspective map from the quad back to the layer's
+ * rectangle, with bilinear interpolation.
+ *
+ * @param {Uint8Array} alpha - The straight layer's coverage.
+ * @param {number} width - Its width in pixels.
+ * @param {number} height - Its height in pixels.
+ * @param {number[][]} quad - The corners in output pixels: upper left, lower
+ *   left, lower right, upper right.
+ * @param {{width: number, height: number}} pixels - The output image's size.
+ * @returns {{alpha: Uint8Array, left: number, top: number, width: number, height: number}|null}
+ *   The warped coverage in the box that holds the quad, or `null` for a quad
+ *   that spans no area.
+ */
+export function warpAlpha(alpha, width, height, quad, pixels) {
+    const left = Math.max(0, Math.floor(Math.min(...quad.map((p) => p[0]))));
+    const top = Math.max(0, Math.floor(Math.min(...quad.map((p) => p[1]))));
+    const right = Math.min(pixels.width, Math.ceil(Math.max(...quad.map((p) => p[0]))));
+    const bottom = Math.min(pixels.height, Math.ceil(Math.max(...quad.map((p) => p[1]))));
+    const boxWidth = right - left;
+    const boxHeight = bottom - top;
+    if (boxWidth < 1 || boxHeight < 1) return null;
+    const local = quad.map(([x, y]) => [x - left, y - top]);
+    const source = [
+        [0, 0],
+        [0, height],
+        [width, height],
+        [width, 0],
+    ];
+    const rows = [];
+    for (let i = 0; i < 4; i++) {
+        const [x, y] = local[i];
+        const [u, v] = source[i];
+        rows.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u]);
+        rows.push([0, 0, 0, x, y, 1, -v * x, -v * y, v]);
+    }
+    const h = solve(rows);
+    if (!h) return null;
+    const centre = [
+        local.reduce((sum, p) => sum + p[0], 0) / 4,
+        local.reduce((sum, p) => sum + p[1], 0) / 4,
+    ];
+    const sign = Math.sign(h[6] * centre[0] + h[7] * centre[1] + 1);
+    const at = (x, y) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : alpha[y * width + x]);
+    const out = new Uint8Array(boxWidth * boxHeight);
+    const taps = [0.25, 0.75];
+    for (let j = 0; j < boxHeight; j++)
+        for (let i = 0; i < boxWidth; i++) {
+            let total = 0;
+            for (const ty of taps)
+                for (const tx of taps) {
+                    const x = i + tx;
+                    const y = j + ty;
+                    const w = h[6] * x + h[7] * y + 1;
+                    if (w * sign <= 1e-9) continue;
+                    const u = (h[0] * x + h[1] * y + h[2]) / w - 0.5;
+                    const v = (h[3] * x + h[4] * y + h[5]) / w - 0.5;
+                    const u0 = Math.floor(u);
+                    const v0 = Math.floor(v);
+                    const fu = u - u0;
+                    const fv = v - v0;
+                    total +=
+                        at(u0, v0) * (1 - fu) * (1 - fv) +
+                        at(u0 + 1, v0) * fu * (1 - fv) +
+                        at(u0, v0 + 1) * (1 - fu) * fv +
+                        at(u0 + 1, v0 + 1) * fu * fv;
+                }
+            out[j * boxWidth + i] = Math.round(total / 4);
+        }
+    return { alpha: out, left, top, width: boxWidth, height: boxHeight };
+}
+
+/**
+ * Turn a text layer's SVG into the composite inputs that draw it.
+ *
+ * A layer with no raster effect is the SVG itself. Otherwise the layer's
+ * coverage is read from the SVG and passes through these steps in order:
+ * brush blur and gain, carving, perspective warp, ink texture. A carving with
+ * a lip adds a second input for the lip.
+ *
+ * @param {string} svg - The layer's SVG. It covers the output image, or the
+ *   straight rectangle of a warp at `oversample` times the output scale.
+ * @param {import("./image-recipes.mjs").TextLayer} layer - The layer.
+ * @param {{scale: number, oversample: number, pixels: {width: number, height: number}}} frame -
+ *   Rendered pixels per design pixel, the oversampling of a warped layer, and
+ *   the output image's size.
+ * @returns {Promise<{input: Buffer, raw?: {width: number, height: number, channels: 4}, blend: string, left: number, top: number}[]>}
+ *   The inputs, ink first.
+ */
+export async function inkInputs(svg, layer, { scale, oversample, pixels }) {
+    const { jitter, chip, texture, warp } = layer;
+    const blur = jitter?.blur ?? 0;
+    const gain = jitter?.gain ?? 1;
+    if (!chip && !texture && !warp && blur === 0 && gain === 1)
+        return [{ input: Buffer.from(svg), blend: layer.blend, left: 0, top: 0 }];
+    const drawn = await svgAlpha(svg);
+    let alpha = drawn.alpha;
+    let { width, height } = drawn;
+    const straight = scale * oversample;
+    if (blur > 0) alpha = await blurred(alpha, width, height, blur * straight);
+    if (gain !== 1)
+        for (let i = 0; i < alpha.length; i++)
+            alpha[i] = Math.min(255, Math.round(alpha[i] * gain));
+    let lip = null;
+    if (chip) ({ ink: alpha, lip } = await carve(alpha, width, height, chip, straight));
+    let left = 0;
+    let top = 0;
+    if (warp) {
+        const quad = warp.quad.map(([x, y]) => [x * scale, y * scale]);
+        const ink = warpAlpha(alpha, width, height, quad, pixels);
+        if (!ink) return [];
+        if (lip) lip = warpAlpha(lip, width, height, quad, pixels)?.alpha ?? null;
+        ({ alpha, left, top, width, height } = ink);
+    }
+    if (texture) await textureAlpha(alpha, width, height, texture, scale);
+    const raw = { width, height, channels: /** @type {4} */ (4) };
+    const inputs = [{ input: withColor(layer.color, alpha), raw, blend: layer.blend, left, top }];
+    if (lip && chip?.lip)
+        inputs.push({ input: withColor(chip.lip.color, lip), raw, blend: "over", left, top });
+    return inputs;
 }
 
 /**

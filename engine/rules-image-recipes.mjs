@@ -104,6 +104,10 @@ export const IMAGE_RECIPE_RULES = ownedBy(
             description: "A composed recipe's seals lie inside its size.",
         },
         {
+            code: "image-recipe.warp-outside",
+            description: "A composed recipe's perspective warp lies inside its size.",
+        },
+        {
             code: "image-recipe.fonts-pin-missing",
             description:
                 "A recipe that sets text or seals, or runs a script with a font, builds with a pinned fonts zip.",

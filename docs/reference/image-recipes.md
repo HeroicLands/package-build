@@ -6,12 +6,12 @@ A package that ships images can derive some of them in the build. A **recipe** i
 
 There are two kinds of recipe:
 
-- A **composed** recipe takes a master image, cuts a crop from it, resizes it, sets text on it from a font and an encoding, and stamps seals on it.
+- A **composed** recipe takes a master image, cuts a crop from it, resizes it, sets text on it from a font and an encoding, and stamps seals on it. A text layer can jitter its glyphs, thicken them, carve them like letters cut in stone and warp them onto a slanted plane.
 - A **drawn** recipe runs a script that draws the image. The recipe declares the script, its input files and the fonts it needs.
 
 Every recipe names the image it makes by an address, `<package>-none-image-<shortcode>`. The same recipe renders once for each [image profile](image-profiles.md). The profile fixes the pixel size and the AI rule.
 
-The recipe code lives in `engine/image-recipes` (the schema), `engine/image-recipe-render` (the executor) and `engine/image-recipe-effects` (ink texture and seals).
+The recipe code lives in `engine/image-recipes` (the schema), `engine/image-recipe-render` (the executor) and `engine/image-recipe-effects` (ink texture, glyph jitter, carved letters, perspective warp and seals).
 
 ## Where recipes live
 
@@ -77,21 +77,28 @@ The cut is resized to the profile's pixel size with a Lanczos filter. The pixel 
 
 Text is set from the outlines of the face in the pinned fonts zip. The build draws each glyph as a vector path, so no font on the machine takes part. The text is drawn at the design size and scaled with the picture, so it is as sharp in the book as on screen.
 
-| Key           | Type                       | Required | Meaning                                                                         |
-| ------------- | -------------------------- | -------- | ------------------------------------------------------------------------------- |
-| `font`        | string                     | yes      | The face's slug in `fonts.json`, such as `teng-chou`.                           |
-| `encoding`    | string                     | no       | An encoding document's address, or `default`. The default is `default`.         |
-| `lines`       | list                       | yes      | Each line is text, or a mapping with `codes`.                                   |
-| `direction`   | `vertical` or `horizontal` | yes      | Whether a line runs down a column or along a row.                               |
-| `progression` | `rtl` or `ltr`             | no       | For `vertical` lines, the way columns follow one another. The default is `rtl`. |
-| `x`, `y`      | number                     | yes      | The origin, in design pixels. See below.                                        |
-| `size`        | positive number            | yes      | The em size in design pixels.                                                   |
-| `step`        | positive number            | no       | The distance from one cell of a line to the next. The default is `size`.        |
-| `pitch`       | positive number            | yes      | The distance from one line to the next.                                         |
-| `color`       | `#rrggbb`                  | yes      | The ink colour.                                                                 |
-| `opacity`     | number above 0, at most 1  | no       | The ink's opacity. The default is 1.                                            |
-| `blend`       | `over` or `multiply`       | no       | How the ink meets the picture. The default is `over`.                           |
-| `texture`     | mapping                    | no       | How the ink takes on the paper. See [Ink texture](#ink-texture).                |
+| Key           | Type                       | Required       | Meaning                                                                                                          |
+| ------------- | -------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `font`        | string                     | yes            | The face's slug in `fonts.json`, such as `teng-chou`.                                                            |
+| `encoding`    | string                     | no             | An encoding document's address, or `default`. The default is `default`.                                          |
+| `lines`       | list                       | yes            | Each line is text, or a mapping with `codes`.                                                                    |
+| `direction`   | `vertical` or `horizontal` | yes            | Whether a line runs down a column or along a row.                                                                |
+| `progression` | `rtl` or `ltr`             | no             | For `vertical` lines, the way columns follow one another. The default is `rtl`.                                  |
+| `x`, `y`      | number                     | yes            | The origin, in design pixels. See below.                                                                         |
+| `size`        | positive number            | yes            | The em size in design pixels.                                                                                    |
+| `step`        | positive number            | no             | The distance from one cell of a line to the next. The default is `size`.                                         |
+| `pitch`       | positive number            | yes            | The distance from one line to the next.                                                                          |
+| `color`       | `#rrggbb`                  | yes            | The ink colour.                                                                                                  |
+| `opacity`     | number above 0, at most 1  | no             | The ink's opacity. The default is 1.                                                                             |
+| `blend`       | `over` or `multiply`       | no             | How the ink meets the picture. The default is `over`.                                                            |
+| `texture`     | mapping                    | no             | How the ink takes on the paper. See [Ink texture](#ink-texture).                                                 |
+| `weight`      | number, 0 to 20            | no             | Thickens every stroke. See [Stroke weight](#stroke-weight). The default is 0.                                    |
+| `centering`   | `metrics` or `ink`         | no             | How a glyph is centred in its cell. See [Centring and spacing](#centring-and-spacing). The default is `metrics`. |
+| `spacing`     | `step` or `advance`        | no             | How the cells of a line are spaced. The default is `step`.                                                       |
+| `span`        | positive number            | with `advance` | The length of a line in design pixels.                                                                           |
+| `jitter`      | mapping                    | no             | Seeded variation in each glyph. See [Glyph jitter](#glyph-jitter).                                               |
+| `chip`        | mapping                    | no             | Carved-letter wear. See [Carved letters](#carved-letters).                                                       |
+| `warp`        | mapping                    | no             | Maps the layer onto a quadrilateral. See [Perspective warp](#perspective-warp).                                  |
 
 **Lines.** A line given as text is passed through the encoding. The encoding turns the roman text into the face's code points. With `encoding: default` the text is taken as written, so it may hold the face's code points directly. A line given as `{codes: ["F1013", "F1014"]}` lists hexadecimal code points and skips the encoding. A space leaves an empty cell.
 
@@ -99,7 +106,9 @@ Text is set from the outlines of the face in the pinned fonts zip. The build dra
 
 **Blend.** `multiply` multiplies the ink into the picture, so the ground shows through it. `over` lays the ink on top.
 
-Lettering that needs jitter, thickened strokes, a perspective warp or retouching is a drawn recipe.
+Lettering that needs retouching of the picture is a drawn recipe.
+
+A text layer draws in this order: the glyphs with their jitter and weight, the brush blur and gain, the carving, the warp and then the ink texture.
 
 ### Ink texture
 
@@ -129,6 +138,156 @@ text:
 ```
 
 The noise is drawn at the rendered pixel size, and the blurs scale with the picture. A render for the book has a different pattern from a render for the screen, with the same character.
+
+### Stroke weight
+
+`weight` grows every stroke of every glyph outwards by that many design pixels, with round corners. The face's own weight is `0`. A weight of 1 adds one design pixel to each side of a stroke, so a stroke gets two pixels wider.
+
+```yaml
+text:
+  - font: teng-chou
+    lines: [{ codes: ["F1013"] }]
+    direction: vertical
+    x: 900
+    y: 80
+    size: 96
+    pitch: 120
+    color: "#2c1f18"
+    weight: 0.7
+```
+
+### Centring and spacing
+
+By default a glyph sits in its cell by the face's own metrics: its advance width is centred, and its vertical place comes from the face. `centering: ink` centres the glyph's ink box in its cell instead, so every glyph looks centred whatever its side bearings are. In a `horizontal` line the glyphs keep one baseline: the ink box of the whole line is centred on the line, and each glyph's ink is centred across its own cell.
+
+By default a line's cells are `step` apart. `spacing: advance` is for `horizontal` lines. Each glyph takes a cell as wide as its advance width, and the build spreads the gaps evenly so the line runs exactly `span` design pixels from `x`. Whitespace is dropped. A line of one glyph starts at `x`.
+
+```yaml
+text:
+  - font: semaron-kuriale
+    lines: ["Seldan ul verosai"]
+    encoding: demo-note-doc-semaronenc
+    direction: horizontal
+    x: 20
+    y: 30
+    size: 26
+    pitch: 40
+    color: "#56524d"
+    centering: ink
+    spacing: advance
+    span: 600
+```
+
+### Glyph jitter
+
+A text layer's `jitter` varies each glyph, as a hand does. Each amplitude is a greatest deviation, and each glyph draws its own value between minus and plus that amplitude. Glyphs are drawn in reading order, so the same seed gives the same glyphs the same draws. A glyph turns about the centre of its ink box.
+
+| Key        | Type                  | Required | Meaning                                                                                               |
+| ---------- | --------------------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| `seed`     | integer, 0 to 2^32 -1 | yes      | Fixes the draws.                                                                                      |
+| `size`     | number, 0 to 1        | no       | The fraction a glyph's size may vary by. The default is 0.                                            |
+| `rotation` | number, 0 to 45       | no       | Degrees a glyph may turn. The default is 0.                                                           |
+| `density`  | list of two numbers   | no       | The least and greatest opacity of a glyph's ink, each above 0 and at most 1. The default is `[1, 1]`. |
+| `offsetX`  | number, 0 or more     | no       | Design pixels a glyph may move sideways. The default is 0.                                            |
+| `offsetY`  | number, 0 or more     | no       | Design pixels a glyph may move up or down. The default is 0.                                          |
+| `blur`     | number, 0 or more     | no       | The brush blur's sigma in design pixels. The default is 0.                                            |
+| `gain`     | positive number       | no       | The factor the blurred ink's opacity is multiplied by, up to full opacity. The default is 1.          |
+
+`blur` and `gain` give brush ink. The blur softens the glyph edges, and a gain above 1 brings the ink's body back to full strength. They act on the whole layer after the glyphs are drawn, so a glyph's `density` is already part of the pixels they act on.
+
+```yaml
+text:
+  - font: teng-chou
+    lines: [{ codes: ["F1013", "F1014"] }]
+    direction: vertical
+    x: 900
+    y: 80
+    size: 60
+    step: 62
+    pitch: 80
+    color: "#2c1f18"
+    weight: 0.7
+    jitter:
+      {
+        seed: 4213,
+        size: 0.035,
+        rotation: 1.6,
+        density: [0.9, 0.97],
+        offsetX: 2.5,
+        offsetY: 2.5,
+        blur: 0.7,
+        gain: 1.18,
+      }
+```
+
+### Carved letters
+
+A text layer's `chip` wears the letters as a carving wears. The build softens the letters, then keeps each pixel only where the softened ink is stronger than `depth` times a field of coarse seeded noise. An edge recedes where the noise is high, and the solid middle of a stroke stays whole. A small blur smooths the chipped edge. A second, fine field of seeded noise then thins what is left, so the cut bites unevenly. A `lip` is a light line just below the cut, where the stone catches the light.
+
+| Key         | Type                  | Required | Meaning                                                                                                                                                                    |
+| ----------- | --------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `seed`      | integer, 0 to 2^32 -1 | yes      | Fixes the noise.                                                                                                                                                           |
+| `depth`     | number, 0 to 1        | no       | How far the coarse noise may eat into an edge. The default is 0.5.                                                                                                         |
+| `wander`    | positive number       | no       | The coarse noise's blur in design pixels: the size of a chip. The default is 1.5.                                                                                          |
+| `soften`    | positive number       | no       | The blur that softens the letters before the noise cuts them. The default is 0.6.                                                                                          |
+| `edge`      | positive number       | no       | The blur that smooths a chipped edge. The default is 0.25.                                                                                                                 |
+| `bite`      | list of two numbers   | no       | The least and greatest fraction of ink the fine noise leaves, from 0 to 1. The default is `[0.6, 1]`.                                                                      |
+| `biteGrain` | positive number       | no       | The fine noise's blur in design pixels. The default is 0.4.                                                                                                                |
+| `lip`       | mapping               | no       | The light lip: `color` (`#rrggbb`, required), `opacity` (above 0, at most 1, default 0.6) and `offset`, the distance below the cut in design pixels (positive, default 1). |
+
+The lip is drawn over the picture whatever the layer's `blend`, and the `opacity` of the layer does not change it.
+
+```yaml
+text:
+  - font: semaron-kuriale
+    lines: ["Seldan ul verosai"]
+    encoding: demo-note-doc-semaronenc
+    direction: horizontal
+    x: 20
+    y: 30
+    size: 26
+    pitch: 40
+    color: "#56524d"
+    weight: 0.5
+    chip:
+      seed: 11
+      depth: 0.5
+      lip: { color: "#e8e4da", opacity: 0.6, offset: 1 }
+```
+
+### Perspective warp
+
+A text layer's `warp` lays the layer out in a straight rectangle and then maps the rectangle onto a four-sided shape of the picture. It makes lettering follow a slanted plane, such as the band of a building seen at an angle. It replaces placing single glyphs by hand.
+
+| Key      | Type            | Required | Meaning                                                                                                   |
+| -------- | --------------- | -------- | --------------------------------------------------------------------------------------------------------- |
+| `quad`   | four `[x, y]`   | yes      | The corners in design pixels: upper left, lower left, lower right, upper right. The shape must be convex. |
+| `width`  | positive number | yes      | The straight rectangle's width in design pixels.                                                          |
+| `height` | positive number | yes      | The straight rectangle's height in design pixels.                                                         |
+
+Inside a warped layer, `x` and `y` and every other length are measured in the straight rectangle, whose upper left corner is the origin. The layer's ink, chipping and lip are made straight and then warped, and the ink texture is applied afterwards at the picture's own scale. The warp changes pixels only inside the box that holds the quad. A quad that leaves the recipe's `size` raises `image-recipe.warp-outside`.
+
+```yaml
+text:
+  - font: semaron-kuriale
+    lines: ["Seldan ul verosai ol Orzara"]
+    encoding: demo-note-doc-semaronenc
+    direction: horizontal
+    x: 0
+    y: 15
+    size: 26
+    pitch: 30
+    color: "#56524d"
+    centering: ink
+    spacing: advance
+    span: 610
+    weight: 0.5
+    chip: { seed: 11, lip: { color: "#e8e4da" } }
+    warp:
+      quad: [[1468, 1242], [1468, 1272], [2146, 1309], [2146, 1280]]
+      width: 678
+      height: 30
+```
 
 ### Seals
 
@@ -272,6 +431,7 @@ Every problem is a finding with a rule code. A finding stops that recipe and pro
 | `image-recipe.crop-outside`               | The crop box leaves the master.                                           |
 | `image-recipe.crop-aspect`                | The crop box has another aspect than `size`.                              |
 | `image-recipe.seal-outside`               | A seal's box leaves the recipe's `size`.                                  |
+| `image-recipe.warp-outside`               | A text layer's warp quad leaves the recipe's `size`.                      |
 | `image-recipe.fonts-pin-missing`          | A font is needed and the configuration pins no fonts zip.                 |
 | `image-recipe.fonts-unfetched`            | The pinned zip is not in the cache.                                       |
 | `image-recipe.font-unknown`               | The face is not listed, or has no TrueType file.                          |
@@ -313,6 +473,6 @@ The executor writes one file per recipe and profile into `outDir`. Where `outDir
 
 ## Determinism
 
-A composed recipe gives the same bytes when the master, the fonts, the recipe, the configured sizes and the image library build are the same. The crop, the Lanczos resize, the glyph paths, the blend and the PNG and WebP encoders have no random or time-dependent step, and the output carries no metadata or timestamp. The ink texture and the seals draw noise from a small integer generator started from the seed in the recipe, so they repeat too. A different build of the image library (sharp, libvips and the SVG and WebP code inside it) can round differently and give other bytes.
+A composed recipe gives the same bytes when the master, the fonts, the recipe, the configured sizes and the image library build are the same. The crop, the Lanczos resize, the glyph paths, the blend and the PNG and WebP encoders have no random or time-dependent step, and the output carries no metadata or timestamp. The ink texture, glyph jitter, carved letters and seals draw from a small integer generator started from the seed in the recipe, so they repeat too. Each effect has its own seed and its own stream, so changing one effect does not change the draws of another. The perspective warp has no random step. A different build of the image library (sharp, libvips and the SVG and WebP code inside it) can round differently and give other bytes.
 
 A drawn recipe is as deterministic as its script. The build sets the environment variables above to help, but it cannot make a script repeatable.

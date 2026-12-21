@@ -17,7 +17,7 @@
  * {@link renderImageRecipe} renders one validated recipe for one image
  * profile and writes one file. A `composed` recipe cuts and resizes its
  * master, sets each text layer in a face of the pinned fonts zip, with an
- * optional ink texture, and stamps its seals. A
+ * optional ink texture, jitter, weight, carving and perspective warp, and stamps its seals. A
  * `drawn` recipe runs its declared script and re-encodes what the script
  * writes.
  *
@@ -32,7 +32,7 @@
  *   master, fonts, recipe, sizes and image library build: the crop, the
  *   Lanczos resize, the glyph paths, the blend and the encoders have no random
  *   or time-dependent step, and the noise of an ink texture or a seal comes
- *   from the seed the recipe gives. Another build of the image library (libvips, and
+ *   from the seeds the recipe gives. Another build of the image library (libvips, and
  *   the SVG and WebP code inside it) may round differently. A drawn recipe is
  *   as deterministic as its script.
  *
@@ -48,7 +48,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import { encodeText } from "./encoding.mjs";
-import { sealPaste, textureInk } from "./image-recipe-effects.mjs";
+import { glyphJitter, inkInputs, sealPaste, WARP_OVERSAMPLE } from "./image-recipe-effects.mjs";
 import { cachedPinnedFontsDir } from "./fonts-pin.mjs";
 import { masterChecksum } from "./art-master-identity.mjs";
 import { provenanceAi } from "./art-provenance-core.mjs";
@@ -232,6 +232,10 @@ function textLayerSvg(
     const encoding =
         layer.encoding === "default" ? undefined : context.encodings?.get(layer.encoding);
     const marks = [];
+    const weight = layer.weight ?? 0;
+    const jitter = layer.jitter;
+    const draw = jitter ? glyphJitter(jitter.seed) : undefined;
+    const ink = layer.centering === "ink";
     layer.lines.forEach((line, lineIndex) => {
         let characters;
         if ("codes" in line) characters = line.codes.map((point) => String.fromCodePoint(point));
@@ -262,6 +266,9 @@ function textLayerSvg(
             }
         }
         const step = fit ? view.height / characters.length : layer.step;
+        const advancing = layer.spacing === "advance";
+        /** @type {{glyph: import("./font-outlines.mjs").Glyph, cell: number}[]} */
+        const run = [];
         characters.forEach((character, cell) => {
             if (/\s/u.test(character)) return;
             const point = /** @type {number} */ (character.codePointAt(0));
@@ -277,30 +284,79 @@ function textLayerSvg(
                 );
                 return;
             }
-            if (!glyph.d) return;
+            run.push({ glyph, cell });
+        });
+        let gap = 0;
+        if (advancing) {
+            const total = run.reduce((sum, item) => sum + item.glyph.advance * scale, 0);
+            gap = run.length > 1 ? (layer.span - total) / (run.length - 1) : 0;
+        }
+        const inked = run.filter((item) => item.glyph.ink);
+        const lineMid =
+            inked.length ?
+                (Math.min(...inked.map((item) => item.glyph.ink.top)) +
+                    Math.max(...inked.map((item) => item.glyph.ink.bottom))) /
+                2
+            :   0;
+        let along = 0;
+        for (const { glyph, cell } of run) {
+            const cellStart = advancing ? layer.x + along : layer.x + cell * step;
+            const cellLength = advancing ? glyph.advance * scale : step;
+            along += glyph.advance * scale + gap;
+            if (!glyph.d) continue;
+            const mid = glyph.ink ? (glyph.ink.left + glyph.ink.right) / 2 : 0;
+            const midY = glyph.ink ? (glyph.ink.top + glyph.ink.bottom) / 2 : 0;
             let originX;
             let baseline;
             if (layer.direction === "vertical") {
                 const centre =
                     layer.x + (layer.progression === "rtl" ? -1 : 1) * lineIndex * layer.pitch;
                 const top = layer.y + cell * step + (step - layer.size) / 2;
-                originX = centre - (glyph.advance * scale) / 2;
-                baseline = top + glyph.top * scale;
+                if (ink) {
+                    originX = centre - mid * scale;
+                    baseline = layer.y + cell * step + step / 2 - midY * scale;
+                } else {
+                    originX = centre - (glyph.advance * scale) / 2;
+                    baseline = top + glyph.top * scale;
+                }
             } else {
                 const centre = layer.y + lineIndex * layer.pitch;
-                const left = layer.x + cell * step;
-                originX = left + (step - glyph.advance * scale) / 2;
-                baseline = centre - layer.size / 2 + glyph.top * scale;
+                if (ink) {
+                    originX = cellStart + cellLength / 2 - mid * scale;
+                    baseline = centre - lineMid * scale;
+                } else {
+                    originX = cellStart + (cellLength - glyph.advance * scale) / 2;
+                    baseline = centre - layer.size / 2 + glyph.top * scale;
+                }
             }
-            marks.push(
-                `<path transform="translate(${num(originX)} ${num(baseline)}) scale(${num(scale)})" d="${glyph.d}"/>`,
-            );
-        });
+            let transform = `translate(${num(originX)} ${num(baseline)}) scale(${num(scale)})`;
+            let extra = "";
+            let factor = 1;
+            if (draw && jitter) {
+                const draws = draw();
+                factor = 1 + jitter.size * draws.size;
+                const density =
+                    jitter.density[0] + (jitter.density[1] - jitter.density[0]) * draws.density;
+                const cx = originX + mid * scale + jitter.offsetX * draws.x;
+                const cy = baseline + midY * scale + jitter.offsetY * draws.y;
+                transform =
+                    `translate(${num(cx)} ${num(cy)}) rotate(${num(jitter.rotation * draws.rotation)}) ` +
+                    `scale(${num(scale * factor)}) translate(${num(-mid)} ${num(-midY)})`;
+                extra = ` opacity="${num(density)}"`;
+            }
+            if (weight > 0)
+                extra += ` stroke="${layer.color}" stroke-width="${num((2 * weight) / (scale * factor))}" stroke-linejoin="round"`;
+            marks.push(`<path transform="${transform}"${extra} d="${glyph.d}"/>`);
+        }
     });
+    const opacity =
+        weight > 0 || jitter ?
+            `opacity="${num(layer.opacity)}"`
+        :   `fill-opacity="${num(layer.opacity)}"`;
     return (
         `<svg xmlns="http://www.w3.org/2000/svg" width="${pixels.width}" height="${pixels.height}" ` +
         `viewBox="0 0 ${view.width} ${view.height}" preserveAspectRatio="none">` +
-        `<g fill="${layer.color}" fill-opacity="${num(layer.opacity)}">${marks.join("")}</g></svg>`
+        `<g fill="${layer.color}" ${opacity}>${marks.join("")}</g></svg>`
     );
 }
 
@@ -503,6 +559,15 @@ async function renderComposed(recipe, profile, context) {
         const inputs = [];
         const scale = pixels.width / recipe.size.width;
         for (const [index, layer] of layers.entries()) {
+            const oversample = layer.warp ? WARP_OVERSAMPLE : 1;
+            const view = layer.warp ?? recipe.size;
+            const drawn =
+                layer.warp ?
+                    {
+                        width: Math.max(1, Math.round(view.width * scale * oversample)),
+                        height: Math.max(1, Math.round(view.height * scale * oversample)),
+                    }
+                :   pixels;
             const svg = textLayerSvg(
                 recipe,
                 profile.name,
@@ -510,11 +575,12 @@ async function renderComposed(recipe, profile, context) {
                 `text[${index}]`,
                 /** @type {string} */ (faces.get(layer.font)),
                 context,
-                pixels,
+                drawn,
                 findings,
+                { width: view.width, height: view.height },
             );
-            const ink = await textureInk(svg, layer.color, layer.texture, scale);
-            inputs.push({ ...ink, blend: layer.blend, left: 0, top: 0 });
+            if (findings.length) continue;
+            inputs.push(...(await inkInputs(svg, layer, { scale, oversample, pixels })));
         }
         for (const [index, seal] of seals.entries()) {
             const box = sealBox(seal, pixels, scale);

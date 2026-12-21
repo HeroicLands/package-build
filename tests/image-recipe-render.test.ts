@@ -878,3 +878,348 @@ describe("ink texture and seals", () => {
         expect(glyph.output).toBeUndefined();
     });
 });
+
+describe("lettering effects", () => {
+    const render = async (extra: object, out: string, profile = "foundry") => {
+        const { master, reference } = await writeMaster("oak-door", false);
+        const pinned = pinFonts();
+        return renderImageRecipe(recipeOf(base(reference, extra)), profile, {
+            rootDir: root,
+            config: pinned,
+            masters: [master],
+            encodings: compileEncodings(pinned),
+            outDir: path.join(root, out),
+        });
+    };
+    const raw = async (file: string) => (await sharp(file).raw().toBuffer()) as Buffer;
+    const changed = (a: Buffer, b: Buffer) => {
+        let count = 0;
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) count++;
+        return count;
+    };
+    /** The box of near-black pixels, and how many there are. */
+    const inkBox = async (file: string) => {
+        const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true });
+        let left = info.width;
+        let right = -1;
+        let top = info.height;
+        let bottom = -1;
+        let count = 0;
+        for (let y = 0; y < info.height; y++)
+            for (let x = 0; x < info.width; x++) {
+                const at = (y * info.width + x) * info.channels;
+                if (data[at] < 100 && data[at + 1] < 100 && data[at + 2] < 100) {
+                    count++;
+                    left = Math.min(left, x);
+                    right = Math.max(right, x);
+                    top = Math.min(top, y);
+                    bottom = Math.max(bottom, y);
+                }
+            }
+        return { left, right, top, bottom, count };
+    };
+    const glyphs = (extra: object = {}) =>
+        lettering({
+            lines: [{ codes: ["F1013", "F1013"] }],
+            encoding: undefined,
+            size: 40,
+            step: 50,
+            x: 60,
+            y: 125,
+            direction: "horizontal",
+            pitch: 60,
+            ...extra,
+        });
+    const jitter = (extra: object = {}) => ({
+        seed: 5,
+        size: 0.2,
+        rotation: 10,
+        density: [0.6, 1],
+        offsetX: 3,
+        offsetY: 3,
+        ...extra,
+    });
+    const chip = (extra: object = {}) => ({ seed: 9, depth: 0.8, wander: 1, ...extra });
+    const warp = (extra: object = {}) => ({
+        quad: [
+            [30, 60],
+            [30, 110],
+            [170, 150],
+            [170, 90],
+        ],
+        width: 140,
+        height: 50,
+        ...extra,
+    });
+    const warped = (extra: object = {}) =>
+        glyphs({ x: 20, y: 25, size: 40, step: 50, warp: warp(), ...extra });
+    const inkOf = async (extra: object, out: string) =>
+        inkBox((await render({ text: [glyphs(extra)] }, out)).output!.file);
+
+    it("jitters each glyph the same way in each run, and by seed", async () => {
+        const plain = await render({ text: [glyphs()] }, "plain");
+        const make = (out: string, seed = 5) =>
+            render({ text: [glyphs({ jitter: jitter({ seed }) })] }, out);
+        const first = await make("a");
+        const second = await make("b");
+        const other = await make("c", 6);
+        expect(first.findings).toEqual([]);
+        expect(first.output!.sha256).toBe(second.output!.sha256);
+        expect(first.output!.sha256).not.toBe(plain.output!.sha256);
+        expect(first.output!.sha256).not.toBe(other.output!.sha256);
+        expect(
+            changed(await raw(first.output!.file), await raw(plain.output!.file)),
+        ).toBeGreaterThan(0);
+    });
+
+    it("moves a glyph no farther than its offset", async () => {
+        const still = await inkOf({}, "still");
+        const moved = await inkOf({ jitter: { seed: 2, offsetX: 4, offsetY: 4 } }, "moved");
+        expect(Math.abs(moved.left - still.left)).toBeLessThanOrEqual(5);
+        expect(Math.abs(moved.top - still.top)).toBeLessThanOrEqual(5);
+        expect(moved.count).toBeGreaterThan(0);
+    });
+
+    it("blurs a brush glyph and lifts its density with gain", async () => {
+        const sharpInk = (await inkOf({ jitter: { seed: 1 } }, "sharp")).count;
+        const blurry = (await inkOf({ jitter: { seed: 1, blur: 2 } }, "blur")).count;
+        const boosted = (await inkOf({ jitter: { seed: 1, blur: 2, gain: 1.6 } }, "gain")).count;
+        expect(blurry).toBeLessThan(sharpInk);
+        expect(boosted).toBeGreaterThan(blurry);
+    });
+
+    it("thickens strokes by the weight", async () => {
+        const none = (await inkOf({ weight: 0 }, "w0")).count;
+        const some = (await inkOf({ weight: 1 }, "w1")).count;
+        const more = (await inkOf({ weight: 2.5 }, "w2")).count;
+        expect(some).toBeGreaterThan(none);
+        expect(more).toBeGreaterThan(some);
+    });
+
+    it("warps a layer onto a quad and leaves the rest of the picture alone", async () => {
+        const none = await render({}, "none");
+        const make = (out: string) => render({ text: [warped()] }, out);
+        const first = await make("a");
+        const second = await make("b");
+        expect(first.findings).toEqual([]);
+        expect(first.output!.sha256).toBe(second.output!.sha256);
+        const before = await sharp(none.output!.file).raw().toBuffer({ resolveWithObject: true });
+        const after = await sharp(first.output!.file).raw().toBuffer({ resolveWithObject: true });
+        let inside = 0;
+        let outside = 0;
+        for (let y = 0; y < before.info.height; y++)
+            for (let x = 0; x < before.info.width; x++) {
+                const at = (y * before.info.width + x) * before.info.channels;
+                if (before.data[at] === after.data[at]) continue;
+                if (x >= 29 && x <= 171 && y >= 59 && y <= 151) inside++;
+                else outside++;
+            }
+        expect(outside).toBe(0);
+        expect(inside).toBeGreaterThan(0);
+    });
+
+    it("slants the lettering with the quad", async () => {
+        const levelQuad = [
+            [30, 80],
+            [30, 130],
+            [170, 130],
+            [170, 80],
+        ];
+        const level = await inkBox(
+            (await render({ text: [warped({ warp: warp({ quad: levelQuad }) })] }, "level")).output!
+                .file,
+        );
+        const slanted = await inkBox((await render({ text: [warped()] }, "slant")).output!.file);
+        expect(level.bottom - level.top).toBeLessThan(slanted.bottom - slanted.top);
+    });
+
+    it("carves chipped edges and a lip, the same way each run", async () => {
+        const plain = await render({ text: [glyphs()] }, "plain");
+        const make = (out: string, extra: object = {}) =>
+            render({ text: [glyphs({ chip: chip(extra) })] }, out);
+        const first = await make("a");
+        const second = await make("b");
+        const other = await make("c", { seed: 10 });
+        const lipped = await make("d", { lip: { color: "#00ff00", offset: 2, opacity: 1 } });
+        expect(first.findings).toEqual([]);
+        expect(first.output!.sha256).toBe(second.output!.sha256);
+        expect(first.output!.sha256).not.toBe(plain.output!.sha256);
+        expect(first.output!.sha256).not.toBe(other.output!.sha256);
+        const eaten =
+            (await inkBox(plain.output!.file)).count - (await inkBox(first.output!.file)).count;
+        expect(eaten).toBeGreaterThan(0);
+        const { data, info } = await sharp(lipped.output!.file)
+            .raw()
+            .toBuffer({ resolveWithObject: true });
+        let green = 0;
+        for (let i = 0; i < data.length; i += info.channels)
+            if (data[i + 1] > 200 && data[i] < 100 && data[i + 2] < 100) green++;
+        expect(green).toBeGreaterThan(0);
+    });
+
+    it("carves a warped layer with a lip, jitter and texture, the same way each run", async () => {
+        const make = (out: string) =>
+            render(
+                {
+                    text: [
+                        warped({
+                            chip: chip({ lip: { color: "#e8e4da" } }),
+                            jitter: jitter(),
+                            texture: { seed: 3 },
+                        }),
+                    ],
+                },
+                out,
+            );
+        const first = await make("a");
+        const second = await make("b");
+        expect(first.findings).toEqual([]);
+        expect(first.output!.sha256).toBe(second.output!.sha256);
+    });
+
+    it("centres each glyph's ink box in its cell when asked", async () => {
+        const column = { direction: "vertical", x: 100, y: 30 };
+        const ink = await inkOf({ ...column, centering: "ink" }, "i");
+        expect(ink.count).toBeGreaterThan(0);
+        expect(Math.abs((ink.left + ink.right) / 2 - 100)).toBeLessThanOrEqual(1.5);
+        const row = await inkOf({ centering: "ink", lines: [{ codes: ["F1013"] }] }, "r");
+        expect(Math.abs((row.left + row.right) / 2 - 85)).toBeLessThanOrEqual(1.5);
+        expect(Math.abs((row.top + row.bottom) / 2 - 125)).toBeLessThanOrEqual(1.5);
+    });
+
+    it("spaces a line by advance width across its span", async () => {
+        const stepped = await inkOf({}, "step");
+        const spread = await inkOf({ spacing: "advance", span: 120 }, "adv");
+        expect(spread.left).toBeGreaterThanOrEqual(58);
+        expect(spread.right).toBeLessThanOrEqual(182);
+        expect(`${spread.left},${spread.right}`).not.toBe(`${stepped.left},${stepped.right}`);
+    });
+});
+
+describe("lettering effect schema", () => {
+    const check = (extra: object) =>
+        validateImageRecipe(
+            {
+                kind: "composed",
+                address: "demo-none-image-door",
+                size: { width: 200, height: 250 },
+                master: `assets/masters/non-ai/oak-door.png#sha256:${"a".repeat(64)}`,
+                text: [lettering(extra)],
+            },
+            { file: "door.yaml", contentPackage: "demo" },
+        );
+    const rules = (extra: object) => check(extra).findings.map((found) => found.rule);
+
+    it("accepts every effect and fills its defaults", () => {
+        const { recipe, findings } = check({
+            weight: 1.5,
+            centering: "ink",
+            direction: "horizontal",
+            spacing: "advance",
+            span: 120,
+            jitter: { seed: 1, rotation: 2, density: [0.8, 1] },
+            chip: { seed: 2, lip: { color: "#E8E4DA" } },
+            warp: {
+                quad: [
+                    [10, 10],
+                    [10, 50],
+                    [90, 60],
+                    [90, 20],
+                ],
+                width: 80,
+                height: 40,
+            },
+        });
+        expect(findings).toEqual([]);
+        const layer = recipe!.text![0];
+        expect(layer).toMatchObject({ weight: 1.5, centering: "ink", spacing: "advance" });
+        expect(layer.jitter).toMatchObject({ size: 0, blur: 0, gain: 1, density: [0.8, 1] });
+        expect(layer.chip).toMatchObject({ depth: 0.5, bite: [0.6, 1] });
+        expect(layer.chip!.lip).toEqual({ color: "#e8e4da", opacity: 0.6, offset: 1 });
+    });
+
+    it("defaults a layer to the face's metrics, step spacing and no effects", () => {
+        const { recipe } = check({});
+        expect(recipe!.text![0]).toMatchObject({
+            weight: 0,
+            centering: "metrics",
+            spacing: "step",
+        });
+        expect(recipe!.text![0].jitter).toBeUndefined();
+    });
+
+    it("finds values outside their ranges and unknown keys", () => {
+        expect(rules({ weight: -1 })).toEqual(["image-recipe.value-invalid"]);
+        expect(rules({ centering: "middle" })).toEqual(["image-recipe.value-invalid"]);
+        expect(rules({ jitter: { size: 0.1 } })).toEqual(["image-recipe.key-required"]);
+        expect(rules({ jitter: { seed: 1, rotation: 90 } })).toEqual([
+            "image-recipe.value-invalid",
+        ]);
+        expect(rules({ jitter: { seed: 1, density: [0.9, 0.5] } })).toEqual([
+            "image-recipe.value-invalid",
+        ]);
+        expect(rules({ jitter: { seed: 1, blurr: 1 } })).toEqual(["image-recipe.key-unknown"]);
+        expect(rules({ chip: { seed: 1, depth: 2 } })).toEqual(["image-recipe.value-invalid"]);
+        expect(rules({ chip: { seed: 1, bite: [0.9, 0.2] } })).toEqual([
+            "image-recipe.value-invalid",
+        ]);
+        expect(rules({ chip: { seed: 1, lip: {} } })).toEqual(["image-recipe.key-required"]);
+    });
+
+    it("finds spacing and span that do not go together", () => {
+        expect(rules({ spacing: "advance", span: 100 })).toEqual(["image-recipe.value-invalid"]);
+        expect(rules({ direction: "horizontal", spacing: "advance" })).toEqual([
+            "image-recipe.key-required",
+        ]);
+        expect(rules({ span: 100 })).toEqual(["image-recipe.value-invalid"]);
+    });
+
+    it("finds a warp quad that is malformed, bent, flat or outside the size", () => {
+        const quad = (corners: number[][]) => ({ warp: { quad: corners, width: 10, height: 10 } });
+        expect(rules(quad([[0, 0]]))).toEqual(["image-recipe.value-invalid"]);
+        expect(
+            rules(
+                quad([
+                    [0, 0],
+                    [0, 50],
+                    [50, 50],
+                    [50, 0],
+                ]),
+            ),
+        ).toEqual([]);
+        expect(
+            rules(
+                quad([
+                    [0, 0],
+                    [0, 50],
+                    [50, 0],
+                    [50, 50],
+                ]),
+            ),
+        ).toEqual(["image-recipe.value-invalid"]);
+        expect(
+            rules(
+                quad([
+                    [0, 0],
+                    [0, 0],
+                    [0, 0],
+                    [0, 0],
+                ]),
+            ),
+        ).toEqual(["image-recipe.value-invalid"]);
+        expect(
+            rules(
+                quad([
+                    [0, 0],
+                    [0, 50],
+                    [250, 50],
+                    [250, 0],
+                ]),
+            ),
+        ).toEqual(["image-recipe.warp-outside"]);
+        expect(rules({ warp: { width: 10 } })).toEqual([
+            "image-recipe.key-required",
+            "image-recipe.key-required",
+        ]);
+    });
+});

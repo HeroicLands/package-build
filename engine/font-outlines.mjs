@@ -46,6 +46,9 @@ import { tableDirectory } from "./pdf-fonts.mjs";
  * @property {string} d - Its outline as SVG path data; `""` for none.
  * @property {number} advance - Its horizontal advance.
  * @property {number} top - From the top of its cell to its baseline.
+ * @property {{left: number, right: number, top: number, bottom: number}|null} ink -
+ *   The box its ink fills, relative to its origin on the baseline, with `top`
+ *   and `bottom` measured downward; `null` for a glyph with no outline.
  */
 
 /**
@@ -327,6 +330,15 @@ export function fontOutlines(file) {
             d: contours(buf, glyf, span, index).map(contourPath).join(""),
             advance,
             top,
+            ink:
+                to > from ?
+                    {
+                        left: buf.readInt16BE(glyf + from + 2),
+                        right: buf.readInt16BE(glyf + from + 6),
+                        top: -yMax,
+                        bottom: -buf.readInt16BE(glyf + from + 4),
+                    }
+                :   null,
         };
         drawn.set(index, glyph);
         return glyph;
