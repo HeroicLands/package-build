@@ -52,6 +52,7 @@ import { P1A_FRONTMATTER_RULES } from "./rules-p1a-frontmatter.mjs";
 import { REMAINING_DIAGNOSTIC_RULES } from "./rules-p2-remaining.mjs";
 import { MARKUP_SCANNER_RULES } from "./rules-markup-scanners.mjs";
 import { NOTE_FIELD_RULES } from "./rules-note-fields.mjs";
+import { IMAGE_CONFIG_RULES, IMAGE_RECIPE_RULES } from "./rules-image-recipes.mjs";
 import { COMPILE_RULES } from "./rules-compile.mjs";
 import { TOOLING_CHECK_RULES } from "./rules-tooling-checks.mjs";
 
@@ -168,6 +169,8 @@ export function createPackageDiagnosticRuleRegistry(externalRules = []) {
         ...REMAINING_DIAGNOSTIC_RULES,
         ...MARKUP_SCANNER_RULES,
         ...NOTE_FIELD_RULES,
+        ...IMAGE_CONFIG_RULES,
+        ...IMAGE_RECIPE_RULES,
         ...COMPILE_RULES,
         ...TOOLING_CHECK_RULES,
         ...EXTERNAL_GUARD_RULES,

@@ -81,6 +81,12 @@ import { isLanguageTag } from "./engine/language-tag.mjs";
 import { NAME_STRING_KEYS } from "./engine/name-forms.mjs";
 import { ASSET_TYPE_NAMES, shippingLicensesProblem } from "./engine/asset-types.mjs";
 import { isReservedPackage } from "./engine/packages.mjs";
+import {
+    DEFAULT_IMAGE_SIZES,
+    MAX_LONG_EDGE,
+    MIN_LONG_EDGE,
+    RESOLUTION_CLASSES,
+} from "./engine/image-sizes.mjs";
 import { EMPTY_ICON_REGISTRY, checkIconRegistry } from "./engine/content-icons.mjs";
 import { MAP_TYPES, NO_PACK, PACK_BY_TYPE } from "./engine/ids.mjs";
 import { ACTOR_TYPES } from "./engine/subtype-registry.mjs";
@@ -731,7 +737,9 @@ export function publishesContentPages(config) {
  * @property {{url: string, sha256: string, mirrors?: string[]}} [fonts] The fonts release zip,
  *                                          pinned by its HTTPS URL and SHA-256, with
  *                                          optional HTTPS mirrors of the same zip.
- * @property {string[]} [skipDirectories]   Directory names the content walk ignores
+ * @property {{recipes?: string, sizes?: {screen?: {longEdge?: number}, book?: {longEdge?: number}}}} [images]
+ *                                          The directory of image recipes and the pixel size of each resolution class.
+ * @property {string[]} [skipDirectories]  Directory names the content walk ignores
  *                                          wherever they appear (e.g. Obsidian's
  *                                          `Templates`). Default `[]`.
  * @property {boolean} [forbidGeneratedArt]  Whether `lint` refuses an asset
@@ -808,6 +816,10 @@ export function publishesContentPages(config) {
  *                                     The pinned fonts release zip, with its mirrors
  *                                     when any are stated, or `null` when none is
  *                                     pinned.
+ * @property {Readonly<{recipes: string, sizes: Readonly<Record<"screen"|"book", Readonly<{longEdge: number}>>>}>} images
+ *                                     The absolute directory of image recipes
+ *                                     and the pixel size of each resolution
+ *                                     class.
  * @property {Readonly<StatsSpec>|null} stats  `null` for a `documentation`
  *                                     package, which stamps no `_stats`.
  * @property {Readonly<Record<string, Function>>} itemBuilders  Derived: the
@@ -904,6 +916,7 @@ const CONFIG_KEYS = [
     "paths",
     "art",
     "fonts",
+    "images",
     "skipDirectories",
     "forbidGeneratedArt",
     "requirePolityCurrency",
@@ -1801,6 +1814,69 @@ function requireHttpsUrl(value, field) {
             "config.archive-url-credentials",
         );
     return parsed;
+}
+
+/** The directory image recipes are read from when `images.recipes` is not stated. */
+const DEFAULT_IMAGE_RECIPES = "assets/image-recipes";
+
+/**
+ * The `images` entry: where the image recipes are, and the pixel size of each
+ * resolution class.
+ *
+ * @param {unknown} value - The authored `images` value.
+ * @param {string} rootDir - The directory the recipes path is relative to.
+ * @returns {Readonly<{recipes: string, sizes: Readonly<Record<"screen"|"book", Readonly<{longEdge: number}>>>}>}
+ *   The recipes directory, absolute, and the sizes, each class completed from the defaults.
+ */
+function normalizeImages(value, rootDir) {
+    if (value !== undefined && !isPlainObject(value))
+        fail("images", "must be an object", "config.mapping");
+    const input = /** @type {Record<string, unknown>} */ (value ?? {});
+    rejectUnknownKeys(input, ["recipes", "sizes"], "images.");
+    const recipes = requireNonEmptyString(input.recipes ?? DEFAULT_IMAGE_RECIPES, "images.recipes");
+    if (path.isAbsolute(recipes))
+        fail(
+            "images.recipes",
+            "must be relative to rootDir, so a consumer's layout travels with its repository",
+            "config.path-relative",
+        );
+    if (input.sizes !== undefined && !isPlainObject(input.sizes))
+        fail("images.sizes", "must be an object", "config.mapping");
+    const sizes = /** @type {Record<string, unknown>} */ (input.sizes ?? {});
+    rejectUnknownKeys(sizes, RESOLUTION_CLASSES, "images.sizes.");
+    /** @type {Record<string, Readonly<{longEdge: number}>>} */
+    const resolved = {};
+    for (const name of RESOLUTION_CLASSES) {
+        const entry = sizes[name];
+        if (entry !== undefined && !isPlainObject(entry))
+            fail(`images.sizes.${name}`, "must be an object", "config.mapping");
+        const fields = /** @type {Record<string, unknown>} */ (entry ?? {});
+        rejectUnknownKeys(fields, ["longEdge"], `images.sizes.${name}.`);
+        const longEdge =
+            fields.longEdge ?? DEFAULT_IMAGE_SIZES[/** @type {"screen"|"book"} */ (name)].longEdge;
+        if (!Number.isInteger(longEdge) || /** @type {number} */ (longEdge) < 1)
+            fail(
+                `images.sizes.${name}.longEdge`,
+                "must be a positive integer",
+                "config.positive-integer",
+            );
+        if (
+            /** @type {number} */ (longEdge) < MIN_LONG_EDGE ||
+            /** @type {number} */ (longEdge) > MAX_LONG_EDGE
+        )
+            fail(
+                `images.sizes.${name}.longEdge`,
+                `must be from ${MIN_LONG_EDGE} to ${MAX_LONG_EDGE} pixels`,
+                "config.images-long-edge-range",
+            );
+        resolved[name] = Object.freeze({ longEdge: /** @type {number} */ (longEdge) });
+    }
+    return Object.freeze({
+        recipes: path.resolve(rootDir, recipes),
+        sizes: Object.freeze(
+            /** @type {Record<"screen"|"book", Readonly<{longEdge: number}>>} */ (resolved),
+        ),
+    });
 }
 
 /**
@@ -4084,6 +4160,7 @@ export function defineConfig(config) {
             packs: input.packs,
         }),
         fonts: normalizeFonts(input.fonts),
+        images: normalizeImages(input.images, rootDir),
         // The package-wide system, derived. A **system** package is its
         // own system, which is true by construction and needs no declaration. A
         // **module** takes the one it requires, or the one system it declares

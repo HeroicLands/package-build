@@ -3839,6 +3839,9 @@ one of them a status:
 | `engine/html-minify`                      | internal  |
 | `engine/ids`                              | supported |
 | `engine/image-profiles`                   | internal  |
+| `engine/image-recipe-render`              | internal  |
+| `engine/image-recipes`                    | internal  |
+| `engine/image-sizes`                      | internal  |
 | `engine/index-records`                    | internal  |
 | `engine/index`                            | supported |
 | `engine/infobox-registry`                 | supported |
@@ -3986,6 +3989,7 @@ one of them a status:
 | `engine/rules-frontmatter-people`         | internal  |
 | `engine/rules-glossary`                   | internal  |
 | `engine/rules-homepage-name`              | internal  |
+| `engine/rules-image-recipes`              | internal  |
 | `engine/rules-markup-scanners`            | internal  |
 | `engine/rules-names-and-references`       | internal  |
 | `engine/rules-note-fields`                | internal  |

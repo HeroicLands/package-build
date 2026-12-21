@@ -320,6 +320,12 @@ describe("the `packageBuild` section is documented", () => {
         assertDocuments("fonts", configurationKeys("fonts"));
     });
 
+    it("the `images` keys, its `sizes` and each class's keys", () => {
+        assertDocuments("images", configurationKeys("images"));
+        assertDocuments("images.sizes", configurationKeys("images.sizes"));
+        assertDocuments("images.sizes.<class>", configurationKeys("images.sizes.<class>"));
+    });
+
     it("the `packageBuild` sections sit under their own heading, ahead of the forbidden-key table", () => {
         const forbidden = DOC.indexOf("## Every forbidden key, in one place");
         const section = DOC.indexOf("## The `packageBuild` section");

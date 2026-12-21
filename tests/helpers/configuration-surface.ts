@@ -319,6 +319,27 @@ const KEY_PROBES: { path: string; probe: () => string[] }[] = [
             allowedKeys(() => defineConfig(minimal({ fonts: { __unrecognised__: true } }))),
     },
     {
+        path: "images",
+        probe: () =>
+            allowedKeys(() => defineConfig(minimal({ images: { __unrecognised__: true } }))),
+    },
+    {
+        path: "images.sizes",
+        probe: () =>
+            allowedKeys(() =>
+                defineConfig(minimal({ images: { sizes: { __unrecognised__: true } } })),
+            ),
+    },
+    {
+        path: "images.sizes.<class>",
+        probe: () =>
+            allowedKeys(() =>
+                defineConfig(
+                    minimal({ images: { sizes: { screen: { __unrecognised__: true } } } }),
+                ),
+            ),
+    },
+    {
         path: "packageBuild.proseLint",
         probe: () =>
             allowedKeys(() =>

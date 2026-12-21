@@ -1,0 +1,407 @@
+/*
+ * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
+ * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/**
+ * **Image recipes: shape and configuration.** A recipe is a YAML or JSON
+ * mapping that names the image it makes and says how to derive it. Validation
+ * reports findings with registered rule codes, and the `images` configuration
+ * states where recipes live and how large each resolution class renders.
+ */
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { defineConfig } from "../content-config.mjs";
+import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
+import { DEFAULT_IMAGE_SIZES, renderedSize } from "../engine/image-sizes.mjs";
+import { minimal as sample } from "./helpers/configuration-surface";
+import { loadImageRecipes, validateImageRecipe } from "../engine/image-recipes.mjs";
+
+const SHA = "a".repeat(64);
+const MASTER = `assets/masters/non-ai/oak-door.png#sha256:${SHA}`;
+
+const roots: string[] = [];
+afterEach(() => {
+    for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+function scratch(): string {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "image-recipes-")));
+    roots.push(root);
+    return root;
+}
+
+const composed = (extra: object = {}) => ({
+    kind: "composed",
+    address: "demo-none-image-door",
+    size: { width: 100, height: 125 },
+    master: MASTER,
+    ...extra,
+});
+
+const layer = (extra: object = {}) => ({
+    font: "teng-chou",
+    lines: ["ab"],
+    direction: "vertical",
+    x: 50,
+    y: 10,
+    size: 20,
+    pitch: 24,
+    color: "#102030",
+    ...extra,
+});
+
+const check = (value: unknown, rootDir?: string) =>
+    validateImageRecipe(value, { file: "door.yaml", contentPackage: "demo", rootDir });
+
+const rules = (value: unknown, rootDir?: string) =>
+    check(value, rootDir).findings.map((finding) => finding.rule);
+
+describe("a composed recipe", () => {
+    it("is read with its defaults filled in", () => {
+        const { recipe, findings } = check(
+            composed({ crop: { left: 1, top: 2, width: 80, height: 100 }, text: [layer()] }),
+        );
+        expect(findings).toEqual([]);
+        expect(recipe).toMatchObject({
+            kind: "composed",
+            address: "demo-none-image-door",
+            name: "door",
+            format: "webp",
+            quality: 85,
+            profiles: ["foundry", "website", "book"],
+            size: { width: 100, height: 125 },
+            master: { path: "assets/masters/non-ai/oak-door.png", sha256: SHA },
+            crop: { left: 1, top: 2, width: 80, height: 100 },
+        });
+        expect(recipe?.text?.[0]).toMatchObject({
+            encoding: "default",
+            progression: "rtl",
+            step: 20,
+            opacity: 1,
+            blend: "over",
+            color: "#102030",
+            lines: [{ text: "ab" }],
+        });
+    });
+
+    it("reads explicit code points as a line", () => {
+        const { recipe, findings } = check(
+            composed({ text: [layer({ lines: [{ codes: ["F1013", "f1014"] }] })] }),
+        );
+        expect(findings).toEqual([]);
+        expect(recipe?.text?.[0].lines).toEqual([{ codes: [0xf1013, 0xf1014] }]);
+    });
+
+    it("refuses a master that is not a path and a checksum", () => {
+        expect(rules(composed({ master: "assets/masters/non-ai/oak-door.png" }))).toEqual([
+            "image-recipe.master-reference-invalid",
+        ]);
+        expect(rules(composed({ master: `images/oak.png#sha256:${SHA}` }))).toEqual([
+            "image-recipe.master-reference-invalid",
+        ]);
+    });
+
+    it("refuses an address that is not the building package's image address", () => {
+        for (const address of [
+            "other-none-image-door",
+            "demo-none-icon-door",
+            "demo-sohl-image-door",
+            "door",
+        ])
+            expect(rules(composed({ address }))).toEqual(["image-recipe.address-invalid"]);
+    });
+
+    it("names every missing key, unknown key and bad value", () => {
+        expect(rules({ kind: "composed" })).toEqual([
+            "image-recipe.key-required",
+            "image-recipe.key-required",
+            "image-recipe.key-required",
+        ]);
+        expect(rules(composed({ colour: 1 }))).toEqual(["image-recipe.key-unknown"]);
+        expect(rules(composed({ format: "jpeg" }))).toEqual(["image-recipe.value-invalid"]);
+        expect(rules(composed({ format: "png", quality: 80 }))).toEqual([
+            "image-recipe.value-invalid",
+        ]);
+        expect(rules(composed({ quality: 101 }))).toEqual(["image-recipe.value-invalid"]);
+        expect(rules(composed({ profiles: ["print"] }))).toEqual(["image-recipe.value-invalid"]);
+        expect(rules(composed({ profiles: ["book", "book"] }))).toEqual([
+            "image-recipe.value-invalid",
+        ]);
+        expect(rules(composed({ size: { width: 0, height: 5 } }))).toEqual([
+            "image-recipe.value-invalid",
+        ]);
+        expect(rules(composed({ size: [1, 2] }))).toEqual(["image-recipe.object-invalid"]);
+        expect(rules(composed({ crop: { left: 0, top: 0, width: 5 } }))).toEqual([
+            "image-recipe.key-required",
+        ]);
+        expect(rules(composed({ text: "ab" }))).toEqual(["image-recipe.value-invalid"]);
+        expect(rules(composed({ text: ["ab"] }))).toEqual(["image-recipe.object-invalid"]);
+        expect(rules(composed({ text: [layer({ color: "red" })] }))).toEqual([
+            "image-recipe.value-invalid",
+        ]);
+        expect(rules(composed({ text: [layer({ blend: "screen" })] }))).toEqual([
+            "image-recipe.value-invalid",
+        ]);
+        expect(rules(composed({ text: [layer({ opacity: 0 })] }))).toEqual([
+            "image-recipe.value-invalid",
+        ]);
+        expect(
+            rules(composed({ text: [layer({ direction: "horizontal", progression: "ltr" })] })),
+        ).toEqual(["image-recipe.value-invalid"]);
+        expect(rules(composed({ text: [layer({ lines: [{ codes: ["xyz"] }] })] }))).toEqual([
+            "image-recipe.value-invalid",
+        ]);
+        expect(rules(composed({ text: [layer({ font: undefined })] }))).toEqual([
+            "image-recipe.key-required",
+        ]);
+    });
+
+    it("names the kind it cannot read", () => {
+        expect(rules({ address: "demo-none-image-door" })).toEqual(["image-recipe.key-required"]);
+        expect(rules({ kind: "painted" })).toEqual(["image-recipe.kind-unknown"]);
+        expect(rules("door")).toEqual(["image-recipe.object-invalid"]);
+    });
+
+    it("puts the recipe's address in each message", () => {
+        const [problem] = check(composed({ format: "gif" })).findings;
+        expect(problem.message).toMatch(/^demo-none-image-door: /u);
+        expect(problem).toMatchObject({ file: "door.yaml", severity: "error" });
+    });
+});
+
+describe("a drawn recipe", () => {
+    const drawn = (extra: object = {}) => ({
+        kind: "drawn",
+        address: "demo-none-image-banner",
+        size: { width: 200, height: 100 },
+        script: {
+            interpreter: "node",
+            file: "utils/draw.mjs",
+            args: ["{input:seed}", "{width}", "{height}", "{output}", "{font:teng-chou}"],
+        },
+        inputs: { seed: "utils/seed.json" },
+        fonts: ["teng-chou"],
+        ...extra,
+    });
+
+    function packageRoot(): string {
+        const root = scratch();
+        fs.mkdirSync(path.join(root, "utils"));
+        fs.writeFileSync(path.join(root, "utils", "draw.mjs"), "");
+        fs.writeFileSync(path.join(root, "utils", "seed.json"), "{}");
+        fs.writeFileSync(path.join(root, "utils", "requirements.txt"), "");
+        return root;
+    }
+
+    it("is read with its script, inputs and fonts", () => {
+        const root = packageRoot();
+        const { recipe, findings } = check(drawn({ requirements: "utils/requirements.txt" }), root);
+        expect(findings).toEqual([]);
+        expect(recipe).toMatchObject({
+            kind: "drawn",
+            name: "banner",
+            script: { interpreter: "node", file: "utils/draw.mjs" },
+            requirements: "utils/requirements.txt",
+            inputs: { seed: "utils/seed.json" },
+            fonts: ["teng-chou"],
+        });
+    });
+
+    it("refuses an interpreter outside the closed set", () => {
+        const root = packageRoot();
+        const script = { interpreter: "bash", file: "utils/draw.mjs" };
+        expect(rules(drawn({ script }), root)).toEqual(["image-recipe.value-invalid"]);
+    });
+
+    it("refuses a path that leaves the package root, and a file that is not there", () => {
+        const root = packageRoot();
+        const script = { interpreter: "node", file: "../draw.mjs" };
+        expect(rules(drawn({ script }), root)).toEqual(["image-recipe.script-path-invalid"]);
+        expect(rules(drawn({ inputs: { seed: "/etc/passwd" } }), root)).toContain(
+            "image-recipe.script-path-invalid",
+        );
+        const absent = { interpreter: "node", file: "utils/none.mjs" };
+        expect(rules(drawn({ script: absent }), root)).toEqual(["image-recipe.input-missing"]);
+        expect(rules(drawn({ requirements: "utils/none.txt" }), root)).toEqual([
+            "image-recipe.input-missing",
+        ]);
+    });
+
+    it("refuses a placeholder the recipe does not declare", () => {
+        const root = packageRoot();
+        const script = { interpreter: "node", file: "utils/draw.mjs", args: ["{input:other}"] };
+        expect(rules(drawn({ script }), root)).toEqual(["image-recipe.script-placeholder-unknown"]);
+        const colour = { interpreter: "node", file: "utils/draw.mjs", args: ["{colour}"] };
+        expect(rules(drawn({ script: colour }), root)).toEqual([
+            "image-recipe.script-placeholder-unknown",
+        ]);
+        const face = { interpreter: "node", file: "utils/draw.mjs", args: ["{font:serif}"] };
+        expect(rules(drawn({ script: face }), root)).toEqual([
+            "image-recipe.script-placeholder-unknown",
+        ]);
+    });
+
+    it("refuses master and text keys, which belong to a composed recipe", () => {
+        const root = packageRoot();
+        expect(rules(drawn({ master: MASTER }), root)).toEqual(["image-recipe.key-unknown"]);
+    });
+});
+
+describe("loading recipe files", () => {
+    it("reads YAML and JSON in path order, and reports a repeated address", () => {
+        const root = scratch();
+        const dir = path.join(root, "recipes");
+        fs.mkdirSync(dir);
+        const yaml = (name: string, address: string) =>
+            fs.writeFileSync(
+                path.join(dir, name),
+                `kind: composed\naddress: ${address}\nsize: { width: 10, height: 10 }\nmaster: ${MASTER}\n`,
+            );
+        yaml("a.yaml", "demo-none-image-one");
+        yaml("b.yml", "demo-none-image-two");
+        fs.writeFileSync(
+            path.join(dir, "c.json"),
+            JSON.stringify(composed({ address: "demo-none-image-three" })),
+        );
+        yaml("d.yaml", "demo-none-image-two");
+        fs.writeFileSync(path.join(dir, "notes.txt"), "not a recipe");
+        const { recipes, findings } = loadImageRecipes(dir, { contentPackage: "demo" });
+        expect(recipes.map((recipe) => recipe.name)).toEqual(["one", "three"]);
+        expect(findings.map((finding) => [path.basename(finding.file), finding.rule])).toEqual([
+            ["b.yml", "image-recipe.address-duplicate"],
+            ["d.yaml", "image-recipe.address-duplicate"],
+        ]);
+    });
+
+    it("reports a file that is not a mapping or cannot be parsed", () => {
+        const root = scratch();
+        fs.writeFileSync(path.join(root, "bad.yaml"), "kind: [unclosed\n");
+        fs.writeFileSync(path.join(root, "list.yaml"), "- a\n- b\n");
+        const { recipes, findings } = loadImageRecipes(root);
+        expect(recipes).toEqual([]);
+        expect(findings.map((finding) => finding.rule).sort()).toEqual([
+            "image-recipe.file-unreadable",
+            "image-recipe.object-invalid",
+        ]);
+    });
+
+    it("finds no recipes in a directory that does not exist", () => {
+        expect(loadImageRecipes(path.join(scratch(), "absent"))).toEqual({
+            recipes: [],
+            findings: [],
+        });
+    });
+});
+
+describe("the rule codes", () => {
+    it("are registered, owned by tooling, and not waivable", () => {
+        const registry = createPackageDiagnosticRuleRegistry();
+        const codes = [
+            "image-recipe.file-unreadable",
+            "image-recipe.object-invalid",
+            "image-recipe.key-unknown",
+            "image-recipe.key-required",
+            "image-recipe.value-invalid",
+            "image-recipe.kind-unknown",
+            "image-recipe.address-invalid",
+            "image-recipe.address-duplicate",
+            "image-recipe.script-path-invalid",
+            "image-recipe.script-placeholder-unknown",
+            "image-recipe.input-missing",
+            "image-recipe.master-reference-invalid",
+            "image-recipe.master-path-unknown",
+            "image-recipe.master-checksum-mismatch",
+            "image-recipe.master-ai-refused",
+            "image-recipe.crop-outside",
+            "image-recipe.crop-aspect",
+            "image-recipe.fonts-pin-missing",
+            "image-recipe.fonts-unfetched",
+            "image-recipe.font-unknown",
+            "image-recipe.encoding-unknown",
+            "image-recipe.encoding-failed",
+            "image-recipe.glyph-missing",
+            "image-recipe.script-failed",
+            "image-recipe.script-output-invalid",
+            "image-recipe.render-failed",
+        ];
+        for (const code of codes) {
+            expect(registry.has(code), code).toBe(true);
+            expect(registry.owners(code)).toEqual(["tooling"]);
+            expect(registry.waivable(code)).toBe(false);
+        }
+        expect(registry.has("config.images-long-edge-range")).toBe(true);
+    });
+});
+
+describe("the `images` configuration", () => {
+    const minimal = (images?: unknown) =>
+        defineConfig(
+            sample({ rootDir: scratch(), ...(images === undefined ? {} : { images }) }) as never,
+        );
+
+    it("defaults the recipes directory and the two resolution sizes", () => {
+        const config = minimal();
+        expect(config.images.recipes).toBe(path.join(config.rootDir, "assets/image-recipes"));
+        expect(config.images.sizes).toEqual({
+            screen: { longEdge: 1152 },
+            book: { longEdge: 2304 },
+        });
+        expect(config.images.sizes).toEqual(DEFAULT_IMAGE_SIZES);
+    });
+
+    it("takes a recipes directory and a size for either class", () => {
+        const config = minimal({ recipes: "art/recipes", sizes: { book: { longEdge: 3000 } } });
+        expect(config.images.recipes).toBe(path.join(config.rootDir, "art/recipes"));
+        expect(config.images.sizes).toEqual({
+            screen: { longEdge: 1152 },
+            book: { longEdge: 3000 },
+        });
+    });
+
+    it("refuses an unknown key, an absolute directory and a size out of range", () => {
+        const refused = (images: unknown) => {
+            try {
+                minimal(images);
+            } catch (error) {
+                return error as { rule?: string; field?: string };
+            }
+            return {};
+        };
+        expect(refused({ colour: 1 })).toMatchObject({ rule: "config.unknown-key" });
+        expect(refused({ sizes: { print: {} } })).toMatchObject({ rule: "config.unknown-key" });
+        expect(refused({ recipes: "/abs" })).toMatchObject({ rule: "config.path-relative" });
+        expect(refused({ sizes: { screen: { longEdge: 1.5 } } })).toMatchObject({
+            rule: "config.positive-integer",
+        });
+        expect(refused({ sizes: { screen: { longEdge: 8 } } })).toMatchObject({
+            rule: "config.images-long-edge-range",
+            field: "images.sizes.screen.longEdge",
+        });
+        expect(refused({ sizes: { book: { longEdge: 99999 } } })).toMatchObject({
+            rule: "config.images-long-edge-range",
+        });
+        expect(refused("art")).toMatchObject({ rule: "config.mapping" });
+    });
+
+    it("sizes an image from its long edge and keeps its aspect", () => {
+        expect(renderedSize({ width: 896, height: 1152 }, "screen")).toMatchObject({
+            width: 896,
+            height: 1152,
+        });
+        expect(renderedSize({ width: 1152, height: 896 }, "book")).toMatchObject({
+            width: 2304,
+            height: 1792,
+        });
+        expect(
+            renderedSize({ width: 100, height: 40 }, "screen", { screen: { longEdge: 50 } }),
+        ).toMatchObject({ width: 50, height: 20, scale: 0.5 });
+    });
+});

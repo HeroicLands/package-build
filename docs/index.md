@@ -35,6 +35,7 @@ Build a Foundry system or module, author its content once, and publish it to Fou
 - [What the theme draws](reference/theme-pages.md)
 - [Build a PDF book](guides/book.md)
 - [Image profiles](reference/image-profiles.md)
+- [Image recipes](reference/image-recipes.md)
 - [Icons and artwork](guides/icons.md)
 - [Reference pages and content indexes](guides/reference-pages.md)
 - [Localize a Foundry package](guides/localization.md)

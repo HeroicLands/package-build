@@ -78,6 +78,7 @@ authoring.
 | [`itemBuilders`](#itembuilders)                   | object, or list of `{system, builders}` (or a name/list of names, in YAML) | no; refused in a `documentation` package                                                           | `{}`                                                                |
 | [`art`](#artmasterroots)                          | object with `masterRoots`, `componentRoots`, `archives` and `packages`     | no                                                                                                 | `{masterRoots: [], componentRoots: [], archives: [], packages: []}` |
 | [`fonts`](#fonts)                                 | object with `url`, `sha256` and optional `mirrors`                         | no                                                                                                 | `null`                                                              |
+| [`images`](#images)                               | object with `recipes` and `sizes`                                          | no                                                                                                 | `null`                                                              |
 | [`paths`](#paths)                                 | object                                                                     | no                                                                                                 | see [`paths`](#paths)                                               |
 | [`skipDirectories`](#skipdirectories)             | string[]                                                                   | no                                                                                                 | `[]`                                                                |
 | [`forbidGeneratedArt`](#forbidgeneratedart)       | boolean                                                                    | no                                                                                                 | `false`                                                             |
@@ -102,7 +103,7 @@ authoring.
 
 Any key outside this list is refused:
 
-> `` `<key>` is not a recognized option (expected one of: rootDir, contentPackage, currentDate, defaultCalendar, foundryPackage, homepage, authors, packageKind, stats, itemBuilders, paths, art, fonts, skipDirectories, forbidGeneratedArt, requirePolityCurrency, userAgentUrl, userAgentEmail, userAgentEmailHosts, icons, languages, packs, docs, site, pdf, compatibility, relationships, systems, requiresSystem, packageBuild, publish, sql, romandon). ``
+> `` `<key>` is not a recognized option (expected one of: rootDir, contentPackage, currentDate, defaultCalendar, foundryPackage, homepage, authors, packageKind, stats, itemBuilders, paths, art, fonts, images, skipDirectories, forbidGeneratedArt, requirePolityCurrency, userAgentUrl, userAgentEmail, userAgentEmailHosts, icons, languages, packs, docs, site, pdf, compatibility, relationships, systems, requiresSystem, packageBuild, publish, sql, romandon). ``
 
 (`rootDir` appears in that list because it is a key `defineConfig` itself
 accepts — an `.mjs` configuration authors it directly. A YAML configuration
@@ -213,7 +214,7 @@ build writes its `name` as `params.author`. `null` when `authors` is empty.
 as an unknown key, at the key's own line, because `authors` is the one list a
 package names its people in:
 
-> ``package-build config: `author` is not a recognized option (expected one of: rootDir, contentPackage, currentDate, defaultCalendar, foundryPackage, homepage, authors, packageKind, stats, itemBuilders, paths, art, fonts, skipDirectories, forbidGeneratedArt, userAgentUrl, userAgentEmail, userAgentEmailHosts, icons, languages, packs, docs, site, pdf, compatibility, relationships, systems, requiresSystem, packageBuild, publish, sql).``
+> ``package-build config: `author` is not a recognized option (expected one of: rootDir, contentPackage, currentDate, defaultCalendar, foundryPackage, homepage, authors, packageKind, stats, itemBuilders, paths, art, fonts, images, skipDirectories, forbidGeneratedArt, userAgentUrl, userAgentEmail, userAgentEmailHosts, icons, languages, packs, docs, site, pdf, compatibility, relationships, systems, requiresSystem, packageBuild, publish, sql).``
 
 `package.json`'s own `author` is npm's and is not read.
 
@@ -937,6 +938,63 @@ A command that reads the faces stops at the entry when the pin has not been
 fetched:
 
 > ``fonts: the fonts zip pinned at <url> has not been fetched. Run `package-build deps fetch` first.``
+
+### `images`
+
+**Type:** object · **Optional** · defaults described below.
+
+`images` says where the package keeps its [image recipes](reference/image-recipes.md)
+and how many pixels each resolution class renders. A recipe describes one image
+the build derives, such as a banner composed from a master and a font. The
+[image profiles](reference/image-profiles.md) each name a resolution class.
+
+```yaml
+images:
+  recipes: assets/image-recipes
+  sizes:
+    screen:
+      longEdge: 1152
+    book:
+      longEdge: 2304
+```
+
+`images.recipes` is the directory the build reads recipe files from, relative
+to `rootDir`. It defaults to `assets/image-recipes`. A directory that does not
+exist holds no recipes.
+
+`images.sizes` states the size of each resolution class. `longEdge` is the
+length in pixels of the longer side of every image rendered in that class. A
+recipe fixes the aspect, so the shorter side follows. A class left out takes its
+default:
+
+| Class    | Used by                              | Default `longEdge` |
+| -------- | ------------------------------------ | ------------------ |
+| `screen` | the `foundry` and `website` profiles | 1152               |
+| `book`   | the `book` profile                   | 2304               |
+
+The `screen` default equals the longer side of a 896 by 1152 or 1152 by 896
+master, so a screen image is not enlarged. The `book` default is twice that. It
+prints a 1152 pixel side at 300 pixels per inch over about 7.7 inches. A
+`longEdge` is an integer from 16 to 16384.
+
+| Key                             | Type                     | Required | Default                |
+| ------------------------------- | ------------------------ | -------- | ---------------------- |
+| `images.recipes`                | string (a relative path) | no       | `assets/image-recipes` |
+| `images.sizes`                  | object                   | no       | the defaults above     |
+| `images.sizes.screen`           | object                   | no       | `longEdge: 1152`       |
+| `images.sizes.book`             | object                   | no       | `longEdge: 2304`       |
+| `images.sizes.<class>.longEdge` | integer, 16 to 16384     | no       | as above               |
+
+Any other key, an absolute `recipes` path and a `longEdge` outside its range
+are refused:
+
+> ``package-build config: `images` must be an object.``
+
+> ``package-build config: `images.recipes` must be relative to rootDir, so a consumer's layout travels with its repository.``
+
+> ``package-build config: `images.sizes.screen.longEdge` must be a positive integer.``
+
+> ``package-build config: `images.sizes.screen.longEdge` must be from 16 to 16384 pixels.``
 
 ### `paths`
 
