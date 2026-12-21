@@ -92,8 +92,9 @@ export const SETTLEMENT_RULES = ownedBy(
             description: "A polity's settlement mode is full or index.",
         },
         {
-            code: "settlement.unit",
-            description: "A polity's unit term is nonempty text.",
+            code: "settlement.designation",
+            description:
+                "A polity's designation is a nonempty term that is a headword in its own or its culture's glossary.",
         },
         {
             code: "settlement.accounted-share",

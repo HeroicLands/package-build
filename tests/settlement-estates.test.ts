@@ -15,7 +15,8 @@ import {
     INDEX_CUTOFF,
     SETTLEMENT_ROW_FIELDS,
 } from "../engine/settlement-terms.mjs";
-import { lintFrontmatter } from "../engine/frontmatter-lint.mjs";
+import { lintFrontmatter, lintNote } from "../engine/frontmatter-lint.mjs";
+import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
 import { ENGINE_NOTE_SCHEMAS } from "../engine/note-schemas.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 
@@ -155,24 +156,32 @@ describe("settlement notes carrying estates and ruralPop", () => {
     });
 });
 
-describe("polity mode and unit", () => {
-    it("accepts full, index and unit", () => {
+describe("polity mode and designation", () => {
+    const term = (name: string) => ({ name, language: "jurt", definition: "A mountain polity." });
+    const culture = (glossary: object[]) => ({
+        type: "lore",
+        subType: "culture",
+        shortcode: "jenchai",
+        name: { full: "Jenchai" },
+        data: { lang: "en", glossary },
+    });
+    it("accepts full and index", () => {
         for (const settlementMode of ["full", "index"]) {
-            const { findings, lint } = fixture(polity({ settlementMode, unit: "shire" }));
+            const { findings, lint } = fixture(polity({ settlementMode }));
             expect(rule(findings, "settlement.mode")).toEqual([]);
-            expect(rule(findings, "settlement.unit")).toEqual([]);
             expect(lint.filter((f) => f.rule === "data-key.unknown")).toEqual([]);
         }
     });
     it("declares both keys in the polity vocabulary", () => {
         const names = NOTE_VOCABULARY.affiliation.data.map((field: any) => field.name);
         expect(names).toContain("settlementMode");
-        expect(names).toContain("unit");
+        expect(names).toContain("designation");
+        expect(names).not.toContain("unit");
     });
     it("accepts a polity with neither", () => {
         const { findings } = fixture(polity({ settlements: [row("A")] }));
         expect(rule(findings, "settlement.mode")).toEqual([]);
-        expect(rule(findings, "settlement.unit")).toEqual([]);
+        expect(rule(findings, "settlement.designation")).toEqual([]);
     });
     it("refuses any other mode as an error", () => {
         const { findings } = fixture(polity({ settlementMode: "complete" }));
@@ -180,9 +189,68 @@ describe("polity mode and unit", () => {
         expect(hits).toHaveLength(1);
         expect(hits[0].severity).toBe("error");
     });
-    it("refuses an empty or non-text unit", () => {
-        expect(rule(fixture(polity({ unit: "" })).findings, "settlement.unit")).toHaveLength(1);
-        expect(rule(fixture(polity({ unit: 3 })).findings, "settlement.unit")).toHaveLength(1);
+    it("accepts a designation that is a headword in the polity's glossary", () => {
+        const { findings, lint } = fixture(
+            polity({ designation: "chai", glossary: [term("chai")] }),
+        );
+        expect(rule(findings, "settlement.designation")).toEqual([]);
+        expect(lint.filter((f) => f.rule === "data-key.unknown")).toEqual([]);
+    });
+    it("accepts a designation that is a headword in the culture's glossary", () => {
+        const { findings } = fixture(polity({ designation: "chai", culture: "lore-jenchai" }), [
+            culture([term("chai")]),
+        ]);
+        expect(rule(findings, "settlement.designation")).toEqual([]);
+    });
+    it("refuses a designation that is a headword in neither glossary", () => {
+        const alone = rule(
+            fixture(polity({ designation: "chai", glossary: [term("other")] })).findings,
+            "settlement.designation",
+        );
+        expect(alone).toHaveLength(1);
+        expect(alone[0].severity).toBe("error");
+        expect(alone[0].message).toContain("glossary");
+        const withCulture = rule(
+            fixture(polity({ designation: "chai", culture: "lore-jenchai" }), [
+                culture([term("other")]),
+            ]).findings,
+            "settlement.designation",
+        );
+        expect(withCulture).toHaveLength(1);
+        expect(withCulture[0].message).toContain("culture's glossary");
+    });
+    it("refuses an empty or non-text designation", () => {
+        expect(
+            rule(fixture(polity({ designation: "" })).findings, "settlement.designation"),
+        ).toHaveLength(1);
+        expect(
+            rule(fixture(polity({ designation: 3 })).findings, "settlement.designation"),
+        ).toHaveLength(1);
+    });
+    it("reports the old unit field as unknown and points to designation", () => {
+        const raw = [
+            "---",
+            "shortcode: council",
+            'name: { full: "The Council" }',
+            "type: affiliation",
+            "subType: polity",
+            "data:",
+            "    unit: shire",
+            "---",
+            "",
+            "The Council rules the vale.",
+            "",
+        ].join("\n");
+        const fm = YAML.parse(raw.split("---\n")[1]);
+        const hits = (
+            lintNote({ file: "council.md", raw, type: "affiliation", fm }, {
+                schemas: NOTE_SCHEMAS,
+                vocabulary: NOTE_VOCABULARY,
+            } as any) as Array<{ rule?: string; severity?: string; message: string }>
+        ).filter((f) => f.rule === "frontmatter.data-key");
+        expect(hits).toHaveLength(1);
+        expect(hits[0].severity).toBe("error");
+        expect(hits[0].message).toContain("data.designation");
     });
 });
 

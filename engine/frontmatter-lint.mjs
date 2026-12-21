@@ -465,6 +465,8 @@ function checkDataContainer(
             message:
                 type === "affiliation" && key === "commonSkills" ?
                     "`data.commonSkills` is not an affiliation field; write skill Addresses at `sohl.system.commonSkills`"
+                : type === "affiliation" && key === "unit" ?
+                    "`data.unit` is not an affiliation field; a polity states the culture's own term for its kind in `data.designation`, a headword of its glossary or its culture's glossary"
                 :   `"${key}" is not a \`data:\` property declared by ${type}; ` +
                     `the container is closed, so the key reaches no document ` +
                     `and no page` +

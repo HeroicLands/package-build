@@ -97,14 +97,14 @@ export const SETTLEMENT_MODE_FIELD = Object.freeze({
     describe:
         "How completely the polity lists its settlements. `full` lists key settlements with estates and detailed population; `index` states a realm total, an urban total and a flat list of cities and towns above the cut-off, with no villages.",
 });
-/** A polity's own term for its unit. */
-export const POLITY_UNIT_FIELD = Object.freeze({
-    name: "unit",
+/** A polity's designation: its culture's own term for the kind of polity it is. */
+export const POLITY_DESIGNATION_FIELD = Object.freeze({
+    name: "designation",
     kind: "string",
     kindChecked: true,
     shape: "nonempty text",
     describe:
-        "The culture's own term for this polity's unit (province, district, tribute, shire), used in generated text and tables.",
+        "The culture's own term for the kind of polity this is, such as a Jenchai mountain or a duchy. It is not the polity's name and not an English term. The term must be a headword in this polity's `data.glossary` or in the glossary of its `data.culture`; the entry supplies the term's language and definition.",
 });
 
 /** The settlement types an `index` polity may list. */

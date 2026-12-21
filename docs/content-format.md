@@ -337,8 +337,25 @@ population in its lands and on those estates) and `district` (nonempty text: the
 own name for the grouping the settlement lies in). A settlement note may state `estates` and
 `ruralPop` too.
 
-A polity may state `data.settlementMode`, either `full` or `index`, and `data.unit`, the
-culture's own term for the polity's unit (province, district, tribute, shire), as nonempty text.
+A polity may state `data.settlementMode`, either `full` or `index`.
+
+A polity may also state `data.designation`, the culture's own term for the kind of polity it is,
+such as a Jenchai mountain or a duchy. The term is one nonempty text. It is neither the polity's
+name nor an English term. The term must be a headword in the polity's own `data.glossary` or in
+the glossary of the culture named by `data.culture`. Otherwise `settlement.designation` reports an
+error that names the glossaries to add it to. The glossary entry supplies the term's language and
+definition, so the field carries no language mark. A polity divided into several kinds of
+division lists each division as a polity note with its own `designation` and `data.parents`.
+
+```yaml
+data:
+  designation: chai
+  glossary:
+    - name: chai
+      language: jurt
+      definition: A mountain and the polity a lord holds on it by imperial patent.
+```
+
 In `full` mode the polity lists key settlements with estates and detailed population. A full
 polity with settlements warns when its accounted population is below 90 percent or above 110
 percent of its territorial population (`settlement.accounted-share`). The accounted population
@@ -361,7 +378,6 @@ A full polity:
 ```yaml
 data:
   settlementMode: full
-  unit: shire
   territorial_population: { actual: 1000 }
   settlements:
     - settlement: Ash Ford

@@ -9863,8 +9863,10 @@ its lands and on those estates, and `district`, nonempty text naming the groupin
 the settlement lies in in the culture's own words. A settlement note may state
 `estates` and `ruralPop` as well.
 
-A polity may state `data.settlementMode` as `full` or `index`, and `data.unit` as
-nonempty text for the culture's own term for its unit. A `full` polity lists key
+A polity may state `data.settlementMode` as `full` or `index`, and `data.designation` as
+one nonempty term, the culture's own word for the kind of polity it is. The term is not the
+polity's name. It must be a headword in the polity's own `data.glossary` or in the glossary of
+its `data.culture`, and that entry supplies its language and definition. A `full` polity lists key
 settlements with their estates and detailed population. When it has settlements,
 the polity's accounted population is the actual population of every listed and
 noted settlement of the polity and its subordinate polities plus every `ruralPop`

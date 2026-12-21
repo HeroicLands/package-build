@@ -13,6 +13,7 @@
 
 /** Indexed polity settlement facts, validation and shared table markup. @module */
 import { isSecretReference, referenceValue } from "./secret-references.mjs";
+import { glossaryName } from "./culture-reach.mjs";
 import { assertSiteRecords } from "./site-tables.mjs";
 import {
     populationActual,
@@ -1089,8 +1090,38 @@ export function checkSettlementTables(
             ["data", "settlementMode"],
             `settlementMode is ${SETTLEMENT_MODES.join(" or ")}`,
         );
-    if (fm.data?.unit !== undefined && !text(fm.data.unit))
-        report("settlement.unit", "settlement field", ["data", "unit"], "unit is nonempty text");
+    const designation = fm.data?.designation;
+    if (designation !== undefined) {
+        const term = glossaryName(text(designation));
+        const headwords = (owner) =>
+            (Array.isArray(owner?.data?.glossary) ? owner.data.glossary : []).some(
+                (entry) =>
+                    map(entry) && text(entry.name) && glossaryName(text(entry.name)) === term,
+            );
+        const cultureValue = referenceValue(fm.data?.culture);
+        const culture =
+            ref(cultureValue) && corpus.keyOf(cultureValue, "lore") ?
+                corpus.resolve(cultureValue, "lore", fm.package)
+            :   undefined;
+        if (!term)
+            report(
+                "settlement.designation",
+                "settlement field",
+                ["data", "designation"],
+                "designation is nonempty text: the culture's own term for the kind of polity this is",
+            );
+        else if (!headwords(fm) && !(culture && headwords(culture.fm)))
+            report(
+                "settlement.designation",
+                "settlement field",
+                ["data", "designation"],
+                `designation \`${text(designation)}\` is a headword in neither this polity's \`data.glossary\` nor its culture's; add an entry for it to ${
+                    culture ?
+                        "this polity's glossary or its culture's glossary"
+                    :   "this polity's glossary, or state `data.culture` and add it to that culture's glossary"
+                }`,
+            );
+    }
     if (mode === "index" && Array.isArray(declaration))
         for (const [i, row] of declaration.entries()) {
             if (!map(row)) continue;

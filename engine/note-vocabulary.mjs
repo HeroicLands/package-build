@@ -191,7 +191,7 @@ import { checkMarket } from "./market-class.mjs";
 import {
     SETTLEMENTS_FIELD,
     SETTLEMENT_MODE_FIELD,
-    POLITY_UNIT_FIELD,
+    POLITY_DESIGNATION_FIELD,
     SETTLEMENT_ROW_FIELDS,
     SETTLEMENT_TYPES,
     populationField,
@@ -2368,7 +2368,7 @@ export const NOTE_VOCABULARY = Object.freeze({
             },
             SETTLEMENTS_FIELD,
             SETTLEMENT_MODE_FIELD,
-            POLITY_UNIT_FIELD,
+            POLITY_DESIGNATION_FIELD,
             {
                 name: "economy",
                 ...LINKS,
