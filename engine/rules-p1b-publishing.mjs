@@ -430,7 +430,7 @@ export const PUBLISHING_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "script-font.file-missing",
         description:
-            "The package's fonts ship their stylesheet, their licence and every file their " +
+            "The package's fonts ship their stylesheet, their license and every file their " +
             "manifest lists.",
     },
     {

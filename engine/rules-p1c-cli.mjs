@@ -149,6 +149,10 @@ export const CLI_DIAGNOSTIC_RULES = ownedBy(
             description: "A pinned download declares a lowercase SHA-256 digest.",
         },
         {
+            code: "config.fonts-mirror-duplicate",
+            description: "A fonts mirror repeats neither the fonts URL nor another mirror.",
+        },
+        {
             code: "config.art-archive-duplicate",
             description: "An artwork archive is declared once.",
         },

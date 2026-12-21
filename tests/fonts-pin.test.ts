@@ -124,6 +124,28 @@ function serving(bytes: Buffer, status = 200) {
     return { fetch: fetch as any, served };
 }
 
+const MIRROR_URL = "https://mirror.example.test/fonts/fonts-2.2.0.zip";
+const SECOND_MIRROR_URL = "https://second.example.test/fonts/fonts-2.2.0.zip";
+
+/**
+ * A fetch answering by URL: the bytes a URL maps to with status 200, and 404
+ * for any other. Every request is recorded, in order.
+ */
+function routing(routes: Record<string, Buffer>) {
+    const requested: string[] = [];
+    const fetch = async (url: string | URL) => {
+        const href = String(url);
+        requested.push(href);
+        const bytes = routes[href];
+        return bytes ? new Response(bytes, { status: 200 }) : new Response("", { status: 404 });
+    };
+    return { fetch: fetch as any, requested };
+}
+
+/** A consumer pinning the given zip bytes at {@link ZIP_URL}, with mirrors. */
+const mirrored = (root: string, bytes: Buffer, mirrors: string[]) =>
+    consumer(root, { fonts: { url: ZIP_URL, sha256: digest(bytes), mirrors } });
+
 /** Fetch the pinned zip through a private download cache under the root. */
 const fetchFonts = (config: any, fetch: any) =>
     fetchPinnedFonts(config, { fetch, cacheDir: path.join(config.rootDir, "downloads") });
@@ -174,7 +196,58 @@ describe("the `fonts` entry", () => {
         );
         refused(
             { url: ZIP_URL, sha256, package: "fonts" },
-            "package-build config: `fonts.package` is not a recognized option (expected one of: url, sha256).",
+            "package-build config: `fonts.package` is not a recognized option (expected one of: url, sha256, mirrors).",
+        );
+    });
+
+    it("takes optional mirrors, kept in order, and states none when there are none", () => {
+        const root = scratch();
+        const sha256 = "a".repeat(64);
+        const mirrors = [MIRROR_URL, SECOND_MIRROR_URL];
+        expect(consumer(root, { fonts: { url: ZIP_URL, sha256, mirrors } }).fonts).toEqual({
+            url: ZIP_URL,
+            sha256,
+            mirrors,
+        });
+        expect(consumer(root, { fonts: { url: ZIP_URL, sha256, mirrors: [] } }).fonts).toEqual({
+            url: ZIP_URL,
+            sha256,
+        });
+    });
+
+    it("refuses a malformed `mirrors` with the documented messages", () => {
+        const root = scratch();
+        const sha256 = "0".repeat(64);
+        const refused = (mirrors: unknown, message: string) =>
+            expect(() => consumer(root, { fonts: { url: ZIP_URL, sha256, mirrors } })).toThrow(
+                message,
+            );
+        const credentials = "must be an HTTPS URL without user information.";
+        refused(MIRROR_URL, "package-build config: `fonts.mirrors` must be an array.");
+        refused([MIRROR_URL, 7], "package-build config: `fonts.mirrors[1]` must be an HTTPS URL.");
+        refused(
+            [MIRROR_URL, "not a url"],
+            "package-build config: `fonts.mirrors[1]` must be an HTTPS URL.",
+        );
+        refused(
+            ["http://mirror.example.test/fonts-2.2.0.zip"],
+            `package-build config: \`fonts.mirrors[0]\` ${credentials}`,
+        );
+        refused(
+            ["https://user:secret@mirror.example.test/fonts-2.2.0.zip"],
+            `package-build config: \`fonts.mirrors[0]\` ${credentials}`,
+        );
+        refused(
+            ["file:///srv/fonts/fonts-2.2.0.zip"],
+            `package-build config: \`fonts.mirrors[0]\` ${credentials}`,
+        );
+        refused(
+            [ZIP_URL],
+            "package-build config: `fonts.mirrors[0]` repeats the `fonts.url` or an earlier mirror.",
+        );
+        refused(
+            [MIRROR_URL, MIRROR_URL],
+            "package-build config: `fonts.mirrors[1]` repeats the `fonts.url` or an earlier mirror.",
         );
     });
 
@@ -264,6 +337,90 @@ describe("fetching the pinned zip", () => {
         await expect(fetchFonts(config, fetch)).rejects.toThrow(
             `fonts: the fonts zip pinned at ${ZIP_URL} is not a readable zip`,
         );
+    });
+});
+
+describe("fetching the pinned zip from mirrors", () => {
+    it("tries the primary first and never touches a mirror when it serves the zip", async () => {
+        const root = scratch();
+        const zip = fontsZip();
+        const config = mirrored(root, zip, [MIRROR_URL]);
+        const { fetch, requested } = routing({ [ZIP_URL]: zip, [MIRROR_URL]: zip });
+        expect(await fetchFonts(config, fetch)).toBe(true);
+        expect(requested).toEqual([ZIP_URL]);
+    });
+
+    it("takes the next source when the primary does not answer", async () => {
+        const root = scratch();
+        const zip = fontsZip();
+        const config = mirrored(root, zip, [MIRROR_URL, SECOND_MIRROR_URL]);
+        const { fetch, requested } = routing({ [MIRROR_URL]: zip, [SECOND_MIRROR_URL]: zip });
+        expect(await fetchFonts(config, fetch)).toBe(true);
+        expect(requested).toEqual([ZIP_URL, MIRROR_URL]);
+        const dir = pinnedFontsDir(config);
+        expect(cachedPinnedFontsDir(config)).toBe(dir);
+        expect(fs.existsSync(path.join(dir, "fonts.json"))).toBe(true);
+        expect(JSON.parse(fs.readFileSync(path.join(dir, ".complete"), "utf8")).url).toBe(
+            MIRROR_URL,
+        );
+    });
+
+    it("skips a source whose bytes have the wrong checksum", async () => {
+        const root = scratch();
+        const zip = fontsZip();
+        const other = fontsZip({ extra: { "README.md": "another build\n" } });
+        const config = mirrored(root, zip, [MIRROR_URL, SECOND_MIRROR_URL]);
+        const { fetch, requested } = routing({
+            [ZIP_URL]: other,
+            [MIRROR_URL]: other,
+            [SECOND_MIRROR_URL]: zip,
+        });
+        expect(await fetchFonts(config, fetch)).toBe(true);
+        expect(requested).toEqual([ZIP_URL, MIRROR_URL, SECOND_MIRROR_URL]);
+        expect(cachedPinnedFontsDir(config)).toBe(pinnedFontsDir(config));
+    });
+
+    it("names every URL tried and why each failed, in order, when all fail", async () => {
+        const root = scratch();
+        const zip = fontsZip();
+        const other = fontsZip({ extra: { "README.md": "another build\n" } });
+        const config = mirrored(root, zip, [MIRROR_URL, SECOND_MIRROR_URL]);
+        const { fetch, requested } = routing({ [MIRROR_URL]: other });
+        await expect(fetchFonts(config, fetch)).rejects.toThrow(AT_FONTS);
+        await expect(fetchFonts(config, fetch)).rejects.toThrow(
+            `fonts: none of the 3 sources supplied the fonts zip. ` +
+                `1. ${ZIP_URL}: download request failed (HTTP 404); ` +
+                `2. ${MIRROR_URL}: download SHA-256 does not match (HTTP 200); ` +
+                `3. ${SECOND_MIRROR_URL}: download request failed (HTTP 404)`,
+        );
+        expect(requested.slice(0, 3)).toEqual([ZIP_URL, MIRROR_URL, SECOND_MIRROR_URL]);
+        expect(fs.existsSync(pinnedFontsDir(config))).toBe(false);
+    });
+
+    it("reports the one failure as before when the pin has no mirrors", async () => {
+        const root = scratch();
+        const config = pinning(root, fontsZip());
+        const { fetch } = routing({});
+        await expect(fetchFonts(config, fetch)).rejects.toThrow(
+            `fonts: download request failed: ${ZIP_URL} (HTTP 404)`,
+        );
+    });
+
+    it("touches no URL when the zip is cached or already extracted", async () => {
+        const root = scratch();
+        const zip = fontsZip();
+        const config = mirrored(root, zip, [MIRROR_URL]);
+        const first = routing({ [MIRROR_URL]: zip });
+        expect(await fetchFonts(config, first.fetch)).toBe(true);
+        expect(first.requested).toEqual([ZIP_URL, MIRROR_URL]);
+        // The extraction stands.
+        const none = routing({});
+        expect(await fetchFonts(config, none.fetch)).toBe(true);
+        // Without the extraction, the download cache still holds the zip.
+        fs.rmSync(pinnedFontsDir(config), { recursive: true, force: true });
+        expect(await fetchFonts(config, none.fetch)).toBe(true);
+        expect(none.requested).toEqual([]);
+        expect(fs.existsSync(path.join(pinnedFontsDir(config), "fonts.json"))).toBe(true);
     });
 });
 

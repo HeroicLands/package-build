@@ -728,8 +728,9 @@ export function publishesContentPages(config) {
  *                                          inputs names the optional local input provider.
  * @property {PathsInput} [paths]           Layout overrides. See {@link DEFAULT_PATHS}.
  * @property {{masterRoots?: string[], componentRoots?: string[], archives?: {url:string, sha256:string}[], packages?: {package:string, url:string, sha256:string}[]}} [art] Private roots or pinned original artwork archives, and the pinned indexes of picture packages whose masters this package accepts.
- * @property {{url: string, sha256: string}} [fonts] The fonts release zip,
- *                                          pinned by its HTTPS URL and SHA-256.
+ * @property {{url: string, sha256: string, mirrors?: string[]}} [fonts] The fonts release zip,
+ *                                          pinned by its HTTPS URL and SHA-256, with
+ *                                          optional HTTPS mirrors of the same zip.
  * @property {string[]} [skipDirectories]   Directory names the content walk ignores
  *                                          wherever they appear (e.g. Obsidian's
  *                                          `Templates`). Default `[]`.
@@ -803,8 +804,9 @@ export function publishesContentPages(config) {
  *                                     inputs is the local provider path or an empty string.
  * @property {Readonly<ResolvedPaths>} paths
  * @property {Readonly<{masterRoots: readonly string[], componentRoots: readonly string[], archives: readonly {url:string, sha256:string}[], packages: readonly {package:string, url:string, sha256:string}[]}>} art Artwork inputs.
- * @property {Readonly<{url: string, sha256: string}>|null} fonts  The pinned
- *                                     fonts release zip, or `null` when none is
+ * @property {Readonly<{url: string, sha256: string, mirrors?: readonly string[]}>|null} fonts
+ *                                     The pinned fonts release zip, with its mirrors
+ *                                     when any are stated, or `null` when none is
  *                                     pinned.
  * @property {Readonly<StatsSpec>|null} stats  `null` for a `documentation`
  *                                     package, which stamps no `_stats`.
@@ -1771,42 +1773,70 @@ function normalizePaths(value, rootDir) {
  * @returns {void}
  */
 function requirePinnedDownload(entry, label) {
-    if (typeof entry.url !== "string" || !entry.url)
-        fail(`${label}.url`, "must be an HTTPS URL", "config.archive-url-https");
-    let parsed;
-    try {
-        parsed = new URL(entry.url);
-    } catch {
-        fail(`${label}.url`, "must be an HTTPS URL", "config.archive-url-https");
-    }
-    if (parsed.protocol !== "https:" || parsed.username || parsed.password)
-        fail(
-            `${label}.url`,
-            "must be an HTTPS URL without user information",
-            "config.archive-url-credentials",
-        );
+    requireHttpsUrl(entry.url, `${label}.url`);
     if (typeof entry.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(entry.sha256))
         fail(`${label}.sha256`, "must be a lowercase SHA-256 digest", "config.archive-sha256");
 }
 
 /**
+ * Require a pinned download's URL to be an HTTPS URL without user information.
+ *
+ * @param {unknown} value - The authored URL.
+ * @param {string} field - The URL's field path.
+ * @returns {URL} The parsed URL.
+ */
+function requireHttpsUrl(value, field) {
+    if (typeof value !== "string" || !value)
+        fail(field, "must be an HTTPS URL", "config.archive-url-https");
+    let parsed;
+    try {
+        parsed = new URL(value);
+    } catch {
+        fail(field, "must be an HTTPS URL", "config.archive-url-https");
+    }
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password)
+        fail(
+            field,
+            "must be an HTTPS URL without user information",
+            "config.archive-url-credentials",
+        );
+    return parsed;
+}
+
+/**
  * The `fonts` entry: the fonts release zip, pinned by its HTTPS URL and
- * SHA-256.
+ * SHA-256, with optional mirrors that serve the same bytes.
  *
  * @param {unknown} value - The authored `fonts` value.
- * @returns {Readonly<{url: string, sha256: string}>|null} The pin, or `null`
+ * @returns {Readonly<{url: string, sha256: string, mirrors?: readonly string[]}>|null} The pin, or `null`
  *   when none is stated.
  */
 function normalizeFonts(value) {
     if (value === undefined) return null;
     if (!isPlainObject(value)) fail("fonts", "must be an object", "config.mapping");
     const entry = /** @type {Record<string, unknown>} */ (value);
-    rejectUnknownKeys(entry, ["url", "sha256"], "fonts.");
+    rejectUnknownKeys(entry, ["url", "sha256", "mirrors"], "fonts.");
     requirePinnedDownload(entry, "fonts");
-    return Object.freeze({
-        url: /** @type {string} */ (entry.url),
-        sha256: /** @type {string} */ (entry.sha256),
+    const url = /** @type {string} */ (entry.url);
+    const sha256 = /** @type {string} */ (entry.sha256);
+    if (entry.mirrors === undefined) return Object.freeze({ url, sha256 });
+    if (!Array.isArray(entry.mirrors)) fail("fonts.mirrors", "must be an array", "config.list");
+    const seen = new Set([new URL(url).href]);
+    const mirrors = entry.mirrors.map((mirror, index) => {
+        const label = `fonts.mirrors[${index}]`;
+        const href = requireHttpsUrl(mirror, label).href;
+        if (seen.has(href))
+            fail(
+                label,
+                "repeats the `fonts.url` or an earlier mirror",
+                "config.fonts-mirror-duplicate",
+            );
+        seen.add(href);
+        return /** @type {string} */ (mirror);
     });
+    return Object.freeze(
+        mirrors.length ? { url, sha256, mirrors: Object.freeze(mirrors) } : { url, sha256 },
+    );
 }
 
 /**

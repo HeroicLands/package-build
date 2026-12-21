@@ -56,7 +56,7 @@ import { distance, nearest } from "./near-miss.mjs";
 import { emphasesFromRecords, languageEmphasesOf } from "./script-emphasis.mjs";
 import { EMPHASIS_CLASSES } from "./script-emphasis-terms.mjs";
 import { FONTS_FIELD } from "./fonts-pin.mjs";
-import { FONTS_ABSENT, resolveScriptFonts } from "./script-fonts.mjs";
+import { resolveScriptFonts } from "./script-fonts.mjs";
 import {
     fontProblem,
     languageRecordsByName,
@@ -1160,7 +1160,7 @@ function analyseRuns(source, ctx, syntax) {
                 `\`${font}\` is not a font: \`font=\` names ` +
                     (faces.size ?
                         "an installed face, or `mono`, `serif` or `sans`"
-                    :   `\`mono\`, \`serif\` or \`sans\`, or a face of the fonts, ${FONTS_ABSENT}`) +
+                    :   `\`mono\`, \`serif\` or \`sans\`, or a face of the fonts, which this package neither pins under \`fonts\` nor installs as @heroiclands/fonts`) +
                     (near ? `; did you mean \`${near}\`?` : ""),
                 "content.run-font-unknown",
             );

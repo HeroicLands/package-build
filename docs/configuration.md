@@ -77,7 +77,7 @@ authoring.
 | [`stats`](#stats)                                 | object                                                                     | yes; refused in a `documentation` package                                                          | —                                                                   |
 | [`itemBuilders`](#itembuilders)                   | object, or list of `{system, builders}` (or a name/list of names, in YAML) | no; refused in a `documentation` package                                                           | `{}`                                                                |
 | [`art`](#artmasterroots)                          | object with `masterRoots`, `componentRoots`, `archives` and `packages`     | no                                                                                                 | `{masterRoots: [], componentRoots: [], archives: [], packages: []}` |
-| [`fonts`](#fonts)                                 | object with `url` and `sha256`                                             | no                                                                                                 | `null`                                                              |
+| [`fonts`](#fonts)                                 | object with `url`, `sha256` and optional `mirrors`                         | no                                                                                                 | `null`                                                              |
 | [`paths`](#paths)                                 | object                                                                     | no                                                                                                 | see [`paths`](#paths)                                               |
 | [`skipDirectories`](#skipdirectories)             | string[]                                                                   | no                                                                                                 | `[]`                                                                |
 | [`forbidGeneratedArt`](#forbidgeneratedart)       | boolean                                                                    | no                                                                                                 | `false`                                                             |
@@ -658,7 +658,7 @@ with private roots:
 
 > ``package-build config: `art.archives` cannot be combined with private artwork roots.``
 
-> ``package-build config: `art.archives[<index>].<key>` is not a recognized option (expected one of: url, sha256).``
+> ``package-build config: `art.archives[<index>].<key>` is not a recognized option (expected one of: url, sha256, mirrors).``
 
 ### `art.componentRoots`
 
@@ -834,6 +834,26 @@ extracts the zip into `<paths.metadataCache>/.fonts/<sha256>/`, which is
 pin downloads nothing. Builds read the extracted directory and never reach the
 network. A zip is limited to 268,435,456 bytes.
 
+**Mirrors.** The optional `mirrors` list names further HTTPS URLs of the same
+zip, so a build does not depend on one host:
+
+```yaml
+fonts:
+  url: https://github.com/example/fonts/releases/download/v2.2.0/fonts-2.2.0.zip
+  sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  mirrors:
+    - https://downloads.example.internal/fonts/fonts-2.2.0.zip
+```
+
+The fetch tries `url` first and then each mirror in the order listed. It takes
+the first download whose SHA-256 is the pinned one. A source that cannot be
+reached, answers with an error status or serves other bytes is skipped, and the
+fetch goes on to the next source. Because only bytes with the pinned digest are
+accepted, a mirror cannot supply different fonts. The download cache and the
+extraction directory are named for the digest, so a zip already cached or
+extracted is used without a request to any URL, and no mirror is tried. A mirror
+follows the same rules as `url`, and it may not repeat `url` or another mirror.
+
 The zip holds these members at its top level:
 
 - `fonts.json`, the manifest that lists each face, its files and the code
@@ -853,12 +873,13 @@ package receives no new versions. A package with no `fonts` entry still reads
 an installed `@heroiclands/fonts`, from its own `node_modules`. When a package
 has both, the pinned zip is read and the installed package is ignored.
 
-| Key            | Type                      | Required |
-| -------------- | ------------------------- | -------- |
-| `fonts.url`    | string (an HTTPS URL)     | yes      |
-| `fonts.sha256` | string (64 lowercase hex) | yes      |
+| Key             | Type                      | Required |
+| --------------- | ------------------------- | -------- |
+| `fonts.url`     | string (an HTTPS URL)     | yes      |
+| `fonts.sha256`  | string (64 lowercase hex) | yes      |
+| `fonts.mirrors` | array of HTTPS URLs       | no       |
 
-The `url` carries no user information. Any other key, and any other shape, is
+The `url` and each mirror carry no user information. Any other key, and any other shape, is
 refused:
 
 > ``package-build config: `fonts` must be an object.``
@@ -869,7 +890,15 @@ refused:
 
 > ``package-build config: `fonts.sha256` must be a lowercase SHA-256 digest.``
 
-> ``package-build config: `fonts.<key>` is not a recognized option (expected one of: url, sha256).``
+> ``package-build config: `fonts.mirrors` must be an array.``
+
+> ``package-build config: `fonts.mirrors[<index>]` must be an HTTPS URL.``
+
+> ``package-build config: `fonts.mirrors[<index>]` must be an HTTPS URL without user information.``
+
+> ``package-build config: `fonts.mirrors[<index>]` repeats the `fonts.url` or an earlier mirror.``
+
+> ``package-build config: `fonts.<key>` is not a recognized option (expected one of: url, sha256, mirrors).``
 
 A fetch that fails is an error located at the entry, and nothing is extracted:
 
@@ -888,6 +917,21 @@ package-build.config.yaml:14:1: error: fonts: download SHA-256 does not match: h
 > `fonts: the fonts zip pinned at <url> cannot be extracted: <reason>`
 
 > `fonts: the fonts zip pinned at <url> failed verification after download`
+
+When the entry has mirrors, a fetch fails only after every source has failed.
+The error then numbers each URL it tried, in order, with the reason that source
+failed:
+
+```
+package-build.config.yaml:14:1: error: fonts: none of the 2 sources supplied the fonts zip. 1. https://github.com/example/fonts/releases/download/v2.2.0/fonts-2.2.0.zip: download request failed (HTTP 503); 2. https://downloads.example.internal/fonts/fonts-2.2.0.zip: download SHA-256 does not match (HTTP 200)
+```
+
+> `fonts: none of the <count> sources supplied the fonts zip. 1. <url>: <reason>; 2. <url>: <reason>; …`
+
+The reason is the failure of that download, such as `download request failed`
+with an HTTP status or `download SHA-256 does not match`. A query string or
+fragment on a URL is not shown. An entry without mirrors reports its one
+failure as above.
 
 A command that reads the faces stops at the entry when the pin has not been
 fetched:

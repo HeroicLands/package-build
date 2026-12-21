@@ -16,7 +16,10 @@
  * names the release zip of the HeroicLands fonts by its HTTPS URL and SHA-256.
  * `package-build deps fetch` downloads the zip through the shared download
  * cache, which refuses bytes whose SHA-256 is not the pinned one, and extracts
- * it under `paths.metadataCache`, in a directory named for the digest. A
+ * it under `paths.metadataCache`, in a directory named for the digest. The
+ * `mirrors` of the entry are further URLs of the same zip: the fetch tries
+ * `url` and then each mirror in order, and takes the first download whose
+ * SHA-256 is the pinned one, so a mirror can serve only the pinned bytes. A
  * second fetch of the same pin downloads nothing, and changing the pin is a
  * different directory rather than an overwrite.
  *
@@ -56,6 +59,8 @@ const STAMP = ".complete";
  * @typedef {object} FontsPin
  * @property {string} url - The HTTPS URL of the release zip.
  * @property {string} sha256 - Its lowercase SHA-256.
+ * @property {readonly string[]} [mirrors] - Further HTTPS URLs of the same
+ *   zip, tried in order after `url`.
  */
 
 /**
@@ -109,6 +114,66 @@ export function fontsPinError(config, message) {
 }
 
 /**
+ * The URL a message may show: its origin and path, without the query or
+ * fragment that can carry signed credentials.
+ *
+ * @param {string} url - A pinned URL.
+ * @returns {string} The URL without its query or fragment.
+ */
+function displayedUrl(url) {
+    const parsed = new URL(url);
+    return `${parsed.origin}${parsed.pathname}`;
+}
+
+/**
+ * Download the pinned zip from the first source that serves the pinned bytes.
+ *
+ * The download cache is keyed by the digest, so bytes already cached are
+ * returned for the first source without a request to any URL.
+ *
+ * @param {object} config - The resolved build configuration, with a `fonts`
+ *   pin.
+ * @param {{fetch?: typeof globalThis.fetch, cacheDir?: string}} options - The
+ *   fetch implementation and the shared download cache directory.
+ * @returns {Promise<{file: string, url: string}>} The verified cached file
+ *   and the URL that supplied it.
+ * @throws {Error} Located at the `fonts` entry, when every source fails. A pin
+ *   with no mirrors reports the one failure; a pin with mirrors names every
+ *   URL tried and why each failed, in order.
+ */
+async function downloadFromSources(config, { fetch, cacheDir }) {
+    const pin = config.fonts;
+    const { downloadCached } = await import("./download-cache.mjs");
+    const { retryMetadata } = await import("./foreign-catalog.mjs");
+    const sources = [pin.url, ...(pin.mirrors ?? [])];
+    const failures = [];
+    for (const url of sources) {
+        try {
+            const file = await retryMetadata((signal) =>
+                downloadCached(url, pin.sha256, {
+                    fetch,
+                    cacheDir,
+                    signal,
+                    maxBytes: MAX_FONTS_ZIP_BYTES,
+                }),
+            );
+            return { file, url };
+        } catch (cause) {
+            failures.push({ url, message: cause.message });
+        }
+    }
+    if (failures.length === 1) throw fontsPinError(config, failures[0].message);
+    const tried = failures.map(({ url, message }, index) => {
+        const shown = displayedUrl(url);
+        return `${index + 1}. ${shown}: ${message.replace(`: ${shown}`, "")}`;
+    });
+    throw fontsPinError(
+        config,
+        `none of the ${failures.length} sources supplied the fonts zip. ${tried.join("; ")}`,
+    );
+}
+
+/**
  * Whether a directory holds a complete extraction of the zip with this digest.
  *
  * @param {string} dir - The extraction directory.
@@ -155,7 +220,8 @@ export function cachedPinnedFontsDir(config) {
  *
  * An extraction already complete for the pinned digest is kept and nothing is
  * downloaded. Otherwise the zip is downloaded through the shared download
- * cache, verified against the pin, and extracted into a temporary directory
+ * cache from `url` or, when that fails, from each mirror in turn, verified
+ * against the pin, and extracted into a temporary directory
  * that takes the extraction directory's name only once every required member
  * is present. Every failure is located at the `fonts` entry: an unreachable
  * URL, bytes whose SHA-256 is not the pinned one, a file that is not a zip, an
@@ -173,22 +239,12 @@ export async function fetchPinnedFonts(config, { fetch, cacheDir } = {}) {
     if (isExtracted(dir, pin.sha256)) return true;
     // Loaded here, so reading the cache loads neither the downloader nor the
     // zip reader.
-    const { downloadCached } = await import("./download-cache.mjs");
-    const { retryMetadata, writeZipEntries } = await import("./foreign-catalog.mjs");
+    const { writeZipEntries } = await import("./foreign-catalog.mjs");
     const { unzipSync } = await import("fflate");
-    let downloaded;
-    try {
-        downloaded = await retryMetadata((signal) =>
-            downloadCached(pin.url, pin.sha256, {
-                fetch,
-                cacheDir,
-                signal,
-                maxBytes: MAX_FONTS_ZIP_BYTES,
-            }),
-        );
-    } catch (cause) {
-        throw fontsPinError(config, cause.message);
-    }
+    const { file: downloaded, url: source } = await downloadFromSources(config, {
+        fetch,
+        cacheDir,
+    });
     const refuse = (problem) =>
         fontsPinError(config, `the fonts zip pinned at ${pin.url} ${problem}`);
     const parent = path.dirname(dir);
@@ -216,7 +272,7 @@ export async function fetchPinnedFonts(config, { fetch, cacheDir } = {}) {
         }
         fs.writeFileSync(
             path.join(temporary, STAMP),
-            JSON.stringify({ url: pin.url, sha256: pin.sha256 }),
+            JSON.stringify({ url: source, sha256: pin.sha256 }),
         );
         fs.rmSync(dir, { recursive: true, force: true });
         try {

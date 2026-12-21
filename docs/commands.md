@@ -2184,8 +2184,10 @@ is downloaded through the shared download cache and refused when its bytes do
 not match the pin. It is then extracted into
 `<paths.metadataCache>/.fonts/<sha256>/`, and an extraction already there for
 the pinned digest is kept, so a second fetch downloads nothing. A zip without
-`fonts.json` at its top level is refused. Each failure is located at the
-`fonts` entry.
+`fonts.json` at its top level is refused. When the entry lists `mirrors`, each
+is tried in order after `url` and the first download with the pinned digest is
+used; the fetch fails only when every source has failed, and the error then
+names each URL and why it failed. Each failure is located at the `fonts` entry.
 
 For a pinned release, dependency fetch makes no network request for a dependency whose stored index is current: the saved receipt matches the dependency, version, manifest, forge, index URL and mirror, the stored manifest matches its recorded checksum, and the cached index bytes pass SHA-256 verification. Otherwise it reads the manifest and makes one release lookup per dependency, sending the stored entity tag when the forge returned one, and takes the SHA-256 of the exact content-index asset from the release metadata. The shared download cache verifies every hit. Forge availability and rate limits affect that lookup; a missing or invalid asset digest stops the fetch. A local `--from` artifact is read directly.
 

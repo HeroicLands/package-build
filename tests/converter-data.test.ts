@@ -144,7 +144,7 @@ describe("converter build artifact", () => {
                 { ...record, data: { ...record.data, font: "missing" } }
             :   record,
         );
-        expect(() => buildConverterData(config, bad)).toThrow(/missing.*not installed/);
+        expect(() => buildConverterData(config, bad)).toThrow(/missing.*not a face of/);
     });
     it("validates artifact paths before output writes", () => {
         for (const converterData of [
