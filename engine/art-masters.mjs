@@ -16,7 +16,7 @@ import fs from "node:fs";
 import { PNG } from "pngjs";
 import { checkCompositionSources } from "./art-composition.mjs";
 import path from "node:path";
-import { readCanonicalKey } from "./address.mjs";
+import { canonicalKey, readCanonicalKey } from "./address.mjs";
 import { renderAddress } from "./address.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import {
@@ -34,6 +34,7 @@ import { copyArtSource, setArtSource } from "./art-source.mjs";
 import {
     isMasterPath,
     masterChecksum,
+    masterIconName,
     masterReference,
     masterRepositoryPath,
 } from "./art-master-identity.mjs";
@@ -149,6 +150,45 @@ function checkIdentifiedAlternatives(identified) {
 }
 
 /**
+ * Rewrite each icon master's `hl:nonAiAlternative`, a repository path, as the
+ * address of the icon master at that path.
+ *
+ * An alternative that is not an icon master has no address in this package, so
+ * it is a finding at the master and the alternative is dropped from the record.
+ * {@link checkIdentifiedAlternatives} has already reported a path that names no
+ * master or an AI master.
+ *
+ * @param {Map<string, {file: string, artIcon?: boolean, record: Record<string, any>}>} masters - Masters by address.
+ * @param {string} contentPackage - The package the icons are addressed in.
+ * @returns {object[]} Findings at each icon master whose alternative is not an icon.
+ */
+function addressIconAlternatives(masters, contentPackage) {
+    const findings = [];
+    for (const master of masters.values()) {
+        const alternative = master.record.nonAiAlternative;
+        if (!master.artIcon || alternative === undefined || !isMasterPath(alternative)) continue;
+        const name = masterIconName(alternative);
+        if (name) {
+            master.record = {
+                ...master.record,
+                nonAiAlternative: canonicalKey(contentPackage, "none", "icon", name),
+            };
+            continue;
+        }
+        master.record = { ...master.record, nonAiAlternative: undefined };
+        findings.push({
+            file: master.file,
+            severity: "error",
+            rule: "art.icon-alternative-not-icon",
+            message:
+                `hl:nonAiAlternative ${alternative} is not an icon master, so the icon has no ` +
+                "non-AI alternative this package can address; name a master under icons/",
+        });
+    }
+    return findings;
+}
+
+/**
  * Read each PNG and SVG in the configured roots once.
  *
  * A master of the `art` repository layout, at `assets/masters/ai/` or
@@ -156,6 +196,14 @@ function checkIdentifiedAlternatives(identified) {
  * into `identified`, keyed by its master reference (repository path and
  * SHA-256), and an AI master's `hl:nonAiAlternative` must name another
  * identified master by repository path. Every other master keeps its address.
+ *
+ * An identified master under an `icons/` directory whose file stem is a
+ * shortcode is also an icon of the consuming package: it joins `masters` as
+ * `<contentPackage>-none-icon-<stem>`, with the master's own provenance, its
+ * `identity` and `artIcon` set. Its `hl:nonAiAlternative` must name another
+ * icon master, and joins the record as that icon's address. Two icon masters
+ * with one stem, or an icon master and an addressed master with one address,
+ * are duplicate addresses.
  *
  * A master's address names the consuming package or one of the picture
  * packages it declares under `art.packages`; any other package is a finding at
@@ -167,7 +215,7 @@ function checkIdentifiedAlternatives(identified) {
  * @param {{componentRoots?: readonly string[], dependencyPackages?: Iterable<string>}} [options]
  *   Unpublished component input roots, and the picture packages whose masters
  *   this package accepts.
- * @returns {{identified: Map<string, object>, masters: Map<string, {file: string, publication?: "master"|"component", dependency?: boolean, indexed?: Record<string, any>, record: import('./art-provenance-core.mjs').ProvenanceRecord, dimensions?: {width: number, height: number}}>, components: Map<string, {file: string, publication?: "master"|"component", dependency?: boolean, indexed?: Record<string, any>, record: import("./art-provenance-core.mjs").ProvenanceRecord, dimensions?: {width: number, height: number}}>, findings: object[], paths: string[]}} Parsed masters, input paths and findings.
+ * @returns {{identified: Map<string, object>, masters: Map<string, {file: string, publication?: "master"|"component", dependency?: boolean, artIcon?: boolean, identity?: {path: string, sha256: string}, indexed?: Record<string, any>, record: import('./art-provenance-core.mjs').ProvenanceRecord, dimensions?: {width: number, height: number}}>, components: Map<string, {file: string, publication?: "master"|"component", dependency?: boolean, indexed?: Record<string, any>, record: import("./art-provenance-core.mjs").ProvenanceRecord, dimensions?: {width: number, height: number}}>, findings: object[], paths: string[]}} Parsed masters, input paths and findings.
  */
 export function collectArtMasters(
     roots,
@@ -194,6 +242,18 @@ export function collectArtMasters(
             } catch {}
         }
         findings.push({ file, ...position, severity: "error", rule, message });
+    };
+    /** File a master under its address, reporting a second master for one address. */
+    const register = (address, master) => {
+        const previous = all.get(address)?.[0];
+        all.set(address, [...(all.get(address) ?? []), master]);
+        if (previous) {
+            if (!reported.has(address)) {
+                add(previous.file, "duplicate master address", "art.master-address-duplicate");
+                reported.add(address);
+            }
+            add(master.file, "duplicate master address", "art.master-address-duplicate");
+        } else (master.publication === "component" ? components : masters).set(address, master);
     };
     const visit = (dir, publication) => {
         paths.push(dir);
@@ -261,13 +321,24 @@ export function collectArtMasters(
                 if (!address && publication === "master" && isMasterPath(identity.path)) {
                     if (provenanceAi(record) === true && record.nonAiAlternative === undefined)
                         add(file, MISSING_ALTERNATIVE, "art.alternative-required");
-                    identified.set(masterReference(identity), {
+                    const entry = {
                         file,
                         identity,
                         record,
                         screenFormat: format === "png" ? screenRasterFormat(bytes) : "svg",
                         dimensions: imageDimensions(file, path.extname(file).toLowerCase(), bytes),
-                    });
+                    };
+                    identified.set(masterReference(identity), entry);
+                    const name = masterIconName(identity.path);
+                    if (name) {
+                        const icon = canonicalKey(contentPackage, "none", "icon", name);
+                        register(icon, {
+                            ...entry,
+                            publication,
+                            artIcon: true,
+                            record: { ...record, address: icon },
+                        });
+                    }
                     continue;
                 }
                 if (!address)
@@ -322,7 +393,7 @@ export function collectArtMasters(
                     format === "png" && publication === "master" ?
                         screenRasterFormat(bytes)
                     :   "svg";
-                const master = {
+                register(address, {
                     screenFormat,
                     identity,
                     file,
@@ -330,20 +401,7 @@ export function collectArtMasters(
                     publication,
                     ...(dependency ? { dependency: true } : {}),
                     dimensions: imageDimensions(file, path.extname(file).toLowerCase(), bytes),
-                };
-                const previous = all.get(address)?.[0];
-                all.set(address, [...(all.get(address) ?? []), master]);
-                if (previous) {
-                    if (!reported.has(address)) {
-                        add(
-                            previous.file,
-                            "duplicate master address",
-                            "art.master-address-duplicate",
-                        );
-                        reported.add(address);
-                    }
-                    add(file, "duplicate master address", "art.master-address-duplicate");
-                } else (publication === "component" ? components : masters).set(address, master);
+                });
             } catch (error) {
                 add(file, error.message, error.rule ?? "art.master-unreadable");
             }
@@ -359,6 +417,7 @@ export function collectArtMasters(
     }
     findings.push(...checkCompositionSources(all));
     findings.push(...checkIdentifiedAlternatives(identified));
+    findings.push(...addressIconAlternatives(masters, contentPackage));
     return { masters, components, identified, findings, paths };
 }
 
@@ -366,6 +425,9 @@ export function collectArtMasters(
  * Make public asset records without private source paths or provenance.
  * A declared `nonAiAlternative` is carried as a complete canonical asset Address
  * string, or null when absent; standard index decoding restores its Address value.
+ *
+ * An icon master of the `art` repository layout states its master reference,
+ * `<path>#sha256:<hex>`, as its `source`.
  *
  * A master of a declared picture package lies under a directory named for that
  * package — `images/<package>/<shortcode>.<ext>` — so its shortcode never meets
@@ -404,7 +466,7 @@ export function masterAssetRecords(masters) {
                             :   ".webp"
                         }`,
                         attribution: indexed ? indexed.attribution : (master.record.creator ?? []),
-                        source: "",
+                        source: master.artIcon ? masterReference(master.identity) : "",
                         ai: indexed ? indexed.ai : provenanceAi(master.record),
                         nonAiAlternative:
                             indexed ?

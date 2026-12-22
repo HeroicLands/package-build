@@ -62,7 +62,7 @@ A recipe renders for a profile only when its `profiles` list names the profile. 
 
 ## Naming a master: repository path and checksum
 
-The `art` repository keeps masters in `assets/masters/ai/` and `assets/masters/non-ai/`. Each file is named by the slug of its `hl:Name`. A master there has no `hl:Address`.
+The `art` repository keeps masters in `assets/masters/ai/` and `assets/masters/non-ai/`, in directories that group them, such as `assets/masters/non-ai/icons/`. A directory name is letters, digits and hyphens. Each file is named by the slug of its `hl:Name`. A master there has no `hl:Address`.
 
 A build names such a master by two things:
 
@@ -73,6 +73,8 @@ assets/masters/non-ai/oak-door.png#sha256:<64 lowercase hex digits>
 The path says which master. The checksum is the SHA-256 of the master's bytes at the release the build pins. `resolveMasterReference(identified, reference)` returns the master at the path, and refuses it when its bytes hash to another value.
 
 `collectArtMasters` returns these masters in `identified`, a map keyed by the reference string. Each entry has an `identity` of `{ path, sha256 }`, with the path taken relative to the root being read. Every master the collector reads gets an `identity`, including a master that has an address. A master outside `assets/masters/` that has no address is still refused with `art.master-address-missing`.
+
+A master under an `icons/` directory is also an icon of the consuming package, named by its file name without the extension: `masterIconName(path)` returns that name, or `null` when the path is not an icon master or the name is not lowercase letters and digits. `collectArtMasters` adds each such icon to `masters` as `<contentPackage>-none-icon-<name>`, with `artIcon` set, so the index, the stage, the website ZIP and the book read it as they read an addressed master. Its index row's `source` is its master reference. [Icons from an artwork archive](../authoring/assets.md#icons-from-an-artwork-archive) describes the author's side.
 
 An AI master in this layout names its non-AI alternative in `hl:nonAiAlternative` by repository path:
 

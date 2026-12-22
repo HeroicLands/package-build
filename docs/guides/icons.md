@@ -59,7 +59,9 @@ describes it.
 
 An Item without `data.icon` uses its builder's configured default art. An
 Actor without `data.icon` uses its compiled default art. Write `data.icon`
-when the note needs a particular image. A portrait within the prose is an
+when the note needs a particular image. An art slot that names a picture this
+package and its declared dependencies do not hold is an error at the note,
+`frontmatter.address-unresolved`. A portrait within the prose is an
 image embed, for example `![[image-smith-portrait|The smith]]{size=medium}`;
 it does not set a document's profile art. The
 [art-slot reference](../reference/format-details.md#the-art-slots) gives each
@@ -75,6 +77,17 @@ A compiled document reaches each icon in the deployed layout — the type root
 and the basename, `systems/sohl/icons/person.svg` — whatever directories hold
 it in the repository, and states its address in `flags.<system>.assets`. See
 [what a package ships](../reference/format-details.md#what-a-package-ships).
+
+## Take icons from the art repository
+
+A package that declares a release of the `art` repository under
+[`art.archives`](../configuration.md#artarchives) gets every icon master of
+that release as one of its own icons. The master
+`assets/masters/non-ai/icons/anvil.svg` is `<package>-none-icon-anvil`, so
+`data.icon: anvil` names it with no file under `assets/icons/`. The master's
+embedded XMP supplies its credit and license.
+[Icons from an artwork archive](../authoring/assets.md#icons-from-an-artwork-archive)
+gives the details.
 
 ## Write an inline icon in prose
 

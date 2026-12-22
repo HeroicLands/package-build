@@ -392,10 +392,14 @@ anything else replaces its content. Reads every `from` path; writes into
 `packageBuild.stageDir`.
 
 Then stages the package's pictures itself. Every file under `assets/icons/`
-and `assets/images/` whose provenance does not say `ai: true` and whose licence is on
-the shipping list (the default list plus `packageBuild.shippingLicenses`) is copied flat to `icons/<basename>` or `images/<basename>`
-at the package root, through the same transform, and the package's asset set,
-`asset-sets/default.json`, lists what was staged. Everything else stays in the repository. See
+and `assets/images/`, and every picture rendered from a master of
+`art.archives` or `art.masterRoots`, whose provenance does not say `ai: true`
+and whose licence is on the shipping list (the default list plus
+`packageBuild.shippingLicenses`) is copied flat to `icons/<basename>` or
+`images/<basename>` at the package root. Local files and icons rendered from
+masters pass through the same transform; pictures rendered from image masters
+are copied as rendered. The package's asset set, `asset-sets/default.json`,
+lists what was staged. Everything else stays in the repository. See
 [what a package ships](reference/format-details.md#what-a-package-ships).
 
 Configured `art.masterRoots` are read by embedded image Address. Their PNG and

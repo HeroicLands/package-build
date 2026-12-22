@@ -624,8 +624,17 @@ Each entry declares an HTTPS `url` and lowercase `sha256` for a ZIP of original
 PNG and SVG artwork. Builds verify the archive through a shared user download
 cache, extract its originals into private session storage and derive public
 images under `build/`. Archives cannot be combined with `art.masterRoots` or
-`art.componentRoots`. Every original carries its own Address and attribution;
-local notes remain authoritative. AI images require eligible non-AI alternatives.
+`art.componentRoots`. Every original carries its own attribution, and local
+notes remain authoritative. An original outside `assets/masters/` carries its
+own Address. An original in the `art` repository layout, under
+`assets/masters/ai/` or `assets/masters/non-ai/`, carries none: an
+[image recipe](reference/image-recipes.md) names it by repository path and
+checksum, and one under an `icons/` directory is an icon of this package named
+by its file name, so `assets/masters/non-ai/icons/anvil.svg` is
+`<contentPackage>-none-icon-anvil` and a note writes `data.icon: icon-anvil`.
+[Icons from an artwork archive](authoring/assets.md#icons-from-an-artwork-archive)
+describes how such an icon is named, credited and shipped. AI images require
+eligible non-AI alternatives.
 Each ZIP is limited to 2,000,000,000 bytes; the [archive API](api.md#original-artwork-archive)
 documents the entry and extraction limits.
 
@@ -3192,7 +3201,15 @@ Both name a module, resolved against `rootDir`: `assetTransform` exports a
 `transform` a repository needs beyond verbatim asset copying, and
 `manifestFlags` exports a `flags` function for namespaced manifest flags a
 repository has to compute. Neither declares anything, both default to
-`null`:
+`null`.
+
+The Foundry stage and the website ZIP pass each local picture through
+`transform`, and each icon rendered from a master too, so an icon from
+[`art.archives`](#artarchives) is themed the same way as a file under
+`assets/icons/`. A picture rendered from an image master and an image recipe's
+picture are written as rendered. The module's `transform` is called with the
+path of the file being written and returns its new text, or `null` to keep the
+file's own bytes:
 
 > ``package-build config: `packageBuild.assetTransform` must be a non-empty string.``
 

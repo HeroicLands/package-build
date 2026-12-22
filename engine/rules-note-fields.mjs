@@ -200,6 +200,10 @@ export const NOTE_FIELD_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A private master states its address.",
     },
     {
+        code: "art.icon-alternative-not-icon",
+        description: "An icon master's non-AI alternative is another icon master.",
+    },
+    {
         code: "art.master-address-invalid",
         description: "A private master's address names an image or icon in the package.",
     },

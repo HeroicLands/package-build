@@ -361,6 +361,79 @@ defers reclamation until the PID is absent. To reclaim the entire cache manually
 stop builds using it and remove the cache directory; the next build downloads
 its declared inputs again.
 
+## Icons from an artwork archive
+
+A package can take its icons from the `art` repository instead of keeping its
+own files under `assets/icons/`. The repository keeps each icon as an SVG
+master under `assets/masters/non-ai/icons/`, and every release ZIP holds those
+masters at the same paths. Declare the release ZIP under `art.archives`:
+
+```yaml
+art:
+  archives:
+    - url: https://github.com/HeroicLands/art/releases/download/v1.0.0/artthalorna-originals-1.0.0.zip
+      sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+```
+
+**Names.** Every master under an `icons/` directory of `assets/masters/ai/` or
+`assets/masters/non-ai/` is an icon of the consuming package. Its name is the
+file name without the extension. Directories between `icons/` and the file do
+not enter the name. A package `sample` that declares the archive above gets
+`assets/masters/non-ai/icons/anvil.svg` as `sample-none-icon-anvil`. A note
+names it the way it names a local icon:
+
+```yaml
+data:
+  icon: icon-anvil
+```
+
+```markdown
+![[icon-anvil|An anvil]]{size=small}
+```
+
+A file name that is not lowercase letters and digits cannot be a shortcode, so
+such a master is not an icon. An image recipe can still name it as a master.
+Two icon masters with one name are both errors, `art.master-address-duplicate`.
+A local file at `assets/icons/<name>.<ext>` with the same name is replaced by
+the master, with the warning `asset.public-superseded-by-master`.
+
+**Provenance.** An icon master carries its provenance in its embedded XMP, so it
+needs no `provenance.yaml` and no sidecar. The build reads `dc:creator` as the
+attribution, `hl:license` as the license, `hl:ai` as the AI status and
+`hl:subject` as the subject. The art repository writes `hl:license` as
+`CC-BY-SA-4.0` and `hl:ai` as `False` on every icon it draws. The icon's index
+row records the master as its `source`, written as the master's repository path
+and the SHA-256 of its bytes:
+
+```text
+assets/masters/non-ai/icons/anvil.svg#sha256:<64 lowercase hex digits>
+```
+
+**Shipping.** An icon master follows the same rules as a local icon. It ships in
+the Foundry package at `icons/<name>.svg` unless it is AI-made or its license is
+not on the shipping list. The package's asset set lists it, the website ZIP
+holds it, and the book draws it from the master. The build writes a public copy
+of the master with the creator, rights and AI status, and without the master's
+description or processing notes. The Foundry stage and the website ZIP pass that
+copy through [`packageBuild.assetTransform`](../configuration.md#packagebuildassettransform-and-packagebuildmanifestflags),
+so an icon from an archive is themed the same way as a local icon.
+
+**AI icons.** An AI icon master names its non-AI alternative in
+`hl:nonAiAlternative` by repository path, as every master of the art repository
+does. The alternative must be another icon master. The build records it as that
+icon's address. An alternative that is not an icon master is an error at the
+master, `art.icon-alternative-not-icon`.
+
+**A missing icon.** An art slot that names an icon no local file or master
+answers is an error at the note's line and column. The error names the note and
+the address:
+
+```
+content/people/hunter.md:6:11: error: `data.icon` names sample-none-icon-blowgun, which does not resolve in this package or its declared dependencies, but reads "icon-blowgun"
+```
+
+Name an icon the archive holds, or move the pin to a release that holds it.
+
 ## Declaring the subject of an original
 
 Every original declares `hl:subject` in its embedded provenance. An image or icon with a YAML provenance record declares the same value as `subject`, and uses `description` when its subject is `other`. The author chooses one value for what the picture is intended to show; the build does not infer it from the pixels. A horse and rider can be `person-figure` when the rider is the subject, `creature-figure` when the horse is the subject, or `being-group` when neither is the primary focus.

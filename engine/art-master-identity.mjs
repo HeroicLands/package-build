@@ -15,16 +15,22 @@
  * How a build names a master: by **repository path** and **checksum**.
  *
  * The `art` repository holds masters under `assets/masters/ai/` and
- * `assets/masters/non-ai/`, each named by the slug of its `hl:Name`, and no
- * master carries an address. A consuming build refers to a master by its path
- * in that repository and by the SHA-256 of its bytes at the release it pins:
+ * `assets/masters/non-ai/`, in directories that group them, each named by the
+ * slug of its `hl:Name`, and no master carries an address. A consuming build
+ * refers to a master by its path in that repository and by the SHA-256 of its
+ * bytes at the release it pins:
  *
  * ```text
- * assets/masters/non-ai/oak-door.png#sha256:<64 hex digits>
+ * assets/masters/non-ai/doors/oak-door.png#sha256:<64 hex digits>
  * ```
  *
  * The path says which master; the checksum says which bytes. A path whose
  * bytes differ from the pinned checksum is a different master and is refused.
+ *
+ * A master under the `icons/` directory of either folder is an **icon**. Its
+ * name is its file name without the extension, whatever directories sit
+ * between, and a build that holds the master addresses it as an icon of the
+ * consuming package by that name.
  *
  * @module
  */
@@ -32,22 +38,48 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 
-/** The directory directly under which every repository master sits, by AI folder. */
-const MASTER_PATH = /^assets\/masters\/(?:ai|non-ai)\/[a-z0-9]+(?:-[a-z0-9]+)*\.(?:png|svg)$/u;
+import { isAddressSegment } from "./address-charset.mjs";
+
+/**
+ * A repository master path: an AI folder, any grouping directories, and a slug
+ * file name with a `.png` or `.svg` extension.
+ */
+const MASTER_PATH =
+    /^assets\/masters\/(?:ai|non-ai)\/(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\/)*[a-z0-9]+(?:-[a-z0-9]+)*\.(?:png|svg)$/u;
+
+/** A master path under the `icons/` directory of an AI folder, capturing the file stem. */
+const ICON_PATH = /^assets\/masters\/(?:ai|non-ai)\/icons\/(?:[^/]+\/)*([^/]+)\.(?:png|svg)$/u;
 
 /** A master reference: a repository path and a lowercase SHA-256. */
 const REFERENCE = /^(assets\/masters\/[^#]+)#sha256:([0-9a-f]{64})$/u;
 
 /**
  * Whether a string is the repository path of a master: `assets/masters/ai/` or
- * `assets/masters/non-ai/`, then a lowercase slug and a `.png` or `.svg`
- * extension.
+ * `assets/masters/non-ai/`, then any directories named by letters, digits and
+ * hyphens, then a lowercase slug and a `.png` or `.svg` extension.
  *
  * @param {unknown} value - A candidate path.
  * @returns {boolean} True for a master path.
  */
 export function isMasterPath(value) {
     return typeof value === "string" && MASTER_PATH.test(value);
+}
+
+/**
+ * The icon name of a master path: the file stem of a master under
+ * `assets/masters/ai/icons/` or `assets/masters/non-ai/icons/`.
+ *
+ * A stem that is not lowercase letters and digits cannot be a shortcode, so a
+ * master with such a stem has no icon name.
+ *
+ * @param {unknown} value - A candidate master path.
+ * @returns {string|null} The icon name, or `null` for a path that is not an
+ *   icon master or whose stem is not a shortcode.
+ */
+export function masterIconName(value) {
+    if (!isMasterPath(value)) return null;
+    const stem = ICON_PATH.exec(/** @type {string} */ (value))?.[1];
+    return isAddressSegment(stem) ? /** @type {string} */ (stem) : null;
 }
 
 /**

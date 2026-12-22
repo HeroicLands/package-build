@@ -789,7 +789,6 @@ function checkDataReferences(note, field, value, segments, context, index) {
                     field.name === "seat" &&
                     seatRowOf(note.fm, index.contentPackage ?? context?.package)
                 ) &&
-                (!slot || slot.declines !== undefined) &&
                 !index.addressHit(renderAddress(tuple))
             ) {
                 reason =

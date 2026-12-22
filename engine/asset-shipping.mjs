@@ -276,6 +276,31 @@ export function assetsManifest(staged, stageDir, picturePackages = []) {
 }
 
 /**
+ * What the repository's `packageBuild.assetTransform` makes of one picture.
+ *
+ * A picture from the package's own asset roots passes through the transform,
+ * and so does a rendered icon master, so an icon is themed the same way
+ * whether the package holds its file or takes it from an artwork archive. A
+ * rendered image master, an image recipe's picture and a captured artwork input
+ * are written as they are.
+ *
+ * @param {{type?: string}} record - The picture's asset record.
+ * @param {object} opts
+ * @param {string} opts.from - The file the picture is written from.
+ * @param {boolean} opts.prepared - Whether `from` is a rendered master.
+ * @param {boolean} opts.captured - Whether the bytes come from a captured
+ *   artwork input.
+ * @param {(sourcePath: string) => string|null|undefined} [opts.transform] -
+ *   The repository's per-file transform.
+ * @returns {string|null|undefined} The transformed text, or `null` or
+ *   `undefined` to write the file's own bytes.
+ */
+export function transformedPicture(record, { from, prepared, captured, transform }) {
+    if (!transform || captured || (prepared && record.type !== "icon")) return null;
+    return transform(from);
+}
+
+/**
  * Stage a package's shipped pictures flat at the package root, and write the
  * package's own asset set, `asset-sets/default.json`. A picture of a picture
  * package declared under `art.packages` is staged one level down, under
@@ -350,7 +375,12 @@ export function stagePackageAssets({
             record,
             from,
             source,
-            transformed: !prepared && !source && transform ? transform(from) : null,
+            transformed: transformedPicture(record, {
+                from,
+                prepared: Boolean(prepared),
+                captured: Boolean(source),
+                transform,
+            }),
             to: path.join(
                 stageDir,
                 .../** @type {string} */ (deployedAssetPath(record, picturePackages)).split("/"),

@@ -73,7 +73,12 @@ import { AwsClient } from "aws4fetch";
 
 import { artTarget, ART_SLOTS } from "./art-fields.mjs";
 import { collectAssetRecords } from "./asset-index.mjs";
-import { deployedAssetPath, selectStagedAssets, SHIPPED_SET_FILE } from "./asset-shipping.mjs";
+import {
+    deployedAssetPath,
+    selectStagedAssets,
+    SHIPPED_SET_FILE,
+    transformedPicture,
+} from "./asset-shipping.mjs";
 import {
     ASSET_SYSTEM,
     ASSET_TYPE_NAMES,
@@ -600,7 +605,12 @@ export function planCdnPublish({
             if (artSources && ["image", "icon"].includes(record.type) && !source)
                 throw new Error(`artwork input is missing for ${record.address.canonical}`);
             const from = prepared ?? path.join(assetsBase, ...record.asset.path.split("/"));
-            const transformed = !prepared && !source && transform ? transform(from) : null;
+            const transformed = transformedPicture(record, {
+                from,
+                prepared: Boolean(prepared),
+                captured: Boolean(source),
+                transform,
+            });
             const body =
                 source ? source()
                 : transformed != null ? Buffer.from(transformed, "utf8")
