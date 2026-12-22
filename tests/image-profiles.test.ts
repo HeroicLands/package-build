@@ -265,20 +265,37 @@ describe("masters identified by repository path and checksum", () => {
     });
 
     it.each([
-        ["an AI target", "assets/masters/ai/oak-door.svg", /non-AI master/],
-        ["itself", "assets/masters/ai/oak-gate.svg", /itself/],
-        ["a missing master", "assets/masters/non-ai/absent.svg", /not a master in these roots/],
-    ])("refuses an alternative that names %s", (_label, alternative, message) => {
-        write("assets/masters/ai/oak-door.svg", { ai: true, nonAiAlternative: alternative });
-        write("assets/masters/ai/oak-gate.svg", { ai: true, nonAiAlternative: alternative });
+        ["an AI target", "assets/masters/ai/icons/oakdoor.svg", /non-AI master/],
+        ["itself", "assets/masters/ai/icons/oakgate.svg", /itself/],
+        [
+            "a missing master",
+            "assets/masters/non-ai/icons/absent.svg",
+            /not a master in these roots/,
+        ],
+    ])("refuses a published master's alternative that names %s", (_label, alternative, message) => {
+        write("assets/masters/ai/icons/oakdoor.svg", { ai: true, nonAiAlternative: alternative });
+        write("assets/masters/ai/icons/oakgate.svg", { ai: true, nonAiAlternative: alternative });
         const findings = collectArtMasters(roots(), "sample").findings;
         expect(findings.some((finding) => message.test(finding.message))).toBe(true);
     });
 
-    it("requires an alternative on an AI master", () => {
-        write("assets/masters/ai/oak-gate.svg", { ai: true });
+    it("requires an alternative on a published AI master", () => {
+        write("assets/masters/ai/icons/oakgate.svg", { ai: true });
         const findings = collectArtMasters(roots(), "sample").findings;
         expect(findings.map((finding) => finding.rule)).toEqual(["art.alternative-required"]);
+    });
+
+    it("neither requires nor checks the alternative of a master the package does not publish", () => {
+        write("assets/masters/ai/oak-gate.svg", { ai: true });
+        write("assets/masters/ai/being/characters/ada-portrait.svg", { ai: true });
+        write("assets/masters/ai/banner/hall.svg", {
+            ai: true,
+            nonAiAlternative: "assets/masters/non-ai/absent.svg",
+        });
+        const collected = collectArtMasters(roots(), "sample");
+        expect(collected.findings).toEqual([]);
+        expect(collected.identified.size).toBe(3);
+        expect(collected.masters.size).toBe(0);
     });
 
     it("treats a master with no AI status as non-AI when it is named as an alternative", () => {

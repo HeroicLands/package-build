@@ -72,8 +72,11 @@ The canonical PNG or SVG master supplies this fact; no sidecar supplies it.
 Use the provenance API's `nonAiAlternative` field to edit the embedded value:
 a string sets or replaces it, `undefined` preserves it, and `null` removes it.
 Raw reads and edits allow an absent field so an incomplete master remains
-editable. Master collection reports a missing alternative for known-AI masters,
-including AI status established by the IPTC source type. Unknown AI status stays
+editable. Master collection reports a missing alternative for known-AI masters
+the package publishes, including AI status established by the IPTC source type.
+An addressed master is published. A master of the `art` repository layout is
+published only when it is an icon master; any other is a source an image recipe
+names, and needs no alternative. Unknown AI status stays
 unknown. A present value must have the complete asset Address shape.
 
 Every operation that builds the content index validates alternatives after
@@ -419,8 +422,9 @@ copy through [`packageBuild.assetTransform`](../configuration.md#packagebuildass
 so an icon from an archive is themed the same way as a local icon.
 
 **AI icons.** An AI icon master names its non-AI alternative in
-`hl:nonAiAlternative` by repository path, as every master of the art repository
-does. The alternative must be another icon master. The build records it as that
+`hl:nonAiAlternative` by repository path. An AI icon with no alternative is an
+error at the master, `art.alternative-required`, because the package publishes
+it. The other masters of the release need none. The alternative must be another icon master. The build records it as that
 icon's address. An alternative that is not an icon master is an error at the
 master, `art.icon-alternative-not-icon`.
 

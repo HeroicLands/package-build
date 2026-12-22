@@ -105,8 +105,28 @@ export function screenRasterFormat(bytes) {
 }
 
 /**
- * Check that each identified AI master's alternative names an identified
- * non-AI master by repository path.
+ * Whether an identified master is one the package publishes as an asset of
+ * its own.
+ *
+ * Only an icon master is: it joins `masters` as an icon of the consuming
+ * package. Every other identified master is a source an image recipe may name,
+ * and the recipe's picture is what the package publishes, so its non-AI
+ * alternative is neither required nor checked.
+ *
+ * @param {{identity: {path: string}}} master - An identified master.
+ * @returns {boolean} True for a published master.
+ */
+function publishesIdentified(master) {
+    return masterIconName(master.identity.path) !== null;
+}
+
+/**
+ * Check that each published identified AI master names its alternative, and
+ * that the alternative names an identified non-AI master by repository path.
+ *
+ * A master the package does not publish, {@link publishesIdentified}, is not
+ * checked.
+ *
  * @param {Map<string, {file: string, identity: {path: string}, record: Record<string, any>}>} identified Identified masters.
  * @returns {object[]} Findings at the master naming the alternative.
  */
@@ -116,7 +136,18 @@ function checkIdentifiedAlternatives(identified) {
     );
     const findings = [];
     for (const master of identified.values()) {
+        if (!publishesIdentified(master)) continue;
         const alternative = master.record.nonAiAlternative;
+        if (alternative === undefined) {
+            if (provenanceAi(master.record) === true)
+                findings.push({
+                    file: master.file,
+                    severity: "error",
+                    rule: "art.alternative-required",
+                    message: MISSING_ALTERNATIVE,
+                });
+            continue;
+        }
         if (alternative === undefined) continue;
         const fail = (rule, message) =>
             findings.push({ file: master.file, severity: "error", rule, message });
@@ -194,8 +225,11 @@ function addressIconAlternatives(masters, contentPackage) {
  * A master of the `art` repository layout, at `assets/masters/ai/` or
  * `assets/masters/non-ai/` under its root, carries no address. It is collected
  * into `identified`, keyed by its master reference (repository path and
- * SHA-256), and an AI master's `hl:nonAiAlternative` must name another
- * identified master by repository path. Every other master keeps its address.
+ * SHA-256). Such a master is published only when it is an icon master, below;
+ * any other is a source an image recipe names, so its `hl:nonAiAlternative`
+ * is neither required nor checked. A published AI master's alternative must
+ * name another identified non-AI master by repository path. Every other
+ * master keeps its address.
  *
  * An identified master under an `icons/` directory whose file stem is a
  * shortcode is also an icon of the consuming package: it joins `masters` as
@@ -319,8 +353,6 @@ export function collectArtMasters(
                     sha256: masterChecksum(bytes),
                 };
                 if (!address && publication === "master" && isMasterPath(identity.path)) {
-                    if (provenanceAi(record) === true && record.nonAiAlternative === undefined)
-                        add(file, MISSING_ALTERNATIVE, "art.alternative-required");
                     const entry = {
                         file,
                         identity,

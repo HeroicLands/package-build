@@ -76,10 +76,12 @@ The path says which master. The checksum is the SHA-256 of the master's bytes at
 
 A master under an `icons/` directory is also an icon of the consuming package, named by its file name without the extension: `masterIconName(path)` returns that name, or `null` when the path is not an icon master or the name is not lowercase letters and digits. `collectArtMasters` adds each such icon to `masters` as `<contentPackage>-none-icon-<name>`, with `artIcon` set, so the index, the stage, the website ZIP and the book read it as they read an addressed master. Its index row's `source` is its master reference. [Icons from an artwork archive](../authoring/assets.md#icons-from-an-artwork-archive) describes the author's side.
 
-An AI master in this layout names its non-AI alternative in `hl:nonAiAlternative` by repository path:
+A master in this layout is **published** only when it is an icon master. The package then ships it as one of its own pictures. Every other master in this layout is a source that an image recipe may name. The package publishes the recipe's picture, never the source itself.
+
+A published AI master names its non-AI alternative in `hl:nonAiAlternative` by repository path:
 
 ```text
-hl:nonAiAlternative: assets/masters/non-ai/oak-door.png
+hl:nonAiAlternative: assets/masters/non-ai/icons/anvil.svg
 ```
 
-Collection checks that the path names another identified master and that the master is not AI. A master that is missing, names itself, or is AI is a finding at the master naming it.
+Collection checks that the path names another identified master and that the master is not AI. A published AI master with no alternative is `art.alternative-required`. An alternative that is missing, names the master itself, or names an AI master is a finding at the master naming it. Collection neither requires nor checks the alternative of a master the package does not publish. A recipe source is such a master, so an AI master in a grouping directory such as `assets/masters/ai/banner/` needs no alternative to be named by a recipe. The recipe's picture takes the master's AI status, and the [image profiles](#choosing-masters-for-a-profile) decide where it may go.

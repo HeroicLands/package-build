@@ -55,7 +55,7 @@
  * build translates once and no second copy of those three rows exists.
  */
 export const DEFAULT_ITEM_ART = {
-    affiliation: "sohl/icons/shieldnn.svg",
+    affiliation: "sohl/icons/shield.svg",
     affliction: "sohl/icons/sick.svg",
     armorgear: "sohl/icons/breastplate.svg",
     attribute: "sohl/icons/charm.svg",

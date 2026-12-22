@@ -1211,7 +1211,7 @@ and the whole of it is the suffix.
 
 ```markdown
 ![A map of the Vale](images/maps/valeofthorns.webp) <!-- this package's -->
-![A shield](sohl/assets/icons/noun/shieldnn.svg) <!-- the sohl package's -->
+![A shield bash](sohl/assets/icons/game-icons/delapouite/shieldbash.svg) <!-- the sohl package's -->
 ```
 
 The four forms, for a `harnensemble` note (the `harnensemble` content package
@@ -1224,15 +1224,15 @@ ships as the Foundry module `harn-ensemble`) writing `images/map.webp`:
 | **Web**     | `https://cdn.heroiclands.org/harnensemble/images/map.webp` |
 | **Book**    | `assets/images/map.webp`, staged beside the Typst source   |
 
-And for the same note writing `sohl/assets/icons/noun/shieldnn.svg`, a file the
+And for the same note writing `sohl/assets/icons/game-icons/delapouite/shieldbash.svg`, a file the
 system ships and this repository does not hold:
 
-| Surface     | Address                                                    |
-| ----------- | ---------------------------------------------------------- |
-| **Foundry** | `systems/sohl/icons/shieldnn.svg`                          |
-| **Local**   | `assets/icons/noun/shieldnn.svg`, in the `sohl` repository |
-| **Web**     | `https://cdn.heroiclands.org/sohl/icons/shieldnn.svg`      |
-| **Book**    | not carried                                                |
+| Surface     | Address                                                                       |
+| ----------- | ----------------------------------------------------------------------------- |
+| **Foundry** | `systems/sohl/icons/shieldbash.svg`                                           |
+| **Local**   | `assets/icons/game-icons/delapouite/shieldbash.svg`, in the `sohl` repository |
+| **Web**     | `https://cdn.heroiclands.org/sohl/icons/shieldbash.svg`                       |
+| **Book**    | not carried                                                                   |
 
 **The content package name and Foundry id are separate values.**
 `harnensemble` is what the content is called, what a note writes, and what the

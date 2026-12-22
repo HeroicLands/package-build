@@ -19,6 +19,7 @@ import { stagePackageBuildAssets } from "../engine/build-assets.mjs";
 import { planWebsiteImages } from "../engine/website-images.mjs";
 import { shippingAssetRecords } from "../engine/art-masters.mjs";
 import { bookMasterPaths } from "../engine/pdf-build.mjs";
+import { recipesFor, renderRecipeSet } from "../engine/image-recipe-build.mjs";
 import { buildLinkIndex } from "../engine/content-links.mjs";
 import { lintFrontmatter } from "../engine/frontmatter-lint.mjs";
 import { ENGINE_NOTE_SCHEMAS } from "../engine/note-schemas.mjs";
@@ -177,7 +178,15 @@ describe("an icon master of the art repository layout", () => {
 });
 
 describe("an icon from an artwork archive", () => {
-    function setup() {
+    /**
+     * A package declaring an archive shaped like an `art` release: icon
+     * masters, and AI masters in grouping directories that name no non-AI
+     * alternative and that the package does not publish.
+     */
+    function setup({
+        extra = {},
+        recipe = false,
+    }: { extra?: Record<string, Buffer>; recipe?: boolean } = {}) {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), "art-icon-archive-"));
         roots.push(root);
         const cacheHome = path.join(root, "user-cache");
@@ -188,12 +197,17 @@ describe("an icon from an artwork archive", () => {
             JSON.stringify({ name: "sample", version: "1.0.0" }),
         );
         const anvil = artIcon("Anvil");
+        const hall = artIcon("Hall", { ai: "True" });
         const zip = Buffer.from(
             zipSync(
                 {
                     "README.md": Buffer.from("Icons.\n"),
                     "assets/masters/non-ai/icons/anvil.svg": anvil,
                     "assets/masters/non-ai/icons/bobcat.svg": artIcon("Bobcat"),
+                    "CATALOG.md": Buffer.from("Masters.\n"),
+                    "assets/masters/ai/being/tanzir/ada-portrait.svg": hall,
+                    "assets/masters/ai/banner/hall.svg": hall,
+                    ...extra,
                 },
                 { level: 0 },
             ),
@@ -223,6 +237,26 @@ describe("an icon from an artwork archive", () => {
                 '    return fs.readFileSync(file, "utf8").replace(/<svg\\b[^>]*>/, (open) => `${open}<style>/*themed*/</style>`);\n' +
                 "}\n",
         );
+        if (recipe) {
+            fs.mkdirSync(path.join(root, "assets/image-recipes"));
+            fs.writeFileSync(
+                path.join(root, "assets/image-recipes/hall.yaml"),
+                [
+                    "# SPDX-License-Identifier: CC-BY-SA-4.0",
+                    "#",
+                    "# Work: the hall banner",
+                    "# Rights: CC-BY-SA-4.0.",
+                    "",
+                    "kind: composed",
+                    "address: sample-none-image-hallbnr",
+                    "format: webp",
+                    "size: { width: 100, height: 100 }",
+                    `master: assets/masters/ai/banner/hall.svg#sha256:${sha256(hall)}`,
+                    "profiles: [website, book]",
+                    "",
+                ].join("\n"),
+            );
+        }
         const config = configFromData(
             {
                 contentPackage: "sample",
@@ -349,6 +383,49 @@ describe("an icon from an artwork archive", () => {
             ]);
             expect(findings[0].message).toContain("sample-none-icon-blowgun");
             expect(findings[0].message).toContain('"icon-blowgun"');
+        } finally {
+            await session.dispose();
+        }
+    });
+
+    it("requires the alternative of an AI icon, which the package publishes", async () => {
+        const f = setup({
+            extra: { "assets/masters/ai/icons/drawn.svg": artIcon("Drawn", { ai: "True" }) },
+        });
+        const session = await createContentSession({ config: f.config });
+        try {
+            expect(session.problems).toEqual([
+                expect.objectContaining({
+                    rule: "art.alternative-required",
+                    file: expect.stringMatching(/assets\/masters\/ai\/icons\/drawn\.svg$/u),
+                }),
+            ]);
+        } finally {
+            await session.dispose();
+        }
+    });
+
+    it("builds an image recipe from a grouped AI master that names no alternative", async () => {
+        const f = setup({ recipe: true });
+        const session = await createContentSession({ config: f.config });
+        try {
+            expect(session.problems).toEqual([]);
+            const recipes = recipesFor(f.config, {
+                identified: session.identified,
+                assetsBase: f.config.paths.assets,
+            });
+            expect(recipes.findings).toEqual([]);
+            const banner = session.records.find((row: any) => row.shortcode === "hallbnr");
+            expect(banner.asset).toMatchObject({ ai: true, nonAiAlternative: null });
+            const rendered = await renderRecipeSet("website", {
+                config: f.config,
+                recipes: recipes.recipes,
+                identified: session.identified,
+                records: session.records,
+                outDir: path.join(f.root, "build/recipes/website"),
+            });
+            expect(rendered.findings).toEqual([]);
+            expect(fs.existsSync(rendered.files.get("sample-none-image-hallbnr")!)).toBe(true);
         } finally {
             await session.dispose();
         }
