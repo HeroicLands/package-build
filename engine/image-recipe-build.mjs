@@ -232,7 +232,7 @@ export function recipeAssetRecords(recipes, { identified, assetsBase, config = {
             source += ` and the master ${found.master.identity.path}${masterLicense}`;
         }
         const attribution = [...new Set([...creators, ...rights.attribution])];
-        const size = renderedSize(recipe.size, "screen", config.images?.sizes);
+        const size = renderedSize(recipe.size, "screen", config.images?.sizes, recipe.longEdge);
         const notes = [header.title, `Built by the build from ${source}.`]
             .filter(Boolean)
             .join(" ");

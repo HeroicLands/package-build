@@ -514,7 +514,12 @@ async function renderComposed(recipe, profile, context) {
     }
 
     const { default: sharp } = await import("sharp");
-    const pixels = renderedSize(recipe.size, profile.resolution, context.config.images?.sizes);
+    const pixels = renderedSize(
+        recipe.size,
+        profile.resolution,
+        context.config.images?.sizes,
+        recipe.longEdge,
+    );
     try {
         const source = sharp(bytes);
         const metadata = await source.metadata();
@@ -692,7 +697,12 @@ async function renderDrawn(recipe, profile, context) {
         }
         if (findings.length) return stop();
     }
-    const pixels = renderedSize(recipe.size, profile.resolution, context.config.images?.sizes);
+    const pixels = renderedSize(
+        recipe.size,
+        profile.resolution,
+        context.config.images?.sizes,
+        recipe.longEdge,
+    );
     fs.mkdirSync(context.outDir, { recursive: true });
     const scratch = fs.mkdtempSync(path.join(context.outDir, `.${recipe.name}-`));
     const written = path.join(scratch, "drawn.png");

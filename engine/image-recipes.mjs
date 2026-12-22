@@ -42,7 +42,7 @@ import { isAddressSegment } from "./address-charset.mjs";
 import { readCanonicalKey } from "./address.mjs";
 import { parseMasterReference } from "./art-master-identity.mjs";
 import { IMAGE_PROFILE_NAMES } from "./image-profiles.mjs";
-import { MAX_LONG_EDGE } from "./image-sizes.mjs";
+import { MAX_LONG_EDGE, MIN_LONG_EDGE } from "./image-sizes.mjs";
 
 /** The extensions a recipe file may have. */
 const RECIPE_EXTENSIONS = new Set([".yaml", ".yml", ".json"]);
@@ -77,7 +77,7 @@ export const MAX_SEED = 0xffffffff;
 /** The default `quality` of a `webp` output. */
 export const DEFAULT_QUALITY = 85;
 
-const COMMON_KEYS = ["kind", "address", "format", "quality", "profiles", "size"];
+const COMMON_KEYS = ["kind", "address", "format", "quality", "profiles", "size", "longEdge"];
 const COMPOSED_KEYS = [...COMMON_KEYS, "master", "crop", "text", "seals"];
 const DRAWN_KEYS = [...COMMON_KEYS, "script", "requirements", "inputs", "fonts"];
 const SCRIPT_KEYS = ["interpreter", "file", "args"];
@@ -508,9 +508,14 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
         else profiles = [...listed];
     }
     const size = value.size === undefined ? undefined : dimensions(value.size, "size");
+    const longEdge =
+        value.longEdge === undefined ?
+            undefined
+        :   integer(value.longEdge, "longEdge", MIN_LONG_EDGE, MAX_LONG_EDGE);
 
     /** @type {Record<string, any>} */
     const recipe = { file, kind, address: value.address, name, format, quality, profiles, size };
+    if (longEdge !== undefined) recipe.longEdge = longEdge;
 
     if (kind === "composed") {
         if (value.master !== undefined) {

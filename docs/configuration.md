@@ -975,7 +975,9 @@ default:
 The `screen` default equals the longer side of a 896 by 1152 or 1152 by 896
 master, so a screen image is not enlarged. The `book` default is twice that. It
 prints a 1152 pixel side at 300 pixels per inch over about 7.7 inches. A
-`longEdge` is an integer from 16 to 16384.
+`longEdge` is an integer from 16 to 16384. A recipe that states its own
+`longEdge` ignores the class size; see
+[Image recipes](reference/image-recipes.md#crop-and-size).
 
 | Key                             | Type                     | Required | Default                |
 | ------------------------------- | ------------------------ | -------- | ---------------------- |

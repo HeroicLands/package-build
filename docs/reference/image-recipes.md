@@ -28,14 +28,15 @@ Recipes are YAML or JSON files, one recipe per file, in the directory `images.re
 
 ## Keys every recipe has
 
-| Key        | Type                  | Required | Meaning                                                                              |
-| ---------- | --------------------- | -------- | ------------------------------------------------------------------------------------ |
-| `kind`     | `composed` or `drawn` | yes      | The kind of recipe.                                                                  |
-| `address`  | string                | yes      | The image's address. It names the building package, `none`, `image` and a shortcode. |
-| `size`     | `{width, height}`     | yes      | The design size in pixels. It fixes the aspect and the layout coordinates.           |
-| `format`   | `webp` or `png`       | no       | The output format. The default is `webp`.                                            |
-| `quality`  | integer, 1 to 100     | no       | The `webp` quality. The default is 85. It is refused with `png`.                     |
-| `profiles` | list of profile names | no       | The profiles the recipe renders for. The default is `foundry`, `website` and `book`. |
+| Key        | Type                  | Required | Meaning                                                                                |
+| ---------- | --------------------- | -------- | -------------------------------------------------------------------------------------- |
+| `kind`     | `composed` or `drawn` | yes      | The kind of recipe.                                                                    |
+| `address`  | string                | yes      | The image's address. It names the building package, `none`, `image` and a shortcode.   |
+| `size`     | `{width, height}`     | yes      | The design size in pixels. It fixes the aspect and the layout coordinates.             |
+| `format`   | `webp` or `png`       | no       | The output format. The default is `webp`.                                              |
+| `quality`  | integer, 1 to 100     | no       | The `webp` quality. The default is 85. It is refused with `png`.                       |
+| `profiles` | list of profile names | no       | The profiles the recipe renders for. The default is `foundry`, `website` and `book`.   |
+| `longEdge` | integer, 16 to 16384  | no       | Fixes the longer side in pixels in every profile. See [Crop and size](#crop-and-size). |
 
 The output file is named for the address's shortcode and the format, such as `door.webp`.
 
@@ -81,6 +82,18 @@ The build reads the master's AI status as the profile rules do. An unstated stat
 The crop box is cut from the master first. Its height must match the aspect of `size` to within one pixel: the crop's height must be within one pixel of `size.width * crop.height / crop.width` rounded. A crop that leaves the master, or has another aspect, is a finding.
 
 The cut is resized to the profile's pixel size with a Lanczos filter. The pixel size comes from the profile's resolution class. The longer side of `size` is scaled to the class's `longEdge`, and the shorter side follows. The default `longEdge` is 1152 for `screen` and 2304 for `book`. See [`images.sizes`](../configuration.md#images).
+
+A recipe can state its own `longEdge`, an integer from 16 to 16384. It fixes the longer side of the recipe in pixels in every profile, and it replaces the class size. The shorter side still follows the aspect of `size`. The recipe's asset record states the same width and height. Use it for an image that must have one exact size in every profile.
+
+A banner is cut to 1792 by 768 pixels, and the build does not resize a banner. A recipe that sets `size` to 1792 by 768 and `longEdge` to 1792 renders at exactly that size under `foundry`, `website` and `book`. Without `longEdge`, the same recipe renders at 1152 by 494 on the default `screen` class and fails the banner size check.
+
+```yaml
+kind: composed
+address: mypackage-none-image-hallbanner
+size: { width: 1792, height: 768 }
+longEdge: 1792
+master: assets/masters/non-ai/hall.svg#sha256:<64 lowercase hex digits>
+```
 
 ### Text layers
 

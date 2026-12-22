@@ -61,11 +61,19 @@ export const DEFAULT_IMAGE_SIZES = Object.freeze({
  * @param {"screen"|"book"} resolution - The resolution class.
  * @param {Readonly<Record<string, Readonly<ResolutionSize>>>} [sizes] - The
  *   configured sizes; the defaults when absent.
+ * @param {number} [longEdgeOverride] - A recipe's own `longEdge`, which fixes
+ *   the longer side in every resolution class and replaces the class size.
  * @returns {{width: number, height: number, scale: number}} The rendered
  *   dimensions and the factor from design pixels to rendered pixels.
  */
-export function renderedSize(design, resolution, sizes = DEFAULT_IMAGE_SIZES) {
-    const { longEdge } = sizes[resolution] ?? DEFAULT_IMAGE_SIZES[resolution];
+export function renderedSize(
+    design,
+    resolution,
+    sizes = DEFAULT_IMAGE_SIZES,
+    longEdgeOverride = undefined,
+) {
+    const longEdge =
+        longEdgeOverride ?? (sizes[resolution] ?? DEFAULT_IMAGE_SIZES[resolution]).longEdge;
     const scale = longEdge / Math.max(design.width, design.height);
     return {
         width: Math.max(1, Math.round(design.width * scale)),
