@@ -186,6 +186,14 @@ export const CLI_DIAGNOSTIC_RULES = ownedBy(
         },
         { code: "config.art-roots-overlap", description: "Artwork roots do not overlap." },
         {
+            code: "config.art-game-icons-ship",
+            description: "The Game-Icons shipping option is `named` or `all`.",
+        },
+        {
+            code: "config.art-game-icons-archive",
+            description: "Shipping every Game-Icons icon needs an artwork archive.",
+        },
+        {
             code: "config.art-archives-private",
             description: "Artwork archives are not combined with private artwork roots.",
         },

@@ -286,7 +286,11 @@ derived under `build/`; local notes remain authoritative. AI assets name explici
 eligible non-AI alternatives by address, and unknown AI status remains unknown.
 An archive may also contain root-level `README.md`, `CHANGELOG.md` and `CATALOG.md`. These
 files count toward archive safety limits and are checked for corruption; they
-are not artwork inputs. Other non-image files are refused.
+are not artwork inputs. An archive may also hold the vendored Game-Icons
+collection: any file under `assets/vendor/game-icons/`, and
+`assets/vendor/game-icons.yaml` and `assets/vendor/game-icons.manifest.sha256`
+beside it. The reader extracts the collection's SVG icons and its `license.txt`,
+and checks and discards its other files. Other non-image files are refused.
 
 An archive may also carry exactly one root-level `<name>-metadata.jsonl`, where
 `<name>` is lowercase letters and digits, as the package's metadata index. The
@@ -437,6 +441,118 @@ content/people/hunter.md:6:11: error: `data.icon` names sample-none-icon-blowgun
 ```
 
 Name an icon the archive holds, or move the pin to a release that holds it.
+
+## Game-Icons from an artwork archive
+
+An `art` release also holds the [Game-Icons](https://game-icons.net)
+collection, under `assets/vendor/game-icons/`. That directory is the upstream
+repository at a pinned commit. It holds one directory of SVG icons per
+contributor, and `license.txt`, which names each contributor. A package that
+declares the release under [`art.archives`](../configuration.md#artarchives)
+uses these icons by name. It keeps no copy of them and no `provenance.yaml`.
+
+**Names.** An icon's shortcode is its contributor directory followed by its
+file name without `.svg`. Every character that is not a letter or digit is
+removed, and the result is in lower case:
+
+| File in `assets/vendor/game-icons/` | Shortcode              | Address in package `sample`             |
+| ----------------------------------- | ---------------------- | --------------------------------------- |
+| `lorc/bolas.svg`                    | `lorcbolas`            | `sample-none-icon-lorcbolas`            |
+| `delapouite/anvil.svg`              | `delapouiteanvil`      | `sample-none-icon-delapouiteanvil`      |
+| `various-artists/foo-bar.svg`       | `variousartistsfoobar` | `sample-none-icon-variousartistsfoobar` |
+
+A note names the icon the way it names a local icon:
+
+```yaml
+data:
+  icon: icon-lorcbolas
+```
+
+```markdown
+![[icon-lorcbolas|Bolas]]{size=small}
+```
+
+**Only named icons ship.** The collection holds several thousand icons. Shipping
+all of them would put every one in the Foundry package, its asset set and the
+website ZIP of every package that declares the release. So the build takes an
+icon only when a note or the configuration file names it. A name is
+`icon-<shortcode>`, the icon's complete address, or its deployed path,
+`icons/<shortcode>.svg`. The build reads every note under the content tree for
+names, item notes included. An icon that no note names is not indexed, staged or
+published. This rule covers the Game-Icons collection only. Every icon master
+under `assets/masters/ai/icons/` or `assets/masters/non-ai/icons/` ships, named
+or not.
+
+**Shipping the whole collection.** A system whose users create their own items
+may want every icon available. Setting `art.gameIcons.ship` to `all` in the
+[package configuration](../configuration.md#artgameicons) ships every vendored
+icon of the declared archives, whether a note names it or not:
+
+```yaml
+art:
+  gameIcons:
+    ship: all
+```
+
+The real collection holds 4,239 icons, about 7 MB. Each is a separate file in
+the Foundry package, its asset set and the website ZIP. Every other rule here
+is unchanged: the addresses, credits, drawing, source and the replacement of a
+local icon of the same shortcode with a warning. The default, `named`, keeps
+the rule above. Use `all` only when a wide choice of icons is worth that cost.
+
+**Credits.** An icon carries no embedded provenance. Its credit comes from its
+contributor directory and from `license.txt`:
+
+- The creator is the contributor whose name, reduced to lower-case letters and
+  digits, equals the directory's. `heavenly-dog/` is credited to `HeavenlyDog`.
+- When no name equals it, the creator is the one contributor whose reduced name
+  begins the directory's. `lucasms/` is credited to `Lucas`.
+- A directory that `license.txt` does not name is credited by its own words,
+  capitalized. `various-artists/` is credited to `Various Artists`.
+- The license is `CC0-1.0` for a contributor that `license.txt` marks `CC0`,
+  and `CC-BY-3.0` for every other.
+- The AI status is `false`, and the subject is `graphic`.
+
+The icon's index row records the attribution as a list holding the creator, so
+a credits page groups the icons by contributor. The row's `source` is the
+vendored file's repository path and the SHA-256 of its bytes:
+
+```text
+assets/vendor/game-icons/lorc/bolas.svg#sha256:<64 lowercase hex digits>
+```
+
+`license.txt` must state the sentence "Icons provided under the Creative
+Commons 3.0 BY or CC0 if mentioned below.", which sets the terms of every icon.
+A missing `license.txt`, one without that sentence, or a contributor line of
+another shape is the error `art.game-icons-license`.
+
+**Drawing.** A Game-Icons file draws a white icon on a black square. The build
+redraws each icon it ships before anything else reads it:
+
+1. It drops the full-canvas background path.
+2. It sets `fill="#000"` on every other shape at the top of the SVG.
+3. It writes the result without a final newline.
+
+The result is a black icon on a transparent ground. Its bytes equal those of a
+Game-Icons file kept under `assets/icons/` in that form. The Foundry stage and
+the website ZIP pass it through
+[`packageBuild.assetTransform`](../configuration.md#packagebuildassettransform-and-packagebuildmanifestflags),
+as they pass a local icon, and the public copy carries no provenance packet. An
+icon that is not a root element holding only self-closing shapes cannot be
+redrawn this way, and is the error `art.game-icon-unsupported`.
+
+**Conflicts.** A local file at `assets/icons/<shortcode>.<ext>` is replaced by
+the vendored icon, with the warning `asset.public-superseded-by-master`. Two
+vendored icons with one shortcode are the error `art.master-address-duplicate`,
+which names both files. So is a vendored icon whose address an icon master
+already has. A note that names an icon the collection lacks is the error
+`frontmatter.address-unresolved` at the note, as for an icon master.
+
+**Only from an archive.** The build reads the collection only from an archive
+under `art.archives`. A root under `art.masterRoots` that holds
+`assets/vendor/game-icons/` is the error `art.game-icons-outside-archive`. A
+release split into several ZIPs may hold parts of the directory in different
+ZIPs. The build reads the directory across every archive the package declares.
 
 ## Declaring the subject of an original
 

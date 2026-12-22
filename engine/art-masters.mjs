@@ -38,6 +38,7 @@ import {
     masterReference,
     masterRepositoryPath,
 } from "./art-master-identity.mjs";
+import { collectGameIcons, GAME_ICONS_DIRECTORY } from "./game-icons.mjs";
 
 /**
  * Refuse an ordinary asset source that reaches a private master root.
@@ -244,17 +245,27 @@ function addressIconAlternatives(masters, contentPackage) {
  * the master naming the address and the declared packages. A master of a
  * declared picture package is marked `dependency`.
  *
+ * The vendored Game-Icons directory, `assets/vendor/game-icons/` under a root,
+ * holds no masters and is not walked. Under a root that `gameIcons.scratch`
+ * maps to a private directory, an extracted artwork archive, the icons it
+ * names in `gameIcons.referenced` join `masters` through
+ * {@link module:engine/game-icons.collectGameIcons}, marked `gameIcon`. Such an
+ * icon and another master with its address are duplicate addresses. The
+ * directory under any other root is the finding
+ * `art.game-icons-outside-archive`.
+ *
  * @param {readonly string[]} roots Private input directories.
  * @param {string} contentPackage The package owning the inputs.
- * @param {{componentRoots?: readonly string[], dependencyPackages?: Iterable<string>}} [options]
- *   Unpublished component input roots, and the picture packages whose masters
- *   this package accepts.
+ * @param {{componentRoots?: readonly string[], dependencyPackages?: Iterable<string>, gameIcons?: {scratch: ReadonlyMap<string, string>, referenced: ReadonlySet<string> | "all"}}} [options]
+ *   Unpublished component input roots, the picture packages whose masters
+ *   this package accepts, and the private directory of each archive root and
+ *   the icon shortcodes the package names.
  * @returns {{identified: Map<string, object>, masters: Map<string, {file: string, publication?: "master"|"component", dependency?: boolean, artIcon?: boolean, identity?: {path: string, sha256: string}, indexed?: Record<string, any>, record: import('./art-provenance-core.mjs').ProvenanceRecord, dimensions?: {width: number, height: number}}>, components: Map<string, {file: string, publication?: "master"|"component", dependency?: boolean, indexed?: Record<string, any>, record: import("./art-provenance-core.mjs").ProvenanceRecord, dimensions?: {width: number, height: number}}>, findings: object[], paths: string[]}} Parsed masters, input paths and findings.
  */
 export function collectArtMasters(
     roots,
     contentPackage,
-    { componentRoots = [], dependencyPackages = [] } = {},
+    { componentRoots = [], dependencyPackages = [], gameIcons } = {},
 ) {
     const declared = [...dependencyPackages];
     assertPrivateArtRoots(roots, componentRoots, { inspectChildren: false, role: "input" });
@@ -265,6 +276,7 @@ export function collectArtMasters(
     const paths = [];
     const reported = new Set();
     const identified = new Map();
+    const vendored = [];
     let currentRoot = "";
     /** A refusal of one master, carrying its rule to the finding. */
     const refusal = (rule, message) => Object.assign(new Error(message), { rule });
@@ -315,7 +327,9 @@ export function collectArtMasters(
                 continue;
             }
             if (entry.isDirectory()) {
-                visit(file, publication);
+                if (masterRepositoryPath(currentRoot, file) === GAME_ICONS_DIRECTORY)
+                    vendored.push({ root: currentRoot, directory: file });
+                else visit(file, publication);
                 continue;
             }
             if (
@@ -447,6 +461,35 @@ export function collectArtMasters(
         currentRoot = root;
         visit(root, "component");
     }
+    const archived = vendored.filter(({ root, directory }) => {
+        if (gameIcons?.scratch.has(root)) return true;
+        add(
+            directory,
+            `${GAME_ICONS_DIRECTORY} is read only from an artwork archive under \`art.archives\`; ` +
+                "this root is not one",
+            "art.game-icons-outside-archive",
+        );
+        return false;
+    });
+    if (archived.length) {
+        const icons = collectGameIcons(
+            archived.map((source) => ({ ...source, scratch: gameIcons.scratch.get(source.root) })),
+            contentPackage,
+            gameIcons.referenced,
+        );
+        findings.push(...icons.findings);
+        paths.push(...icons.paths);
+        for (const [address, icon] of icons.masters) {
+            const other = all.get(address)?.[0];
+            if (other)
+                add(
+                    icon.vendored,
+                    `${icon.identity.path} and the master ${other.file} both have the address ${address}`,
+                    "art.master-address-duplicate",
+                );
+            else register(address, icon);
+        }
+    }
     findings.push(...checkCompositionSources(all));
     findings.push(...checkIdentifiedAlternatives(identified));
     findings.push(...addressIconAlternatives(masters, contentPackage));
@@ -458,8 +501,9 @@ export function collectArtMasters(
  * A declared `nonAiAlternative` is carried as a complete canonical asset Address
  * string, or null when absent; standard index decoding restores its Address value.
  *
- * An icon master of the `art` repository layout states its master reference,
- * `<path>#sha256:<hex>`, as its `source`.
+ * An icon master of the `art` repository layout, and a vendored Game-Icons
+ * icon, states its repository path and checksum, `<path>#sha256:<hex>`, as
+ * its `source`.
  *
  * A master of a declared picture package lies under a directory named for that
  * package — `images/<package>/<shortcode>.<ext>` — so its shortcode never meets
@@ -498,7 +542,10 @@ export function masterAssetRecords(masters) {
                             :   ".webp"
                         }`,
                         attribution: indexed ? indexed.attribution : (master.record.creator ?? []),
-                        source: master.artIcon ? masterReference(master.identity) : "",
+                        source:
+                            master.artIcon || master.gameIcon ?
+                                masterReference(master.identity)
+                            :   "",
                         ai: indexed ? indexed.ai : provenanceAi(master.record),
                         nonAiAlternative:
                             indexed ?

@@ -25,6 +25,10 @@ import { assertBeingRatio, classifyBeingMasters } from "./art-being-ratio.mjs";
 
 /**
  * Render private masters under the build directory.
+ *
+ * Each master's derivative carries its public provenance, except a vendored
+ * Game-Icons icon, which is written as it was collected.
+ *
  * @param {ReturnType<import("./art-masters.mjs").collectArtMasters>["masters"]} masters Parsed masters.
  * @param {readonly Record<string, any>[]} records Indexed records.
  * @param {string} outDir Build output directory.
@@ -49,6 +53,16 @@ export async function renderArtMasters(masters, records, outDir, cacheDir) {
     for (const [address, master] of masters) {
         if (master.publication === "component") continue;
         const bytes = fs.readFileSync(master.file);
+        // A vendored Game-Icons icon is published as the package's own copy
+        // of the file would be: the redrawn bytes, with no provenance packet.
+        if (master.gameIcon) {
+            const target = masterAssetRecords(new Map([[address, master]]))[0].asset.path;
+            const output = path.join(outDir, ...target.split("/"));
+            fs.mkdirSync(path.dirname(output), { recursive: true });
+            fs.writeFileSync(output, bytes);
+            files.set(address, output);
+            continue;
+        }
         const note = notes.get(master.record.primaryNote);
         const publicMaster = { ...master.record, derivedFrom: address };
         if (note) {

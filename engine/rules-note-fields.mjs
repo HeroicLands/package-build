@@ -204,6 +204,18 @@ export const NOTE_FIELD_RULES = ownedBy(PIPELINE_STAGES, [
         description: "An icon master's non-AI alternative is another icon master.",
     },
     {
+        code: "art.game-icons-outside-archive",
+        description: "The vendored Game-Icons directory is read only from an artwork archive.",
+    },
+    {
+        code: "art.game-icons-license",
+        description: "The vendored Game-Icons `license.txt` is present and states its terms.",
+    },
+    {
+        code: "art.game-icon-unsupported",
+        description: "A vendored Game-Icons icon has a shortcode and the Game-Icons SVG form.",
+    },
+    {
         code: "art.master-address-invalid",
         description: "A private master's address names an image or icon in the package.",
     },

@@ -19,6 +19,7 @@ import { Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createInflateRaw } from "node:zlib";
 import { downloadCached } from "./download-cache.mjs";
+import { isGameIconsInput, isGameIconsMember } from "./game-icons.mjs";
 
 // Cache sessions belong to one host and process; a live owner is never swept.
 async function archiveSession(cache) {
@@ -57,6 +58,26 @@ async function readAt(file, length, position) {
         offset += bytesRead;
     }
     return bytes;
+}
+/**
+ * Read a byte range of an open file in chunks.
+ *
+ * Each chunk is a positioned read of the one handle, so reading every member
+ * of a large archive attaches no listener to the handle.
+ *
+ * @param {import("node:fs/promises").FileHandle} file - The open archive.
+ * @param {number} start - The first byte.
+ * @param {number} length - The number of bytes.
+ * @param {AbortSignal} [signal] - Stops the read.
+ * @returns {AsyncGenerator<Buffer>} The chunks in order.
+ */
+async function* rangeChunks(file, start, length, signal) {
+    for (let offset = 0; offset < length;) {
+        signal?.throwIfAborted();
+        const size = Math.min(64 * 1024, length - offset);
+        yield await readAt(file, size, start + offset);
+        offset += size;
+    }
 }
 function checkExtra(bytes) {
     for (let offset = 0; offset < bytes.length;) {
@@ -159,7 +180,9 @@ async function entries(file, size, limits, signal) {
             isDir = name.endsWith("/"),
             index = indexName.test(name),
             documentation =
-                name === "README.md" || name === "CHANGELOG.md" || name === "CATALOG.md" || index;
+                name === "README.md" || name === "CHANGELOG.md" || name === "CATALOG.md" || index,
+            vendored = isGameIconsMember(name),
+            discard = documentation || (vendored && !isGameIconsInput(name));
         if (index) {
             if (indexes++) throw new Error("artwork archive carries more than one metadata index");
             if (plain > maxIndexBytes)
@@ -171,7 +194,8 @@ async function entries(file, size, limits, signal) {
         if (
             isDir ?
                 plain !== 0 || compressed !== 0 || (mode & 0xf000) === 0x8000
-            :   (!documentation && !/\.(?:png|svg)$/iu.test(name)) || (mode & 0xf000) === 0x4000
+            :   (!documentation && !vendored && !/\.(?:png|svg)$/iu.test(name)) ||
+                (mode & 0xf000) === 0x4000
         )
             throw new Error("unsupported artwork archive content");
         const header = await readAt(file, 30, local);
@@ -211,7 +235,7 @@ async function entries(file, size, limits, signal) {
             rangeEnd += signed ? 16 : 12;
         }
         ranges.push([local, rangeEnd]);
-        result.push({ name, isDir, documentation, index, method, crc, compressed, plain, start });
+        result.push({ name, isDir, discard, index, method, crc, compressed, plain, start });
         at += 46 + nl + el + cl;
     }
     if (at !== directory.length) throw new Error("invalid artwork archive directory length");
@@ -223,10 +247,18 @@ async function entries(file, size, limits, signal) {
 
 /**
  * Extract a verified original-art ZIP into a private directory.
+ *
+ * A member is a PNG or SVG master, a root `README.md`, `CHANGELOG.md`,
+ * `CATALOG.md` or `<name>-metadata.jsonl`, or vendored Game-Icons content: a
+ * file under `assets/vendor/game-icons/`, or `assets/vendor/game-icons.yaml`
+ * or `assets/vendor/game-icons.manifest.sha256` beside it. Any other member
+ * refuses the archive. Every member passes the same path, size and checksum
+ * checks. Masters, vendored icons and the vendored `license.txt` are written
+ * under the root; every other member is checked and discarded.
  * @param {string} url HTTPS archive URL.
  * @param {string} sha256 Expected lowercase SHA-256.
  * @param {{cacheDir?: string, fetch?: typeof globalThis.fetch, signal?: AbortSignal, maxArchiveBytes?: number, maxDirectoryBytes?: number, maxEntries?: number, maxEntryBytes?: number, maxTotalBytes?: number}} [options] Cache, request and archive limits.
- * @returns {Promise<{root: string, metadataIndex?: Buffer, dispose: () => Promise<void>}>} The root, the bytes of the root-level `<name>-metadata.jsonl` when the archive carries one, and its cleanup function.
+ * @returns {Promise<{root: string, scratch: string, metadataIndex?: Buffer, dispose: () => Promise<void>}>} The root, an empty private directory beside it that the build may write derived inputs to, the bytes of the root-level `<name>-metadata.jsonl` when the archive carries one, and the cleanup function that removes both directories.
  */
 export async function openArtArchive(url, sha256, options = {}) {
     const limits = {
@@ -247,6 +279,7 @@ export async function openArtArchive(url, sha256, options = {}) {
     });
     const session = await archiveSession(path.dirname(cached));
     const root = path.join(session, "originals"),
+        scratch = path.join(session, "scratch"),
         snapshot = path.join(session, "archive.zip");
     let source, archive;
     try {
@@ -286,6 +319,7 @@ export async function openArtArchive(url, sha256, options = {}) {
         archive = await open(snapshot, "r");
         const list = await entries(archive, size, limits, options.signal);
         await mkdir(root, { mode: 0o700 });
+        await mkdir(scratch, { mode: 0o700 });
         let metadataIndex;
         for (const item of list) {
             options.signal?.throwIfAborted();
@@ -294,8 +328,7 @@ export async function openArtArchive(url, sha256, options = {}) {
                 await mkdir(output, { recursive: true, mode: 0o700 });
                 continue;
             }
-            if (!item.documentation)
-                await mkdir(path.dirname(output), { recursive: true, mode: 0o700 });
+            if (!item.discard) await mkdir(path.dirname(output), { recursive: true, mode: 0o700 });
             let crc = 0xffffffff,
                 actual = 0;
             const check = new Transform({
@@ -311,15 +344,9 @@ export async function openArtArchive(url, sha256, options = {}) {
                 if (item.plain !== 0 || item.method !== 0)
                     throw new Error("invalid empty artwork entry");
                 if (item.index) metadataIndex = Buffer.alloc(0);
-                else if (!item.documentation)
-                    await open(output, "wx", 0o600).then((f) => f.close());
+                else if (!item.discard) await open(output, "wx", 0o600).then((f) => f.close());
             } else {
-                const input = archive.createReadStream({
-                    autoClose: false,
-                    start: item.start,
-                    end: item.start + item.compressed - 1,
-                    signal: options.signal,
-                });
+                const input = rangeChunks(archive, item.start, item.compressed, options.signal);
                 const inflater = item.method === 8 ? createInflateRaw() : undefined;
                 const collected = [];
                 const target =
@@ -330,7 +357,7 @@ export async function openArtArchive(url, sha256, options = {}) {
                                 done();
                             },
                         })
-                    : item.documentation ?
+                    : item.discard ?
                         new Writable({
                             write(_chunk, _encoding, done) {
                                 done();
@@ -352,6 +379,7 @@ export async function openArtArchive(url, sha256, options = {}) {
         await rm(snapshot);
         return {
             root,
+            scratch,
             ...(metadataIndex && { metadataIndex }),
             async dispose() {
                 await rm(session, { recursive: true, force: true });

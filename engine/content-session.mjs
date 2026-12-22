@@ -34,6 +34,7 @@ import { privateArtRoots } from "./art-inputs.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { lintNoteStates } from "./stub-lint.mjs";
 import { encodeAddresses } from "./address-values.mjs";
+import { referencedIconShortcodes } from "./game-icons.mjs";
 
 /**
  * @typedef {"index"|"lint"|"links"|"compile"} ContentTarget
@@ -78,6 +79,20 @@ import { encodeAddresses } from "./address-values.mjs";
  */
 export const CONTENT_TARGETS = Object.freeze(["index", "lint", "links", "compile"]);
 
+/**
+ * The text of every captured content source and of the configuration file,
+ * which name the vendored Game-Icons icons a package ships.
+ * @param {object} config - The resolved configuration.
+ * @param {{sources: Map<string, {raw: string}>}} inventory - Captured sources.
+ * @returns {string[]} The texts.
+ */
+function packageSourceTexts(config, inventory) {
+    const texts = [...inventory.sources.values()].map((source) => source.raw);
+    const file = configSourcePath(config);
+    if (file && fs.existsSync(file)) texts.push(fs.readFileSync(file, "utf8"));
+    return texts;
+}
+
 /** Register only authored note identities with an exception stage.
  * @param {import("./exception-run.mjs").ExceptionStage} stage - Index participant.
  * @param {Record<string, any>[]} records - Captured index records.
@@ -109,7 +124,7 @@ export function registerExceptionNotes(stage, records) {
  * @param {import("./exception-run.mjs").ExceptionStage} [options.indexExceptionStage] - Shared index exception participant.
  * @param {import("./exception-run.mjs").ExceptionStage} [options.sqlExceptionStage] - Shared `sql` table exception participant; the index participant, then the compilation participant, when absent.
  * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [options.sqlTimings] - Per-query SQL accounting; absent, queries are not timed.
- * @param {string[]} [archiveRoots] Verified session-owned archive roots.
+ * @param {{root: string, scratch: string}[]} [archives] Verified session-owned archive roots, each with a private directory for derived inputs.
  * @returns {Promise<ContentSession>} Captured sources and lazy prepared views; dispose after use.
  */
 async function createContentSessionInternal(
@@ -126,17 +141,20 @@ async function createContentSessionInternal(
         indexExceptionStage,
         sqlExceptionStage,
     } = {},
-    archiveRoots,
+    archives,
 ) {
-    if (config.art?.archives?.length && !archiveRoots) {
+    if (config.art?.archives?.length && !archives) {
         const { openArtArchive } = await import("./art-archive.mjs");
         const opened = [];
         try {
             for (const [index, archive] of config.art.archives.entries()) {
                 try {
                     // The session keeps the root and its cleanup, not the index bytes.
-                    const { root, dispose } = await openArtArchive(archive.url, archive.sha256);
-                    opened.push({ root, dispose });
+                    const { root, scratch, dispose } = await openArtArchive(
+                        archive.url,
+                        archive.sha256,
+                    );
+                    opened.push({ root, scratch, dispose });
                 } catch (cause) {
                     const field = `art.archives[${index}]`;
                     const error = Object.assign(new Error(`${field}: ${cause.message}`), { field });
@@ -157,7 +175,7 @@ async function createContentSessionInternal(
                     indexExceptionStage,
                     sqlExceptionStage,
                 },
-                opened.map((entry) => entry.root),
+                opened.map(({ root, scratch }) => ({ root, scratch })),
             );
             const dispose = session.dispose.bind(session);
             let closing;
@@ -181,7 +199,7 @@ async function createContentSessionInternal(
     const inventory = timings.sync("source capture", () =>
         captureContentSources(tree, assets, scope),
     );
-    const roots = archiveRoots ?? config.art?.masterRoots ?? [];
+    const roots = archives?.map((archive) => archive.root) ?? config.art?.masterRoots ?? [];
     const componentRoots = config.art?.componentRoots ?? [];
     const artModule =
         roots.length || componentRoots.length ? await import("./art-masters.mjs") : undefined;
@@ -191,6 +209,13 @@ async function createContentSessionInternal(
         artModule ?
             (await import("./art-packages.mjs")).collectPackageArtMasters(roots, config, {
                 componentRoots,
+                gameIcons: archives && {
+                    scratch: new Map(archives.map((archive) => [archive.root, archive.scratch])),
+                    referenced:
+                        config.art?.gameIcons?.ship === "all" ?
+                            "all"
+                        :   referencedIconShortcodes(packageSourceTexts(config, inventory)),
+                },
             })
         :   { masters: new Map(), findings: [], paths: [] };
     const fingerprint = (file) => {

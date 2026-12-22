@@ -241,14 +241,17 @@ export function bindDependencyMasters(collected, config) {
  *
  * @param {readonly string[]} roots - Private master roots or extracted archives.
  * @param {object} config - The resolved build configuration.
- * @param {{componentRoots?: readonly string[]}} [options] - Component roots.
+ * @param {{componentRoots?: readonly string[], gameIcons?: {scratch: ReadonlyMap<string, string>, referenced: ReadonlySet<string> | "all"}}} [options] -
+ *   Component roots, and the private directory of each archive root and the
+ *   vendored icons the package names, as `collectArtMasters` takes them.
  * @returns {ReturnType<typeof collectArtMasters>} Masters, components,
  *   findings and input paths.
  */
-export function collectPackageArtMasters(roots, config, { componentRoots = [] } = {}) {
+export function collectPackageArtMasters(roots, config, { componentRoots = [], gameIcons } = {}) {
     const collected = collectArtMasters(roots, config.contentPackage, {
         componentRoots,
         dependencyPackages: artPackageNames(config),
+        gameIcons,
     });
     collected.findings.push(...bindDependencyMasters(collected, config));
     return collected;
