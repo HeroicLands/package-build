@@ -949,20 +949,12 @@ poem. It is the guide's own test: every file below is written into a project and
 linted, and the findings printed are the ones the lint reports. The sample selects the
 installed Semaron encoding.
 
-Install the fonts, then write the configuration. A package that declares
-dependencies in its configuration fetches their indexes with
-`package-build deps fetch` before it lints; the sample declares none.
-
-Install the fonts, then write the configuration:
-
-```bash
-npm install --save-dev @heroiclands/fonts
-```
-
-A package can instead pin the fonts release zip under `fonts` and fetch it with
-`package-build deps fetch`, as the
-[configuration reference](../configuration.md#fonts) describes. New fonts
-releases ship only as that zip.
+Pin the fonts, then write the configuration. A package pins the fonts release
+zip under `fonts` and fetches it with `package-build deps fetch`, as the
+[configuration reference](../configuration.md#fonts) describes. The fonts are
+released only as that zip. A package that declares dependencies in its
+configuration fetches their indexes in the same command before it lints; the
+sample declares none.
 
 **`package-build.config.yaml`**
 

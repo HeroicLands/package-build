@@ -1025,9 +1025,8 @@ see [a mapped run's words](#an-encoded-runs-words).
   package-build deps fetch
   ```
 
-  The `@heroiclands/fonts` npm package receives no new versions. A package
-  with no pin still reads an installed copy of it, added with
-  `npm install --save-dev @heroiclands/fonts`.
+  The fonts are released only as this zip. A package with no pin has no
+  fonts to register.
 
 - **`mono`, `serif` or `sans`**, the generic families. On the site `serif` and
   `mono` are the site's own body and code faces and `sans` is the reader's

@@ -701,8 +701,7 @@ A module shows native text selected with an `enc=` document Address in one of th
 the HeroicLands fonts in that face once the package has the fonts. A package
 gets them by pinning their release zip under
 [`fonts`](../configuration.md#fonts) and running `package-build deps fetch`.
-The `@heroiclands/fonts` npm package receives no new versions; a package with
-no pin still reads an installed copy of it. Nothing else is configured: the build reads which faces the
+The fonts are released only as this zip. Nothing else is configured: the build reads which faces the
 notes use from explicit `font=` overrides or opted-in language defaults.
 
 `package-build assets` then stages the font stylesheet, the WOFF2 files and the

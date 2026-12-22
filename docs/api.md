@@ -3180,7 +3180,7 @@ stored answer is keyed by a hash of its inputs, which are
 - the bytes of every fetched dependency index, and the fonts' directory,
   version and manifest: the zip pinned under
   [`fonts`](configuration.md#fonts), extracted to a directory named for its
-  digest, or else the installed `@heroiclands/fonts`;
+  digest, or else an `@heroiclands/fonts` directory in `node_modules`;
 - every note's path and the hash of its text, the package's asset records,
   and fingerprints of the configured private master inputs.
 

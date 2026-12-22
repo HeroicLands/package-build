@@ -228,8 +228,7 @@ Supply the full package-build commit SHA as `candidate_sha` and dispatch the
 branch containing that commit. Select `consumer: kethira` (the default) for the
 pinned Kethira compile, or `consumer: thalorna-encoding` for the pinned Thalorna
 encoding proof, or `consumer: thalorna-headwords` for the pinned Thalorna
-headword proof, or `consumer: thalorna-senses` for the full real Thalorna
-lexical-sense proof.
+headword proof.
 Set `art_archives: true` with `consumer: kethira` to add an isolated artwork
 archive compile. The Thalorna proofs ignore this option.
 

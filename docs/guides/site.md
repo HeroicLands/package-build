@@ -276,8 +276,7 @@ HeroicLands fonts in that face once the package has the fonts, as the
 [authoring guide](../authoring/links-and-markup.md#marking-language-font-and-encoding)
 describes. A package gets the fonts by pinning their release zip under
 [`fonts`](../configuration.md#fonts) and running `package-build deps fetch`.
-The `@heroiclands/fonts` npm package receives no new versions; a package with
-no pin still reads an installed copy of it. Nothing else is configured: the build reads which faces the notes use
+The fonts are released only as this zip. Nothing else is configured: the build reads which faces the notes use
 from explicit `font=` overrides or opted-in language defaults.
 
 `package-build site build` copies the font stylesheet, the WOFF2 files and the

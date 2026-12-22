@@ -288,10 +288,7 @@ package-build deps fetch
 ```
 
 The digest is the one in the `.sha256` file the release attaches beside the
-zip. The fonts are released only as this zip, and the `@heroiclands/fonts` npm
-package receives no new versions. A package with no pin still reads an
-installed `@heroiclands/fonts`, added with
-`npm install --save-dev @heroiclands/fonts`.
+zip. The fonts are released only as this zip.
 
 A package with the fonts, and whose notes have at least one run the rule
 selects, gets the face on every target:

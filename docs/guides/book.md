@@ -525,9 +525,7 @@ the font registry.
 Native text marked with `enc=` in one of the faces of the HeroicLands fonts is
 set in that face once the package has the fonts. A package gets them by
 pinning their release zip under [`fonts`](../configuration.md#fonts) and
-running `package-build deps fetch`. The `@heroiclands/fonts` npm package
-receives no new versions; a package with no pin still reads an installed copy
-of it. The build then adds the fonts' `fonts/` directory, which holds the
+running `package-build deps fetch`. The build then adds the fonts' `fonts/` directory, which holds the
 TrueType files, to the compiler's font search path after the shipped faces and
 `fonts.path`. `font=serif`, `sans` and `mono` set the book's own serif, sans and
 mono. See

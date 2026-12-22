@@ -917,10 +917,10 @@ directory named for their version. The version is the `<version>` of a zip
 named `fonts-<version>.zip`. For a zip with any other name, the version is the
 first twelve digits of its `sha256`.
 
-The fonts are released only as this zip, and the `@heroiclands/fonts` npm
-package receives no new versions. A package with no `fonts` entry still reads
-an installed `@heroiclands/fonts`, from its own `node_modules`. When a package
-has both, the pinned zip is read and the installed package is ignored.
+The fonts are released only as this zip. A package with no `fonts` entry reads
+the fonts from an `@heroiclands/fonts` directory in its own `node_modules` when
+one exists, and has no fonts otherwise. No such package is published any more.
+When a package has both, the pinned zip is read and the directory is ignored.
 
 | Key             | Type                      | Required |
 | --------------- | ------------------------- | -------- |
@@ -2966,8 +2966,7 @@ states `lang=en`; ordinary language spans select only languages declared by the
 package. Declared English forms, including those on regions and settlements,
 stay in the body face in ordinary prose.
 
-The package's fonts are the zip pinned under [`fonts`](#fonts), or else an
-installed `@heroiclands/fonts`.
+The package's fonts are the zip pinned under [`fonts`](#fonts).
 The face is applied where the package's fonts
 register it as a text face, as they register Andika, and the package's notes
 have at least one run the target selects by the Rómandon rule (see
