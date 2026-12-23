@@ -88,6 +88,12 @@ describe("a page's address is not its name", () => {
         );
     });
 
+    it("keeps lore addresses when a bestiary note becomes flora", () => {
+        const note = { type: "lore", subType: "bestiary", shortcode: "reed" };
+        expect(packageAddress(note)).toBe("lore-reed/");
+        expect(packageAddress({ ...note, subType: "flora" })).toBe(packageAddress(note));
+    });
+
     it("spells a `doc`'s subtype nowhere in the address", () => {
         // The subtype is a genre, and a genre is not an address. It used to
         // pick the directory the file was written into; that directory is gone,

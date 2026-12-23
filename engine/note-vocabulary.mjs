@@ -3081,6 +3081,7 @@ export const NOTE_VOCABULARY = Object.freeze({
             "culture", // A people sharing beliefs, mores, and values.
             "custom", // How a people practices a rite, observance, or usage.
             "bestiary", // A kind of creature that is not a people.
+            "flora", // Plants, fungi, lichens, or regional flora surveys.
             "gathering", // A recurring public assembly, such as a fair or tournament.
             "literature", // A work a people tells, sings, or writes, such as an epic or legend.
             "handout", // One in-world document an adventure gives the players, printed as its own page.

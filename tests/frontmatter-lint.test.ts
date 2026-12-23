@@ -620,6 +620,30 @@ describe("a being's closed subtype vocabulary", () => {
     });
 });
 
+describe("flora lore", () => {
+    const findings = (subType: string) =>
+        lintFrontmatter(
+            {
+                notes: [
+                    {
+                        file: "/tree/flora.md",
+                        type: "lore",
+                        raw: `---\ntype: lore\nsubType: ${subType}\n---\n`,
+                        fm: { type: "lore", subType },
+                    },
+                ],
+                shortcodeHit: () => ({}),
+            } as any,
+            { schemas: NOTE_SCHEMAS, vocabulary: NOTE_VOCABULARY },
+        ).findings;
+
+    it("accepts flora and existing bestiary, but rejects an unknown subtype", () => {
+        expect(findings("flora")).toEqual([]);
+        expect(findings("bestiary")).toEqual([]);
+        expect(findings("floras").some((finding) => finding.severity === "error")).toBe(true);
+    });
+});
+
 /* -------------------------------------------------------------------- */
 /*  An empty art value                                                   */
 /* -------------------------------------------------------------------- */

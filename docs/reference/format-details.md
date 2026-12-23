@@ -8725,7 +8725,9 @@ the setting itself, rather than instructions or other apparatus for the GM.
 - culture: A social grouping of individuals with common beliefs, mores, and values.
 - custom: How a people does a thing — a rite, observance, or usage.
 - bestiary: A kind of creature that is not a people — beasts, monsters, and the made things
-  that were never born. What `folk` covers for the sapient, this covers for everything else.
+  that were never born. Use `folk` for peoples and `flora` for plants.
+- flora: An individual plant, cultivated crop, fungus, lichen, or regional flora survey.
+  A remedy made from a plant can have a separate `concoctiongear/simple` note.
 - gathering: A scheduled public occasion people travel to — a tournament or martial games, a
   great market or fair, a religious festival, a ceremony or rite. What these share is assembly
   on a cycle: a place, a time, and something contested or observed. Held apart from `calendar`,

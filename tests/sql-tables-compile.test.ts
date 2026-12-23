@@ -20,6 +20,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { indexRecordsFor } from "../engine/content-index.mjs";
 
 const PKG_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -249,4 +250,83 @@ describe("a `sql` content table, compiled", () => {
         expect(page).not.toContain("_ref");
         expect(page).not.toContain("_section");
     });
+});
+
+describe("flora lore through compilation", () => {
+    it("selects flora and preserves incoming links when a bestiary note changes subtype", () => {
+        const floraNote = (subType: string) => `---
+shortcode: marshreed
+name: { full: Marsh Reed }
+type: lore
+subType: ${subType}
+description: A cultivated reed.
+---
+
+A crop.
+`;
+        const survey = `---
+shortcode: marshflora
+name: { full: Marsh Flora }
+type: lore
+subType: flora
+description: Plants of the marsh.
+---
+
+A regional survey.
+`;
+        const guide = `---
+shortcode: plantsguide
+name: { full: Plants Guide }
+type: doc
+subType: settingguide
+---
+
+See [[lore-marshreed|Marsh Reed]].
+
+\`\`\`sql
+SELECT address.slug AS _ref, name.full AS Name
+FROM notes
+WHERE type = 'lore' AND subType = 'flora'
+ORDER BY name.full
+\`\`\`
+`;
+        const pages: string[] = [];
+        for (const subtype of ["bestiary", "flora"]) {
+            const tree = repo({
+                "Lore/Reed.md": floraNote(subtype),
+                "Lore/Survey.md": survey,
+                "Guides/Plants.md": guide,
+                "Misc_Gear/Bowl.md": gear("Bowl", "bowlcer", "cooking", 3, 6),
+            });
+            roots.push(tree);
+            const records = indexRecordsFor({
+                contentBase: path.join(tree, "assets", "content"),
+                skipDirectories: [],
+            });
+            expect(records.find((record: any) => record.shortcode === "marshreed")?.subType).toBe(
+                subtype,
+            );
+            expect(records.find((record: any) => record.shortcode === "marshflora")?.subType).toBe(
+                "flora",
+            );
+            const compiled = compile(tree);
+            expect(compiled.errors, compiled.output).toBe(0);
+            const docs = packDocs(tree, "journals");
+            expect(docs["Marsh Reed"]).toBeDefined();
+            expect(docs["Marsh Flora"]).toBeDefined();
+            pages.push(
+                (docs["Plants Guide"]?.pages ?? [])
+                    .map((p: any) => p?.text?.content ?? "")
+                    .join("\n"),
+            );
+        }
+        expect(pages[0]).toContain("Marsh Flora");
+        expect(pages[1]).toContain("Marsh Flora");
+        expect(pages[1].match(/Marsh Reed/g)?.length).toBeGreaterThan(
+            pages[0].match(/Marsh Reed/g)?.length ?? 0,
+        );
+        const link = /@UUID\[([^\]]+)\]\{Marsh Reed\}/;
+        expect(pages[0].match(link)?.[1]).toBeDefined();
+        expect(pages[1].match(link)?.[1]).toBe(pages[0].match(link)?.[1]);
+    }, 120_000);
 });

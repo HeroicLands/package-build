@@ -424,6 +424,7 @@ types:
             - culture
             - custom
             - bestiary
+            - flora
             - gathering
             - literature
             - handout

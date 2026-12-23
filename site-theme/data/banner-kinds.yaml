@@ -50,6 +50,7 @@ kinds:
         custom: default
         deity: default
         economy: default
+        flora: default
         folk: default
         gathering: default
         handout: default

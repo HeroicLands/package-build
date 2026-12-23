@@ -365,6 +365,18 @@ parameter. The formatter keeps the allowed top-level keys in their required
 order.
 [the content authoring guide](../content-format.md) explains the note model and links to the detailed reference.
 
+Use `flora` for a plant, crop, fungus, lichen, or regional flora survey; use
+`bestiary` for creatures and `folk` for peoples. A plant remedy can have a
+separate `concoctiongear/simple` note. For example:
+
+```yaml
+shortcode: marshreed
+name: { full: Marsh Reed }
+type: lore
+subType: flora
+description: A cultivated reed and its uses.
+```
+
 **A setting guide is a `doc` that orients a reader to a place or setting.** It
 gives a usable overview of areas, peoples, institutions, and daily life, then
 links to the detailed notes. Use `subType: settingguide` for that entry point;

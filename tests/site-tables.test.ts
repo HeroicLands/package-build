@@ -453,6 +453,10 @@ describe("site tables", () => {
         expect(() =>
             assertSiteRecords([place], { fileOf: () => "valley.md", foreignIndex }),
         ).not.toThrow();
+        foreignIndex.set("foreign-note-lore-dragon", { type: "lore", subType: "flora" });
+        expect(() =>
+            assertSiteRecords([place], { fileOf: () => "valley.md", foreignIndex }),
+        ).toThrow(/species or affiliation/);
         foreignIndex.set("foreign-note-lore-dragon", { type: "lore", subType: "calendar" });
         expect(() =>
             assertSiteRecords([place], { fileOf: () => "valley.md", foreignIndex }),
@@ -928,6 +932,14 @@ describe("site tables", () => {
         (corpus as any).addressHit = () => ({ type: "lore", subType: "calendar" });
         const findings = checkSiteTables(envelope(site), { index: corpus });
         expect(findings.some((f: any) => f.message.includes("condition"))).toBe(true);
+        expect(findings.some((f: any) => f.message.includes("species"))).toBe(true);
+    });
+    it("rejects flora as the occupants of a noted site", () => {
+        const site = noted();
+        (site.data as any).occupants = "lore-reed";
+        const corpus = index(site);
+        (corpus as any).addressHit = () => ({ type: "lore", subType: "flora" });
+        const findings = checkSiteTables(envelope(site), { index: corpus });
         expect(findings.some((f: any) => f.message.includes("species"))).toBe(true);
     });
     it("rejects malformed site lists and invalid site-note figures", () => {
