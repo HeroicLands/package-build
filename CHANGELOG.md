@@ -1,5 +1,11 @@
 # @heroiclands/package-build
 
+## 25.13.26
+
+**Content and notes**
+
+- Authors can classify a plant, crop, fungus, lichen or regional flora survey as a lore note with the subtype `flora`.
+
 ## 25.13.25
 
 **Builds and commands**
