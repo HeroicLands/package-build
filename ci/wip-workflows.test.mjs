@@ -41,6 +41,7 @@ const spec = {
         "HeroicLands/.github/actions/todos",
         "HeroicLands/.github/actions/no-attribution",
     ],
+    slow: { file: "nightly.yml", job: "nightly", label: "ci/slow" },
 };
 const workflows = Object.fromEntries(
     fs
@@ -55,11 +56,13 @@ const workflow = workflows[spec.file];
 const jobs = workflow.jobs;
 
 // Evaluate the job and step condition surface used here, including Gitea's
-// implicit success() and case-insensitive startsWith().
+// implicit success(), case-insensitive startsWith() and contains(), and the
+// `labels.*.name` object filter.
 function condition(
     expression,
     {
         title,
+        labels = [],
         event = "pull_request",
         headRef = "",
         ref = "",
@@ -69,7 +72,9 @@ function condition(
         cancelled = false,
     } = {},
 ) {
-    const source = String(expression ?? "success()").replace(/^\$\{\{\s*|\s*\}\}$/g, "");
+    const source = String(expression ?? "success()")
+        .replace(/^\$\{\{\s*|\s*\}\}$/g, "")
+        .replace(/\.\*\.(\w+)/g, ".map((entry) => entry.$1)");
     if (!/\b(?:always|cancelled|success|failure)\(/.test(source) && !success) return false;
     const needs = Object.fromEntries(
         Object.entries(results).map(([id, result]) => [id, { result, outputs: { run: "true" } }]),
@@ -79,19 +84,33 @@ function condition(
         "needs",
         "steps",
         "startsWith",
+        "contains",
         "cancelled",
         "success",
         "failure",
         "always",
         `return (${source});`,
     )(
-        { event_name: event, head_ref: headRef, ref, event: { pull_request: { title } } },
+        {
+            event_name: event,
+            head_ref: headRef,
+            ref,
+            event: {
+                pull_request: { title, labels: labels.map((name) => ({ name })) },
+            },
+        },
         needs,
         steps,
         (value, prefix) =>
             String(value ?? "")
                 .toLowerCase()
                 .startsWith(prefix.toLowerCase()),
+        (search, item) =>
+            Array.isArray(search) ?
+                search.some((entry) => String(entry).toLowerCase() === String(item).toLowerCase())
+            :   String(search ?? "")
+                    .toLowerCase()
+                    .includes(String(item).toLowerCase()),
         () => cancelled,
         () => success,
         () => !success && !cancelled,
@@ -170,7 +189,7 @@ test("every expensive job or step skips WIP while ready and non-PR work remains 
         for (const job of Object.values(current.jobs ?? {}))
             if (
                 ["build", "ubuntu-vm"].includes(job["runs-on"]) ||
-                /\/workflows\/e2e-full\.yml@/.test(job.uses ?? "")
+                /\/workflows\/(?:e2e-full|nightly-checks)\.yml@/.test(job.uses ?? "")
             )
                 if (!heavy.includes(job)) heavy.push(job);
     }
@@ -183,7 +202,11 @@ test("every expensive job or step skips WIP while ready and non-PR work remains 
             owner.jobs?.privacy === job ?
                 "batch/private-government-seat-728"
             :   (owner.on.push?.branches?.[0] ?? "main");
-        const context = { headRef: branch, ref: `refs/heads/${branch}` };
+        const context = {
+            headRef: branch,
+            ref: `refs/heads/${branch}`,
+            labels: spec.slow ? [spec.slow.label] : [],
+        };
         assert.equal(
             enabled(job, "Ready work", "pull_request", {}, false, context),
             true,
@@ -212,6 +235,22 @@ test("every expensive job or step skips WIP while ready and non-PR work remains 
         }
     }
 });
+if (spec.slow)
+    test("the slow-check label runs the full suite only on a ready pull request", () => {
+        const job = workflows[spec.slow.file].jobs[spec.slow.job];
+        const { label } = spec.slow;
+        const run = (title, labels, event = "pull_request") =>
+            enabled(job, title, event, {}, false, { labels });
+        assert.equal(run("Ready work", [label]), true);
+        assert.equal(run("Ready work", ["other"]), false);
+        assert.equal(run("Ready work", []), false);
+        for (const title of ["WIP: work", "wip: work", "WIP: $(exit 7)"])
+            assert.equal(run(title, [label]), false, title);
+        for (const event of ["schedule", "workflow_dispatch"])
+            assert.equal(run(undefined, [], event), true, event);
+        assert.ok(!workflows[spec.slow.file].on.pull_request?.types?.includes("edited"));
+    });
+
 test("light checks, attribution and changeset review remain independent on WIP", () => {
     const light = Object.values(workflows)
         .flatMap((w) => Object.values(w.jobs ?? {}))

@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Nightly checks
+
+# Runs the whole test suite in one job on the `nightly` runner, through the
+# organization's shared nightly-checks workflow. A failure is retried once, and
+# a check that still fails gets an issue. The cron is in UTC: 09:15 falls inside
+# the midnight to 04:00 Pacific window in winter and in summer. A pull request
+# carrying the `ci/slow` label runs the same checks on each push and files no
+# issue. A WIP pull request skips them, as Build & Test skips its long checks.
+on:
+    schedule:
+        - cron: "0 8 * * *"
+    workflow_dispatch:
+    pull_request:
+        branches: [main]
+        types: [labeled, synchronize]
+
+permissions:
+    contents: read
+
+jobs:
+    nightly:
+        if: >-
+            github.event_name != 'pull_request' ||
+            (contains(github.event.pull_request.labels.*.name, 'ci/slow') &&
+            !startsWith(github.event.pull_request.title, 'WIP:'))
+        uses: HeroicLands/.github/.gitea/workflows/nightly-checks.yml@c3761b51898fa5b5f10b320ad0feebf37b480348 # main
+        with:
+            # The book, map and manual tests need Typst, GraphViz, and Texinfo
+            # with TeX. The helper runs those install steps as Build & Test
+            # states them, so both jobs test against the same tools.
+            setup: |
+                npm ci
+                node ci/benchmark-prerequisites.mjs
+            checks: |
+                [{ "name": "Tests", "command": "npm test", "timeout-minutes": 60 }]
+        # By name, never `secrets: inherit`.
+        secrets:
+            RELEASE_BOT_TOKEN: ${{ secrets.RELEASE_BOT_TOKEN }}

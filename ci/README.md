@@ -342,3 +342,29 @@ and the time from dispatch to the last completed job, including runner queues.
 Confirm that the sum of the shards' test-file counts matches the baseline and
 that all jobs pass. Repeat under comparable runner load before drawing a timing
 conclusion. The benchmark does not replace pull-request or release checks.
+
+## Nightly checks
+
+The **Nightly checks** workflow runs the whole test suite once a night. It calls
+the shared `nightly-checks` workflow of `HeroicLands/.github`. That workflow runs
+the suite in one job on the `nightly` runner, which allows a job to run for four
+hours. The job installs the dependencies and the test prerequisites that Build &
+Test installs, then runs `npm test`.
+
+The workflow has three triggers:
+
+- **Schedule.** The cron `0 8 * * *` starts the run at 08:00 UTC each day, the slot the infrastructure nightly window gives package-build.
+  Cron times are in UTC, so the start is 01:15 Pacific in winter and 02:15 in
+  summer.
+- **Manual dispatch.** A dispatch runs the same checks on the chosen branch.
+- **The `ci/slow` label.** A pull request with this label runs the same checks
+  when the label is added and on each later push.
+
+A failed check is retried once. Only a scheduled or dispatched run on `main`
+writes issues: a check that still fails opens an issue, or comments on the open
+one. A pull-request run files no issue. It reports in its job summary.
+
+A WIP pull request skips the nightly job even when it has the `ci/slow` label.
+Build & Test skips its long checks on a WIP pull request in the same way. The
+workflow does not react to a title edit. After removing `WIP:` from the title,
+push a commit or add the label again to start the run.
