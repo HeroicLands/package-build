@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import sharp from "sharp";
+import { PNG } from "pngjs";
 import {
     collectArtMasters,
     assertPrivateArtRoots,
@@ -43,6 +44,7 @@ import { publishToCdn } from "../engine/cdn-publish.mjs";
 import { createContentSession } from "../engine/content-session.mjs";
 import {
     collectContentIndex,
+    indexRecordsFor,
     serializeContentIndex,
     emitContentIndex,
 } from "../engine/content-index.mjs";
@@ -374,6 +376,100 @@ it("reports each public asset superseded by a master", () => {
     fs.unlinkSync(publicFile);
     collectAssetRecords(assets, { contentPackage: "sample", masterRecords, warnings });
     expect(warnings).toEqual([]);
+});
+
+it("decodes an RGBA master only when its screen format is needed, and only once", async () => {
+    const privateRoot = path.join(root, "private");
+    fs.mkdirSync(privateRoot, { recursive: true });
+    const png = await sharp({
+        create: { width: 2, height: 2, channels: 4, background: { r: 9, g: 9, b: 9, alpha: 0.5 } },
+    })
+        .png()
+        .toBuffer();
+    fs.writeFileSync(
+        path.join(privateRoot, "master.png"),
+        writeProvenance(png, {
+            address: "sample-none-image-example",
+            subject: "graphic",
+            ai: false,
+        }).bytes,
+    );
+    const decode = vi.spyOn(PNG.sync, "read");
+    try {
+        const master = collectArtMasters([privateRoot], "sample");
+        expect(master.findings).toEqual([]);
+        expect(decode).not.toHaveBeenCalled();
+        const first = masterAssetRecords(master.masters);
+        const second = masterAssetRecords(master.masters);
+        expect(decode).toHaveBeenCalledTimes(1);
+        expect(first[0].asset.path).toBe("images/example.webp");
+        expect(second[0].asset.path).toBe("images/example.webp");
+    } finally {
+        decode.mockRestore();
+    }
+});
+
+it("decodes during index creation only the PNG masters the index publishes, each once", async () => {
+    const privateRoot = path.join(root, "private");
+    const recipeSource = path.join(privateRoot, "assets", "masters", "non-ai", "banner");
+    fs.mkdirSync(recipeSource, { recursive: true });
+    const png = await sharp({
+        create: { width: 2, height: 2, channels: 4, background: { r: 9, g: 9, b: 9, alpha: 0.5 } },
+    })
+        .png()
+        .toBuffer();
+    fs.writeFileSync(
+        path.join(privateRoot, "published.png"),
+        writeProvenance(png, {
+            address: "sample-none-image-published",
+            subject: "graphic",
+            ai: false,
+        }).bytes,
+    );
+    // The `art` repository's masters carry no address; the writer insists on
+    // one, so the packet loses it before it is embedded.
+    const text = Buffer.from(
+        writeProvenance(png, { address: "sample-none-image-banner", subject: "graphic", ai: false })
+            .bytes,
+    ).toString("latin1");
+    const packet = Buffer.from(
+        text.slice(text.indexOf("<x:xmpmeta"), text.indexOf("</x:xmpmeta>") + 12),
+        "latin1",
+    )
+        .toString("utf8")
+        .replace(/\s*<hl:address>[^<]*<\/hl:address>/u, "")
+        .replace(/\s*<dc:identifier>[^<]*<\/dc:identifier>/u, "");
+    fs.writeFileSync(
+        path.join(recipeSource, "banner.png"),
+        await sharp(png).withXmp(packet).png().toBuffer(),
+    );
+    fs.writeFileSync(
+        path.join(root, "package.json"),
+        JSON.stringify({ name: "sample", version: "1.0.0" }),
+    );
+    const config = configFromData(
+        {
+            contentPackage: "sample",
+            packageKind: "modules",
+            stats: { lastModifiedBy: "samplebuilder000" },
+            compatibility: { minimum: "14", verified: "14" },
+            packs: [],
+            art: { masterRoots: ["private"] },
+        },
+        path.join(root, "package-build.config.yaml"),
+    );
+    const decode = vi.spyOn(PNG.sync, "read");
+    try {
+        const problems: any[] = [];
+        const records = indexRecordsFor({ config, problems });
+        expect(problems).toEqual([]);
+        expect(decode).toHaveBeenCalledTimes(1);
+        expect(records.filter((record) => record.asset).map((record) => record.asset.path)).toEqual(
+            ["images/published.webp"],
+        );
+    } finally {
+        decode.mockRestore();
+    }
 });
 
 it("locates diagnostics at the master without publishing the source path", async () => {

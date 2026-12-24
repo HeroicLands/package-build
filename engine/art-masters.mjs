@@ -93,16 +93,66 @@ export function assertPrivateArtRoots(
 }
 
 /**
- * Select the screen codec from the actual PNG alpha samples.
+ * Whether the PNG chunk headers alone show that no pixel is transparent.
+ *
+ * A grayscale or RGB image with no `tRNS` chunk before its pixel data has no
+ * alpha. Any other image needs its samples read.
+ *
+ * @param {Buffer|Uint8Array} bytes - PNG master bytes.
+ * @returns {boolean} True when the headers prove the image opaque.
+ */
+function headersShowOpaque(bytes) {
+    const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (buffer.length < 33 || buffer.toString("latin1", 12, 16) !== "IHDR") return false;
+    const colorType = buffer[25];
+    if (colorType !== 0 && colorType !== 2) return false;
+    for (let offset = 8; offset + 8 <= buffer.length;) {
+        const type = buffer.toString("latin1", offset + 4, offset + 8);
+        if (type === "tRNS") return false;
+        if (type === "IDAT" || type === "IEND") return true;
+        offset += 12 + buffer.readUInt32BE(offset);
+    }
+    return false;
+}
+
+/**
+ * Select the screen codec from the actual PNG alpha samples, reading only the
+ * chunk headers when they show the image opaque.
  * @param {Buffer|Uint8Array} bytes - PNG master bytes.
  * @returns {"jpeg"|"webp"} Screen codec.
  */
 export function screenRasterFormat(bytes) {
+    if (headersShowOpaque(bytes)) return "jpeg";
     const image = PNG.sync.read(bytes, { skipRescale: true });
     const opaque = image.colorType === 3 ? 255 : 2 ** image.depth - 1;
     for (let offset = 3; offset < image.data.length; offset += 4)
         if (image.data[offset] !== opaque) return "webp";
     return "jpeg";
+}
+
+/**
+ * The screen-format fields of a collected master.
+ *
+ * An SVG, and a PNG whose headers show it opaque, get their `screenFormat` at
+ * once without decoding. Any other PNG gets `resolveScreenFormat`, which
+ * decodes the file on its first call and returns the same answer afterwards,
+ * so a master whose screen format is never needed is never decoded.
+ *
+ * @param {string} file - Master file path.
+ * @param {"png"|"svg"} format - Master format.
+ * @param {Buffer|Uint8Array} bytes - Master bytes.
+ * @returns {{screenFormat: "jpeg"|"svg"} | {resolveScreenFormat: () => "jpeg"|"webp"}} Fields.
+ */
+function screenFormatFields(file, format, bytes) {
+    if (format !== "png") return { screenFormat: "svg" };
+    if (headersShowOpaque(bytes)) return { screenFormat: "jpeg" };
+    let resolved;
+    return {
+        resolveScreenFormat() {
+            resolved ??= screenRasterFormat(fs.readFileSync(file));
+            return resolved;
+        },
+    };
 }
 
 /**
@@ -415,7 +465,7 @@ export function collectArtMasters(
                         file,
                         identity,
                         record,
-                        screenFormat: format === "png" ? screenRasterFormat(bytes) : "svg",
+                        ...screenFormatFields(file, format, bytes),
                         dimensions: imageDimensions(file, path.extname(file).toLowerCase(), bytes),
                     };
                     identified.set(masterReference(identity), entry);
@@ -478,12 +528,10 @@ export function collectArtMasters(
                     record.nonAiAlternative === undefined
                 )
                     add(file, MISSING_ALTERNATIVE, "art.alternative-required");
-                const screenFormat =
-                    format === "png" && publication === "master" ?
-                        screenRasterFormat(bytes)
-                    :   "svg";
                 register(address, {
-                    screenFormat,
+                    ...(publication === "master" ?
+                        screenFormatFields(file, format, bytes)
+                    :   { screenFormat: "svg" }),
                     identity,
                     file,
                     record,
@@ -579,6 +627,7 @@ export function masterAssetRecords(masters) {
                             extension === ".svg" ? ".svg"
                             : (
                                 (master.screenFormat ??
+                                    master.resolveScreenFormat?.() ??
                                     screenRasterFormat(fs.readFileSync(master.file))) === "jpeg"
                             ) ?
                                 ".jpg"

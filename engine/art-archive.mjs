@@ -17,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { createInflateRaw } from "node:zlib";
+import zlib, { createInflateRaw } from "node:zlib";
 import { downloadCached } from "./download-cache.mjs";
 import { isGameIconsInput, isGameIconsMember } from "./game-icons.mjs";
 
@@ -39,13 +39,15 @@ async function archiveSession(cache) {
     return mkdtemp(path.join(cache, `${prefix}${process.pid}-`));
 }
 
-const crcTable = Uint32Array.from({ length: 256 }, (_, value) => {
-    for (let bit = 0; bit < 8; bit++) value = (value >>> 1) ^ (value & 1 ? 0xedb88320 : 0);
-    return value;
-});
-function crc32(state, bytes) {
-    for (const byte of bytes) state = (state >>> 8) ^ crcTable[(state ^ byte) & 255];
-    return state >>> 0;
+/**
+ * Continue a CRC-32 over the next chunk, using the platform's native routine.
+ *
+ * @param {number} previous - The CRC of the bytes so far, 0 for none.
+ * @param {Uint8Array} bytes - The next chunk.
+ * @returns {number} The CRC of all bytes so far.
+ */
+export function crc32(previous, bytes) {
+    return zlib.crc32(bytes, previous);
 }
 const maxIndexBytes = 64 * 1024 ** 2;
 const indexName = /^[a-z0-9]+-metadata\.jsonl$/u;
@@ -366,7 +368,7 @@ export async function openArtArchive(url, sha256, options = {}) {
                 continue;
             }
             if (!item.discard) await mkdir(path.dirname(output), { recursive: true, mode: 0o700 });
-            let crc = 0xffffffff,
+            let crc = 0,
                 actual = 0;
             const check = new Transform({
                 transform(chunk, _, done) {
@@ -408,7 +410,7 @@ export async function openArtArchive(url, sha256, options = {}) {
                     throw new Error("artwork entry has trailing compressed bytes");
                 if (item.index) metadataIndex = Buffer.concat(collected);
             }
-            if (actual !== item.plain || (crc ^ 0xffffffff) >>> 0 !== item.crc)
+            if (actual !== item.plain || crc !== item.crc)
                 throw new Error("artwork entry checksum or size mismatch");
         }
         await archive.close();
