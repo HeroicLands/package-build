@@ -272,6 +272,33 @@ test("light checks, attribution and changeset review remain independent on WIP",
         assert.ok(!workflows[file].on.pull_request?.types?.includes("edited"), file);
 });
 
+test("Build & Test passes only when all four test shards and the declaration checks pass", () => {
+    const shards = jobs.tests;
+    assert.deepEqual(shards.strategy, { "fail-fast": false, matrix: { shard: [1, 2, 3, 4] } });
+    const step = shards.steps.at(-1);
+    assert.equal(step.env.TEST_SHARD, "${{ matrix.shard }}/4");
+    assert.match(step.run, /^npm test -- /);
+    assert.equal(step.if, undefined);
+    assert.equal(shards["continue-on-error"], undefined);
+    const gate = jobs["test-build"];
+    for (const [id, name, variable] of [
+        ["tests", "Require every test shard", "TESTS_RESULT"],
+        ["declarations", "Require the declaration checks", "DECLARATIONS_RESULT"],
+    ]) {
+        assert.ok([gate.needs].flat().includes(id), id);
+        const check = gate.steps.find((entry) => entry.name === name);
+        assert.ok(check, name);
+        assert.equal(check.env[variable], `\${{ needs.${id}.result }}`);
+        assert.equal(shell(check.run), 0, "raw local replay");
+        for (const result of ["success", "failure", "cancelled", "skipped", ""])
+            assert.equal(shell(check.run, { [variable]: result }), result === "success" ? 0 : 1);
+    }
+    for (const id of ["tests", "declarations"]) {
+        assert.equal(enabled(jobs[id], "WIP: work"), false, id);
+        assert.equal(enabled(jobs[id], "Ready work"), true, id);
+    }
+});
+
 test("protected status context names retain their exact spelling", () => {
     const names = Object.values(workflows).flatMap((w) =>
         Object.entries(w.jobs ?? {}).map(

@@ -131,45 +131,32 @@ jobs:
             - name: Check workflow gating
               if: ${{ !cancelled() }}
               run: node --test ci/wip-workflows.test.mjs ci/release-changelog-guard.test.mjs ci/install-apt-tools.test.mjs
-    test-build:
-        name: Build & Test
-        needs: [light]
-        if: ${{ !cancelled() }}
+    # The suite runs as four Vitest shards in parallel, beside the light checks
+    # rather than after them, so a pull request waits for the slowest shard.
+    # Each shard is its own job on its own runner, and together they run every
+    # test file. A local replay of this workflow leaves TEST_SHARD unset and
+    # runs the whole suite in one process.
+    tests:
+        name: Tests, shard ${{ matrix.shard }} of 4
+        if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
         # A throwaway Ubuntu container with root: the Typst step
         # installs into /usr/local/bin and GraphViz installs with apt-get, which
         # the host-mode runner's user cannot do.
         runs-on: ubuntu-vm
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1, 2, 3, 4]
         steps:
-            - name: Require a ready pull request
-              id: ready
-              env:
-                  PR_TITLE: ${{ github.event.pull_request.title }}
-              run: |
-                  case "${PR_TITLE-}" in
-                      [Ww][Ii][Pp]:*)
-                          echo "WIP pull request: the long checks have not run. Remove WIP with earl pr ready." >&2
-                          exit 1
-                          ;;
-                  esac
-            - name: Require light checks
-              run: |
-                  test "${LIGHT_RESULT-success}" = success
-              env:
-                  LIGHT_RESULT: ${{ needs.light.result }}
-              id: light_checks
-              if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && (success()) }}
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
                   github-server-url: https://git.pupluppy.org
-              if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version: ${{ vars.CI_NODE_VERSION || '24' }}
                   cache: npm
-              if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
             - name: Install dependencies
               run: npm ci
-              if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
             # The book tests compile a real PDF and assert on it — the outline,
             # the `/ToUnicode` map that makes it searchable. Without a compiler
             # they skip, and a criterion that skips is not a criterion. Pinned
@@ -208,7 +195,6 @@ jobs:
                       exit 1
                   fi
                   typst --version
-              if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
             # The map tests render with GraphViz and assert on the SVG.
             # Disposable Gitea and Docker replay containers install it when
             # absent. Direct host execution requires the tool on PATH.
@@ -223,7 +209,6 @@ jobs:
                       node ci/install-apt-tools.mjs graphviz
                   fi
                   dot -V
-              if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
             # The Texinfo manual tests build the manual with texi2any and
             # texi2pdf and fail, rather than skip, when a tool is missing in CI.
             # `texinfo` supplies texinfo.tex and texi2any; the TeX packages
@@ -245,15 +230,67 @@ jobs:
                   install-info --version >/dev/null
                   pdftex --version >/dev/null
                   kpsewhich epsf.tex >/dev/null
-              if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
             - name: Tests
-              run: npm test
-              if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
-            # Declaration emit is what `prepack` runs at publish time, so a
-            # failure here would otherwise only surface during a release.
+              env:
+                  TEST_SHARD: ${{ matrix.shard }}/4
+              run: npm test -- ${TEST_SHARD:+"--shard=$TEST_SHARD"}
+    # Declaration emit is what `prepack` runs at publish time, so a failure
+    # here would otherwise only surface during a release. It runs beside the
+    # test shards.
+    declarations:
+        name: Declarations
+        if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') }}
+        runs-on: lint
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  github-server-url: https://git.pupluppy.org
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+              with:
+                  node-version: ${{ vars.CI_NODE_VERSION || '24' }}
+                  cache: npm
+            - name: Install dependencies
+              run: npm ci
             - name: Declaration emit
               run: npm run build:types
-              if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
             - name: Published declaration check
               run: node bin/package-build.mjs types check --project tsconfig.dts.json --exports
+    # The protected status. It runs whatever the jobs it needs did, and passes
+    # only when the pull request is ready and the light checks, every test
+    # shard and the declaration checks passed.
+    test-build:
+        name: Build & Test
+        needs: [light, tests, declarations]
+        if: ${{ !cancelled() }}
+        runs-on: lint
+        steps:
+            - name: Require a ready pull request
+              id: ready
+              env:
+                  PR_TITLE: ${{ github.event.pull_request.title }}
+              run: |
+                  case "${PR_TITLE-}" in
+                      [Ww][Ii][Pp]:*)
+                          echo "WIP pull request: the long checks have not run. Remove WIP with earl pr ready." >&2
+                          exit 1
+                          ;;
+                  esac
+            - name: Require light checks
+              run: |
+                  test "${LIGHT_RESULT-success}" = success
+              env:
+                  LIGHT_RESULT: ${{ needs.light.result }}
+              id: light_checks
+              if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && (success()) }}
+            - name: Require every test shard
+              run: |
+                  test "${TESTS_RESULT-success}" = success
+              env:
+                  TESTS_RESULT: ${{ needs.tests.result }}
+              if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
+            - name: Require the declaration checks
+              run: |
+                  test "${DECLARATIONS_RESULT-success}" = success
+              env:
+                  DECLARATIONS_RESULT: ${{ needs.declarations.result }}
               if: ${{ !startsWith(github.event.pull_request.title, 'WIP:') && steps.ready.outcome == 'success' && steps.light_checks.outcome == 'success' && (success()) }}
