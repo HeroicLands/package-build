@@ -24,7 +24,9 @@ function lintEnglish(raw: string) {
     return lintNote({ file, type: fm.type, raw, fm, body: "Body." } as any, {
         schemas: NOTE_SCHEMAS,
         vocabulary: NOTE_VOCABULARY,
-    }).filter((finding: any) => /english/.test(finding.message));
+    }).filter(
+        (finding: any) => /english/.test(finding.message) && finding.rule !== "english.retired-key",
+    );
 }
 
 /** A note of a type and subType carrying the given `data.english` lines. */
@@ -243,7 +245,7 @@ describe("data.english", () => {
                 line: 10,
                 column: 9,
                 severity: "error",
-                message: "`data.english.plural` is empty: leave the key out, or state the form",
+                message: "`data.english.plural` is empty: leave the key out",
             }),
         ]);
     });
@@ -255,7 +257,7 @@ describe("data.english", () => {
                 line: 8,
                 column: 9,
                 severity: "error",
-                message: "`data.english.demonym` is empty: state the demonym",
+                message: "`data.english.demonym` is empty: leave the key out",
             }),
         ]);
     });
@@ -267,7 +269,7 @@ describe("data.english", () => {
         expect(lintEnglish(people("lore", "culture", 'demonym: ""', 'reading: ""'))).toEqual([
             expect.objectContaining({
                 rule: "frontmatter.english-name-empty",
-                message: "`data.english.demonym` is empty: state the demonym",
+                message: "`data.english.demonym` is empty: leave the key out",
             }),
         ]);
     });
@@ -277,31 +279,16 @@ describe("data.english", () => {
             [
                 expect.objectContaining({
                     rule: "frontmatter.english-name-empty",
-                    message: "`data.english.reading` is empty: state the reading",
+                    message:
+                        "`data.english.reading` is empty: leave the key out, or state the form",
                 }),
             ],
         );
     });
 
-    it("requires the reading, at the english key", () => {
-        const raw = people("lore", "culture", "demonym: Vylarian");
-        expect(lintEnglish(raw)).toEqual([
-            expect.objectContaining({
-                line: 7,
-                column: 5,
-                severity: "error",
-                message: "`data.english` must state `reading` — string",
-            }),
-        ]);
-    });
-
-    it("requires the demonym", () => {
-        const raw = people("lore", "culture", "reading: vy-LAIR-ee-un");
-        expect(lintEnglish(raw)).toEqual([
-            expect.objectContaining({
-                message: "`data.english` must state `demonym` — string",
-            }),
-        ]);
+    it("accepts either optional reading or legacy forms alone", () => {
+        expect(lintEnglish(people("lore", "culture", "reading: NORD-mun"))).toEqual([]);
+        expect(lintEnglish(people("lore", "culture", "demonym: Nordman"))).toEqual([]);
     });
 
     it("refuses an unknown key, at that key", () => {
@@ -343,7 +330,9 @@ describe("data.english", () => {
                 line: 7,
                 column: 5,
                 severity: "error",
-                message: expect.stringMatching(/^`data\.english` should be a map .* has no value$/),
+                message: expect.stringMatching(
+                    /^`data\.english` should be a nonempty map .* has no value$/,
+                ),
             }),
         ]);
     });
@@ -394,9 +383,7 @@ describe("data.english", () => {
     );
 
     it.each(["region", "settlement"])("checks the English block on a %s", (subType) => {
-        expect(lintEnglish(people("place", subType, "demonym: Nordman"))).toEqual([
-            expect.objectContaining({ message: "`data.english` must state `reading` — string" }),
-        ]);
+        expect(lintEnglish(people("place", subType, "demonym: Nordman"))).toEqual([]);
         expect(
             lintEnglish(people("place", subType, "demonym: Vilérian", "reading: vih-LEER-ee-un")),
         ).toEqual([expect.objectContaining({ rule: "frontmatter.english-name-form", line: 8 })]);
@@ -531,4 +518,77 @@ describe("data.english in the infobox", () => {
             ["English name of the land", "Tellum"],
         ]);
     });
+});
+
+it("warns at each retired form while keeping reading and name.en", () => {
+    const raw = people(
+        "lore",
+        "culture",
+        "demonym: Nordman",
+        "reading: NORD-mun",
+        "plural: Nordmen",
+        "adjective: Nordic",
+        "land: Nordheim",
+    ).replace("name: { full: Example }", "name: { full: Example, en: [Nordman] }");
+    const fm = parse(raw.split("---")[1]);
+    const findings = lintNote({ file, type: fm.type, raw, fm, body: "Body." } as any, {
+        schemas: NOTE_SCHEMAS,
+        vocabulary: NOTE_VOCABULARY,
+    });
+    const warnings = findings.filter((finding: any) => finding.rule === "english.retired-key");
+    expect(warnings).toEqual([
+        expect.objectContaining({
+            severity: "warning",
+            line: 8,
+            message: "`data.english.demonym` is deprecated; state the demonym in `name.demonym`",
+        }),
+        expect.objectContaining({
+            severity: "warning",
+            line: 11,
+            message: "`data.english.adjective` is deprecated; delete the key",
+        }),
+        expect.objectContaining({
+            severity: "warning",
+            line: 10,
+            message: "`data.english.plural` is deprecated; delete the key",
+        }),
+        expect.objectContaining({
+            severity: "warning",
+            line: 12,
+            message:
+                "`data.english.land` is deprecated; delete the key; the land's name is its own note's name",
+        }),
+    ]);
+    expect(findings.filter((finding: any) => finding.severity === "error")).toEqual([]);
+    const readingOnly = people("lore", "culture", "reading: NORD-mun").replace(
+        "name: { full: Example }",
+        "name: { full: Example, en: [Nordman] }",
+    );
+    const readingFm = parse(readingOnly.split("---")[1]);
+    expect(
+        lintNote(
+            { file, type: readingFm.type, raw: readingOnly, fm: readingFm, body: "Body." } as any,
+            { schemas: NOTE_SCHEMAS, vocabulary: NOTE_VOCABULARY },
+        ),
+    ).toEqual([]);
+});
+
+it("refuses an empty English name map", () => {
+    const raw = people("lore", "culture", "reading: NORD-mun").replace(
+        "english:\n        reading: NORD-mun",
+        "english: {}",
+    );
+    const fm = parse(raw.split("---")[1]);
+    const findings = lintNote({ file, type: fm.type, raw, fm, body: "Body." } as any, {
+        schemas: NOTE_SCHEMAS,
+        vocabulary: NOTE_VOCABULARY,
+    });
+    expect(findings).toEqual(
+        expect.arrayContaining([
+            expect.objectContaining({
+                rule: "frontmatter.english-name-missing",
+                severity: "error",
+            }),
+        ]),
+    );
 });

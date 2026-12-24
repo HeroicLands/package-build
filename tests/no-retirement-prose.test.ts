@@ -26,6 +26,21 @@ const RETIRED_KEY =
 
 const ALLOWLIST: { file: string; line: RegExp; reason: string }[] = [
     {
+        file: "engine/english-names.mjs",
+        line: /^\s*rule: "english\.retired-key",$/,
+        reason: "Names the English name-form diagnostic rule.",
+    },
+    {
+        file: "engine/rules-names-and-references.mjs",
+        line: /^\s*code: "english\.retired-key",$/,
+        reason: "Declares the English name-form diagnostic rule.",
+    },
+    {
+        file: "docs/reference/diagnostic-rules.md",
+        line: /^\| `english\.retired-key`\s*\|/,
+        reason: "Documents the English name-form diagnostic rule.",
+    },
+    {
         file: "engine/frontmatter-lint.mjs",
         line: /RETIRED_SOHL_ARMOR_KEYS/,
         reason: "Names the two system keys that receive the generic unknown-key finding.",

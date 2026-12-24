@@ -6614,12 +6614,12 @@ rank names the standing, and the standing says.
 | ----------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `templatePriority`                              | `number`                                                                  | Template priority, _null_ = not a template                                                                                                                                                               |
 | `events`                                        | event entries — see [Events](#events)                                     | What happened to or at this subject: dated, attributed events                                                                                                                                            |
-| `english`                                       | `{ demonym, reading, adjective?, plural?, land? }`                        | `polity` only: the English name of the people it is named for — see [English names of peoples](#english-names-of-peoples)                                                                                |
-| `english.demonym`                               | `string`, required                                                        | Deprecated: an English respelling of the demonym, in the letters A to Z with no diacritic; the demonym is `name.demonym`                                                                                 |
-| `english.reading`                               | `string`, required                                                        | How the demonym is said in English, as a respelling                                                                                                                                                      |
-| `english.adjective`                             | `string`                                                                  | The adjective, where English uses one besides the demonym; unstated, the demonym                                                                                                                         |
-| `english.plural`                                | `string`                                                                  | The plural; unstated, the demonym with `s` added                                                                                                                                                         |
-| `english.land`                                  | `string`                                                                  | The English name of the people's land                                                                                                                                                                    |
+| `english`                                       | `{ reading?, demonym?, adjective?, plural?, land? }`                      | English pronunciation reading; legacy name keys are deprecated — see [English names of peoples](#english-names-of-peoples)                                                                               |
+| `english.demonym`                               | `string`                                                                  | Deprecated: state the demonym in `name.demonym`.                                                                                                                                                         |
+| `english.reading`                               | `string`                                                                  | English pronunciation reading.                                                                                                                                                                           |
+| `english.adjective`                             | `string`                                                                  | Deprecated: delete this key.                                                                                                                                                                             |
+| `english.plural`                                | `string`                                                                  | Deprecated: delete this key; the plural follows the regular rule.                                                                                                                                        |
+| `english.land`                                  | `string`                                                                  | Deprecated: delete this key; the land's name is its own note's name.                                                                                                                                     |
 | `epithet`                                       | `string`                                                                  | The by-name it is known by — a god's, an order's, a company's                                                                                                                                            |
 | `symbol`                                        | `string`                                                                  | Its emblem in words: a feather atop a golden scale, a chisel carving a star                                                                                                                              |
 | `governance.model`                              | `GovernanceModel`                                                         | Type of government structure, if applicable                                                                                                                                                              |
@@ -8869,12 +8869,12 @@ not a different cultural identity. See
 | `units[].metric`                             | positive `number`, required                                                   | The metric equivalent of one unit: kilograms, litres, metres or hectares by kind.                                                                                                                                                                                                                 |
 | `units[].plural`                             | `string`                                                                      | The plural of the term, where it is not the term itself.                                                                                                                                                                                                                                          |
 | `units[].gloss`                              | `string`                                                                      | A short English gloss of the unit.                                                                                                                                                                                                                                                                |
-| `english`                                    | `{ demonym, reading, adjective?, plural?, land? }`                            | `culture` and `folk` only: the English name of the people — see [English names of peoples](#english-names-of-peoples)                                                                                                                                                                             |
-| `english.demonym`                            | `string`, required                                                            | Deprecated: an English respelling of the demonym, in the letters A to Z with no diacritic; the demonym is `name.demonym`                                                                                                                                                                          |
-| `english.reading`                            | `string`, required                                                            | How the demonym is said in English, as a respelling                                                                                                                                                                                                                                               |
-| `english.adjective`                          | `string`                                                                      | The adjective, where English uses one besides the demonym; unstated, the demonym                                                                                                                                                                                                                  |
-| `english.plural`                             | `string`                                                                      | The plural; unstated, the demonym with `s` added                                                                                                                                                                                                                                                  |
-| `english.land`                               | `string`                                                                      | The English name of the people's land                                                                                                                                                                                                                                                             |
+| `english`                                    | `{ reading?, demonym?, adjective?, plural?, land? }`                          | English pronunciation reading; legacy name keys are deprecated — see [English names of peoples](#english-names-of-peoples)                                                                                                                                                                        |
+| `english.demonym`                            | `string`                                                                      | Deprecated: state the demonym in `name.demonym`.                                                                                                                                                                                                                                                  |
+| `english.reading`                            | `string`                                                                      | English pronunciation reading.                                                                                                                                                                                                                                                                    |
+| `english.adjective`                          | `string`                                                                      | Deprecated: delete this key.                                                                                                                                                                                                                                                                      |
+| `english.plural`                             | `string`                                                                      | Deprecated: delete this key; the plural follows the regular rule.                                                                                                                                                                                                                                 |
+| `english.land`                               | `string`                                                                      | Deprecated: delete this key; the land's name is its own note's name.                                                                                                                                                                                                                              |
 | `appearanceProfile.frame`                    | map of `frame` words to positive weights, required                            | How often each frame is drawn                                                                                                                                                                                                                                                                     |
 | `appearanceProfile.eye_color`                | map of `eye_color` words to positive weights, optional                        | How often each eye color is drawn                                                                                                                                                                                                                                                                 |
 | `appearanceProfile.hair_color`               | map of `hair_color` words to positive weights, conditional                    | Hair color; required with scalp texture or a style with hair                                                                                                                                                                                                                                      |
@@ -8912,95 +8912,45 @@ its pronunciation guide: the note's `name.demonym` (`Vilérian` beside
 [Frontmatter has three regions](#frontmatter-has-three-regions). That is the
 spelling a reader sees in text, links, titles and search.
 
-**`data.english` is deprecated.** It declares an English respelling of the
-demonym, kept in the body face as a reading aid; it is not the people's
-demonym. Do not add it to a note: state the demonym in `name.demonym`, and give
-a pronunciation in the pronunciation guide. A note that still carries the block
-is read as follows. It is accepted on a `lore` note of subType `culture` or
-`folk`, an `affiliation` of subType `polity`, and a `place` of subType `region`
-or `settlement`; written on any other note it is an error at the key. Places
-use the same block for the English name of their inhabitants. The block is
-explicit on each note; neither a culture nor an enclosing place supplies it.
+`data.english` holds an English pronunciation reading for a people. It is
+accepted on culture, folk, polity, region and settlement notes. Each note states
+its own reading; it is not inherited.
 
 ```yaml
 shortcode: nordheimnclt
-name: { full: Nordheim }
+name: { full: Nordheim, demonym: Nordman }
 type: lore
 subType: culture
 data:
   english:
-    demonym: Nordman
     reading: NORD-mun
-    plural: Nordmen
-    land: Nordheim
 ```
 
-A region uses the same declaration:
+`reading` uses letters A to Z, spaces, hyphens and apostrophes, with the stressed
+syllable in capitals. It may begin with a lowercase letter. Use `reading: ""`
+when no reading is recorded. The map must contain at least one key.
 
-```yaml
-shortcode: nordheim
-name: { full: Nordheim }
-type: place
-subType: region
-data:
-  english:
-    demonym: Nordman
-    reading: NORD-mun
-    plural: Nordmen
-    land: Nordheim
-```
+The following keys are deprecated and each produces `english.retired-key`:
 
-A settlement also accepts this shape. Other place subtypes, including districts
-and sites, do not accept `data.english`.
+- `demonym`: state the demonym in `name.demonym`.
+- `adjective`: delete the key.
+- `plural`: delete the key. The plural follows the regular rule; state an
+  invariant plural in the note's prose.
+- `land`: delete the key. The land's name is its own note's name.
 
-- **`demonym`** (required) is the English respelling of one of the people. It
-  is written in the letters A to Z with no diacritic: `Vylarian` is accepted
-  and `Vylárian` is an error at the `á`. Besides the letters, a form may hold
-  single spaces, hyphens (`-`, U+2010, U+2011) and apostrophes (`'` or `’`).
-  It begins with a capital letter, as an English name does, and ends with
-  a letter (`Gorge-folk`, `Canopy Forager`): `nordman`, `-folk`, `-` and
-  `Nordman ` are errors at their first or last character. One separator stands
-  between letters, so two spaces in a row, `Gorge--folk` and `Gorge- folk` are
-  errors at the second separator. A digit, a line break, a symbol or any other
-  character is an error at that character, and a modifier-letter apostrophe
-  (U+02BC, U+02BB) is an error asking for `'` or `’` in its place.
-- **`reading`** (required) is how the demonym is said in English, as a
-  respelling with the stressed syllable in capitals: `vy-LAIR-ee-un`. It is
-  English too, held to the same letters and separators, except that it may
-  begin with a lowercase letter: `nórd-mun` is an error at the `ó`. Use
-  `reading: ""` when no reading is recorded.
-- **`plural`** is the plural where it is not the demonym with an `s` added. A
-  people whose plural is `Nordmen` states it; a people whose plural equals the
-  singular states it too (`plural: Jenchai`); `Vylarian` states nothing, and its
-  plural is `Vylarians`.
-- **`adjective`** is the adjective where English uses one besides the demonym,
-  as `Senalian` beside `Senali`. Unstated, the demonym is the adjective.
-- **`land`** is the English name of the people's land, where it has one.
-
-`adjective`, `plural` and `land` are English words too, held to the same letters.
-An empty string on an English form is an error at that key: an optional form is
-left out rather than stated empty, and `demonym` states a value. The required
-`reading` key may contain an empty string when no reading is recorded. Any other
-key inside `data.english` is an error at that key, and so is `english:` with no
-value, on every note.
-
-A note declares its people's demonym in `name.demonym`, and its names through
-its name forms and the language register; `data.english` holds only the English
-respelling.
+Any other key inside `data.english` is an error at that key. An empty value for
+a deprecated key is also an error.
 
 **The infobox labels each row as English**, so it stands apart from the note's
 `Demonym` row and its name forms: English demonym, English reading, English
 adjective, English plural and English name of the land.
 
-**A sub-culture states the block without `land`.** `data.english` is not
-inherited through `data.parents`: a culture whose people go by their parent's
-English name repeats the parent's block without `land` (the demonym, the reading
-and any adjective and plural), so that each note says what its own people are
-called. The land is stated once, on the parent. A note that stands for a group
-of peoples rather than one people, such as a family of tribes, states no block.
+**Each culture states its own reading.** `data.english.reading` is not
+inherited through `data.parents`. A sub-culture states its reading on its own
+note, even when it matches its parent's reading.
 
 The content index carries `data.english` with the rest of the note's
-frontmatter, so a query over the index reads every declared English name without
+frontmatter, so a query over the index reads each declared reading without
 opening a note.
 
 #### Glossary terms
@@ -9517,12 +9467,12 @@ in their parent's **Within** section under **Districts** and **Routes**.
 | `data` property                   | Values                                                                             | Description                                                                                                                                                                                                                                        |
 | --------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `events`                          | event entries — see [Events](#events)                                              | What happened to or at this subject: dated, attributed events                                                                                                                                                                                      |
-| `english`                         | `{ demonym, reading, adjective?, plural?, land? }`                                 | `region` and `settlement` only: the English name of the inhabitants — see [English names of peoples](#english-names-of-peoples)                                                                                                                    |
-| `english.demonym`                 | `string`, required                                                                 | Deprecated: an English respelling of the demonym, in the letters A to Z with no diacritic; the demonym is `name.demonym`                                                                                                                           |
-| `english.reading`                 | `string`, required                                                                 | How the demonym is said in English, as a respelling                                                                                                                                                                                                |
-| `english.adjective`               | `string`                                                                           | The adjective; unstated, the demonym                                                                                                                                                                                                               |
-| `english.plural`                  | `string`                                                                           | The plural; unstated, the demonym with `s` added                                                                                                                                                                                                   |
-| `english.land`                    | `string`                                                                           | The English name of the people's land; no default or inheritance                                                                                                                                                                                   |
+| `english`                         | `{ reading?, demonym?, adjective?, plural?, land? }`                               | English pronunciation reading; legacy name keys are deprecated — see [English names of peoples](#english-names-of-peoples)                                                                                                                         |
+| `english.demonym`                 | `string`                                                                           | Deprecated: state the demonym in `name.demonym`.                                                                                                                                                                                                   |
+| `english.reading`                 | `string`                                                                           | English pronunciation reading.                                                                                                                                                                                                                     |
+| `english.adjective`               | `string`                                                                           | Deprecated: delete this key.                                                                                                                                                                                                                       |
+| `english.plural`                  | `string`                                                                           | Deprecated: delete this key; the plural follows the regular rule.                                                                                                                                                                                  |
+| `english.land`                    | `string`                                                                           | Deprecated: delete this key; the land's name is its own note's name.                                                                                                                                                                               |
 | `purpose`                         | `placeCharacter` tag                                                               | The reason a settlement, site, or structure exists                                                                                                                                                                                                 |
 | `lore`                            | `Address[]`                                                                        | Lore concerning this place — its peoples, its law, its calendar, its history                                                                                                                                                                       |
 | `parents`                         | `Address[]`                                                                        | Enclosing places within which this place is located                                                                                                                                                                                                |

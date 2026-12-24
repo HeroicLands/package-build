@@ -16,6 +16,10 @@ import { ownedBy, PIPELINE_STAGES } from "./diagnostic-rules.mjs";
 /** Rules for English names, private reference targets and office rungs. */
 export const NAME_AND_REFERENCE_RULES = ownedBy(PIPELINE_STAGES, [
     {
+        code: "english.retired-key",
+        description: "Deprecated English name keys are deleted; state the demonym in name.demonym.",
+    },
+    {
         code: "frontmatter.english-name-subtype",
         description:
             "Only a culture or folk lore note, a polity affiliation, or a region or settlement place declares an English name.",

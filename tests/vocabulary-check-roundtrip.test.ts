@@ -190,7 +190,7 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
                 culture: "cultureone",
                 population: { actual: 1200 },
                 market: "local",
-                english: { demonym: "Vylarian", reading: "vy-LAIR-ee-un", land: "Vylaria" },
+                english: { reading: "vy-LAIR-ee-un" },
                 borders: [{ to: "korrath", bearing: "N" }],
                 routes: [{ to: "tolvern", bearing: "N", mode: "land", days: 5 }],
                 location: { lat: 10.5, long: -20.25 },
@@ -249,7 +249,7 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             subType: "polity",
             shortcode: "somepolity",
             data: {
-                english: { demonym: "Vylarian", reading: "vy-LAIR-ee-un", land: "Vylaria" },
+                english: { reading: "vy-LAIR-ee-un" },
                 currency: [{ address: "vylrncrncy", code: "VL", par: { Ardin: 0.9 } }],
             },
         }),
@@ -308,7 +308,7 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
                     { term: "sack", kind: "weight", metric: 50 },
                     { term: "mu", kind: "area", metric: 0.5, plural: "mus" },
                 ],
-                english: { demonym: "Nordman", reading: "NORD-mun", plural: "Nordmen" },
+                english: { reading: "NORD-mun" },
                 items: [{ model: "miscgear-rope", chance: 40 }],
                 vehicleAppearanceProfile: [
                     {

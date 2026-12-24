@@ -114,14 +114,10 @@ and the text of a link.
 
 ### English words stay English
 
-`data.english` is deprecated: a people's demonym is `name.demonym`, a Rómandon
-word, and a new note states no `data.english`. A note that still carries the
-block declares an English respelling on its culture, folk, polity, region or
-settlement note: the respelled demonym, adjective, land and plural.
-When `plural` is omitted, the plural is the demonym with `s` added. An explicit
-plural replaces that default: `Nordman / Nordmen` does not declare `Nordmans`,
-and `Khelathi / Khelathi` does not declare `Khelathis`. The adjective defaults
-to the demonym, and land has no default or inheritance.
+A people's demonym is `name.demonym`, a Rómandon word. A culture, folk,
+polity, region or settlement note may state its English pronunciation in
+`data.english.reading`. The keys `demonym`, `adjective`, `plural` and `land`
+in `data.english` produce deprecation warnings.
 
 These forms stay in the body face in ordinary prose, an italic citation or a
 link, even when a register also declares them. An explicit name mark overrides
