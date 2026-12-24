@@ -245,6 +245,43 @@ async function entries(file, size, limits, signal) {
     return result;
 }
 
+const DEFAULT_MAX_ARCHIVE_BYTES = 2_000_000_000;
+
+/**
+ * Fill the shared download cache with every archive `art.archives` declares.
+ *
+ * An archive already cached under its declared SHA-256 is kept. Otherwise it
+ * is downloaded through the shared download cache, which refuses bytes whose
+ * SHA-256 is not the declared one and names the file by that digest. Nothing
+ * is extracted. No token is sent: the archives are public release downloads.
+ * A failure is located at the `art.archives` entry and never names the query
+ * string of the URL.
+ *
+ * @param {object} config The resolved build configuration.
+ * @param {{fetch?: typeof globalThis.fetch, cacheDir?: string, signal?: AbortSignal}} [options] The fetch implementation, the shared download cache directory and a stop signal.
+ * @returns {Promise<number>} How many archives are cached.
+ */
+export async function fetchArtArchives(config, { fetch, cacheDir, signal } = {}) {
+    const { configSourcePath, locateConfigError } = await import("./pack-config.mjs");
+    let count = 0;
+    for (const [index, archive] of (config?.art?.archives ?? []).entries()) {
+        try {
+            await downloadCached(archive.url, archive.sha256, {
+                fetch,
+                cacheDir,
+                signal,
+                maxBytes: DEFAULT_MAX_ARCHIVE_BYTES,
+            });
+        } catch (cause) {
+            const field = `art.archives[${index}]`;
+            const error = Object.assign(new Error(`${field}: ${cause.message}`), { field });
+            throw locateConfigError(error, configSourcePath(config));
+        }
+        count += 1;
+    }
+    return count;
+}
+
 /**
  * Extract a verified original-art ZIP into a private directory.
  *
@@ -262,7 +299,7 @@ async function entries(file, size, limits, signal) {
  */
 export async function openArtArchive(url, sha256, options = {}) {
     const limits = {
-        maxArchiveBytes: options.maxArchiveBytes ?? 2_000_000_000,
+        maxArchiveBytes: options.maxArchiveBytes ?? DEFAULT_MAX_ARCHIVE_BYTES,
         maxDirectoryBytes: options.maxDirectoryBytes ?? 16_000_000,
         maxEntries: options.maxEntries ?? 10000,
         maxEntryBytes: options.maxEntryBytes ?? 256_000_000,

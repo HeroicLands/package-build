@@ -3888,7 +3888,8 @@ async function fetchFromLocalArtifact(config, argv) {
  * `deps fetch` — fill the caches this build resolves other packages through:
  * the **content index** of every declared dependency, the pinned index of
  * every picture package declared under `art.packages`, the **item catalogue**
- * of those additionally declaring `itemCatalog: true`, and the **site navigation** heroiclands.org
+ * of those additionally declaring `itemCatalog: true`, the **artwork archives**
+ * declared under `art.archives`, and the **site navigation** heroiclands.org
  * publishes, which the site build writes its menu from.
  *
  * The dependency sets differ deliberately. Citing another package's
@@ -3917,8 +3918,9 @@ function depsCommand() {
         command: "deps <action>",
         describe:
             "Manage build-time dependencies on other packages: their content indexes, " +
-            "item catalogues, the picture indexes pinned under `art.packages` and the " +
-            "fonts zip pinned under `fonts`",
+            "item catalogues, the picture indexes pinned under `art.packages`, the " +
+            "artwork archives declared under `art.archives` and the fonts zip pinned " +
+            "under `fonts`",
         builder: (yargs) => {
             // Required, for the reason `package <action>` is: an optional
             // action exits 0 having done nothing.
@@ -3928,8 +3930,10 @@ function depsCommand() {
                 choices: ["fetch"],
             });
             yargs.epilog(
-                "`deps fetch` also downloads every picture index pinned under `art.packages`, " +
-                    "and the fonts zip pinned under `fonts`, which it extracts into the cache; " +
+                "`deps fetch` also downloads every picture index pinned under `art.packages` " +
+                    "and every artwork archive declared under `art.archives` into the shared " +
+                    "download cache, named by its SHA-256, without extracting it, and the " +
+                    "fonts zip pinned under `fonts`, which it extracts into the cache; " +
                     "it refuses one whose SHA-256 differs from its pin, and `--from` fetches " +
                     "them too. PACKAGE_BUILD_FORGE_URL names the forge dependency releases are " +
                     "read from, an HTTPS origin such as https://git.example.org; unset or empty, " +
@@ -3962,10 +3966,13 @@ function depsCommand() {
             try {
                 const config = loadPackConfig();
                 const { fetchArtPackageIndexes } = await import("../engine/art-packages.mjs");
+                const { fetchArtArchives } = await import("../engine/art-archive.mjs");
                 if (argv.from) {
                     await fetchFromLocalArtifact(config, argv);
                     const pinned = await fetchArtPackageIndexes(config);
                     if (pinned) log.info(`Fetched ${pinned} picture package index(es).`);
+                    const archives = await fetchArtArchives(config);
+                    if (archives) log.info(`Fetched ${archives} art archive(s).`);
                     if (await fetchPinnedFonts(config)) log.info("Fetched the pinned fonts.");
                     return;
                 }
@@ -3981,11 +3988,13 @@ function depsCommand() {
                 if (indexes) log.info(`Fetched ${indexes} dependency content index(es).`);
                 const pictures = await fetchArtPackageIndexes(config);
                 if (pictures) log.info(`Fetched ${pictures} picture package index(es).`);
+                const archives = await fetchArtArchives(config);
+                if (archives) log.info(`Fetched ${archives} art archive(s).`);
                 const fonts = await fetchPinnedFonts(config);
                 if (fonts) log.info("Fetched the pinned fonts.");
                 const count = await fetchAllCatalogs(config);
                 if (count) log.info(`Fetched ${count} dependency catalogue(s).`);
-                if (!indexes && !count && !pictures && !fonts) {
+                if (!indexes && !count && !pictures && !archives && !fonts) {
                     // Distinguished from a package declaring nothing at all: a
                     // relationship may still be declared, just narrowed to the
                     // Foundry manifest by `contentIndex: false` — reporting

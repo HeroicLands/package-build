@@ -3,9 +3,7 @@ shortcode: configuration
 name: { full: "Configuration" }
 type: doc
 subType: reference
-texinfo:
-  parent: homepage-root
-  after: [commands]
+texinfo: { parent: homepage-root, after: [commands] }
 ---
 
 ## Configuration: `package-build.config.yaml`, key by key
@@ -641,7 +639,10 @@ icons the package's notes or this configuration name ship, unless
 [Game-Icons from an artwork archive](authoring/assets.md#game-icons-from-an-artwork-archive)
 describes the names, credits and drawing. AI images require eligible non-AI
 alternatives.
-Each ZIP is limited to 2,000,000,000 bytes; the [archive API](api.md#original-artwork-archive)
+`package-build deps fetch` downloads each archive into the shared download cache,
+where its SHA-256 names the file, and refuses bytes whose digest differs from the
+declared one. It does not extract the archive and sends no token. Each ZIP is
+limited to 2,000,000,000 bytes; the [archive API](api.md#original-artwork-archive)
 documents the entry and extraction limits.
 
 | Key (under `art.archives[]`) | Type                      | Required |

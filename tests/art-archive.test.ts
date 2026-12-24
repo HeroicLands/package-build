@@ -505,3 +505,17 @@ it("refuses an index whose bytes fail the checksum or whose size differs from it
         openArtArchive(url, hash(lying), { cacheDir, fetch: fetcher(lying) }),
     ).rejects.toThrow(/checksum or size mismatch/);
 });
+
+it("fetchArtArchives caches each declared archive by its checksum and refuses a wrong digest", async () => {
+    const { fetchArtArchives } = await import("../engine/art-archive.mjs");
+    const { cacheDir } = await setup();
+    const bytes = zip({ "assets/masters/non-ai/a.png": png });
+    const config = { art: { archives: [{ url, sha256: hash(bytes) }] } };
+    expect(await fetchArtArchives(config, { fetch: fetcher(bytes), cacheDir })).toBe(1);
+    expect(await fs.readFile(path.join(cacheDir, hash(bytes)))).toEqual(bytes);
+    const wrong = { art: { archives: [{ url, sha256: "0".repeat(64) }] } };
+    await expect(fetchArtArchives(wrong, { fetch: fetcher(bytes), cacheDir })).rejects.toThrow(
+        /art\.archives\[0\]/u,
+    );
+    expect(await fetchArtArchives({}, { cacheDir })).toBe(0);
+});

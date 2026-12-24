@@ -3,9 +3,7 @@ shortcode: projectsetup
 name: { full: "Project setup" }
 type: doc
 subType: userguide
-texinfo:
-  parent: homepage-root
-  after: [design]
+texinfo: { parent: homepage-root, after: [design] }
 ---
 
 # Project setup
@@ -267,7 +265,9 @@ LevelDB pack back to JSON, which is how you read what actually shipped.
 A package with a dependency adds `"build:deps": "package-build deps fetch"` at
 the head of `build:db`. Fetching is its own step and never happens during a
 compile, so a build never reaches the network silently — a cold cache fails
-naming `deps fetch`.
+naming `deps fetch`. `deps fetch` prepares everything the declared dependencies
+need: the content indexes, the picture indexes under `art.packages`, the
+artwork archives under `art.archives` and the pinned fonts zip.
 
 Commands that read dependency addresses check for a complete local index before
 walking content or writing output. This applies to `lint`, `links`, `site`,
