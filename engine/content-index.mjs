@@ -267,9 +267,7 @@ export function noteAddress(frontmatter, contentPackage) {
     try {
         slug = addressSlug(frontmatter);
     } catch {
-        // Unaddressable is ordinary — a template, a stub, a note that carries
-        // no shortcode — and not this pass's business to report. The manifest
-        // emitter already reports it, where it means a missing published page.
+        // Unaddressable notes have no canonical address.
         return null;
     }
     return {

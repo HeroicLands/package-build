@@ -12,22 +12,10 @@
  */
 
 /**
- * Emitting this package's cross-package link manifest.
+ * Deriving cross-package link entries for individual notes.
  *
- * `engine/content-address.mjs` owns the address *grammar* — how a key is
- * version is read, how a foreign file resolves. This module owns the *pass*:
- * walking a content tree and deriving, for every note it publishes, the
- * addresses that entry states. The two halves were split across the format
- * module and a hand-written script in each consuming repository, which is how
- * the two scripts came to differ in ways nobody chose — one routes its UUIDs
- * through the pack router and one does not, and neither knew.
- *
- * **The base is not an input.** Both scripts built a site-absolute URL and
- * handed {@link buildManifest} the base it was built from, whose first act is
- * to strip that same prefix back off; the value never reached the file. So
- * nothing here composes one. An address is derived package-relative from the
- * start, by {@link packageAddress}, and the emitting build's mount point is not
- * a fact it has to be told.
+ * The content index supplies note records and this module derives their
+ * Foundry addresses and journal anchors.
  *
  * **An entry's `path` is derivable from the key it is filed under**.
  * `sohl-sohl-affliction-aconite` publishes at `affliction-aconite/` — the key
@@ -47,21 +35,16 @@
  *
  * **Anchors are computed, not approximated.** The pass that splits a note into
  * journal pages is {@link splitPages}, a pure function over the markdown body,
- * so running it costs a parse and no I/O. Both scripts already ran it. An entry
+ * so running it costs a parse and no I/O. An entry
  * that silently lost its anchors would degrade every cross-package section link
  * in every consumer, so there is no mode in which they are skipped.
  *
  * @module
  */
 
-import fs from "node:fs";
-import path from "node:path";
-
-import { loadForeignIndexes } from "./metadata-index.mjs";
-import { nameFullOf } from "./name-forms.mjs";
 import { noteAddressContext } from "./note-addresses.mjs";
 import { isGmNote } from "./note-vocabulary.mjs";
-import { canonicalKey, packageAddress } from "./content-address.mjs";
+import { canonicalKey } from "./content-address.mjs";
 import { ownDocumentSystem } from "./address.mjs";
 import { NOTE_SYSTEM } from "./systems.mjs";
 import {
@@ -71,21 +54,16 @@ import {
 } from "./note-claims.mjs";
 import { DEFAULT_DOCUMENT_SUBTYPES, SYSTEM_DOCUMENT_CLASSES } from "./subtype-registry.mjs";
 import { carriesSystemBlock } from "./system-block.mjs";
-import { walkMarkdownTree } from "./helpers.mjs";
-import { resolveNoteId } from "./note-ids.mjs";
 import { compendiumUuid, packForType, pageUuid } from "./ids.mjs";
 import { hasDocEntry, itemDocEntryId } from "./item-docs.mjs";
 import { journalHasContent } from "./note-state.mjs";
-import { isHomepage } from "./homepage.mjs";
 import { declaresNoPack } from "./pack-router.mjs";
-import { assertNoDeclaredPackage } from "./note-package.mjs";
 import { collectAnchors } from "./anchors.mjs";
 import { scanSpans } from "./content-spans.mjs";
 import { DICTIONARY_ENTRY_CLASS } from "./dictionary-layout.mjs";
-import { journalPageId, splitPages, sourceReferenceNames } from "./journals.mjs";
+import { journalPageId, splitPages } from "./journals.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { loadPackConfig } from "./pack-config.mjs";
-import { publishesContentPages } from "../content-config.mjs";
 
 /**
  * The reserved anchor name for a journal's **first** page.
@@ -263,9 +241,7 @@ export function entriesForNote(fm, name, address, body, ctx) {
         // A type this cannot name a single compendium document for has no UUID
         // to publish, whatever id it derives. Every addressable note derives an
         // id, so "has an id" is no evidence a document exists; the rule is
-        // stated beside the addresses. `collectFoundryEntries` skips such a note
-        // outright; the content index calls this function directly, so the
-        // guard has to live on this side of it.
+        // stated beside the addresses.
         //
         // Two sets, for opposite reasons (see `note-claims.mjs`). A **homepage**
         // is in no pack: it compiles to a page and there is nothing to address.
@@ -396,92 +372,6 @@ export function entriesForNote(fm, name, address, body, ctx) {
 }
 
 /**
- * Every note this package publishes, as manifest entries.
- *
- * Every note in the tree is this package's, so nothing here selects by package:
- * the key's first segment is `contentPackage`. A note declaring `package:`
- * **throws** rather than being skipped — skipping one silently is how a whole
- * tree came to be filtered out of a manifest that then claimed the package
- * published nothing.
- *
- * A note that has no address is **reported, not guessed** — the finding carries
- * the file and the reason, so a caller can print it or fail on it. Inventing an
- * address would put an entry in the manifest asserting a page that does not
- * exist.
- *
- * **It reads the files, not the content index.** A note's name is its
- * `name.full`, or the name its own frontmatter gives through
- * {@link module:engine/name-forms.nameFullOf}; a note whose title comes only
- * from an inherited language is named after its file, and a private journal
- * linking one keeps that link's literal text as its label. No build command
- * calls it: the content index derives every published entry from its records.
- *
- * @param {string} contentBase - Absolute path to the content tree.
- * @param {object} ctx - `{ contentPackage, foundryPackageId, packRouter }`, with optional captured `foreignReferences`.
- * @returns {{entries: Array<object>, notes: number,
- *   skipped: Array<{file: string, reason: string}>}}
- */
-export function collectFoundryEntries(contentBase, ctx) {
-    const entries = [];
-    const skipped = [];
-    // Counted separately because they are genuinely different numbers: an item
-    // note yields two entries, so reporting one as the other overstates how
-    // much of the tree is published.
-    let notes = 0;
-    const sources = [
-        ...walkMarkdownTree(contentBase, {
-            skipDirectories: ctx.skipDirectories,
-            addressContext: ctx.addressContext ?? { package: ctx.contentPackage },
-        }),
-    ];
-    const referenceName = sourceReferenceNames(
-        sources.map((note) => note.frontmatter),
-        ctx,
-    );
-    for (const { frontmatter: fm, body, absPath, bodyLine } of sources) {
-        if (!fm) continue;
-        // Its authored pin, or the id derived from its canonical address.
-        // Resolved before anything reads `fm.id`, so the UUID this
-        // pass publishes is the one the pack passes compiled under.
-        resolveNoteId(fm, { pkg: ctx.contentPackage });
-        const rel = path.relative(contentBase, absPath);
-        assertNoDeclaredPackage(fm, {
-            file: rel,
-            absPath,
-            configured: ctx.contentPackage,
-        });
-        if (!fm.type || !fm.shortcode) continue;
-        // A homepage is addressed like every other note, and a
-        // shortcode alone would now put it here. It stays out for the reason it
-        // always did, which that change does not touch: a manifest entry is how
-        // another package resolves a **document**, and a homepage compiles into
-        // none — the same ground `id` is refused on. A cross-package link to a
-        // package's front page is its bare `/<package>/` address, which needs
-        // no index.
-        if (isHomepage(fm)) continue;
-
-        const name = nameFullOf(fm.name, fm.data?.lang) ?? path.basename(absPath, ".md");
-
-        let address;
-        try {
-            address = packageAddress(fm);
-        } catch (err) {
-            skipped.push({ file: rel, reason: err.message });
-            continue;
-        }
-        notes += 1;
-        entries.push(
-            ...entriesForNote(fm, name, address, body ?? "", {
-                ...ctx,
-                referenceName,
-                pageSource: { source: body ?? "", file: absPath, bodyLine },
-            }),
-        );
-    }
-    return { entries, notes, skipped };
-}
-
-/**
  * The identities an emission runs against, from configuration.
  *
  * Resolved in one place and passed down, rather than read at each use, so the
@@ -490,7 +380,7 @@ export function collectFoundryEntries(contentBase, ctx) {
  *
  * @param {object} [config] - A resolved configuration; loaded when omitted.
  * @returns {{contentPackage: string, foundryPackageId: string, packRouter: object,
- *   web: boolean, skipDirectories: readonly string[]}}
+ *   addressContext: object, docEntryTypes: object}}
  */
 export function foundryIdentities(config = loadPackConfig()) {
     return {
@@ -503,30 +393,5 @@ export function foundryIdentities(config = loadPackConfig()) {
         // — which is what lets the content index drive the same derivation with
         // a configuration it resolved itself.
         docEntryTypes: config.docEntryTypes,
-    };
-}
-
-/**
- * The identities an emission runs against, from configuration.
- *
- * {@link foundryIdentities} plus what only a *manifest* emission needs. The
- * split is what lets the content index derive the same Foundry addresses from
- * the same code without also depending on whether the package publishes pages,
- * which is no part of a UUID.
- *
- * @param {object} [config] - A resolved configuration; loaded when omitted.
- * @returns {{contentPackage: string, foundryPackageId: string, packRouter: object,
- *   web: boolean, skipDirectories: readonly string[], foreignReferences: () => Map<string, object>}}
- */
-export function entryContext(config = loadPackConfig()) {
-    let foreignReferences;
-    return {
-        ...foundryIdentities(config),
-        foreignReferences: () =>
-            (foreignReferences ??= loadForeignIndexes(config, [config.contentPackage]).references),
-        web: publishesContentPages(config),
-        // The walk's own configuration, threaded through rather than left to
-        // its default, so a caller that passes a config drives every read.
-        skipDirectories: config.skipDirectories,
     };
 }

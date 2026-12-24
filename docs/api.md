@@ -973,22 +973,14 @@ needed; `references` and `stubs` are then empty.
 
 ### `engine.foundryEntries`
 
-Emitting this package's cross-package link manifest. `engine/content-address.mjs` owns the address _grammar_ — how a key is version is read, how a foreign file resolves. This module owns the _pass_: walking a content tree and deriving, for every note it publishes, the addresses that entry states. The two halves were split across the format module and a hand-written script in each consuming repository, which is how the two scripts came to differ in ways nobody chose — one routes its UUIDs through the pack router and one does not, and neither knew.
+Deriving Foundry addresses and journal anchors for individual notes in the content index.
 
-| Export                  | Signature                                                         | Returns                                                                                                                                                                  | Use it when                                                         |
-| ----------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| `LEAD_ANCHOR`           | `const LEAD_ANCHOR`                                               | —                                                                                                                                                                        | The reserved anchor name for a journal's **first** page.            |
-| `anchorsOf`             | `anchorsOf(entryUuid, entryId, body, name, syntax?, pageSource?)` | `Record<string, string>` The anchors.                                                                                                                                    | Every anchor of a note's journal, as `anchorName → Foundry target`. |
-| `entriesForNote`        | `function entriesForNote(fm, name, address, body, ctx)`           | `{Array<object>}` One or two entries, in {@link buildManifest}'s shape.                                                                                                  | The manifest entries a single note produces.                        |
-| `collectFoundryEntries` | `function collectFoundryEntries(contentBase, ctx)`                | `{entries: Array<object>, notes: number, skipped: Array<{file: string, reason: string}>}`                                                                                | Every note this package publishes, as manifest entries.             |
-| `foundryIdentities`     | `function foundryIdentities(config?)`                             | `{contentPackage: string, foundryPackageId: string, packRouter: object, web: boolean, skipDirectories: readonly string[]}`                                               | The identities an emission runs against, from configuration.        |
-| `entryContext`          | `entryContext(config?)`                                           | `{contentPackage: string, foundryPackageId: string, packRouter: object, web: boolean, skipDirectories: readonly string[], foreignReferences: () => Map<string, object>}` | The identities and dependency references an emission runs against.  |
-
-`collectFoundryEntries` walks the content files rather than reading the
-content index, and no build command calls it. A note whose `name.full` comes
-only from an inherited language is named after its file there, and a private
-journal linking such a note keeps the link's literal text as its label; the
-content index records carry the derived names.
+| Export              | Signature                                                         | Returns                                                                                                                 | Use it when                                                         |
+| ------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `LEAD_ANCHOR`       | `const LEAD_ANCHOR`                                               | —                                                                                                                       | The reserved anchor name for a journal's **first** page.            |
+| `anchorsOf`         | `anchorsOf(entryUuid, entryId, body, name, syntax?, pageSource?)` | `Record<string, string>` The anchors.                                                                                   | Every anchor of a note's journal, as `anchorName → Foundry target`. |
+| `entriesForNote`    | `function entriesForNote(fm, name, address, body, ctx)`           | `{Array<object>}` One or two entries, in {@link buildManifest}'s shape.                                                 | The manifest entries a single note produces.                        |
+| `foundryIdentities` | `function foundryIdentities(config?)`                             | `{contentPackage: string, addressContext: object, foundryPackageId: string, packRouter: object, docEntryTypes: object}` | The identities an emission runs against, from configuration.        |
 
 `ctx.pageSource` supplies captured source provenance for a private journal; `ctx.file` and `ctx.bodyLine` locate diagnostics. `anchorsOf` accepts the same optional provenance as its final argument. A private journal route requires captured source.
 

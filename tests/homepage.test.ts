@@ -29,7 +29,6 @@ import { ENGINE_NOTE_SCHEMAS } from "../engine/note-schemas.mjs";
 import { lintNote } from "../engine/frontmatter-lint.mjs";
 import { buildSite, collectContentPages } from "../engine/site-build.mjs";
 import { builtPages } from "./helpers/built-pages";
-import { entryContext } from "../engine/foundry-entries.mjs";
 import { indexRecordsFor } from "../engine/content-index.mjs";
 import { buildLinkIndex } from "../engine/content-links.mjs";
 
@@ -300,7 +299,7 @@ describe("the authored tree controls content publication", () => {
     });
 
     it("records web addresses when the tree contains content pages", () => {
-        expect(entryContext(configFor()).web).toBe(true);
+        expect(publishesContentPages(configFor())).toBe(true);
     });
 });
 
@@ -345,7 +344,6 @@ describe("site output follows the authored tree", () => {
         } as ContentBuildConfigInput);
 
         expect(publishesContentPages(config)).toBe(false);
-        expect(entryContext(config).web).toBe(false);
         const result = buildSite({ config });
         expect(Object.keys(builtPages(result))).toEqual(["_index.md"]);
         expect(result.stats?.homepages).toBe(1);

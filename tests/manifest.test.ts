@@ -10,7 +10,7 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { collectFoundryEntries, entriesForNote } from "../engine/foundry-entries.mjs";
+import { entriesForNote } from "../engine/foundry-entries.mjs";
 import { indexRecordsForNote } from "../engine/content-index.mjs";
 import { createPackRouter } from "../engine/pack-router.mjs";
 import { buildJournalEntry } from "../engine/journals.mjs";
@@ -690,13 +690,18 @@ it("collects private manifest targets from the same captured source as generated
         const packRouter = createPackRouter([
             { name: "private", type: "JournalEntry", default: true, private: true },
         ]);
-        const manifest = collectFoundryEntries(content, {
-            contentPackage: "sourceproof",
-            foundryPackageId: "sourceproof",
-            skipDirectories: [],
-            packRouter,
-        });
-        const target = manifest.entries[0];
+        const [target] = entriesForNote(
+            { type: "doc", shortcode: "account", id: "AAAAAAAAAAAAAAAA" },
+            "Account",
+            "doc-account",
+            source,
+            {
+                contentPackage: "sourceproof",
+                foundryPackageId: "sourceproof",
+                packRouter,
+                pageSource: { source, file, bodyLine: 7 },
+            },
+        );
         const rendered = source.replace("{{data.population.actual}}", "4700");
         const entry = buildJournalEntry({
             id: "AAAAAAAAAAAAAAAA",

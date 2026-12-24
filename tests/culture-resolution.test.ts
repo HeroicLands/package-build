@@ -16,7 +16,6 @@ import {
     resolveCultures,
 } from "../engine/content-index.mjs";
 import { sourceReferenceNames } from "../engine/journals.mjs";
-import { entryContext } from "../engine/foundry-entries.mjs";
 import { formatDiagnostic, formatLocator } from "../engine/diagnostics.mjs";
 import { readCanonicalKey } from "../engine/address.mjs";
 import { encodeAddresses } from "../engine/note-addresses.mjs";
@@ -828,7 +827,6 @@ describe("dependency indexes", () => {
         place("realm", "{culture: lore-vedyari}");
         place("shire", "{parents: [realm]}");
         const localConfig = config(path.join(tmp, "never-fetched"));
-        expect(() => entryContext(localConfig as never)).not.toThrow();
         const records = indexRecordsFor({ config: localConfig as never });
         expect(cultureOf(records, "place", "shire")).toBe(VEDYARI);
     });

@@ -37,7 +37,7 @@ import * as notePackageModule from "../engine/note-package.mjs";
 import { contentPackage } from "../engine/content-package.mjs";
 import { BasePackCompiler } from "../engine/base-compiler.mjs";
 import { buildLinkIndex } from "../engine/content-links.mjs";
-import { collectFoundryEntries, entryContext } from "../engine/foundry-entries.mjs";
+import { indexRecordsFor } from "../engine/content-index.mjs";
 import { defineConfig } from "../index.mjs";
 
 /** The package this suite's fixture repository compiles. */
@@ -386,14 +386,16 @@ describe("addresses are keyed from the configuration alone", () => {
 
     it("keys the link manifest from `contentPackage`", () => {
         const root = tree("manifest");
-        const { entries } = collectFoundryEntries(
-            path.join(root, "assets/content"),
-            entryContext(configFor(root)),
-        );
+        const entries = indexRecordsFor({ config: configFor(root) });
         // The manifest key is the *full* canonical address, so it carries the
         // system segment — unlike the wikilink form above, which is a
         // partial address and names no system.
-        expect(entries.map((e: any) => e.key)).toContain(`${OWN}-sohl-skill-clmb`);
+        expect(entries.map((entry: any) => entry.address?.canonical)).toContainEqual({
+            package: OWN,
+            system: "sohl",
+            type: "skill",
+            shortcode: "clmb",
+        });
     });
 
     it("refuses a manifest note that declares the field", () => {
@@ -411,7 +413,7 @@ describe("addresses are keyed from the configuration alone", () => {
             }),
             "utf8",
         );
-        expect(() => collectFoundryEntries(content, entryContext(configFor(root)))).toThrow(
+        expect(() => indexRecordsFor({ config: configFor(root) })).toThrow(
             /not a frontmatter field/,
         );
     });

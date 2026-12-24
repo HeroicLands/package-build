@@ -22,13 +22,9 @@ import os from "node:os";
 import path from "node:path";
 
 import { defineConfig } from "../index.mjs";
-import {
-    collectFoundryEntries,
-    entryContext,
-    anchorsOf,
-    LEAD_ANCHOR,
-} from "../engine/foundry-entries.mjs";
-import { emitContentIndex } from "../engine/content-index.mjs";
+import { anchorsOf, LEAD_ANCHOR } from "../engine/foundry-entries.mjs";
+import { emitContentIndex, indexRecordsFor } from "../engine/content-index.mjs";
+import { renderAddress } from "../engine/address-render.mjs";
 import { documentId, packageAddress, readCanonicalKey } from "../engine/content-address.mjs";
 import { compendiumUuid } from "../engine/ids.mjs";
 
@@ -153,30 +149,22 @@ function configFor(publish: Record<string, unknown>) {
     });
 }
 
-/**
- * The entries a tree yields, keyed by canonical address.
- *
- * These are the entries the link manifest is written from, so every
- * case below still asserts the same derivation — only the artifact they were
- * once read back out of is gone. `path` is derived here rather than
- * carried, because that is what the manifest did: an entry's page address is
- * its slug, and the slug is the address minus its package and system.
- */
+/** The content index records, keyed by canonical address. */
 function emit(publish: Record<string, unknown>): Manifest {
-    const config = configFor(publish);
-    const { entries } = collectFoundryEntries(config.paths.content, entryContext(config));
-    const out: Manifest = { entries: {} } as Manifest;
-    for (const e of entries) {
-        const key = e.key;
-        out.entries[key] = {
-            ...(e.url ? { path: e.url.replace(/^\//, "") } : {}),
-            name: e.name,
-            ...(e.uuid ? { uuid: e.uuid } : {}),
-            ...(e.doc ? { doc: e.doc } : {}),
-            ...(e.anchors && Object.keys(e.anchors).length ? { anchors: e.anchors } : {}),
+    const entries: Manifest["entries"] = {};
+    for (const record of indexRecordsFor({ config: configFor(publish) })) {
+        if (!record.address?.canonical) continue;
+        const key = renderAddress(record.address.canonical);
+        const foundry = record.foundry?.[record.address.canonical.system];
+        entries[key] = {
+            path: `${record.address.slug}/`,
+            name: record.name?.full,
+            ...(foundry?.uuid ? { uuid: foundry.uuid } : {}),
+            ...(record.documentation ? { doc: renderAddress(record.documentation) } : {}),
+            ...(foundry?.anchors ? { anchors: foundry.anchors } : {}),
         };
     }
-    return out;
+    return { version: 1, package: "demo", entries };
 }
 
 const WEB = {};
@@ -231,30 +219,6 @@ name:
             expect(() => emit({ ...WEB })).toThrow(/not a frontmatter field/);
         } finally {
             fs.rmSync(path.join(root, "assets/content/Gear/Declares.md"));
-        }
-    });
-
-    it("reports an unaddressable note rather than dropping it silently", () => {
-        // No usable shortcode, so no address — the one thing left that a note
-        // can fail to have. Written as whitespace rather than omitted, because
-        // an omitted one never reaches the address function: the walk drops a
-        // note with no `type`/`shortcode` pair before then.
-        note(
-            "Rules/Anonymous.md",
-            `type: doc
-subType: rules
-shortcode: "  "
-id: 3333333333333333
-name:
-    full: Anonymous`,
-        );
-        try {
-            const ctx = entryContext(configFor(WEB));
-            const { skipped } = collectFoundryEntries(path.join(root, "assets/content"), ctx);
-            const hit = skipped.find((s) => s.file === path.join("Rules", "Anonymous.md"));
-            expect(hit?.reason).toMatch(/no shortcode/);
-        } finally {
-            fs.rmSync(path.join(root, "assets/content/Rules/Anonymous.md"));
         }
     });
 
