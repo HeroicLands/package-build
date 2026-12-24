@@ -6,6 +6,7 @@
  */
 
 import { encodingContext } from "./helpers/encoding.js";
+import { defaultMetadataCache, pinFontsFixture } from "./helpers/pinned-fonts";
 
 /**
  * **The `scroll` fence.** A script whose note states `direction: vertical-rl`
@@ -68,17 +69,20 @@ const HING = "\u{F1057}";
 const TAN = "\u{F1014}";
 
 let root: string;
+let metadataCache: string;
+let fonts: { url: string; sha256: string };
 let ctx: ReturnType<typeof runContext>;
 
 beforeAll(() => {
     root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "content-scroll-")));
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "demo" }));
-    fs.cpSync(FIXTURE, path.join(root, "node_modules", "@heroiclands", "fonts"), {
-        recursive: true,
-    });
+    metadataCache = defaultMetadataCache(root);
+    fonts = pinFontsFixture(metadataCache, FIXTURE);
     ctx = encodingContext(
         {
             rootDir: root,
+            fonts,
+            paths: { metadataCache },
             contentPackage: "demo",
             languages: { tsu: { tag: "art-x-tsu", note: "skill-tantsoulng" } },
         },

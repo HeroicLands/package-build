@@ -918,10 +918,8 @@ directory named for their version. The version is the `<version>` of a zip
 named `fonts-<version>.zip`. For a zip with any other name, the version is the
 first twelve digits of its `sha256`.
 
-The fonts are released only as this zip. A package with no `fonts` entry reads
-the fonts from an `@heroiclands/fonts` directory in its own `node_modules` when
-one exists, and has no fonts otherwise. No such package is published any more.
-When a package has both, the pinned zip is read and the directory is ignored.
+The fonts are released only as this zip. A package with no `fonts` entry has
+no fonts, and a message about a face it cannot use names the `fonts` entry.
 
 | Key             | Type                      | Required |
 | --------------- | ------------------------- | -------- |
@@ -3013,12 +3011,11 @@ that has no fonts, sets its Rómandon text in the body face, and nothing is
 refused. Any other face must be one the package's fonts register; a site
 build, a stage or a book refuses it otherwise, with
 `config.romandon-face-unregistered`. The first message names the fonts as
-``the fonts zip <name> pinned under `fonts` `` for a pin, and as
-`@heroiclands/fonts <version>` for an installed package:
+``the fonts zip <name> pinned under `fonts` ``:
 
 > `` `romandon.face` names `<face>`, which <fonts> does not register as a text face (it registers `Andika`)``
 
-> `` `romandon.face` names `<face>`, and the package pins no fonts under `fonts` and installs no @heroiclands/fonts to register it; pin the fonts release zip under `fonts`, or name a face it registers``
+> `` `romandon.face` names `<face>`, and the package pins no fonts under `fonts` to register it; pin the fonts release zip under `fonts`, or name a face it registers``
 
 Every factor is a number from 0.5 to 2. A value of another shape is refused:
 
@@ -3259,6 +3256,16 @@ path of the file being written and returns its new text, or `null` to keep the
 file's own bytes:
 
 > ``package-build config: `packageBuild.assetTransform` must be a non-empty string.``
+
+`package-build manifest` calls `flags(config, { session })` and merges the
+object it returns into the manifest's `flags`. A package that declares
+[`art.archives`](#artarchives) gets a prepared content session as `session`.
+Its `records` are the content and asset records with the artwork originals
+resolved, so a function that needs the content index reads `session.records`
+and does not call `indexRecordsFor`, which refuses a package with archives
+unless a session supplied the records. A package with no `art.archives` gets
+`session` as `undefined`. The command disposes of the session after the manifest
+is written.
 
 > ``package-build config: `packageBuild.manifestFlags` must be a non-empty string.``
 

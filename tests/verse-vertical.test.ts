@@ -29,6 +29,7 @@ import { renderFoundryMarkdown } from "../engine/helpers.mjs";
 import { BOOK_RUBRIC } from "../engine/font-outlines.mjs";
 import { markdownToTypst } from "../engine/pdf-render.mjs";
 import { encodingContext } from "./helpers/encoding.js";
+import { defaultMetadataCache, pinFontsFixture, pinFontsManifest } from "./helpers/pinned-fonts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, "fixtures", "script-fonts", "fonts");
@@ -61,10 +62,12 @@ let bare: string;
 let ctx: ReturnType<typeof runContext>;
 let bareCtx: ReturnType<typeof runContext>;
 
-const makeCtx = (dir: string) =>
+const makeCtx = (dir: string, fonts: { url: string; sha256: string }) =>
     encodingContext(
         {
             rootDir: dir,
+            fonts,
+            paths: { metadataCache: defaultMetadataCache(dir) },
             contentPackage: "demo",
             languages: {
                 tsu: { tag: "art-x-tsu", note: "skill-tantsoulng" },
@@ -130,20 +133,13 @@ const makeCtx = (dir: string) =>
 beforeAll(() => {
     root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "verse-vertical-")));
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "demo" }));
-    fs.cpSync(FIXTURE, path.join(root, "node_modules", "@heroiclands", "fonts"), {
-        recursive: true,
-    });
-    ctx = makeCtx(root);
+    ctx = makeCtx(root, pinFontsFixture(defaultMetadataCache(root), FIXTURE));
     bare = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "verse-vertical-bare-")));
     fs.writeFileSync(path.join(bare, "package.json"), JSON.stringify({ name: "demo" }));
-    fs.cpSync(FIXTURE, path.join(bare, "node_modules", "@heroiclands", "fonts"), {
-        recursive: true,
-    });
-    const manifest = path.join(bare, "node_modules", "@heroiclands", "fonts", "fonts.json");
-    const fonts = JSON.parse(fs.readFileSync(manifest, "utf8"));
-    for (const family of fonts.families) delete family.files?.ttf;
-    fs.writeFileSync(manifest, JSON.stringify(fonts));
-    bareCtx = makeCtx(bare);
+    // The same fonts with no TrueType file listed for any face.
+    const manifest = JSON.parse(fs.readFileSync(path.join(FIXTURE, "fonts.json"), "utf8"));
+    for (const family of manifest.families) delete family.files?.ttf;
+    bareCtx = makeCtx(bare, pinFontsManifest(defaultMetadataCache(bare), manifest, "bare"));
 });
 
 afterAll(() => {

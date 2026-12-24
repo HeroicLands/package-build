@@ -13,8 +13,8 @@
 
 /**
  * **Delivering the consumer's faces to each target.** A consumer's fonts are
- * the zip it pins under `fonts`, or else an installed `@heroiclands/fonts`
- * (see {@link module:engine/script-fonts}). A consumer that sets text in one of
+ * the zip it pins under `fonts` (see
+ * {@link module:engine/script-fonts}). A consumer that sets text in one of
  * their faces, with `font=` or by a encoding document's `data.font`, gets the
  * fonts on the site, in the Foundry module and in its books. A consumer whose
  * Rómandon face its fonts register as a text face (see

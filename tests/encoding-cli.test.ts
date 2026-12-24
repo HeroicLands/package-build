@@ -228,25 +228,21 @@ it(
     () => {
         const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "encoding-cli-senses-"));
         try {
-            installEncodingNote(fixture);
             const chars = { CHEN: "\u{F101F}", CHWEN: "\u{F100E}" };
-            fs.writeFileSync(
-                path.join(fixture, "node_modules/@heroiclands/fonts/fonts.json"),
-                JSON.stringify({
-                    version: 1,
-                    families: [
-                        {
-                            family: "Teng Chou",
-                            class: "hl-teng-chou",
-                            direction: "vertical-rl",
-                            codepoints: Object.entries(chars).map(([code, text]) => ({
-                                code,
-                                codepoint: `U+${text.codePointAt(0).toString(16).toUpperCase()}`,
-                            })),
-                        },
-                    ],
-                }),
-            );
+            installEncodingNote(fixture, {
+                version: 1,
+                families: [
+                    {
+                        family: "Teng Chou",
+                        class: "hl-teng-chou",
+                        direction: "vertical-rl",
+                        codepoints: Object.entries(chars).map(([code, text]) => ({
+                            code,
+                            codepoint: `U+${text.codePointAt(0).toString(16).toUpperCase()}`,
+                        })),
+                    },
+                ],
+            });
             const notes = [
                 [
                     "Aelwythi.md",

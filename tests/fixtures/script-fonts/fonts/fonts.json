@@ -1942,6 +1942,13 @@
             "features": [],
             "codepoints": [
                 {
+                    "codepoint": "U+F100E",
+                    "name": "TENG CHOU CHARACTER CHWEN",
+                    "glyph": "tc.chwen",
+                    "kind": "character",
+                    "code": "CHWEN"
+                },
+                {
                     "codepoint": "U+F1013",
                     "name": "TENG CHOU CHARACTER TENG",
                     "glyph": "tc.teng",

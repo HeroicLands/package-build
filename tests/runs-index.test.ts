@@ -22,6 +22,7 @@ import { authoredFrontmatter } from "../engine/index-records.mjs";
 import { RUN_COLUMNS, runsRows } from "../engine/run-rows.mjs";
 import { openNotesDatabase } from "../engine/sql-tables.mjs";
 import { template } from "./helpers/encoding-note.js";
+import { defaultMetadataCache, pinFontsFixture } from "./helpers/pinned-fonts.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -39,11 +40,11 @@ const COLUMNS = [
     { column_name: "column", column_type: "BIGINT" },
 ];
 
-const FONT_FIXTURE = new URL("./fixtures/script-fonts/fonts/", import.meta.url);
-const installFonts = (root: string) =>
-    fs.cpSync(FONT_FIXTURE, path.join(root, "node_modules/@heroiclands/fonts"), {
-        recursive: true,
-    });
+/** The collection options that pin the fonts fixture for a package root. */
+const fontOptions = (root: string) => {
+    const metadataCache = defaultMetadataCache(root);
+    return { rootDir: root, fonts: pinFontsFixture(metadataCache), metadataCache };
+};
 const encodingData = (language = "vyl") => ({
     ...template,
     rules: { normalization: "NFC", matching: "longest-first", roundTrip: "none" },
@@ -75,7 +76,6 @@ function tree(contentPackage = "demo") {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "runs-index-")));
     roots.push(root);
     const content = path.join(root, contentPackage);
-    installFonts(root);
     write(
         path.join(content, "Encoding.md"),
         { type: "doc", subType: "reference", shortcode: "vylsemaronenc", data: encodingData() },
@@ -123,7 +123,7 @@ function tree(contentPackage = "demo") {
         contentPackage,
         skipDirectories: [],
         languages: LANGUAGES,
-        rootDir: root,
+        ...fontOptions(root),
     });
 }
 
@@ -214,7 +214,6 @@ describe("native presentation metadata", () => {
         const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "native-runs-index-")));
         roots.push(root);
         const content = path.join(root, "content");
-        installFonts(root);
         write(
             path.join(content, "Encoding.md"),
             { type: "doc", subType: "reference", shortcode: "vylsemaronenc", data: encodingData() },
@@ -256,7 +255,7 @@ describe("native presentation metadata", () => {
             contentPackage: "demo",
             skipDirectories: [],
             languages: { vyl: { tag: "art-x-vyl", note: "skill-vylari" } },
-            rootDir: root,
+            ...fontOptions(root),
         });
         const runs = records.find((record) => record.shortcode === "presentation")!.runs;
         expect(runs).toMatchObject([
@@ -298,7 +297,7 @@ describe("the runs relation", () => {
             contentPackage: "demo",
             skipDirectories: [],
             languages: LANGUAGES,
-            rootDir: root,
+            ...fontOptions(root),
         });
         const original = records.find((record) => record.shortcode === "quoted")!;
         expect(original.runs).toHaveLength(1);

@@ -7,6 +7,6 @@ fonts-only redesign. The 44 older Qalezu numeral points that exist only in
 this fixture use explicit `TEST_U…` codes; these are fixture identifiers,
 not names proposed for the published font.
 
-The installed-font fixture contains glyph data only. Executable encodings live
+The fixture holds the layout of an extracted fonts zip. It contains glyph data only. Executable encodings live
 in content-note fixtures; internal legacy row vectors remain separately under
 `tests/fixtures/encodings/`.

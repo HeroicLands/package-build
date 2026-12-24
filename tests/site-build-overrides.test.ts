@@ -7,6 +7,7 @@ import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { afterAll, describe, expect, it } from "vitest";
 import { cacheNavigation, fixtureConfig, PACKAGE_ROOT } from "./helpers/parity";
+import { defaultMetadataCache, pinFontsFixture } from "./helpers/pinned-fonts";
 import { siteBuildConfig } from "../content-config.mjs";
 
 const roots: string[] = [];
@@ -25,11 +26,8 @@ function fixture() {
     const data = JSON.parse(fs.readFileSync(pkg, "utf8"));
     data.homepage = "https://www.example.org/rootdemo/";
     fs.writeFileSync(pkg, JSON.stringify(data));
-    fs.cpSync(
-        path.join(PACKAGE_ROOT, "tests/fixtures/script-fonts/fonts"),
-        path.join(root, "node_modules/@heroiclands/fonts"),
-        { recursive: true },
-    );
+    const pin = pinFontsFixture(defaultMetadataCache(root), undefined, "1.4.0");
+    fs.appendFileSync(yaml, `\nfonts:\n    url: ${pin.url}\n    sha256: ${pin.sha256}\n`);
     fs.appendFileSync(
         path.join(root, "assets/content/Pages/road.md"),
         "\nThe inscription reads [\u{F0200}]{font=semaron-kuriale}.\n" +

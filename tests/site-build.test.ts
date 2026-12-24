@@ -25,6 +25,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { defineConfig } from "../index.mjs";
+import { pinFontsFixture } from "./helpers/pinned-fonts";
 import {
     buildSite,
     collectContentPages,
@@ -560,11 +561,7 @@ describe("text set in one of the faces", () => {
                 JSON.stringify({ name: "sandbox", version: "1.0.0" }),
             );
             fs.mkdirSync(path.join(site, "build/cache/metadata"), { recursive: true });
-            fs.cpSync(
-                path.join(import.meta.dirname, "fixtures", "script-fonts", "fonts"),
-                path.join(site, "node_modules", "@heroiclands", "fonts"),
-                { recursive: true },
-            );
+            const fonts = pinFontsFixture(path.join(site, "build/cache/metadata"));
             const content = path.join(site, "assets/content");
             fs.mkdirSync(path.join(content, "Rules"), { recursive: true });
             fs.writeFileSync(
@@ -584,6 +581,7 @@ describe("text set in one of the faces", () => {
                 config: defineConfig({
                     rootDir: site,
                     contentPackage: "demo",
+                    fonts,
                     languages: { und: { tag: "und" } },
                     foundryPackage: "demo",
                     packageKind: "modules",

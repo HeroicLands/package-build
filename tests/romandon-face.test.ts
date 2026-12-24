@@ -7,10 +7,10 @@
 
 /**
  * **The Rómandon face reaches every target where it is registered.** With
- * `@heroiclands/fonts` installed and registering the configured face as a text
- * face, the site and the Foundry module carry its files and a `.rmn` rule, and
- * the book sets it through `book-romandon`; a face the package names and no
- * installed fonts package registers is refused.
+ * a pinned fonts zip registering the configured face as a text face, the site
+ * and the Foundry module carry its files and a `.rmn` rule, and the book sets
+ * it through `book-romandon`; a face the package names and no pinned fonts zip
+ * registers is refused.
  */
 
 import fs from "node:fs";
@@ -40,7 +40,9 @@ import {
     siteFontsParam,
     typstScriptFontPath,
 } from "../engine/script-font-delivery.mjs";
+import { pinnedFontsDir } from "../engine/fonts-pin.mjs";
 import { resolveScriptFonts } from "../engine/script-fonts.mjs";
+import { defaultMetadataCache, pinFontsDirectory } from "./helpers/pinned-fonts";
 
 const ANDIKA_SIZES = { Lora: 1, "Libertinus Serif": 0.9, "Noto Serif": 1.05 };
 const STYLES = [
@@ -83,26 +85,30 @@ const packageRoot = (prefix: string, note = MARKED_NOTE) => {
     return root;
 };
 
-/** Install a fonts package whose manifest lists these text faces. */
+/** The fonts each root pins. */
+const pinned = new Map<string, { fonts: { url: string; sha256: string }; metadataCache: string }>();
+
+/** Pin a fonts zip whose manifest lists these text faces; returns its extraction. */
 const installFonts = (root: string, textFaces: object[] | undefined) => {
-    const pkg = path.join(root, "node_modules", "@heroiclands", "fonts");
-    fs.mkdirSync(path.join(pkg, "fonts", "andika"), { recursive: true });
-    fs.writeFileSync(
-        path.join(pkg, "package.json"),
-        JSON.stringify({ name: "@heroiclands/fonts", version: "2.2.0", type: "module" }),
-    );
-    fs.writeFileSync(
-        path.join(pkg, "fonts.json"),
-        JSON.stringify({ version: 1, families: [], ...(textFaces ? { textFaces } : {}) }),
-    );
-    fs.writeFileSync(path.join(pkg, "fonts.css"), STYLESHEET);
-    fs.writeFileSync(path.join(pkg, "LICENSE"), "licence");
-    if (textFaces) {
-        fs.writeFileSync(path.join(pkg, "fonts", "andika", "OFL.txt"), "SIL Open Font License");
-        for (const { stem } of STYLES)
-            for (const format of ["woff2", "ttf"])
-                fs.writeFileSync(path.join(pkg, "fonts", "andika", `${stem}.${format}`), stem);
-    }
+    const metadataCache = defaultMetadataCache(root);
+    let pkg = "";
+    const fonts = pinFontsDirectory(metadataCache, "2.2.0", (dir) => {
+        pkg = dir;
+        fs.mkdirSync(path.join(pkg, "fonts", "andika"), { recursive: true });
+        fs.writeFileSync(
+            path.join(pkg, "fonts.json"),
+            JSON.stringify({ version: 1, families: [], ...(textFaces ? { textFaces } : {}) }),
+        );
+        fs.writeFileSync(path.join(pkg, "fonts.css"), STYLESHEET);
+        fs.writeFileSync(path.join(pkg, "LICENSE"), "licence");
+        if (textFaces) {
+            fs.writeFileSync(path.join(pkg, "fonts", "andika", "OFL.txt"), "SIL Open Font License");
+            for (const { stem } of STYLES)
+                for (const format of ["woff2", "ttf"])
+                    fs.writeFileSync(path.join(pkg, "fonts", "andika", `${stem}.${format}`), stem);
+        }
+    });
+    pinned.set(root, { fonts, metadataCache });
     return pkg;
 };
 
@@ -110,7 +116,11 @@ type Romandon = { face: string; sizes: Record<string, number> };
 
 const config = (rootDir: string, romandon: Romandon = { face: "Andika", sizes: ANDIKA_SIZES }) => ({
     rootDir,
-    paths: { content: "content" },
+    paths: {
+        content: "content",
+        ...(pinned.has(rootDir) ? { metadataCache: pinned.get(rootDir)!.metadataCache } : {}),
+    },
+    ...(pinned.has(rootDir) ? { fonts: pinned.get(rootDir)!.fonts } : {}),
     languages: {},
     romandon,
 });
@@ -130,14 +140,16 @@ afterAll(() => {
 
 describe("the registered face", () => {
     it("is found by its family, whatever its case", () => {
-        const installed = resolveScriptFonts(withAndika);
+        const installed = resolveScriptFonts(withAndika, config(withAndika));
         expect(registeredTextFace(installed, "Andika")?.family).toBe("Andika");
         expect(registeredTextFace(installed, " andika ")?.family).toBe("Andika");
         expect(registeredTextFace(installed, "Gentium Plus")).toBeUndefined();
     });
 
-    it("is absent from a fonts package that registers no text face, or none installed", () => {
-        expect(registeredTextFace(resolveScriptFonts(withoutText), "Andika")).toBeUndefined();
+    it("is absent from a fonts package that registers no text face, or none pinned", () => {
+        expect(
+            registeredTextFace(resolveScriptFonts(withoutText, config(withoutText)), "Andika"),
+        ).toBeUndefined();
         expect(romandonFace(config(withoutText))).toBeUndefined();
         expect(romandonFace(config(without))).toBeUndefined();
     });
@@ -221,7 +233,7 @@ describe("what is delivered", () => {
         expect(scriptFontFiles(config(withoutText), ["woff2"])).toBeUndefined();
         expect(scriptFontFiles(config(without), ["woff2"])).toBeUndefined();
         expect(
-            scriptFontFiles({ rootDir: withAndika, paths: { content: "content" } }, ["woff2"]),
+            scriptFontFiles({ ...config(withAndika), romandon: undefined }, ["woff2"]),
         ).toBeUndefined();
     });
 
@@ -253,7 +265,7 @@ describe("what is delivered", () => {
 
     it("gives the book the fonts directory, where the compiler finds the face", () => {
         expect(typstScriptFontPath(config(withAndika))).toBe(
-            path.join(withAndika, "node_modules", "@heroiclands", "fonts", "fonts"),
+            path.join(pinnedFontsDir(config(withAndika) as never), "fonts"),
         );
         expect(typstScriptFontPath(config(withoutText))).toBeUndefined();
     });
@@ -443,29 +455,29 @@ describe("the refusal", () => {
         expect(checkScriptFonts(config(without))).toEqual([]);
     });
 
-    it("refuses another face the installed fonts package does not register", () => {
+    it("refuses another face the pinned fonts zip does not register", () => {
         const named = config(withAndika, { face: "Gentium Plus", sizes: {} });
         const findings = romandonFaceFindings(named);
         expect(findings).toEqual([
             {
                 rule: ROMANDON_FACE_RULE,
-                file: path.join(withAndika, "node_modules", "@heroiclands", "fonts", "fonts.json"),
+                file: path.join(pinnedFontsDir(config(withAndika) as never), "fonts.json"),
                 severity: "error",
                 message:
-                    "`romandon.face` names `Gentium Plus`, which @heroiclands/fonts 2.2.0 " +
+                    "`romandon.face` names `Gentium Plus`, which the fonts zip fonts-2.2.0.zip pinned under `fonts` " +
                     "does not register as a text face (it registers `Andika`)",
             },
         ]);
         expect(checkScriptFonts(named)[0]).toEqual(findings[0]);
     });
 
-    it("refuses another face where no fonts package is installed", () => {
+    it("refuses another face where no fonts zip is pinned", () => {
         const findings = romandonFaceFindings(config(without, { face: "Gentium Plus", sizes: {} }));
         expect(findings).toEqual([
             expect.objectContaining({
                 rule: "config.romandon-face-unregistered",
                 file: path.join(without, "package.json"),
-                message: expect.stringContaining("installs no @heroiclands/fonts"),
+                message: expect.stringContaining("pins no fonts under `fonts`"),
             }),
         ]);
     });

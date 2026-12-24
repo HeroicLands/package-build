@@ -394,7 +394,7 @@ the run is not then checked against a face or a lexicon it cannot reach.
 
 > `` `thuravark-carved` is not a font of encoding `semaron`; it is for `semaron-kuriale` ``
 
-> `` `semaron-kuriale` is not a font: `font=` names `mono`, `serif` or `sans`, or a face of the fonts, which this package neither pins under `fonts` nor installs as @heroiclands/fonts ``
+> `` `semaron-kuriale` is not a font: `font=` names `mono`, `serif` or `sans`, or a face of the fonts, which this package does not pin under `fonts` ``
 
 The last one means the package neither pins nor installs the fonts. A near miss of a
 declared language is a warning that fails nothing:

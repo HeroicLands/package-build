@@ -26,11 +26,11 @@ import { lintPathCharset } from "../engine/path-charset.mjs";
 import { generatePacksJson } from "../engine/generate.mjs";
 import { prepareLinkSqlTables, prepareTreeSqlTables } from "../engine/sql-tables.mjs";
 import { configFromData } from "../engine/pack-config.mjs";
-import { fileURLToPath } from "node:url";
 import { checkScriptFonts, copyScriptFonts, facesUsed } from "../engine/script-font-delivery.mjs";
 import { resolveScriptFonts } from "../engine/script-fonts.mjs";
 import { walkMarkdownTree } from "../engine/helpers.mjs";
 import { fixture, note, outputBytes, write } from "./content-session-fixture.js";
+import { pinFontsFixture } from "./helpers/pinned-fonts.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -162,6 +162,7 @@ describe("one invocation owns the shared content session", () => {
         const input = repo();
         const declared = YAML.parse(fs.readFileSync(input.configFile, "utf8"));
         declared.languages = { en: { tag: "en" } };
+        declared.fonts = pinFontsFixture(input.config.paths.metadataCache);
         write(input.configFile, YAML.stringify(declared));
         input.config = configFromData(declared, input.configFile);
         const encoding = path.join(input.config.paths.content, "Encoding.md");
@@ -180,15 +181,10 @@ describe("one invocation owns the shared content session", () => {
         });
         write(encoding, raw);
         input.files.set(encoding, raw);
-        fs.cpSync(
-            fileURLToPath(new URL("./fixtures/script-fonts/fonts", import.meta.url)),
-            path.join(input.root, "node_modules/@heroiclands/fonts"),
-            { recursive: true },
-        );
         const work = observe(input.files);
         const session = await factory()({ config: input.config });
         try {
-            const installed = resolveScriptFonts(input.root)!;
+            const installed = resolveScriptFonts(input.root, input.config)!;
             expect([...facesUsed(input.config, installed, session)]).toEqual(["teng-chou"]);
             expect(checkScriptFonts(input.config, session)).toEqual([]);
             expect(

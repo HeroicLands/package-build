@@ -1265,8 +1265,7 @@ export function resolveCultures(
  * @param {string} [options.rootDir] - Consumer package root for loading installed
  *   encodings when filling language native-writing defaults.
  * @param {{url: string, sha256: string}|null} [options.fonts] - The fonts zip
- *   the configuration pins, whose extraction supplies the faces in place of an
- *   installed `@heroiclands/fonts`.
+ *   the configuration pins, whose extraction supplies the faces.
  * @param {string} [options.metadataCache] - The metadata cache the pinned
  *   fonts are extracted under; required with `fonts`.
  * @param {Readonly<Record<string, {tag: string}>>} [options.languages] - The

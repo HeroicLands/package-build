@@ -17,26 +17,17 @@
  * the code points each one draws. This module reads them for the **consuming
  * package**.
  *
- * The fonts come from one of two places. A package that pins the fonts
- * release zip under `fonts` reads the directory `package-build deps fetch`
- * extracted it to (see {@link module:engine/fonts-pin}). A package with no pin
- * reads an installed `@heroiclands/fonts`, resolved from the consumer's root:
- * package-build declares no runtime dependency on it, so the consumer adds it
- * as a devDependency of its own. Resolving from this module's own location
- * would find whatever happens to sit above package-build's install, or
- * nothing. The pin wins when both are present.
+ * The fonts come from the fonts release zip a package pins under `fonts`. This
+ * module reads the directory `package-build deps fetch` extracted it to (see
+ * {@link module:engine/fonts-pin}). A package with no pin has no fonts.
  *
  * @module
  */
 
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 
 import { cachedPinnedFontsDir, pinnedFontsName, pinnedFontsVersion } from "./fonts-pin.mjs";
-
-/** The npm name of the fonts package. */
-export const FONTS_PACKAGE = "@heroiclands/fonts";
 
 /** The manifest the fonts publish at their root. */
 export const FONTS_MANIFEST = "fonts.json";
@@ -45,8 +36,7 @@ export const FONTS_MANIFEST = "fonts.json";
  * The end of a message about a face the package cannot use because it has no
  * fonts.
  */
-export const FONTS_ABSENT =
-    "which this package neither pins under `fonts` nor installs as " + FONTS_PACKAGE;
+export const FONTS_ABSENT = "which this package does not pin under `fonts`";
 
 /**
  * One code point a face draws, as `fonts.json` lists it.
@@ -92,16 +82,13 @@ export const FONTS_ABSENT =
  * The fonts, as a consumer sees them.
  *
  * @typedef {object} ScriptFonts
- * @property {string} root - The fonts' directory: the extracted pinned zip, or
- *   the installed package's directory.
+ * @property {string} root - The fonts' directory: the extracted pinned zip.
  * @property {string} version - The pinned zip's version (see
- *   {@link module:engine/fonts-pin.pinnedFontsVersion}), or the installed
- *   package's `package.json` version.
+ *   {@link module:engine/fonts-pin.pinnedFontsVersion}).
  * @property {string} source - Where the fonts come from, as a message names
- *   them: `the fonts zip <name> pinned under \`fonts\``, or
- *   `@heroiclands/fonts <version>`.
+ *   them: `the fonts zip <name> pinned under \`fonts\``.
  * @property {{families: FontEntry[]}|undefined} manifest - Its `fonts.json`,
- *   `undefined` when the installed version ships none.
+ *   `undefined` when the zip ships none.
  * @property {Map<string, Face>} faces - Each face by its slug, in manifest
  *   order; empty without a manifest.
  */
@@ -129,54 +116,39 @@ function codepointOf(value) {
 }
 
 /**
- * Where the consumer's fonts are: the extracted pinned zip when the
- * configuration pins one, otherwise the installed package.
+ * Where the consumer's fonts are: the extracted zip the configuration pins.
  *
- * @param {string} rootDir - The consuming package's root.
  * @param {{fonts?: {url: string, sha256: string}|null}} [config] - The
  *   resolved build configuration.
  * @returns {{root: string, version: string, source: string}|undefined} The
- *   fonts' directory, version and name, or `undefined` with neither a pin nor
- *   an install.
+ *   fonts' directory, version and name, or `undefined` with no pin.
  * @throws {Error} Located at the `fonts` entry, when the pin has not been
  *   fetched.
  */
-function locateScriptFonts(rootDir, config) {
-    if (config?.fonts) {
-        return {
-            root: cachedPinnedFontsDir(config),
-            version: pinnedFontsVersion(config.fonts),
-            source: `the fonts zip ${pinnedFontsName(config.fonts)} pinned under \`fonts\``,
-        };
-    }
-    const require = createRequire(path.join(rootDir, "package.json"));
-    let packageJson;
-    try {
-        packageJson = require.resolve(`${FONTS_PACKAGE}/package.json`);
-    } catch (err) {
-        if (/** @type {{code?: string}} */ (err)?.code === "MODULE_NOT_FOUND") return undefined;
-        throw err;
-    }
-    const { version } = JSON.parse(fs.readFileSync(packageJson, "utf8"));
-    return { root: path.dirname(packageJson), version, source: `${FONTS_PACKAGE} ${version}` };
+function locateScriptFonts(config) {
+    if (!config?.fonts) return undefined;
+    return {
+        root: cachedPinnedFontsDir(config),
+        version: pinnedFontsVersion(config.fonts),
+        source: `the fonts zip ${pinnedFontsName(config.fonts)} pinned under \`fonts\``,
+    };
 }
 
 /**
  * The fonts the consumer at `rootDir` uses: the zip its configuration pins
- * under `fonts`, or else the `@heroiclands/fonts` it installed.
+ * under `fonts`.
  *
- * @param {string} rootDir - The consuming package's root, holding its
- *   `package.json`.
+ * @param {string} rootDir - The consuming package's root.
  * @param {{fonts?: {url: string, sha256: string}|null}} [config] - The
  *   resolved build configuration, whose `fonts` pin is read when present.
  * @returns {ScriptFonts|undefined} The fonts, or `undefined` when the consumer
- *   neither pins nor installs them.
+ *   pins none.
  * @throws {Error} Located at the `fonts` entry, when the pin has not been
  *   fetched; or when `fonts.json` is not readable JSON, or holds no `families`
  *   list.
  */
 export function resolveScriptFonts(rootDir, config) {
-    const located = locateScriptFonts(rootDir, config);
+    const located = locateScriptFonts(config);
     if (!located) return undefined;
     const { root, version, source } = located;
 

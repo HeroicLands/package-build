@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
 import { runContext, renderRuns, scanRuns } from "../engine/content-scripts.mjs";
 import { buildConverterData } from "../engine/converter-data.mjs";
 import {
@@ -11,7 +14,9 @@ import { scanVerse } from "../engine/content-verse.mjs";
 import { metreFindings } from "../engine/verse-metre.mjs";
 import { parseExtensionAttributes } from "../engine/extension-attributes.mjs";
 import { encode, decode } from "../convert.mjs";
+import { pinFontsFixture } from "./helpers/pinned-fonts";
 
+// Both codepoints are characters the pinned Teng Chou fixture subset draws.
 const frost = "\u{F100E}",
     emperor = "\u{F101F}";
 const words = [
@@ -56,13 +61,17 @@ const encoding = {
     },
 };
 const records = [tongue, encoding];
+const metadataCache = fs.mkdtempSync(path.join(os.tmpdir(), "lexical-selection-"));
+afterAll(() => fs.rmSync(metadataCache, { recursive: true, force: true }));
 const config = {
     rootDir: process.cwd(),
+    fonts: pinFontsFixture(metadataCache),
+    paths: { metadataCache },
     contentPackage: "demo",
     languages: { jurt: { tag: "art-x-jurt", note: "skill-jurthatlng" } },
 };
 
-describe("sense selection through installed font and content adapters", () => {
+describe("sense selection through pinned font and content adapters", () => {
     it("renders the actual selected glyph and hides the marker in Roman display", () => {
         const ctx = runContext(config, records);
         expect(ctx.encodingFindings).toEqual([]);

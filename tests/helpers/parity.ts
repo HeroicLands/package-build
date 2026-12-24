@@ -37,6 +37,7 @@ import { previewIndex } from "../../engine/preview-index.mjs";
 import { renderPreview } from "../../engine/site-preview.mjs";
 import { buildPackageSite } from "../../engine/site-render.mjs";
 import { NAVIGATION_FILE, navigationCacheDir } from "../../engine/site-config.mjs";
+import { pinFontsFixture } from "./pinned-fonts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -45,9 +46,6 @@ export const PACKAGE_ROOT = path.resolve(HERE, "..", "..");
 
 /** The committed fixture package. */
 export const PARITY_FIXTURE = path.join(PACKAGE_ROOT, "tests", "fixtures", "parity");
-
-/** The installed-fonts fixture the marked-text runs are set in. */
-const FONTS_FIXTURE = path.join(PACKAGE_ROOT, "tests", "fixtures", "script-fonts", "fonts");
 
 /** The corpus note, relative to the package's content root. */
 export const CORPUS_NOTE = "Lore/lore-corpus.md";
@@ -179,14 +177,23 @@ function run(root: string, args: string[]) {
     return `${result.stdout ?? ""}${result.stderr ?? ""}`;
 }
 
-/** The scratch copy of the fixture package, with the installed fonts beside it. */
-export function copyFixture(): string {
+/**
+ * The scratch copy of the fixture package, with the fonts fixture pinned under
+ * `fonts` and extracted as `deps fetch` leaves it. A test that pins its own
+ * fonts passes `pinFonts: false`.
+ */
+export function copyFixture({ pinFonts = true }: { pinFonts?: boolean } = {}): string {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "parity-")));
     fs.cpSync(PARITY_FIXTURE, root, { recursive: true });
-    fs.cpSync(FONTS_FIXTURE, path.join(root, "node_modules", "@heroiclands", "fonts"), {
-        recursive: true,
-    });
-    fs.mkdirSync(path.join(root, "build", "cache", "metadata"), { recursive: true });
+    const metadataCache = path.join(root, "build", "cache", "metadata");
+    fs.mkdirSync(metadataCache, { recursive: true });
+    if (pinFonts) {
+        const pin = pinFontsFixture(metadataCache);
+        fs.appendFileSync(
+            path.join(root, "package-build.config.yaml"),
+            `\nfonts:\n    url: ${pin.url}\n    sha256: ${pin.sha256}\n`,
+        );
+    }
     return root;
 }
 

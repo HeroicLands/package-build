@@ -6,6 +6,7 @@
  */
 
 import { encodingContext } from "./helpers/encoding.js";
+import { defaultMetadataCache, pinFontsFixture } from "./helpers/pinned-fonts";
 
 /**
  * **Emphasis inside a script run is set by the script's own convention.** A
@@ -123,17 +124,20 @@ const SO = "\u{F0100}\u{F0101}\u{F0102}\u{F0103}\u{F0104}\u{F0105}";
 const PZ = "\u{F0000}\u{F0001}";
 
 let root: string;
+let metadataCache: string;
+let fonts: { url: string; sha256: string };
 let ctx: ReturnType<typeof runContext>;
 
 beforeAll(() => {
     root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "script-emphasis-")));
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "demo" }));
-    fs.cpSync(FIXTURE, path.join(root, "node_modules", "@heroiclands", "fonts"), {
-        recursive: true,
-    });
+    metadataCache = defaultMetadataCache(root);
+    fonts = pinFontsFixture(metadataCache, FIXTURE);
     ctx = encodingContext(
         {
             rootDir: root,
+            fonts,
+            paths: { metadataCache },
             contentPackage: "demo",
             languages: {
                 vyl: { tag: "art-x-vyl", note: "skill-vylarilng" },
@@ -635,7 +639,7 @@ describe("the faces a script note lists", () => {
                 ),
             ),
         ).toEqual([
-            "10:9: `semaron-kuriale` is not a font: `data.script.fonts[0]` names a face of the fonts, which this package neither pins under `fonts` nor installs as @heroiclands/fonts",
+            "10:9: `semaron-kuriale` is not a font: `data.script.fonts[0]` names a face of the fonts, which this package does not pin under `fonts`",
         ]);
     });
 });

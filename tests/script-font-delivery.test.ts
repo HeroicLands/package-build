@@ -6,8 +6,8 @@
  */
 
 /**
- * **The fonts reach every target, or none.** With `@heroiclands/fonts`
- * installed and a note setting text in one of its faces, the site, the Foundry
+ * **The fonts reach every target, or none.** With the fonts zip
+ * pinned and a note setting text in one of its faces, the site, the Foundry
  * module and the book each receive exactly what they use; without either,
  * nothing ships and nothing links to it.
  */
@@ -31,11 +31,13 @@ import {
     typstScriptFontPath,
     withScriptFontStyle,
 } from "../engine/script-font-delivery.mjs";
+import { pinnedFontsDir } from "../engine/fonts-pin.mjs";
 import { resolveScriptFonts } from "../engine/script-fonts.mjs";
 import { siteSettings } from "../engine/site-config.mjs";
 import { headers, writeSiteRoot } from "../engine/site-root.mjs";
 import { buildManifest } from "../manifest.mjs";
 import YAML from "yaml";
+import { defaultMetadataCache, pinFontsFixture } from "./helpers/pinned-fonts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE = path.join(HERE, "fixtures", "script-fonts", "fonts");
@@ -58,10 +60,29 @@ const note = (root: string, dir: string, body: string) => {
 let withFonts: string;
 let without: string;
 
-const install = (root: string) =>
-    fs.cpSync(FIXTURE, path.join(root, "node_modules", "@heroiclands", "fonts"), {
-        recursive: true,
-    });
+/** The fonts each root pins, as `deps fetch` leaves them. */
+const pinned = new Map<string, { fonts: { url: string; sha256: string }; metadataCache: string }>();
+
+const install = (root: string) => {
+    const metadataCache = defaultMetadataCache(root);
+    pinned.set(root, { fonts: pinFontsFixture(metadataCache, FIXTURE, "1.4.0"), metadataCache });
+};
+
+/** The configuration of a root: its fonts pin when it has one, and its paths. */
+const conf = (root: string, paths: object = {}) => {
+    const entry = pinned.get(root);
+    return {
+        rootDir: root,
+        paths: { ...paths, ...(entry ? { metadataCache: entry.metadataCache } : {}) },
+        ...(entry ? { fonts: entry.fonts } : {}),
+    };
+};
+
+/** The directory the root's pinned fonts were extracted to. */
+const extracted = (root: string) => {
+    const entry = pinned.get(root)!;
+    return pinnedFontsDir({ paths: { metadataCache: entry.metadataCache }, fonts: entry.fonts });
+};
 
 const tree = (dir: string): string[] => {
     const out: string[] = [];
@@ -93,14 +114,8 @@ beforeAll(() => {
     }
     install(withFonts);
     // A file the package ships that no target uses.
-    fs.writeFileSync(
-        path.join(withFonts, "node_modules", "@heroiclands", "fonts", "fonts", "NOTES.txt"),
-        "stray",
-    );
-    fs.writeFileSync(
-        path.join(withFonts, "node_modules", "@heroiclands", "fonts", "convert.mjs.bak"),
-        "stray",
-    );
+    fs.writeFileSync(path.join(extracted(withFonts), "fonts", "NOTES.txt"), "stray");
+    fs.writeFileSync(path.join(extracted(withFonts), "convert.mjs.bak"), "stray");
 });
 
 afterAll(() => {
@@ -119,41 +134,37 @@ const TTF = WOFF2.map((name) => name.replace(/\.woff2$/, ".ttf"));
 
 describe("what is delivered", () => {
     it("is exactly the stylesheet, the WOFF2 files and the licence for the web", () => {
-        const found = scriptFontFiles({ rootDir: withFonts, paths: PATHS }, ["woff2"]);
+        const found = scriptFontFiles(conf(withFonts, PATHS), ["woff2"]);
 
         expect(found?.files).toEqual(["LICENSE", "fonts.css", ...WOFF2]);
         expect(found?.version).toBe("1.4.0");
     });
 
     it("is exactly the stylesheet, the TTF files and the licence for a book", () => {
-        const found = scriptFontFiles({ rootDir: withFonts, paths: PATHS }, ["ttf"]);
+        const found = scriptFontFiles(conf(withFonts, PATHS), ["ttf"]);
 
         expect(found?.files).toEqual(["LICENSE", "fonts.css", ...TTF]);
     });
 
-    it("is nothing when the package is not installed", () => {
-        expect(scriptFontFiles({ rootDir: without, paths: PATHS }, ["woff2"])).toBeUndefined();
+    it("is nothing when the package pins no fonts", () => {
+        expect(scriptFontFiles(conf(without, PATHS), ["woff2"])).toBeUndefined();
     });
 
     it("is nothing when no note sets text in a face", () => {
-        expect(scriptFontFiles({ rootDir: withFonts, paths: GENERIC }, ["woff2"])).toBeUndefined();
-        expect(scriptFontFiles({ rootDir: withFonts }, ["woff2"])).toBeUndefined();
+        expect(scriptFontFiles(conf(withFonts, GENERIC), ["woff2"])).toBeUndefined();
+        expect(scriptFontFiles(conf(withFonts), ["woff2"])).toBeUndefined();
     });
 
     it("finds the faces the notes use", () => {
-        const installed = resolveScriptFonts(withFonts)!;
-        expect([...facesUsed({ rootDir: withFonts, paths: PATHS }, installed)]).toEqual([
-            "semaron-kuriale",
-        ]);
-        expect([...facesUsed({ rootDir: withFonts, paths: GENERIC }, installed)]).toEqual([]);
+        const installed = resolveScriptFonts(withFonts, conf(withFonts))!;
+        expect([...facesUsed(conf(withFonts, PATHS), installed)]).toEqual(["semaron-kuriale"]);
+        expect([...facesUsed(conf(withFonts, GENERIC), installed)]).toEqual([]);
     });
 
     it("counts the face an encoding note supplies, with no font= anywhere", () => {
-        const installed = resolveScriptFonts(withFonts)!;
-        expect([...facesUsed({ rootDir: withFonts, paths: ENCODED }, installed)]).toEqual([
-            "teng-chou",
-        ]);
-        expect(scriptFontFiles({ rootDir: withFonts, paths: ENCODED }, ["woff2"])?.files).toEqual([
+        const installed = resolveScriptFonts(withFonts, conf(withFonts))!;
+        expect([...facesUsed(conf(withFonts, ENCODED), installed)]).toEqual(["teng-chou"]);
+        expect(scriptFontFiles(conf(withFonts, ENCODED), ["woff2"])?.files).toEqual([
             "LICENSE",
             "fonts.css",
             ...WOFF2,
@@ -167,18 +178,18 @@ describe("script font line height", () => {
         try {
             fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "demo" }));
             install(root);
-            const file = path.join(root, "node_modules", "@heroiclands", "fonts", "fonts.json");
+            const file = path.join(extracted(root), "fonts.json");
             const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
             const first = manifest.families[0];
             first.lineHeight = 1.725;
             fs.writeFileSync(file, JSON.stringify(manifest));
-            const faces = resolveScriptFonts(root)!.faces;
+            const faces = resolveScriptFonts(root, conf(root))!.faces;
             expect(faces.get(first.class.replace(/^hl-/, ""))?.lineHeight).toBe(1.725);
             expect([...faces.values()].some((face) => face.lineHeight === undefined)).toBe(true);
             for (const invalid of [0, -1, "1.725", null]) {
                 first.lineHeight = invalid;
                 fs.writeFileSync(file, JSON.stringify(manifest));
-                expect(() => resolveScriptFonts(root)).toThrow(
+                expect(() => resolveScriptFonts(root, conf(root))).toThrow(
                     /fonts.json: error:.*lineHeight must be a positive finite number/,
                 );
             }
@@ -191,7 +202,7 @@ describe("script font line height", () => {
 describe("the copy", () => {
     it("writes the delivered files and no others", () => {
         const dest = path.join(withFonts, "out", "web");
-        const written = copyScriptFonts({ rootDir: withFonts, paths: PATHS }, dest, ["woff2"]);
+        const written = copyScriptFonts(conf(withFonts, PATHS), dest, ["woff2"]);
 
         expect(tree(dest)).toEqual(["LICENSE", "fonts.css", ...WOFF2]);
         expect(written).toBe(7);
@@ -200,13 +211,13 @@ describe("the copy", () => {
     it("writes nothing for a package that is absent", () => {
         const dest = path.join(without, "out", "web");
 
-        expect(copyScriptFonts({ rootDir: without, paths: PATHS }, dest, ["woff2"])).toBe(0);
+        expect(copyScriptFonts(conf(without, PATHS), dest, ["woff2"])).toBe(0);
         expect(fs.existsSync(dest)).toBe(false);
     });
 
     it("leaves the relative addresses in the stylesheet resolving from where it sits", () => {
         const dest = path.join(withFonts, "out", "resolve");
-        copyScriptFonts({ rootDir: withFonts, paths: PATHS }, dest, ["woff2"]);
+        copyScriptFonts(conf(withFonts, PATHS), dest, ["woff2"]);
         const css = fs.readFileSync(path.join(dest, "fonts.css"), "utf8");
 
         for (const [, url] of css.matchAll(/url\("([^"]+)"\)/g)) {
@@ -218,7 +229,7 @@ describe("the copy", () => {
 describe("the staged stylesheet", () => {
     it("names only files the stage holds, for the site and the Foundry stage alike", () => {
         const dest = path.join(withFonts, "out", "staged");
-        copyScriptFonts({ rootDir: withFonts, paths: PATHS }, dest, ["woff2"]);
+        copyScriptFonts(conf(withFonts, PATHS), dest, ["woff2"]);
         const css = fs.readFileSync(path.join(dest, "fonts.css"), "utf8");
         const urls = [...css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((m) => m[1]);
 
@@ -235,7 +246,7 @@ describe("the staged stylesheet", () => {
 
     it("keeps the TrueType sources where the target stages them", () => {
         const dest = path.join(withFonts, "out", "both");
-        copyScriptFonts({ rootDir: withFonts, paths: PATHS }, dest, ["woff2", "ttf"]);
+        copyScriptFonts(conf(withFonts, PATHS), dest, ["woff2", "ttf"]);
         const css = fs.readFileSync(path.join(dest, "fonts.css"), "utf8");
 
         expect(css).toContain('url("fonts/SemaronKuriale-Regular.ttf") format("truetype")');
@@ -268,7 +279,7 @@ describe("the staged stylesheet", () => {
 
 describe("the provenance check", () => {
     it("passes a package that ships its stylesheet, its fonts and its licence", () => {
-        expect(checkScriptFonts({ rootDir: withFonts, paths: PATHS })).toEqual([]);
+        expect(checkScriptFonts(conf(withFonts, PATHS))).toEqual([]);
     });
 
     it("reports a font the manifest names and the package lacks, at the manifest", () => {
@@ -277,11 +288,11 @@ describe("the provenance check", () => {
             fs.writeFileSync(path.join(root, "package.json"), "{}");
             install(root);
             note(root, "content", "Cut as [\u{F0239}]{lang=und font=semaron-kuriale}.");
-            const pkg = path.join(root, "node_modules", "@heroiclands", "fonts");
+            const pkg = extracted(root);
             fs.rmSync(path.join(pkg, "fonts", "QalezuHand-Regular.woff2"));
             fs.rmSync(path.join(pkg, "LICENSE"));
 
-            const findings = checkScriptFonts({ rootDir: root, paths: PATHS });
+            const findings = checkScriptFonts(conf(root, PATHS));
 
             expect(findings.map((f: { message: string }) => f.message)).toEqual([
                 expect.stringContaining("LICENSE"),
@@ -294,8 +305,8 @@ describe("the provenance check", () => {
         }
     });
 
-    it("has nothing to check without the package", () => {
-        expect(checkScriptFonts({ rootDir: without, paths: PATHS })).toEqual([]);
+    it("has nothing to check without pinned fonts", () => {
+        expect(checkScriptFonts(conf(without, PATHS))).toEqual([]);
     });
 });
 
@@ -309,7 +320,7 @@ describe("the site link", () => {
     });
 
     it("names the stylesheet by its versioned address when the fonts are delivered", () => {
-        const config = base({ rootDir: withFonts, paths: PATHS });
+        const config = base(conf(withFonts, PATHS));
 
         expect(siteFontsParam(config)).toBe("fonts/heroiclands/1.4.0/fonts.css");
         const generated = siteSettings({ config: config as never });
@@ -317,7 +328,7 @@ describe("the site link", () => {
     });
 
     it("is absent when the package is, so the theme links nothing", () => {
-        const config = base({ rootDir: without, paths: PATHS });
+        const config = base(conf(without, PATHS));
 
         expect(siteFontsParam(config)).toBeUndefined();
         const generated = siteSettings({ config: config as never });
@@ -325,7 +336,7 @@ describe("the site link", () => {
     });
 
     it("is absent when no note sets text in a face", () => {
-        const config = base({ rootDir: withFonts, paths: GENERIC });
+        const config = base(conf(withFonts, GENERIC));
 
         const generated = siteSettings({ config: config as never });
         expect("scriptFonts" in generated.params).toBe(false);
@@ -430,15 +441,14 @@ describe("the manifest styles", () => {
                 compatibility: { minimum: "14.359" },
                 relationships: {},
                 packs: [{ name: "items", type: "Item", label: "Items", private: false }],
-                rootDir: root,
-                paths: PATHS,
+                ...conf(root, PATHS),
                 packageBuild: { manifest: { title: "Demo" } },
             },
             packageJson: { version: "1.0.0", repository: "https://example.org/demo.git" },
             artifact: "module",
         }) as { styles?: unknown };
 
-    it("is derived into a built manifest when the package is installed", () => {
+    it("is derived into a built manifest when the package pins the fonts", () => {
         expect(build(withFonts).styles).toEqual([
             { src: BASE_STYLESHEET_DEST, layer: "modules" },
             entry,
@@ -451,37 +461,37 @@ describe("the manifest styles", () => {
 });
 
 describe("the book", () => {
-    it("searches the installed package's fonts directory after the shipped one", () => {
-        const config = { rootDir: withFonts, paths: PATHS };
+    it("searches the pinned fonts' directory after the shipped one", () => {
+        const config = conf(withFonts, PATHS);
         const dir = typstScriptFontPath(config);
 
-        expect(dir).toBe(path.join(withFonts, "node_modules", "@heroiclands", "fonts", "fonts"));
+        expect(dir).toBe(path.join(extracted(withFonts), "fonts"));
         const args = typstFontArgs({}, config);
         const searched = args[args.indexOf("--font-path") + 1].split(path.delimiter);
         expect(searched[searched.length - 1]).toBe(dir);
     });
 
     it("keeps a consumer's own directory ahead of the package's", () => {
-        const config = { rootDir: withFonts, paths: PATHS };
+        const config = conf(withFonts, PATHS);
         const args = typstFontArgs({ fonts: { path: "/pkg/fonts" } }, config);
         const searched = args[args.indexOf("--font-path") + 1].split(path.delimiter);
 
         expect(searched.slice(1)).toEqual(["/pkg/fonts", typstScriptFontPath(config)]);
     });
 
-    it("adds nothing without the package or without a face in use", () => {
+    it("adds nothing without pinned fonts or without a face in use", () => {
         const plain = typstFontArgs({});
 
-        expect(typstFontArgs({}, { rootDir: without, paths: PATHS })).toEqual(plain);
-        expect(typstFontArgs({}, { rootDir: withFonts, paths: GENERIC })).toEqual(plain);
-        expect(typstScriptFontPath({ rootDir: without, paths: PATHS })).toBeUndefined();
+        expect(typstFontArgs({}, conf(without, PATHS))).toEqual(plain);
+        expect(typstFontArgs({}, conf(withFonts, GENERIC))).toEqual(plain);
+        expect(typstScriptFontPath(conf(without, PATHS))).toBeUndefined();
     });
 
     it("is passed through the compile invocation", () => {
-        const args = typstArgs("b.typ", "b.pdf", {}, { rootDir: withFonts, paths: PATHS });
+        const args = typstArgs("b.typ", "b.pdf", {}, conf(withFonts, PATHS));
 
         expect(args[args.indexOf("--font-path") + 1]).toContain(
-            path.join("@heroiclands", "fonts", "fonts"),
+            path.join(".fonts", pinned.get(withFonts)!.fonts.sha256, "fonts"),
         );
         expect(args.slice(-2)).toEqual(["b.typ", "b.pdf"]);
     });

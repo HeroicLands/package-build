@@ -37,6 +37,7 @@ import { VERSE_KEYS } from "../engine/content-verse.mjs";
 import { GENERIC_FONTS, RUN_KEYS, runContext, scanRuns } from "../engine/content-scripts.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
+import { defaultMetadataCache, pinFontsFixture } from "./helpers/pinned-fonts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const GUIDE_FILE = "docs/guides/writing-in-invented-scripts.md";
@@ -331,12 +332,15 @@ function lintProject(files: Map<string, string>): { status: number | null; lines
         path.join(root, "package.json"),
         JSON.stringify({ name: "demo", version: "1.0.0" }),
     );
-    fs.cpSync(FIXTURE_FONTS, path.join(root, "node_modules", "@heroiclands", "fonts"), {
-        recursive: true,
-    });
+    const pin = pinFontsFixture(defaultMetadataCache(root), FIXTURE_FONTS);
     for (const [file, text] of files) {
         fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-        fs.writeFileSync(path.join(root, file), text);
+        fs.writeFileSync(
+            path.join(root, file),
+            file === "package-build.config.yaml" ?
+                `${text}\nfonts:\n    url: ${pin.url}\n    sha256: ${pin.sha256}\n`
+            :   text,
+        );
     }
     const run = spawnSync(process.execPath, [BIN, "lint"], {
         cwd: root,
@@ -366,9 +370,8 @@ describe("the worked example runs", () => {
         const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "guide-verse-grid-")));
         made.push(root);
         fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "demo" }));
-        fs.cpSync(FIXTURE_FONTS, path.join(root, "node_modules", "@heroiclands", "fonts"), {
-            recursive: true,
-        });
+        const metadataCache = defaultMetadataCache(root);
+        const fonts = pinFontsFixture(metadataCache, FIXTURE_FONTS);
         const config = YAML.parse(files.get("package-build.config.yaml")!);
         const records = [...files].flatMap(([file, text]) => {
             if (!file.startsWith("assets/content/") || !file.endsWith(".md")) return [];
@@ -382,7 +385,10 @@ describe("the worked example runs", () => {
                 },
             ];
         });
-        const runs = runContext({ ...config, rootDir: root }, records);
+        const runs = runContext(
+            { ...config, rootDir: root, fonts, paths: { ...config.paths, metadataCache } },
+            records,
+        );
         expect(scanRuns(poem, runs).errors).toEqual([]);
         for (const target of ["web", "foundry"] as const) {
             const html = createRenderer(target).render(poem, { runs });

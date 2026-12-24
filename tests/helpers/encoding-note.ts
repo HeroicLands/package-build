@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/** Real template inputs with a consumer-installed, glyph-code-only fonts manifest. */
+/** Real template inputs with a pinned, glyph-code-only fonts manifest. */
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import { SHARED_SOUNDS } from "../../engine/encoding-standard.mjs";
+import { defaultMetadataCache, pinFontsManifest } from "./pinned-fonts.js";
 export const template = JSON.parse(
     fs.readFileSync(
         new URL("../fixtures/encoding-notes/aelwythi-semaron.json", import.meta.url),
@@ -76,7 +77,7 @@ export const templateConfig = {
     paths: { assets: "assets", content: "assets/content" },
     languages: { aelw: { tag: "art-x-aelw", note: "skill-aelw" } },
 };
-export function installEncodingNote(root: string) {
+export function installEncodingNote(root: string, manifest?: unknown) {
     fs.writeFileSync(
         path.join(root, "package.json"),
         JSON.stringify({
@@ -86,19 +87,10 @@ export function installEncodingNote(root: string) {
             repository: { type: "git", url: "https://github.com/HeroicLands/demo.git" },
         }),
     );
-    const fonts = path.join(root, "node_modules/@heroiclands/fonts");
-    fs.mkdirSync(fonts, { recursive: true });
-    fs.writeFileSync(
-        path.join(fonts, "package.json"),
-        JSON.stringify({
-            name: "@heroiclands/fonts",
-            version: "1.0.0",
-            exports: { "./package.json": "./package.json" },
-        }),
-    );
-    fs.writeFileSync(
-        path.join(fonts, "fonts.json"),
-        JSON.stringify({
+    const metadataCache = defaultMetadataCache(root);
+    const pin = pinFontsManifest(
+        metadataCache,
+        manifest ?? {
             version: 1,
             families: [
                 {
@@ -111,7 +103,7 @@ export function installEncodingNote(root: string) {
                     })),
                 },
             ],
-        }),
+        },
     );
     const directory = path.join(root, "assets/content");
     fs.mkdirSync(directory, { recursive: true });
@@ -123,12 +115,16 @@ export function installEncodingNote(root: string) {
             path.join(directory, file),
             `---\n${YAML.stringify(note)}---\n\n${note.name.full}.\n`,
         );
-    fs.writeFileSync(path.join(root, "package-build.config.yaml"), YAML.stringify(templateConfig));
+    fs.writeFileSync(
+        path.join(root, "package-build.config.yaml"),
+        YAML.stringify({ ...templateConfig, fonts: pin }),
+    );
     return {
         config: {
             ...templateConfig,
+            fonts: pin,
             rootDir: root,
-            paths: { assets: path.join(root, "assets"), content: directory },
+            paths: { assets: path.join(root, "assets"), content: directory, metadataCache },
         },
         records: [languageNote, encodingNote].map((note, index) => ({
             ...note,

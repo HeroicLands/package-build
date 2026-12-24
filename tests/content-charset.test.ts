@@ -33,6 +33,7 @@ import {
     NOTATION,
     TYPOGRAPHY,
 } from "../engine/content-charset.mjs";
+import { FONTS_FIXTURE } from "./helpers/pinned-fonts";
 
 /** Messages joined, for the cases that care what was said rather than where. */
 const said = (findings: Array<{ message: string }>) => findings.map((f) => f.message).join("\n");
@@ -411,19 +412,9 @@ describe("the script fonts", () => {
         expect(checkText("\u{1ed50}\u{1ed7c}\n", "a.md")).toEqual([]);
     });
 
-    it("admits every code point of every face in the shipped fonts manifest", () => {
+    it("admits every code point of every face in the fonts fixture manifest", () => {
         const manifest = JSON.parse(
-            fs.readFileSync(
-                path.join(
-                    import.meta.dirname,
-                    "..",
-                    "node_modules",
-                    "@heroiclands",
-                    "fonts",
-                    "fonts.json",
-                ),
-                "utf8",
-            ),
+            fs.readFileSync(path.join(FONTS_FIXTURE, "fonts.json"), "utf8"),
         );
         const refused: string[] = [];
         for (const family of manifest.families) {

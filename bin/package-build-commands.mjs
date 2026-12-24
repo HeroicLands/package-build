@@ -703,53 +703,64 @@ function manifestCommand() {
             }
             const packageJson = readPackageJson(config);
 
-            let flags;
-            if (config.manifestFlags) {
-                const module = await import(`file://${config.manifestFlags}`).catch((err) =>
-                    die(
-                        `cannot load \`packageBuild.manifestFlags\` ` +
-                            `(${config.manifestFlags}): ${err.message}`,
-                    ),
-                );
-                if (typeof module.flags !== "function") {
-                    die(
-                        `\`packageBuild.manifestFlags\` ` +
-                            `(${config.manifestFlags}) exports no \`flags\` ` +
-                            `function. It must export ` +
-                            `\`flags(config) -> Record<string, object>\`.`,
-                    );
-                }
-                flags = await module.flags(shared);
-            }
-
-            const artworkRecords =
-                config.converterData && shared.art?.archives?.length ?
-                    await (
-                        await import("../engine/art-index-input.mjs")
-                    ).indexRecordsWithArtwork({ config: shared })
+            // The artwork archives are read through one prepared content
+            // session, which a converter's `flags` function receives and the
+            // converter data is derived from.
+            const session =
+                shared.art?.archives?.length && (config.manifestFlags || config.converterData) ?
+                    await createContentSession({ config: shared })
                 :   undefined;
-            const { path: written, manifest } = await writeManifest({
-                config: shared,
-                packageJson,
-                artifact: config.artifact,
-                outDir: path.join(config.rootDir, config.stageDir),
-                flags,
-                // So a `packFolders` finding names the line it is about.
-                configFile: packConfigPath(),
-            });
-            if (config.converterData) {
-                const { writeConverterData } = await import("../engine/converter-data.mjs");
-                writeConverterData({
+            try {
+                if (session?.problems.length) {
+                    reportFindings(session.problems, {});
+                    process.exitCode = 1;
+                    return;
+                }
+                let flags;
+                if (config.manifestFlags) {
+                    const module = await import(`file://${config.manifestFlags}`).catch((err) =>
+                        die(
+                            `cannot load \`packageBuild.manifestFlags\` ` +
+                                `(${config.manifestFlags}): ${err.message}`,
+                        ),
+                    );
+                    if (typeof module.flags !== "function") {
+                        die(
+                            `\`packageBuild.manifestFlags\` ` +
+                                `(${config.manifestFlags}) exports no \`flags\` ` +
+                                `function. It must export ` +
+                                `\`flags(config, { session }) -> Record<string, object>\`.`,
+                        );
+                    }
+                    flags = await module.flags(shared, { session });
+                }
+
+                const artworkRecords = config.converterData ? session?.records : undefined;
+                const { path: written, manifest } = await writeManifest({
                     config: shared,
-                    packageBuild: config,
-                    records: artworkRecords,
+                    packageJson,
+                    artifact: config.artifact,
+                    outDir: path.join(config.rootDir, config.stageDir),
+                    flags,
+                    // So a `packFolders` finding names the line it is about.
+                    configFile: packConfigPath(),
                 });
+                if (config.converterData) {
+                    const { writeConverterData } = await import("../engine/converter-data.mjs");
+                    writeConverterData({
+                        config: shared,
+                        packageBuild: config,
+                        records: artworkRecords,
+                    });
+                }
+                console.log(
+                    `✅ Wrote ${path.relative(config.rootDir, written)} ` +
+                        `(${Object.keys(manifest).length} keys, ` +
+                        `${manifest.packs.length} packs).`,
+                );
+            } finally {
+                await session?.dispose();
             }
-            console.log(
-                `✅ Wrote ${path.relative(config.rootDir, written)} ` +
-                    `(${Object.keys(manifest).length} keys, ` +
-                    `${manifest.packs.length} packs).`,
-            );
         }),
     };
 }

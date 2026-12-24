@@ -1,13 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
-import { fileURLToPath } from "node:url";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { expect, it } from "vitest";
 import { encodingsFromRecords } from "../engine/encoding-notes.mjs";
 import { resolveScriptFonts } from "../engine/script-fonts.mjs";
+import { pinFontsFixture } from "./helpers/pinned-fonts";
 
-it("compiles an encoding using the installed font's published glyph codes", () => {
-    const root = fileURLToPath(new URL("..", import.meta.url));
-    const fonts = resolveScriptFonts(root);
+it("compiles an encoding using the pinned font's published glyph codes", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "pinned-font-encoding-"));
+    const metadataCache = path.join(root, "cache");
+    const fonts = resolveScriptFonts(root, {
+        paths: { metadataCache },
+        fonts: pinFontsFixture(metadataCache),
+    } as never);
+    fs.rmSync(root, { recursive: true, force: true });
     expect(fonts).toBeDefined();
     const result = encodingsFromRecords(
         [

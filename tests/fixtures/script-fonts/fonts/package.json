@@ -1,9 +1,0 @@
-{
-    "name": "@heroiclands/fonts",
-    "version": "1.4.0",
-    "type": "module",
-    "exports": {
-        "./fonts.json": "./fonts.json",
-        "./package.json": "./package.json"
-    }
-}

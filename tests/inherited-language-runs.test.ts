@@ -3,13 +3,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseAddress } from "../engine/address.mjs";
 import { createRenderer } from "../engine/content-render.mjs";
 import { runContext, renderRuns, scanRuns } from "../engine/content-scripts.mjs";
 import { dictionaryAndTermRows } from "../engine/dictionary-rows.mjs";
 import { encodingContext } from "./helpers/encoding.js";
+import { pinFontsFixture } from "./helpers/pinned-fonts.js";
 import { encodingFor } from "../engine/encoding-lexicon.mjs";
 import { encodeWithLanguage } from "../engine/encoding-language.mjs";
 import { writingsOf } from "../engine/language-writings.mjs";
@@ -88,20 +88,21 @@ const daughter = language("daughter", {
     words: [],
 });
 let root: string;
+let metadataCache: string;
+let fonts: { url: string; sha256: string };
 beforeAll(() => {
     root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "inherited-language-runs-")));
     fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "demo" }));
-    fs.cpSync(
-        path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/script-fonts/fonts"),
-        path.join(root, "node_modules/@heroiclands/fonts"),
-        { recursive: true },
-    );
+    metadataCache = path.join(root, "build/cache/metadata");
+    fonts = pinFontsFixture(metadataCache);
 });
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 const context = (child = daughter, ancestors = [parent, grandparent]) =>
     encodingContext(
         {
             rootDir: root,
+            fonts,
+            paths: { metadataCache },
             contentPackage: "demo",
             languages: { child: { tag: "art-x-child", note: "skill-daughter" } },
         },
@@ -269,6 +270,8 @@ describe("inherited words in mapped language runs", () => {
             const ctx = encodingContext(
                 {
                     rootDir: root,
+                    fonts,
+                    paths: { metadataCache },
                     contentPackage: "demo",
                     languages: { child: { tag: "art-x-child", note: "skill-daughter" } },
                 },

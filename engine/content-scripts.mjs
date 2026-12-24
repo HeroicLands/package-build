@@ -1171,7 +1171,7 @@ function analyseRuns(source, ctx, syntax) {
                 `\`${font}\` is not a font: \`font=\` names ` +
                     (faces.size ?
                         "an installed face, or `mono`, `serif` or `sans`"
-                    :   `\`mono\`, \`serif\` or \`sans\`, or a face of the fonts, which this package neither pins under \`fonts\` nor installs as @heroiclands/fonts`) +
+                    :   `\`mono\`, \`serif\` or \`sans\`, or a face of the fonts, which this package does not pin under \`fonts\``) +
                     (near ? `; did you mean \`${near}\`?` : ""),
                 "content.run-font-unknown",
             );

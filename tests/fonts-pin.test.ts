@@ -9,9 +9,8 @@
  * **The fonts a package pins.** The `fonts` entry names the fonts release zip
  * by its URL and SHA-256. `deps fetch` downloads it through the shared
  * download cache and extracts it under the metadata cache; every reader of the
- * faces then reads the extracted directory, which has the layout of the
- * installed package's root. Without the entry, an installed
- * `@heroiclands/fonts` is read; with both, the pin wins.
+ * faces then reads the extracted directory. Without the entry, a package has
+ * no fonts.
  */
 
 import { createHash } from "node:crypto";
@@ -47,7 +46,7 @@ afterEach(() => {
     for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
-/** A fresh package root outside every repository, so nothing above it installs fonts. */
+/** A fresh package root outside every repository. */
 function scratch(): string {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "fonts-pin-")));
     roots.push(root);
@@ -69,8 +68,8 @@ function filesUnder(dir: string): string[] {
 }
 
 /**
- * A fonts release zip built from the installed-fonts fixture: the package's
- * root without its `package.json`, less the members `omit` names.
+ * A fonts release zip built from the fonts fixture, less the members `omit`
+ * names.
  */
 function fontsZip({
     omit = [],
@@ -78,7 +77,7 @@ function fontsZip({
 }: { omit?: string[]; extra?: Record<string, string> } = {}): Buffer {
     const entries: Record<string, Uint8Array> = {};
     for (const file of filesUnder(FIXTURE)) {
-        if (file === "package.json" || omit.includes(file)) continue;
+        if (omit.includes(file)) continue;
         entries[file] = new Uint8Array(fs.readFileSync(path.join(FIXTURE, file)));
     }
     for (const [file, text] of Object.entries(extra)) entries[file] = Buffer.from(text);
@@ -87,13 +86,6 @@ function fontsZip({
 }
 
 const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
-
-/** Install the fixture as `@heroiclands/fonts` under a root. */
-function install(root: string) {
-    fs.cpSync(FIXTURE, path.join(root, "node_modules", "@heroiclands", "fonts"), {
-        recursive: true,
-    });
-}
 
 /** A consuming package's configuration, written to disk so diagnostics are located. */
 function consumer(root: string, extra: Record<string, unknown> = {}) {
@@ -152,13 +144,6 @@ const fetchFonts = (config: any, fetch: any) =>
 
 /** A located error at the `fonts` entry. */
 const AT_FONTS = /package-build\.config\.yaml:\d+:\d+: error: fonts: /;
-
-/** The faces of a fonts result, with each file relative to its root. */
-const facesOf = (fonts: any) =>
-    [...fonts.faces].map(([slug, face]: [string, any]) => {
-        const file = face.file && path.relative(fonts.root, face.file);
-        return [slug, { ...face, draws: [...face.draws], file }];
-    });
 
 describe("the `fonts` entry", () => {
     it("pins the zip by URL and SHA-256, and is null when absent", () => {
@@ -274,9 +259,7 @@ describe("fetching the pinned zip", () => {
         const dir = pinnedFontsDir(config);
         expect(dir).toBe(path.join(config.paths.metadataCache, ".fonts", digest(zip)));
         expect(cachedPinnedFontsDir(config)).toBe(dir);
-        expect(filesUnder(dir).filter((file) => file !== ".complete")).toEqual(
-            filesUnder(FIXTURE).filter((file) => file !== "package.json"),
-        );
+        expect(filesUnder(dir).filter((file) => file !== ".complete")).toEqual(filesUnder(FIXTURE));
         // A second fetch keeps the extraction and asks for nothing.
         expect(await fetchFonts(config, fetch)).toBe(true);
         expect(served.requests).toBe(1);
@@ -425,52 +408,33 @@ describe("fetching the pinned zip from mirrors", () => {
 });
 
 describe("reading the faces", () => {
-    it("reads the extracted zip exactly as the installed package", async () => {
+    it("reads the extracted zip", async () => {
         const pinnedRoot = scratch();
         const zip = fontsZip();
         const config = pinning(pinnedRoot, zip);
         await fetchFonts(config, serving(zip).fetch);
-        const installedRoot = scratch();
-        install(installedRoot);
 
         const pinned: any = resolveScriptFonts(pinnedRoot, config);
-        const installed: any = resolveScriptFonts(installedRoot, consumer(installedRoot));
 
-        expect(Object.keys(pinned).sort()).toEqual(Object.keys(installed).sort());
         expect(pinned.root).toBe(pinnedFontsDir(config));
         expect(pinned.version).toBe("2.2.0");
         expect(pinned.source).toBe("the fonts zip fonts-2.2.0.zip pinned under `fonts`");
-        expect(installed.source).toBe("@heroiclands/fonts 1.4.0");
-        expect(pinned.manifest).toEqual(installed.manifest);
-        expect(facesOf(pinned)).toEqual(facesOf(installed));
+        expect(pinned.manifest).toEqual(
+            JSON.parse(fs.readFileSync(path.join(FIXTURE, "fonts.json"), "utf8")),
+        );
         expect(pinned.faces.get("semaron-kuriale").file).toBe(
             path.join(pinnedFontsDir(config), "fonts", "SemaronKuriale-Regular.ttf"),
         );
     });
 
-    it("prefers the pin to an installed package", async () => {
+    it("has no fonts while no pin is configured", () => {
         const root = scratch();
-        install(root);
-        const zip = fontsZip();
-        const config = pinning(root, zip);
-        await fetchFonts(config, serving(zip).fetch);
-        const fonts: any = resolveScriptFonts(root, config);
-        expect(fonts.root).toBe(pinnedFontsDir(config));
-        expect(fonts.version).toBe("2.2.0");
-    });
-
-    it("reads the installed package while no pin is configured", () => {
-        const root = scratch();
-        install(root);
-        const fonts: any = resolveScriptFonts(root, consumer(root));
-        expect(fonts.root).toBe(path.join(root, "node_modules", "@heroiclands", "fonts"));
-        expect(fonts.version).toBe("1.4.0");
+        expect(resolveScriptFonts(root, consumer(root))).toBeUndefined();
         expect(resolveScriptFonts(scratch(), undefined)).toBeUndefined();
     });
 
-    it("refuses a pin that has not been fetched, even beside an installed package", () => {
+    it("refuses a pin that has not been fetched", () => {
         const root = scratch();
-        install(root);
         const config = pinning(root, fontsZip());
         const read = () => resolveScriptFonts(root, config);
         expect(read).toThrow(AT_FONTS);
@@ -535,7 +499,7 @@ describe("reading the faces", () => {
 
 describe("the note cache with pinned fonts", () => {
     it("is reused while the pin and its extraction stand, and derived again when either changes", async () => {
-        const root = copyFixture();
+        const root = copyFixture({ pinFonts: false });
         roots.push(root);
         const configFile = path.join(root, "package-build.config.yaml");
         const authored = fs.readFileSync(configFile, "utf8");

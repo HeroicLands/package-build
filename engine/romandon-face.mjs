@@ -23,8 +23,8 @@
  * The default face is optional: where the package's fonts do not register it,
  * no face is applied and `rmn` runs stay in the body face. Any other face the
  * section names is refused with `config.romandon-face-unregistered` unless the
- * package's fonts register it. The fonts are the zip pinned under `fonts`, or
- * else an installed `@heroiclands/fonts` (see {@link module:engine/script-fonts}).
+ * package's fonts register it. The fonts are the zip pinned under `fonts` (see
+ * {@link module:engine/script-fonts}).
  *
  * @module
  */
@@ -33,7 +33,7 @@ import path from "node:path";
 
 import { DEFAULT_ROMANDON_FACE } from "../content-config.mjs";
 import { romandonSizeFactor } from "./romandon.mjs";
-import { FONTS_MANIFEST, FONTS_PACKAGE, resolveScriptFonts } from "./script-fonts.mjs";
+import { FONTS_MANIFEST, resolveScriptFonts } from "./script-fonts.mjs";
 
 /** The rule a face the package's fonts do not register is refused with. */
 export const ROMANDON_FACE_RULE = "config.romandon-face-unregistered";
@@ -136,8 +136,8 @@ export function romandonFaceFindings(config, installed) {
                 severity: /** @type {const} */ ("error"),
                 message:
                     `\`romandon.face\` names \`${face}\`, and the package pins no fonts under ` +
-                    `\`fonts\` and installs no ${FONTS_PACKAGE} to register it; pin the fonts ` +
-                    "release zip under `fonts`, or name a face it registers",
+                    `\`fonts\` to register it; pin the fonts release zip under ` +
+                    "`fonts`, or name a face it registers",
             },
         ];
     }
