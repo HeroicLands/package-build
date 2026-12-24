@@ -4,4 +4,4 @@
 
 **Builds and commands**
 
-- The art archive reader checks entries with the native CRC-32, and a PNG master is decoded to choose its screen format only when a published asset needs it, and never when its headers show no transparency.
+- `package-build deps fetch` downloads and verifies every archive under `art.archives`, and the archive reader checks entries with the native CRC-32 and decodes a PNG master only when a published asset needs it.

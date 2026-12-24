@@ -4,4 +4,4 @@
 
 **Builds and commands**
 
-- An icon master that leaves out `dc:creator`, `hl:license` or `hl:ai` in its XMP is now the error `art.icon-provenance-missing` and no longer ships uncredited or as human-made.
+- Icon shortcodes listed under `art.gameIcons.include` ship for other packages to use, and an icon master whose XMP lacks `dc:creator`, `hl:license` or `hl:ai` is the error `art.icon-provenance-missing`.
