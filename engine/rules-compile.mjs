@@ -34,6 +34,18 @@ export const COMPILE_RULES = ownedBy(
             description: "An embedded item's model documentation has a published page.",
         },
         {
+            code: "actor.item-entry-invalid",
+            description: "An embedded item entry is an object.",
+        },
+        {
+            code: "actor.item-model-type-conflict",
+            description: "An embedded item states a model or a type, not both.",
+        },
+        {
+            code: "actor.item-type-required",
+            description: "An embedded item states a model or a type.",
+        },
+        {
             code: "actor.item-model-required",
             description: "An embedded item's `model` is an address.",
         },

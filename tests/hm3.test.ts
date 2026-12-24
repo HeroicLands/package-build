@@ -43,8 +43,10 @@ import { Items } from "../sohl/items.mjs";
 import { Actors } from "../sohl/actors.mjs";
 import { resolveSchemaArtifact } from "../engine/schema-check.mjs";
 import { contentPackage } from "../engine/content-package.mjs";
+import { loadItemsMap } from "../engine/actor-compiler.mjs";
+import { fetchCatalogFromPath } from "../engine/foreign-catalog.mjs";
 
-import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
+import { SUBPROCESS_TEST_TIMEOUT, subprocessTimeout } from "./subprocess-timeout.js";
 /* ---------------------------------------------------------------------- */
 /*  The map                                                                */
 /* ---------------------------------------------------------------------- */
@@ -578,6 +580,98 @@ afterAll(() => {
     log.setLevel("warn");
 });
 
+it(
+    "compiles an HM3 actor against a locally built module catalogue",
+    async () => {
+        const producer = dualRepo({ "Broadsword.md": SWORD });
+        const consumer = dualRepo({
+            "Aldric.md": KNIGHT.replace(
+                "  type: character\n  system:",
+                "  type: character\n  items:\n    - model: commons-hm3-weapongear-broadsword\n  system:",
+            ),
+        });
+        roots.push(producer, consumer);
+        fs.writeFileSync(
+            path.join(producer, "package.json"),
+            JSON.stringify({ name: "hl-commons", version: "1.0.0" }),
+        );
+        const producerConfig = path.join(producer, "package-build.config.yaml");
+        fs.writeFileSync(
+            producerConfig,
+            fs
+                .readFileSync(producerConfig, "utf8")
+                .replace("contentPackage: harnensemble", "contentPackage: commons"),
+        );
+        const consumerConfig = path.join(consumer, "package-build.config.yaml");
+        fs.writeFileSync(
+            consumerConfig,
+            fs
+                .readFileSync(consumerConfig, "utf8")
+                .replace(/^    - \{ name: items-(?:sohl|hm3),.*\n/gm, ""),
+        );
+        fs.appendFileSync(
+            consumerConfig,
+            `relationships:
+    requires:
+        - id: hl-commons
+          contentPackage: commons
+          manifest: https://example.com/module.json
+          itemCatalog: true
+`,
+        );
+        const run = (root: string, pack: string) => {
+            const result = spawnSync(
+                process.execPath,
+                [path.join(PKG_ROOT, "bin/package-build.mjs"), "package", "compile", pack],
+                {
+                    cwd: root,
+                    env: {
+                        ...process.env,
+                        PACKAGE_BUILD_CONFIG: path.join(root, "package-build.config.yaml"),
+                    },
+                    encoding: "utf8",
+                },
+            );
+            expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+        };
+        run(producer, "items-hm3");
+        const stage = path.join(producer, "build/stage");
+        fs.writeFileSync(
+            path.join(stage, "module.json"),
+            JSON.stringify({
+                id: "hl-commons",
+                version: "1.0.0",
+                packs: [
+                    { name: "items-hm3", type: "Item", system: "hm3", path: "packs/items-hm3" },
+                ],
+            }),
+        );
+        await fetchCatalogFromPath(
+            { paths: { foreignCache: path.join(consumer, "build/cache/foreign") } },
+            { id: "hl-commons" },
+            stage,
+        );
+        const metadata = path.join(consumer, "build/cache/metadata/hl-commons@1.0.0");
+        fs.mkdirSync(metadata, { recursive: true });
+        fs.writeFileSync(path.join(metadata, "hl-commons-metadata.jsonl"), "");
+        fs.writeFileSync(
+            path.join(metadata, ".complete"),
+            JSON.stringify({ file: "hl-commons-metadata.jsonl", sha256: null }),
+        );
+        run(consumer, "actors-hm3");
+        const actor = packDocs(consumer, "actors-hm3")["Sir Aldric"];
+        expect(actor.items).toHaveLength(1);
+        expect(actor.items[0]).toMatchObject({
+            name: "Broadsword",
+            type: "weapongear",
+            system: { weight: 5, value: 400 },
+        });
+        expect(actor.items[0]).not.toHaveProperty("model");
+        expect(fs.existsSync(path.join(consumer, "build/stage/packs/actors-hm3"))).toBe(true);
+    },
+    subprocessTimeout(2),
+);
+
 describe("one note carrying both blocks compiles a document in each system", () => {
     let root: string;
     let result: { errors: number; output: string };
@@ -601,6 +695,10 @@ describe("one note carrying both blocks compiles a document in each system", () 
     it("puts a SoHL weapongear in the SoHL pack and an HM3 one in HM3's", () => {
         expect(packDocs(root, "items-sohl").Broadsword.type).toBe("weapongear");
         expect(packDocs(root, "items-hm3").Broadsword.type).toBe("weapongear");
+    });
+
+    it("writes the HM3 catalogue shortcode on a compiled item", () => {
+        expect(packDocs(root, "items-hm3").Broadsword.flags.hm3.shortcode).toBe("broadsword");
     });
 
     it("shapes each item for its own system's data model", () => {
@@ -672,13 +770,15 @@ describe("one note carrying both blocks compiles a document in each system", () 
     it("records an item's template priority in both systems", () => {
         expect(packDocs(root, "items-sohl")["Training Sword"].system.templatePriority).toBe(0);
         expect(packDocs(root, "items-hm3")["Training Sword"].flags).toEqual({
-            hm3: { templatePriority: 0 },
+            hm3: { shortcode: "trainingsword", templatePriority: 0 },
         });
     });
 
     it("writes no template flag on an item that is not a template", () => {
         expect(packDocs(root, "items-sohl").Broadsword.system.templatePriority).toBeNull();
-        expect(packDocs(root, "items-hm3").Broadsword.flags).toEqual({});
+        expect(packDocs(root, "items-hm3").Broadsword.flags).toEqual({
+            hm3: { shortcode: "broadsword" },
+        });
     });
 
     it("compiles every note's prose into the one JournalEntry pack", () => {
@@ -795,6 +895,125 @@ Seeing what is not there.
         },
         SUBPROCESS_TEST_TIMEOUT,
     );
+});
+
+describe("HM3 catalogue models", () => {
+    it(
+        "embeds a local compiled catalogue item",
+        () => {
+            const root = dualRepo({
+                "Broadsword.md": SWORD,
+                "Aldric.md": KNIGHT.replace(
+                    "  type: character\n",
+                    "  type: character\n  items: [{model: weapongear-broadsword}]\n",
+                ),
+            });
+            roots.push(root);
+            const result = compile(root);
+            expect(result.errors).toBe(0);
+            const actor = packDocs(root, "actors-hm3")["Sir Aldric"];
+            expect(actor.items).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({
+                        name: "Broadsword",
+                        type: "weapongear",
+                        system: expect.objectContaining({ weight: 5 }),
+                    }),
+                ]),
+            );
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it("preserves authored flags and template priority alongside the shortcode", () => {
+        const flags = Hm3Items.prototype.commonFlags.call(Object.create(Hm3Items.prototype), {
+            shortcode: "blade",
+            data: { templatePriority: 2 },
+            hm3: { flags: { hm3: { custom: true }, other: { mark: true } } },
+        });
+        expect(flags).toEqual({
+            hm3: { custom: true, shortcode: "blade", templatePriority: 2 },
+            other: { mark: true },
+        });
+    });
+
+    it("embeds a foreign HM3 catalogue entry by its public model", () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "hm3-foreign-model-"));
+        try {
+            fs.writeFileSync(
+                path.join(root, "sword.json"),
+                JSON.stringify({
+                    _id: "AAAAAAAAAAAAAAAA",
+                    type: "weapongear",
+                    name: "Foreign Blade",
+                    flags: { hm3: { shortcode: "blade" } },
+                    system: { weight: 7 },
+                }),
+            );
+            const foreignSourceDirs = [{ dir: root, package: "hm3" }];
+            const catalogue = loadItemsMap([], foreignSourceDirs, "hm3");
+            const compiler = new Hm3Actors({
+                contentBase: ".",
+                dest: ".",
+                skipDirectories: [],
+                foreignSourceDirs,
+            });
+            const items = compiler.buildEmbeddedItems(
+                catalogue,
+                "actor0000000000",
+                {
+                    hm3: { items: [{ model: "hm3-hm3-weapongear-blade" }] },
+                },
+                "test",
+            );
+            expect(compiler.errorCount).toBe(0);
+            expect(items).toHaveLength(1);
+            expect(items[0]).toMatchObject({
+                name: "Foreign Blade",
+                type: "weapongear",
+                system: { weight: 7 },
+            });
+            expect(items[0]).not.toHaveProperty("model");
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("rejects a model and type on a keyed override", () => {
+        const compiler = new Hm3Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+        const report = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
+        compiler.buildEmbeddedItems(
+            new Map(),
+            "actor0000000000",
+            {
+                data: { items: [{ key: "blade", kind: "weapon", name: "Blade" }] },
+                hm3: { items: [{ key: "blade", model: "weapongear-blade", type: "weapongear" }] },
+            },
+            "test",
+        );
+        expect(report).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.objectContaining({ rule: "actor.item-model-type-conflict" }),
+        );
+        expect(compiler.errorCount).toBe(1);
+    });
+
+    it.each([
+        [null, "actor.item-entry-invalid"],
+        [{ name: "Missing" }, "actor.item-type-required"],
+        [{ model: "weapongear-blade", type: "weapongear" }, "actor.item-model-type-conflict"],
+    ])("reports a registered rule for invalid HM3 entries", (entry, rule) => {
+        const compiler = new Hm3Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+        const report = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
+        compiler.buildEmbeddedItems(
+            new Map(),
+            "actor0000000000",
+            { hm3: { items: [entry] } },
+            "test",
+        );
+        expect(compiler.errorCount).toBe(1);
+        expect(report).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ rule }));
+    });
 });
 
 describe("HM3's default art uses its current asset layout", () => {

@@ -3072,7 +3072,7 @@ Which of HM3's facts a note's summary panel carries, read off the same field lis
 
 ### `hm3.items`
 
-HM3's Item pass — the parts of compiling a note into an HM3 Item that are facts about HM3: the `description` key rendered from a note's `{#appearance}` section (the one HM3 Item field with nowhere else to put it), and the `flags.hm3.templatePriority` flag HM3's data model has no field for. There is no HM3 equivalent of SoHL's `docHtml` — the prose still compiles into its JournalEntry, it just isn't addressed from the item.
+HM3's Item pass — the parts of compiling a note into an HM3 Item that are facts about HM3: the `description` key rendered from a note's `{#appearance}` section (the one HM3 Item field with nowhere else to put it), and the `flags.hm3.templatePriority` and `flags.hm3.shortcode` flags HM3's data model has no fields for. The shortcode is the handle a being's `model:` resolves against. There is no HM3 equivalent of SoHL's `docHtml` — the prose still compiles into its JournalEntry, it just isn't addressed from the item.
 
 | Export     | Signature        | Returns | Use it when                                                        |
 | ---------- | ---------------- | ------- | ------------------------------------------------------------------ |

@@ -240,24 +240,13 @@ export function publicSystemSkillReferences(fm, { system, authoredItems } = {}) 
                         (fm.package && tuple.package !== hidden.package),
                 );
             };
-            out[key].items = block.items
-                .filter(
-                    (entry) =>
-                        !hasPrivateMarker(entry) &&
-                        !hasPrivateMarker(entry?.model) &&
-                        !privateSystemKeys.has(entry?.key) &&
-                        (!hiddenNeutralKeys.has(entry?.key) || independent(entry)),
-                )
-                .map((entry) => {
-                    if (system !== key || !hiddenNeutralKeys.has(entry?.key)) return entry;
-                    return Object.defineProperty(
-                        { ...entry },
-                        Symbol.for("package-build.independent-item"),
-                        {
-                            value: true,
-                        },
-                    );
-                });
+            out[key].items = block.items.filter(
+                (entry) =>
+                    !hasPrivateMarker(entry) &&
+                    !hasPrivateMarker(entry?.model) &&
+                    !privateSystemKeys.has(entry?.key) &&
+                    (!hiddenNeutralKeys.has(entry?.key) || independent(entry)),
+            );
         } else if (Object.hasOwn(block, "items")) delete out[key].items;
         if (Array.isArray(block.commonSkills))
             out[key].commonSkills = publicItemReferences(block.commonSkills);

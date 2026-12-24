@@ -48,7 +48,6 @@
 import { resolveName } from "../engine/helpers.mjs";
 import { buildFromFields, STRING } from "../engine/field-spec.mjs";
 import { SystemActorCompiler } from "../engine/actor-compiler.mjs";
-import { isSecretReference } from "../engine/secret-references.mjs";
 import { Hm3Items } from "./items.mjs";
 import { renderSection } from "../engine/anchored-sections.mjs";
 import { withDraftNotice } from "../engine/draft-notice.mjs";
@@ -233,35 +232,55 @@ export class Hm3Actors extends SystemActorCompiler {
      */
     buildEmbeddedItems(itemsMap, actorId, fm, ctx) {
         const declared = blockField(fm, this.system, "items", null);
+        const invalid = new Set();
+        const validated =
+            Array.isArray(declared) ?
+                declared.map((entry, index) => {
+                    if (
+                        !entry ||
+                        typeof entry !== "object" ||
+                        Array.isArray(entry) ||
+                        entry.model === undefined ||
+                        entry.type === undefined
+                    )
+                        return entry;
+                    this.noteError(
+                        `${ctx}: ${this.system}.items[${index}] states both ` +
+                            "`model` and `type`",
+                        { rule: "actor.item-model-type-conflict" },
+                    );
+                    this.errorCount++;
+                    invalid.add(index);
+                    return null;
+                })
+            :   declared;
         const { items, remaining, remainingIndices } = this.buildNeutralItems(
             itemsMap,
             actorId,
             fm,
-            declared,
+            validated,
             ctx,
         );
         if (!Array.isArray(declared)) return items;
 
-        const independentKeys = new Set(
-            (Array.isArray(declared) ? declared : [])
-                .filter((entry) => entry?.[Symbol.for("package-build.independent-item")] === true)
-                .map((entry) => entry.key),
-        );
         remaining.forEach((entry, at) => {
             const index = remainingIndices[at];
-            if (!entry || typeof entry !== "object") {
-                this.noteError(`${ctx}: ${this.system}.items[${index}] is not an object`);
+            if (invalid.has(index)) return;
+            if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+                this.noteError(`${ctx}: ${this.system}.items[${index}] is not an object`, {
+                    rule: "actor.item-entry-invalid",
+                });
                 this.errorCount++;
                 return;
             }
             const { model, shortcode, type, key: _key, ...rest } = entry;
-            const lookup = model != null && (isSecretReference(model) || independentKeys.has(_key));
-            const read = lookup ? this.readModel(model, index, ctx) : null;
-            if (lookup && !read) return;
-            if (!lookup && model != null) rest.model = model;
+            const read = model === undefined ? null : this.readModel(model, index, ctx);
+            if (model !== undefined && !read) return;
             const effectiveType = read?.type ?? type;
             if (!effectiveType) {
-                this.noteError(`${ctx}: ${this.system}.items[${index}] missing type`);
+                this.noteError(`${ctx}: ${this.system}.items[${index}] missing type`, {
+                    rule: "actor.item-type-required",
+                });
                 this.errorCount++;
                 return;
             }

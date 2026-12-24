@@ -6145,6 +6145,16 @@ An empty `icon: ""` is an error, as it is on a note.
 **`data:` reaches no compiled document.** It is where a note names art, and a
 compiled Item has `img` instead; the container is read and goes no further.
 
+An HM3 being can name an HM3 catalogue item in `hm3.items` with a `model`
+Address. The Address supplies the item type, so an entry stating `model` does
+not also state `type`. HM3 items carry their shortcode in `flags.hm3.shortcode`.
+
+```yaml
+hm3:
+  items:
+    - model: weapongear-broadsword
+```
+
 #### Identifying a being's embedded items
 
 Each entry in `sohl.items` compiles into one embedded Item, and its `_id` is

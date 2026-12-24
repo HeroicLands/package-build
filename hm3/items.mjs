@@ -67,7 +67,7 @@ export class Hm3Items extends SystemItemCompiler {
 
     /**
      * The `flags` HM3 writes on an item: whatever the note authors, plus the
-     * template priority.
+     * template priority and shortcode.
      *
      * The same statement the Actor pass records, through the same
      * {@link module:hm3/template-priority.templateFlags} — see that module for
@@ -78,6 +78,11 @@ export class Hm3Items extends SystemItemCompiler {
      * @returns {object} The flags to emit.
      */
     commonFlags(fm) {
-        return templateFlags(fm, this.system);
+        const flags = templateFlags(fm, this.system);
+        if (!fm.shortcode) return flags;
+        return {
+            ...flags,
+            [this.system]: { ...flags[this.system], shortcode: fm.shortcode },
+        };
     }
 }

@@ -11,7 +11,7 @@ import path from "node:path";
 import { completeAddress } from "../engine/address.mjs";
 import { loadItemsMap } from "../engine/actor-compiler.mjs";
 import { foreignItemCatalogDirs, itemPackManifest } from "../engine/foreign-catalog.mjs";
-import { loadPackConfig } from "../engine/pack-config.mjs";
+import { configFromData, loadPackConfig } from "../engine/pack-config.mjs";
 import { checkAuthoredSystemData } from "../engine/schema-check.mjs";
 import { Items } from "../sohl/items.mjs";
 import { systemItemEntries } from "../engine/system-item-entries.mjs";
@@ -98,6 +98,7 @@ describe("system item entries", () => {
 
 import { Actors } from "../sohl/actors.mjs";
 import { Hm3Actors } from "../hm3/actors.mjs";
+import { Hm3Items } from "../hm3/items.mjs";
 
 it("propagates receiving-schema findings from the indexed model compiler", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "item-model-schema-"));
@@ -1206,7 +1207,6 @@ it.each(["weapon", "same-skill"])(
                     {
                         key: "trained",
                         model: hm3Model,
-                        type: variant === "weapon" ? "weapongear" : "skill",
                         name: variant === "weapon" ? "Public blade" : "Hidden skill",
                     },
                 ],
@@ -1261,7 +1261,7 @@ it.each(["weapon", "same-skill"])(
     },
 );
 
-it("keeps an ordinary HM3 inline item independent of its model catalog", () => {
+it("compiles an ordinary HM3 inline item without a model catalog", () => {
     const compiler = new Hm3Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
     const fm = {
         hm3: {
@@ -1269,7 +1269,6 @@ it("keeps an ordinary HM3 inline item independent of its model catalog", () => {
                 {
                     type: "weapongear",
                     name: "Blade",
-                    model: "weapongear-absent",
                     system: { shortcode: "blade" },
                 },
             ],
@@ -1526,4 +1525,102 @@ describe("derived skill parent on embedded items", () => {
             }
         }
     });
+});
+
+it("compiles an HM3 actor from a foreign module's compiled catalogue item", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "hm3-module-catalogue-"));
+    try {
+        fs.writeFileSync(
+            path.join(root, "package.json"),
+            JSON.stringify({ name: "hl-commons", version: "1.0.0" }),
+        );
+        const producerConfig = configFromData(
+            {
+                contentPackage: "commons",
+                packageKind: "modules",
+                compatibility: { minimum: "14", verified: "14.367" },
+                stats: { lastModifiedBy: "hm3testbuild00000" },
+                systems: { hm3: { compatibility: { verified: "1.6.3" } } },
+                itemBuilders: "hm3",
+                packs: [{ name: "items-hm3", type: "Item", system: "hm3" }],
+            },
+            path.join(root, "package-build.config.yaml"),
+        );
+        const producer = new Hm3Items({ contentBase: root, dest: root, skipDirectories: [] });
+        producer.corpus = { config: producerConfig };
+        const sword = producer.buildEntry(
+            {
+                id: "sword00000000000",
+                package: "commons",
+                type: "weapongear",
+                shortcode: "brdswd",
+                name: { full: "Broadsword" },
+                data: { weight: 5, value: 400 },
+                hm3: { type: "weapongear" },
+            },
+            "",
+        );
+        expect(producer.errorCount).toBe(0);
+        expect(sword).toMatchObject({
+            type: "weapongear",
+            flags: { hm3: { shortcode: "brdswd" } },
+            system: { weight: 5, value: 400 },
+        });
+        const cache = path.join(root, "cache");
+        const moduleCache = path.join(cache, "hl-commons@1.0.0");
+        const packDir = path.join(moduleCache, "items", "items-hm3");
+        fs.mkdirSync(packDir, { recursive: true });
+        fs.writeFileSync(path.join(packDir, "sword.json"), JSON.stringify(sword));
+        fs.writeFileSync(
+            path.join(moduleCache, "item-packs.json"),
+            JSON.stringify(itemPackManifest([{ name: "items-hm3", type: "Item", system: "hm3" }])),
+        );
+        fs.writeFileSync(path.join(moduleCache, ".complete"), "1.0.0\n");
+        const config = {
+            ...loadPackConfig(),
+            paths: { foreignCache: cache },
+            relationships: {
+                requires: [
+                    {
+                        id: "hl-commons",
+                        contentPackage: "commons",
+                        manifest: "https://example.com/module.json",
+                        itemCatalog: true,
+                    },
+                ],
+            },
+        };
+        const foreignSourceDirs = foreignItemCatalogDirs(config, "hm3");
+        expect(foreignSourceDirs).toEqual([
+            expect.objectContaining({ package: "commons", system: "hm3", dir: packDir }),
+        ]);
+        const catalogue = loadItemsMap([], foreignSourceDirs, "hm3");
+        const consumer = new Hm3Actors({
+            contentBase: root,
+            dest: root,
+            skipDirectories: [],
+            foreignSourceDirs,
+        });
+        const actor = consumer.buildActor(
+            catalogue,
+            {
+                id: "actor0000000000",
+                type: "being",
+                shortcode: "hero",
+                name: { full: "Hero" },
+                hm3: { type: "character", items: [{ model: "commons-hm3-weapongear-brdswd" }] },
+            },
+            "",
+        );
+        expect(consumer.errorCount).toBe(0);
+        expect(actor.items).toHaveLength(1);
+        expect(actor.items[0]).toMatchObject({
+            name: sword.name,
+            type: sword.type,
+            system: { weight: 5, value: 400 },
+        });
+        expect(actor.items[0]).not.toHaveProperty("model");
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
 });
