@@ -123,19 +123,33 @@ const VOID_ELEMENTS = new Set([
 /** A word: letters, marks and digits, joined by apostrophes and hyphens. */
 const WORD = /[\p{L}\p{M}\p{N}]+(?:['‘’ʼ\-‐‑][\p{L}\p{M}\p{N}]+)*/gu;
 
-/**
- * Text a run never reaches into: a Foundry enricher (`@UUID[…]{…}` and every
- * other `@Name[…]` form, with its label), a URL and an email address.
- */
-const PROTECTED = [
-    /@[A-Za-z]+\[[^\]]*\](?:\{[^}]*\})?/g,
+/** A Foundry enricher's type, target and optional label. */
+const FOUNDRY_ENRICHER = /@([A-Za-z]+)\[([^\]]*)\](?:\{([^}]*)\})?/g;
+
+/** Addresses left intact in prose. */
+const PROTECTED_ADDRESSES = [
     /\b[A-Za-z][A-Za-z0-9+.-]*:\/\/\S+/g,
     /\bwww\.\S+/gi,
     /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g,
 ];
 
-/** A heading's trailing `{…}` attribute suffix. */
-const HEADING_SUFFIX = /\s*\{[^{}]*\}\s*$/;
+/**
+ * Ranges occupied by URLs, email addresses or enrichers.
+ * @param {string} text - The text to scan.
+ * @param {RegExp[]} patterns - Global patterns for the protected forms.
+ * @returns {Array<{start: number, end: number}>} The protected ranges.
+ */
+function protectedRanges(text, patterns) {
+    return patterns.flatMap((pattern) =>
+        [...text.matchAll(pattern)].map((match) => ({
+            start: match.index,
+            end: match.index + match[0].length,
+        })),
+    );
+}
+
+/** A heading's trailing attribute suffix, excluding an enricher label after `]`. */
+const HEADING_SUFFIX = /(?<!\])\s*\{[^{}]*\}\s*$/;
 
 /** A possessive ending a word. */
 const POSSESSIVE = /['’]s$/u;
@@ -467,12 +481,7 @@ export function selectRomandonRuns(
 ) {
     if (!selection.forms.size) return [];
     const source = String(text);
-    const kept = PROTECTED.flatMap((pattern) =>
-        [...source.matchAll(pattern)].map((match) => ({
-            start: match.index,
-            end: match.index + match[0].length,
-        })),
-    );
+    const kept = protectedRanges(source, [FOUNDRY_ENRICHER, ...PROTECTED_ADDRESSES]);
     const words = [...source.matchAll(WORD)]
         .map((match) => ({ start: match.index, end: match.index + match[0].length }))
         .filter((word) => !kept.some((range) => word.start < range.end && range.start < word.end));
@@ -624,6 +633,7 @@ export function romandonPlugin(md) {
             if (blocks.some((entry) => entry.literal)) continue;
             token.children = selectChildren(token.children, selection, Token, {
                 heading: state.tokens[index - 1]?.type === "heading_open",
+                foundryJournal: state.env.foundryJournal,
             });
         }
     });
@@ -636,12 +646,16 @@ export function romandonPlugin(md) {
  * @param {object[]} children - The children.
  * @param {RomandonSelection} selection - The forms.
  * @param {any} Token - markdown-it's token class.
- * @param {{heading?: boolean}} [where] - `heading` when the children are a
- *   heading's, whose last text may end in a `{…}` attribute suffix that is
- *   left as written.
+ * @param {{heading?: boolean, foundryJournal?: boolean}} [where] - Whether to skip
+ *   a heading's attribute suffix or write mixed-label markers for journal views.
  * @returns {object[]} The new children.
  */
-function selectChildren(children, selection, Token, { heading = false } = {}) {
+function selectChildren(
+    children,
+    selection,
+    Token,
+    { heading = false, foundryJournal = false } = {},
+) {
     const out = [];
     // Each open construct, and what it makes of the text inside it.
     const stack = [];
@@ -739,24 +753,36 @@ function selectChildren(children, selection, Token, { heading = false } = {}) {
                     heading && at === children.length - 1 ?
                         child.content.search(HEADING_SUFFIX)
                     :   -1;
-                const runs = selectRomandonRuns(
-                    suffix < 0 ? child.content : child.content.slice(0, suffix),
-                    selection,
-                    { inLink: stack.some((entry) => entry.type === "link_close") },
-                );
-                const enrichers = [];
                 const searchable = suffix < 0 ? child.content : child.content.slice(0, suffix);
-                for (const match of searchable.matchAll(/@UUID\[[^\]]+\]\{([^}]*)\}/g)) {
-                    const label = match[1];
+                const inLink = stack.some((entry) => entry.type === "link_close");
+                const mayMarkLink =
+                    foundryJournal && !inLink && !stack.some((entry) => entry.html === "a");
+                /** @type {Array<{start: number, end: number, linkLabel?: string}>} */
+                const runs = selectRomandonRuns(searchable, selection, { inLink });
+                let addresses;
+                for (const match of searchable.matchAll(FOUNDRY_ENRICHER)) {
+                    const [, type, target, label] = match;
+                    if (type !== "UUID" || !target || !label) continue;
+                    const start = match.index;
+                    addresses ??= protectedRanges(searchable, PROTECTED_ADDRESSES);
+                    if (addresses.some((address) => address.start < start && start < address.end))
+                        continue;
                     const selected = selectRomandonRuns(label, selection, { inLink: true });
+                    if (!selected.length) continue;
+                    const end = start + match[0].length;
                     if (
                         selected.length === 1 &&
                         selected[0].start === 0 &&
                         selected[0].end === label.length
                     )
-                        enrichers.push({ start: match.index, end: match.index + match[0].length });
+                        runs.push({ start, end });
+                    else if (mayMarkLink)
+                        runs.push({
+                            start,
+                            end,
+                            linkLabel: JSON.stringify({ label, runs: selected }),
+                        });
                 }
-                runs.push(...enrichers);
                 runs.sort((a, b) => a.start - b.start);
                 if (!runs.length) {
                     out.push(child);
@@ -771,8 +797,15 @@ function selectChildren(children, selection, Token, { heading = false } = {}) {
                 };
                 for (const run of runs) {
                     if (run.start > cursor) out.push(piece(child.content.slice(cursor, run.start)));
+                    const open = marker(
+                        run.linkLabel === undefined ? "romandon_open" : "romandon_link_open",
+                        1,
+                        child.level,
+                    );
+                    if (run.linkLabel !== undefined)
+                        open.attrSet("data-sohl-rmn-link", run.linkLabel);
                     out.push(
-                        marker("romandon_open", 1, child.level),
+                        open,
                         piece(child.content.slice(run.start, run.end)),
                         marker("romandon_close", -1, child.level),
                     );

@@ -828,6 +828,7 @@ function buildFigurePageFields(figure, page, pageId, footnoteNumbers, resolveRol
         pageId,
         resolveRole,
         runs,
+        { foundryJournal: true },
     );
     return {
         name: figure.label || pageNameText(figure.caption),
@@ -903,6 +904,7 @@ export function buildPages(rawPages, entryId, noteName, figures, resolveRole, ru
                                     pageId,
                                     resolveRole,
                                     runs,
+                                    { foundryJournal: true },
                                 )
                             :   "",
                     },

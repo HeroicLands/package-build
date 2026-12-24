@@ -202,10 +202,26 @@ function localAssetImageInfo() {
  *   languages, faces and maps. Given, text marked with `lang=`, `font=` and
  *   `enc=` is rewritten first, so it is tagged for its language, mapped and
  *   set in its font.
+ * @param {{foundryJournal?: boolean}} [options] - Mark mixed UUID labels for journal views.
  * @returns {string} The rendered HTML.
  */
-export function renderFoundryMarkdown(body, figures, footnoteNumbers, docId, resolveRole, runs) {
-    return renderer.render(body, { runs, figures, resolveRole, footnoteNumbers, docId });
+export function renderFoundryMarkdown(
+    body,
+    figures,
+    footnoteNumbers,
+    docId,
+    resolveRole,
+    runs,
+    { foundryJournal = false } = {},
+) {
+    return renderer.render(body, {
+        runs,
+        figures,
+        resolveRole,
+        footnoteNumbers,
+        docId,
+        foundryJournal,
+    });
 }
 
 /**

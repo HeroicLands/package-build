@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { createRenderer } from "../engine/content-render.mjs";
 import { homepageRomandonSelection, packageSite } from "../engine/site-render.mjs";
+import { buildJournalEntry } from "../engine/journals.mjs";
 import { runContext } from "../engine/content-scripts.mjs";
 import { bookTypstPreamble, markdownToTypst } from "../engine/pdf-render.mjs";
 import {
@@ -733,6 +734,80 @@ describe("rendered body text", () => {
         expect(foundry(link)).toContain(`<span class="rmn">${link}</span>`);
         expect(foundry("@UUID[JournalEntry.abc]{Tantsou}")).not.toContain(ROMANDON_CLASS);
         expect(foundry("@UUID[JournalEntry.abc]{Dun Valley}")).not.toContain(ROMANDON_CLASS);
+    });
+
+    it("records only the selected ranges of an intact journal content link", () => {
+        const label = '🧭 Dun & "Khelathu"';
+        const source = `Before @UUID[JournalEntry.abc#heading]{${label}} after.`;
+        const rendered = buildJournalEntry({
+            id: "0000000000000000",
+            name: "Directions",
+            markdown: source,
+            runs: ctx,
+        }).pages[0].text.content;
+        expect(rendered).toContain(
+            String.raw`<span data-sohl-rmn-link="{&quot;label&quot;:&quot;🧭 Dun &amp; \&quot;Khelathu\&quot;&quot;,` +
+                '&quot;runs&quot;:[{&quot;start&quot;:3,&quot;end&quot;:6},{&quot;start&quot;:10,&quot;end&quot;:18}]}">' +
+                "@UUID[JournalEntry.abc#heading]{🧭 Dun &amp; &quot;Khelathu&quot;}</span>",
+        );
+    });
+
+    it("limits partial labels to journal prose that retains an intact UUID link", () => {
+        const link = "@UUID[JournalEntry.abc]{Dun Valley}";
+        const journal = (markdown: string) =>
+            buildJournalEntry({
+                id: "0000000000000000",
+                name: "Directions",
+                markdown,
+                runs: ctx,
+            }).pages[0].text.content;
+        expect(journal(link)).toContain("data-sohl-rmn-link");
+        expect(journal(`A route.\n\n### To ${link}`)).toContain("data-sohl-rmn-link");
+        expect(journal("@UUID[JournalEntry.abc]{Dun}")).toContain(
+            '<span class="rmn">@UUID[JournalEntry.abc]{Dun}</span>',
+        );
+        for (const source of [
+            `\`${link}\``,
+            `[${link}]{.ipa}`,
+            `[${link}](https://example.org/)`,
+            '<a href="https://example.org/">' + link + "</a>",
+            "@UUID[JournalEntry.abc]{Dun *Valley*}",
+            "@UUID[JournalEntry.abc]{Tantsou Valley}",
+            "@Compendium[demo.notes.abc]{Dun Valley}",
+            "@Embed[JournalEntry.abc]{Dun Valley}",
+            `@Embed[JournalEntry.abc]{${link}}`,
+        ])
+            expect(journal(source), source).not.toContain("data-sohl-rmn-link");
+        for (const target of ["web", "preview", "foundry"])
+            expect(createRenderer(target).render(link, { runs: ctx })).not.toContain(
+                "data-sohl-rmn-link",
+            );
+        expect(
+            createRenderer("preview", { source: true }).render(link, { runs: ctx }),
+        ).not.toContain("data-sohl-rmn-link");
+        expect(book(link)).not.toContain("data-sohl-rmn-link");
+    });
+
+    it("preserves addresses around Foundry journal link syntax", () => {
+        const journal = (markdown: string) =>
+            buildJournalEntry({
+                id: "0000000000000000",
+                name: "Directions",
+                markdown,
+                runs: ctx,
+            }).pages[0].text.content;
+        for (const source of [
+            "https://example.org/@UUID[JournalEntry.abc]{Dun,Valley}",
+            "www.example.org/@UUID[JournalEntry.abc]{Dun}",
+        ])
+            expect(journal(source)).toBe(`<p>${source}</p>\n`);
+
+        const email = "Dun@example.org";
+        const content = journal(`${email} @UUID[JournalEntry.abc]{Dun,Valley}`);
+        expect(content).toContain(`<p>${email} <span data-sohl-rmn-link=`);
+        expect(journal(`@UUID[JournalEntry.abc]{Dun and ${email}}`)).toContain(
+            "data-sohl-rmn-link",
+        );
     });
 
     it("leaves a bare URL and an email address whole", () => {

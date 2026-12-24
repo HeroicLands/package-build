@@ -348,6 +348,7 @@ function sourceMalformedAlerts(markdown) {
  * @typedef {object} RenderEnv
  * @property {import("./content-scripts.mjs").RunContext} [runs] - The package's
  *   languages, faces and maps.
+ * @property {boolean} [foundryJournal] - Mark mixed UUID labels in Foundry journal prose.
  * @property {Array<object>} [figures] - The note's numbered figures, from the
  *   figure scan expansion made: matched in order when they are as many as the
  *   text holds, by id otherwise.
@@ -504,6 +505,7 @@ export function createRenderer(target, options = {}) {
                             footnoteNumbers: env.footnoteNumbers,
                             docId: env.docId,
                             runs: env.runs,
+                            foundryJournal: target === "foundry" && env.foundryJournal,
                         }),
                     )
             ),

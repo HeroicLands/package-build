@@ -94,8 +94,7 @@ A form is matched by these rules:
   including [Merriam-Webster on fen](https://www.merriam-webster.com/dictionary/fen)
   and Cambridge on [moor](https://dictionary.cambridge.org/dictionary/english/moor)
   and [wold](https://dictionary.cambridge.org/dictionary/english/wold).
-  Declared English names remain in the body face in prose. A Foundry content link is selected when its full
-  label is a declared form; the link markup stays intact.
+  Declared English names remain in the body face in prose.
 - **The apostrophe form does not matter.** U+2019 and U+0027 match each other,
   so `Au’Khelathu` and `Au'Khelathu` are the same name.
 - **The longest form first.** Where `Tvurn` and `Tvurn Hal` are both declared,
@@ -133,9 +132,9 @@ whether a word is English; `data.english` supplies that declaration.
 - A link's address, an autolink, a bare URL such as
   `https://example.org/Khelathu` or `www.example.org/Khelathu`, and an email
   address.
-- A Foundry enricher in the text, such as `@UUID[…]{Khelathu}`,
-  `@Compendium[…]{…}` or `@Embed[…]`: the whole expression, its label
-  included, is left as written, so Foundry still reads it as a link.
+- A Foundry enricher's address or syntax. Only an `@UUID` label can be
+  selected. Every other enricher, including the labels of `@Compendium` and
+  `@Embed`, stays as written.
 - A name span marked with English, such as `[Khelathu]{.name lang=en}`.
 - An image's alternative text.
 - A run or a block in a script face or a generic font, and IPA.
@@ -260,6 +259,15 @@ digits.
 
 In the book, `book-span` passes a span carrying `rmn` through `book-romandon`, so
 the book has one hook for every Rómandon run.
+
+A Foundry UUID link whose entire label is selected is wrapped in `rmn`. In
+journal prose, a mixed label such as `@UUID[…]{Road to Khelathu}` carries a
+`data-sohl-rmn-link` marker on its wrapper. The marker stores a JSON object
+with the expected `label` and ordered `runs`. Each run has zero-based UTF-16
+offsets `start` (inclusive) and `end` (exclusive). The Song of Heroic Lands
+system uses the marker to style the selected text after Foundry creates the
+link. A missing marker or a changed label leaves the link in Foundry's own
+rendering.
 
 ## The face
 
