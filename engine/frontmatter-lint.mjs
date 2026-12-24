@@ -52,6 +52,7 @@
  * @module
  */
 
+import { romandonNameFields, romandonNameProblem } from "./name-romandon.mjs";
 import { seatRowOf } from "./settlement-seat.mjs";
 import { createExceptionTracker } from "./diagnostic-rules.mjs";
 import { createPackageDiagnosticRuleRegistry } from "./rule-registry.mjs";
@@ -1670,6 +1671,22 @@ export function lintNote(
                     ...ruleFields("frontmatter.name-demonym"),
                     message: "`name.demonym` must be a nonempty string",
                 });
+            }
+            for (const { value, path } of romandonNameFields(
+                name,
+                type,
+                fm.subType,
+                note.lang ?? fm.data?.lang,
+            )) {
+                const problem = romandonNameProblem(value);
+                if (problem)
+                    findings.push({
+                        file: note.file,
+                        ...positionOfFrontmatterPath(raw(), ["name", ...path]),
+                        severity: "warning",
+                        ...ruleFields("frontmatter.name-romandon"),
+                        message: `\`name.${path.join(".")}\` “${value}”: ${problem}`,
+                    });
             }
             const demonymScope = DEMONYM_SUBTYPES[type]?.includes(fm.subType) ?? false;
             if (!demonymScope) {

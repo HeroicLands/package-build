@@ -716,3 +716,11 @@ Language-run diagnostic columns count Unicode code points, so a supplementary
 character occupies one column. Source offsets and the SQL `runs.column` field
 use UTF-16 units for source indexing. An encoding-file finding retains that
 file's own location; a note's frontmatter offset is not added to it.
+
+### Rómandon name forms
+
+`frontmatter.name-romandon` warns when an in-world name form uses letters or
+marks outside the Rómandon rules. It checks the name forms and demonyms of
+cultures, peoples, polities, regions, settlements, and beings with an in-world
+language. English aliases are excluded. A full title is checked only when it
+equals a declared language form. Correct the form using the spelling guide.

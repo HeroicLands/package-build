@@ -48,6 +48,10 @@ export const FRONTMATTER_RULES = ownedBy(
             code: "frontmatter.name-language-map",
             description: "A language's map of names holds valid full, demonym and aliases forms.",
         },
+        {
+            code: "frontmatter.name-romandon",
+            description: "An in-world name follows the Rómandon letter and mark rules.",
+        },
         { code: "frontmatter.name-demonym", description: "A demonym is a nonempty string." },
         {
             code: "frontmatter.name-demonym-scope",

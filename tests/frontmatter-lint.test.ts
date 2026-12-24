@@ -1144,3 +1144,52 @@ it("names the declared reference type when a note-only address names a native it
         ]),
     );
 });
+
+describe("Rómandon name warnings", () => {
+    const check = (name: object, type = "lore", subType = "culture", lang = "vil") =>
+        lintNote({ ...note(type, {}, { name, subType }), lang }, {
+            schemas: { [type]: [] },
+            languages: ["vil"],
+        } as any).filter((finding) => finding.rule === "frontmatter.name-romandon");
+
+    it("checks language forms and demonyms, but leaves an English title and aliases alone", () => {
+        const findings = check({
+            full: "City",
+            en: ["County"],
+            demonym: "Corlen",
+            vil: ["Pracchan", "Kûrbúl"],
+        });
+        expect(findings).toHaveLength(3);
+        expect(findings.every((finding) => finding.severity === "warning")).toBe(true);
+    });
+
+    it("checks a full title equal to a language form, and beings with an in-world language", () => {
+        expect(check({ full: "Corlen", vil: ["Corlen"] })).toHaveLength(2);
+        expect(check({ given: "Corlen" }, "being", "character", "vil")).toHaveLength(1);
+        expect(check({ given: "Corlen" }, "being", "character", "en")).toHaveLength(0);
+        expect(check({ vil: ["Corlen"] }, "skill", "craft")).toHaveLength(0);
+    });
+
+    it.each(["Khaǎan", "Kâan", "Kàra", "Kaü", "Káira", "Kò\u0301ra", "Siy", "Kaya"])(
+        "accepts %s",
+        (form) => {
+            expect(check({ vil: [form] })).toHaveLength(0);
+        },
+    );
+
+    it.each([
+        "Corlen",
+        "Xara",
+        "Germeryt",
+        "Ilmy-Za",
+        "Kûrbúl",
+        "Kêra",
+        "Kära",
+        "Kálá",
+        "Kǎaǐi",
+        "Ká'lé",
+        "Kara😀",
+    ])("warns for %s", (form) => {
+        expect(check({ vil: [form] })).toHaveLength(1);
+    });
+});
