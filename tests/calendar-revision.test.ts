@@ -291,7 +291,7 @@ describe("calendar year eras and named formats", () => {
         ).toBe("1.1:143005");
     });
 
-    it("requires one null era and one year-one era, and rejects duplicate starts", () => {
+    it("allows at most one null era, requires a year-one era, and rejects duplicate starts", () => {
         const bad = {
             ...calendar,
             fm: {

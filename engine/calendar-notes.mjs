@@ -1110,13 +1110,13 @@ export function compileCalendar({ note, invariants, contentPackage, dateContext 
     if (dayNameError) throw new RangeError(dayNameError.message);
     const starts = Array.isArray(data.eras) ? data.eras.map((era) => era?.start) : [];
     if (
-        starts.filter((start) => start === null).length !== 1 ||
+        starts.filter((start) => start === null).length > 1 ||
         starts.filter((start) => start === 1).length !== 1 ||
         starts.some((start) => start !== null && (!Number.isSafeInteger(start) || start < 1)) ||
         new Set(starts).size !== starts.length
     )
         throw new RangeError(
-            "data.eras needs one null start, one year-one start, and distinct positive year starts",
+            "data.eras permits at most one null start and needs one year-one start and distinct positive year starts",
         );
     const formatError = checkCalendarDateFormats(note).find(
         (finding) => finding.severity === "error",

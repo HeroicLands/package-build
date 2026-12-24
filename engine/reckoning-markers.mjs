@@ -130,12 +130,12 @@ export function resolveReckoningMarkers(index, daysPerYear) {
     for (const { note, declared, epochOffset } of calendarRows) {
         const nullRows = declared.filter((row) => row.start === null);
         const firstRows = declared.filter((row) => row.start === 1);
-        if (nullRows.length !== 1)
+        if (nullRows.length > 1)
             error(
                 note,
                 nullRows[0]?.position ?? 0,
                 "start",
-                "a calendar needs exactly one start: null era before year 1",
+                "a calendar permits at most one start: null era before year 1",
                 "calendar.era-before-required",
             );
         if (firstRows.length !== 1)

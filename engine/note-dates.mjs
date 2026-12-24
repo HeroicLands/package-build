@@ -683,6 +683,19 @@ export function formatDateInCalendar(date, reference, context, formatName, optio
         throw Object.assign(new RangeError(`date falls outside calendar era ${name}`), {
             rule: "calendar.date-outside-era",
         });
+    if (
+        !chosen &&
+        date?.known &&
+        Number.isSafeInteger(date.canonicalYear) &&
+        Number.isSafeInteger(context?.daysPerYear) &&
+        eras.length &&
+        !eras.some((era) => era.beforeEra) &&
+        canonicalDayOffset(date.canonicalYear, date.canonicalDay ?? 1, 1, context.daysPerYear) <
+            Math.min(...eras.map((era) => era.startOffset))
+    )
+        throw Object.assign(new RangeError(`date falls outside calendar ${name}`), {
+            rule: "calendar.date-outside",
+        });
     return formatNoteDate(date, chosen, context?.daysPerYear, formatName, options);
 }
 

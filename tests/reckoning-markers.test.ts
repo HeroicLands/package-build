@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { checkCalendarNote, compileCalendar } from "../engine/calendar-notes.mjs";
 import { dateFromCalendar, dateToCalendar } from "../engine/date-conversion.mjs";
-import { parseNoteDate } from "../engine/note-dates.mjs";
+import { formatDateInCalendar, parseNoteDate } from "../engine/note-dates.mjs";
 import { reckoningContext, resolveReckoningMarkers } from "../engine/reckoning-markers.mjs";
 
 const months = [
@@ -48,6 +48,27 @@ describe("reckoning markers", () => {
             "positive year",
         );
         expect(context.markers.get("VR")?.era).toBe("commoncal.founding");
+    });
+
+    it("bounds a reckoning with no before-era at its epoch", () => {
+        const note = calendar(eras.filter((era) => era.start !== null), "thalorna", "720.10");
+        const context = { ...resolveReckoningMarkers({ notes: [note] }, 365), daysPerYear: 365 };
+        expect(context.findings).toEqual([]);
+        expect(checkCalendarNote(note, { index: { notes: [world, note] } })).toEqual([]);
+        const compiled = compileCalendar({
+            note,
+            invariants: { year: { days: 365 } },
+            dateContext: context,
+        });
+        expect(compiled.eras.founding.startYear).toBe(1);
+        expect(dateToCalendar("commoncal", "720.10", context)).toBe("1 First 1 VR");
+        expect(dateFromCalendar("commoncal", "1 First 1 VR", context)).toBe("720.10");
+        expect(
+            dateFromCalendar("commoncal", dateToCalendar("commoncal", "1420.10", context), context),
+        ).toBe("1420.10");
+        expect(() => dateToCalendar("commoncal", "720.9", context)).toThrow(/outside calendar/);
+        const earlier = parseNoteDate("720.9", context).date;
+        expect(() => formatDateInCalendar(earlier, "commoncal", context)).toThrow(/outside calendar/);
     });
 
     it("anchors calendar year one to the canonical epoch", () => {

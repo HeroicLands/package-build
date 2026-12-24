@@ -39,7 +39,7 @@ export const DATE_RUNTIME_RULES = ownedBy(PIPELINE_STAGES, [
     { code: "calendar.era-ambiguous", description: "A referenced calendar era resolves uniquely." },
     {
         code: "calendar.era-before-required",
-        description: "A calendar has exactly one era before its epoch.",
+        description: "A calendar has at most one era before its epoch.",
     },
     { code: "calendar.era-end-explicit", description: "An era ends at the start of the next era." },
     {
