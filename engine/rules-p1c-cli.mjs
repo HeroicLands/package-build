@@ -194,6 +194,11 @@ export const CLI_DIAGNOSTIC_RULES = ownedBy(
             description: "Shipping every Game-Icons icon needs an artwork archive.",
         },
         {
+            code: "config.art-game-icons-include",
+            description:
+                "Each extra icon has a unique shortcode in the declared archives and requires named shipping.",
+        },
+        {
             code: "config.art-archives-private",
             description: "Artwork archives are not combined with private artwork roots.",
         },

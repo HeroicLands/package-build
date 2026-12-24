@@ -480,6 +480,85 @@ describe("a package declaring an archive with the vendored collection", () => {
     });
 });
 
+describe("extra vendored icons for other packages", () => {
+    it("indexes and stages the union of named and included icons across archives", async () => {
+        const first = vendoredMembers();
+        const extra = "assets/vendor/game-icons/lorc/quick-slash.svg";
+        const second = { [extra]: first[extra] };
+        delete first[extra];
+        const f = archivePackage({
+            archives: [first, second],
+            gameIcons: { include: ["lorcquickslash", "lorcbolas"] },
+        });
+        expect(f.config.art.gameIcons.ship).toBe("named");
+        expect(Object.isFrozen(f.config.art.gameIcons.include)).toBe(true);
+        const session = await createContentSession({ config: f.config });
+        try {
+            expect(session.problems).toEqual([]);
+            const icons = session.records.filter((row: any) => row.type === "icon");
+            const expected = ["delapouitestairs", "lorcbolas", "lorcquickslash"];
+            expect(icons.map((row: any) => row.shortcode).sort()).toEqual(expected);
+            expect(
+                icons.find((row: any) => row.shortcode === "lorcquickslash").asset,
+            ).toMatchObject({
+                attribution: ["Lorc"],
+                source: `${extra}#sha256:${sha256(second[extra])}`,
+            });
+            const staged = await stage(f.root, f.config, session);
+            expect([...staged.keys()].sort()).toEqual(expected.map((code) => `icons/${code}.svg`));
+        } finally {
+            await session.dispose();
+        }
+    });
+
+    it("locates a missing vendored icon at its list entry even when an art master matches", async () => {
+        const f = archivePackage({
+            archives: [
+                vendoredMembers({
+                    "assets/masters/non-ai/icons/lorcnothing.svg": artIcon("Nothing"),
+                }),
+            ],
+            gameIcons: { ship: "named", include: ["lorcbolas", "lorcnothing"] },
+        });
+        const file = path.join(f.root, "package-build.config.yaml");
+        fs.writeFileSync(
+            file,
+            "art:\n  gameIcons:\n    include:\n      - lorcbolas\n      - lorcnothing\n",
+        );
+        await expect(createContentSession({ config: f.config })).rejects.toMatchObject({
+            file,
+            line: 5,
+            field: "art.gameIcons.include[1]",
+            message: expect.stringContaining("lorcnothing"),
+            rule: "config.art-game-icons-include",
+        });
+    });
+
+    it("refuses malformed lists, invalid shortcodes and repeated entries", () => {
+        for (const include of [null, "lorcbolas", {}])
+            expect(() => archivePackage({ gameIcons: { include } })).toThrow(
+                /art\.gameIcons\.include/,
+            );
+        for (const code of [null, 123, "", "Lorc", "icon-lorcbolas", "two words"])
+            expect(() => archivePackage({ gameIcons: { include: [code] } })).toThrow(
+                /art\.gameIcons\.include\[0\]/,
+            );
+        expect(() =>
+            archivePackage({ gameIcons: { include: ["lorcbolas", "lorcbolas"] } }),
+        ).toThrow(/include\[1\].*lorcbolas.*more than once/);
+    });
+
+    it("refuses include with all and requires an archive for listed icons", () => {
+        for (const include of [[], ["lorcbolas"]])
+            expect(() => archivePackage({ gameIcons: { ship: "all", include } })).toThrow(
+                /art\.gameIcons\.include.*all/,
+            );
+        expect(() =>
+            archivePackage({ archives: [], gameIcons: { include: ["lorcbolas"] } }),
+        ).toThrow(/art\.gameIcons\.include.*art\.archives/);
+    });
+});
+
 describe("a package shipping the whole vendored collection", () => {
     const everyIcon = [
         "delapouitestairs",

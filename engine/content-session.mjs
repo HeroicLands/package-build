@@ -33,6 +33,7 @@ import { loadPackConfig, configSourcePath, locateConfigError } from "./pack-conf
 import { privateArtRoots } from "./art-inputs.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { lintNoteStates } from "./stub-lint.mjs";
+import { canonicalKey } from "./address.mjs";
 import { encodeAddresses } from "./address-values.mjs";
 import { referencedIconShortcodes } from "./game-icons.mjs";
 
@@ -80,17 +81,19 @@ import { referencedIconShortcodes } from "./game-icons.mjs";
 export const CONTENT_TARGETS = Object.freeze(["index", "lint", "links", "compile"]);
 
 /**
- * The text of every captured content source and of the configuration file,
- * which name the vendored Game-Icons icons a package ships.
- * @param {object} config - The resolved configuration.
+ * Select the vendored icons named by notes, the configuration text or the explicit list.
+ * @param {import("../content-config.mjs").ContentBuildConfig} config - The resolved configuration.
  * @param {{sources: Map<string, {raw: string}>}} inventory - Captured sources.
- * @returns {string[]} The texts.
+ * @returns {Set<string> | "all"} The shortcodes to ship, or the full collection.
  */
-function packageSourceTexts(config, inventory) {
+function packageIconShortcodes(config, inventory) {
+    if (config.art?.gameIcons?.ship === "all") return "all";
     const texts = [...inventory.sources.values()].map((source) => source.raw);
     const file = configSourcePath(config);
     if (file && fs.existsSync(file)) texts.push(fs.readFileSync(file, "utf8"));
-    return texts;
+    const named = referencedIconShortcodes(texts);
+    for (const shortcode of config.art?.gameIcons?.include ?? []) named.add(shortcode);
+    return named;
 }
 
 /** Register only authored note identities with an exception stage.
@@ -211,13 +214,25 @@ async function createContentSessionInternal(
                 componentRoots,
                 gameIcons: archives && {
                     scratch: new Map(archives.map((archive) => [archive.root, archive.scratch])),
-                    referenced:
-                        config.art?.gameIcons?.ship === "all" ?
-                            "all"
-                        :   referencedIconShortcodes(packageSourceTexts(config, inventory)),
+                    referenced: packageIconShortcodes(config, inventory),
                 },
             })
         :   { masters: new Map(), findings: [], paths: [] };
+    // A broken archive can prevent collection of a listed icon. Report the archive error first.
+    if (!art.findings.length && config.art?.gameIcons?.include) {
+        for (const [index, shortcode] of config.art.gameIcons.include.entries()) {
+            const address = canonicalKey(config.contentPackage, "none", "icon", shortcode);
+            if (art.masters.get(address)?.gameIcon) continue;
+            const field = `art.gameIcons.include[${index}]`;
+            const error = Object.assign(
+                new TypeError(
+                    `package-build config: \`${field}\` names \`${shortcode}\`, which is absent from the vendored icons in \`art.archives\`.`,
+                ),
+                { field, rule: "config.art-game-icons-include" },
+            );
+            throw locateConfigError(error, configSourcePath(config));
+        }
+    }
     const fingerprint = (file) => {
         const stat = fs.statSync(file, { throwIfNoEntry: false });
         return stat ? `${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}` : "absent";

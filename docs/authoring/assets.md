@@ -477,16 +477,28 @@ data:
 ![[icon-lorcbolas|Bolas]]{size=small}
 ```
 
-**Only named icons ship.** The collection holds several thousand icons. Shipping
-all of them would put every one in the Foundry package, its asset set and the
-website ZIP of every package that declares the release. So the build takes an
-icon only when a note or the configuration file names it. A name is
-`icon-<shortcode>`, the icon's complete address, or its deployed path,
-`icons/<shortcode>.svg`. The build reads every note under the content tree for
-names, item notes included. An icon that no note names is not indexed, staged or
-published. This rule covers the Game-Icons collection only. Every icon master
-under `assets/masters/ai/icons/` or `assets/masters/non-ai/icons/` ships, named
-or not.
+**Shipping named icons.** By default, the build ships each vendored icon that
+a note or the configuration file names. A name can be `icon-<shortcode>`, the
+icon's complete address, or its deployed path, `icons/<shortcode>.svg`. The build
+reads every note under the content tree, including item notes. It also ships
+every icon master under `assets/masters/ai/icons/` or `assets/masters/non-ai/icons/`.
+
+**Sharing icons with other packages.** If another package needs an icon that
+your notes never use, list its shortcode under
+[`art.gameIcons.include`](../configuration.md#artgameicons). For example, the
+`sample` package can publish `sample-none-icon-lorcbolas` with this setting
+alongside its archive declarations.
+
+```yaml
+art:
+  gameIcons:
+    include: [lorcbolas]
+```
+
+Use lowercase letters and digits. Each shortcode must appear only once in the
+list and must match a vendored icon in a declared archive. The build indexes,
+stages and publishes each listed icon along with the icons your notes name.
+Omit `include` when you use `ship: all`.
 
 **Shipping the whole collection.** A system whose users create their own items
 may want every icon available. Setting `art.gameIcons.ship` to `all` in the

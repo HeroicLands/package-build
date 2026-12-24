@@ -702,7 +702,7 @@ art:
 
 ### `art.gameIcons`
 
-**Type:** object with `ship` · **Optional** · default `{ship: named}`.
+**Type:** object with `ship` and `include` · **Optional** · default `{ship: named}`.
 
 `ship` chooses which vendored Game-Icons icons a package ships from the
 archives in [`art.archives`](#artarchives). `named`, the default, ships only the
@@ -711,15 +711,23 @@ collection. Each icon has the same address, credit, drawing, source and
 conflict rules as a named icon, so a local `assets/icons/<shortcode>` file of
 the same shortcode is replaced with a warning.
 
+With `ship: named`, list extra icons under `include` when another package needs
+them. Use each icon's shortcode once, with only lowercase letters and digits.
+The build checks the list against the vendored icons across all declared
+archives. A local icon or an ordinary icon master cannot supply a listed icon.
+A note may also name a listed icon. The build ships one copy.
+
 ```yaml
 art:
   archives:
     - url: https://github.com/example/art-sample/releases/download/v1.0.0/originals.zip
       sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
   gameIcons:
-    ship: all
+    ship: named
+    include: [lorcbolas, delapouiteanvil]
 ```
 
+For the whole collection, set `ship: all` and omit `include`.
 The full collection holds 4,239 icons, so `all` adds 4,239 SVG files and about
 7 MB to the Foundry package, its asset set and the website ZIP. Use it only
 for a system whose users create their own items and want a wide choice of
@@ -727,11 +735,23 @@ icons. Every other package keeps `named`.
 
 > ``package-build config: `art.gameIcons` must be an object.``
 
-> ``package-build config: `art.gameIcons.<key>` is not a recognized option (expected one of: ship).``
+> ``package-build config: `art.gameIcons.<key>` is not a recognized option (expected one of: ship, include).``
 
 > ``package-build config: `art.gameIcons.ship` must be `named` (the icons the package names) or `all` (the whole vendored set).``
 
 > ``package-build config: `art.gameIcons.ship` is `all`, which needs an artwork archive in `art.archives` to hold the vendored set.``
+
+> ``package-build config: `art.gameIcons.include` cannot be combined with `ship: all`.``
+
+> ``package-build config: `art.gameIcons.include` must be a list of icon shortcodes.``
+
+> ``package-build config: `art.gameIcons.include` needs an artwork archive in `art.archives` to supply the listed icons.``
+
+> ``package-build config: `art.gameIcons.include[0]` must be an icon shortcode of lowercase letters and digits.``
+
+> ``package-build config: `art.gameIcons.include[1]` names `lorcbolas` more than once.``
+
+> ``package-build config: `art.gameIcons.include[0]` names `lorcnothing`, which is absent from the vendored icons in `art.archives`.``
 
 ### `art.masterRoots`
 
