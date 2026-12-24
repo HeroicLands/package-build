@@ -675,6 +675,7 @@ async function openDatabase(
         await connection.run(`CREATE SCHEMA IF NOT EXISTS ${WITH_STUBS_SCHEMA}`);
         await connection.run(`CREATE VIEW ${WITH_STUBS_SCHEMA}.notes AS SELECT * FROM entries`);
         for (const relation of [
+            "journals",
             "events",
             "names",
             "runs",
@@ -1028,10 +1029,10 @@ function withNameSort(record) {
 }
 
 /**
- * Create the two relations an index is read through, and the ladder one of them
+ * Create the note and documentation journal relations, and the ladder one of them
  * derives.
  *
- * **`entries` is every row**, stubs included, plus a derived `nameSort` column
+ * **`entries` is every note row**, stubs included, plus a derived `nameSort` column
  * (the note's `name.sort`, otherwise its `name.full`) and a derived `state`
  * column:
  *
@@ -1074,6 +1075,9 @@ async function createRelations(connection, file, records, prefix = "", audience 
             `CREATE VIEW ${prefix}entries AS SELECT NULL::VARCHAR AS package, NULL::VARCHAR AS type, NULL::VARCHAR AS shortcode, NULL::STRUCT("full" VARCHAR) AS name, NULL::VARCHAR AS state WHERE false`,
         );
         await connection.run(`CREATE VIEW ${prefix}notes AS SELECT * FROM ${prefix}entries`);
+        await connection.run(
+            `CREATE VIEW ${prefix}journals AS SELECT *, NULL::VARCHAR AS documents FROM ${prefix}entries`,
+        );
         return;
     }
     // Every record contributes its schema; only visible records contribute rows.
@@ -1120,8 +1124,21 @@ async function createRelations(connection, file, records, prefix = "", audience 
     const select =
         `SELECT *, CASE WHEN ${stub} THEN 'stub' WHEN ${draft} THEN 'draft' ` +
         `ELSE 'full' END AS state FROM (${read})`;
-    if (shared) await connection.run(`CREATE VIEW ${prefix}entries AS ${select}`);
-    else await createTableFromFile(connection, `${prefix}entries`, select);
+    // Documentation journals have their own rows in the index, but are not
+    // notes. Keep the same inferred columns and audience filtering for both.
+    const journal = columns.has("documents") ? "documents IS NOT NULL" : "false";
+    const entries = `SELECT * FROM (${select}) WHERE NOT (${journal})`;
+    const journals =
+        columns.has("documents") ?
+            `SELECT * FROM (${select}) WHERE ${journal}`
+        :   `SELECT *, NULL::VARCHAR AS documents FROM (${select}) WHERE false`;
+    if (shared) {
+        await connection.run(`CREATE VIEW ${prefix}entries AS ${entries}`);
+        await connection.run(`CREATE VIEW ${prefix}journals AS ${journals}`);
+    } else {
+        await createTableFromFile(connection, `${prefix}entries`, entries);
+        await createTableFromFile(connection, `${prefix}journals`, journals);
+    }
     await connection.run(
         `CREATE VIEW ${prefix}notes AS SELECT * FROM ${prefix}entries WHERE state <> 'stub'`,
     );

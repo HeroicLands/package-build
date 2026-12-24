@@ -12,6 +12,7 @@ import path from "node:path";
 
 import {
     RENDER_ALIASES,
+    createNotesDatabaseScope,
     findSqlBlocks,
     openNotesDatabase,
     prepareInlineSqlExpressions,
@@ -121,6 +122,113 @@ describe("finding `sql` directives", () => {
 });
 
 describe("querying the index", () => {
+    it("exposes documents when no journals are visible", async () => {
+        for (const records of [
+            [],
+            [
+                { type: "lore", shortcode: "open", address: { slug: "lore-open" } },
+                {
+                    type: "weapongear",
+                    shortcode: "secret",
+                    tags: ["gm"],
+                    address: { slug: "docweapongear-secret" },
+                    documents: "weapongear-secret",
+                },
+            ],
+        ]) {
+            const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sql-empty-journals-"));
+            const file = path.join(dir, "dependency.jsonl");
+            fs.writeFileSync(file, records.map((record) => JSON.stringify(record)).join("\n"));
+            const dependencies = [{ id: "other", file }];
+            const scope = createNotesDatabaseScope(records, { dependencies });
+            const standalone = await openNotesDatabase(records, {
+                dependencies,
+                audience: "public",
+            });
+            try {
+                for (const database of [standalone, await scope.database("public")])
+                    for (const relation of ["journals", "other.journals"])
+                        expect(
+                            (await runSqlQuery(database, `SELECT documents FROM ${relation}`)).rows,
+                        ).toEqual([]);
+            } finally {
+                await standalone.close();
+                scope.dispose();
+                fs.rmSync(dir, { recursive: true, force: true });
+            }
+        }
+    });
+
+    it("keeps documentation journals separate from local and dependency notes", async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sql-journals-"));
+        const file = path.join(dir, "dependency.jsonl");
+        const records = [
+            {
+                type: "weapongear",
+                shortcode: "sword",
+                address: { slug: "weapongear-sword" },
+                data: { category: "blade" },
+            },
+            {
+                type: "weapongear",
+                shortcode: "sword",
+                address: { slug: "docweapongear-sword" },
+                documents: "weapongear-sword",
+            },
+            { type: "weapongear", shortcode: "stub" },
+            {
+                type: "weapongear",
+                shortcode: "secret",
+                tags: ["gm"],
+                address: { slug: "docweapongear-secret" },
+                documents: "weapongear-secret",
+            },
+        ];
+        fs.writeFileSync(file, records.map((record) => JSON.stringify(record)).join("\n"));
+        const dependencies = [{ id: "other", file }];
+        const scope = createNotesDatabaseScope(records, { dependencies });
+        try {
+            for (const audience of ["all", "public"] as const) {
+                const standalone = await openNotesDatabase(records, { dependencies, audience });
+                try {
+                    for (const database of [standalone, await scope.database(audience)]) {
+                        for (const prefix of ["", "other."]) {
+                            const query = async (relation: string) =>
+                                (
+                                    await runSqlQuery(
+                                        database,
+                                        `SELECT shortcode FROM ${prefix}${relation} ORDER BY shortcode`,
+                                    )
+                                ).rows;
+                            expect(await query("notes")).toEqual([{ shortcode: "sword" }]);
+                            expect(await query("entries")).toEqual([
+                                { shortcode: "stub" },
+                                { shortcode: "sword" },
+                            ]);
+                            expect(await query("journals")).toEqual(
+                                audience === "all" ?
+                                    [{ shortcode: "secret" }, { shortcode: "sword" }]
+                                :   [{ shortcode: "sword" }],
+                            );
+                            expect(
+                                (
+                                    await runSqlQuery(
+                                        database,
+                                        `SELECT shortcode FROM ${prefix}notes WHERE data.category IS NULL`,
+                                    )
+                                ).rows,
+                            ).toEqual([]);
+                        }
+                    }
+                } finally {
+                    await standalone.close();
+                }
+            }
+        } finally {
+            scope.dispose();
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
     it("excludes GM notes from public local and dependency SQL relations", async () => {
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sql-gm-"));
         const dependency = path.join(dir, "dependency.jsonl");

@@ -196,7 +196,7 @@ it.each([true, false])(
                     "SELECT shortcode, data.government AS government FROM entries ORDER BY shortcode",
                 );
                 expect(result.rows.filter((row) => row.shortcode === "council")).toHaveLength(
-                    audience === "all" ? 2 : 0,
+                    audience === "all" ? 1 : 0,
                 );
                 expect(result.rows.find((row) => row.shortcode === "vale").government).toBe(
                     audience === "all" ? "demo-sohl-affiliation-council" : null,

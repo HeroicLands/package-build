@@ -3708,9 +3708,11 @@ ORDER BY data.category, name.full
 ```
 ````
 
-**`FROM notes`** is the content index: one row per note, plus one per
-documentation entry, so `type = 'miscgear'` selects the items and never their
-journals. A nested field is addressed exactly as a note authors it —
+**`FROM notes`** reads one row per non-stub note, so `type = 'miscgear'`
+selects the items and never their documentation journals. The `journals`
+relation holds those journal records separately; `documents` identifies the
+note each journal documents. Dependencies expose the same relation, for example
+`sohl.journals`. A nested field is addressed exactly as a note authors it —
 `sohl.weight`, `name.full`, `data.culture` — because the index is read as JSON and
 every nested object is inferred as a struct. A field a note type does not carry
 reads `NULL` rather than failing. `data.culture` is the one field that reads as
