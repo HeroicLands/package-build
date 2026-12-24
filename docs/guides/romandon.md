@@ -33,7 +33,6 @@ Text an author marks is selected whole.
   names English with `lang=en` (or an English language tag such as `en-US`).
   `[Khelathu]{.name lang=khe}` and `[Khelathu]{.name lang=la}` both carry `rmn`;
   `[The Gate]{.name lang=en}` takes no class, and nothing inside it is selected.
-  The name mark takes precedence over a matching `data.english` form.
 - **A span in one of the package's languages.** `[sathra]{lang=khe}` carries
   `rmn` when `khe` is a language the package configuration declares under
   `languages`, other than English, and the span is written in roman. A run set
@@ -76,10 +75,6 @@ select the demonym as a run. The plural is added whatever the people's own
 plural is: `Khelathi` declares `Khelathi` and `Khelathis`, and a demonym that
 already ends in `s` declares no second `s`.
 
-A matching `data.english` form takes precedence: while a note also declares the
-same spelling in `data.english`, that word stays in the body face, as the next
-section describes.
-
 A form is matched by these rules:
 
 - **Whole words only.** A word joined to another by an apostrophe or a hyphen is
@@ -94,7 +89,6 @@ A form is matched by these rules:
   including [Merriam-Webster on fen](https://www.merriam-webster.com/dictionary/fen)
   and Cambridge on [moor](https://dictionary.cambridge.org/dictionary/english/moor)
   and [wold](https://dictionary.cambridge.org/dictionary/english/wold).
-  Declared English names remain in the body face in prose.
 - **The apostrophe form does not matter.** U+2019 and U+0027 match each other,
   so `Au’Khelathu` and `Au'Khelathu` are the same name.
 - **The longest form first.** Where `Tvurn` and `Tvurn Hal` are both declared,
@@ -110,19 +104,6 @@ A form is matched by these rules:
 
 Prose means paragraphs, list items, quotations, table cells, headings, footnotes
 and the text of a link.
-
-### English words stay English
-
-A people's demonym is `name.demonym`, a Rómandon word. A culture, folk,
-polity, region or settlement note may state its English pronunciation in
-`data.english.reading`. The keys `demonym`, `adjective`, `plural` and `land`
-in `data.english` produce deprecation warnings.
-
-These forms stay in the body face in ordinary prose, an italic citation or a
-link, even when a register also declares them. An explicit name mark overrides
-that choice: `[Khelathi]{.name}` carries `rmn`, while
-`[Khelathi]{.name lang=en}` stays in the body face. Register tags do not decide
-whether a word is English; `data.english` supplies that declaration.
 
 ## What is never selected
 

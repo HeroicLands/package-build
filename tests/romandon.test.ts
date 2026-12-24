@@ -53,21 +53,18 @@ const vilari = {
     address: { canonical: "demo-note-lore-vilari" },
     data: {
         english: {
-            demonym: "Vilerian",
             reading: "vih-LEER-ee-un",
-            adjective: "Vileric",
-            land: "Vileria",
         },
     },
 };
-// A people whose English word is its own word unchanged: declared both ways.
+// A people with a pronunciation reading.
 const tantsou = {
     type: "lore",
     subType: "culture",
     shortcode: "tantsou",
-    name: { full: "Tantsou" },
+    name: { full: "Tantsou", demonym: "Tantsou" },
     address: { canonical: "demo-note-lore-tantsou" },
-    data: { english: { demonym: "Tantsou", reading: "TAHN-tsoh" } },
+    data: { english: { reading: "TAHN-tsoh" } },
 };
 const records = [tongue, place, vilari, tantsou];
 const languages = {
@@ -103,12 +100,6 @@ describe("the forms the rule reads", () => {
         expect(selection.words.has("sathre")).toBe(true);
     });
 
-    it("holds every data.english word, and the demonym with s added", () => {
-        expect([...selection.english].sort()).toEqual(
-            ["tantsou", "tantsous", "vileria", "vilerian", "vilerians", "vileric"].sort(),
-        );
-    });
-
     it("gathers a note's demonym and each language's names as Rómandon forms", () => {
         const declared = romandonSelection(
             [
@@ -126,7 +117,6 @@ describe("the forms the rule reads", () => {
         );
         for (const form of ["vilérian", "vilérians", "vileira", "vileiran", "vileirans", "vileir"])
             expect(declared.forms.has(form), form).toBe(true);
-        expect(declared.english.size).toBe(0);
         const text = "A Vilérian met a Vileiran.";
         expect(
             selectRomandonRuns(text, declared).map(({ start, end }) => text.slice(start, end)),
@@ -164,43 +154,13 @@ describe("the forms the rule reads", () => {
         expect([...selection.tongues].sort()).toEqual(["art-x-khe", "khe"]);
     });
 
-    it.each([
-        ["Nordman", "Nordmen"],
-        ["Khelathi", "Khelathi"],
-    ])("uses the explicit plural of %s without adding s", (demonym, plural) => {
-        const declared = romandonSelection(
-            [{ ...vilari, data: { english: { demonym, plural, reading: "NORD-mun" } } }],
-            languages,
-        );
-        expect([...declared.english].sort()).toEqual(
-            [...new Set([demonym.toLowerCase(), plural.toLowerCase()])].sort(),
-        );
-        expect(declared.english.has(`${demonym.toLowerCase()}s`)).toBe(false);
-    });
-
-    it("does not inherit a land from a related culture", () => {
-        const declared = romandonSelection(
-            [
-                {
-                    ...vilari,
-                    data: {
-                        parents: [vilari.address.canonical],
-                        english: { demonym: "Vilerian", reading: "vih-LEER-ee-un" },
-                    },
-                },
-            ],
-            languages,
-        );
-        expect(declared.english.has("vileria")).toBe(false);
-    });
-
     it("counts the words of the longest form", () => {
         expect(selection.longest).toBe(2);
     });
 
     it("has no forms without records", () => {
         const none = romandonSelection(undefined, undefined);
-        expect(none.forms.size + none.words.size + none.english.size + none.tongues.size).toBe(0);
+        expect(none.forms.size + none.words.size + none.tongues.size).toBe(0);
         expect(EMPTY_ROMANDON_SELECTION.forms.size).toBe(0);
     });
 
@@ -291,12 +251,8 @@ describe("declared forms in prose", () => {
         expect(runs("Khelathi, Khelathu")).toEqual(["Khelathi", "Khelathu"]);
     });
 
-    it("passes over a data.english word, its plural and its adjective", () => {
-        expect(runs("Vilerian traders, two Vilerians and Vileric silver from Vileria")).toEqual([]);
-    });
-
-    it("passes over a word declared both as a name and in data.english", () => {
-        expect(runs("A Tantsou magistrate met the Tantsous.")).toEqual([]);
+    it("selects a declared name and its plural", () => {
+        expect(runs("A Tantsou magistrate met the Tantsous.")).toEqual(["Tantsou", "Tantsous"]);
     });
 
     it("selects nothing without declared forms", () => {
@@ -362,7 +318,6 @@ describe("page-local name context", () => {
         expect(ranges("Dun and Ash", untouched)).toEqual(["Ash"]);
         expect(ranges("Dun and Ash", shared)).toEqual([]);
         expect(selected.forms).toBe(shared.forms);
-        expect(selected.english).toBe(shared.english);
         expect(selected.subjectsByForm).toBe(shared.subjectsByForm);
     });
 
@@ -427,26 +382,6 @@ describe("page-local name context", () => {
         expect(
             selectRomandonRuns(text, selected).map(({ start, end }) => text.slice(start, end)),
         ).toEqual(["Vilérians", "Vileiran"]);
-    });
-
-    it("preserves declared English forms on linked dependency notes", () => {
-        const foreign = new Map([
-            [
-                "other-note-place-hill",
-                {
-                    type: "place",
-                    forms: { khe: ["Dun"] },
-                    english: { demonym: "Dun" },
-                },
-            ],
-        ]);
-        const selected = romandonPageSelection(
-            shared,
-            "[[other-note-place-hill|Hill]]",
-            "demo",
-            foreign,
-        );
-        expect(selectRomandonRuns("Dun", selected)).toEqual([]);
     });
 
     it("uses the homepage's real markdown page links", () => {
@@ -556,15 +491,6 @@ describe("rendered body text", () => {
         );
     });
 
-    it("leaves declared English words in the body face in prose, links and italics", () => {
-        for (const source of [
-            "Vilerian traders and Tantsou magistrates",
-            "[Vilerian](https://example.org/vilari) traders",
-            "_Vilerian_ traders",
-        ])
-            expect(foundry(source), source).not.toContain(ROMANDON_CLASS);
-    });
-
     it.each(["Vilerian", "Tantsou", "the watcher", "Dun"])(
         "honors the author's name mark for %s on every target",
         (name) => {
@@ -598,28 +524,6 @@ describe("rendered body text", () => {
         expect(book("The Vilari host.")).toContain("#book-romandon[Vilari]");
     });
 
-    it("gives declared English forms precedence over every register tag", () => {
-        const ctx = runContext(config, [
-            ...records,
-            {
-                ...tongue,
-                data: {
-                    register: [
-                        { name: "Vilerian", tongue: "translation" },
-                        { name: "Tantsou", tongue: "khelathi" },
-                    ],
-                },
-            },
-        ]);
-        for (const target of ["web", "foundry"])
-            expect(
-                createRenderer(target).render("Vilerian and Tantsou", { runs: ctx }),
-            ).not.toContain(ROMANDON_CLASS);
-        expect(markdownToTypst("Vilerian and Tantsou", { runs: ctx })).not.toContain(
-            "book-romandon",
-        );
-    });
-
     it("preserves literal exclusions around explicit names on every target", () => {
         for (const source of [
             "[Tantsou]{.name .ipa}",
@@ -645,35 +549,6 @@ describe("rendered body text", () => {
                 ROMANDON_CLASS,
             );
         }
-    });
-
-    it.each([
-        ["Nordman", "Nordmen"],
-        ["Khelathi", "Khelathi"],
-    ])("keeps the explicit plural of %s English on every target", (demonym, plural) => {
-        const ctx = runContext(config, [
-            { ...vilari, data: { english: { demonym, plural, reading: "NORD-mun" } } },
-            {
-                ...tongue,
-                data: {
-                    register: [demonym, plural, `${demonym}s`].map((name) => ({
-                        name,
-                        tongue: "khelathi",
-                    })),
-                },
-            },
-        ]);
-        for (const target of ["web", "foundry"]) {
-            const html = createRenderer(target).render(`${demonym}, ${plural}, ${demonym}s`, {
-                runs: ctx,
-            });
-            expect(html).toBe(
-                `<p>${demonym}, ${plural}, <span class="rmn">${demonym}s</span></p>\n`,
-            );
-        }
-        expect(markdownToTypst(`${demonym}, ${plural}, ${demonym}s`, { runs: ctx })).toBe(
-            `${demonym}, ${plural}, #book-romandon[${demonym}s]`,
-        );
     });
 
     it("selects a link's label but never its address", () => {

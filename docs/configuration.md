@@ -2988,8 +2988,7 @@ alphabet, and that a reader reads by the spelling guide's rules rather than as
 English. Which text that is, and the `rmn` class it carries, is described in
 [Rómandon text](guides/romandon.md). A `.name` span selects the face unless it
 states `lang=en`; ordinary language spans select only languages declared by the
-package. Declared English forms, including those on regions and settlements,
-stay in the body face in ordinary prose.
+package.
 
 The package's fonts are the zip pinned under [`fonts`](#fonts).
 The face is applied where the package's fonts

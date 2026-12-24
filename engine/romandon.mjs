@@ -37,11 +37,6 @@
  *    text begins with a capital, never inside a word joined by an apostrophe
  *    or a hyphen, and with a possessive `'s` left outside. Forms that stand
  *    side by side with one space between them are one run.
- * 3. **English stays English.** A form a people note declares in
- *    `data.english` (its demonym, adjective, land or plural, with the demonym
- *    plus `s` only when `plural` is omitted) is an English word: an italic
- *    citation or prose match stays in the body face, also where rule 2
- *    declares the same form. An explicit `.name` mark takes precedence.
  *
  * Nothing inside verse, code, a URL or an email address, an image's
  * alternative text, a script run, IPA or a
@@ -67,7 +62,6 @@ import { matchAllOutsideCode } from "./code-fences.mjs";
 import { WIKILINK, parseWikilink } from "./wikilink-syntax.mjs";
 import { isAddressTuple, parseAddress, readCanonicalKey, renderAddress } from "./address.mjs";
 import { parseWordClass } from "./word-classes.mjs";
-import { englishNameForms } from "./english-names.mjs";
 import { FALLBACK_LANGUAGE, demonymsOf, nameFormLists } from "./name-forms.mjs";
 
 /**
@@ -180,7 +174,6 @@ export function romandonKey(text) {
  * @property {ReadonlySet<string>} forms - Rule 2's declared forms, as keys.
  * @property {ReadonlySet<string>} words - Every word `data.words` declares, as
  *   keys, for an italic citation.
- * @property {ReadonlySet<string>} english - Every `data.english` form, as keys.
  * @property {ReadonlyMap<string, ReadonlySet<string>>} subjectsByForm - Note
  *   identities for each name form.
  * @property {ReadonlySet<string>} commonEnglish - Common English word keys.
@@ -189,7 +182,7 @@ export function romandonKey(text) {
  * @property {ReadonlySet<string>} tongues - The code and the tag of every
  *   language the package configures other than English, lowercased: the
  *   `lang` values rule 1 selects.
- * @property {number} longest - The most words in one form, English included.
+ * @property {number} longest - The most words in one form, included.
  */
 
 /** A selection with no forms: only marked text is selected. */
@@ -199,7 +192,6 @@ export const EMPTY_ROMANDON_SELECTION = Object.freeze({
     commonEnglish: COMMON_ENGLISH,
     linkedSubjects: new Set(),
     words: new Set(),
-    english: new Set(),
     tongues: new Set(),
     longest: 1,
 });
@@ -240,7 +232,6 @@ function settingLanguage(lang, selection) {
 export function romandonSelection(records, languages) {
     const forms = new Set(),
         words = new Set(),
-        english = new Set(),
         tongues = new Set(),
         subjectsByForm = new Map();
     for (const [code, entry] of Object.entries(isMap(languages) ? languages : {})) {
@@ -272,7 +263,6 @@ export function romandonSelection(records, languages) {
         }
         for (const form of demonymsOf(record.name).flatMap(demonymForms)) addName(form);
         const data = isMap(record.data) ? record.data : {};
-        for (const form of englishNameForms(data.english)) add(english, form);
         if (!isLanguageRecord(record)) continue;
         for (const row of listOf(data.register)) if (isMap(row)) addName(row.name);
         for (const entry of listOf(data.words)) {
@@ -284,11 +274,10 @@ export function romandonSelection(records, languages) {
         }
     }
     let longest = 1;
-    for (const key of [...forms, ...english]) longest = Math.max(longest, key.split(" ").length);
+    for (const key of forms) longest = Math.max(longest, key.split(" ").length);
     return Object.freeze({
         forms,
         words,
-        english,
         tongues,
         longest,
         subjectsByForm,
@@ -328,7 +317,6 @@ export function romandonPageSelection(selection, source, contentPackage, foreign
             linkedSubjects.add(renderAddress({ ...address, system: "note" }));
     }
     let forms = selection.forms;
-    let english = selection.english;
     let subjectsByForm = selection.subjectsByForm;
     let longest = selection.longest;
     for (const subject of linkedSubjects) {
@@ -336,15 +324,7 @@ export function romandonPageSelection(selection, source, contentPackage, foreign
         if (!foreign) continue;
         if (forms === selection.forms) {
             forms = new Set(forms);
-            english = new Set(english);
             subjectsByForm = new Map(subjectsByForm);
-        }
-        for (const form of englishNameForms(
-            foreign.english ?? foreign.settlementRecord?.data?.english,
-        )) {
-            const key = romandonKey(form);
-            english.add(key);
-            longest = Math.max(longest, key.split(" ").length);
         }
         // A dependency's demonyms are selected with its non-English forms.
         const lists = Object.entries(foreign.forms ?? {})
@@ -366,7 +346,7 @@ export function romandonPageSelection(selection, source, contentPackage, foreign
             }
         }
     }
-    return Object.freeze({ ...selection, forms, english, subjectsByForm, linkedSubjects, longest });
+    return Object.freeze({ ...selection, forms, subjectsByForm, linkedSubjects, longest });
 }
 
 /** The Address types a selection and dependency index contain. */
@@ -488,16 +468,13 @@ export function selectRomandonRuns(
     const runs = [];
     const spaced = (a, b) => /^\s+$/.test(source.slice(a.end, b.start));
     for (let at = 0; at < words.length;) {
-        let english = 0,
-            found;
+        let found;
         for (let count = Math.min(selection.longest, words.length - at); count > 0; count--) {
             const last = words[at + count - 1];
             if (count > 1 && !spaced(words[at + count - 2], last)) continue;
             const slice = source.slice(words[at].start, last.end);
             const key = romandonKey(slice);
             const bare = POSSESSIVE.test(slice) ? romandonKey(slice.replace(POSSESSIVE, "")) : "";
-            if (!english && (selection.english.has(key) || (bare && selection.english.has(bare))))
-                english = count;
             const form =
                 selection.forms.has(key) ? key
                 : bare && selection.forms.has(bare) ? bare
@@ -512,10 +489,6 @@ export function selectRomandonRuns(
                     start: words[at].start,
                     end: form === key ? last.end : last.end - 2,
                 };
-        }
-        if (english && (!found || english >= found.count)) {
-            at += english;
-            continue;
         }
         if (!found) {
             at++;
@@ -666,10 +639,6 @@ function selectChildren(
         made.level = level;
         return made;
     };
-    const english = (text) => {
-        const key = romandonKey(text ?? "");
-        return Boolean(key) && selection.english.has(key);
-    };
     for (let at = 0; at < children.length; at++) {
         const child = children[at];
         switch (child.type) {
@@ -683,7 +652,7 @@ function selectChildren(
                     if (!passed()) {
                         const text = enclosedText(children, at, "em_open", "em_close");
                         const key = text === undefined ? "" : romandonKey(text);
-                        if (key && selection.words.has(key) && !english(text)) {
+                        if (key && selection.words.has(key)) {
                             out.push(child, marker("romandon_open", 1, child.level + 1));
                             stack.push({ type: "em_close", kind: "selected", wrapped: true });
                             continue;

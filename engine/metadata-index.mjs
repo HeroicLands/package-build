@@ -690,7 +690,9 @@ export function loadForeignIndexes(
                 ...(languageDemonyms(record.name).length ?
                     { demonyms: Object.fromEntries(languageDemonyms(record.name)) }
                 :   {}),
-                ...(record.data?.english ? { english: record.data.english } : {}),
+                ...(typeof record.data?.english?.reading === "string" ?
+                    { english: { reading: record.data.english.reading } }
+                :   {}),
                 // Absent where the package publishes no page for it. A consumer
                 // must tolerate that rather than invent an href, exactly as it
                 // already tolerates an entry with no `uuid`.

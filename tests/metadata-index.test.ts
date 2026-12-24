@@ -454,12 +454,12 @@ describe("resolving foreign addresses from cached indexes", () => {
                 subType: "culture",
                 shortcode: "people",
                 address: { canonical: "thalorna-note-lore-people", slug: "lore-people" },
-                data: { english: { demonym: "Dun", reading: "dun" } },
+                data: { english: { reading: "dun" } },
             }),
         ]);
         expect(
             loadForeignIndexes(config(), ["sohl"]).index.get("thalorna-note-lore-people"),
-        ).toMatchObject({ english: { demonym: "Dun", reading: "dun" } });
+        ).toMatchObject({ english: { reading: "dun" } });
     });
 
     it("retains a dependency's demonyms, the note's own and each language's", () => {

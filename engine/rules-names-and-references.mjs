@@ -17,7 +17,7 @@ import { ownedBy, PIPELINE_STAGES } from "./diagnostic-rules.mjs";
 export const NAME_AND_REFERENCE_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "english.retired-key",
-        description: "Deprecated English name keys are deleted; state the demonym in name.demonym.",
+        description: "English pronunciation readings use only the reading key.",
     },
     {
         code: "frontmatter.english-name-subtype",
@@ -26,15 +26,15 @@ export const NAME_AND_REFERENCE_RULES = ownedBy(PIPELINE_STAGES, [
     },
     {
         code: "frontmatter.english-name-missing",
-        description: "A declared English name is a map of its forms.",
+        description: "An English pronunciation reading is a nonempty map.",
     },
     {
         code: "frontmatter.english-name-empty",
-        description: "Each declared English name form states a value.",
+        description: "A declared English pronunciation reading states a value.",
     },
     {
         code: "frontmatter.english-name-form",
-        description: "Each English name form is written in English letters and spacing.",
+        description: "An English pronunciation reading uses English letters and spacing.",
     },
     {
         code: "content.secret-reference-type",

@@ -11,27 +11,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-/**
- * **A people's English respelling**: `data.english`, deprecated. The people's
- * demonym is `name.demonym`, a Rómandon word; this block holds an English
- * respelling kept in the body face as a reading aid.
- *
- * A declared English form follows English spelling, carries no diacritic, and
- * carries its English reading beside it. The people's own words stay in
- * `name`, the registers and the note's name forms.
- *
- * The key is declared once and accepted on the notes that stand for a people: a
- * `lore` note of subType `culture` or `folk`, an `affiliation` of subType
- * `polity`, and a `place` of subType `region` or `settlement`. `DataFieldSpec`
- * declares the keys a type accepts and not the subType that may write them,
- * so {@link checkEnglishNames} scopes the key to
- * those subTypes. Its inner keys are closed by the declaration, which the
- * shape check enforces: all entries are optional, and any other key is a finding. An empty reading is accepted; an
- * empty value on another inner key is a finding from {@link checkEnglishNames}.
- * The demonym and reading are marked `allowEmpty` so this check handles their
- * empty values. Each inner key carries an
- * infobox label that names it as English, because its rows sit beside the
- * note's own name forms.
+/** English pronunciation readings on notes that may state a demonym.
  *
  * @module
  */
@@ -47,45 +27,12 @@ import { DEMONYM_SUBTYPES } from "./name-forms.mjs";
  */
 export const ENGLISH_NAME_SUBTYPES = DEMONYM_SUBTYPES;
 
-/** The inner keys that hold an English word, each held to the English letters. */
-export const ENGLISH_WORD_KEYS = Object.freeze(["demonym", "adjective", "plural", "land"]);
+/** Keys that produce a retirement finding. */
+const RETIRED_KEYS = Object.freeze(["demonym", "adjective", "plural", "land"]);
 
-/**
- * The declared English forms, with the regular plural only when `plural` is
- * omitted. The adjective defaults to the demonym; land has no default.
- *
- * @param {unknown} english - A note's `data.english` map.
- * @returns {string[]} The nonempty forms, without duplicate spellings.
- */
-export function englishNameForms(english) {
-    if (!english || typeof english !== "object" || Array.isArray(english)) return [];
-    const forms = ENGLISH_WORD_KEYS.map((key) => english[key])
-        .filter((value) => typeof value === "string" && value.trim())
-        .map((value) => value.trim());
-    if (
-        !Object.hasOwn(english, "plural") &&
-        typeof english.demonym === "string" &&
-        english.demonym.trim()
-    )
-        forms.push(`${english.demonym.trim()}s`);
-    return [...new Set(forms)];
-}
-
-/** The inner key that holds the reading, held to the letters with free case. */
 const READING_KEY = "reading";
 
-/** The inner keys of `data.english`. */
 const ENGLISH_NAME_KEYS = Object.freeze([
-    {
-        name: "demonym",
-        label: "English demonym",
-        kind: "string",
-        shape: "string",
-        allowEmpty: true,
-        describe:
-            "Deprecated: an English respelling of the demonym, written in the letters " +
-            "A to Z with no diacritic — Vylarian, Nordman. The demonym is `name.demonym`.",
-    },
     {
         name: "reading",
         label: "English reading",
@@ -95,27 +42,6 @@ const ENGLISH_NAME_KEYS = Object.freeze([
         describe:
             "How the demonym is said in English, as a respelling in the letters A to Z " +
             "with no diacritic — vy-LAIR-ee-un.",
-    },
-    {
-        name: "adjective",
-        label: "English adjective",
-        kind: "string",
-        shape: "string",
-        describe: "Deprecated: delete this key.",
-    },
-    {
-        name: "plural",
-        label: "English plural",
-        kind: "string",
-        shape: "string",
-        describe: "Deprecated: delete this key. The plural follows the regular rule.",
-    },
-    {
-        name: "land",
-        label: "English name of the land",
-        kind: "string",
-        shape: "string",
-        describe: "Deprecated: delete this key. The land’s name is its own note’s name.",
     },
 ]);
 
@@ -272,9 +198,8 @@ function positionOfCharacter(raw, keyPath, value, found) {
 }
 
 /**
- * Hold `data.english` to the subTypes that may state it, each English form and
- * a nonempty reading to the English letters, and every English form to a value
- * that is not empty.
+ * Hold `data.english` to the subTypes that may state it and its reading to
+ * English letters.
  *
  * An `english:` with no value is reported at the key. A value of any other
  * wrong shape is skipped here, because the shape check has already reported
@@ -319,27 +244,26 @@ export function checkEnglishNames(note) {
                 severity: "error",
                 rule: "frontmatter.english-name-missing",
                 message:
-                    "`data.english` should be a nonempty map — `{ reading?, demonym?, adjective?, plural?, " +
-                    "land? }` — and has no value",
+                    "`data.english` should be a nonempty map — `{ reading? }` — and has no value",
             },
         ];
     if (typeof english !== "object" || Array.isArray(english)) return [];
     const findings = [];
-    for (const key of ENGLISH_WORD_KEYS) {
+    for (const key of RETIRED_KEYS) {
         if (!Object.hasOwn(english, key)) continue;
         findings.push({
             file: note.file,
             ...positionOfFrontmatterPath(raw, ["data", "english", key], { key: true }),
-            severity: "warning",
+            severity: "error",
             rule: "english.retired-key",
             message:
-                `\`data.english.${key}\` is deprecated; ` +
+                `\`data.english.${key}\` is retired; ` +
                 (key === "demonym" ? "state the demonym in `name.demonym`"
                 : key === "land" ? "delete the key; the land's name is its own note's name"
                 : "delete the key"),
         });
     }
-    for (const key of [...ENGLISH_WORD_KEYS, READING_KEY]) {
+    for (const key of [READING_KEY]) {
         const value = english[key];
         if (typeof value !== "string") continue;
         if (value.trim() === "") {
@@ -369,15 +293,14 @@ export function checkEnglishNames(note) {
 }
 
 /**
- * `data.english`: the English name of a people, declared on the notes that
- * stand for one.
+ * `data.english`: an English pronunciation reading for a people.
  *
  * @type {Readonly<object>}
  */
 export const ENGLISH_NAME_FIELD = Object.freeze({
     name: "english",
     kind: "map",
-    shape: "a map — `{ reading?, demonym?, adjective?, plural?, land? }`",
+    shape: "a map — `{ reading? }`",
     fields: ENGLISH_NAME_KEYS,
     check: checkEnglishNames,
     describe:
