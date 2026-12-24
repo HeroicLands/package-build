@@ -105,7 +105,12 @@ Link that page from the homepage. `data.pack: none` keeps this journal-only
 note out of Foundry compendiums while leaving its web page and content-index
 record available. A SQL fence queries the content index; the
 [content format](../content-format.md) defines its result columns and fence
-options.
+options. SQL sees only the notes its page's audience can see: a public page
+queries public notes, while a page tagged `gm` can query public and GM notes.
+Tag an index `gm` if it should list GM notes; the page then carries the
+"This note contains spoilers and is for GMs only" banner. SQL on a public page silently omits GM notes.
+If the query returns no rows, the build fails with `table.sql-empty` unless
+the fence specifies `{allow-empty=true}`.
 
 The build writes no automatic type or listing pages between the homepage and
 the authored pages: a package's navigation above individual notes is a set of
