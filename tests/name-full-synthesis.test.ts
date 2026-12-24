@@ -217,6 +217,33 @@ describe("a note record's name.full", () => {
     });
 });
 
+describe("deprecated non-English name lists", () => {
+    it("reports the equivalent map without changing the indexed forms", () => {
+        note("folk", `name: {full: Folk, ${FIRST}: [Vileira, Vileir], en: [People]}`);
+        note("empty", `name: {full: Empty, ${FIRST}: []}`);
+        note(
+            "mapped",
+            `name: {full: Mapped, ${FIRST}: {full: Map, aliases: [Maps]}, en: {aliases: [Mapped people]}}`,
+        );
+        const warnings: any[] = [];
+        const records = collect([], warnings);
+        const deprecated = warnings.filter(
+            (finding) => finding.rule === "frontmatter.name-list-deprecated",
+        );
+        expect(deprecated).toHaveLength(2);
+        expect(
+            deprecated.every((finding) => finding.severity === "warning" && finding.line === 4),
+        ).toBe(true);
+        expect(
+            deprecated.find((finding) => finding.message.includes("on folk"))?.message,
+        ).toContain(`name.${FIRST}: {"full":"Vileira","aliases":["Vileir"]}`);
+        expect(
+            deprecated.find((finding) => finding.message.includes("on empty"))?.message,
+        ).toContain(`name.${FIRST}: {"aliases":[]}`);
+        expect(recordOf(records, "folk").name[FIRST]).toEqual(["Vileira", "Vileir"]);
+    });
+});
+
 describe("a full name that repeats the language form", () => {
     it("is a warning at name.full", () => {
         note("folk", `name: {full: Vileira, ${FIRST}: [Vileira]}`);
@@ -224,7 +251,9 @@ describe("a full name that repeats the language form", () => {
         const warnings: any[] = [];
         collect(problems, warnings);
         expect(problems).toEqual([]);
-        expect(warnings).toEqual([
+        expect(
+            warnings.filter((finding) => finding.rule === "frontmatter.name-full-redundant"),
+        ).toEqual([
             expect.objectContaining({
                 severity: "warning",
                 rule: "frontmatter.name-full-redundant",
@@ -242,7 +271,9 @@ describe("a full name that repeats the language form", () => {
         );
         const warnings: any[] = [];
         collect([], warnings);
-        expect(rules(warnings)).toEqual(["frontmatter.name-full-redundant"]);
+        expect(
+            rules(warnings).filter((rule) => rule === "frontmatter.name-full-redundant"),
+        ).toEqual(["frontmatter.name-full-redundant"]);
     });
 
     it("is not reported where no single form would be the name", () => {
@@ -250,7 +281,10 @@ describe("a full name that repeats the language form", () => {
         const problems: any[] = [];
         const warnings: any[] = [];
         collect(problems, warnings);
-        expect([...problems, ...warnings]).toEqual([]);
+        expect([
+            ...problems,
+            ...warnings.filter((finding) => finding.rule !== "frontmatter.name-list-deprecated"),
+        ]).toEqual([]);
     });
 
     it("is not reported where full repeats an en form, which the en rule refuses", () => {

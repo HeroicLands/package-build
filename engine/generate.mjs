@@ -817,12 +817,14 @@ export async function generatePacksJson({
     // one, and a check that walked the tree itself would be answering about a
     // different corpus from the one the passes then compile.
     const corpusProblems = session?.problems ?? [];
+    const corpusWarnings = session?.warnings ?? [];
     const corpus = await buildCompileCorpus({
         contentBase,
         skipDirectories: config.skipDirectories,
         router,
         config,
         problems: corpusProblems,
+        warnings: corpusWarnings,
         session,
     });
     populationJournalPlan(corpus.records, {
@@ -834,7 +836,8 @@ export async function generatePacksJson({
         foreign: corpus.foreign,
         resolve: (address) => resolvePopulationReference(corpus.audiences.all.linkIndex, address),
     });
-    if (reportPreparation) for (const problem of corpusProblems) emitDiagnostic(problem);
+    if (reportPreparation)
+        for (const finding of [...corpusProblems, ...corpusWarnings]) emitDiagnostic(finding);
     for (const finding of await stageGeneratedDrawings(corpus.records, config))
         emitDiagnostic(finding);
 

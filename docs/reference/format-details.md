@@ -404,8 +404,8 @@ prints is then the name in its language (below). `full` is the title English
 text uses: a Rómandon name for an in-world subject, an English one for an
 English-named subject. Every other name the subject goes by is listed under the
 code of its language, a code [`languages:`](../configuration.md#languages)
-declares or `en`, as an ordered list of nonempty strings or a map (below). The
-first form in a configured language's list is that language's standard form.
+declares or `en`, as a map (below). A non-English list is deprecated: its
+first form is the standard form and the rest are aliases.
 Every form under `en` is an English alias of `full`: an alias is a declared
 name form, matched and searched as any form is, and never the note's title. An
 English alias that repeats `full`, ignoring case, is an error at the form.
@@ -429,7 +429,7 @@ NPC, the first English form is its nickname. A being's homes belong in
 `data.homes`.
 
 ```yaml
-name: { full: Johnathan Lewis, en: [John, Long John], vyla: [juan juis] }
+name: { full: Johnathan Lewis, en: [John, Long John], vyla: { full: juan juis } }
 ```
 
 **A note that leaves `full` out prints the name in its language.** The name a
@@ -458,29 +458,29 @@ the derived name into it.
 A river named only in its own language prints `Andara`:
 
 ```yaml
-name: { vyl: [Andara, Andar] }
+name: { vyl: { full: Andara, aliases: [Andar] } }
 ```
 
 A note naming its subject in two languages prints the form in its own, `Kesh`:
 
 ```yaml
-name: { vyl: [Tora], tar: [Kesh] }
+name: { vyl: { full: Tora }, tar: { full: Kesh } }
 data: { lang: tar }
 ```
 
 An English title for an in-world subject is written as `full`, and wins:
 
 ```yaml
-name: { full: Giant Badger, vyl: [Brokha] }
+name: { full: Giant Badger, vyl: { full: Brokha } }
 data: { lang: vyl }
 ```
 
 A `full` that repeats the name the note would print without it, ignoring case,
 is a warning at `name.full` (`frontmatter.name-full-redundant`): leave it out.
-`name: {full: Andara, vyl: [Andara]}` is the river above written twice. A `full`
+`name: {full: Andara, vyl: { full: Andara }}` is the river above written twice. A `full`
 repeating an English alias is the alias rule's error instead.
 
-**A language's names may be a map instead of a list.** A configured language
+**A language's names use a map.** A configured language
 writes its names as a map of `full`, the name as that language writes it;
 `demonym`, its word for one of the people; and `aliases`, a list of its further
 declared name forms. The map states at least one of the three; `full` and
@@ -490,8 +490,8 @@ Any other key in the map is an error at the key. The map's forms are `full`
 followed by `aliases`, so `vyl: [Vileira, Vileir]` and
 `vyl: { full: Vileira, aliases: [Vileir] }` list the same forms, and every
 reader of a note's forms (the infobox, search, the name catalog, the book
-index) reads them the same way. A language with no demonym of its own may keep
-the list.
+index) reads them the same way. A non-English list is deprecated and produces
+`frontmatter.name-list-deprecated` in lint and content builds. Remove an empty list.
 
 Under `en` the map holds `aliases` alone: `en: [The Harbor]` and
 `en: { aliases: [The Harbor] }` say the same. The English title is `name.full`
@@ -504,7 +504,7 @@ name:
   full: Viléria
   demonym: Vilérian
   aelw: { full: Vileira, demonym: Vileiran, aliases: [Vileir] }
-  tar: [Vilerra]
+  tar: { full: Vilerra }
 ```
 
 **A demonym is a word the reader sees, not a name.** The note's own `demonym`

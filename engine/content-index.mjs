@@ -1687,7 +1687,7 @@ export function collectContentIndex(
     });
     // A note that leaves `name.full` out prints the form in its language, read
     // once every note's language is resolved.
-    synthesizeNameFulls(records, { contentBase, problems, warnings, parsed });
+    synthesizeNameFulls(records, { contentBase, problems, warnings, parsed, languages });
     // Link labels from here on read the records, as the compile does, so a
     // name derived from an inherited language labels a link the same way in
     // the index and in the pack.

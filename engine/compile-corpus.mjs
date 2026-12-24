@@ -102,6 +102,7 @@ export function rejectedCorpusNotes({ config, parsed, problems }) {
  *   created when none is passed, and returned on the corpus either way — a note
  *   the index refuses is a note the compile must still *report*, exactly as the
  *   compile loop reported it when the loop was the first to see it.
+ * @param {object[]} [opts.warnings] - Collects index warnings.
  * @param {import("./content-session.mjs").ContentSession} [opts.session] - Captured context shared with other operations.
  * @returns {Promise<{config: object, audiences: Record<"public"|"all", {linkIndex: object, sqlTables: Map<string, object[]>|undefined}>, currentDate: string, runs: import("./content-scripts.mjs").RunContext, records: object[], parsed: Map<string, object>, pageSources: Map<string, object>, rejectedNotes: ReturnType<typeof rejectedCorpusNotes>, linkIndex: object, sqlTables: Map<string, object[]>|undefined, problems: object[], syntax?: import("./content-session.mjs").ContentSyntax}>} The corpus,
  *   its indexes, and the notes it could not record.
@@ -113,6 +114,7 @@ export async function buildCompileCorpus({
     router,
     config,
     problems,
+    warnings,
     session,
 }) {
     const resolved = config ?? loadPackConfig();
@@ -125,6 +127,7 @@ export async function buildCompileCorpus({
             router,
         });
         if (problems && problems !== session.problems) problems.push(...session.problems);
+        if (warnings && warnings !== session.warnings) warnings.push(...session.warnings);
         return session.compileCorpus();
     }
     if (resolved.art?.archives?.length) {
@@ -138,6 +141,7 @@ export async function buildCompileCorpus({
         });
         try {
             if (problems && problems !== capture.problems) problems.push(...capture.problems);
+            if (warnings && warnings !== capture.warnings) warnings.push(...capture.warnings);
             const corpus = await capture.compileCorpus();
             /** @type {Map<string, ReturnType<import("./content-session.mjs").ContentSyntax>>} */
             const scanned = new Map();
@@ -165,6 +169,7 @@ export async function buildCompileCorpus({
         config: resolved,
         skipDirectories,
         problems: collected,
+        warnings,
         parsed,
     });
     const foreign = loadForeignIndexes(resolved, [resolved.contentPackage]);

@@ -51,6 +51,11 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A full name does not repeat the name in the note's language.",
     },
     {
+        code: "frontmatter.name-list-deprecated",
+        description:
+            "A non-English language's name forms use the map rather than the deprecated list.",
+    },
+    {
         code: "frontmatter.parents-cycle",
         description: "A note is never its own ancestor through its parents.",
     },

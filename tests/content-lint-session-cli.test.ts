@@ -49,8 +49,13 @@ describe("lint with a shared content session", () => {
         subprocessTimeout(2),
     );
 
-    it.each([["lint"], ["content", "run", "lint"]])(
-        "%s prints the index's warnings, a full name repeating the language form among them",
+    it.each([
+        ["lint"],
+        ["content", "run", "lint"],
+        ["package", "compile"],
+        ["content", "run", "compile"],
+    ])(
+        "%s prints located index warnings for deprecated name lists",
         (...args) => {
             const input = fixture(8);
             try {
@@ -71,10 +76,14 @@ describe("lint with a shared content session", () => {
                 expect(result.status, output).toBe(0);
                 expect(output.match(/\[frontmatter\.name-full-redundant\]/g)).toHaveLength(1);
                 expect(output).toMatch(/River\.md:\d+:\d+: warning: `name\.full` repeats/);
+                expect(output.match(/\[frontmatter\.name-list-deprecated\]/g)).toHaveLength(1);
+                expect(output).toContain(
+                    'assets/content/River.md:6:3: warning: `name.tongue` on river is a deprecated list; write `name.tongue: {"full":"Andara"}` [frontmatter.name-list-deprecated]',
+                );
             } finally {
                 fs.rmSync(input.root, { recursive: true, force: true });
             }
         },
-        subprocessTimeout(2),
+        subprocessTimeout(3),
     );
 });

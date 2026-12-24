@@ -44,6 +44,8 @@
 
 import fs from "node:fs";
 
+import { canonicalKey, ownDocumentSystem } from "./address.mjs";
+import { isAddressSegment } from "./address-charset.mjs";
 import { replaceOutsideCode } from "./code-fences.mjs";
 import { formatDiagnostic, positionOfFrontmatterPath } from "./diagnostics.mjs";
 import { isNoteRecord, noteFile } from "./index-records.mjs";
@@ -130,12 +132,16 @@ function unresolvedMessage(name, lang) {
  *   errors are collected and one Error lists them all.
  * @param {object[]} [options.warnings] - Receives each warning. Omitted, the
  *   warnings are dropped.
+ * @param {Record<string, object>} [options.languages] - Configured language codes.
  * @param {Map<string, {raw: string}>} [options.parsed] - Notes already read,
  *   keyed by file.
  * @returns {Array<Record<string, any>>} The same records.
  * @throws {Error} When `problems` is omitted and a name resolves to none.
  */
-export function synthesizeNameFulls(records, { contentBase, problems, warnings, parsed } = {}) {
+export function synthesizeNameFulls(
+    records,
+    { contentBase, problems, warnings, parsed, languages } = {},
+) {
     const findings = [];
     const report = (severity, rule, record, keyPath, message) => {
         const file = contentBase ? noteFile(contentBase, record) : record.file?.path;
@@ -148,6 +154,21 @@ export function synthesizeNameFulls(records, { contentBase, problems, warnings, 
             severity,
             rule,
             message,
+            ...((
+                rule === "frontmatter.name-list-deprecated" &&
+                record.package &&
+                record.type &&
+                isAddressSegment(String(record.shortcode ?? ""))
+            ) ?
+                {
+                    address: canonicalKey(
+                        record.package,
+                        ownDocumentSystem(record.type),
+                        record.type,
+                        record.shortcode,
+                    ),
+                }
+            :   {}),
         });
     };
 
@@ -157,6 +178,29 @@ export function synthesizeNameFulls(records, { contentBase, problems, warnings, 
     for (const record of records) {
         if (!isNoteRecord(record) || !isMap(record.name)) continue;
         const name = record.name;
+        for (const [code, forms] of Object.entries(name)) {
+            if (
+                code === FALLBACK_LANGUAGE ||
+                !Object.hasOwn(languages ?? {}, code) ||
+                !Array.isArray(forms) ||
+                forms.some((form) => typeof form !== "string" || !form.trim())
+            )
+                continue;
+            const replacement = forms.length && {
+                full: forms[0],
+                ...(forms.length > 1 ? { aliases: forms.slice(1) } : {}),
+            };
+            report(
+                "warning",
+                "frontmatter.name-list-deprecated",
+                record,
+                ["name", code],
+                `\`name.${code}\` on ${record.shortcode} is a deprecated list; ` +
+                    (replacement ?
+                        `write \`name.${code}: ${JSON.stringify(replacement)}\``
+                    :   "remove the empty entry"),
+            );
+        }
         const lang = statedNoteLanguage(record);
         const resolved = synthesizedNameFull(name, lang);
         if (Object.hasOwn(name, "full")) {

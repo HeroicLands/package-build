@@ -277,6 +277,11 @@ under `en` that repeats `full`, ignoring case, is an error at the form:
 assets/content/Beings/Ada.md:3:30: error: `name.en` repeats `name.full` (ada vale); leave it out
 ```
 
+A non-English `name.<language>` list produces the warning
+`frontmatter.name-list-deprecated`. The warning names the equivalent map: the
+first list entry becomes `full` and the rest become `aliases`. Remove an empty
+list. A list under `en` raises no warning.
+
 The other three come from deriving each note's language into the content index,
 and each is located at the value that causes it. A `data.lang` naming no
 declared code:
