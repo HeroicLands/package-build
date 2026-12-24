@@ -1,5 +1,37 @@
 # @heroiclands/package-build
 
+## 25.13.27
+
+**Languages and scripts**
+
+- Rómandon names in journal links that also contain English text can appear in their own typeface in Song of Heroic Lands.
+
+**Content and notes**
+
+- Shared and system item lists can each name a catalogue Item or build one from a setting note, and a system entry with a matching key replaces the shared entry in place while other system entries append in order.
+- Content lint warns when a name in prose, a link label or a name span uses diacritics that differ from its declared spelling, and shows the equivalent map for a non-English name list.
+- Content lint warns on a deprecated English name form, and an English pronunciation block accepts only a reading, so a note states its demonym in its name.
+- Calendars can begin at year 1 without an earlier era, and a polity can declare a territorial population of zero, after which the check reports any people its listed settlements hold.
+- HM3 beings can embed catalog items by model, compiled HM3 items keep their shortcodes, and an HM3 item entry that names a model must not also state a `type`.
+- Public indexes, SQL tables and glossary terms withhold cultures inferred through secret relationships or GM-only notes, and SQL note listings omit duplicate documentation journals, which `journals` still holds.
+- Scenario notes can list the cultures connected to their stories, so a culture’s page can list its adventures and campaigns.
+
+**Rendering and sites**
+
+- Screen books render their own images, AI artwork included, print books render masters on every build, and `package-build release --no-website-images` skips the website image ZIP and checksum.
+
+**Builds and commands**
+
+- `package-build deps fetch` downloads and verifies every archive under `art.archives`, and the archive reader checks entries with the native CRC-32 and decodes a PNG master only when a published asset needs it.
+- Icon shortcodes listed under `art.gameIcons.include` ship for other packages to use, and an icon master whose XMP lacks `dc:creator`, `hl:license` or `hl:ai` is the error `art.icon-provenance-missing`.
+- A being can embed an item from a module's catalogue by the module's content package, such as `commons-sohl-skill-awar` for `hl-commons`, and each system's actors get that system's Item pack documents.
+- A package reads fonts only from its pinned `fonts` zip, and `package-build manifest` passes the prepared content session to a converter's `flags` function when the package declares `art.archives`.
+- A drawn recipe whose `python3` script declares `requirements` renders in a fresh virtual environment of exact `<name>==<version>` wheel pins, and failures report `image-recipe.requirements-invalid`, `image-recipe.environment-failed` or `image-recipe.environment-mismatch`.
+
+**Upgrading**
+
+- `collectFoundryEntries` is removed. Use `indexRecordsFor` or `emitContentIndex` to obtain content index records.
+
 ## 25.13.26
 
 **Content and notes**
