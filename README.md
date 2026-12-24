@@ -277,6 +277,13 @@ commit must contain population `actual`/`apparent` maps, public SQL queries
 that read `apparent`, and `facial_hair_genders` beside authored `facial_hair`
 weights. This proof does not convert populations.
 
+For `consumer: thalorna-scenarios`, supply the exact Thalorna commit as
+`consumer_sha`. The source commit must contain the `khelathiclt` and `senaliclt`
+culture notes. The workflow adds a disposable GM-tagged scenario naming both,
+compiles it with the candidate, and checks its index record carries both canonical
+culture Addresses. The `scenario-consumer-proof` artifact records the two commits,
+archive hashes and indexed list.
+
 The workflow requires registry and consumer dependency access; it does not
 publish a package or site.
 

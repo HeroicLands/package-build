@@ -10078,6 +10078,27 @@ Content prepared to be played — a situation with its cast, places, and possibl
 - adventure: A self-contained undertaking with a specific objective, playable in a few sessions.
 - encounter: A single scene or challenge, reusable within an adventure or on its own.
 
+`data.cultures` lists culture lore notes that participate in the scenario or
+matter to its premise, stakes, choices or consequences. An incidental NPC's
+ancestry alone does not establish relevance. The list is independent of
+locations, cast, factions, lore and parent scenarios; omit it or use `[]` when
+no association is recorded. A scenario can concern a culture without taking
+place in its lands. Each entry must resolve to a `lore` note with `subType:
+culture`.
+
+```yaml
+data:
+  locations: [place-harbor]
+  cultures: [harborfolk, uplandfolk]
+```
+
+Write the top-level `description` as a short pitch to a GM choosing what to
+run. Lead with the playable situation, the party's possible actions and the
+interesting choice. One or two sentences can convey the kind of play and stakes;
+keep the resolution and detailed instructions in the body. An adventure pitch
+presents the undertaking, a campaign pitch its sustained conflict, and an
+encounter pitch the immediate decision. See the [author guide](../authoring/frontmatter.md#scenario-pitches-and-cultures) for examples and a directory query.
+
 A scenario's state is two independent signals. The `draft` tag is the author's
 judgement that it still needs work, lifted when it is finished whether or not
 it has been played. An optional `## Playtest {#playtest}` section, absent until
@@ -10090,6 +10111,7 @@ did not foresee. Holes found in play are fixed in the scenario itself.
 | ------------------ | -------------------------------------------- | ------------------------------------------------------------------------------ |
 | `parents`          | `Address[]`                                  | List of parent scenarios of this scenario (campaigns, etc.)                    |
 | `locations`        | `Address[]`                                  | List of locations associated with this scenario                                |
+| `cultures`         | `Address[]`                                  | Culture lore notes meaningfully connected to the scenario                      |
 | `cast`             | `Address[]`                                  | individuals associated with this scenario                                      |
 | `factions`         | `Address[]`                                  | Affiliations associated with this scenario                                     |
 | `lore`             | `Address[]`                                  | Lore notes that belong to or inform this scenario, such as its handouts        |

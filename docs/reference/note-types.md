@@ -1404,6 +1404,7 @@ Lore records in-world knowledge. A `culture` describes a people; a `custom` desc
 | ----------------------- | ----------------- | ------------------------------------------------------------------------------------------------------- |
 | `data.parents`          | list of Addresses | Scenarios this one sits within.                                                                         |
 | `data.locations`        | list of Addresses | Places the scenario takes place in.                                                                     |
+| `data.cultures`         | list of Addresses | Cultures meaningfully connected to the scenario.                                                        |
 | `data.cast`             | list of Addresses | Beings who appear in it.                                                                                |
 | `data.factions`         | list of Addresses | Affiliations with a stake in it.                                                                        |
 | `data.lore`             | list of Addresses | Lore notes that belong to or inform it, such as its handouts.                                           |

@@ -338,6 +338,10 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A yield's per term names an area unit.",
     },
     {
+        code: "scenario.culture-not-culture",
+        description: "Each scenario culture is a culture lore note.",
+    },
+    {
         code: "culture.parents-note-type",
         description: "Only a culture lore note states parents.",
     },

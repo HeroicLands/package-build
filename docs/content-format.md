@@ -257,6 +257,15 @@ errors, reported at the `ranks` key.
 
 An Item's `{#description}` page is its readable description. The note Address `<package>-note-<type>-<shortcode>#description` resolves to a JournalEntryPage UUID. The build writes the same `@UUID[...]` pointer to SoHL Item `system.docHtml` and HM3 Item `system.description`. An Item note without that anchor uses its first page as the description. Other pages and anchors remain available for links.
 
+## Scenario cultures
+
+A `scenario` may list culture lore Addresses in `data.cultures` for every
+culture meaningfully connected to its premise, stakes, choices or consequences.
+The list is independent of `data.locations`: a scenario can involve a culture
+without taking place in its lands. Omit the field or write an empty list when no
+association is recorded. See [scenario details](reference/format-details.md#type-scenario)
+and the [author guide](authoring/frontmatter.md#scenario-pitches-and-cultures).
+
 ## Suggesting another note
 
 State deliberate cross-references in `data.seeAlso`, in reading order:

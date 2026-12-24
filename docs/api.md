@@ -763,12 +763,13 @@ resolved value: the culture a place or affiliation inherits through
 `data.parents`, written into the record by `resolveCultures`, documented under
 `engine.contentIndex`.
 
-| Export                | Signature                                   | Returns   | Use it when                                                                                 |
-| --------------------- | ------------------------------------------- | --------- | ------------------------------------------------------------------------------------------- |
-| `CULTURE_FIELD`       | frozen field declaration                    | object    | declaring `data.culture` on a type                                                          |
-| `checkCultureChoice`  | `checkCultureChoice(note, { index } = {})`  | findings  | validating that a note's culture names a culture note                                       |
-| `checkCultureSubType` | `checkCultureSubType(note, { index } = {})` | findings  | requiring or refusing `data.culture` by the note's subtype                                  |
-| `cultureNamesItself`  | `cultureNamesItself(fm, value, index?)`     | `boolean` | asking whether a `data.culture` value is the note's own Address, compared in canonical form |
+| Export                  | Signature                                     | Returns   | Use it when                                                                                 |
+| ----------------------- | --------------------------------------------- | --------- | ------------------------------------------------------------------------------------------- |
+| `CULTURE_FIELD`         | frozen field declaration                      | object    | declaring `data.culture` on a type                                                          |
+| `checkCultureChoice`    | `checkCultureChoice(note, { index } = {})`    | findings  | validating that a note's culture names a culture note                                       |
+| `checkScenarioCultures` | `checkScenarioCultures(note, { index } = {})` | findings  | validating that each scenario culture names a culture note                                  |
+| `checkCultureSubType`   | `checkCultureSubType(note, { index } = {})`   | findings  | requiring or refusing `data.culture` by the note's subtype                                  |
+| `cultureNamesItself`    | `cultureNamesItself(fm, value, index?)`       | `boolean` | asking whether a `data.culture` value is the note's own Address, compared in canonical form |
 
 ### `engine/culture-terms`
 

@@ -138,7 +138,11 @@ import { checkOccupations, checkChargen } from "./chargen.mjs";
 import { checkItems, checkCultureItems, checkItemNote } from "./item-entries.mjs";
 import { SECRET_REFERENCE_FIELDS } from "./secret-reference-terms.mjs";
 import { cultureField } from "./culture-terms.mjs";
-import { checkCultureChoice, checkCultureSubType } from "./culture-choice.mjs";
+import {
+    checkCultureChoice,
+    checkCultureSubType,
+    checkScenarioCultures,
+} from "./culture-choice.mjs";
 import {
     POST_AUTHOR_FIELD,
     POST_DATE_FIELD,
@@ -3480,6 +3484,14 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ref: "place",
                 accepts: ["place"],
                 describe: "Places the scenario takes place in.",
+            },
+            {
+                name: "cultures",
+                ...LINKS,
+                ref: "lore",
+                accepts: ["lore"],
+                check: checkScenarioCultures,
+                describe: "Cultures meaningfully connected to the scenario.",
             },
             {
                 name: "cast",

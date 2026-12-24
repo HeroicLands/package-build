@@ -6,7 +6,7 @@ root="$PWD"
 proof="$RUNNER_TEMP/consumer-proof"
 guard="$PWD/ci/consumer-lock-guard.mjs"
 case "$CONSUMER_PROOF" in
-    kethira|thalorna-encoding|thalorna-headwords|thalorna-populations|thalorna-private-relationships|thalorna-facial-hair|thalorna-art-release) ;;
+    kethira|thalorna-encoding|thalorna-headwords|thalorna-populations|thalorna-private-relationships|thalorna-facial-hair|thalorna-scenarios|thalorna-art-release) ;;
     *) printf 'Unknown consumer proof: %s\n' "$CONSUMER_PROOF" >&2; exit 1 ;;
 esac
 cd consumer-proof-consumer
@@ -18,11 +18,14 @@ if [ "$CONSUMER_PROOF" = thalorna-populations ]; then
     git archive "$CONSUMER_SHA" | tar -x -C "$proof/source"
     cd "$proof/source"
     node "$root/ci/consumer-proof-populations.mjs" prepare "$proof"
-elif [ "$CONSUMER_PROOF" = thalorna-private-relationships ] || [ "$CONSUMER_PROOF" = thalorna-facial-hair ] || [ "$CONSUMER_PROOF" = thalorna-art-release ]; then
+elif [ "$CONSUMER_PROOF" = thalorna-private-relationships ] || [ "$CONSUMER_PROOF" = thalorna-facial-hair ] || [ "$CONSUMER_PROOF" = thalorna-art-release ] || [ "$CONSUMER_PROOF" = thalorna-scenarios ]; then
     [[ "$CONSUMER_SHA" =~ ^[0-9a-f]{40}$ ]]
     mkdir -p "$proof/source"
     if [ "$CONSUMER_PROOF" = thalorna-facial-hair ]; then
         mkdir -p "$proof/facial-hair-evidence"
+    fi
+    if [ "$CONSUMER_PROOF" = thalorna-scenarios ]; then
+        mkdir -p "$proof/scenario-evidence"
     fi
     git archive "$CONSUMER_SHA" > "$proof/consumer-source.tar"
     tar -xf "$proof/consumer-source.tar" -C "$proof/source"
@@ -87,6 +90,9 @@ fi
 if [ "$CONSUMER_PROOF" = thalorna-facial-hair ]; then
     cp "$root/ci/facial-hair-consumer-overlay.mjs" .facial-hair-consumer-overlay.mjs
     node .facial-hair-consumer-overlay.mjs prepare
+elif [ "$CONSUMER_PROOF" = thalorna-scenarios ]; then
+    cp "$root/ci/scenario-consumer-overlay.mjs" .scenario-consumer-overlay.mjs
+    node .scenario-consumer-overlay.mjs prepare
 elif [ "$CONSUMER_PROOF" != kethira ] && [ "$CONSUMER_PROOF" != thalorna-populations ]; then
     overlay="${CONSUMER_PROOF#thalorna-}-consumer-overlay.mjs"
     cp "../ci/$overlay" ".$overlay"
@@ -103,6 +109,11 @@ fi
 if [ "$CONSUMER_PROOF" = thalorna-facial-hair ]; then
     npm run build:db
     node .facial-hair-consumer-overlay.mjs verify
+    exit 0
+fi
+if [ "$CONSUMER_PROOF" = thalorna-scenarios ]; then
+    npm run build:db
+    node .scenario-consumer-overlay.mjs verify
     exit 0
 fi
 if [ "$CONSUMER_PROOF" != kethira ]; then

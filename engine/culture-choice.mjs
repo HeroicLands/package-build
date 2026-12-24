@@ -137,6 +137,33 @@ export function checkCultureChoice(note, { index } = {}) {
 }
 
 /**
+ * Check each scenario culture against its resolved lore subtype.
+ *
+ * @param {object} note - The scenario note.
+ * @param {{index?: object}} [options] - The link index.
+ * @returns {object[]} Findings for cultures naming another lore subtype.
+ */
+export function checkScenarioCultures(note, { index } = {}) {
+    const values = note.fm?.data?.cultures;
+    if (!Array.isArray(values) || !index?.addressHit) return [];
+    return values.flatMap((value, position) => {
+        const tuple = cultureAddress(value, index);
+        if (tuple.reason || tuple.type !== "lore") return [];
+        const target = index.addressHit(renderAddress(tuple));
+        if (!target || (target.fm ?? target).subType === CULTURE_SUBTYPE) return [];
+        return [
+            {
+                file: note.file,
+                ...positionOfFrontmatterPath(note.raw ?? "", ["data", "cultures", position]),
+                severity: "error",
+                rule: "scenario.culture-not-culture",
+                message: `data.cultures.${position} ${renderAddress(tuple)} names lore whose subType is not culture`,
+            },
+        ];
+    });
+}
+
+/**
  * Scope `data.culture` to the subtypes that take it.
  *
  * Setting guides and chargen companions must name their culture. A missing

@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import { describe, expect, it } from "vitest";
 import { stringify } from "yaml";
+import fs from "node:fs";
+import path from "node:path";
+import { indexRecordsFor, serializeContentIndex } from "../engine/content-index.mjs";
+import { openNotesDatabase } from "../engine/sql-tables.mjs";
+import { fixture, note, write } from "./content-session-fixture.js";
 import { lintNote } from "../engine/frontmatter-lint.mjs";
 import { NOTE_VOCABULARY, dataFields } from "../engine/note-vocabulary.mjs";
 import { ENGINE_NOTE_SCHEMAS } from "../engine/note-schemas.mjs";
@@ -8,7 +13,9 @@ import { noteInfobox } from "../engine/infobox.mjs";
 
 const context = { package: "demo", system: "note" };
 const targets = new Map([
-    ["demo-note-lore-letter", { name: "The Letter", file: "letter.md" }],
+    ["demo-note-lore-letter", { name: "The Letter", file: "letter.md", subType: "history" }],
+    ["demo-note-lore-folk", { name: "Folk", file: "folk.md", subType: "culture" }],
+    ["foreign-note-lore-people", { name: "People", file: "people.md", subType: "culture" }],
     ["demo-note-lore-moss", { name: "Grey Moss", file: "moss.md" }],
     ["foreign-note-lore-oath", { name: "The Oath", file: "oath.md" }],
     ["demo-note-being-wolf", { name: "Wolf", file: "wolf.md" }],
@@ -196,5 +203,100 @@ describe("a scenario's items", () => {
                 { text: "Rope", url: "/rope.md" },
             ],
         });
+    });
+});
+
+describe("a scenario's cultures", () => {
+    it.each(["adventure", "campaign", "encounter"])("accepts culture lists on %s", (subType) => {
+        for (const data of [
+            {},
+            { cultures: [] },
+            { cultures: ["folk"] },
+            { cultures: ["folk", "foreign-note-lore-people"] },
+        ]) {
+            const fm = { type: "scenario", subType, shortcode: "raid", data };
+            const raw = `---\n${stringify(fm)}---\n`;
+            expect(
+                lintNote(
+                    { file: "raid.md", fm, raw },
+                    {
+                        schemas: ENGINE_NOTE_SCHEMAS,
+                        vocabulary: NOTE_VOCABULARY,
+                        addressContext: context,
+                        index,
+                    },
+                ),
+            ).toEqual([]);
+        }
+    });
+
+    it("locates invalid shapes, missing addresses and wrong targets", () => {
+        expect(check("folk", "cultures").findings).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    rule: "frontmatter.data-field-shape",
+                    message: expect.stringContaining("data.cultures"),
+                }),
+            ]),
+        );
+        const { raw, findings } = check(["missing", "being-wolf", "lore-letter"], "cultures");
+        for (const [value, rule] of [
+            ["missing", "frontmatter.address-unresolved"],
+            ["being-wolf", "content.address-type"],
+            ["lore-letter", "scenario.culture-not-culture"],
+        ]) {
+            const finding = findings.find((f: any) => f.rule === rule);
+            expect(finding?.message).toContain("data.cultures");
+            expect(raw.split("\n")[finding.line - 1].slice(finding.column - 1)).toBe(value);
+        }
+    });
+
+    it("indexes culture addresses and selects each finished scenario once for either culture", async () => {
+        const repo = fixture(0, "scenarioquery");
+        const add = (shortcode: string, subType: string, cultures: string[], tags: string[] = []) =>
+            write(
+                path.join(repo.config.paths.content, `${shortcode}.md`),
+                note(
+                    {
+                        type: "scenario",
+                        subType,
+                        shortcode,
+                        name: { full: shortcode },
+                        description: `Pitch for ${shortcode}.`,
+                        data: { cultures },
+                        tags,
+                    },
+                    "A complete scenario.",
+                ),
+            );
+        add("shared", "adventure", ["folk", "people", "folk"], ["gm"]);
+        add("other", "campaign", ["other"]);
+        add("draft", "adventure", ["folk"], ["draft"]);
+        add("meeting", "encounter", ["folk"]);
+        try {
+            const records = indexRecordsFor({ config: repo.config });
+            const published = serializeContentIndex(records);
+            expect(published).toContain("scenarioquery-note-lore-folk");
+            expect(published).toContain("scenarioquery-note-lore-people");
+            const db = await openNotesDatabase(records);
+            const publicDb = await openNotesDatabase(records, { audience: "public" });
+            try {
+                for (const culture of ["folk", "people"]) {
+                    const sql = `SELECT name.full AS title, subType, description FROM notes
+                        WHERE type = 'scenario' AND subType IN ('adventure', 'campaign')
+                        AND state = 'full' AND list_contains(data.cultures, 'scenarioquery-note-lore-${culture}')
+                        ORDER BY nameSort`;
+                    expect((await db.query(sql)).rows).toEqual([
+                        { title: "shared", subType: "adventure", description: "Pitch for shared." },
+                    ]);
+                    expect((await publicDb.query(sql)).rows).toEqual([]);
+                }
+            } finally {
+                await publicDb.close();
+                await db.close();
+            }
+        } finally {
+            fs.rmSync(repo.root, { recursive: true, force: true });
+        }
     });
 });

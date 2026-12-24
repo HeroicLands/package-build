@@ -375,6 +375,15 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             data: { emphasis: "words" },
         }),
     },
+    scenario: {
+        covers: ["cultures"],
+        fm: () => ({
+            type: "scenario",
+            subType: "adventure",
+            shortcode: "journey",
+            data: { cultures: ["cultureone"] },
+        }),
+    },
     doc: {
         covers: ["culture"],
         fm: () => ({
@@ -512,6 +521,15 @@ describe("every field declaring both a kind and a check", () => {
             ...index,
             addressHit: () => ({ type: "being", subType: "character" }),
         };
+        expect(field.check(note, { index: wrongTarget })).toHaveLength(1);
+    });
+
+    it("checks decoded scenario cultures against their target subtype", () => {
+        const note = decodedNote("scenario", "cultures");
+        expect(isAddressTuple(note.fm.data.cultures[0])).toBe(true);
+        const field = (dataFields("scenario") ?? []).find((f: any) => f.name === "cultures");
+        expect(field.check(note, { index })).toEqual([]);
+        const wrongTarget = { ...index, addressHit: () => ({ type: "lore", subType: "calendar" }) };
         expect(field.check(note, { index: wrongTarget })).toHaveLength(1);
     });
 

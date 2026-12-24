@@ -87,6 +87,50 @@ data: { lang: tenl }
 
 `description` is the short page summary. `tags` hold draft state and descriptive labels. The note type's classification belongs in `subType` where it is declared. `data` holds facts about the subject shared by systems. A YAML comment is the place for an author-only note: commented values remain valid YAML but do not enter the content index or generated documents.
 
+## Scenario pitches and cultures
+
+Use a scenario's `description` to pitch it to a GM choosing what to run. Lead
+with the playable situation, what the party might do and the interesting
+choice. One or two sentences can convey the kind of play and its stakes. Put
+the resolution and detailed instructions in the body.
+
+- Adventure: “At the only well for forty miles, the fort's lord drinks first and offers the party his cup. The caravan needs water, but its guides distrust the fort.”
+- Campaign: “Rival claimants seek allies as the river towns prepare for war. The party can unite the towns or decide which claim to support.”
+- Encounter: “A guard offers to open the gate if the party leaves its weapons behind. The alarm is already sounding.”
+
+List each culture that participates or has a meaningful connection to the
+premise, stakes, choices or consequences. An incidental NPC's ancestry alone
+does not establish relevance. Each value names a `lore/culture` note. Omit the
+field or write `[]` when no association is recorded. These associations are
+independent of locations, cast, factions, lore and parent campaigns.
+
+```yaml
+type: scenario
+subType: adventure
+description: A caravan needs water at a fort whose lord offers the party his cup.
+data:
+  locations: [place-harbor]
+  cultures: [harborfolk, uplandfolk]
+```
+
+A culture's GM companion can list finished adventures and campaigns with this
+query. In package `demo`, `harborfolk` canonicalizes to `demo-note-lore-harborfolk`.
+Replace the example Address with the culture's canonical Address.
+`_ref` links each title, and `list_contains` returns a scenario once even when
+its culture appears more than once. Tag the directory page `gm` to include GM
+scenarios. SQL on a public page and the main book omit them.
+
+````markdown
+```sql
+SELECT name.full AS "Scenario", subType AS "Kind", description AS "Pitch", address.slug AS "_ref"
+FROM notes
+WHERE type = 'scenario' AND subType IN ('adventure', 'campaign')
+  AND state = 'full'
+  AND list_contains(data.cultures, 'demo-note-lore-harborfolk')
+ORDER BY nameSort
+```
+````
+
 Use `tags: [gm]` for a note intended for the GM. The website publishes the note with an automatic spoiler banner. Foundry puts its documents in their ordinary packs with default ownership set to the GM alone; an explicitly declared private pack remains available. The main book excludes GM notes; an optional [GM companion](../guides/book.md) prints the matching notes. A GM note cannot contain secret blocks, secret sections, or inline `.secret` spans; the whole note is already marked. Frontmatter references marked `secret: true` are separate and remain available. GM identities appear in the published dependency index, and references to them use ordinary links. See [references to secret subjects](links-and-markup.md#references-to-secret-subjects).
 
 The formatter keeps a collection on one line when the full line is under 100 characters. Longer collections use full YAML block form. Run `package-build format --write` to apply key order and collection formatting.

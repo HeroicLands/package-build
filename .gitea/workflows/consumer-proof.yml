@@ -9,7 +9,7 @@ on:
                 type: string
 
             consumer_sha:
-                description: Exact Thalorna source commit for population, facial-hair or released-artwork proof
+                description: Exact Thalorna source commit for population, facial-hair, scenario or released-artwork proof
                 required: false
                 type: string
 
@@ -47,6 +47,7 @@ on:
                     - authoring-reference
                     - thalorna-populations
                     - thalorna-facial-hair
+                    - thalorna-scenarios
                     - thalorna-art-release
 
 permissions:
@@ -372,13 +373,13 @@ jobs:
                   path: build/authoring-reference/artifact/
                   if-no-files-found: error
 
-    facial-hair:
-        name: Thalorna facial-hair consumer proof
-        if: ${{ github.event.inputs.consumer == 'thalorna-facial-hair' }}
+    thalorna-scoped:
+        name: Thalorna scoped consumer proof
+        if: ${{ github.event.inputs.consumer == 'thalorna-facial-hair' || github.event.inputs.consumer == 'thalorna-scenarios' }}
         runs-on: build
         timeout-minutes: 90
         env:
-            CONSUMER_PROOF: thalorna-facial-hair
+            CONSUMER_PROOF: ${{ github.event.inputs.consumer }}
             CONSUMER_SHA: ${{ github.event.inputs.consumer_sha }}
             CANDIDATE_SHA: ${{ github.event.inputs.candidate_sha }}
             TMPDIR: ${{ runner.temp }}
@@ -411,6 +412,7 @@ jobs:
             - name: Pack the exact candidate
               run: bash ci/consumer-proof-pack.sh
             - name: Verify the facial-hair contract
+              if: ${{ github.event.inputs.consumer == 'thalorna-facial-hair' }}
               run: >-
                   npm test --
                   tests/appearance-profile.test.ts
@@ -426,14 +428,22 @@ jobs:
                   repository: HeroicLands/thalorna
                   ref: ${{ env.CONSUMER_SHA }}
                   path: consumer-proof-consumer
-            - name: Compile and verify facial-hair output
+            - name: Compile and verify consumer output
               run: bash ci/consumer-proof.sh
-            - name: Retain proof receipt
-              if: ${{ always() }}
+            - name: Retain facial-hair proof receipt
+              if: ${{ always() && github.event.inputs.consumer == 'thalorna-facial-hair' }}
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
                   name: facial-hair-consumer-proof
                   path: ${{ runner.temp }}/consumer-proof/facial-hair-evidence/
+                  if-no-files-found: error
+                  retention-days: 3
+            - name: Retain scenario proof receipt
+              if: ${{ always() && github.event.inputs.consumer == 'thalorna-scenarios' }}
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+              with:
+                  name: scenario-consumer-proof
+                  path: ${{ runner.temp }}/consumer-proof/scenario-evidence/
                   if-no-files-found: error
                   retention-days: 3
 
