@@ -51,7 +51,11 @@ describe("reckoning markers", () => {
     });
 
     it("bounds a reckoning with no before-era at its epoch", () => {
-        const note = calendar(eras.filter((era) => era.start !== null), "thalorna", "720.10");
+        const note = calendar(
+            eras.filter((era) => era.start !== null),
+            "thalorna",
+            "720.10",
+        );
         const context = { ...resolveReckoningMarkers({ notes: [note] }, 365), daysPerYear: 365 };
         expect(context.findings).toEqual([]);
         expect(checkCalendarNote(note, { index: { notes: [world, note] } })).toEqual([]);
@@ -68,7 +72,9 @@ describe("reckoning markers", () => {
         ).toBe("1420.10");
         expect(() => dateToCalendar("commoncal", "720.9", context)).toThrow(/outside calendar/);
         const earlier = parseNoteDate("720.9", context).date;
-        expect(() => formatDateInCalendar(earlier, "commoncal", context)).toThrow(/outside calendar/);
+        expect(() => formatDateInCalendar(earlier, "commoncal", context)).toThrow(
+            /outside calendar/,
+        );
     });
 
     it("anchors calendar year one to the canonical epoch", () => {

@@ -703,6 +703,24 @@ function manifestCommand() {
             }
             const packageJson = readPackageJson(config);
 
+            let flagsModule;
+            if (config.manifestFlags) {
+                flagsModule = await import(`file://${config.manifestFlags}`).catch((err) =>
+                    die(
+                        `cannot load \`packageBuild.manifestFlags\` ` +
+                            `(${config.manifestFlags}): ${err.message}`,
+                    ),
+                );
+                if (typeof flagsModule.flags !== "function") {
+                    die(
+                        `\`packageBuild.manifestFlags\` ` +
+                            `(${config.manifestFlags}) exports no \`flags\` ` +
+                            `function. It must export ` +
+                            `\`flags(config, { session }) -> Record<string, object>\`.`,
+                    );
+                }
+            }
+
             // The artwork archives are read through one prepared content
             // session, which a converter's `flags` function receives and the
             // converter data is derived from.
@@ -716,24 +734,8 @@ function manifestCommand() {
                     process.exitCode = 1;
                     return;
                 }
-                let flags;
-                if (config.manifestFlags) {
-                    const module = await import(`file://${config.manifestFlags}`).catch((err) =>
-                        die(
-                            `cannot load \`packageBuild.manifestFlags\` ` +
-                                `(${config.manifestFlags}): ${err.message}`,
-                        ),
-                    );
-                    if (typeof module.flags !== "function") {
-                        die(
-                            `\`packageBuild.manifestFlags\` ` +
-                                `(${config.manifestFlags}) exports no \`flags\` ` +
-                                `function. It must export ` +
-                                `\`flags(config, { session }) -> Record<string, object>\`.`,
-                        );
-                    }
-                    flags = await module.flags(shared, { session });
-                }
+                const flags =
+                    flagsModule ? await flagsModule.flags(shared, { session }) : undefined;
 
                 const artworkRecords = config.converterData ? session?.records : undefined;
                 const { path: written, manifest } = await writeManifest({

@@ -666,7 +666,8 @@ None.
 **EXIT STATUS**
 
 1 for `packageKind: documentation`. 1 if `packageBuild.manifestFlags` is
-declared but cannot be loaded, or exports no `flags` function. 1 on any other
+declared but cannot be loaded, or exports no `flags` function. 1 if declared
+`art.archives` fail content-session preparation. 1 on any other
 thrown error (a manifest key the configuration cannot supply —
 `package.json` naming no `repository.url`, or a missing or blank
 `packageBuild.manifest.title`, for instance). Otherwise 0.

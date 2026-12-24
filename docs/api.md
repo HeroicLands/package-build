@@ -3552,6 +3552,23 @@ console.log(normalizeRepoUrl("git@github.com:HeroicLands/sohl.git"));
 | `buildManifest`                | `buildManifest({ config, packageJson, artifact, flags })`                           | `object` — the manifest, ready to serialise                                                                             | assembling the full Foundry package manifest object from the resolved configuration, without writing it anywhere                                                                   |
 | `writeManifest`                | `async writeManifest({ config, packageJson, artifact, outDir, flags, configFile })` | `Promise<{path: string, manifest: object}>`                                                                             | building the manifest and writing it into the staged package; refuses to write when `packFolders` names a pack the build does not produce                                          |
 
+The `package-build manifest` command calls the module named by
+[`packageBuild.manifestFlags`](configuration.md#packagebuildassettransform-and-packagebuildmanifestflags)
+with `flags(config, { session })`. The command always passes the options object.
+When the package declares no `art.archives`, `session` is `undefined`.
+Otherwise, the command prepares a content session and passes it to `flags`.
+If preparation reports findings, the command reports them and exits without
+calling `flags` or writing a manifest. `session.records` contains the content
+and asset records with archive artwork resolved. Use those records when deriving
+index data, since `indexRecordsFor` needs prepared artwork records for
+archive-backed content.
+
+The session exposes the properties and methods listed under
+[`engine.contentSession`](#enginecontentsession). Treat its inputs as read-only.
+The command owns the session and disposes it after manifest and converter data
+processing, including when processing fails. The `manifestFlags` module must
+finish all reads before `flags` returns and must not retain the session.
+
 ## `./release`
 
 Dependency fetch reads the SHA-256 for the exact content-index asset from GitHub release metadata and verifies every shared cache hit. A picture package's index is pinned in the configuration instead: `deps fetch` downloads it from its `art.packages` URL and refuses bytes whose SHA-256 is not the pinned digest. Remote fetch requires a pinned GitHub release with an available asset digest and access to the GitHub API; API rate limits or missing digests stop the fetch. Local `deps fetch --from` accepts a local artifact.

@@ -3284,8 +3284,9 @@ Its `records` are the content and asset records with the artwork originals
 resolved, so a function that needs the content index reads `session.records`
 and does not call `indexRecordsFor`, which refuses a package with archives
 unless a session supplied the records. A package with no `art.archives` gets
-`session` as `undefined`. The command disposes of the session after the manifest
-is written.
+`session` as `undefined`. The command disposes of the session after manifest
+and converter data processing. See [`./manifest`](api.md#manifest) for the
+session contract.
 
 > ``package-build config: `packageBuild.manifestFlags` must be a non-empty string.``
 

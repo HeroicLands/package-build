@@ -135,3 +135,22 @@ it(
     },
     SUBPROCESS_TEST_TIMEOUT,
 );
+
+it.each([
+    ["cannot load", "throw new Error('invalid module');\n"],
+    ["exports no `flags`", "export const other = true;\n"],
+])(
+    "rejects a manifestFlags module that %s without leaving archive scratch directories",
+    (message, source) => {
+        const fixture = packageWithArchive(source);
+        const result = manifest(fixture);
+        expect(result.status).toBe(1);
+        expect(result.stderr).toContain(message);
+        expect(fs.existsSync(path.join(fixture.root, "build/stage/module.json"))).toBe(false);
+        const downloads = path.join(fixture.cache, "heroiclands", "downloads");
+        expect(
+            fs.readdirSync(downloads).filter((name) => name.startsWith(".art-archive-")),
+        ).toEqual([]);
+    },
+    SUBPROCESS_TEST_TIMEOUT,
+);
