@@ -2531,6 +2531,26 @@ describe("non-AI alternatives", () => {
     ];
 
     it.each(formats)(
+        "round-trips a deep repository alternative in $name provenance",
+        ({ input, write, read }) => {
+            const target = "assets/masters/non-ai/being/creatures/cheetah.png";
+            const first = write(input(), { ...fields, nonAiAlternative: target });
+            expect(read(first.bytes).record.nonAiAlternative).toBe(target);
+            const edited = write(first.bytes, { title: "Edited" });
+            expect(read(edited.bytes).record.nonAiAlternative).toBe(target);
+            for (const invalid of [
+                "assets/masters/non-ai/being/../cheetah.png",
+                "assets/masters/non-ai/being//cheetah.png",
+                "assets/masters/other/being/cheetah.png",
+                "sample-note-image-cheetah",
+            ])
+                expect(() => write(input(), { ...fields, nonAiAlternative: invalid })).toThrow(
+                    /nonAiAlternative/,
+                );
+        },
+    );
+
+    it.each(formats)(
         "merges and removes the managed $name field without changing image data",
         ({ input, write, read }) => {
             const bare = write(input(), fields);

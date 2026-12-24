@@ -252,6 +252,22 @@ describe("an icon master of the art repository layout", () => {
             nonAiAlternative: "sample-none-icon-anvil",
         });
     });
+
+    it("resolves a deeply grouped icon alternative and publishes its address", () => {
+        const root = writeTree({
+            "assets/masters/ai/icons/figures/drawn.svg": artIcon("Drawn", {
+                ai: "True",
+                alternative: "assets/masters/non-ai/icons/figures/animals/cheetah.svg",
+            }),
+            "assets/masters/non-ai/icons/figures/animals/cheetah.svg": artIcon("Cheetah"),
+        });
+        const collected = collectArtMasters([root], "sample");
+        expect(collected.findings).toEqual([]);
+        expect(
+            masterAssetRecords(collected.masters).find((row) => row.shortcode === "drawn")!.asset
+                .nonAiAlternative,
+        ).toBe("sample-none-icon-cheetah");
+    });
 });
 
 describe("an icon from an artwork archive", () => {

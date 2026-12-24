@@ -195,6 +195,14 @@ describe("masters identified by repository path and checksum", () => {
             expect(parseMasterReference(value)).toBeNull();
     });
 
+    it("round-trips a deeply grouped master reference", () => {
+        const identity = {
+            path: "assets/masters/ai/being/characters/warriors/ada.png",
+            sha256: "a".repeat(64),
+        };
+        expect(parseMasterReference(masterReference(identity))).toEqual(identity);
+    });
+
     it("collects an address-free master by its path and checksum", () => {
         const file = write("assets/masters/non-ai/oak-door.svg", { ai: false });
         const collected = collectArtMasters(roots(), "sample");
