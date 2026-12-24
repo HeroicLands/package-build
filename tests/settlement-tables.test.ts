@@ -454,6 +454,65 @@ describe("polity settlement guards", () => {
                 ).toBe(true);
             },
         ));
+    const emptied = (n: any[]) => {
+        n.push({
+            type: "place",
+            subType: "site",
+            shortcode: "grove",
+            name: { full: "Grove" },
+            data: { parents: ["place-vale"], population: { actual: 0 } },
+        });
+        n[2].data.territorial_population = { actual: 0 };
+        n[2].data.population = { actual: 0 };
+        n[2].data.seat = "place-grove";
+        n[2].data.settlements = [];
+        n[4].data.government = "affiliation-crown";
+    };
+    const territorialFindings = (f: ReturnType<typeof fixture>) =>
+        f.findings.filter(
+            (x) =>
+                x.file?.endsWith("council.md") && x.message.startsWith("territorial population:"),
+        );
+    it("accepts a territorial total of zero for a polity whose settlements hold nobody", () =>
+        checked(emptied, (f) => expect(territorialFindings(f)).toEqual([])));
+    it("reports listed people against a territorial total of zero without a share", () =>
+        checked(
+            (n) => {
+                emptied(n);
+                n[2].data.settlements = [row("West Farm", 300)];
+            },
+            (f) => {
+                const found = territorialFindings(f);
+                expect(found.map((x) => x.rule)).toEqual(["settlement.complete-population"]);
+                expect(found[0].message).not.toMatch(/NaN|Infinity|percent \(/);
+            },
+        ));
+    it("reports listed people above a territorial ceiling of zero without a share", () =>
+        checked(
+            (n) => {
+                emptied(n);
+                n[2].data.settlements = [row("West Farm", 300)];
+            },
+            (f) => {
+                const found = f.index.notes
+                    .flatMap((note: any) =>
+                        checkSettlementTables(note, {
+                            index: f.index,
+                            settlementPopulation: { mode: "ceiling" },
+                        }),
+                    )
+                    .filter(
+                        (x: any) =>
+                            x.file?.endsWith("council.md") &&
+                            x.message.startsWith("territorial population:"),
+                    );
+                expect(found.map((x: any) => x.rule)).toEqual(["settlement.territorial-ceiling"]);
+                expect(found[0].message).toMatch(
+                    /total 300 people and exceed the territorial ceiling of 0;/,
+                );
+                expect(found[0].message).not.toMatch(/NaN|Infinity|percent \(/);
+            },
+        ));
     it("keeps a noted settlement and a namesake with distinct polity and location", () =>
         checked(
             (n) => {

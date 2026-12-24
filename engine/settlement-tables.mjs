@@ -1185,12 +1185,14 @@ export function checkSettlementTables(
             "apparent territorial population is zero, null, or a positive whole number with at most two significant digits",
         );
     if (total !== undefined && total !== null) {
-        if (!population(total))
+        // A total of zero states a polity whose people are gone; its listed
+        // settlements must then hold nobody.
+        if (total !== 0 && !population(total))
             report(
                 "settlement.territorial-actual",
                 "territorial population",
                 ["data", "territorial_population", "actual"],
-                "territorial population is a positive whole number with at most two significant digits",
+                "territorial population is zero or a positive whole number with at most two significant digits",
             );
         else {
             const state = { duplicates: false };
@@ -1213,6 +1215,9 @@ export function checkSettlementTables(
                 0,
             );
             const format = (n) => n.toLocaleString("en-US");
+            // A share of a zero total has no meaning, so its message omits it.
+            const shareOf = (n, before, after) =>
+                total > 0 ? `${before}${format((n / total) * 100)} percent${after}` : "";
             const name = typeof fm.name === "string" ? fm.name : (fm.name?.full ?? fm.shortcode);
             const rural = rows.reduce(
                 (sum, row) =>
@@ -1232,7 +1237,7 @@ export function checkSettlementTables(
                         "settlement.accounted-share",
                         "territorial population",
                         ["data", "territorial_population"],
-                        `${name}: settlements account for ${format(accounted)} people (${format(sum)} in settlements and ${format(rural)} rural) against territorial population ${format(total)}, ${format((accounted / total) * 100)} percent; a full polity accounts for ${format(ACCOUNTED_SHARE_MIN * 100)} to ${format(ACCOUNTED_SHARE_MAX * 100)} percent`,
+                        `${name}: settlements account for ${format(accounted)} people (${format(sum)} in settlements and ${format(rural)} rural) against territorial population ${format(total)}${shareOf(accounted, ", ", "")}; a full polity accounts for ${format(ACCOUNTED_SHARE_MIN * 100)} to ${format(ACCOUNTED_SHARE_MAX * 100)} percent`,
                         "warning",
                     );
             }
@@ -1257,14 +1262,14 @@ export function checkSettlementTables(
                         "settlement.territorial-ceiling",
                         "territorial population",
                         ["data", "territorial_population"],
-                        `${name}: listed settlements total ${format(sum)} people and exceed the territorial ceiling of ${format(total)}; urban settlements total ${format(urban)} (${format((urban / total) * 100)} percent) with an allowed share of ${format(share * 100)} percent.`,
+                        `${name}: listed settlements total ${format(sum)} people and exceed the territorial ceiling of ${format(total)}; urban settlements total ${format(urban)}${shareOf(urban, " (", ")")} with an allowed share of ${format(share * 100)} percent.`,
                     );
-                if (urban / total > share)
+                if (total > 0 && urban / total > share)
                     report(
                         "settlement.urban-share",
                         "territorial population",
                         ["data", "territorial_population"],
-                        `${name}: listed settlements total ${format(sum)} people against territorial population ${format(total)}; urban settlements total ${format(urban)} (${format((urban / total) * 100)} percent) and exceed the allowed share of ${format(share * 100)} percent.`,
+                        `${name}: listed settlements total ${format(sum)} people against territorial population ${format(total)}; urban settlements total ${format(urban)}${shareOf(urban, " (", ")")} and exceed the allowed share of ${format(share * 100)} percent.`,
                     );
             }
         }
