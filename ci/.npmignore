@@ -17,3 +17,4 @@ consumer-art-release-fixture.mjs
 consumer-art-release-fixture-build.mjs
 install-apt-tools.mjs
 install-apt-tools.test.mjs
+benchmark-prerequisites.mjs

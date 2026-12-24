@@ -329,3 +329,16 @@ the first failed update skips its installation. Signature and freshness checks
 remain enabled. The helper adds no
 public command or configuration setting; its isolated source and fallback tests
 run in the light CI job.
+
+## Test shard benchmark
+
+A manually dispatched **Test shard benchmark** workflow measures the full test
+suite at an exact commit. Run `baseline` and `shards` separately with the same
+40-character commit SHA and the same benchmark workflow revision. The baseline
+runs `npm test`; the other run starts four Vitest shards and requires every
+shard to pass. Each job installs the candidate's dependencies and reads the
+test prerequisites from its Build & Test workflow. Compare the test-step times
+and the time from dispatch to the last completed job, including runner queues.
+Confirm that the sum of the shards' test-file counts matches the baseline and
+that all jobs pass. Repeat under comparable runner load before drawing a timing
+conclusion. The benchmark does not replace pull-request or release checks.

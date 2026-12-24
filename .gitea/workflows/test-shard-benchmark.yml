@@ -1,0 +1,111 @@
+name: Test shard benchmark
+
+on:
+    workflow_dispatch:
+        inputs:
+            candidate_sha:
+                description: Exact 40-character package-build commit to measure
+                required: true
+                type: string
+            mode:
+                description: Measure one full suite or four parallel shards
+                required: true
+                type: choice
+                default: baseline
+                options: [baseline, shards]
+
+permissions:
+    contents: read
+
+jobs:
+    validate:
+        runs-on: ubuntu-vm
+        steps:
+            - name: Require an exact commit and benchmark mode
+              env:
+                  CANDIDATE_SHA: ${{ github.event.inputs.candidate_sha }}
+                  MODE: ${{ github.event.inputs.mode }}
+              run: |
+                  set -euo pipefail
+                  [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+                  [[ "$MODE" = baseline || "$MODE" = shards ]]
+    baseline:
+        name: Full suite baseline
+        needs: [validate]
+        if: ${{ github.event.inputs.mode == 'baseline' }}
+        runs-on: ubuntu-vm
+        timeout-minutes: 60
+        steps:
+            - name: Check out the benchmark harness
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  github-server-url: https://git.pupluppy.org
+                  ref: ${{ github.sha }}
+                  path: harness
+                  persist-credentials: false
+            - name: Check out the candidate
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  github-server-url: https://git.pupluppy.org
+                  ref: ${{ github.event.inputs.candidate_sha }}
+                  path: candidate
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+              with:
+                  node-version: ${{ vars.CI_NODE_VERSION || '24' }}
+                  cache: npm
+                  cache-dependency-path: candidate/package-lock.json
+            - name: Verify the candidate and install
+              working-directory: candidate
+              env:
+                  CANDIDATE_SHA: ${{ github.event.inputs.candidate_sha }}
+              run: |
+                  set -euo pipefail
+                  test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+                  npm ci
+                  node ../harness/ci/benchmark-prerequisites.mjs
+            - name: Full suite
+              working-directory: candidate
+              run: npm test
+    shards:
+        name: Full suite shard ${{ matrix.shard }} of 4
+        needs: [validate]
+        if: ${{ github.event.inputs.mode == 'shards' }}
+        runs-on: ubuntu-vm
+        timeout-minutes: 60
+        strategy:
+            fail-fast: false
+            matrix:
+                shard: [1, 2, 3, 4]
+        steps:
+            - name: Check out the benchmark harness
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  github-server-url: https://git.pupluppy.org
+                  ref: ${{ github.sha }}
+                  path: harness
+                  persist-credentials: false
+            - name: Check out the candidate
+              uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  github-server-url: https://git.pupluppy.org
+                  ref: ${{ github.event.inputs.candidate_sha }}
+                  path: candidate
+                  persist-credentials: false
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+              with:
+                  node-version: ${{ vars.CI_NODE_VERSION || '24' }}
+                  cache: npm
+                  cache-dependency-path: candidate/package-lock.json
+            - name: Verify the candidate and install
+              working-directory: candidate
+              env:
+                  CANDIDATE_SHA: ${{ github.event.inputs.candidate_sha }}
+              run: |
+                  set -euo pipefail
+                  test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+                  npm ci
+                  node ../harness/ci/benchmark-prerequisites.mjs
+            - name: Full suite shard
+              working-directory: candidate
+              run: npm exec -- vitest run --shard=${{ matrix.shard }}/4
