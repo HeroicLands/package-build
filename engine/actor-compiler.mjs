@@ -282,15 +282,19 @@ export function embeddedItemId(actorId, subType, identity) {
  * already claimed is left alone.
  *
  * **Each foreign directory reads its own flag namespace.** A foreign entry's
- * `package` is the system whose catalogue it was extracted from, and that is
- * the only namespace {@link shortcodeOf} is asked to fall back to for it — a
+ * `system` is the system its pack was published for, and that is the only
+ * namespace {@link shortcodeOf} is asked to fall back to for it. An entry that
+ * states no `system` reads its `package`'s namespace, which is that system
+ * when the catalogue came from a system. A module such as `commons` publishes
+ * a pack per system, so its name is never the namespace. A
  * document carrying another system's flag, sitting in this system's catalogue,
  * is exactly the defect a system writing outside its own namespace produces,
  * and is silently skipped rather than resolved.
  *
  * @param {readonly string[]} itemsSourceDirs - Every local Item pack's JSON tree.
- * @param {readonly string[]} [foreignSourceDirs] - Extracted dependency
- *   catalogues, consulted only for addresses no local pack defines.
+ * @param {ReadonlyArray<string|{dir: string, package: string, system?: string|null}>} [foreignSourceDirs]
+ *   Extracted dependency catalogues, consulted only for addresses no local
+ *   pack defines.
  * @param {string|null} [system] - The system `itemsSourceDirs` were compiled
  *   for, so a local document whose data model carries no `system.shortcode`
  *   field is still read by its own flag namespace.
@@ -357,6 +361,8 @@ export function loadItemsMap(itemsSourceDirs, foreignSourceDirs = [], system = n
         // rather than sharing the local address space.
         const foreignDir = typeof foreignEntry === "string" ? foreignEntry : foreignEntry.dir;
         const foreignPackage = typeof foreignEntry === "string" ? null : foreignEntry.package;
+        const flagNamespace =
+            typeof foreignEntry === "string" ? null : (foreignEntry.system ?? foreignPackage);
         for (const name of fs.readdirSync(foreignDir)) {
             if (!name.endsWith(".json")) continue;
             if (name.startsWith("folder_")) continue;
@@ -373,7 +379,7 @@ export function loadItemsMap(itemsSourceDirs, foreignSourceDirs = [], system = n
                 });
                 continue;
             }
-            const shortcode = shortcodeOf(doc, foreignPackage);
+            const shortcode = shortcodeOf(doc, flagNamespace);
             if (!doc?.type || !shortcode) continue;
             const address = catalogueKey(doc.type, shortcode);
             // eslint-disable-next-line no-unused-vars

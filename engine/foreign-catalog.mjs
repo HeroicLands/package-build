@@ -80,8 +80,12 @@ const STAMP = ".complete";
 /**
  * Every declared relationship that opted into supplying an item catalogue.
  *
+ * `contentPackage` is the name a `model:` Address writes for the dependency. It
+ * is the relationship's own `contentPackage`, or its id where the two are the
+ * same word, as they are for every system.
+ *
  * @param {object} config - The resolved build configuration.
- * @returns {Array<{id: string, manifest: string, buildManifest: string|undefined, kind: string, verified: string|undefined}>}
+ * @returns {Array<{id: string, contentPackage: string, manifest: string, buildManifest: string|undefined, kind: string, verified: string|undefined}>}
  *   The opted-in relationships, in declaration order.
  */
 export function itemCatalogRelationships(config) {
@@ -91,6 +95,7 @@ export function itemCatalogRelationships(config) {
             if (rel.itemCatalog) {
                 out.push({
                     id: rel.id,
+                    contentPackage: rel.contentPackage ?? rel.id,
                     manifest: rel.manifest,
                     buildManifest: rel.buildManifest,
                     kind,
@@ -1838,8 +1843,9 @@ export async function fetchAllCatalogs(config) {
  * @param {object} config - The resolved build configuration.
  * @param {string|null} [system] - The system the caller is compiling for.
  *   Omitted or `null`, every cached pack is read.
- * @returns {Array<{dir: string, package: string}>} Every cached dependency's
- *   item directories, each with the package that published it.
+ * @returns {Array<{dir: string, package: string, system: string|null}>} Every
+ *   cached dependency's item directories, each with the content package that
+ *   published it and the system its pack declares (`null` for a neutral pack).
  */
 export function foreignItemCatalogDirs(config, system = null) {
     const dirs = [];
@@ -1871,10 +1877,16 @@ export function foreignItemCatalogDirs(config, system = null) {
             if (!entry.isDirectory()) continue;
             const packSystem = packSystems.get(entry.name) ?? null;
             if (system != null && packSystem != null && packSystem !== system) continue;
-            // The dependency's own id travels with its directory: a
+            // The dependency's content package travels with its directory: a
             // being's `model:` names the package its template comes from, and
-            // the address cannot be built from the path.
-            dirs.push({ dir: path.join(items, entry.name), package: rel.id });
+            // the address cannot be built from the path. The pack's system
+            // travels too, because it names the flag namespace a document
+            // keeps its shortcode in when its data model has no field for it.
+            dirs.push({
+                dir: path.join(items, entry.name),
+                package: rel.contentPackage,
+                system: packSystem,
+            });
         }
     }
     return dirs;

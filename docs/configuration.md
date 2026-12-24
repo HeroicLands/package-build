@@ -2449,7 +2449,13 @@ actors pass can resolve embedded items this repository does not hold — off
 by default, since depending on a package is not the same as needing its
 item catalogue at build time. A relationship of any kind that declares it
 also has its content index fetched and read, so the lint resolves the same
-embedded-item addresses the compile does. It requires a `manifest`:
+embedded-item addresses the compile does. A `model:` names a catalogue item
+by the dependency's `contentPackage`, or by its `id` where the relationship
+states no `contentPackage`. A module with the id `hl-commons` and the content
+package `commons` is cited as `commons-sohl-weapongear-brdswd`. Each extracted
+pack is read for the actors pass of the system the pack declares, so a module
+that ships `items-sohl` and `items-hm3` supplies each system its own
+documents. It requires a `manifest`:
 
 > ``package-build config: `relationships.<kind>[<index>].itemCatalog` must be true or false.``
 

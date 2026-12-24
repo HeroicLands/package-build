@@ -142,6 +142,25 @@ describe("which relationships supply an item catalogue", () => {
         ).toEqual(["kethira", "sohl"]);
     });
 
+    it("carries a module's content package, which differs from its Foundry id", () => {
+        const config = withRelationships({
+            systems: [{ id: "sohl", manifest: LATEST, itemCatalog: true }],
+            requires: [
+                {
+                    id: "hl-commons",
+                    contentPackage: "commons",
+                    type: "module",
+                    manifest: LATEST,
+                    itemCatalog: true,
+                },
+            ],
+        });
+        expect(itemCatalogRelationships(config).map((r) => [r.id, r.contentPackage])).toEqual([
+            ["sohl", "sohl"],
+            ["hl-commons", "commons"],
+        ]);
+    });
+
     it("carries the verified version through, so the fetch can pin", () => {
         const config = withRelationships({
             systems: [
@@ -385,6 +404,42 @@ describe("reading the catalogue cache", () => {
         expect(foreignItemCatalogDirs(config(root)).map((e) => e.package)).toEqual([
             "sohl",
             "sohl",
+        ]);
+    });
+
+    it("names a module's packs by its content package and each pack's system", () => {
+        // A `model:` writes the content package (`commons-sohl-…`), never the
+        // Foundry id (`hl-commons`), which a hyphen keeps out of an Address.
+        const dir = path.join(root, "hl-commons@0.0.9");
+        for (const name of ["items-sohl", "items-hm3"]) {
+            fs.mkdirSync(path.join(dir, "items", name), { recursive: true });
+        }
+        fs.writeFileSync(
+            path.join(dir, "item-packs.json"),
+            JSON.stringify(
+                itemPackManifest([
+                    { name: "items-sohl", type: "Item", system: "sohl" },
+                    { name: "items-hm3", type: "Item", system: "hm3" },
+                ]),
+            ),
+        );
+        fs.writeFileSync(path.join(dir, ".complete"), "0.0.9\n");
+        const moduleConfig = {
+            paths: { foreignCache: root },
+            relationships: {
+                requires: [
+                    {
+                        id: "hl-commons",
+                        contentPackage: "commons",
+                        type: "module",
+                        manifest: LATEST,
+                        itemCatalog: true,
+                    },
+                ],
+            },
+        };
+        expect(foreignItemCatalogDirs(moduleConfig, "hm3")).toEqual([
+            { dir: path.join(dir, "items", "items-hm3"), package: "commons", system: "hm3" },
         ]);
     });
 

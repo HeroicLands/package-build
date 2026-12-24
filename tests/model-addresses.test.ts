@@ -102,6 +102,35 @@ describe("loadItemsMap keys a dependency's items under its own package", () => {
 
         fs.rmSync(root, { recursive: true, force: true });
     });
+
+    it("reads a module's catalogue by the system its pack was published for", async () => {
+        const fs = await import("node:fs");
+        const os = await import("node:os");
+        const path = await import("node:path");
+
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "model-addresses-module-"));
+        const foreignDir = path.join(root, "items-hm3");
+        fs.mkdirSync(foreignDir);
+        // An HM3 document keeps its handle in `flags.hm3`, whichever package
+        // published it, so the module's name is no flag namespace.
+        fs.writeFileSync(
+            path.join(foreignDir, "a.json"),
+            JSON.stringify({
+                _id: "AAAAAAAAAAAAAAAA",
+                type: "weapongear",
+                name: "Broadsword",
+                system: {},
+                flags: { hm3: { shortcode: "brdswd" } },
+            }),
+        );
+
+        const map = loadItemsMap([], [{ dir: foreignDir, package: "commons", system: "hm3" }]);
+        expect(map.get(packagedItemAddress("commons", "weapongear", "brdswd"))?.name).toBe(
+            "Broadsword",
+        );
+
+        fs.rmSync(root, { recursive: true, force: true });
+    });
 });
 
 describe("shortcodeOf", () => {
