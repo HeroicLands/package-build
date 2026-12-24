@@ -146,62 +146,12 @@ export class Actors extends SystemActorCompiler {
     }
 
     /**
-     * Build an actor's generic items and native item entries, joined by key.
+     * Build an actor's items from the shared list and its SoHL replacements and additions.
      * A being also receives an affiliation item for each membership.
      */
     buildEmbeddedItems(itemsMap, actorId, fm, ctx) {
         const sohlItems = sohlField(fm, "items", null);
-        const { items, remaining, remainingIndices } = this.buildNeutralItems(
-            itemsMap,
-            actorId,
-            fm,
-            sohlItems,
-            ctx,
-        );
-        if (Array.isArray(sohlItems)) {
-            remaining.forEach((entry, at) => {
-                const index = remainingIndices[at];
-                if (!entry || typeof entry !== "object") {
-                    this.noteError(`${ctx}: sohl.items[${index}] is not an object`);
-                    this.errorCount++;
-                    return;
-                }
-                const { model, type, key: _key, ...rest } = entry;
-                const read = model === undefined ? null : this.readModel(model, index, ctx);
-                if (model !== undefined && !read) return;
-                if (read && type !== undefined) {
-                    this.noteError(
-                        `${ctx}: sohl.items[${index}] states both \`model\` and ` +
-                            `\`type\` — the model's address already names the ` +
-                            `type, so the second is a place to be wrong. Drop \`type\`.`,
-                    );
-                    this.errorCount++;
-                    return;
-                }
-                const effectiveType = read ? read.type : type;
-                if (!effectiveType) {
-                    this.noteError(
-                        `${ctx}: sohl.items[${index}] names no \`model\` and no ` +
-                            `\`type\` — an entry that copies nothing must state ` +
-                            `\`name\`, \`type\` and \`system.shortcode\`.`,
-                    );
-                    this.errorCount++;
-                    return;
-                }
-                const embedded = this.resolveEmbedded(
-                    itemsMap,
-                    actorId,
-                    effectiveType,
-                    read ? read.shortcode : null,
-                    rest,
-                    `items:${index}`,
-                    ctx,
-                    { fmKey: "items", modelPackage: read?.package ?? null },
-                );
-                if (embedded) items.push(embedded);
-            });
-        }
-
+        const { items } = this.buildNeutralItems(itemsMap, actorId, fm, sohlItems, ctx);
         if (fm.type === "being") {
             for (const embedded of this.buildMemberships(itemsMap, actorId, fm, ctx)) {
                 items.push(embedded);

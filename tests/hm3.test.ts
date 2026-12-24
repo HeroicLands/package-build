@@ -1002,6 +1002,10 @@ describe("HM3 catalogue models", () => {
         [null, "actor.item-entry-invalid"],
         [{ name: "Missing" }, "actor.item-type-required"],
         [{ model: "weapongear-blade", type: "weapongear" }, "actor.item-model-type-conflict"],
+        [
+            { model: "weapongear-blade", type: "weapongear", name: "Blade", system: {} },
+            "actor.item-model-type-conflict",
+        ],
     ])("reports a registered rule for invalid HM3 entries", (entry, rule) => {
         const compiler = new Hm3Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
         const report = vi.spyOn(compiler, "noteError").mockImplementation(() => {});

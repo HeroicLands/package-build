@@ -196,14 +196,20 @@ and defines the item inline. `kind` is one of `weapon`, `armor`, `clothing`,
 `disease`, `poisontoxin`,
 `maladiction`, `physcond`, `quirk`, `disorder`, `privation`, `fear`, `language`,
 `script`, `arcaneability`, `spell`, `psychicgift`, `incantation` or
-`divination`. A `model` must resolve to an item note of the note's own package or
-of a package it requires as a module, directly or through the modules those
-require, and never to a game system's item at any level. A `key` is unique
+`divination`. A note model belongs to the local setting or a directly or transitively required module.
+An actor can also name an Item by its system Address in either list. A `key` is unique
 within `data.items` and within each system's `items` list. An item note
 (`weapongear`, `armorgear`, `containergear`, `miscgear`, `projectilegear`,
 `concoctiongear`, `affliction`, `trauma` or `mysticalability`) states the same
 shape in its `data` block with `kind` required. See
 [items in a note](../reference/format-details.md#items-in-a-note).
+
+For each actor, `data.items` sets the initial order. The actor's system list
+replaces a whole entry in place when the keys match. Other system entries append
+in authored order. Either list can name a model from the system's item catalogue
+or build an item from a local or required module's item note. Each entry takes
+defaults from its own model. A shared model naming a system document applies
+only to that system.
 
 A `sohl:`, `hm3:` or `dnd5e:` block holds values for that Foundry system. Its `system:` child contains values sent to the system's DataModel. The system block can override shared routing and art where the declared field permits it. `data.pack` and `data.packFolder` are shared routes; a system-specific route belongs in that system block. The [detailed mapping reference](../reference/format-details.md#mappings-every-type-shares) and [system-block explanation](../reference/format-details.md#frontmatter-has-three-regions) cover precedence and emitted fields.
 

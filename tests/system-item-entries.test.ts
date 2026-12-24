@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import YAML from "yaml";
 import { completeAddress } from "../engine/address.mjs";
 import { loadItemsMap } from "../engine/actor-compiler.mjs";
 import { foreignItemCatalogDirs, itemPackManifest } from "../engine/foreign-catalog.mjs";
@@ -27,72 +28,24 @@ function setModelIndex(compiler: any, index: any) {
 }
 
 describe("system item entries", () => {
-    it("merges system defaults, neutral fields and matching overrides once", () => {
+    it("replaces a matching entry in its original position and appends other entries", () => {
         const neutral = [
-            {
-                key: "a",
-                model: "blade",
-                kind: "weapon",
-                name: "Small blade",
-                system: { quantity: 2, tags: ["neutral"] },
-            },
+            { key: "first" },
+            { key: "blade", name: "Seed", system: { quantity: 2 } },
+            { key: "last" },
         ];
-        const system = [
-            { key: "a", type: "weapongear", system: { weight: 4, tags: ["system"] } },
-            { type: "skill", name: "Climb" },
+        const declared = [
+            { key: "extra" },
+            { key: "blade", model: "weapongear-axe" },
+            { name: "unkeyed" },
         ];
-        const model = {
-            sohl: { type: "weapongear", system: { quantity: 1, weight: 3, reach: 2 } },
-        };
-        const result = systemItemEntries(neutral, system, "sohl", () => model);
-        expect(result.entries).toEqual([
-            {
-                key: "a",
-                model: "blade",
-                type: "weapongear",
-                name: "Small blade",
-                system: { quantity: 2, weight: 4, reach: 2, tags: ["system"] },
-            },
+        expect(systemItemEntries(neutral, declared, "sohl")).toEqual([
+            { entry: neutral[0], block: "data", index: 0 },
+            { entry: declared[1], block: "sohl", index: 1 },
+            { entry: neutral[2], block: "data", index: 2 },
+            { entry: declared[0], block: "sohl", index: 0 },
+            { entry: declared[2], block: "sohl", index: 2 },
         ]);
-        expect(result.remaining).toEqual([system[1]]);
-        expect(neutral[0].kind).toBe("weapon");
-    });
-    it("accepts an inline item only when its matching system entry supplies a type", () => {
-        const result = systemItemEntries(
-            [
-                { key: "a", kind: "weapon", name: "A" },
-                { kind: "armor", name: "B" },
-            ],
-            [{ key: "a", type: "weapongear" }],
-            "hm3",
-            () => undefined,
-        );
-        expect(result.entries).toEqual([{ key: "a", name: "A", type: "weapongear" }]);
-        expect(result.remaining).toEqual([]);
-    });
-    for (const system of ["sohl", "hm3"]) {
-        it(`${system} inherits the note type and preserves a block override`, () => {
-            const model = { type: "weapongear", [system]: { system: { weight: 3 } } };
-            const result = systemItemEntries([{ model: "blade" }], [], system, () => model);
-            expect(result.entries).toEqual([
-                { model: "blade", type: "weapongear", system: { weight: 3 } },
-            ]);
-            expect(model[system]).not.toHaveProperty("type");
-            const override = {
-                ...model,
-                [system]: { type: system === "hm3" ? "missilegear" : "miscgear" },
-            };
-            expect(
-                systemItemEntries([{ model: "blade" }], [], system, () => override).entries,
-            ).toEqual([{ model: "blade", type: system === "hm3" ? "missilegear" : "miscgear" }]);
-        });
-    }
-    it("omits a model without the selected system's block", () => {
-        const result = systemItemEntries([{ model: "blade" }], [], "sohl", () => ({
-            type: "weapongear",
-            hm3: {},
-        }));
-        expect(result.entries).toEqual([]);
     });
 });
 
@@ -379,7 +332,6 @@ for (const [system, Compiler] of [
                             data: { items: [{ key: "a", model }] },
                             hm3: {
                                 items: [
-                                    { key: "a", system: { weight: 2 } },
                                     {
                                         type: "weapongear",
                                         name: "Blade",
@@ -478,7 +430,16 @@ for (const [system, Compiler] of [
                 "actor0000000000",
                 {
                     data: { items: [{ key: "a", model }] },
-                    hm3: { items: [{ key: "a", type: "projectilegear" }] },
+                    hm3: {
+                        items: [
+                            {
+                                key: "a",
+                                type: "projectilegear",
+                                name: "Arrow",
+                                system: { shortcode: "arrow" },
+                            },
+                        ],
+                    },
                 },
                 "test",
             );
@@ -539,7 +500,7 @@ for (const [system, Compiler] of [
                 "actor0000000000",
                 {
                     data: { items: [{ key: "arrow", model }] },
-                    [system]: { items: [{ key: "arrow", system: { quantity: 2 } }] },
+                    [system]: { items: [{ key: "arrow", model, system: { quantity: 2 } }] },
                 },
                 "test",
             );
@@ -628,9 +589,7 @@ for (const [system, Compiler] of [
             const fm = {
                 data: { items: [{ key: "a", model }] },
                 [system]: {
-                    items: [
-                        { key: "a", type: "weapongear", effects: [{ _id: "effectnew0000000" }] },
-                    ],
+                    items: [{ key: "a", model, effects: [{ _id: "effectnew0000000" }] }],
                 },
             };
             const items = compiler.buildEmbeddedItems(catalogue, "actor0000000000", fm, "test");
@@ -672,70 +631,41 @@ for (const [system, Compiler] of [
             expect(items[0]).not.toHaveProperty("folder");
             expect(compiler.errorCount).toBe(0);
         });
-        it("uses the model's catalogue identity when a same-key entry overrides its type", () => {
+        it("replaces a model in place and appends an unmatched item", () => {
             const compiler = new Compiler({ contentBase: ".", dest: ".", skipDirectories: [] });
-            const model = completeAddress({
-                package: "demo",
-                system: "note",
-                type: "weapongear",
-                shortcode: "blade",
-            });
-            setModelIndex(compiler, {
-                addressHit: () => ({
-                    type: "weapongear",
-                    shortcode: "blade",
-                    id: "item000000000000",
-                    name: { full: "Blade" },
-                    data: { kind: "weapon" },
-                    [system]: { templatePriority: null, system: { weight: 3 } },
-                }),
-            } as any);
-            const catalogue = new Map([
-                [
-                    "demo:weapongear:blade",
-                    {
-                        type: "weapongear",
-                        name: "Blade",
-                        img: "catalogue.webp",
-                        system: { shortcode: "blade", weight: 3 },
-                    },
-                ],
-            ]);
+            const address = (code: string) =>
+                completeAddress({ package: "demo", system, type: "weapongear", shortcode: code });
+            const catalogue = new Map(
+                ["blade", "spear", "axe"].map((shortcode) => [
+                    `demo:weapongear:${shortcode}`,
+                    { type: "weapongear", name: shortcode, system: { shortcode } },
+                ]),
+            );
             const fm = {
-                data: { items: [{ key: "a", model }] },
-                [system]: { items: [{ key: "a", type: "armorgear" }] },
+                data: {
+                    items: [
+                        {
+                            key: "primary",
+                            model: address("blade"),
+                            name: "Old blade",
+                            system: { quantity: 2 },
+                        },
+                        { model: address("spear") },
+                    ],
+                },
+                [system]: {
+                    items: [
+                        { type: "weapongear", name: "Spare", system: { shortcode: "spare" } },
+                        { key: "primary", model: address("axe") },
+                    ],
+                },
             };
             const items = compiler.buildEmbeddedItems(catalogue, "actor0000000000", fm, "test");
-            expect(items).toHaveLength(1);
-            expect(items[0]).toMatchObject({
-                type: "armorgear",
-                img: "catalogue.webp",
-                system: { weight: 3 },
-            });
-            expect(catalogue.has("demo:armorgear:blade")).toBe(false);
+            expect(items.map((item: any) => item.name)).toEqual(["axe", "spear", "Spare"]);
+            expect(items[0].system).not.toHaveProperty("quantity");
             expect(compiler.errorCount).toBe(0);
-
-            const fallback = new Map();
-            const secondCompiler = new Compiler({
-                contentBase: ".",
-                dest: ".",
-                skipDirectories: [],
-            });
-            secondCompiler.linkIndex = compiler.linkIndex;
-            secondCompiler.corpus = compiler.corpus;
-            const rebuilt = secondCompiler.buildEmbeddedItems(
-                fallback,
-                "actor0000000001",
-                fm,
-                "test",
-            );
-            expect(rebuilt).toHaveLength(1);
-            expect(rebuilt[0]).toMatchObject({ type: "armorgear", system: { weight: 3 } });
-            expect(fallback.has("demo:weapongear:blade")).toBe(true);
-            expect(fallback.has("demo:armorgear:blade")).toBe(false);
-            expect(secondCompiler.errorCount).toBe(0);
         });
-        it("compiles a neutral model with no block type and its same-key system override", () => {
+        it("compiles the model named by the replacement using its mapped block type", () => {
             const compiler = new Compiler({ contentBase: ".", dest: ".", skipDirectories: [] });
             const model = completeAddress({
                 package: "demo",
@@ -767,7 +697,7 @@ for (const [system, Compiler] of [
             } as any);
             const fm = {
                 data: { items: [{ key: "blade", kind: "weapon", model }] },
-                [system]: { items: [{ key: "blade", system: { quantity: 4 } }] },
+                [system]: { items: [{ key: "blade", model, system: { quantity: 4 } }] },
             };
             const items = compiler.buildEmbeddedItems(new Map(), "actor0000000000", fm, "test");
             expect(items).toHaveLength(1);
@@ -807,7 +737,16 @@ for (const [system, Compiler] of [
                         { name: "Unmapped", kind: "armor" },
                     ],
                 },
-                [system]: { items: [{ key: "a", type: "weapongear" }] },
+                [system]: {
+                    items: [
+                        {
+                            key: "a",
+                            type: "weapongear",
+                            name: "Inline",
+                            system: { shortcode: "inline" },
+                        },
+                    ],
+                },
             };
             const items = compiler.buildEmbeddedItems(new Map(), "actor0000000000", fm, "test");
             expect(items).toHaveLength(1);
@@ -916,7 +855,7 @@ for (const [system, Compiler] of [
                 system: { quantity: 4, weight: 7 },
             });
         });
-        it("embeds a model once and applies its same-key override", () => {
+        it("takes the replacement model defaults and the replacement entry fields", () => {
             const compiler = new Compiler({ contentBase: ".", dest: ".", skipDirectories: [] });
             const model = completeAddress({
                 package: "demo",
@@ -956,34 +895,19 @@ for (const [system, Compiler] of [
                         },
                     ],
                 },
-                [system]: { items: [{ key: "a", type: "weapongear", system: { weight: 4 } }] },
+                [system]: { items: [{ key: "a", model, system: { weight: 4 } }] },
             };
             const items = compiler.buildEmbeddedItems(catalogue, "actor0000000000", fm, "test");
             expect(items).toHaveLength(1);
             expect(items[0]).toMatchObject({
-                name: "Short blade",
-                system: { quantity: 2, weight: 4 },
+                name: "Blade",
+                system: { quantity: 1, weight: 4 },
             });
             expect(items[0]).not.toHaveProperty("kind");
             expect(items[0]).not.toHaveProperty("key");
         });
     });
 }
-
-it("resolves a private item model while retaining its authored wrapper", () => {
-    const ref = { ref: "skill-hidden", secret: true };
-    const observed: unknown[] = [];
-    const result = systemItemEntries([{ model: ref }], [], "sohl", (address) => {
-        observed.push(address);
-        return { sohl: { type: "skill", system: { masteryLevelBase: 62 } } };
-    });
-    expect(observed).toEqual(["skill-hidden"]);
-    expect(result.entries[0]).toMatchObject({
-        model: ref,
-        type: "skill",
-        system: { masteryLevelBase: 62 },
-    });
-});
 
 it("rejects a private wrapper on a neutral item model", async () => {
     const { checkItems } = await import("../engine/item-entries.mjs");
@@ -1016,6 +940,69 @@ it("rejects a private wrapper on a neutral item model", async () => {
         message: expect.stringContaining("not an accepted Address"),
     });
 });
+
+it("locates a wrong-system model on the selected system entry", () => {
+    const model = "demo-hm3-weapongear-blade";
+    const compiler = new Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+    compiler.currentNote = {
+        raw: `---\ndata:\n  items:\n    - model: ${model}\nsohl:\n  items:\n    - model: ${model}\n---\n`,
+    };
+    const report = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
+    compiler.buildEmbeddedItems(
+        new Map(),
+        "actor",
+        {
+            data: { items: [{ model }] },
+            sohl: { items: [{ model }] },
+        },
+        "actor",
+    );
+    expect(report.mock.calls).toEqual([
+        [
+            expect.any(String),
+            expect.objectContaining({ rule: "actor.item-model-system", line: 7, column: 14 }),
+        ],
+    ]);
+});
+
+it.each(["data", "sohl"])(
+    "locates the visible %s.items model after a private entry",
+    async (block) => {
+        const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
+        const missing = { model: "demo-sohl-skill-missing" };
+        const privateSkill = { key: "one", model: { ref: "demo-sohl-skill-hidden", secret: true } };
+        const neutral = { key: "one", model: "demo-note-skill-hidden" };
+        const fm = {
+            type: "being",
+            package: "demo",
+            data: { items: block === "data" ? [neutral, missing] : [] },
+            sohl: { items: block === "sohl" ? [privateSkill, missing] : [privateSkill] },
+        };
+        const raw = `---\n${YAML.stringify(fm)}---\n`;
+        const lines = raw.split("\n");
+        const modelLine = lines.findIndex((line) => line.includes(missing.model));
+        const compiler = new Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+        compiler.currentNote = { raw };
+        const report = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
+        const projected = projectPopulationFrontmatter(fm, "public", {
+            system: "sohl",
+            authoredItems: fm.data.items,
+        });
+        expect(JSON.stringify(projected)).not.toContain("hidden");
+        compiler.buildEmbeddedItems(new Map(), "actor", projected, "actor");
+        expect(report.mock.calls).toEqual([
+            [
+                expect.stringContaining("missing"),
+                expect.objectContaining({
+                    rule: "actor.item-predefined-missing",
+                    line: modelLine + 1,
+                    column: lines[modelLine].indexOf(missing.model) + 1,
+                }),
+            ],
+        ]);
+        expect(JSON.stringify(report.mock.calls)).not.toContain("hidden");
+    },
+);
 
 it("reads a private actor skill model with its normal system identity", () => {
     const compiler = new Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
@@ -1122,7 +1109,16 @@ it("projects a private system override only from its own public actor", async ()
                 },
             ],
         },
-        hm3: { items: [{ key: "trained", type: "weapongear", system: { weight: 3 } }] },
+        hm3: {
+            items: [
+                {
+                    key: "trained",
+                    type: "weapongear",
+                    name: "Public blade",
+                    system: { shortcode: "blade", weight: 3 },
+                },
+            ],
+        },
     };
     const hm3 = new Hm3Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
     setModelIndex(hm3, { addressHit: () => ({ fm: { hm3: { type: "weapongear" } } }) });
@@ -1255,7 +1251,8 @@ it.each(["weapon", "same-skill"])(
             "test",
         );
         expect(fullItems).toHaveLength(1);
-        expect(fullItems[0].system.masteryLevelBase).toBe(62);
+        if (variant === "same-skill") expect(fullItems[0].system.masteryLevelBase).toBe(10);
+        else expect(fullItems[0].system).not.toHaveProperty("masteryLevelBase");
         if (variant === "same-skill")
             expect(fullItems[0]).toMatchObject({ type: "skill", name: "Hidden skill" });
     },
@@ -1595,31 +1592,39 @@ it("compiles an HM3 actor from a foreign module's compiled catalogue item", () =
             expect.objectContaining({ package: "commons", system: "hm3", dir: packDir }),
         ]);
         const catalogue = loadItemsMap([], foreignSourceDirs, "hm3");
-        const consumer = new Hm3Actors({
-            contentBase: root,
-            dest: root,
-            skipDirectories: [],
-            foreignSourceDirs,
-        });
-        const actor = consumer.buildActor(
-            catalogue,
-            {
-                id: "actor0000000000",
-                type: "being",
-                shortcode: "hero",
-                name: { full: "Hero" },
-                hm3: { type: "character", items: [{ model: "commons-hm3-weapongear-brdswd" }] },
-            },
-            "",
-        );
-        expect(consumer.errorCount).toBe(0);
-        expect(actor.items).toHaveLength(1);
-        expect(actor.items[0]).toMatchObject({
+        const compile = (block: "data" | "hm3") => {
+            const consumer = new Hm3Actors({
+                contentBase: root,
+                dest: root,
+                skipDirectories: [],
+                foreignSourceDirs,
+            });
+            const items = [{ model: "commons-hm3-weapongear-brdswd" }];
+            const actor = consumer.buildActor(
+                catalogue,
+                {
+                    id: "actor0000000000",
+                    type: "being",
+                    shortcode: "hero",
+                    name: { full: "Hero" },
+                    data: { items: block === "data" ? items : [] },
+                    hm3: { type: "character", items: block === "hm3" ? items : [] },
+                },
+                "",
+            );
+            expect(consumer.errorCount).toBe(0);
+            return actor.items;
+        };
+        const items = compile("hm3");
+        expect(items).toHaveLength(1);
+        expect(items[0]).toMatchObject({
             name: sword.name,
             type: sword.type,
+            flags: { hm3: { shortcode: "brdswd" } },
             system: { weight: 5, value: 400 },
         });
-        expect(actor.items[0]).not.toHaveProperty("model");
+        expect(items[0]).not.toHaveProperty("model");
+        expect(compile("data")).toEqual(items);
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }

@@ -23,6 +23,8 @@
  * @module
  */
 
+import { mapsNoteType } from "./document-subtypes.mjs";
+import { subtypeMapFor } from "./subtype-registry.mjs";
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
 import { isPlainMap } from "./data-keys.mjs";
 import { composePortrait, portraitDirectionError } from "./portrait-compose.mjs";
@@ -61,11 +63,15 @@ export function resolvePortraitItems(data, index, authoredItems) {
                     config: index.config,
                 });
         if (!isAddressTuple(tuple)) throw fail("`data.items` has an invalid item model Address");
-        if (!ITEM_NOTE_TYPES.includes(tuple.type))
+        if (
+            !ITEM_NOTE_TYPES.includes(tuple.type) &&
+            !mapsNoteType(subtypeMapFor(tuple.system), tuple.type, "Item")
+        )
             throw fail(`item model must name an item note; ${tuple.type} is not an item note`);
         const address = renderAddress(tuple);
         const hit =
             index.addressHit(address) ??
+            index.addressHit(canonicalKey(tuple.package, "note", tuple.type, tuple.shortcode)) ??
             index.foreign?.index?.get(
                 canonicalKey(
                     tuple.package,

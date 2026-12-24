@@ -144,17 +144,15 @@ export const ITEM_ENTRY = Object.freeze({
             kind: "string",
             shape: "string",
             describe:
-                "The entry's name among the items of its note, unique within `data.items`; " +
-                "a system list's entry of the same `key` states what that system adds.",
+                "A key identifies one entry in this list. An actor’s system entry with the same key replaces it in place.",
         }),
         Object.freeze({
             name: "model",
             kind: "address",
             shape: "an Address",
             describe:
-                "The item note this entry is an instance of — a note of this package or of a " +
-                "required module, never of a game system. The entry's other fields override " +
-                "what the note supplies.",
+                "An item note of this package or a required module. Actor entries also accept a system Item Address. " +
+                "The entry's fields override the model defaults.",
         }),
         NAME_FIELD,
         IMG_FIELD,

@@ -10,10 +10,10 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { referenceValue } from "./secret-references.mjs";
 import { isPlainMap } from "./data-keys.mjs";
 import { deepMerge } from "./deep-merge.mjs";
 import { itemDocumentSubtype } from "./document-subtypes.mjs";
+import { authoredItemIndex } from "./secret-references.mjs";
 import { subtypeMapFor } from "./subtype-registry.mjs";
 
 /**
@@ -46,45 +46,27 @@ export function resolveItemDefaults(entry, model) {
 }
 
 /**
- * Combine neutral entries with system defaults and consume matching keys.
- * @param {object[]} neutral - Neutral item entries.
- * @param {object[]} declared - System entries.
+ * Select the entries for one actor and preserve their authored locations.
+ * @param {object[]} neutral - The actor's shared entries.
+ * @param {object[]} declared - The entries for this system.
  * @param {string} system - The target system.
- * @param {(address: any) => any} findModel - Resolve an item model.
- * @returns {object} Compiled input entries and their source positions.
+ * @returns {Array<{entry: object, block: string, index: number}>} Entries in actor order.
  */
-export function systemItemEntries(neutral, declared, system, findModel) {
-    const remaining = [...(Array.isArray(declared) ? declared : [])];
-    const remainingIndices = remaining.map((_, index) => index);
-    const entries = [];
-    const sources = [];
-    for (const [index, entry] of (Array.isArray(neutral) ? neutral : []).entries()) {
-        if (!isPlainMap(entry)) continue;
-        const match =
-            typeof entry.key === "string" ?
-                remaining.findIndex((item) => item?.key === entry.key)
-            :   -1;
-        const override = match < 0 ? undefined : remaining.splice(match, 1)[0];
-        const originalIndex = match < 0 ? undefined : remainingIndices.splice(match, 1)[0];
-        const model = entry.model == null ? undefined : findModel(referenceValue(entry.model));
-        const block = itemSystemBlock(model, system);
-        if (!block?.type && !override?.type && !override?.model) {
-            if (match >= 0) {
-                remaining.splice(match, 0, override);
-                remainingIndices.splice(match, 0, originalIndex);
-            }
-            continue;
-        }
-        const { kind: _kind, ...fields } = resolveItemDefaults(entry, model);
-        entries.push(deepMerge(deepMerge(block ?? {}, fields), override ?? {}));
-        sources.push({
-            index,
-            systemIndex: originalIndex,
-            neutralModel: entry.model,
-            systemModel: override?.model,
-            neutral: entry,
-            override,
-        });
+export function systemItemEntries(neutral, declared, system) {
+    const entries = (Array.isArray(neutral) ? neutral : []).map((entry, index) => ({
+        entry,
+        block: "data",
+        index: authoredItemIndex(neutral, index),
+    }));
+    const slots = new Map();
+    for (const [slot, { entry }] of entries.entries()) {
+        if (typeof entry?.key === "string") slots.set(entry.key, slot);
     }
-    return { entries, sources, remaining, remainingIndices };
+    for (const [index, entry] of (Array.isArray(declared) ? declared : []).entries()) {
+        const source = { entry, block: system, index: authoredItemIndex(declared, index) };
+        const slot = slots.get(entry?.key);
+        if (slot === undefined) entries.push(source);
+        else entries[slot] = source;
+    }
+    return entries;
 }

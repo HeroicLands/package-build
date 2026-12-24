@@ -1550,9 +1550,12 @@ export class BasePackCompiler {
             const parsed = this.corpus.parsed.get(absPath) ?? parseMarkdownFile(absPath);
             this.corpus.parsed.set(absPath, parsed);
             const { body, bodyLine, bodyColumn, raw } = parsed;
+            const source = authoredFrontmatter(record);
+            if (Array.isArray(record.authoredItems) && ["being", "vehicle"].includes(source.type))
+                source.authoredItems = record.authoredItems;
             const fm = projectPopulationFrontmatter(
-                cloneAddressState(authoredFrontmatter(record)),
-                isGmNote(authoredFrontmatter(record)) ? "all" : this.populationAudience,
+                cloneAddressState(source),
+                isGmNote(source) ? "all" : this.populationAudience,
                 { system: this.system },
             );
             // Which note this pass is on, so anything it calls can report a

@@ -16,7 +16,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import YAML from "yaml";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
     collectContentIndex,
@@ -135,11 +135,23 @@ beforeAll(() => {
                 sohl: { type: "weapongear", templatePriority: null, system: { weight: 3 } },
                 hm3: { type: "weapongear", templatePriority: null, system: { weight: 3 } },
             },
+            {
+                ...item("concoctiongear", "tonic", { kind: "concoction" }),
+                hm3: { type: "miscgear" },
+            },
+            {
+                ...item("affliction", "wound", { kind: "physcond" }),
+                hm3: { type: "injury" },
+            },
+            {
+                ...item("affliction", "hex", { kind: "maladiction" }),
+                hm3: { type: "spell" },
+            },
         ],
         ["modtwo"],
     );
     publish("modtwo", [item("miscgear", "rope")], ["sohl"]);
-    publish("stray", [item("miscgear", "lantern")]);
+    publish("stray", [item("miscgear", "lantern", { kind: "miscgear", name: "Index lantern" })]);
     publish("sohl", [item("weapongear", "dagger", { kind: "weapon" })]);
     publish("hm3", [item("weapongear", "mace", { kind: "weapon" })]);
 });
@@ -150,15 +162,19 @@ afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
  * Lint a tree of this package's notes and return its findings as
  * `file:line:column: message` strings.
  */
-function lint(notes: Record<string, object>) {
+function lint(notes: Record<string, object>, fixtureConfig = config) {
     const content = path.join(root, `tree-${(counter += 1)}`);
     for (const [name, fm] of Object.entries(notes)) write(path.join(content, name), noteText(fm));
     const parsed = new Map();
-    const records = indexRecordsFor({ contentBase: content, config, parsed });
-    const index = buildLinkIndex(content, { config, records, parsed });
+    const records = indexRecordsFor({ contentBase: content, config: fixtureConfig, parsed });
+    const index = buildLinkIndex(content, { config: fixtureConfig, records, parsed });
     const { findings } = lintFrontmatter(index, {
         schemas: NOTE_SCHEMAS,
         vocabulary: NOTE_VOCABULARY,
+        systems: {
+            sohl: { fieldVocabulary: true },
+            hm3: { fields: fixtureConfig.itemFieldsBySystem.hm3 },
+        },
     });
     return findings.map(
         (finding: any) =>
@@ -326,7 +342,7 @@ describe("the Address rule", () => {
         expect(lines).toHaveLength(1);
         expect(lines[0]).toMatch(/\.md:\d+:\d+: error: /);
         expect(lines[0]).toMatch(/`sohl` — a game system — defines/);
-        expect(lines[0]).toMatch(/`sohl\.items` list instead/);
+        expect(lines[0]).toContain("catalogue item");
     });
 
     it("refuses a system reached through a module, at any level", () => {
@@ -372,11 +388,35 @@ describe("the Address rule", () => {
         expect(lines[0]).toMatch(/names a `place` note, which is not an item note/);
     });
 
-    it("refuses a document Address and names the note Address to write", () => {
-        const lines = model("demo-sohl-weapongear-blade");
-        expect(lines).toHaveLength(1);
-        expect(lines[0]).toMatch(/write the note Address `demo-note-weapongear-blade`/);
+    it("accepts a required module item in either actor list by note or system Address", () => {
+        for (const address of ["modone-sohl-weapongear-axe", "modone-note-weapongear-axe"]) {
+            expect(model(address)).toEqual([]);
+            expect(
+                itemFindings(
+                    lint({ "subject.md": { ...being([]), sohl: { items: [{ model: address }] } } }),
+                ),
+            ).toEqual([]);
+        }
     });
+
+    it.each(["hm3", "data"])(
+        "checks a local HM3 skill catalogue reference in %s.items",
+        (block) => {
+            const catalogueConfig = {
+                ...config,
+                packs: [...config.packs, { name: "skills-hm3", type: "Item", system: "hm3" }],
+            };
+            const actor = { ...being([]), [block]: { items: [{ model: "demo-hm3-skill-climb" }] } };
+            const skill = { ...item("skill", "climb", {}), hm3: { pack: "skills-hm3" } };
+            const findings = (source: object) =>
+                itemFindings(
+                    lint({ "skill.md": source, "actor.md": actor }, catalogueConfig),
+                ).filter((line) => line.startsWith("actor.md:") && line.includes("model"));
+            expect(findings(skill)).toEqual([]);
+            expect(findings({ ...skill, hm3: undefined, sohl: {} })).toHaveLength(1);
+            expect(findings({ ...skill, shortcode: "swim" })).toHaveLength(1);
+        },
+    );
 
     it("refuses a value that is no Address", () => {
         const lines = model("not an address");
@@ -600,10 +640,168 @@ describe("an item note", () => {
 });
 
 describe("resolved item defaults in the content index", () => {
+    it.each([
+        ["modone-hm3-concoctiongear-tonic", "tonic", "miscgear"],
+        ["modone-hm3-affliction-wound", "wound", "injury"],
+        ["modone-hm3-affliction-hex", "hex", "spell"],
+        ["stray-sohl-miscgear-lantern", "Catalogue lantern", "miscgear"],
+    ])("resolves %s identically from either authored list", async (model, name, type) => {
+        const system = model.split("-")[1];
+        const Compiler = system === "hm3" ? Hm3Actors : Actors;
+        const content = path.join(root, `actor-fields-${(counter += 1)}`);
+        for (const block of ["data", system]) {
+            write(
+                path.join(content, `${block}.md`),
+                noteText({
+                    ...being([]),
+                    shortcode: block,
+                    [system]: {},
+                    [block]: { items: [{ model }] },
+                }),
+            );
+        }
+        const corpus = await buildCompileCorpus({
+            contentBase: content,
+            skipDirectories: [],
+            router: routerFor(config),
+            config,
+        });
+        if (system === "hm3")
+            corpus.linkIndex.foreign.set(model.replace("-hm3-", "-note-"), {
+                anchors: {
+                    $lead: `Compendium.modone.docs.JournalEntry.${name}.JournalEntryPage.intro`,
+                },
+            });
+        const catalogue = new Map([
+            [
+                "stray:miscgear:lantern",
+                {
+                    type: "miscgear",
+                    name: "Catalogue lantern",
+                    system: { shortcode: "lantern" },
+                },
+            ],
+        ]);
+        const compile = async (block: string) => {
+            const compiler = new Compiler({
+                contentBase: content,
+                dest: root,
+                skipDirectories: [],
+                corpus,
+                packSystem: system,
+            });
+            await compiler.prepare();
+            const actor = corpus.records.find(
+                (record: any) => isNoteRecord(record) && record.shortcode === block,
+            );
+            if (block === "data" && system === "sohl")
+                expect(actor.data.items[0].name).toBe("Index lantern");
+            const items = compiler.buildEmbeddedItems(catalogue, "actor", actor, "test");
+            expect(compiler.errorCount).toBe(0);
+            expect(items).toMatchObject([{ name, type }]);
+            return items;
+        };
+        expect(await compile("data")).toEqual(await compile(system));
+    });
+
     for (const [system, Compiler] of [
         ["sohl", Actors],
         ["hm3", Hm3Actors],
     ] as const) {
+        it(`${system} resolves each actor alone and in either compile order`, async () => {
+            const content = path.join(root, `actor-order-${(counter += 1)}`);
+            write(
+                path.join(content, "first.md"),
+                noteText({
+                    ...being([{ model: "modone-note-weapongear-axe", name: "First axe" }]),
+                    [system]: {},
+                }),
+            );
+            write(
+                path.join(content, "second.md"),
+                noteText({
+                    ...being([]),
+                    shortcode: "second",
+                    name: { full: `Second modone-${system}-weapongear-missing` },
+                    [system]: {
+                        items: [
+                            { model: `modone-${system}-weapongear-axe` },
+                            { model: `modone-${system}-weapongear-missing` },
+                        ],
+                    },
+                }),
+            );
+            const problems: object[] = [];
+            const corpus = await buildCompileCorpus({
+                contentBase: content,
+                skipDirectories: [],
+                router: routerFor(config),
+                config,
+                problems,
+            });
+            expect(problems).toEqual([]);
+            corpus.linkIndex.foreign.set("modone-note-weapongear-axe", {
+                anchors: {
+                    $lead: "Compendium.modone.docs.JournalEntry.axe.JournalEntryPage.intro",
+                },
+            });
+            const run = async (order: string[]) => {
+                const compiler = new Compiler({
+                    contentBase: content,
+                    dest: path.join(root, "out"),
+                    skipDirectories: [],
+                    corpus,
+                    packSystem: system,
+                });
+                await compiler.prepare();
+                const diagnostics = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
+                const result: Record<string, unknown> = {};
+                for (const id of order) {
+                    const actor = corpus.records.find(
+                        (r: any) => isNoteRecord(r) && r.shortcode === id,
+                    );
+                    const absPath = path.join(content, actor.file.path);
+                    compiler.currentNote = { absPath, raw: fs.readFileSync(absPath, "utf8") };
+                    diagnostics.mockClear();
+                    const errors = compiler.errorCount;
+                    const items = compiler.buildEmbeddedItems(compiler.itemsMap, id, actor, id);
+                    result[id] = {
+                        items,
+                        findings: [...diagnostics.mock.calls],
+                        errors: compiler.errorCount - errors,
+                    };
+                }
+                expect(compiler.itemsMap.size).toBe(0);
+                return result;
+            };
+            const alone = { ...(await run(["subject"])), ...(await run(["second"])) };
+            expect(alone).toMatchObject({
+                subject: { items: [{ name: "First axe", system: { weight: 3 } }], errors: 0 },
+                second: {
+                    items: [{ name: "axe", system: { weight: 3 } }],
+                    findings: [
+                        [
+                            expect.stringContaining("missing"),
+                            expect.objectContaining({
+                                rule: "actor.item-predefined-missing",
+                                line:
+                                    fs
+                                        .readFileSync(path.join(content, "second.md"), "utf8")
+                                        .split("\n")
+                                        .findIndex((line) =>
+                                            line.includes(
+                                                `model: modone-${system}-weapongear-missing`,
+                                            ),
+                                        ) + 1,
+                            }),
+                        ],
+                    ],
+                    errors: 1,
+                },
+            });
+            expect(await run(["subject", "second"])).toEqual(alone);
+            expect(await run(["second", "subject"])).toEqual(alone);
+        });
         for (const foreign of [false, true]) {
             it(`${system} compiles a ${foreign ? "required-module" : "local"} model through the normal corpus`, async () => {
                 const content = path.join(root, `corpus-${(counter += 1)}`);

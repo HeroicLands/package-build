@@ -608,7 +608,7 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
     },
     {
         code: "item.model-document",
-        description: "An item entry's model names the item note and not one system's document.",
+        description: "An item model names a note or an applicable actor system's Item.",
     },
     {
         code: "item.model-system-owned",

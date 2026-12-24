@@ -100,6 +100,11 @@ function lookup(what, table, type, system, config) {
     return /** @type {Record<string, unknown>} */ (config[table])[type];
 }
 
+/** Whether this system has a builder for the content type. */
+export function hasItemBuilder(type, system, config = loadPackConfig()) {
+    return typeof lookup("builder", "itemBuilders", type, system, config) === "function";
+}
+
 /**
  * The builder the consuming repository registered for an item type.
  *

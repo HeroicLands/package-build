@@ -82,6 +82,26 @@ export function publicLocationReferences(data) {
     return out;
 }
 
+/** Original positions of entries that survive a public projection. */
+const itemPositions = new WeakMap();
+
+/** The index of a visible entry in the authored YAML array. */
+export function authoredItemIndex(entries, index) {
+    return itemPositions.get(entries)?.[index] ?? index;
+}
+
+function filterItemEntries(entries, visible) {
+    const positions = [];
+    const filtered = entries.filter((entry, index) => {
+        if (!visible(entry)) return false;
+        positions.push(authoredItemIndex(entries, index));
+        return true;
+    });
+    if (filtered.length !== entries.length || itemPositions.has(entries))
+        itemPositions.set(filtered, positions);
+    return filtered;
+}
+
 /** Omit secret item references while preserving public item entries.
  * @param {unknown} value - An authored item list.
  * @param {Set<string>} [hiddenKeys] - Keys of private entries and their overrides.
@@ -89,7 +109,8 @@ export function publicLocationReferences(data) {
  */
 export function publicItemReferences(value, hiddenKeys = new Set()) {
     if (!Array.isArray(value)) return value;
-    return value.filter(
+    return filterItemEntries(
+        value,
         (entry) =>
             !hasPrivateMarker(entry) &&
             !hasPrivateMarker(entry?.model) &&
@@ -102,7 +123,7 @@ export function publicItemReferences(value, hiddenKeys = new Set()) {
  * @param {{system?: string, authoredItems?: unknown}} [options] - System and captured authored item entries.
  * @returns {object} A public copy.
  */
-export function publicSystemSkillReferences(fm, { system, authoredItems } = {}) {
+export function publicSystemSkillReferences(fm, { system, authoredItems = fm.authoredItems } = {}) {
     const out = { ...fm };
     const neutralEntries = [fm.data?.items, authoredItems].flatMap((entries) =>
         Array.isArray(entries) ? entries : [],
@@ -240,7 +261,8 @@ export function publicSystemSkillReferences(fm, { system, authoredItems } = {}) 
                         (fm.package && tuple.package !== hidden.package),
                 );
             };
-            out[key].items = block.items.filter(
+            out[key].items = filterItemEntries(
+                block.items,
                 (entry) =>
                     !hasPrivateMarker(entry) &&
                     !hasPrivateMarker(entry?.model) &&

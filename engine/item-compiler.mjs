@@ -61,7 +61,7 @@ import { itemDocEntryId, itemDocPointer } from "./item-docs.mjs";
 // The whitelist and the per-type `system` builders both come from the resolved
 // configuration, so the types this pass claims and the builders it compiles
 // them with are one table — the consuming repository's, not this package's.
-import { itemTypes, itemBuilder, itemArt, itemFields } from "./item-registry.mjs";
+import { itemTypes, itemBuilder, hasItemBuilder, itemArt, itemFields } from "./item-registry.mjs";
 // Which Foundry Item subtype a note's `type` compiles into. Looked up in the
 // system's declared map, never inferred from the type itself.
 import { documentSubtype, itemDocumentSubtype, subtypeRow } from "./document-subtypes.mjs";
@@ -314,6 +314,30 @@ export class SystemItemCompiler extends BasePackCompiler {
         return declared ?? fm.type;
     }
 
+    /** Select the registered builder for an item note with an explicit native subtype. */
+    itemRegistryType(fm, subType) {
+        const { type } = fm;
+        const map = this.constructor.documentSubtypes;
+        const registered = (key) => hasItemBuilder(key, this.system, this.corpus?.config);
+        if (
+            !ITEM_NOTE_TYPES.includes(type) ||
+            !fm[this.system]?.type ||
+            subtypeRow(map, type) ||
+            registered(type)
+        )
+            return type;
+        if (registered(subType)) return subType;
+        const rows = Object.entries(map.types).filter(
+            ([key, row]) => row.document === "Item" && registered(key),
+        );
+        // A one-to-one mapping identifies the builder when a choice row also emits this subtype.
+        return (
+            rows.find(([, row]) => row.subType === subType)?.[0] ??
+            rows.find(([, row]) => row.subTypes?.includes(subType))?.[0] ??
+            subType
+        );
+    }
+
     /** An item is named by its own type in the log, not by "item". */
     noteLabel(fm) {
         return fm.type;
@@ -392,9 +416,10 @@ export class SystemItemCompiler extends BasePackCompiler {
         );
         const id = fm.id;
         const subType = this.itemSubtype(fm);
+        const registryType = this.itemRegistryType(fm, subType);
         const built = {
             ...this.commonSystem(fm, { description, markdown, label: `item "${name}"` }),
-            ...itemBuilder(type, system, this.corpus?.config)(fm),
+            ...itemBuilder(registryType, system, this.corpus?.config)(fm),
         };
         // Whatever the note authors under `<system>.system`, at the DataModel's
         // own paths. A path a declared field already writes is left to that
@@ -402,13 +427,13 @@ export class SystemItemCompiler extends BasePackCompiler {
         // the field's own coercion.
         mergeSystemData(built, fm, {
             block: system,
-            claimed: claimedPaths(itemFields(type, system, this.corpus?.config)),
+            claimed: claimedPaths(itemFields(registryType, system, this.corpus?.config)),
         });
         // Every field whose authored value is an Address and whose emitted value
         // is a Shortcode, reduced once the block is whole — so a value the field
         // read and one authored straight at the destination go through the same
         // step.
-        this.reduceEmittedAddresses(built, itemFields(type, system, this.corpus?.config));
+        this.reduceEmittedAddresses(built, itemFields(registryType, system, this.corpus?.config));
         this.reportUndeclaredSystemData(fm, system, "Item", subType);
         // And what *this* pass wrote on its own initiative, which no field
         // declaration states and so no other check can see. Read off the
@@ -420,7 +445,7 @@ export class SystemItemCompiler extends BasePackCompiler {
             documentType: "Item",
             subType,
             type,
-            fields: itemFields(type, system, this.corpus?.config),
+            fields: itemFields(registryType, system, this.corpus?.config),
         });
 
         const effects = blockProperty(fm, system, "effects");
@@ -432,14 +457,11 @@ export class SystemItemCompiler extends BasePackCompiler {
 
         return {
             name,
-            // The note's `type` addresses the builder and the default art —
-            // both registries are keyed by content type — while the document's
-            // own subtype comes from the system's map.
             type: subType,
             // Nullish, not `||`: an art address resolves to `null` for a note
             // that names none and `""` for one that wants none, and only the
             // first may be replaced by the type's default.
-            img: this.artPath(fm, "icon") ?? itemArt(type, system, this.corpus?.config),
+            img: this.artPath(fm, "icon") ?? itemArt(registryType, system, this.corpus?.config),
             _id: id,
             system: built,
             effects: Array.isArray(effects) ? [...effects] : [],

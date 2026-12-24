@@ -130,7 +130,7 @@ import {
 } from "./note-vocabulary.mjs";
 // The art slots, declared once. The linter states no art key of its own.
 import { ART_SLOTS } from "./art-fields.mjs";
-import { checkSystemItemKeys } from "./item-entries.mjs";
+import { checkItemModel, checkSystemItemKeys } from "./item-entries.mjs";
 
 /**
  * `sohl:` keys every type accepts, whatever its schema says.
@@ -912,6 +912,25 @@ export function systemAddressFindings(note, { index, schemas, systems } = {}) {
                 };
                 const secret = position.secretReference && isSecretReference(item.value);
                 const value = secret ? item.value.ref : item.value;
+                if (
+                    index.config &&
+                    ["being", "vehicle"].includes(fm.type) &&
+                    position.path[1] === "items" &&
+                    position.path[3] === "model"
+                ) {
+                    findings.push(
+                        ...checkItemModel(
+                            note,
+                            value,
+                            secret ? [...item.path, "ref"] : item.path,
+                            index,
+                        ).map((result) => ({
+                            ...result,
+                            ...verifiedRuleFields(note, index.contentPackage, result.rule),
+                        })),
+                    );
+                    continue;
+                }
                 const address =
                     isAddressTuple(value) ? value
                     : typeof value === "string" ? parseAddress(value, context, { declared: true })

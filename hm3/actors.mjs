@@ -218,7 +218,7 @@ export class Hm3Actors extends SystemActorCompiler {
     }
 
     /**
-     * Build every embedded item an HM3 actor carries, from `hm3.items`.
+     * Build an HM3 actor’s items from `data.items` and `hm3.items`.
      *
      * HM3 keeps a character's abilities in `system.abilities` rather than as
      * embedded documents, so an ability reaches the document through the
@@ -232,71 +232,7 @@ export class Hm3Actors extends SystemActorCompiler {
      */
     buildEmbeddedItems(itemsMap, actorId, fm, ctx) {
         const declared = blockField(fm, this.system, "items", null);
-        const invalid = new Set();
-        const validated =
-            Array.isArray(declared) ?
-                declared.map((entry, index) => {
-                    if (
-                        !entry ||
-                        typeof entry !== "object" ||
-                        Array.isArray(entry) ||
-                        entry.model === undefined ||
-                        entry.type === undefined
-                    )
-                        return entry;
-                    this.noteError(
-                        `${ctx}: ${this.system}.items[${index}] states both ` +
-                            "`model` and `type`",
-                        { rule: "actor.item-model-type-conflict" },
-                    );
-                    this.errorCount++;
-                    invalid.add(index);
-                    return null;
-                })
-            :   declared;
-        const { items, remaining, remainingIndices } = this.buildNeutralItems(
-            itemsMap,
-            actorId,
-            fm,
-            validated,
-            ctx,
-        );
-        if (!Array.isArray(declared)) return items;
-
-        remaining.forEach((entry, at) => {
-            const index = remainingIndices[at];
-            if (invalid.has(index)) return;
-            if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
-                this.noteError(`${ctx}: ${this.system}.items[${index}] is not an object`, {
-                    rule: "actor.item-entry-invalid",
-                });
-                this.errorCount++;
-                return;
-            }
-            const { model, shortcode, type, key: _key, ...rest } = entry;
-            const read = model === undefined ? null : this.readModel(model, index, ctx);
-            if (model !== undefined && !read) return;
-            const effectiveType = read?.type ?? type;
-            if (!effectiveType) {
-                this.noteError(`${ctx}: ${this.system}.items[${index}] missing type`, {
-                    rule: "actor.item-type-required",
-                });
-                this.errorCount++;
-                return;
-            }
-            const embedded = this.resolveEmbedded(
-                itemsMap,
-                actorId,
-                effectiveType,
-                read?.shortcode ?? (shortcode || null),
-                rest,
-                `items:${index}`,
-                ctx,
-                { fmKey: "items", modelPackage: read?.package ?? null },
-            );
-            if (embedded) items.push(embedded);
-        });
-        return items;
+        return this.buildNeutralItems(itemsMap, actorId, fm, declared, ctx).items;
     }
 
     /**

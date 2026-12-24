@@ -558,22 +558,20 @@ and defines the item inline. `kind` is one of `weapon`, `armor`, `clothing`,
 `disease`, `poisontoxin`,
 `maladiction`, `physcond`, `quirk`, `disorder`, `privation`, `fear`, `language`,
 `script`, `arcaneability`, `spell`, `psychicgift`, `incantation` or
-`divination`. A `model` must resolve to an item note of the note's own package or
-of a package it requires as a module, directly or through the modules those
-require, and never to a game system's item at any level. A `key` is unique
+`divination`. A note model belongs to the local setting or a directly or transitively required module.
+An actor can also name an Item by its system Address in either list. A `key` is unique
 within `data.items` and within each system's `items` list. An item note
 (`weapongear`, `armorgear`, `containergear`, `miscgear`, `projectilegear`,
 `concoctiongear`, `affliction`, `trauma` or `mysticalability`) states the same
 shape in its `data` block with `kind` required. See
 [items in a note](reference/format-details.md#items-in-a-note).
 
-A being's entries compile into embedded Items for each supported system when
-the model has that system's block or a same-key system entry states a type.
-The system's declared map supplies the model's item type; a valid `type`
-in the model's system block overrides it. Model defaults and entry fields merge with
-the same-key system entry;
-nested maps merge and lists replace. An item without a type for a system is
-omitted from that system's actor.
+For each actor, `data.items` sets the initial order. The actor's system list
+replaces a whole entry in place when the keys match. Other system entries append
+in authored order. Either list can name a model from the system's item catalogue
+or build an item from a local or required module's item note. Each entry takes
+defaults from its own model. A shared model naming a system document applies
+only to that system.
 
 A culture may name its larger cultures in `data.parents`. Each entry names a
 culture lore note. An omitted `data.appearanceProfile` inherits through those

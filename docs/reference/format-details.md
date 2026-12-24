@@ -948,8 +948,7 @@ with an `hm3` block must state `hm3.type: character` or `hm3.type: creature`.
 The actor's type is not derived from its neutral appearance or kind.
 
 A system-specific embedded reference uses that system's reference vocabulary.
-A neutral `data.items` model names the note and reads the item type from its
-system block and the system's map.
+An actor can name an item note in either list. Its system block and the system's map determine the Item type.
 
 The system-specific reference map is explicitly declared, including identity
 mappings. A reference by `(type, shortcode)` cannot name a note type that maps
@@ -5034,7 +5033,7 @@ Being and vehicle notes may declare `data.movementProfiles` as a list of closed 
 | `tarona`                             | `string`                                       | Station among the Vedyari: `Outcaste`, `Bonded`, `Karmija`, `Danhija`, `Sentija`, `Ritrija`, `Patuta`, `Lordly` or `Royal`                            |
 | `items`                              | `Item[]`                                       | The items the being has — see [items in a note](#items-in-a-note)                                                                                     |
 | `items[].key`                        | `string`                                       | The entry's name among the note's items; unique within `data.items`                                                                                   |
-| `items[].model`                      | `Address`                                      | An item note this entry is an instance of, never a game system's                                                                                      |
+| `items[].model`                      | `Address`                                      | An item note model, or a system Item Address on an actor                                                                                              |
 | `items[].name`                       | `string`                                       | The item's name; required with `kind` when there is no `model`                                                                                        |
 | `items[].img`                        | `Address`                                      | The item's image, an `icon` or `image` Address                                                                                                        |
 | `items[].kind`                       | one of the item kinds                          | What sort of thing the item is; required with `name` when there is no `model`                                                                         |
@@ -5575,10 +5574,8 @@ culture note. A culture may obtain the complete profile from its
 
 **A note lists the items it has or typically carries in `data.items`.** A
 `being` lists what it has, and a `culture` lore note lists what its people
-typically carry. Gear is a thing in the world and only its numbers belong to a
-game system, so the list names the setting's own items and states nothing about
-any one system. `sohl.items` and `hm3.items` stay the lists of a system's own
-entries, such as skills and attributes.
+typically carry. A being or vehicle can also state items for one system in
+`sohl.items` or `hm3.items`. Either actor list accepts note and system Item Addresses.
 
 Each entry is a map of these keys, and none is required except as the table says:
 
@@ -5632,7 +5629,7 @@ must state a valid native `type` in that block.
 without the selected system's block, grouped and counted by kind. It is an
 on-demand report; the build and lint do not require a block for every system.
 
-**The Address rule decides what `model` may name.** The Address must resolve to
+**A model that names a note** must resolve to
 an item note of this package or of a package this package requires as a module,
 directly or through the modules those require (`relationships.requires` entries
 whose `type` is `module`). A game system is never reachable, at any level: an
@@ -5643,32 +5640,34 @@ those records, transitively, using the manifest URL in the publishing package's
 `relationships.requires`; no declaration of the transitively reached module is
 needed. A module that has not been fetched resolves nothing, and the finding
 names `deps fetch`. Write
-the note Address (`weapongear-longsword`, `kethira-note-weapongear-longsword`);
-the `note` system segment is the only one a `model` accepts.
+the note Address (`weapongear-longsword` in `data.items`, or
+`kethira-note-weapongear-longsword` in either actor list).
 
-**Each `key` is used once.** Within `data.items`, and within each system's own
-`items` list, a `key` names one entry. The same `key` may appear once in
-`data.items` and once in each system's list, which is how a system entry is tied
-to the entry it adds to.
+**An actor may also name a system Item** in either list, for example
+`kethira-sohl-weapongear-longsword`. An abbreviated Address in the system
+list defaults to that system. The build reads the system's catalogue or
+compiles the item from its local or required module's indexed note.
+A system Address in the shared list applies only to that system.
 
-**A being's entries compile for each supported system.** The model's neutral
-fields supply defaults, the entry overrides them, and the model's system block
-supplies that system's fields. The system's map supplies the model's item type; a valid system-block
-`type` overrides it. A same-key system entry
-overrides the result. Nested maps merge field by field; lists and scalar values replace
-the corresponding defaults. `kind`, `key` and `chance` stay in the content
-index and do not become Foundry fields. An inline entry compiles when its
-same-key system entry supplies a `type`. An item with no block for a system and
-no same-key entry supplying a type makes no Item for that system. A same-key system entry's `type` uses the system's reference vocabulary.
-System entries without a matching neutral entry compile independently.
+**Each list uses a key once.** The actor starts with its own `data.items` in
+order. A system entry with a matching `key` replaces that entire shared
+entry in its position. Unmatched and unkeyed system entries append in order.
+For example, an actor with keyed entries `blade`, `shield` can replace
+`blade` with an axe and append a pack. Its items are the axe, shield and pack.
+
+Each selected entry takes defaults from its own model. Its authored fields
+override those defaults. Nested maps merge by field and lists replace their
+defaults. The system's map and the model's system block determine the Item
+type. A shared note model without a block for the system emits no Item.
+An inline system entry states its own type, name and system fields.
+`kind`, `key` and `chance` do not become Foundry fields.
 
 Findings, each at the key at fault with a message that says how to correct it:
 
 - an entry without `model` that lacks `name` or `kind`;
 - a `kind` outside the list above, a `chance` outside 0 to 100, a `quantity` or
   `weight` that is not a number;
-- a `model` that is not an Address, names a system's document, a system, a
-  package that is not required, a type that is not an item type, or no note;
+- a model Address with the wrong system or Item type, an unavailable package, or an unresolved target;
 - a `key` used twice in one list;
 - an item note without `data.kind`;
 - an item note or model with a system block that is not a map;
@@ -6395,8 +6394,8 @@ A vehicle picture record pairs `portrait` and `portraitSettings` with an authore
 | `appearance.material`                   | A vehicle look word.                           | `wood`: Wood. `oak`: Oak. `pine`: Pine. `cedar`: Cedar. `teak`: Teak. `reed`: Reed. `hide`: Hide. `bamboo`: Bamboo. `metal`: Metal.                                                                                                                                                                                                                                                                    |
 | `appearance.extra_features`             | A list of visible details.                     | Short plain descriptions of visible physical details, including colors, condition, sail details, hull count, wheels, and runners.                                                                                                                                                                                                                                                                      |
 | `items`                                 | list of item entries                           | The vehicle's items, with the same entry fields as a being's items.                                                                                                                                                                                                                                                                                                                                    |
-| `items[].key`                           | string                                         | The entry's name among the items of its note, unique within `data.items`; a system list's entry of the same `key` states what that system adds.                                                                                                                                                                                                                                                        |
-| `items[].model`                         | an Address                                     | The item note this entry is an instance of — a note of this package or of a required module, never of a game system. The entry's other fields override what the note supplies.                                                                                                                                                                                                                         |
+| `items[].key`                           | string                                         | A key identifies one entry in this list. An actor’s system entry with the same key replaces it in place.                                                                                                                                                                                                                                                                                               |
+| `items[].model`                         | an Address                                     | An item note of this package or a required module. Actor entries also accept a system Item Address. The entry's fields override the model defaults.                                                                                                                                                                                                                                                    |
 | `items[].name`                          | string                                         | The item's name.                                                                                                                                                                                                                                                                                                                                                                                       |
 | `items[].img`                           | an Address                                     | The item's image — an `icon` or `image` Address.                                                                                                                                                                                                                                                                                                                                                       |
 | `items[].kind`                          | one of the item kinds                          | What sort of thing the item is.                                                                                                                                                                                                                                                                                                                                                                        |
@@ -8839,7 +8838,7 @@ not a different cultural identity. See
 | `currency[].comments`                        | `string`                                                                      | Anything further about the coin                                                                                                                                                                                                                                                                   |
 | `items`                                      | `Item[]`                                                                      | `culture` only: the items its people typically carry, each with an optional `chance` — see [items in a note](#items-in-a-note)                                                                                                                                                                    |
 | `items[].key`                                | `string`                                                                      | The entry's name among the note's items; unique within `data.items`                                                                                                                                                                                                                               |
-| `items[].model`                              | `Address`                                                                     | An item note this entry is an instance of, never a game system's                                                                                                                                                                                                                                  |
+| `items[].model`                              | `Address`                                                                     | An item note model, or a system Item Address on an actor                                                                                                                                                                                                                                          |
 | `items[].name`                               | `string`                                                                      | The item's name; required with `kind` when there is no `model`                                                                                                                                                                                                                                    |
 | `items[].img`                                | `Address`                                                                     | The item's image, an `icon` or `image` Address                                                                                                                                                                                                                                                    |
 | `items[].kind`                               | one of the item kinds                                                         | What sort of thing the item is; required with `name` when there is no `model`                                                                                                                                                                                                                     |

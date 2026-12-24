@@ -24,11 +24,11 @@
  * entry defines an item inline. An item note's `data` block follows the same
  * shape: `kind` (required), `name`, `img` and `system`.
  *
- * **The Address rule.** A `model` must resolve to an item note defined in the
+ * A note model resolves to an item note defined in the
  * note's own content package or in a package it requires as a module, followed
  * transitively through each module's own required modules, and never in a game
- * system at any level. A system-defined item here would bind the listing note
- * to that system. `sohl.items` and `hm3.items` carry no such restriction.
+ * system at any level. An actor may also name a system Item by its document Address
+ * in either list.
  *
  * **Transitive modules.** The note's own configuration states its direct
  * `relationships.requires` entries of type `module`. Each package publishes the
@@ -42,7 +42,10 @@
 import { canonicalKey, isAddressTuple, parseAddress, readCanonicalKey } from "./address.mjs";
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
 import { isPlainMap } from "./data-keys.mjs";
-import { SHIPPED_SYSTEMS } from "./subtype-registry.mjs";
+import { itemDocumentSubtype, mapsNoteType } from "./document-subtypes.mjs";
+import { SHIPPED_SYSTEMS, subtypeMapFor } from "./subtype-registry.mjs";
+import { hasItemBuilder } from "./item-registry.mjs";
+import { routerFor } from "./pack-router.mjs";
 import { NOTE_SYSTEM } from "./systems.mjs";
 import { ITEM_KINDS, ITEM_NOTE_TYPES, itemsField } from "./item-terms.mjs";
 /** The shared item-list field with its entry validation. */
@@ -141,13 +144,22 @@ function fetchedItemNote(index, tuple) {
  * @param {object} index - The link index.
  * @returns {object[]} Zero or one finding.
  */
-function checkModel(note, model, path, index) {
+export function checkItemModel(note, model, path, index) {
+    const block = path[0];
     const where = `\`${path.join(".").replace(/\.(\d+)/g, "[$1]")}\``;
     const fail = (rule, message) => [finding(rule, note, path, `${where} ${message}`)];
     const tuple =
         isAddressTuple(model) ? model
         : typeof model === "string" ?
-            parseAddress(model, { package: index.contentPackage, system: NOTE_SYSTEM })
+            parseAddress(
+                model,
+                {
+                    package: index.contentPackage,
+                    types: index.types ?? new Set(ITEM_NOTE_TYPES),
+                    system: block === "data" ? NOTE_SYSTEM : block,
+                },
+                { declared: true },
+            )
         :   undefined;
     if (!tuple || tuple.reason || !isAddressTuple(tuple))
         return fail(
@@ -156,22 +168,55 @@ function checkModel(note, model, path, index) {
                 "write the Address of an item note, such as `weapongear-sword`",
         );
     const written = canonicalKey(tuple.package, NOTE_SYSTEM, tuple.type, tuple.shortcode);
-    if (tuple.system !== NOTE_SYSTEM)
-        return fail(
-            "item.model-document",
-            `names the \`${tuple.system}\` document of \`${tuple.package}\`; write the note ` +
-                `Address \`${written}\`, because an entry names the item note and each ` +
-                "system's block of it is read from the note",
-        );
     const config = index.config;
+    if (tuple.system !== NOTE_SYSTEM) {
+        const actor = ["being", "vehicle"].includes(note.fm?.type);
+        const map = subtypeMapFor(tuple.system);
+        if (!actor || !map || (block !== "data" && block !== tuple.system))
+            return fail(
+                "item.model-document",
+                `names the \`${tuple.system}\` document; write the note Address \`${written}\` or an Item Address for this actor's system`,
+            );
+        const document = canonicalKey(tuple.package, tuple.system, tuple.type, tuple.shortcode);
+        if (tuple.package === config.contentPackage) {
+            const local = index.addressHit(written)?.fm;
+            if (
+                isPlainMap(local?.[tuple.system]) &&
+                mapsNoteType(map, tuple.type, "Item") &&
+                hasItemBuilder(tuple.type, tuple.system, config)
+            ) {
+                const pack = routerFor(config).resolveOrNull(local, "Item", tuple.system);
+                if (
+                    pack &&
+                    config.packs.some((p) => p.name === pack && p.system === tuple.system)
+                ) {
+                    try {
+                        itemDocumentSubtype(map, local);
+                        return [];
+                    } catch {
+                        // A malformed native block cannot publish a catalogue item.
+                    }
+                }
+            }
+        } else {
+            const catalogue = Object.values(config.relationships ?? {})
+                .flat()
+                .some(
+                    (rel) =>
+                        rel.itemCatalog === true &&
+                        (rel.contentPackage ?? rel.id) === tuple.package,
+                );
+            if (catalogue && mapsNoteType(map, tuple.type, "Item") && index.addressHit(document))
+                return [];
+        }
+    }
     const systems = systemPackages(config);
     if (systems.has(tuple.package))
         return fail(
             "item.model-system-owned",
             `names \`${written}\`, which \`${tuple.package}\` — a game system — defines. ` +
                 "Items a note lists belong to a setting and never to a system; name an item " +
-                "note of this package or of a module it requires, or state the entry in the " +
-                `\`${tuple.package}.items\` list instead`,
+                "note of this package or of a module it requires. For a catalogue item, write its system Address",
         );
     const reachable = itemPackages(config, index.foreign?.requires);
     if (!reachable.has(tuple.package))
@@ -240,7 +285,7 @@ export function checkItems(note, { index } = {}) {
                     ),
                 );
         } else if (index?.config)
-            findings.push(...checkModel(note, entry.model, [...path, "model"], index));
+            findings.push(...checkItemModel(note, entry.model, [...path, "model"], index));
         const chance = Number(entry.chance);
         if (
             entry.chance != null &&

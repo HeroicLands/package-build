@@ -57,7 +57,9 @@ import {
     parseAddress,
     renderAddress,
 } from "./address.mjs";
+import { cloneAddressState } from "./address-values.mjs";
 import { referenceValue } from "./secret-references.mjs";
+import { itemPackages, systemPackages, ITEM_NOTE_TYPES } from "./item-entries.mjs";
 import { itemSystemBlock, resolveItemDefaults, systemItemEntries } from "./system-item-entries.mjs";
 import { deepMerge } from "./deep-merge.mjs";
 export { deepMerge, isPlainObject } from "./deep-merge.mjs";
@@ -80,6 +82,7 @@ import { isNoteRecord, noteFile } from "./index-records.mjs";
 // Which Foundry Actor subtype a note's `type` compiles into, and which note
 // types are actors at all. Looked up in the system's declared map, never
 // inferred from the type itself.
+import { subtypeMapFor } from "./subtype-registry.mjs";
 import { mapsNoteType, noteTypesFor, referencedSubtype, subtypeRow } from "./document-subtypes.mjs";
 // An `items:` entry's `system:` overlay is merged verbatim, so it reaches the
 // document by a path no field declaration sits on — including the
@@ -641,296 +644,286 @@ export class SystemActorCompiler extends BasePackCompiler {
         log.info(`Loaded ${this.itemsMap.size} predefined items for actor resolution`);
     }
 
-    /**
-     * Resolve neutral entries and return the system entries they did not consume.
-     * @param {Map<string, object>} itemsMap - The compiled item catalogue.
-     * @param {string} actorId - The owning actor's id.
-     * @param {object} fm - The actor's frontmatter.
-     * @param {object[]|null} declared - The system's authored item entries.
-     * @param {string} ctx - Diagnostic context.
-     * @returns {{items: object[], remaining: object[], remainingIndices: number[]}} The items and unmatched entries.
-     */
-    buildNeutralItems(itemsMap, actorId, fm, declared, ctx) {
-        const findModel = (value) => {
-            const tuple =
-                isAddressTuple(value) ? value : (
-                    parseAddress(value, {
-                        package: this.corpus?.config?.contentPackage ?? contentPackage(),
-                        system: "note",
-                    })
-                );
-            if (!isAddressTuple(tuple)) return undefined;
-            this.#itemNotes ??= new Map(
-                (this.corpus?.records ?? [])
-                    .filter(
-                        (record) =>
-                            isNoteRecord(record) &&
-                            record.package &&
-                            record.type &&
-                            record.shortcode,
-                    )
-                    .map((record) => [
-                        canonicalKey(record.package, "note", record.type, record.shortcode),
-                        record,
-                    ]),
-            );
-            const key = renderAddress(tuple);
-            const foreign = this.linkIndex?.foreign?.get(
+    /** Find the item note behind a model in this package or a fetched index. */
+    indexedItem(tuple, noteKey) {
+        this.#itemNotes ??= new Map(
+            (this.corpus?.records ?? [])
+                .filter(
+                    (record) =>
+                        isNoteRecord(record) && record.package && record.type && record.shortcode,
+                )
+                .map((record) => [
+                    canonicalKey(record.package, "note", record.type, record.shortcode),
+                    record,
+                ]),
+        );
+        return (
+            this.#itemNotes.get(noteKey) ??
+            this.linkIndex?.foreign?.get(
                 canonicalKey(
                     tuple.package,
                     ownDocumentSystem(tuple.type),
                     tuple.type,
                     tuple.shortcode,
                 ),
-            );
-            return this.#itemNotes.get(key) ?? foreign?.itemRecord;
-        };
-        const invalidModels = new Set();
-        const safeFindModel = (address) => {
-            const model = findModel(address);
-            if (!model) {
-                const tuple =
-                    isAddressTuple(address) ? address : (
-                        parseAddress(address, {
-                            package: this.corpus?.config?.contentPackage ?? contentPackage(),
-                            system: "note",
-                        })
-                    );
-                const rejected =
-                    isAddressTuple(tuple) && this.corpus?.rejectedNotes?.get(renderAddress(tuple));
-                if (!rejected || invalidModels.has(address)) return undefined;
-                let subtype;
-                try {
-                    subtype = itemSystemBlock(rejected.frontmatter, this.system)?.type;
-                } catch {
-                    return undefined;
-                }
-                const dropped =
-                    subtype && this.droppedItem(subtype, tuple.shortcode, tuple.package);
-                if (dropped) {
-                    invalidModels.add(address);
-                    this.noteError(
-                        `${ctx}: model "${renderAddress(tuple)}" ${this.droppedItemCause(dropped)}`,
-                        {
-                            ...locateFrontmatterKey(
-                                this.currentNote?.absPath,
-                                "items",
-                                tuple.shortcode,
-                            ),
-                            rule: "actor.item-predefined-missing",
-                        },
-                    );
-                    this.errorCount++;
-                }
-                return undefined;
+            )?.itemRecord
+        );
+    }
+
+    /** Read or compile a template without adding it to the pass's catalogue. */
+    indexedTemplate(tuple, noteKey, source, catalogueItem, ctx, label, where) {
+        const ItemCompiler = this.constructor.itemCompiler;
+        if (!ItemCompiler)
+            throw new Error(`${this.constructor.name} must declare a static itemCompiler`);
+        const compiler = new ItemCompiler({
+            contentBase: this.contentBase,
+            dest: this.outputDir,
+            skipDirectories: this.skipDirectories,
+            packSystem: this.system,
+        });
+        compiler.linkIndex = this.linkIndex;
+        compiler.corpus = this.corpus;
+        compiler.populationAudience = this.populationAudience;
+        const localModel = this.#itemNotes?.get(noteKey) === source;
+        const modelFile =
+            localModel && source.file?.path ? noteFile(this.contentBase, source) : null;
+        compiler.currentNote = modelFile ? { absPath: modelFile } : undefined;
+        try {
+            if (localModel) compiler.assertAuthorable(source);
+        } catch (err) {
+            if (modelFile) {
+                this.noteError(err.message, {
+                    file: modelFile,
+                    ...err.position,
+                    rule: err.rule,
+                });
+            } else {
+                const position = where();
+                this.noteError(`${ctx}: model "${renderAddress(tuple)}": ${err.message}`, {
+                    ...position,
+                    rule: err.rule,
+                });
             }
-            try {
-                itemSystemBlock(model, this.system);
-                return model;
-            } catch (error) {
-                if (!invalidModels.has(address)) {
-                    invalidModels.add(address);
-                    const sourceIndex = (fm?.data?.items ?? []).findIndex(
-                        (entry) => entry?.model === address,
-                    );
-                    const position = positionOfFrontmatterPath(
-                        this.currentNote?.absPath ?
-                            fs.readFileSync(this.currentNote.absPath, "utf8")
-                        :   "",
-                        ["data", "items", sourceIndex, "model"],
-                    );
-                    const modelAddress =
-                        isAddressTuple(address) ? renderAddress(address) : String(address);
-                    this.noteError(`${ctx}: model "${modelAddress}": ${error.message}`, {
-                        ...position,
-                        rule: "actor.item-model-unresolved",
-                    });
-                    this.errorCount++;
-                }
-                return undefined;
-            }
-        };
-        const planned = systemItemEntries(fm?.data?.items, declared, this.system, safeFindModel);
-        for (const entry of fm?.data?.items ?? []) {
-            if (!invalidModels.has(entry?.model) || typeof entry.key !== "string") continue;
-            const index = planned.remaining.findIndex((candidate) => candidate?.key === entry.key);
-            if (index >= 0) {
-                planned.remaining.splice(index, 1);
-                planned.remainingIndices.splice(index, 1);
-            }
+            this.errorCount++;
+            return null;
         }
-        const items = [];
-        for (const [index, entry] of planned.entries.entries()) {
-            const {
-                neutralModel,
-                systemModel,
-                neutral,
-                override,
-                index: sourceIndex,
-                systemIndex,
-            } = planned.sources[index];
-            if (invalidModels.has(neutralModel)) continue;
-            const source = neutralModel == null ? undefined : safeFindModel(neutralModel);
-            const fieldsToApply = deepMerge(resolveItemDefaults(neutral, source), override ?? {});
-            const {
-                model: _model,
-                type: _type,
-                key: _key,
-                kind: _kind,
-                chance: _chance,
-                img,
-                ...fields
-            } = fieldsToApply;
-            const tuple = isAddressTuple(neutralModel) ? neutralModel : undefined;
-            const systemRead =
-                systemModel == null ? null : this.readModel(systemModel, sourceIndex, ctx);
-            if (systemModel != null && !systemRead) continue;
-            const modelBlock = itemSystemBlock(source, this.system);
-            const useModel = tuple && modelBlock?.type;
-            const read = systemRead ?? (useModel ? tuple : null);
-            if (useModel && !systemRead && override && Object.hasOwn(override, "type")) {
-                const { subType, problem } = this.embeddedSubtype(override.type);
-                if (problem) {
-                    const position = positionOfFrontmatterPath(
-                        this.currentNote?.absPath ?
-                            fs.readFileSync(this.currentNote.absPath, "utf8")
-                        :   "",
-                        [this.system, "items", systemIndex, "type"],
-                        { key: true },
-                    );
-                    const row = subtypeRow(this.documentSubtypes, override.type);
-                    const remedy =
-                        row?.document === "Item" && row.subTypes ?
-                            "write one of those subtypes"
-                        :   "write a declared item type";
-                    this.noteError(`${ctx}: ${this.system}.items type: ${problem}; ${remedy}`, {
-                        ...position,
-                        rule: "actor.item-type-invalid",
-                    });
-                    this.errorCount++;
-                    continue;
-                }
-                entry.type = subType;
-            }
-            if (useModel && !systemRead) {
-                const subtype = modelBlock.type;
-                const key = subtype && catalogueKey(subtype, tuple.shortcode, tuple.package);
-                if (subtype && !this.droppedItem(subtype, tuple.shortcode, tuple.package)) {
-                    const ItemCompiler = this.constructor.itemCompiler;
-                    if (!ItemCompiler)
-                        throw new Error(
-                            `${this.constructor.name} must declare a static itemCompiler`,
-                        );
-                    const compiler = new ItemCompiler({
-                        contentBase: this.contentBase,
-                        dest: this.outputDir,
-                        skipDirectories: this.skipDirectories,
-                        packSystem: this.system,
-                    });
-                    compiler.linkIndex = this.linkIndex;
-                    compiler.corpus = this.corpus;
-                    compiler.populationAudience = this.populationAudience;
-                    const localModel = this.#itemNotes?.get(renderAddress(tuple)) === source;
-                    const modelFile =
-                        localModel && source.file?.path ? noteFile(this.contentBase, source) : null;
-                    compiler.currentNote = modelFile ? { absPath: modelFile } : undefined;
-                    try {
-                        if (localModel) compiler.assertAuthorable(source);
-                    } catch (err) {
-                        if (modelFile) {
-                            this.noteError(err.message, {
-                                file: modelFile,
-                                ...err.position,
-                                rule: err.rule,
-                            });
-                        } else {
-                            const position = positionOfFrontmatterPath(
-                                this.currentNote?.absPath ?
-                                    fs.readFileSync(this.currentNote.absPath, "utf8")
-                                :   "",
-                                ["data", "items", sourceIndex, "model"],
-                            );
-                            this.noteError(
-                                `${ctx}: model "${renderAddress(tuple)}": ${err.message}`,
-                                {
-                                    ...position,
-                                    rule: err.rule,
-                                },
-                            );
-                        }
-                        this.errorCount++;
-                        continue;
-                    }
-                    compiler.currentNote = this.currentNote;
-                    if (key && !itemsMap.has(key)) {
-                        const built = compiler.buildEntry(source, "");
-                        this.errorCount += compiler.errorCount;
-                        for (const [findingKey, finding] of compiler.emittedFindings)
-                            if (!this.emittedFindings.has(findingKey))
-                                this.emittedFindings.set(findingKey, finding);
-                        if (compiler.errorCount) continue;
-                        const documentation = this.linkIndex?.foreign?.get(renderAddress(tuple));
-                        const localDoc = this.corpus?.records?.find(
-                            (record) =>
-                                isAddressTuple(record.documents) &&
-                                renderAddress(record.documents) ===
-                                    canonicalKey(
-                                        tuple.package,
-                                        ownDocumentSystem(tuple.type),
-                                        tuple.type,
-                                        tuple.shortcode,
-                                    ),
-                        );
-                        const anchors = documentation?.anchors ?? localDoc?.foundry?.note?.anchors;
-                        const page = anchors?.description ?? anchors?.$lead;
-                        if (page)
-                            built.system[this.constructor.itemDescriptionField] =
-                                `@UUID[${page}]{${built.name}}`;
-                        else if (documentation?.uuid || localDoc?.foundry?.note?.uuid) {
-                            this.noteError(
-                                `${ctx}: data.items[${sourceIndex}] model's documentation has no published page; ` +
-                                    "publish its documentation with a page or correct the model address and fetch the updated index",
-                                {
-                                    ...positionOfFrontmatterPath(
-                                        this.currentNote?.absPath ?
-                                            fs.readFileSync(this.currentNote.absPath, "utf8")
-                                        :   "",
-                                        ["data", "items", sourceIndex, "model"],
-                                    ),
-                                    rule: "actor.item-model-documentation-unpublished",
-                                },
-                            );
-                            this.errorCount++;
-                            continue;
-                        }
-                        itemsMap.set(key, built);
-                    }
-                }
-            }
-            const overlay = { ...fields, system: fields.system ?? {} };
-            if (img) {
-                const path = this.artPathOf(img, "icon", "icon");
-                if (path) overlay.img = path;
-            }
-            const embedded = this.resolveEmbedded(
-                itemsMap,
-                actorId,
-                systemRead?.type ?? entry.type,
-                read?.shortcode ?? null,
-                overlay,
-                `data.items:${sourceIndex}`,
-                ctx,
+        compiler.currentNote = this.currentNote;
+        if (catalogueItem) return catalogueItem;
+        const built = compiler.buildEntry(source, "");
+        this.errorCount += compiler.errorCount;
+        for (const [findingKey, finding] of compiler.emittedFindings)
+            if (!this.emittedFindings.has(findingKey))
+                this.emittedFindings.set(findingKey, finding);
+        if (compiler.errorCount) return null;
+        const documentation = this.linkIndex?.foreign?.get(noteKey);
+        const localDoc = this.corpus?.records?.find(
+            (record) =>
+                isAddressTuple(record.documents) &&
+                renderAddress(record.documents) ===
+                    canonicalKey(
+                        tuple.package,
+                        ownDocumentSystem(tuple.type),
+                        tuple.type,
+                        tuple.shortcode,
+                    ),
+        );
+        const anchors = documentation?.anchors ?? localDoc?.foundry?.note?.anchors;
+        const page = anchors?.description ?? anchors?.$lead;
+        if (page)
+            built.system[this.constructor.itemDescriptionField] = `@UUID[${page}]{${built.name}}`;
+        else if (documentation?.uuid || localDoc?.foundry?.note?.uuid) {
+            this.noteError(
+                `${ctx}: ${label} model's documentation has no published page; ` +
+                    "publish its documentation with a page or correct the model address and fetch the updated index",
                 {
-                    fmKey: "items",
-                    modelPackage: read?.package ?? null,
-                    modelType: useModel && !systemRead ? modelBlock.type : undefined,
-                    noteType: useModel && !systemRead ? source.type : undefined,
-                    systemTypes: Boolean(useModel && !systemRead),
+                    ...where(),
+                    rule: "actor.item-model-documentation-unpublished",
                 },
             );
+            this.errorCount++;
+            return null;
+        }
+        return built;
+    }
+
+    /** Resolve the selected entries against this system's catalogue and item notes. */
+    buildNeutralItems(itemsMap, actorId, fm, declared, ctx) {
+        const items = [];
+        for (const { entry, block, index } of systemItemEntries(
+            fm?.authoredItems ?? fm?.data?.items,
+            declared,
+            this.system,
+        )) {
+            const embedded = this.buildListedItem(itemsMap, actorId, entry, block, index, ctx);
             if (embedded) items.push(embedded);
         }
-        return { items, remaining: planned.remaining, remainingIndices: planned.remainingIndices };
+        return { items };
+    }
+
+    /** Compile one selected entry, retaining its source position for findings. */
+    buildListedItem(itemsMap, actorId, entry, block, index, ctx) {
+        const label = `${block}.items[${index}]`;
+        const where = (field = "model", key = false) =>
+            positionOfFrontmatterPath(
+                this.currentNote?.raw ??
+                    (this.currentNote?.absPath ?
+                        fs.readFileSync(this.currentNote.absPath, "utf8")
+                    :   ""),
+                field ? [block, "items", index, field] : [block, "items", index],
+                { key },
+            );
+        if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+            this.noteError(`${ctx}: ${label} is not an object`, {
+                ...where(null),
+                rule: "actor.item-entry-invalid",
+            });
+            this.errorCount++;
+            return null;
+        }
+        if (entry.model !== undefined && entry.type !== undefined) {
+            this.noteError(
+                `${ctx}: ${label} states both \`model\` and \`type\`. Drop \`type\` because the model names its type.`,
+                { ...where("type", true), rule: "actor.item-model-type-conflict" },
+            );
+            this.errorCount++;
+            return null;
+        }
+        const read =
+            entry.model === undefined ?
+                null
+            :   this.readModel(entry.model, index, ctx, block, where);
+        if (entry.model !== undefined && !read) return null;
+        if (read && read.system !== "note" && read.system !== this.system) return null;
+        const noteKey = read && canonicalKey(read.package, "note", read.type, read.shortcode);
+        const config = this.corpus?.config;
+        // Native catalogue references can also build a setting item from its indexed note.
+        const settingItem = read && ITEM_NOTE_TYPES.includes(read.type);
+        const reachable =
+            !config ||
+            (read &&
+                !systemPackages(config).has(read.package) &&
+                itemPackages(config, this.corpus.foreign?.requires).has(read.package));
+        const eligible = read && (read.system === "note" || (settingItem && reachable));
+        const source = eligible ? this.indexedItem(read, noteKey) : undefined;
+        const rejected = eligible && !source && this.corpus?.rejectedNotes?.get(noteKey);
+        let modelBlock;
+        try {
+            modelBlock = itemSystemBlock(source ?? rejected?.frontmatter, this.system);
+        } catch (err) {
+            this.noteError(`${ctx}: model "${renderAddress(read)}": ${err.message}`, {
+                ...where(),
+                rule: "actor.item-model-unresolved",
+            });
+            this.errorCount++;
+            return null;
+        }
+        if (read?.system === "note" && !modelBlock) {
+            if (!source) {
+                this.noteError(
+                    `${ctx}: ${label} model "${renderAddress(read)}" resolves to no item note`,
+                    {
+                        ...where(),
+                        rule: "actor.item-model-unresolved",
+                    },
+                );
+                this.errorCount++;
+            }
+            return null;
+        }
+        if (
+            read?.system === "note" &&
+            config &&
+            (!reachable || !settingItem) &&
+            !this.droppedItem(modelBlock.type, read.shortcode, read.package)
+        ) {
+            this.noteError(
+                `${ctx}: ${label} model "${renderAddress(read)}" must name a setting item note of this package or a required module`,
+                {
+                    ...where(),
+                    rule: "actor.item-model-unresolved",
+                },
+            );
+            this.errorCount++;
+            return null;
+        }
+        const fields = resolveItemDefaults(entry, modelBlock ? source : undefined);
+        const {
+            key: _key,
+            kind: _kind,
+            chance: _chance,
+            type,
+            model: _model,
+            img,
+            ...overlay
+        } = fields;
+        if (this.system === "hm3") delete overlay.shortcode;
+        if (img) {
+            if (block === "data" || isAddressTuple(img) || img === source?.data?.img) {
+                const path = this.artPathOf(img, "icon", "icon");
+                if (path) overlay.img = path;
+            } else overlay.img = img;
+        }
+        const effectiveType = modelBlock?.type ?? read?.type ?? type;
+        if (!effectiveType) {
+            if (block === "data") return null;
+            this.noteError(
+                `${ctx}: ${label} names no \`model\` and no \`type\`; supply an item model or an inline type and name.`,
+                { ...where(null), rule: "actor.item-type-required" },
+            );
+            this.errorCount++;
+            return null;
+        }
+        if (!read && type) {
+            const { problem } = this.embeddedSubtype(type);
+            if (problem) {
+                const row = subtypeRow(this.documentSubtypes, type);
+                const remedy =
+                    row?.document === "Item" && row.subTypes ?
+                        "write one of those subtypes"
+                    :   "write a declared item type";
+                this.noteError(`${ctx}: ${label}.type: ${problem}; ${remedy}`, {
+                    ...where("type", true),
+                    rule: "actor.item-type-invalid",
+                });
+                this.errorCount++;
+                return null;
+            }
+        }
+        let template;
+        if (
+            modelBlock &&
+            source &&
+            !this.droppedItem(modelBlock.type, read.shortcode, read.package)
+        ) {
+            const key = catalogueKey(modelBlock.type, read.shortcode, read.package);
+            template = this.indexedTemplate(
+                read,
+                noteKey,
+                source,
+                itemsMap.get(key),
+                ctx,
+                label,
+                where,
+            );
+            if (!template) return null;
+        }
+        const shortcode = read?.shortcode ?? (this.system === "hm3" ? entry.shortcode : null);
+        return this.resolveEmbedded(
+            itemsMap,
+            actorId,
+            effectiveType,
+            shortcode,
+            overlay,
+            block === "data" ? `data.items:${index}` : `items:${index}`,
+            ctx,
+            {
+                locate: () => where(read ? "model" : "type"),
+                modelPackage: read?.package,
+                noteType: modelBlock ? read.type : undefined,
+                systemTypes: Boolean(modelBlock),
+                template,
+            },
+        );
     }
 
     /** @inheritdoc */
@@ -995,21 +988,20 @@ export class SystemActorCompiler extends BasePackCompiler {
      * short form name an *Item* here while the same string in body prose names
      * a page.
      *
-     * It replaced a top-level `shortcode:` that meant something different from
-     * the `system.shortcode` beside it and could not say which package a
-     * template came from.
-     *
      * @param {unknown} model - The authored value.
      * @param {number} index - The entry's position, for the message.
      * @param {string} ctx - Diagnostic context (the actor's label).
-     * @returns {{type: string, shortcode: string, package: string|null}|null}
+     * @param {string} [block] - The source list owner.
+     * @param {Function} [locate] - The listed reference’s position.
+     * @returns {{type: string, shortcode: string, package: string, system: string}|null}
      *   The parsed address, or `null` after reporting why it is not one.
      */
-    readModel(model, index, ctx) {
+    readModel(model, index, ctx, block = this.documentSubtypes.block, locate) {
         model = referenceValue(model);
-        const key = `${this.documentSubtypes.block}.items`;
-        const where = () =>
-            locateFrontmatterKey(this.currentNote?.absPath, "items", String(model ?? ""));
+        const key = `${block}.items`;
+        const where =
+            locate ??
+            (() => locateFrontmatterKey(this.currentNote?.absPath, "items", String(model ?? "")));
         if (!isAddressTuple(model) && (typeof model !== "string" || !model.trim())) {
             this.noteError(`${ctx}: ${key}[${index}] \`model\` must be an address`, {
                 ...where(),
@@ -1021,12 +1013,17 @@ export class SystemActorCompiler extends BasePackCompiler {
         // The types this system maps, which are the ones a `model` may name, and
         // every package one may reach: this repository's own plus each
         // dependency whose item catalogue was loaded.
-        const types = new Set(Object.keys(this.documentSubtypes.types));
+        const types = new Set([...Object.keys(this.documentSubtypes.types), ...ITEM_NOTE_TYPES]);
         const localPackage = this.corpus?.config?.contentPackage ?? contentPackage();
         const packages = new Set([localPackage, ...this.foreignPackages]);
         const read = parseAddress(
             model,
-            { types, packages, package: localPackage, system: this.system },
+            {
+                types,
+                packages,
+                package: localPackage,
+                system: block === "data" ? "note" : this.system,
+            },
             { declared: true },
         );
         if (!read || read.reason) {
@@ -1044,7 +1041,12 @@ export class SystemActorCompiler extends BasePackCompiler {
             this.errorCount++;
             return null;
         }
-        if (read.system !== this.system || !types.has(read.type)) {
+        if (
+            read.system !== "note" &&
+            (read.system === this.system ?
+                !types.has(read.type)
+            :   block !== "data" || !subtypeMapFor(read.system))
+        ) {
             this.noteError(
                 `${ctx}: ${key}[${index}] model must name a ${this.system} item, but names ${renderAddress(read)}`,
                 { ...where(), rule: "actor.item-model-system" },
@@ -1097,6 +1099,7 @@ export class SystemActorCompiler extends BasePackCompiler {
      *   It names the entry in a message and does not reach the id.
      * @param {string} ctx - Diagnostic context (the actor's label).
      * @param {object} [at] - Where to locate a finding.
+     * @param {Function} [at.locate] - The listed reference’s position.
      * @param {string} [at.fmKey] - The frontmatter key the reference sits
      *   under, so an unresolved one is reported at the reference rather than
      *   at the note.
@@ -1105,6 +1108,7 @@ export class SystemActorCompiler extends BasePackCompiler {
      *   the packaged address is what resolves and nothing local shadows it.
      * @param {string} [at.modelType] - The model's type when the emitted type differs.
      * @param {string} [at.noteType] - The model note's type for field and art lookup.
+     * @param {object} [at.template] - A template resolved for this entry.
      * @param {boolean} [at.systemTypes] - Types are resolved system item types.
      * @returns {object|null} The embedded item, or null when it resolved to
      *   nothing — always with a finding emitted.
@@ -1117,13 +1121,27 @@ export class SystemActorCompiler extends BasePackCompiler {
         overlay,
         indexKey,
         ctx,
-        { fmKey, modelPackage = null, modelType, noteType, systemTypes = false } = {},
+        {
+            fmKey,
+            locate,
+            modelPackage = null,
+            modelType,
+            noteType,
+            systemTypes = false,
+            template,
+        } = {},
     ) {
         // Where a finding about this reference points. The value locates the
         // exact entry in a list; the key is the fallback when it cannot be
         // found, which still beats naming the note alone.
-        const where = () =>
-            locateFrontmatterKey(this.currentNote?.absPath, fmKey ?? "items", shortcode || type);
+        const where =
+            locate ??
+            (() =>
+                locateFrontmatterKey(
+                    this.currentNote?.absPath,
+                    fmKey ?? "items",
+                    shortcode || type,
+                ));
 
         const { subType, problem } = systemTypes ? { subType: type } : this.embeddedSubtype(type);
         if (problem) {
@@ -1201,7 +1219,7 @@ export class SystemActorCompiler extends BasePackCompiler {
                 this.errorCount++;
                 return null;
             }
-            base = itemsMap.get(address);
+            base = template ?? itemsMap.get(address);
             if (!base) {
                 // Both vocabularies where they differ, so an author sees why an
                 // address they wrote did not land where they expected.
@@ -1234,7 +1252,7 @@ export class SystemActorCompiler extends BasePackCompiler {
         // Held back from the merge rather than deleted after it, so there is no
         // window in which a document carries one.
         const { data: _authored, ...fields } = overlay ?? {};
-        const merged = overlay ? deepMerge(base, fields) : base;
+        const merged = cloneAddressState(overlay ? deepMerge(base, fields) : base);
         merged.type = subType;
         if (this.reduceEmittedAddresses(merged.system, itemFields(noteType ?? type, this.system)))
             return null;
