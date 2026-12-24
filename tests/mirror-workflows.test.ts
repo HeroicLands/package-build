@@ -8,8 +8,8 @@
 /**
  * The two forges' workflows, and the one path from a tag to npm.
  *
- * Gitea is the primary forge and reads `.gitea/workflows/`, where every check
- * runs; GitHub is its push mirror and reads `.github/workflows/`. Every mirror
+ * Gitea is the primary forge and reads `.gitea/workflows/`; GitHub is its
+ * push mirror and reads `.github/workflows/`. Every mirror
  * push reaches GitHub, so the one GitHub workflow, `release.yml`, runs only for
  * a `v*` tag and publishes it to npm.
  *
@@ -38,6 +38,8 @@ type Workflow = {
             if?: string;
             environment?: unknown;
             "runs-on"?: string;
+            needs?: string[];
+            permissions?: Record<string, string>;
             steps?: Record<string, unknown>[];
         }
     >;
@@ -102,20 +104,37 @@ describe("the GitHub mirror's workflows", () => {
 
 describe("release.yml on GitHub", () => {
     const { source, parsed } = github.get("release.yml")!;
-    const jobs = Object.entries(parsed.jobs ?? {});
-    const [, job] = jobs[0];
-    const steps = job.steps ?? [];
+    const jobs = parsed.jobs!;
+    const test = jobs.test;
+    const publish = jobs.publish;
+    const steps = publish.steps ?? [];
 
-    it("is one job with no environment and only the permissions publishing needs", () => {
-        expect(jobs).toHaveLength(1);
+    it("tests the release commit without publishing credentials before publishing it", () => {
+        expect(Object.keys(jobs)).toEqual(["test", "publish"]);
+        expect(parsed.permissions).toEqual({ contents: "read" });
+        expect(test.permissions).toEqual({ contents: "read" });
+        expect(publish.permissions).toEqual({ contents: "write", "id-token": "write" });
+        expect(publish.needs).toEqual(["test"]);
+        expect(test.if).toBeUndefined();
+        expect(publish.if).toBeUndefined();
+        const checkout = (job: typeof test) =>
+            job.steps?.find((step) => String(step.uses).startsWith("actions/checkout@"));
+        expect(checkout(test)?.with).toMatchObject({
+            ref: "${{ github.sha }}",
+            "persist-credentials": false,
+        });
+        expect(checkout(publish)?.with).toMatchObject({ ref: "${{ github.sha }}" });
+        expect(test.steps).toContainEqual({ name: "Full test suite", run: "npm test" });
         // The trusted publisher on npm names no environment; one here would
         // stop the OIDC token matching it.
-        expect(job).not.toHaveProperty("environment");
-        expect(parsed.permissions).toEqual({ contents: "write", "id-token": "write" });
+        expect(publish).not.toHaveProperty("environment");
     });
 
     it("pins its actions to a full commit SHA", () => {
-        const uses = steps.map((s) => s.uses).filter((u): u is string => typeof u === "string");
+        const uses = Object.values(jobs)
+            .flatMap((job) => job.steps ?? [])
+            .map((s) => s.uses)
+            .filter((u): u is string => typeof u === "string");
         expect(uses.length).toBeGreaterThan(0);
         for (const u of uses) expect(u).toMatch(/^[^@]+@[0-9a-f]{40}$/);
     });
