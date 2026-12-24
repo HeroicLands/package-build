@@ -18,10 +18,11 @@ import { encodeAddresses } from "./address-values.mjs";
 import { formatLocator } from "./diagnostics.mjs";
 import { FOLDER_TYPE } from "./folder-notes.mjs";
 import { isNoteRecord } from "./index-records.mjs";
-import { NOTE_VOCABULARY } from "./note-vocabulary.mjs";
+import { isGmNote, NOTE_VOCABULARY } from "./note-vocabulary.mjs";
 import { readNameRef } from "./name-refs.mjs";
+import { demonymForms } from "./romandon.mjs";
 import { WORD } from "./word-pattern.mjs";
-import { displayName, nameFormsOf, normalizeName } from "./name-forms.mjs";
+import { demonymsOf, displayName, nameFormsOf, normalizeName } from "./name-forms.mjs";
 
 const compare = (a, b) =>
     a < b ? -1
@@ -129,7 +130,10 @@ export { displayName, normalizeName } from "./name-forms.mjs";
  * @returns {string[]} Supported whole-label forms, case folded.
  */
 export function nameForms(text) {
-    const value = normalizeName(text);
+    return inflectedNames(normalizeName(text));
+}
+
+function inflectedNames(value) {
     const last = [...value.matchAll(WORD)].at(-1);
     if (!last) return [value];
     const word = last[0];
@@ -255,6 +259,129 @@ export function createNameCatalog({ records, index }) {
             if (!hit) return undefined;
             const entry = entries.get(canonical) ?? byFile.get(hit.rel);
             return entry ? { ...entry, destination: canonical } : undefined;
+        },
+    };
+}
+
+const LEADING_ARTICLE = /^(?:the|an?) /iu;
+const PLACE_SUFFIX =
+    / (?:region|city|language|town|village|settlement|district|province|county|kingdom|realm|island|islands|mountains?|river|forest|lake|sea|ocean|valley|desert|bay|harbor|port)$/iu;
+
+const withoutArticle = (text) => displayName(text).replace(LEADING_ARTICLE, "");
+const withoutDiacritics = (text) => text.normalize("NFD").replace(/\p{M}/gu, "");
+const spellingKey = (text) => normalizeName(withoutArticle(text));
+
+/**
+ * Index accepted spellings and the forms that supply them. Diacritic folds
+ * locate candidates, while the exact keys decide whether a spelling is valid.
+ * @param {object} options - Captured local and published dependency metadata.
+ * @returns {{
+ *   match: (text: string, owner?: {key: string}, kind?: NameKind) =>
+ *     {declared?: string, replacement?: string}|undefined,
+ *   canStart: (word: string) => boolean,
+ *   longest: number
+ * }} The spelling lookup and the bounds for scanning prose.
+ */
+export function createNameFormMatcher({ records, index }) {
+    const bySpelling = new Map();
+    const firstWords = new Set();
+    let longest = 1;
+    const addRecord = (key, type, subType, name, demonyms, exempt) => {
+        const full = typeof name.full === "string" ? withoutArticle(name.full) : "";
+        const declared = [name.full, ...nameFormsOf(name)].map((text) => [text, text]);
+        if (type === "being") {
+            const words = [...full.matchAll(WORD)].map(([word]) => word);
+            declared.push([name.given, name.given], [name.clan, name.clan]);
+            if (words.length > 1) declared.push([words[0], name.full], [words.at(-1), name.full]);
+        }
+        if (type === "place" || subType === "language") {
+            const short = full.replace(PLACE_SUFFIX, "");
+            if (short !== full) declared.push([short, name.full]);
+        }
+        const add = (replacement, source) => {
+            const exact = spellingKey(replacement);
+            if (!exact) return;
+            const folded = withoutDiacritics(exact);
+            if (!folded) return;
+            const words = [...folded.matchAll(WORD)];
+            if (words.length === 0) return;
+            firstWords.add(words[0][0]);
+            longest = Math.max(longest, words.length);
+            if (!bySpelling.has(folded)) bySpelling.set(folded, new Map());
+            const identities = bySpelling.get(folded);
+            if (!identities.has(key))
+                identities.set(key, { type, subType, exempt, forms: new Map() });
+            const { forms } = identities.get(key);
+            if (!forms.has(exact)) forms.set(exact, { declared: source, replacement });
+        };
+        for (const [text, source] of declared)
+            if (typeof text === "string" && text.trim())
+                for (const form of inflectedNames(withoutArticle(text))) add(form, source);
+        for (const demonym of demonyms) {
+            const forms = demonymForms(demonym);
+            for (const form of forms) {
+                add(form, demonym);
+                add(form + "'s", demonym);
+                if (form.endsWith("s")) add(form + "'", demonym);
+            }
+        }
+    };
+    for (const record of records.filter(isNoteRecord)) {
+        const canonical = identity(record);
+        const parts = readCanonicalKey(canonical);
+        if (!parts || parts.type === FOLDER_TYPE || !record.name) continue;
+        const page = canonicalKey(parts.package, "note", parts.type, parts.shortcode);
+        addRecord(
+            index.resolve(page) ? page : canonical,
+            parts.type,
+            record.subType,
+            record.name,
+            demonymsOf(record.name),
+            isGmNote(record),
+        );
+    }
+    for (const [canonical, hit] of index.foreign?.index ?? []) {
+        const parts = readCanonicalKey(canonical);
+        if (!parts || parts.system === "none" || parts.type === FOLDER_TYPE) continue;
+        const page = canonicalKey(parts.package, "note", parts.type, parts.shortcode);
+        const key = index.foreign.index.has(page) ? page : canonical;
+        addRecord(
+            key,
+            parts.type,
+            hit.subType,
+            { ...hit.forms, full: hit.name, given: hit.nameGiven, clan: hit.nameClan },
+            [hit.demonym, ...Object.values(hit.demonyms ?? {})],
+            hit.gm,
+        );
+    }
+    return {
+        longest,
+        canStart(word) {
+            return firstWords.has(withoutDiacritics(normalizeName(word)));
+        },
+        match(text, owner, kind) {
+            const exact = spellingKey(text);
+            const identities = bySpelling.get(withoutDiacritics(exact));
+            if (!identities) return undefined;
+            const candidates =
+                owner ?
+                    [identities.get(owner.key)].filter(Boolean)
+                :   [...identities.values()].filter(
+                        ({ type, subType }) =>
+                            !kind?.type ||
+                            (type === kind.type &&
+                                (kind.subType == null || kind.subType === subType)),
+                    );
+            if (!candidates.length) return undefined;
+            const [candidate] = candidates;
+            if (
+                candidates.length !== 1 ||
+                candidate.exempt ||
+                candidate.forms.has(exact) ||
+                candidate.forms.size !== 1
+            )
+                return {};
+            return candidate.forms.values().next().value;
         },
     };
 }

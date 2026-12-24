@@ -111,6 +111,21 @@ The key ties _Jane Doe_ and _Miss Gorgeous_ to one person within the page. It
 resolves to no note and is never a finding for that reason. It is the
 attribute's value, never the span's `{#id}` anchor.
 
+### Spell a name as its note declares it
+
+Use the spelling from the owning note in prose, link labels and name spans.
+The note declares its full name, language forms, demonyms and, for beings,
+given and clan names. Ordinary changes in case, apostrophe style, a leading
+article, and regular plurals and possessives are accepted. A being can also go
+by the first or last word of its full name. A place or language can omit a
+trailing generic word such as _Region_, _City_ or _Language_.
+
+Lint warns with `names.undeclared-form` when an identifiable name differs
+from a declared form in its diacritics. A link or `ref` identifies the
+owning note. Unlinked text needs a unique match. The warning shows the
+declaration and the spelling to use. Code, verse, `lang=` and `enc=`
+runs, secret titles, retired rows and language lexicon registers are exempt.
+
 ### The first use is bold
 
 The first use of each name in a page is bold when the page renders, on the

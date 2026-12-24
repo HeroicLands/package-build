@@ -690,6 +690,12 @@ export function loadForeignIndexes(
                 ...(languageDemonyms(record.name).length ?
                     { demonyms: Object.fromEntries(languageDemonyms(record.name)) }
                 :   {}),
+                ...(parts.type === "being" && typeof record.name?.given === "string" ?
+                    { nameGiven: record.name.given }
+                :   {}),
+                ...(parts.type === "being" && typeof record.name?.clan === "string" ?
+                    { nameClan: record.name.clan }
+                :   {}),
                 ...(typeof record.data?.english?.reading === "string" ?
                     { english: { reading: record.data.english.reading } }
                 :   {}),

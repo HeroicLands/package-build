@@ -48,11 +48,13 @@ import { readQualifier } from "./address.mjs";
 import { verseRegions } from "./verse-regions.mjs";
 import { scanBlocks } from "./content-blocks.mjs";
 import { scanFigures } from "./content-figures.mjs";
+import { parseHeadingLine } from "./heading-attributes.mjs";
 import { RUN_KEYS } from "./content-scripts.mjs";
 import { scanSpans, spanMarkdownPlugin } from "./content-spans.mjs";
 import { inlineText, rebaseNameSpans } from "./name-markup.mjs";
 import { isLocalRef, readNameRef } from "./name-refs.mjs";
-import { createNameCatalog, normalizeName as normalize } from "./names.mjs";
+import { createNameCatalog, createNameFormMatcher, normalizeName as normalize } from "./names.mjs";
+import { WORD } from "./word-pattern.mjs";
 import { WIKILINK, parseWikilink } from "./wikilink-syntax.mjs";
 
 /**
@@ -170,14 +172,27 @@ const overlaps = (values, value) => {
  * Explicit inline occurrences, authored strong text and structural exclusions
  * at original source offsets.
  */
-function prose(source, capturedNames, capturedSpans) {
+function prose(source, capturedNames, capturedSpans, checkForms = false) {
     const links = [],
         paragraphs = [],
         regions = [],
         excluded = [],
         strong = [],
-        html = [];
+        html = [],
+        text = [];
     const spans = capturedSpans ?? scanSpans(source);
+    if (checkForms) {
+        const starts = lineStartsOf(source);
+        for (const { start, end, attributes } of scanBlocks(source).blocks) {
+            const lineEnd = hasLanguage(attributes) ? end + 1 : start + 1;
+            excluded.push(
+                { start: starts[start], end: starts[lineEnd] ?? source.length },
+                { start: starts[end], end: starts[end + 1] ?? source.length },
+            );
+        }
+        for (const span of spans.spans)
+            if (hasLanguage(Object.fromEntries(span.attrs))) excluded.push(span);
+    }
     const verseMasks = verseRegions(source).map((region) => ({
         start: region.from,
         end: region.to,
@@ -227,7 +242,8 @@ function prose(source, capturedNames, capturedSpans) {
     const inline = (node) => {
         const start = node.position?.start.offset,
             end = node.position?.end.offset;
-        if (["inlineCode", "image", "imageReference", "footnoteReference"].includes(node.type))
+        if (checkForms && node.type === "text") text.push({ start, end });
+        else if (["inlineCode", "image", "imageReference", "footnoteReference"].includes(node.type))
             excluded.push({ start, end });
         else if (node.type === "html") html.push(node);
         else if (["strong", "emphasis", "delete", "link", "linkReference"].includes(node.type)) {
@@ -244,13 +260,25 @@ function prose(source, capturedNames, capturedSpans) {
                 title: node.title ?? "",
             };
         else if (node.type === "html") html.push(node);
-        else if (node.type === "paragraph") {
+        else if (
+            node.type === "paragraph" ||
+            (checkForms && ["heading", "tableCell"].includes(node.type))
+        ) {
             const range = { start: node.position.start.offset, end: node.position.end.offset };
+            if (checkForms && node.type === "heading") {
+                const headingText = source.slice(range.start, range.end);
+                const heading = parseHeadingLine(headingText);
+                if (heading?.classes.includes("secret")) return;
+                const attributes = /\s+\{[^{}]*\}\s*$/.exec(headingText);
+                if (attributes && heading)
+                    excluded.push({ start: range.start + attributes.index, end: range.end });
+            }
             regions.push(range);
-            paragraphs.push(range);
+            if (node.type === "paragraph") paragraphs.push(range);
             for (const child of node.children ?? []) inline(child);
         } else if (
-            ["root", "blockquote", "list", "listItem", "footnoteDefinition"].includes(node.type)
+            ["root", "blockquote", "list", "listItem", "footnoteDefinition"].includes(node.type) ||
+            (checkForms && ["table", "tableRow"].includes(node.type))
         ) {
             for (const child of node.children ?? []) block(child);
         }
@@ -327,7 +355,40 @@ function prose(source, capturedNames, capturedSpans) {
         links: authoredLinks,
         strong,
         inParagraph: (value) => contains(prosaic, value),
+        plain: checkForms ? plainRanges(text, literal, authoredLinks, spans.spans) : [],
     };
+}
+
+const hasLanguage = (attrs = {}) => Object.hasOwn(attrs, "lang") || Object.hasOwn(attrs, "enc");
+
+/** Keep visible text and omit markup and labels checked separately. */
+function plainRanges(text, literal, links, spans) {
+    const blocked = ranges([
+        ...literal.map((range) => ({ ...range })),
+        ...links.map((range) => ({ ...range })),
+        ...spans.map((span) => ({ start: span.contentEnd, end: span.end })),
+        ...spans
+            .filter((span) =>
+                span.attrs.some(
+                    ([key, value]) => key === "class" && value.split(/\s+/).includes("name"),
+                ),
+            )
+            .map((span) => ({ start: span.start, end: span.end })),
+    ]);
+    return text.flatMap(({ start, end }) => {
+        const visible = [];
+        let cursor = start;
+        const previous = before(blocked, start + 1);
+        const first = previous ? blocked.indexOf(previous) : 0;
+        for (let i = first; i < blocked.length && blocked[i].start < end; i++) {
+            const range = blocked[i];
+            if (range.end <= cursor) continue;
+            if (range.start > cursor) visible.push({ start: cursor, end: range.start });
+            cursor = range.end;
+        }
+        if (cursor < end) visible.push({ start: cursor, end });
+        return visible;
+    });
 }
 
 /** Whether a wikilink marks a name: it carries the `.name` class. */
@@ -370,6 +431,12 @@ function spanKey(span, vocabulary) {
 /** The key a name wikilink's use is counted under: its address. */
 const linkKey = (link, vocabulary) =>
     link.target ? addressKey(link.target, vocabulary) : `anchor:#${link.anchor}`;
+
+function lineStartsOf(source) {
+    const starts = [0];
+    for (let i = 0; i < source.length; i++) if (source[i] === "\n") starts.push(i + 1);
+    return starts;
+}
 
 /** The 0-based line of each offset, by a sorted list of line starts. */
 function lineOf(starts, offset) {
@@ -608,5 +675,82 @@ export function createFirstUseChecker({
                     message: `first-use/${finding.rules.join("+")}: ${finding.messages.join("; ")}`,
                 };
             });
+    };
+}
+
+/**
+ * Warn about visible names whose diacritics differ from a declaration.
+ * @param {object} options - The local records and dependency-aware link index.
+ * @returns {(note: {file: string, raw: string}) => Array<{file: string, line: number, column: number, severity: "warning", rule: string, message: string}>} Located warnings.
+ */
+export function createNameFormChecker({
+    records,
+    index,
+    catalog = createNameCatalog({ records, index }),
+}) {
+    const { match, longest, canStart } = createNameFormMatcher({ records, index });
+    return ({ file, raw }) => {
+        const { marked, links, plain } = prose(raw, undefined, undefined, true);
+        const findings = new Map();
+        const starts = lineStartsOf(raw);
+        const add = (offset, label, form) => {
+            if (!form?.replacement) return;
+            const article = /^(?:the|an?)\s+/iu.exec(label)?.[0] ?? "";
+            const { declared, replacement } = form;
+            const line = lineOf(starts, offset);
+            findings.set(offset, {
+                file,
+                line: line + 1,
+                column: [...raw.slice(starts[line], offset)].length + 1,
+                severity: "warning",
+                rule: "names.undeclared-form",
+                message: `“${label}” differs from the declared form “${declared}”. Write “${article}${replacement}”.`,
+            });
+        };
+        for (const link of links) {
+            if (!link.wiki) {
+                const label = link.display;
+                if (label) add(link.start + 1, label, match(label));
+                continue;
+            }
+            if (!link.display || !link.target || hasLanguage(link.attributes?.values)) continue;
+            const owner = catalog.resolve(link.target);
+            if (!owner) continue;
+            const start = raw.indexOf("|", link.start) + 1;
+            const label = readLabel(link.display).text;
+            const offset = start + raw.slice(start, link.end).match(/^\s*/u)[0].length;
+            add(offset, label, match(label, owner));
+        }
+        for (const span of marked) {
+            const owner = span.ref && !isLocalRef(span.ref) ? catalog.resolve(span.ref) : undefined;
+            if (span.ref && !owner) continue;
+            add(span.start + 1, span.label, match(span.label, owner, span.nameKind));
+        }
+        for (const { start, end } of plain) {
+            const text = raw.slice(start, end);
+            const words = [...text.matchAll(WORD)];
+            for (let i = 0; i < words.length; i++) {
+                if (!canStart(words[i][0])) continue;
+                const offset = words[i].index;
+                let hit;
+                for (let j = i; j < Math.min(i + longest, words.length); j++) {
+                    const prior = j > i ? words[j - 1] : undefined;
+                    if (
+                        prior &&
+                        !/^\s+$/u.test(text.slice(prior.index + prior[0].length, words[j].index))
+                    )
+                        break;
+                    const after = words[j].index + words[j][0].length;
+                    const possessive = /['’]/u.test(text[after] ?? "") && /s$/iu.test(words[j][0]);
+                    const label = text.slice(offset, after + Number(possessive));
+                    const form = match(label);
+                    if (form) hit = { label, form, endWord: j };
+                }
+                if (!hit) continue;
+                add(start + offset, hit.label, hit.form);
+                i = hit.endWord;
+            }
+        }
+        return [...findings].sort(([a], [b]) => a - b).map(([, finding]) => finding);
     };
 }

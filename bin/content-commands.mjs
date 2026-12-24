@@ -182,7 +182,7 @@ import {
 } from "../engine/exception-run.mjs";
 import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
 import { PIPELINE_STAGES } from "../engine/diagnostic-rules.mjs";
-import { createFirstUseChecker } from "../engine/first-use.mjs";
+import { createFirstUseChecker, createNameFormChecker } from "../engine/first-use.mjs";
 import { createNameRefChecker } from "../engine/name-refs.mjs";
 import { createNameCatalog, createNamesReport, namesReportFinding } from "../engine/names.mjs";
 // The one place a link finding is worded, shared with both builds.
@@ -1383,6 +1383,7 @@ function lintCommand() {
                     syntax: session.syntax,
                     catalog,
                 });
+                const nameFormChecker = createNameFormChecker({ records, index, catalog });
                 const nameRefChecker = createNameRefChecker({
                     catalog,
                     parsed: session.parsed,
@@ -1687,6 +1688,7 @@ function lintCommand() {
                     ...(runs.encodingFindings ?? []),
                     ...languageNoteFindings({ ...config, configFile: packConfigPath() }, records),
                     ...index.notes.flatMap(firstUseChecker),
+                    ...index.notes.flatMap(nameFormChecker),
                     ...index.notes.flatMap(nameRefChecker),
                     ...(names ? [names] : []),
                     ...addresses.findings.filter(

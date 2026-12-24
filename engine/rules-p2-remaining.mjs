@@ -64,6 +64,12 @@ export const REMAINING_DIAGNOSTIC_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A name that has an entry is linked or tied to that entry at its first use.",
     },
 
+    {
+        code: "names.undeclared-form",
+        stages: ["lint"],
+        description: "A name uses the diacritics of a declared form.",
+    },
+
     // Info manuals.
     {
         code: "info.input-overlaps-output",

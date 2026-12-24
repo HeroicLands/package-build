@@ -15,6 +15,7 @@ import {
     FIRST_USE_OPEN,
     boldFirstUses,
     createFirstUseChecker,
+    createNameFormChecker,
     nameUses,
 } from "../engine/first-use.mjs";
 import { createRenderer } from "../engine/content-render.mjs";
@@ -585,5 +586,110 @@ describe("verse regions do not advance prose first use", () => {
         const source = fixture();
         expect(source.check("::: {.verse}\n[Arden Vale]{.name}\n:::\n")).toEqual([]);
         expect(source.check("[The [Arden Vale]{.name} returns]{.verse}")).toEqual([]);
+    });
+});
+
+describe("declared name spellings", () => {
+    it("locates off-spellings in links, marked names and ordinary prose", () => {
+        const { records, index } = fixture([
+            {
+                type: "place",
+                shortcode: "vileria",
+                subType: "region",
+                name: {
+                    full: "The Viléria Region",
+                    demonym: "Vilérian",
+                    en: { aliases: ["O’Téra"] },
+                },
+            },
+        ]);
+        const check = createNameFormChecker({ records, index });
+        const raw = [
+            "# The Vileria Region",
+            "",
+            "[[place-vileria|Vileria]] and [Vileria]{.name ref=place-vileria}.",
+            "The Vilerians live here. A Viléria local lives in Vile\u0301ria too.",
+            "o'tera and O'Te\u0301ra's road. Unknownia is a different place.",
+            "",
+            "| Place |",
+            "| --- |",
+            "| Vileria |",
+        ].join("\n");
+        const warnings = check({ file: "places.md", raw });
+        expect(warnings.map(({ line, column }) => [line, column])).toEqual([
+            [1, 7],
+            [3, 17],
+            [3, 32],
+            [4, 5],
+            [5, 1],
+            [9, 3],
+        ]);
+        expect(
+            warnings.every(
+                ({ rule, severity }) => rule === "names.undeclared-form" && severity === "warning",
+            ),
+        ).toBe(true);
+        expect(warnings[1].message).toContain("“Viléria”");
+        expect(warnings[3].message).toContain("“Vilérians”");
+    });
+
+    it("limits a link or ref to its own subject and skips ambiguous bare spellings", () => {
+        const { records, index } = fixture([
+            { type: "place", shortcode: "vira", name: { full: "Víra" } },
+            {
+                type: "being",
+                shortcode: "vira",
+                name: { full: "Vìra Ólen", given: "Vìra", clan: "Nára" },
+            },
+        ]);
+        const check = createNameFormChecker({ records, index });
+        const raw = [
+            "Vira spoke. [[being-vira|Vira]] spoke. [[place-vira|Vira]] is nearby.",
+            "[Vira]{.name ref='#local'} and [Vira]{.name ref=being-missing}.",
+            "Ólen and Nára met. [Nara]{.name ref=being-vira}, and Olen sat down.",
+        ].join("\n\n");
+        expect(check({ file: "ambiguity.md", raw }).map(({ message }) => message)).toEqual([
+            expect.stringContaining("“Vìra”"),
+            expect.stringContaining("“Víra”"),
+            expect.stringContaining("“Nára”"),
+            expect.stringContaining("“Ólen”"),
+        ]);
+    });
+
+    it("skips literals, language runs, secret titles and frontmatter registers", () => {
+        const { records, index } = fixture([
+            { type: "place", shortcode: "vira", name: { full: "Víra" } },
+        ]);
+        const check = createNameFormChecker({ records, index });
+        const raw = [
+            "---",
+            "data:",
+            "  retired: [{form: Vira}]",
+            "  words: [{form: Vira, class: 'name; other:test'}]",
+            "---",
+            "",
+            "## Vira {#secret .secret}",
+            "",
+            ':::secret {title="Vira"}',
+            "Víra.",
+            ":::",
+            "",
+            "::: {lang=test}",
+            "[[place-vira|Vira]]",
+            ":::",
+            "",
+            "[Vira]{lang=test} and [Vira]{enc=test} and `Vira`.",
+            "",
+            "::: {.verse}",
+            "Vira.",
+            ":::",
+            "",
+            "```text",
+            "Vira",
+            "```",
+            "",
+            "The correct name is Víra.",
+        ].join("\n");
+        expect(check({ file: "exemptions.md", raw })).toEqual([]);
     });
 });

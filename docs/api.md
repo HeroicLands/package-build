@@ -1075,6 +1075,7 @@ Import from `@heroiclands/package-build/engine/first-use`.
 | `FIRST_USE_OPEN`        | constant                                                             | `"\uFDD0"`               | Recognizing where a first use opens in expanded markdown.                          |
 | `FIRST_USE_CLOSE`       | constant                                                             | `"\uFDD1"`               | Recognizing where a first use closes in expanded markdown.                         |
 | `createFirstUseChecker` | `createFirstUseChecker({ records, index, parsed, syntax, catalog })` | `checker({ file, raw })` | Checking a note's marked names against the index.                                  |
+| `createNameFormChecker` | `createNameFormChecker({ records, index, catalog })`                 | `checker({ file, raw })` | Checking visible names for diacritics that differ from a declared name form.       |
 
 A `NameUse` is `{start, end, key, emphasised}`: the use's UTF-16 range in the
 markdown, the key it counts under, and whether it sits inside authored strong
