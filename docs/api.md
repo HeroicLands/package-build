@@ -3967,6 +3967,7 @@ one of them a status:
 | `engine/rank-ladder`                      | internal  |
 | `engine/read-stdin`                       | internal  |
 | `engine/readability-lint`                 | internal  |
+| `engine/recipe-environment`               | internal  |
 | `engine/reckoning-markers`                | supported |
 | `engine/reference-targets`                | internal  |
 | `engine/region-events`                    | supported |

@@ -296,8 +296,8 @@ const PLAIN_PLACEHOLDERS = Object.freeze(["output", "width", "height", "profile"
  * @property {Seal[]} [seals] - A composed recipe's seals, stamped after the text.
  * @property {{interpreter: string, file: string, args: string[]}} [script] - A
  *   drawn recipe's script, its file relative to the package root.
- * @property {string} [requirements] - The requirements file the script
- *   declares, relative to the package root.
+ * @property {string} [requirements] - The requirements file of exact pins a
+ *   `python3` script runs with, relative to the package root.
  * @property {Record<string, string>} [inputs] - The files the script reads, by
  *   name, relative to the package root.
  * @property {string[]} [fonts] - The face slugs the script is given.
@@ -622,6 +622,8 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
         if (value.requirements !== undefined) {
             const requirements = insidePath(value.requirements, "requirements");
             if (requirements !== undefined) recipe.requirements = requirements;
+            if (isMapping(script) && script.interpreter !== "python3")
+                invalid("requirements", "applies only to a script whose interpreter is `python3`");
         }
         recipe.inputs = inputs;
         recipe.fonts = fonts;

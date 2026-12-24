@@ -19,7 +19,9 @@
  * master, sets each text layer in a face of the pinned fonts zip, with an
  * optional ink texture, jitter, weight, carving and perspective warp, and stamps its seals. A
  * `drawn` recipe runs its declared script and re-encodes what the script
- * writes.
+ * writes. A `python3` script that declares a requirements file runs in a fresh
+ * virtual environment built from the file's exact pins, which is removed after
+ * the run (see {@link module:engine/recipe-environment}).
  *
  * - **Profiles.** The profile fixes the resolution class, so the same recipe
  *   renders larger for `book` than for `foundry`, and fixes the AI rule: a
@@ -55,6 +57,7 @@ import { provenanceAi } from "./art-provenance-core.mjs";
 import { fontOutlines } from "./font-outlines.mjs";
 import { imageProfile, profileAdmits } from "./image-profiles.mjs";
 import { renderedSize } from "./image-sizes.mjs";
+import { prepareRecipeEnvironment } from "./recipe-environment.mjs";
 import { resolveScriptFonts } from "./script-fonts.mjs";
 
 const run = promisify(execFile);
@@ -703,10 +706,49 @@ async function renderDrawn(recipe, profile, context) {
         context.config.images?.sizes,
         recipe.longEdge,
     );
-    fs.mkdirSync(context.outDir, { recursive: true });
-    const scratch = fs.mkdtempSync(path.join(context.outDir, `.${recipe.name}-`));
-    const written = path.join(scratch, "drawn.png");
+    const baseEnvironment = scriptEnvironment();
+    /** @type {import("./recipe-environment.mjs").RecipeEnvironment|undefined} */
+    let environment;
+    if (recipe.requirements) {
+        const prepared = await prepareRecipeEnvironment(
+            path.resolve(context.rootDir, recipe.requirements),
+            { label: recipe.requirements, env: baseEnvironment },
+        );
+        for (const problem of prepared.problems)
+            findings.push(finding(recipe, profile.name, problem.rule, problem.message));
+        if (!prepared.environment) return stop();
+        environment = prepared.environment;
+    }
+    /** @type {string|undefined} */
+    let scratch;
     try {
+        try {
+            fs.mkdirSync(context.outDir, { recursive: true });
+        } catch (error) {
+            findings.push(
+                finding(
+                    recipe,
+                    profile.name,
+                    "image-recipe.environment-failed",
+                    `the output directory cannot be created: ${/** @type {Error} */ (error).message}`,
+                ),
+            );
+            return stop();
+        }
+        try {
+            scratch = fs.mkdtempSync(path.join(context.outDir, `.${recipe.name}-`));
+        } catch (error) {
+            findings.push(
+                finding(
+                    recipe,
+                    profile.name,
+                    "image-recipe.environment-failed",
+                    `the script's scratch directory cannot be created: ${/** @type {Error} */ (error).message}`,
+                ),
+            );
+            return stop();
+        }
+        const written = path.join(scratch, "drawn.png");
         const args = script.args.map((arg) =>
             arg.replace(/\{([a-z]+)(?::([^{}]*))?\}/gu, (_whole, kind, name) => {
                 switch (kind) {
@@ -731,12 +773,16 @@ async function renderDrawn(recipe, profile, context) {
             }),
         );
         try {
-            await run(script.interpreter, [path.resolve(context.rootDir, script.file), ...args], {
-                cwd: context.rootDir,
-                env: scriptEnvironment(),
-                timeout: SCRIPT_TIMEOUT_MS,
-                maxBuffer: SCRIPT_MAX_BUFFER,
-            });
+            await run(
+                environment?.python ?? script.interpreter,
+                [path.resolve(context.rootDir, script.file), ...args],
+                {
+                    cwd: context.rootDir,
+                    env: { ...baseEnvironment, ...environment?.env },
+                    timeout: SCRIPT_TIMEOUT_MS,
+                    maxBuffer: SCRIPT_MAX_BUFFER,
+                },
+            );
         } catch (error) {
             const failure =
                 /** @type {{code?: string|number, stderr?: string, killed?: boolean, message: string}} */ (
@@ -794,7 +840,8 @@ async function renderDrawn(recipe, profile, context) {
             return stop();
         }
     } finally {
-        fs.rmSync(scratch, { recursive: true, force: true });
+        if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
+        if (environment) fs.rmSync(environment.directory, { recursive: true, force: true });
     }
 }
 

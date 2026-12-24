@@ -320,6 +320,7 @@ describe("a drawn recipe", () => {
         const root = scratch();
         fs.mkdirSync(path.join(root, "utils"));
         fs.writeFileSync(path.join(root, "utils", "draw.mjs"), "");
+        fs.writeFileSync(path.join(root, "utils", "draw.py"), "");
         fs.writeFileSync(path.join(root, "utils", "seed.json"), "{}");
         fs.writeFileSync(path.join(root, "utils", "requirements.txt"), "");
         return root;
@@ -327,12 +328,16 @@ describe("a drawn recipe", () => {
 
     it("is read with its script, inputs and fonts", () => {
         const root = packageRoot();
-        const { recipe, findings } = check(drawn({ requirements: "utils/requirements.txt" }), root);
+        const python = { ...drawn().script, interpreter: "python3", file: "utils/draw.py" };
+        const { recipe, findings } = check(
+            drawn({ script: python, requirements: "utils/requirements.txt" }),
+            root,
+        );
         expect(findings).toEqual([]);
         expect(recipe).toMatchObject({
             kind: "drawn",
             name: "banner",
-            script: { interpreter: "node", file: "utils/draw.mjs" },
+            script: { interpreter: "python3", file: "utils/draw.py" },
             requirements: "utils/requirements.txt",
             inputs: { seed: "utils/seed.json" },
             fonts: ["teng-chou"],
@@ -354,7 +359,8 @@ describe("a drawn recipe", () => {
         );
         const absent = { interpreter: "node", file: "utils/none.mjs" };
         expect(rules(drawn({ script: absent }), root)).toEqual(["image-recipe.input-missing"]);
-        expect(rules(drawn({ requirements: "utils/none.txt" }), root)).toEqual([
+        const python = { ...drawn().script, interpreter: "python3", file: "utils/draw.py" };
+        expect(rules(drawn({ script: python, requirements: "utils/none.txt" }), root)).toEqual([
             "image-recipe.input-missing",
         ]);
     });
@@ -453,6 +459,9 @@ describe("the rule codes", () => {
             "image-recipe.encoding-unknown",
             "image-recipe.encoding-failed",
             "image-recipe.glyph-missing",
+            "image-recipe.requirements-invalid",
+            "image-recipe.environment-failed",
+            "image-recipe.environment-mismatch",
             "image-recipe.script-failed",
             "image-recipe.script-output-invalid",
             "image-recipe.render-failed",

@@ -133,6 +133,21 @@ export const IMAGE_RECIPE_RULES = ownedBy(
             description: "The face draws every character of a text layer or seal.",
         },
         {
+            code: "image-recipe.requirements-invalid",
+            description:
+                "A drawn recipe's requirements file lists only exact `<name>==<version>` pins, each with a hash when any has one.",
+        },
+        {
+            code: "image-recipe.environment-failed",
+            description:
+                "A drawn recipe's output and scratch directories and its environment are created, and its pinned wheels install from pip's index.",
+        },
+        {
+            code: "image-recipe.environment-mismatch",
+            description:
+                "Each package a drawn recipe pins is installed in its environment at exactly the pinned version.",
+        },
+        {
             code: "image-recipe.script-failed",
             description: "A drawn recipe's script starts and exits with status 0.",
         },

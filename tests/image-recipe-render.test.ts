@@ -9,7 +9,9 @@
  * **Rendering image recipes.** A composed recipe cuts and resizes a master and
  * sets text from a pinned face; a drawn recipe runs a script. Each renders
  * once per image profile, at the profile's resolution, and an AI master is an
- * error under a profile that refuses AI images. The masters here are small
+ * error under a profile that refuses AI images. A python3 script with a
+ * requirements file runs in a fresh environment of exact pins, here installed
+ * by a stand-in interpreter so no test reaches the network. The masters here are small
  * synthetic images, and the face is the small fixture face the other tests
  * use.
  */
@@ -27,6 +29,7 @@ import { encodingsFromRecords } from "../engine/encoding-notes.mjs";
 import { pinnedFontsDir } from "../engine/fonts-pin.mjs";
 import { renderImageRecipe, renderImageRecipes } from "../engine/image-recipe-render.mjs";
 import { validateImageRecipe } from "../engine/image-recipes.mjs";
+import { parseRequirements, prepareRecipeEnvironment } from "../engine/recipe-environment.mjs";
 import { resolveScriptFonts } from "../engine/script-fonts.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -703,6 +706,474 @@ fs.copyFileSync(seed, out);
             outDir: path.join(root, "o"),
         });
         expect(none.findings[0]).toMatchObject({ rule: "image-recipe.script-output-invalid" });
+    });
+});
+
+describe("a requirements file", () => {
+    const HASH = `--hash=sha256:${"a".repeat(64)}`;
+
+    it("reads exact pins, comments and continued lines", () => {
+        const parsed = parseRequirements(
+            [
+                "# The banner's tools.",
+                "fonttools==4.69.1",
+                "Pillow==13.0.0  # images",
+                "",
+                "skia_pathops==0.9.2",
+            ].join("\n"),
+            "utils/requirements.txt",
+        );
+        expect(parsed.problems).toEqual([]);
+        expect(parsed.hashed).toBe(false);
+        expect(parsed.pins.map((pin) => [pin.key, pin.version, pin.line])).toEqual([
+            ["fonttools", "4.69.1", 2],
+            ["pillow", "13.0.0", 3],
+            ["skia-pathops", "0.9.2", 5],
+        ]);
+        const hashed = parseRequirements(
+            `numpy==2.5.5 \\\n    ${HASH}\nscipy==1.18.1 ${HASH}\n`,
+            "r",
+        );
+        expect(hashed.problems).toEqual([]);
+        expect(hashed.hashed).toBe(true);
+        expect(hashed.pins[0].hashes).toEqual([HASH]);
+    });
+
+    it("refuses every line that is not an exact pin, and names its line", () => {
+        const parsed = parseRequirements(
+            [
+                "numpy>=2.0",
+                "pillow[avif]==13.0.0",
+                'scipy==1.18.1; python_version >= "3.12"',
+                "--index-url https://example.test/simple",
+                "-r other.txt",
+                "fonttools @ https://example.test/fonttools.whl",
+                "uharfbuzz==0.*",
+            ].join("\n"),
+            "r.txt",
+        );
+        expect(parsed.problems.map((problem) => problem.rule)).toEqual(
+            Array(7).fill("image-recipe.requirements-invalid"),
+        );
+        expect(parsed.problems[0].message).toBe(
+            "r.txt line 1 is not an exact pin `<name>==<version>`: numpy>=2.0",
+        );
+        expect(parsed.problems[3].message).toContain("line 4 ");
+    });
+
+    it("refuses a repeated pin, a missing hash among hashes, and an empty file", () => {
+        expect(parseRequirements("Pillow==13.0.0\npillow==13.0.0\n", "r.txt").problems).toEqual([
+            {
+                rule: "image-recipe.requirements-invalid",
+                message: "r.txt line 2 pins pillow again",
+            },
+        ]);
+        expect(
+            parseRequirements(`numpy==2.5.5 ${HASH}\nscipy==1.18.1\n`, "r.txt").problems,
+        ).toEqual([
+            {
+                rule: "image-recipe.requirements-invalid",
+                message: "r.txt line 2 has no `--hash`, and the file's other pins have one",
+            },
+        ]);
+        expect(parseRequirements("# nothing\n", "r.txt").problems).toEqual([
+            { rule: "image-recipe.requirements-invalid", message: "r.txt pins no packages" },
+        ]);
+    });
+
+    it("applies only to a python3 script", () => {
+        fs.writeFileSync(path.join(root, "draw.mjs"), "");
+        fs.writeFileSync(path.join(root, "requirements.txt"), "numpy==2.5.5\n");
+        const { findings } = validateImageRecipe(
+            {
+                kind: "drawn",
+                address: "demo-none-image-banner",
+                format: "png",
+                size: { width: 200, height: 100 },
+                script: { interpreter: "node", file: "draw.mjs", args: ["{output}"] },
+                requirements: "requirements.txt",
+            },
+            { file: "banner.yaml", contentPackage: "demo", rootDir: root },
+        );
+        expect(findings).toMatchObject([
+            {
+                rule: "image-recipe.value-invalid",
+                message:
+                    "demo-none-image-banner: `requirements` applies only to a script whose interpreter is `python3`",
+            },
+        ]);
+    });
+});
+
+describe("preparing a recipe environment", () => {
+    type Call = { command: string; args: string[]; env?: Record<string, string> };
+
+    /** A runner that records each command and answers the version listing with `installed`. */
+    function fakeRunner(installed: [string, string][], fail: Record<string, object> = {}) {
+        const calls: Call[] = [];
+        const runner = async (
+            command: string,
+            args: string[],
+            options: { env?: Record<string, string> } = {},
+        ) => {
+            calls.push({ command, args, env: options.env });
+            const step =
+                args.includes("venv") ? "venv"
+                : args.includes("pip") ? "pip"
+                : "list";
+            if (fail[step]) throw Object.assign(new Error("failed"), fail[step]);
+            return { stdout: step === "list" ? JSON.stringify(installed) : "", stderr: "" };
+        };
+        return { calls, runner };
+    }
+
+    const write = (text: string) => {
+        const file = path.join(root, "requirements.txt");
+        fs.writeFileSync(file, text);
+        return file;
+    };
+    const prepare = (file: string, runner: unknown) =>
+        prepareRecipeEnvironment(file, {
+            label: "requirements.txt",
+            env: { PATH: "/usr/bin" },
+            run: runner as never,
+            tmpDir: root,
+        });
+    const leftovers = () =>
+        fs.readdirSync(root).filter((name) => name.startsWith("package-build-"));
+
+    it("creates the environment, installs the pins without dependencies and checks them", async () => {
+        const file = write("Pillow==13.0.0\nskia-pathops==0.9.2\n");
+        const { calls, runner } = fakeRunner([
+            ["pillow", "13.0.0"],
+            ["skia_pathops", "0.9.2"],
+            ["pip", "25.0"],
+        ]);
+        const { environment, problems } = await prepare(file, runner);
+        expect(problems).toEqual([]);
+        const venv = path.join(environment!.directory, "venv");
+        expect(calls[0]).toMatchObject({ command: "python3", args: ["-m", "venv", venv] });
+        expect(calls[1].command).toBe(environment!.python);
+        expect(calls[1].args).toEqual([
+            "-m",
+            "pip",
+            "install",
+            "--isolated",
+            "--no-input",
+            "--disable-pip-version-check",
+            "--only-binary=:all:",
+            "--no-deps",
+            "--requirement",
+            file,
+        ]);
+        expect(calls[2].args.slice(0, 2)).toEqual(["-I", "-c"]);
+        expect(environment!.env.VIRTUAL_ENV).toBe(venv);
+        expect(environment!.env.PATH.endsWith(`${path.delimiter}/usr/bin`)).toBe(true);
+        expect(fs.existsSync(environment!.directory)).toBe(true);
+    });
+
+    it("installs a hashed file with --require-hashes", async () => {
+        const file = write(`numpy==2.5.5 --hash=sha256:${"b".repeat(64)}\n`);
+        const { calls, runner } = fakeRunner([["numpy", "2.5.5"]]);
+        const { problems } = await prepare(file, runner);
+        expect(problems).toEqual([]);
+        expect(calls[1].args).toContain("--require-hashes");
+        expect(calls[1].args).not.toContain("--no-deps");
+    });
+
+    it("finds a version that differs from its pin, and a pin that is not installed", async () => {
+        const file = write("numpy==2.5.5\nscipy==1.18.1\n");
+        const { runner } = fakeRunner([["numpy", "2.5.4"]]);
+        const { environment, problems } = await prepare(file, runner);
+        expect(environment).toBeUndefined();
+        expect(problems).toEqual([
+            {
+                rule: "image-recipe.environment-mismatch",
+                message: "numpy is installed at 2.5.4, not the 2.5.5 that requirements.txt pins",
+            },
+            {
+                rule: "image-recipe.environment-mismatch",
+                message: "scipy is pinned at 1.18.1 in requirements.txt and is not installed",
+            },
+        ]);
+        expect(leftovers()).toEqual([]);
+    });
+
+    it("finds a failed install, a missing interpreter and a step that runs too long", async () => {
+        const file = write("numpy==2.5.5\n");
+        const pip = fakeRunner([], {
+            pip: { code: 1, stderr: "No matching distribution found for numpy==2.5.5\n" },
+        });
+        expect((await prepare(file, pip.runner)).problems).toEqual([
+            {
+                rule: "image-recipe.environment-failed",
+                message:
+                    "pip could not install requirements.txt: No matching distribution found for numpy==2.5.5",
+            },
+        ]);
+        const missing = fakeRunner([], { venv: { code: "ENOENT" } });
+        expect((await prepare(file, missing.runner)).problems[0].message).toBe(
+            "the interpreter `python3` is not on the search path",
+        );
+        expect(missing.calls).toHaveLength(1);
+        const venv = fakeRunner([], { venv: { code: 1, stderr: "ensurepip is not available" } });
+        expect((await prepare(file, venv.runner)).problems[0].message).toBe(
+            "`python3 -m venv` could not create the environment: ensurepip is not available",
+        );
+        const slow = fakeRunner([], { pip: { killed: true } });
+        expect((await prepare(file, slow.runner)).problems[0].message).toBe(
+            "preparing the environment for requirements.txt ran past 600 seconds",
+        );
+        const unreadable = fakeRunner([], { list: { code: 1, stderr: "no module" } });
+        expect((await prepare(file, unreadable.runner)).problems[0].message).toBe(
+            "the environment's installed versions could not be read: no module",
+        );
+        expect(leftovers()).toEqual([]);
+    });
+
+    it("gives every command no pip configuration, and keeps the network variables", async () => {
+        const file = write("numpy==2.5.5\n");
+        const saved = { ...process.env };
+        process.env.HTTPS_PROXY = "http://proxy.test:3128";
+        process.env.SSL_CERT_FILE = "/etc/ssl/runner.pem";
+        process.env.PIP_INDEX_URL = "https://index.test/simple";
+        process.env.PIP_CONFIG_FILE = "/etc/runner-pip.conf";
+        try {
+            const { calls, runner } = fakeRunner([["numpy", "2.5.5"]]);
+            const { problems } = await prepareRecipeEnvironment(file, {
+                label: "requirements.txt",
+                env: {
+                    PATH: "/usr/bin",
+                    PIP_EXTRA_INDEX_URL: "https://extra.test/simple",
+                    pip_no_deps: "0",
+                    PIP_CONFIG_FILE: "/home/runner/pip.conf",
+                },
+                run: runner as never,
+                tmpDir: root,
+            });
+            expect(problems).toEqual([]);
+            expect(calls).toHaveLength(3);
+            const devnull = process.platform === "win32" ? "nul" : "/dev/null";
+            for (const call of calls) {
+                const pipKeys = Object.keys(call.env!).filter((name) =>
+                    name.toUpperCase().startsWith("PIP_"),
+                );
+                expect(pipKeys).toEqual(["PIP_CONFIG_FILE"]);
+                expect(call.env!.PIP_CONFIG_FILE).toBe(devnull);
+                expect(call.env!.PATH).toBe("/usr/bin");
+                expect(call.env!.HTTPS_PROXY).toBe("http://proxy.test:3128");
+                expect(call.env!.SSL_CERT_FILE).toBe("/etc/ssl/runner.pem");
+            }
+            expect(calls[1].args).toContain("--isolated");
+        } finally {
+            for (const name of Object.keys(process.env))
+                if (!(name in saved)) delete process.env[name];
+            Object.assign(process.env, saved);
+        }
+    });
+
+    it("finds a temporary directory that cannot be created, and runs nothing", async () => {
+        const file = write("numpy==2.5.5\n");
+        const { calls, runner } = fakeRunner([["numpy", "2.5.5"]]);
+        const { environment, problems } = await prepareRecipeEnvironment(file, {
+            label: "requirements.txt",
+            env: { PATH: "/usr/bin" },
+            run: runner as never,
+            tmpDir: path.join(root, "absent"),
+        });
+        expect(environment).toBeUndefined();
+        expect(problems).toHaveLength(1);
+        expect(problems[0].rule).toBe("image-recipe.environment-failed");
+        expect(problems[0].message).toMatch(
+            /^the environment's temporary directory cannot be created: /u,
+        );
+        expect(calls).toEqual([]);
+    });
+
+    it("runs nothing for a file that is not all exact pins", async () => {
+        const file = write("numpy>=2\n");
+        const { calls, runner } = fakeRunner([]);
+        const { problems } = await prepare(file, runner);
+        expect(problems[0].rule).toBe("image-recipe.requirements-invalid");
+        expect(calls).toEqual([]);
+        expect(leftovers()).toEqual([]);
+    });
+});
+
+describe.skipIf(process.platform === "win32")("a drawn recipe with requirements", () => {
+    /**
+     * A stand-in for `python3`, written in JavaScript. `-m venv <dir>` copies
+     * it into the environment; `-m pip install` records the file's pins as
+     * installed, with `drifting` at another version and `unavailable` failing;
+     * `-I -c` prints what is installed; anything else runs the named script.
+     */
+    const FAKE_PYTHON = `#!/usr/bin/env node
+const fs = require("node:fs");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const args = process.argv.slice(2);
+const venv = path.dirname(path.dirname(process.argv[1]));
+if (args[0] === "-m" && args[1] === "venv") {
+    fs.mkdirSync(path.join(args[2], "bin"), { recursive: true });
+    const python = path.join(args[2], "bin", "python");
+    fs.copyFileSync(process.argv[1], python);
+    fs.chmodSync(python, 0o755);
+} else if (args[0] === "-m" && args[1] === "pip") {
+    const file = args[args.indexOf("--requirement") + 1];
+    const pins = fs.readFileSync(file, "utf8").split("\\n").filter(Boolean).map((line) => line.split("=="));
+    if (pins.some(([name]) => name === "unavailable")) {
+        process.stderr.write("No matching distribution found for unavailable==1.0");
+        process.exit(1);
+    }
+    const installed = pins.map(([name, version]) => [name, name === "drifting" ? "9.9.9" : version]);
+    fs.writeFileSync(path.join(venv, "installed.json"), JSON.stringify(installed));
+} else if (args[0] === "-I") {
+    process.stdout.write(fs.readFileSync(path.join(venv, "installed.json"), "utf8"));
+} else {
+    process.argv = [process.argv[0], ...args];
+    import(pathToFileURL(args[0]).href);
+}
+`;
+
+    /** A script that records its environment and copies a seed PNG to the output. */
+    const SCRIPT = `
+import fs from "node:fs";
+const [, , seed, record, out] = process.argv;
+if (!process.env.VIRTUAL_ENV) process.exit(5);
+fs.writeFileSync(record, process.env.VIRTUAL_ENV);
+fs.copyFileSync(seed, out);
+`;
+
+    let savedPath: string | undefined;
+    let savedTmp: string | undefined;
+    beforeEach(() => {
+        savedPath = process.env.PATH;
+        savedTmp = process.env.TMPDIR;
+        const bin = path.join(root, "fake-bin");
+        fs.mkdirSync(bin);
+        fs.writeFileSync(path.join(bin, "python3"), FAKE_PYTHON, { mode: 0o755 });
+        process.env.PATH = `${bin}${path.delimiter}${savedPath ?? ""}`;
+        fs.mkdirSync(path.join(root, "tmp"));
+        process.env.TMPDIR = path.join(root, "tmp");
+    });
+    afterEach(() => {
+        process.env.PATH = savedPath;
+        if (savedTmp === undefined) delete process.env.TMPDIR;
+        else process.env.TMPDIR = savedTmp;
+    });
+
+    async function recipeWith(requirements: string) {
+        fs.mkdirSync(path.join(root, "utils"), { recursive: true });
+        fs.writeFileSync(path.join(root, "utils", "draw.mjs"), SCRIPT);
+        fs.writeFileSync(path.join(root, "utils", "requirements.txt"), requirements);
+        fs.writeFileSync(
+            path.join(root, "utils", "seed.png"),
+            await sharp({ create: { width: 250, height: 125, channels: 3, background: "#204060" } })
+                .png()
+                .toBuffer(),
+        );
+        return recipeOf({
+            kind: "drawn",
+            address: "demo-none-image-banner",
+            format: "png",
+            size: { width: 200, height: 100 },
+            script: {
+                interpreter: "python3",
+                file: "utils/draw.mjs",
+                args: ["{input:seed}", path.join(root, "venv-used.txt"), "{output}"],
+            },
+            inputs: { seed: "utils/seed.png" },
+            requirements: "utils/requirements.txt",
+        });
+    }
+
+    it("runs the script in a fresh environment and removes it afterwards", async () => {
+        const recipe = await recipeWith("numpy==2.5.5\nPillow==13.0.0\n");
+        const result = await renderImageRecipe(recipe, "foundry", {
+            rootDir: root,
+            config: unpinned(),
+            outDir: path.join(root, "o"),
+        });
+        expect(result.findings).toEqual([]);
+        expect(await pixel(result.output!.file, 2, 2)).toEqual([0x20, 0x40, 0x60]);
+        const used = fs.readFileSync(path.join(root, "venv-used.txt"), "utf8");
+        expect(path.basename(used)).toBe("venv");
+        expect(fs.existsSync(used)).toBe(false);
+    });
+
+    it("finds an output directory that cannot be created, and removes the environment", async () => {
+        const recipe = await recipeWith("numpy==2.5.5\n");
+        fs.writeFileSync(path.join(root, "blocked"), "");
+        const result = await renderImageRecipe(recipe, "foundry", {
+            rootDir: root,
+            config: unpinned(),
+            outDir: path.join(root, "blocked", "o"),
+        });
+        expect(result.output).toBeUndefined();
+        expect(result.findings).toHaveLength(1);
+        expect(result.findings[0]).toMatchObject({ rule: "image-recipe.environment-failed" });
+        expect(result.findings[0].message).toContain(
+            "demo-none-image-banner (foundry): the output directory cannot be created: ",
+        );
+        expect(fs.existsSync(path.join(root, "venv-used.txt"))).toBe(false);
+        expect(fs.readdirSync(path.join(root, "tmp"))).toEqual([]);
+    });
+
+    it.skipIf(process.getuid?.() === 0)(
+        "finds a scratch directory that cannot be created, and removes the environment",
+        async () => {
+            const recipe = await recipeWith("numpy==2.5.5\n");
+            const out = path.join(root, "o");
+            fs.mkdirSync(out, { mode: 0o555 });
+            fs.chmodSync(out, 0o555);
+            try {
+                const result = await renderImageRecipe(recipe, "foundry", {
+                    rootDir: root,
+                    config: unpinned(),
+                    outDir: out,
+                });
+                expect(result.output).toBeUndefined();
+                expect(result.findings).toHaveLength(1);
+                expect(result.findings[0]).toMatchObject({
+                    rule: "image-recipe.environment-failed",
+                });
+                expect(result.findings[0].message).toContain(
+                    "demo-none-image-banner (foundry): the script's scratch directory cannot be created: ",
+                );
+                expect(fs.readdirSync(out)).toEqual([]);
+                expect(fs.readdirSync(path.join(root, "tmp"))).toEqual([]);
+            } finally {
+                fs.chmodSync(out, 0o755);
+            }
+        },
+    );
+
+    it("stops before the script when a version differs or the install fails", async () => {
+        for (const [requirements, rule, text] of [
+            [
+                "drifting==1.0\n",
+                "image-recipe.environment-mismatch",
+                "drifting is installed at 9.9.9",
+            ],
+            [
+                "unavailable==1.0\n",
+                "image-recipe.environment-failed",
+                "pip could not install utils/requirements.txt: No matching distribution",
+            ],
+        ]) {
+            const result = await renderImageRecipe(await recipeWith(requirements), "foundry", {
+                rootDir: root,
+                config: unpinned(),
+                outDir: path.join(root, "o"),
+            });
+            expect(result.output).toBeUndefined();
+            expect(result.findings).toHaveLength(1);
+            expect(result.findings[0]).toMatchObject({ rule });
+            expect(result.findings[0].message).toContain(
+                `demo-none-image-banner (foundry): ${text}`,
+            );
+            expect(fs.existsSync(path.join(root, "venv-used.txt"))).toBe(false);
+        }
     });
 });
 

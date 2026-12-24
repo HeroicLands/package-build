@@ -361,12 +361,12 @@ seals:
 
 ## Drawn recipes
 
-| Key            | Type                    | Required | Meaning                                                     |
-| -------------- | ----------------------- | -------- | ----------------------------------------------------------- |
-| `script`       | mapping                 | yes      | The program to run. See below.                              |
-| `inputs`       | mapping of name to path | no       | Files the script reads, by name.                            |
-| `fonts`        | list of face slugs      | no       | Faces from the pinned fonts zip that the script is given.   |
-| `requirements` | path                    | no       | The script's requirements file, such as `requirements.txt`. |
+| Key            | Type                    | Required | Meaning                                                                                    |
+| -------------- | ----------------------- | -------- | ------------------------------------------------------------------------------------------ |
+| `script`       | mapping                 | yes      | The program to run. See below.                                                             |
+| `inputs`       | mapping of name to path | no       | Files the script reads, by name.                                                           |
+| `fonts`        | list of face slugs      | no       | Faces from the pinned fonts zip that the script is given.                                  |
+| `requirements` | path                    | no       | A file of exact pins that a `python3` script runs with. See [Requirements](#requirements). |
 
 The `script` mapping has `interpreter` (`python3` or `node`), `file` and `args`. Every path is relative to the package root, uses `/`, stays inside the root, and must exist.
 
@@ -414,15 +414,66 @@ A placeholder the recipe does not declare is a finding.
 ### What the build does
 
 1. It resolves each declared face from the pinned fonts zip.
-2. It runs the script in the package root with a small environment: the search path, `HOME`, `LC_ALL=C.UTF-8`, `TZ=UTC`, `SOURCE_DATE_EPOCH=0`, `PYTHONHASHSEED=0` and `PYTHONDONTWRITEBYTECODE=1`. It stops the script after 300 seconds.
-3. It reads the PNG the script wrote at `{output}`. The PNG must have exactly the requested width and height.
-4. It encodes the PNG in the recipe's format and removes the script's scratch directory.
+2. When the recipe declares `requirements`, it builds a fresh environment from the file. See [Requirements](#requirements).
+3. It runs the script in the package root with a small environment: the search path, `HOME`, `LC_ALL=C.UTF-8`, `TZ=UTC`, `SOURCE_DATE_EPOCH=0`, `PYTHONHASHSEED=0` and `PYTHONDONTWRITEBYTECODE=1`. It stops the script after 300 seconds.
+4. It reads the PNG the script wrote at `{output}`. The PNG must have exactly the requested width and height.
+5. It encodes the PNG in the recipe's format. It removes the script's scratch directory and the environment.
 
 A drawn image is never AI, so it renders for every profile.
 
 ### Requirements
 
-`requirements` declares the packages the script needs. The build checks that the file exists. It does not install anything. The machine that runs the build, such as the CI runner image, must already have the interpreter and the packages. An interpreter that is missing is a finding.
+`requirements` names a file of the Python packages the script needs. Only a script whose interpreter is `python3` may declare one. The machine that runs the build needs `python3` with its `venv` module. It needs no installed packages.
+
+Each line of the file pins one package at one version, as `<name>==<version>`. A pin may carry `--hash=sha256:<digest>` options, on the same line or on lines continued with `\`. A comment starts with `#`. Any other line is a finding. That includes a version range, an extra such as `pillow[avif]`, an environment marker, a URL and a pip option such as `--index-url` or `-r`. The file therefore cannot name another index or source.
+
+```text
+# The banner's tools, at the versions the script is tested with.
+fonttools==4.69.1
+numpy==2.5.5
+Pillow==13.0.0
+scipy==1.18.1
+skia-pathops==0.9.2
+uharfbuzz==0.57.0
+```
+
+For each render of the recipe, the build does this:
+
+1. It reads the file and checks every line. A file that fails stops here, and nothing is installed.
+2. It creates a virtual environment in a new temporary directory with `python3 -m venv`.
+3. It installs the file with the environment's pip. No pip configuration takes part, so pip downloads from its default index only. See [pip configuration](#pip-configuration). pip installs wheels only (`--only-binary=:all:`), so no build backend runs. When the file gives hashes, pip installs with `--require-hashes`. pip then checks every download against its hash and refuses a dependency the file does not pin. A file without hashes installs with `--no-deps`, so the file must pin every dependency itself.
+4. It lists the packages installed in the environment. Each pin must be installed at exactly the version the file states, compared as text. Write the version as the package publishes it, such as `2.5.0` and not `2.5`.
+5. It runs the script with the environment's interpreter. `VIRTUAL_ENV` names the environment, and the environment's `bin` directory comes first on the search path.
+6. It removes the temporary directory, whether the render succeeds or not.
+
+The build runs three preparation commands: `python3 -m venv`, the pip install and the version listing. Each command may run for 600 seconds before the build stops it. The limit applies to each command separately, not to the three together. pip's download cache under `HOME` speeds up later renders.
+
+#### pip configuration
+
+The preparation commands receive the script's environment and, when they are set, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` and `SSL_CERT_DIR`. The build removes every `PIP_*` variable from that environment. It then sets `PIP_CONFIG_FILE` to the null device, which makes pip skip all of its configuration files. That covers the global, user and site files and any file a variable names. pip also runs with `--isolated`, which ignores `PIP_*` variables and the user file. A runner's pip configuration therefore cannot change the index or any install option.
+
+Each problem is a finding on the recipe and profile, and the script does not run. The messages follow the recipe's address and profile, as in `demo-none-image-banner (foundry): …`. In them, `<file>` is the `requirements` path as the recipe writes it.
+
+| Rule                                | Message                                                                                 |
+| ----------------------------------- | --------------------------------------------------------------------------------------- |
+| `image-recipe.value-invalid`        | `` `requirements` applies only to a script whose interpreter is `python3` ``            |
+| `image-recipe.requirements-invalid` | ``<file> line <n> is not an exact pin `<name>==<version>`: <line>``                     |
+| `image-recipe.requirements-invalid` | `<file> line <n> pins <name> again`                                                     |
+| `image-recipe.requirements-invalid` | ``<file> line <n> has no `--hash`, and the file's other pins have one``                 |
+| `image-recipe.requirements-invalid` | `<file> pins no packages`                                                               |
+| `image-recipe.requirements-invalid` | `<file> cannot be read: <reason>`                                                       |
+| `image-recipe.environment-failed`   | `the environment's temporary directory cannot be created: <reason>`                     |
+| `image-recipe.environment-failed`   | ``the interpreter `python3` is not on the search path``                                 |
+| `image-recipe.environment-failed`   | `` `python3 -m venv` could not create the environment: <error output> ``                |
+| `image-recipe.environment-failed`   | `pip could not install <file>: <error output>`                                          |
+| `image-recipe.environment-failed`   | `the environment's installed versions could not be read: <error output>`                |
+| `image-recipe.environment-failed`   | `preparing the environment for <file> ran past 600 seconds`                             |
+| `image-recipe.environment-failed`   | `the output directory cannot be created: <reason>`                                      |
+| `image-recipe.environment-failed`   | `the script's scratch directory cannot be created: <reason>`                            |
+| `image-recipe.environment-mismatch` | `<name> is installed at <installed version>, not the <pinned version> that <file> pins` |
+| `image-recipe.environment-mismatch` | `<name> is pinned at <pinned version> in <file> and is not installed`                   |
+
+The `value-invalid` finding comes from reading the recipe, so it carries the address without a profile. The output and scratch directory findings apply to every drawn recipe, with or without `requirements`. A message about a continued pin names the line on which the pin starts. The error output is the last 2000 characters of what the failing command wrote.
 
 ## Fonts
 
@@ -432,37 +483,40 @@ A recipe that sets text or stamps seals, or whose script is given a font, needs 
 
 Every problem is a finding with a rule code. A finding stops that recipe and profile only. The other recipes still render. Rule codes are listed in the [diagnostic rules](diagnostic-rules.md). None can be waived.
 
-| Rule                                      | Raised when                                                               |
-| ----------------------------------------- | ------------------------------------------------------------------------- |
-| `image-recipe.file-unreadable`            | A recipe file is not valid YAML or JSON.                                  |
-| `image-recipe.object-invalid`             | A recipe, a section or a list entry is not a mapping.                     |
-| `image-recipe.key-unknown`                | A key is not one the recipe's kind recognizes.                            |
-| `image-recipe.key-required`               | A required key is missing.                                                |
-| `image-recipe.value-invalid`              | A value has the wrong type or range.                                      |
-| `image-recipe.kind-unknown`               | `kind` is neither `composed` nor `drawn`.                                 |
-| `image-recipe.address-invalid`            | The address is not a complete address of the building package.            |
-| `image-recipe.address-duplicate`          | Two recipes make the same image.                                          |
-| `image-recipe.provenance-missing`         | The header and `images/provenance.yaml` state no license.                 |
-| `image-recipe.script-path-invalid`        | A script, requirements or input path is not inside the package root.      |
-| `image-recipe.script-placeholder-unknown` | A script argument names a placeholder the recipe does not declare.        |
-| `image-recipe.input-missing`              | A declared file does not exist.                                           |
-| `image-recipe.master-reference-invalid`   | `master` is not a path and a checksum.                                    |
-| `image-recipe.master-path-unknown`        | No collected master has the path.                                         |
-| `image-recipe.master-checksum-mismatch`   | The master at the path has other bytes.                                   |
-| `image-recipe.master-ai-refused`          | The master is AI and the profile refuses AI images.                       |
-| `image-recipe.crop-outside`               | The crop box leaves the master.                                           |
-| `image-recipe.crop-aspect`                | The crop box has another aspect than `size`.                              |
-| `image-recipe.seal-outside`               | A seal's box leaves the recipe's `size`.                                  |
-| `image-recipe.warp-outside`               | A text layer's warp quad leaves the recipe's `size`.                      |
-| `image-recipe.fonts-pin-missing`          | A font is needed and the configuration pins no fonts zip.                 |
-| `image-recipe.fonts-unfetched`            | The pinned zip is not in the cache.                                       |
-| `image-recipe.font-unknown`               | The face is not listed, or has no TrueType file.                          |
-| `image-recipe.encoding-unknown`           | A text layer's or seal's encoding is not among the compiled encodings.    |
-| `image-recipe.encoding-failed`            | The encoding does not accept the text.                                    |
-| `image-recipe.glyph-missing`              | The face draws no glyph for a character.                                  |
-| `image-recipe.script-failed`              | The script does not start, times out or exits with an error.              |
-| `image-recipe.script-output-invalid`      | The script writes no image, an unreadable image or one of the wrong size. |
-| `image-recipe.render-failed`              | The image library fails to render a composed recipe.                      |
+| Rule                                      | Raised when                                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `image-recipe.file-unreadable`            | A recipe file is not valid YAML or JSON.                                                          |
+| `image-recipe.object-invalid`             | A recipe, a section or a list entry is not a mapping.                                             |
+| `image-recipe.key-unknown`                | A key is not one the recipe's kind recognizes.                                                    |
+| `image-recipe.key-required`               | A required key is missing.                                                                        |
+| `image-recipe.value-invalid`              | A value has the wrong type or range.                                                              |
+| `image-recipe.kind-unknown`               | `kind` is neither `composed` nor `drawn`.                                                         |
+| `image-recipe.address-invalid`            | The address is not a complete address of the building package.                                    |
+| `image-recipe.address-duplicate`          | Two recipes make the same image.                                                                  |
+| `image-recipe.provenance-missing`         | The header and `images/provenance.yaml` state no license.                                         |
+| `image-recipe.script-path-invalid`        | A script, requirements or input path is not inside the package root.                              |
+| `image-recipe.script-placeholder-unknown` | A script argument names a placeholder the recipe does not declare.                                |
+| `image-recipe.input-missing`              | A declared file does not exist.                                                                   |
+| `image-recipe.master-reference-invalid`   | `master` is not a path and a checksum.                                                            |
+| `image-recipe.master-path-unknown`        | No collected master has the path.                                                                 |
+| `image-recipe.master-checksum-mismatch`   | The master at the path has other bytes.                                                           |
+| `image-recipe.master-ai-refused`          | The master is AI and the profile refuses AI images.                                               |
+| `image-recipe.crop-outside`               | The crop box leaves the master.                                                                   |
+| `image-recipe.crop-aspect`                | The crop box has another aspect than `size`.                                                      |
+| `image-recipe.seal-outside`               | A seal's box leaves the recipe's `size`.                                                          |
+| `image-recipe.warp-outside`               | A text layer's warp quad leaves the recipe's `size`.                                              |
+| `image-recipe.fonts-pin-missing`          | A font is needed and the configuration pins no fonts zip.                                         |
+| `image-recipe.fonts-unfetched`            | The pinned zip is not in the cache.                                                               |
+| `image-recipe.font-unknown`               | The face is not listed, or has no TrueType file.                                                  |
+| `image-recipe.encoding-unknown`           | A text layer's or seal's encoding is not among the compiled encodings.                            |
+| `image-recipe.encoding-failed`            | The encoding does not accept the text.                                                            |
+| `image-recipe.glyph-missing`              | The face draws no glyph for a character.                                                          |
+| `image-recipe.requirements-invalid`       | The requirements file holds a line that is not an exact pin.                                      |
+| `image-recipe.environment-failed`         | A directory or the environment cannot be created, or the environment cannot be installed or read. |
+| `image-recipe.environment-mismatch`       | A pinned package is missing or installed at another version.                                      |
+| `image-recipe.script-failed`              | The script does not start, times out or exits with an error.                                      |
+| `image-recipe.script-output-invalid`      | The script writes no image, an unreadable image or one of the wrong size.                         |
+| `image-recipe.render-failed`              | The image library fails to render a composed recipe.                                              |
 
 ## In the builds
 
@@ -497,4 +551,4 @@ The executor writes one file per recipe and profile into `outDir`. Where `outDir
 
 A composed recipe gives the same bytes when the master, the fonts, the recipe, the configured sizes and the image library build are the same. The crop, the Lanczos resize, the glyph paths, the blend and the PNG and WebP encoders have no random or time-dependent step, and the output carries no metadata or timestamp. The ink texture, glyph jitter, carved letters and seals draw from a small integer generator started from the seed in the recipe, so they repeat too. Each effect has its own seed and its own stream, so changing one effect does not change the draws of another. The perspective warp has no random step. A different build of the image library (sharp, libvips and the SVG and WebP code inside it) can round differently and give other bytes.
 
-A drawn recipe is as deterministic as its script. The build sets the environment variables above to help, but it cannot make a script repeatable.
+A drawn recipe is as deterministic as its script and its pinned packages. The build sets the environment variables above to help, but it cannot make a script repeatable.
