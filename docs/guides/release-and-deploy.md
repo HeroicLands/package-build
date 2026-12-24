@@ -199,7 +199,7 @@ port of its deploy too, so a remote stage sets its SSH port with
 
 ## Publish pictures to the CDN
 
-A release writes the website image set beside the release archive:
+A release writes the website image set beside the release archive unless `--no-website-images` is set:
 `<package>-website-<version>.zip` and its `.sha256` file. `package-build
 website-images` writes the same two files without a release. The set holds
 every picture, AI images included, and is attached to the release.

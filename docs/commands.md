@@ -1268,7 +1268,7 @@ Zip the staged package for a GitHub release.
 **SYNOPSIS**
 
 ```
-package-build release [--pdf | --no-pdf]
+package-build release [--pdf | --no-pdf] [--website-images | --no-website-images]
 ```
 
 **DESCRIPTION**
@@ -1281,7 +1281,8 @@ advertises (`flags.metadataUrl`), its filename-bound SHA-256 sidecar, and, when 
 `packageBuild.assets` gets it released beside the archive; one that does not
 gets none. When the package has pictures, it writes the website image set too:
 `<package>-website-<version>.zip` and its `.sha256` file (see
-[`package-build website-images`](#package-build-website-images)). When the
+[`package-build website-images`](#package-build-website-images)).
+`--no-website-images` skips the website image set. When the
 stage carries `asset-sets/default.json`, it writes
 `icons.zip` and `images.zip` too, one per picture root the stage holds, each
 with that set. When the content tree holds notes beyond its homepage, it
@@ -1296,14 +1297,15 @@ a manual error fails the release even with `--no-pdf`. The stage and manual
 output trees must be disjoint.
 
 Reads the staged package and (for the book) the content tree; writes
-`<artifact>.zip`, the website image ZIP with its checksum and, unless skipped,
-the book, all under `build/dist`.
+`<artifact>.zip` and, unless skipped, the website image ZIP with its checksum
+and the book, all under `build/dist`.
 
 **OPTIONS**
 
-| Option  | Type    | Default | Description                                                                                       |
-| ------- | ------- | ------- | ------------------------------------------------------------------------------------------------- |
-| `--pdf` | boolean | `true`  | Build the content-tree book. `--no-pdf` skips it even when the package would otherwise build one. |
+| Option             | Type    | Default | Description                                                                                       |
+| ------------------ | ------- | ------- | ------------------------------------------------------------------------------------------------- |
+| `--pdf`            | boolean | `true`  | Build the content-tree book. `--no-pdf` skips it even when the package would otherwise build one. |
+| `--website-images` | boolean | `true`  | Build the website image ZIP and its checksum. `--no-website-images` skips them.                   |
 
 **EXIT STATUS**
 
@@ -1438,8 +1440,8 @@ package-build website-images [--out <dir>]
 Builds every picture the package has under the `website` image profile (see
 [Image profiles](reference/image-profiles.md)) and writes
 `<contentPackage>-website-<version>.zip` and `<contentPackage>-website-<version>.zip.sha256`.
-The version is `package.json`'s `version`. `release` runs the same build and
-writes both files beside the release archive, so a release attaches them.
+The version is `package.json`'s `version`. `release` runs the same build unless
+`--no-website-images` is set, and writes both files beside the release archive.
 The images are not stored in the repository.
 
 The website profile allows AI masters, so the ZIP holds the pictures the Foundry

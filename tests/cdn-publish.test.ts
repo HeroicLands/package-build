@@ -1199,6 +1199,23 @@ describe("website image set", () => {
     );
 
     it(
+        "leaves website images out of the release when requested",
+        async () => {
+            const fresh = makeRepo("package-build-no-website-release-", "https://cdn.example.test");
+            const stage = path.join(fresh, "build", "stage");
+            fs.mkdirSync(stage, { recursive: true });
+            fs.writeFileSync(path.join(stage, "module.json"), JSON.stringify({ version: "1.0.0" }));
+            const out = await run(fresh, ["release", "--no-pdf", "--no-website-images"], {});
+            expect(out.status).toBe(0);
+            expect(out.stdout).not.toContain("Website images:");
+            expect(fs.existsSync(path.join(fresh, "build", "dist", "module.zip"))).toBe(true);
+            expect(fs.existsSync(path.join(fresh, WEBSITE_ZIP))).toBe(false);
+            expect(fs.existsSync(path.join(fresh, `${WEBSITE_ZIP}.sha256`))).toBe(false);
+        },
+        subprocessTimeout(1),
+    );
+
+    it(
         "is written beside the release archive by `release`",
         async () => {
             const fresh = makeRepo("package-build-website-release-", "https://cdn.example.test");

@@ -25,7 +25,7 @@ The `resolution` is a class name, `screen` or `book`. The profile does not yet s
 
 ## The website set
 
-`package-build website-images` builds the `website` profile into `<package>-website-<version>.zip`, with `<package>-website-<version>.zip.sha256` beside it. A release writes both beside the release archive and attaches them. The images are not stored in the repository.
+`package-build website-images` builds the `website` profile into `<package>-website-<version>.zip`, with `<package>-website-<version>.zip.sha256` beside it. A release writes both beside the release archive unless `--no-website-images` is set. The images are not stored in the repository.
 
 The set holds every picture the package has, AI masters included. A committed picture has the bytes the Foundry stage writes. The set also holds each [image recipe](image-recipes.md), rendered under the `website` profile at the `screen` size.
 

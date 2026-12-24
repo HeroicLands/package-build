@@ -1565,14 +1565,21 @@ function releaseCommand() {
             // Declared positively so yargs derives `--no-pdf` from it; an
             // option literally named `no-pdf` is rejected as unknown when it
             // is actually passed.
-            y.option("pdf", {
-                describe:
-                    "Build the content-tree book. `--no-pdf` skips it: a package " +
-                    "that publishes no content already builds none; this is for a " +
-                    "release that has a tree and does not want the book.",
-                type: "boolean",
-                default: true,
-            }),
+            y
+                .option("pdf", {
+                    describe:
+                        "Build the content-tree book. `--no-pdf` skips it: a package " +
+                        "that publishes no content already builds none; this is for a " +
+                        "release that has a tree and does not want the book.",
+                    type: "boolean",
+                    default: true,
+                })
+                .option("website-images", {
+                    describe:
+                        "Build the website image ZIP and its checksum beside the release archive",
+                    type: "boolean",
+                    default: true,
+                }),
         handler: handler(async (argv) => {
             const config = loadPackageBuildConfig();
             const result = await packRelease({
@@ -1588,13 +1595,15 @@ function releaseCommand() {
             );
             // Beside the archive, so the release attaches both the website
             // image set and its checksum.
-            const website = await buildWebsiteImageSet({
-                config,
-                packConfig: loadPackConfig(),
-                outDir: path.dirname(zip),
-                version,
-            });
-            if (website) reportWebsiteSet(config, website);
+            if (argv.websiteImages) {
+                const website = await buildWebsiteImageSet({
+                    config,
+                    packConfig: loadPackConfig(),
+                    outDir: path.dirname(zip),
+                    version,
+                });
+                if (website) reportWebsiteSet(config, website);
+            }
             // Reported, never fatal: the archive above is the release, and a
             // book that would not set is a problem to fix rather than a reason
             // to have published nothing.
