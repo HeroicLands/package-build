@@ -111,8 +111,10 @@ one book and keeps a file name of the form `<package>-<version>.pdf` declares
 
 The default screen edition uses the book's stem. `--edition print` adds `-print`
 to the stem before the version; for example, `guide.pdf` and `guide-print.pdf`
-have separate staged image directories. See [assets](../authoring/assets.md) for
-the edition image profiles.
+use distinct file names. A compiled build keeps the `.typ` and `.pdf` files in
+`pdf.out` and discards staged images. The retained `.typ` is not self-contained.
+Use `--no-compile` to keep the staged images beside the source. See
+[assets](../authoring/assets.md) for the edition image profiles.
 
 `package-build pdf` builds every declared book in the order declared. `--book
 <id>` builds the one book with that `id`:
@@ -415,7 +417,8 @@ The book stages raster art at up to 300 dpi for its largest printed use.
 Ordinary images fit their column, full-width images fit the page's text width,
 and map backgrounds fit the landscape map area. An image smaller than that
 target keeps its authored pixels and still fills its allotted space on the
-page. SVG art stays vector. The build never changes authored image files.
+page. An SVG without a master stays vector; an SVG master renders to JPEG.
+The build never changes authored image files.
 
 ## The index
 

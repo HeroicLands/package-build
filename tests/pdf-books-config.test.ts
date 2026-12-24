@@ -786,6 +786,47 @@ describe("buildPdf over several books", () => {
         expect(fs.existsSync(path.join(out, "sohl-core_gm.typ"))).toBe(true);
     });
 
+    it.each([true, false])(
+        "retains published source locations when Typst succeeds: %s",
+        async (success) => {
+            const compiler = path.join(root, `fake-diagnostic-typst-${success}`);
+            fs.writeFileSync(
+                compiler,
+                `#!/bin/sh
+for arg do previous=$last; last=$arg; done
+${success ? "printf 'warning: example diagnostic\\n  ┌─ %s:12:7\\n'" : "printf 'error: example diagnostic %s:12:7\\n'"} "$previous" >&2
+${success ? ': > "$last"' : "exit 1"}
+`,
+                { mode: 0o755 },
+            );
+            const { dir, config, configPath } = packageWith(
+                data({ pdf: { out: "build/pdf", binary: compiler, books: [CORE] } }),
+            );
+            const result = await buildPdf({
+                config,
+                configPath,
+                compile: true,
+                readPages: () => ({ ok: true, pages: new Map() }),
+            });
+            const source = path.join(dir, "build", "pdf", "sohl-core.typ");
+            const finding = result.findings.find(
+                (entry: { rule: string }) =>
+                    entry.rule === (success ? "pdf.typst-warning" : "pdf.typst-failed"),
+            );
+            expect(finding).toBeDefined();
+            expect(finding.file).toBe(source);
+            expect(fs.existsSync(finding.file)).toBe(true);
+            if (success) {
+                expect(finding.line).toBe(12);
+                expect(finding.column).toBe(7);
+                expect(finding.message).toBe("example diagnostic");
+            } else {
+                expect(finding.message).toContain(`${source}:12:7`);
+                expect(finding.message).not.toContain("/books/sohl-core.typ");
+            }
+        },
+    );
+
     it("retains companion source when the compiler cannot run", async () => {
         const { dir, config, configPath } = packageWith(
             data({
@@ -1009,7 +1050,7 @@ describe("buildPdf over several books", () => {
             data({
                 pdf: {
                     out: "build/pdf",
-                    binary: "/usr/bin/true",
+                    binary: path.join(root, "fake-typst"),
                     books: [
                         {
                             id: "first",
@@ -1051,6 +1092,10 @@ describe("buildPdf over several books", () => {
             path.join(dir, "assets", "content", "Gear", "sword.md"),
             "---\ntype: weapongear\nshortcode: sword\nname: {full: Sword}\n---\n\nSee [[weapongear-hidden#secret|private details]].\n",
         );
+        const compiler = path.join(root, "fake-typst");
+        fs.writeFileSync(compiler, '#!/bin/sh\nfor last do :; done\n: > "$last"\n', {
+            mode: 0o755,
+        });
         const measured = await buildPdf({
             config,
             configPath,

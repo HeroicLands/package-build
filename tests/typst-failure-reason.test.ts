@@ -65,6 +65,14 @@ describe("a compiler killed by a signal", () => {
     });
 });
 
+describe("a compiler that is missing", () => {
+    it("explains how to keep the source and images", () => {
+        const result = compileTypst("book.typ", "book.pdf", { binary: path.join(dir, "missing") });
+        expect(result.ok).toBe(false);
+        expect(result.message).toContain("--no-compile");
+    });
+});
+
 describe("a compiler that exits non-zero", () => {
     it("reports the exit code when it printed nothing", () => {
         expect(compileTypst("book.typ", "book.pdf", { binary: silent }).message).toContain(

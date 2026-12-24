@@ -288,8 +288,7 @@ it(
             fs.mkdirSync(cacheParent, { recursive: true });
             fs.symlinkSync(privateRoot, path.join(cacheParent, "art"));
             const cacheOverlap = build(dir, "--no-compile", "--out", "exports");
-            expect(cacheOverlap.status, cacheOverlap.out).not.toBe(0);
-            expect(cacheOverlap.out).toContain("overlaps output");
+            expect(cacheOverlap.status, cacheOverlap.out).toBe(0);
             expect(fs.readFileSync(master)).toEqual(original);
             fs.unlinkSync(path.join(cacheParent, "art"));
             const output = path.join(dir, "build/dist");
@@ -323,6 +322,7 @@ it(
                 subject: "graphic",
                 creator: ["Artist"],
                 rights: "Rights",
+                ai: true,
                 nonAiAlternative: "sohl-none-image-drawing",
             }).bytes;
             fs.writeFileSync(path.join(masters, "unrelated.png"), source);
@@ -374,8 +374,8 @@ it(
             expect(typ).toContain("plates/assets/images/portrait.jpg");
             const jpeg = fs.readFileSync(path.join(dist, "sohl-core/assets/images/portrait.jpg"));
             expect(readJpegProvenance(jpeg).record.derivedFrom).toBe("sohl-none-image-portrait");
-            expect((await sharp(jpeg).metadata()).width).toBe(600);
-            expect(jpeg).toEqual(fs.readFileSync(path.join(dir, "build/art/images/portrait.jpg")));
+            expect((await sharp(jpeg).metadata()).width).toBe(Math.round((3.2 / 2.54) * 150));
+            expect(fs.existsSync(path.join(dir, "build/art/images/portrait.jpg"))).toBe(false);
             const printed = build(dir, "--no-compile", "--edition", "print");
             expect(printed.status, printed.out).toBe(0);
             expect(fs.readFileSync(path.join(dist, "sohl-core-print.typ"), "utf8")).toContain(
@@ -404,6 +404,7 @@ it.skipIf(!HAS_TYPST)(
     "reduces a book's embedded raster image while keeping authored art",
     async () => {
         const dir = makeRepo("content");
+        const oldTmp = process.env.TMPDIR;
         try {
             const imageDir = path.join(dir, "assets", "images");
             fs.mkdirSync(imageDir, { recursive: true });
@@ -419,24 +420,66 @@ it.skipIf(!HAS_TYPST)(
                 "\n![Portrait](images/portrait.webp){size=medium}\n",
             );
 
+            const dist = path.join(dir, "build", "dist");
+            const preserved = path.join(dist, "sohl-core", "keep.txt");
+            fs.mkdirSync(path.dirname(preserved), { recursive: true });
+            fs.writeFileSync(preserved, "keep");
+            const scratch = path.join(dir, "scratch");
+            fs.mkdirSync(scratch);
+            process.env.TMPDIR = scratch;
             const built = build(dir);
             expect(built.status, built.out).toBe(0);
-            const dist = path.join(dir, "build", "dist");
+            expect(
+                fs.readdirSync(scratch).filter((name) => name.startsWith("content-pdf-")),
+            ).toEqual([]);
+            expect(fs.readFileSync(preserved, "utf8")).toBe("keep");
+            const fakeBin = path.join(dir, "fake-bin");
+            fs.mkdirSync(fakeBin);
+            const fakeTypst = path.join(fakeBin, "typst");
+            const receipt = path.join(dir, "typst-args.txt");
+            fs.writeFileSync(
+                fakeTypst,
+                '#!/bin/sh\nprintf "%s\\n" "$@" > "$SCENARIO_PDF_RECEIPT"\nexit 1\n',
+                { mode: 0o755 },
+            );
+            const oldPath = process.env.PATH;
+            const oldReceipt = process.env.SCENARIO_PDF_RECEIPT;
+            process.env.SCENARIO_PDF_RECEIPT = receipt;
+            try {
+                process.env.PATH = `${fakeBin}${path.delimiter}${oldPath ?? ""}`;
+                const failed = build(dir);
+                expect(failed.status).not.toBe(0);
+                expect(failed.out).toContain("build/dist/sohl-core.typ: error:");
+                expect(failed.out).not.toContain(path.join(scratch, "content-pdf-"));
+                expect(fs.readFileSync(receipt, "utf8")).toContain(
+                    path.join(scratch, "content-pdf-"),
+                );
+                expect(
+                    fs.readdirSync(scratch).filter((name) => name.startsWith("content-pdf-")),
+                ).toEqual([]);
+                expect(fs.readFileSync(preserved, "utf8")).toBe("keep");
+                expect(
+                    fs.existsSync(path.join(dist, "sohl-core/assets/images/portrait.webp")),
+                ).toBe(false);
+            } finally {
+                process.env.PATH = oldPath;
+                if (oldReceipt === undefined) delete process.env.SCENARIO_PDF_RECEIPT;
+                else process.env.SCENARIO_PDF_RECEIPT = oldReceipt;
+            }
             const pdf = path.join(
                 dist,
                 fs.readdirSync(dist).find((file) => file.endsWith(".pdf"))!,
             );
             expect(fs.statSync(pdf).size).toBeGreaterThan(0);
-            expect(
-                fs.statSync(path.join(dist, "sohl-core/assets/images/portrait.webp")).size,
-            ).toBeLessThan(source.length);
-            expect(
-                (await sharp(path.join(dist, "sohl-core/assets/images/portrait.webp")).metadata())
-                    .width,
-            ).toBe(Math.round((3.2 / 2.54) * 150));
+            expect(fs.existsSync(path.join(dist, "sohl-core/assets/images/portrait.webp"))).toBe(
+                false,
+            );
+            expect(fs.existsSync(path.join(dir, "build/.cache/art"))).toBe(false);
             expect(fs.readFileSync(image).equals(source)).toBe(true);
             expect(built.out).toContain("book image assets/images/portrait.webp");
         } finally {
+            if (oldTmp === undefined) delete process.env.TMPDIR;
+            else process.env.TMPDIR = oldTmp;
             fs.rmSync(dir, { recursive: true, force: true });
         }
     },

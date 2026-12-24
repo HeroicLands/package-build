@@ -296,12 +296,38 @@ it.each([false, true])(
             expect(result.built, JSON.stringify(result.findings)).toBe(true);
             expect(mutated).toBe(true);
             const stage = pdfFileName(config.pdf.books[0].out, "", "screen").replace(/\.pdf$/, "");
-            const ext = alpha ? "webp" : "jpg";
-            const body = `${stage}/assets/images/portrait.${ext}`,
-                cover = `${stage}/cover/portrait.${ext}`,
-                banner = `${stage}/plates/assets/images/portrait.${ext}`;
-            for (const relative of [body, cover, banner])
-                expect(fs.readFileSync(path.join(f.root, "build/dist", relative))).toEqual(screen!);
+            const body = `${stage}/assets/images/portrait.jpg`,
+                cover = `${stage}/cover/portrait.jpg`,
+                banner = `${stage}/plates/assets/images/portrait.jpg`;
+            for (const relative of [body, cover, banner]) {
+                const output = fs.readFileSync(path.join(f.root, "build/dist", relative));
+                expect(output.equals(screen!)).toBe(false);
+                const metadata = await sharp(output).metadata();
+                expect({
+                    format: metadata.format,
+                    width: metadata.width,
+                    height: metadata.height,
+                }).toEqual({
+                    format: "jpeg",
+                    width: 4,
+                    height: 4,
+                });
+                expect(readJpegProvenance(output).record.creator).toEqual(["Artist", "Credit"]);
+                const { data } = await sharp(output)
+                    .removeAlpha()
+                    .raw()
+                    .toBuffer({ resolveWithObject: true });
+                expect(data[0]).toBeGreaterThan(240);
+                if (alpha) {
+                    expect(data[1]).toBeGreaterThan(120);
+                    expect(data[1]).toBeLessThan(180);
+                    expect(data[2]).toBeGreaterThan(120);
+                    expect(data[2]).toBeLessThan(180);
+                } else {
+                    expect(data[1]).toBeLessThan(15);
+                    expect(data[2]).toBeLessThan(15);
+                }
+            }
             const typst = result.books
                 .filter((book: any) => book.typ)
                 .map((book: any) => fs.readFileSync(book.typ, "utf8"))
@@ -557,7 +583,7 @@ it.each(["setup", "staging"])("cleans archive after book %s failure", async (kin
     const sentinel = path.join(dist, "sentinel");
     fs.writeFileSync(sentinel, "previous book");
     const mkdir = fs.mkdtempSync,
-        write = fs.writeFileSync;
+        write = fs.promises.writeFile;
     let failed = false;
     const mkdirHook = vi.spyOn(fs, "mkdtempSync").mockImplementation(((
         prefix: any,
@@ -569,7 +595,7 @@ it.each(["setup", "staging"])("cleans archive after book %s failure", async (kin
         }
         return mkdir(prefix, ...(args as []));
     }) as typeof fs.mkdtempSync);
-    const writeHook = vi.spyOn(fs, "writeFileSync").mockImplementation(((
+    const writeHook = vi.spyOn(fs.promises, "writeFile").mockImplementation((async (
         file: any,
         data: any,
         options: any,
@@ -583,7 +609,7 @@ it.each(["setup", "staging"])("cleans archive after book %s failure", async (kin
             throw new Error("book staging failure");
         }
         return write(file, data, options);
-    }) as typeof fs.writeFileSync);
+    }) as typeof fs.promises.writeFile);
     try {
         await expect(buildPdf({ config, edition: "screen", compile: false })).rejects.toThrow(
             `book ${kind} failure`,

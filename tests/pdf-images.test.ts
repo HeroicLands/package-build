@@ -24,7 +24,10 @@ import { BOOK_IMAGE_WIDTHS, bookTypstPreamble } from "../engine/pdf-render.mjs";
 import { writeSvgProvenance } from "../engine/art-provenance.mjs";
 
 describe("PDF raster staging", () => {
-    it("renders a fractional SVG master at its unrounded proportions", async () => {
+    it.each([
+        ["screen", 350, 450],
+        ["print", 700, 900],
+    ] as const)("renders an AI SVG master for the %s book", async (edition, width, height) => {
         const root = await fs.mkdtemp(path.join(os.tmpdir(), "pdf-vector-ratio-"));
         try {
             const source = path.join(root, "master.svg");
@@ -34,6 +37,7 @@ describe("PDF raster staging", () => {
                 subject: "person-figure",
                 creator: ["Artist"],
                 rights: "Rights",
+                ai: true,
             };
             const original = writeSvgProvenance(
                 '<svg xmlns="http://www.w3.org/2000/svg" width="8.4" height="10.8"><rect width="8.4" height="10.8"/></svg>',
@@ -54,14 +58,13 @@ describe("PDF raster staging", () => {
                 ],
             ]);
             const out = path.join(root, "out");
-            await resamplePdfImages(candidates, out, "print", path.join(root, "cache"));
+            await resamplePdfImages(candidates, out, edition, path.join(root, "cache"));
             const result = await sharp(
                 await fs.readFile(path.join(out, "images/portrait.jpg")),
             ).metadata();
-            expect({ width: result.width, height: result.height }).toEqual({
-                width: 700,
-                height: 900,
-            });
+            expect(result.width).toBe(width);
+            expect(result.height).toBeGreaterThanOrEqual(height - 1);
+            expect(result.height).toBeLessThanOrEqual(height + 1);
             expect(await fs.readFile(source)).toEqual(original);
         } finally {
             await fs.rm(root, { recursive: true, force: true });

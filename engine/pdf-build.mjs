@@ -91,7 +91,6 @@ import { indexRecordsFor } from "./content-index.mjs";
 import { createContentSession } from "./content-session.mjs";
 import { createPdfFindingFilter, pdfTableFindings } from "./pdf-exceptions.mjs";
 import { privateArtRoots } from "./art-inputs.mjs";
-import { renderArtMasters } from "./art-master-render.mjs";
 import { recipesFor, renderRecipeSet } from "./image-recipe-build.mjs";
 import { classifyBeingMasters } from "./art-being-ratio.mjs";
 import { assertPrivateArtRoots } from "./art-masters.mjs";
@@ -171,7 +170,7 @@ import { deliveredRomandonFace, typstScriptFontPath } from "./script-font-delive
  * above it. So a file reaches the compiler by being copied under the output
  * directory rather than by widening the root to the whole repository: the
  * emitted `.typ` and everything it opens sit in one directory, which is what
- * makes the source a consumer can compile by hand with no flags, and what keeps
+ * makes source from `--no-compile` compilable by hand with no flags, and what keeps
  * a build from touching a path outside its own output.
  *
  * A file **this** package ships stages directly. A picture of a picture
@@ -243,7 +242,7 @@ export function assertStagedInside(staged, target, rootDir, outDir) {
  * reaches the compiler by being **copied under the output directory** rather
  * than by widening the root to the whole repository: the emitted `.typ` and
  * everything it opens then sit in one directory, which is what makes the
- * source a consumer can compile by hand with no flags.
+ * source from `--no-compile` compilable by hand with no flags.
  *
  * The declared path is mirrored beneath it, so two banners with the same base
  * name cannot land on each other.
@@ -291,7 +290,7 @@ export function stageBanners(
     treeFile,
     treeText = "",
     masterByPath = new Map(),
-    screenByPath = new Map(),
+    recipeByPath = new Map(),
 ) {
     const staged = new Map();
     const seen = new Set();
@@ -320,7 +319,7 @@ export function stageBanners(
             continue;
         }
         const master = masterByPath.get(bookAssetKey(from, config));
-        const screen = screenByPath.get(bookAssetKey(from, config));
+        const screen = recipeByPath.get(bookAssetKey(from, config));
         const relative = within.split(path.sep).join("/");
         const to = `${STAGED_PLATES}/${master ? `${relative.replace(/\.[^.]+$/, "")}.jpg` : relative}`;
         const dest = path.join(outDir, to);
@@ -594,10 +593,7 @@ export async function buildPdf({
         out || resolved.pdf.out || path.join("build", "dist"),
     );
 
-    assertPrivateArtRoots(privateArtRoots(resolved), [
-        outDir,
-        path.resolve(resolved.rootDir, "build", ".cache", "art"),
-    ]);
+    assertPrivateArtRoots(privateArtRoots(resolved), [outDir]);
 
     const mainBookFiles = new Set(
         declared.map(({ book: entry }) =>
@@ -619,7 +615,6 @@ export async function buildPdf({
     const world = await prepareWorld(resolved, {
         contentBase,
         findings,
-        edition,
         companions: (compile ? declared : requested).some(({ book: entry }) => entry.gmCompanion),
         session,
         exceptionTracker,
@@ -637,6 +632,30 @@ export async function buildPdf({
 
     const books = [];
     const imageReports = [];
+    const stagingOutDir = compile ? path.join(world.dir, "books") : outDir;
+    const publishBook = (result, includePdf) => {
+        if (!compile || !result.typ) return result;
+        fs.mkdirSync(outDir, { recursive: true });
+        const stagedTyp = result.typ;
+        for (const key of ["typ", ...(includePdf ? ["pdf"] : [])]) {
+            const destination = path.join(outDir, path.basename(result[key]));
+            assertPrivateArtRoots(privateArtRoots(resolved), [destination]);
+            fs.copyFileSync(result[key], destination);
+            result[key] = destination;
+        }
+        for (const finding of findings) {
+            if (
+                !["pdf.typst-failed", "pdf.typst-warning"].includes(finding.rule) ||
+                finding.file !== stagedTyp
+            )
+                continue;
+            finding.file = result.typ;
+            finding.message = finding.message
+                .replaceAll(stagedTyp, result.typ)
+                .replaceAll(stagingOutDir, "<temporary book files>");
+        }
+        return result;
+    };
     let built = true;
     let homes = new Map();
     let summary = null;
@@ -668,7 +687,7 @@ export async function buildPdf({
                     !(
                         field.endsWith(".coverImage") &&
                         (world.masterByPath.has(bookAssetKey(file, resolved)) ||
-                            world.screenByPath.has(bookAssetKey(file, resolved)))
+                            world.recipeByPath.has(bookAssetKey(file, resolved)))
                     ),
             );
             for (const [field, file, what] of missing) {
@@ -841,7 +860,7 @@ export async function buildPdf({
                     authors: resolved.authors ?? [],
                     copyright: resolved.pdf.copyright,
                     license: resolved.pdf.license,
-                    outDir,
+                    outDir: stagingOutDir,
                     contentBase,
                     version,
                     edition,
@@ -942,11 +961,15 @@ export async function buildPdf({
         findings.push(...retainPdfFindings(pass.local));
 
         for (const { entry, wanted } of toRender) {
-            if (!wanted) continue;
             const result = pass.written.get(entry.id);
+            if (!wanted) {
+                publishBook(result, false);
+                continue;
+            }
             imageReports.push(...(result.imageReports ?? []));
             const ok = compile ? compileBook(result, resolved.pdf, findings, resolved) : true;
             if (!ok) built = false;
+            publishBook(result, ok);
             books.push({
                 id: entry.id,
                 title: entry.title,
@@ -996,7 +1019,7 @@ export async function buildPdf({
                         authors: resolved.authors ?? [],
                         copyright: resolved.pdf.copyright,
                         license: resolved.pdf.license,
-                        outDir,
+                        outDir: stagingOutDir,
                         contentBase,
                         version,
                         edition,
@@ -1020,6 +1043,7 @@ export async function buildPdf({
                 clearCompanion(entry, { keepSource: sourceOk });
                 built = false;
             }
+            if (sourceOk) publishBook(result, ok);
             books.push({
                 id: `${entry.id}_gm`,
                 title: `${entry.title} — Game Master`,
@@ -1030,10 +1054,13 @@ export async function buildPdf({
             });
         }
     } finally {
-        await world.session?.dispose();
-        await world.gmDb?.close?.();
-        await world.db.close?.();
-        fs.rmSync(world.dir, { recursive: true, force: true });
+        try {
+            await world.session?.dispose();
+            await world.gmDb?.close?.();
+            await world.db.close?.();
+        } finally {
+            fs.rmSync(world.dir, { recursive: true, force: true });
+        }
     }
     return { built, reason: null, findings, imageReports, books, homes, summary };
 }
@@ -1187,7 +1214,7 @@ function mergePreparedTables(publicTables, gmTables) {
 }
 
 /**
- * Bind print-book asset paths to their source masters and public note data.
+ * Bind book asset paths to their source masters and public note data.
  * @param {Record<string, any>[]} records Indexed content and asset records.
  * @param {Map<string, any>} masters Source masters keyed by address.
  * @returns {Map<string, any>} Master records keyed by asset path.
@@ -1238,14 +1265,7 @@ export function bookMasterPaths(records, masters) {
  */
 async function prepareWorld(
     resolved,
-    {
-        contentBase,
-        findings,
-        edition,
-        companions = false,
-        session: suppliedSession,
-        exceptionTracker,
-    },
+    { contentBase, findings, companions = false, session: suppliedSession, exceptionTracker },
 ) {
     // The corpus, once — the same records the index, the site and the SQL
     // tables read, so the book cannot select a note the other surfaces do not
@@ -1283,25 +1303,8 @@ async function prepareWorld(
             const tuple = readCanonicalKey(record.address?.canonical);
             return tuple ? renderAddress(tuple) : undefined;
         };
-        const masterByPath = edition === "screen" ? new Map() : bookMasterPaths(records, masters);
-        const screenByPath = new Map();
-        const renderedScreens =
-            edition === "screen" && masters.size ?
-                await renderArtMasters(
-                    masters,
-                    records,
-                    path.join(resolved.rootDir, "build", "art"),
-                    path.join(resolved.rootDir, "build", ".cache", "art"),
-                )
-            :   new Map();
-        for (const record of records) {
-            const address = addressText(record);
-            const rendered = renderedScreens.get(address);
-            const screen = rendered ? () => fs.readFileSync(rendered) : undefined;
-            if (screen && record.asset?.path)
-                screenByPath.set(`${record.package}/assets/${record.asset.path}`, screen);
-        }
-
+        const masterByPath = bookMasterPaths(records, masters);
+        const recipeByPath = new Map();
         dir = fs.mkdtempSync(path.join(os.tmpdir(), "content-pdf-"));
         // The pictures image recipes derive, at book resolution, in the scratch
         // directory this build removes with the rest of `dir`. The book reads
@@ -1326,7 +1329,7 @@ async function prepareWorld(
         for (const record of records) {
             const file = recipeRender.files.get(addressText(record));
             if (file && record.asset?.path)
-                screenByPath.set(`${record.package}/assets/${record.asset.path}`, () =>
+                recipeByPath.set(`${record.package}/assets/${record.asset.path}`, () =>
                     fs.readFileSync(file),
                 );
         }
@@ -1465,7 +1468,7 @@ async function prepareWorld(
             md,
             glyphs,
             masterByPath,
-            screenByPath,
+            recipeByPath,
             session: suppliedSession ? undefined : session,
         };
     } catch (error) {
@@ -1612,7 +1615,7 @@ async function buildBook(book, shared) {
         const staged = stagedImagePath(src, resolved);
         if (!staged) return null;
         const master = world.masterByPath.get(assetPathnameKey(src, resolved));
-        const screen = world.screenByPath.get(assetPathnameKey(src, resolved));
+        const screen = world.recipeByPath.get(assetPathnameKey(src, resolved));
         // A picture package's picture is drawn from its master or not at all.
         if (staged.served && !master && !screen) return null;
         return {
@@ -2202,14 +2205,14 @@ async function buildBook(book, shared) {
                 treeFile,
                 treeText,
                 world.masterByPath,
-                world.screenByPath,
+                world.recipeByPath,
             ),
         ].map(([declared, to]) => [declared, inBook(to)]),
     );
     for (const [declared, to] of banners) {
         const from = path.resolve(resolved.rootDir, declared);
         const master = world.masterByPath.get(bookAssetKey(from, resolved));
-        const screen = world.screenByPath.get(bookAssetKey(from, resolved));
+        const screen = world.recipeByPath.get(bookAssetKey(from, resolved));
         imageCandidates.set(`banner:${declared}`, {
             from,
             ...(master ? { master } : {}),
@@ -2340,7 +2343,7 @@ async function buildBook(book, shared) {
     let cover = "";
     if (book.coverImage) {
         const master = world.masterByPath.get(bookAssetKey(book.coverImage, resolved));
-        const screen = world.screenByPath.get(bookAssetKey(book.coverImage, resolved));
+        const screen = world.recipeByPath.get(bookAssetKey(book.coverImage, resolved));
         const basename = path.basename(book.coverImage);
         cover = inBook(`cover/${master ? `${basename.replace(/\.[^.]+$/, "")}.jpg` : basename}`);
         try {
@@ -2410,7 +2413,7 @@ async function buildBook(book, shared) {
         imageCandidates,
         outDir,
         shared.edition,
-        path.resolve(resolved.rootDir, "build", ".cache", "art"),
+        path.join(world.dir, "art-cache"),
     );
 
     const stats = { ...plan.stats, entries: plan.entries.length, bytes: source.length };
@@ -2575,8 +2578,8 @@ export function compileTypst(typPath, pdfPath, pdf = {}, config) {
             ok: false,
             message:
                 missing ?
-                    `\`${binary}\` is not installed — the Typst source was written, and ` +
-                    "`typst compile` over it produces the book. Name another binary with " +
+                    `\`${binary}\` is not installed. Rerun with \`--no-compile\` to keep compilable source and its images. ` +
+                    "Name another binary with " +
                     "`pdf.binary`."
                 :   `could not run \`${binary}\`: ${result.error.message}`,
             findings: [],

@@ -421,7 +421,7 @@ describe("buildPdf image findings", () => {
         });
         const measuredConfig = {
             ...measuredBase,
-            pdf: { ...measuredBase.pdf, binary: "/usr/bin/true" },
+            pdf: { ...measuredBase.pdf, binary: path.join(dir, "fake-typst") },
         };
         fs.writeFileSync(
             path.join(places, "hidden.md"),
@@ -430,6 +430,10 @@ describe("buildPdf image findings", () => {
                 "[[weapongear-missing|unrelated defect]]",
             ),
         );
+        const compiler = path.join(dir, "fake-typst");
+        fs.writeFileSync(compiler, '#!/bin/sh\nfor last do :; done\n: > "$last"\n', {
+            mode: 0o755,
+        });
         const measured = await buildPdf({
             config: measuredConfig,
             book: "first",
