@@ -85,7 +85,7 @@
  * @module
  */
 
-import { isSecretReference, referenceValue } from "./secret-references.mjs";
+import { hasPrivateMarker, isSecretReference, referenceValue } from "./secret-references.mjs";
 import { sourceReferenceNames, splitPages } from "./journals.mjs";
 import { separateFootnotes } from "./content-footnotes.mjs";
 import { assertSettlementRecords, settlementNoteAddress } from "./settlement-tables.mjs";
@@ -205,6 +205,7 @@ import {
     isNoteRecord,
     isStub,
     noteFile,
+    PUBLIC_CULTURE,
     recordPath,
     resolvedCultureSource,
     setResolvedCultureSource,
@@ -962,8 +963,9 @@ function cultureTuple(value) {
  *
  * The record's `data` is replaced by a copy carrying the culture, never
  * assigned into, because the note's parsed frontmatter shares that object. The
- * record then carries the resolved culture to every pass that reads it — lint,
- * compile and site alike. A note resolving to nothing gains no `culture` key.
+ * record's `data.culture` holds the all-notes value. Public output must use
+ * the population projection, which substitutes the publicly resolved culture.
+ * A note resolving to nothing gains no `culture` key.
  *
  * @param {Array<Record<string, any>>} records - Index records, every Address a
  *   tuple. Records that are not notes are passed over.
@@ -985,6 +987,48 @@ export function resolveCultures(
     records,
     { contentPackage, contentBase, foreignRecord, problems, parsed },
 ) {
+    return resolveCulturePass(
+        records,
+        { contentPackage, contentBase, foreignRecord, problems, parsed },
+        false,
+    );
+}
+
+function resolveCulturePass(
+    records,
+    { contentPackage, contentBase, foreignRecord, problems, parsed },
+    publicPass,
+) {
+    let projected;
+    if (!publicPass) {
+        // Remove private relationships and substitute any recorded public culture.
+        projected = records.map((record) => {
+            const data = record.data;
+            if (!data || typeof data !== "object" || Array.isArray(data)) return { ...record };
+            const visible = { ...data };
+            if (Object.hasOwn(record, PUBLIC_CULTURE)) {
+                if (record[PUBLIC_CULTURE] === undefined) delete visible.culture;
+                else visible.culture = record[PUBLIC_CULTURE];
+            }
+            for (const key of ["seat", "government"])
+                if (hasPrivateMarker(visible[key])) delete visible[key];
+            return { ...record, data: visible };
+        });
+        resolveCulturePass(
+            projected,
+            {
+                contentPackage,
+                foreignRecord:
+                    foreignRecord &&
+                    ((key) => {
+                        const record = foreignRecord(key);
+                        return record && !isGmNote(record) ? record : undefined;
+                    }),
+                problems: [],
+            },
+            true,
+        );
+    }
     // Each note under every key a link may name it by: its record's canonical
     // address, and its page address in the `note` system, which is what a
     // `data.parents`, `data.seat` or `data.government` link names.
@@ -998,14 +1042,15 @@ export function resolveCultures(
                 addressKey(record.address.canonical)
             :   noteAddress(record, contentPackage)?.canonical;
         pageKey.set(record, page);
-        for (const key of [page, own]) if (key && !notes.has(key)) notes.set(key, record);
+        if (!publicPass || !isGmNote(record))
+            for (const key of [page, own]) if (key && !notes.has(key)) notes.set(key, record);
     }
     const recordOf = (value) => notes.get(addressKey(value));
 
     // The places each polity governs, read once from the places that name it.
     const governed = new Map();
     for (const record of pageKey.keys()) {
-        if (record.type !== "place") continue;
+        if (record.type !== "place" || (publicPass && isGmNote(record))) continue;
         const polity = recordOf(referenceValue(record.data?.government));
         if (!polity) continue;
         if (!governed.has(polity)) governed.set(polity, []);
@@ -1205,6 +1250,15 @@ export function resolveCultures(
             record.data = { ...record.data, culture };
         if (source) setResolvedCultureSource(record, source);
     }
+
+    if (projected)
+        for (let i = 0; i < records.length; i++) {
+            if (!isNoteRecord(records[i])) continue;
+            const publicCulture = projected[i].data?.culture;
+            if (addressKey(publicCulture) !== addressKey(records[i].data?.culture))
+                records[i][PUBLIC_CULTURE] = publicCulture;
+            else delete records[i][PUBLIC_CULTURE];
+        }
 
     findings.sort(
         (a, b) =>
@@ -3072,9 +3126,9 @@ export function emitContentIndex({ contentBase, outDir, config, publication } = 
     // The `dictionary` and `terms` relations as datafiles beside the index, for
     // `jq`, an editor or another package. Nothing in the build reads them back.
     const derived = dictionaryAndTermRows(
-        visible.map((record) => encodeAddresses(record)),
-        records.map((record) => encodeAddresses(record)),
-        { audience: "public" },
+        visible.map((record) => encodeAddresses(projectPopulationRecord(record, "public"))),
+        records.map((record) => encodeAddresses(projectPopulationRecord(record, "public"))),
+        { audience: "public", privacyRecords: records.map((record) => encodeAddresses(record)) },
     );
     const serialized = Object.fromEntries(
         ["dictionary", "terms"].map((relation) => [relation, serializeRows(derived[relation])]),

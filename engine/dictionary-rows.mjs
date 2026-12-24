@@ -57,6 +57,7 @@ import { parseAddress, readCanonicalKey, renderAddress } from "./address.mjs";
 import { glossaryLanguage } from "./glossary-language.mjs";
 import { languageNotesByCode } from "./note-language.mjs";
 import { isNoteRecord } from "./index-records.mjs";
+import { isGmNote } from "./note-vocabulary.mjs";
 import {
     parseWordClass,
     normalizedWordClass,
@@ -231,16 +232,21 @@ function refKey(value, pkg, type, types) {
  * @param {Iterable<Record<string, any>>} [all] - Every record of the package,
  *   for resolving a language or a culture through a note the audience does not
  *   see.
- * @param {{audience?: "public"|"all"}} [options] - Whose rows these are. A
+ * @param {{audience?: "public"|"all", privacyRecords?: Iterable<Record<string, any>>}} [options] - Whose rows these are. A
  *   `public` audience (the default) never cites a being through a membership
- *   marked `secret: true`; `all` does.
+ *   marked `secret: true`; `all` does. When `all` omits secret memberships,
+ *   `privacyRecords` supplies the original records for the membership check.
  * @returns {{dictionary: object[], terms: object[]}} The rows: `dictionary`
  *   sorted by language, `name_sort`, name and normalized class, `terms` by owner,
  *   `name_sort`, name and normalized class. Dictionary rows carry every column
  *   of {@link DICTIONARY_COLUMNS} except `sense` and `native`, which are present
  *   together for marked words. Terms carry every column of {@link TERM_COLUMNS}.
  */
-export function dictionaryAndTermRows(records, all = records, { audience = "public" } = {}) {
+export function dictionaryAndTermRows(
+    records,
+    all = records,
+    { audience = "public", privacyRecords } = {},
+) {
     const byKey = new Map();
     for (const record of all) {
         if (!isNoteRecord(record)) continue;
@@ -248,7 +254,7 @@ export function dictionaryAndTermRows(records, all = records, { audience = "publ
         if (key && !byKey.has(key)) byKey.set(key, record);
     }
     const visible = new Map();
-    for (const record of records) {
+    for (const record of records === all ? byKey.values() : records) {
         if (!isNoteRecord(record)) continue;
         const key = noteKey(record);
         if (key && !visible.has(key)) visible.set(key, record);
@@ -260,8 +266,15 @@ export function dictionaryAndTermRows(records, all = records, { audience = "publ
     const packages = new Set([...byKey.values()].map((record) => record.package).filter(Boolean));
     const hiddenMemberships = new Map();
     if (audience === "public") {
-        for (const [key, record] of byKey) {
-            if (record.type !== "being") continue;
+        // A caller can supply a single-use iterator for any of the record sets.
+        const originals =
+            !privacyRecords || privacyRecords === all ? byKey.values()
+            : privacyRecords === records ? visible.values()
+            : privacyRecords;
+        for (const record of originals) {
+            if (!isNoteRecord(record) || record.type !== "being") continue;
+            const key = noteKey(record);
+            if (!key) continue;
             const bodies = secretBodies(record.data?.affiliations, {
                 package: record.package,
                 types,
@@ -368,6 +381,7 @@ export function dictionaryAndTermRows(records, all = records, { audience = "publ
             seen.add(key);
             const record = byKey.get(key);
             if (!isAffiliation(record)) continue;
+            if (audience === "public" && key !== body && isGmNote(record)) continue;
             const culture = cultureOf(key);
             if (culture) out.add(culture);
             for (const parent of Array.isArray(record.data?.parents) ? record.data.parents : []) {

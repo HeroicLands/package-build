@@ -24,6 +24,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readCanonicalKey } from "../engine/address.mjs";
 import { AddressEntries, AddressLink } from "../engine/address-values.mjs";
 import { minifyHtml } from "../engine/html-minify.mjs";
+import { PUBLIC_CULTURE } from "../engine/index-records.mjs";
+import { projectPopulationRecord } from "../engine/population-values.mjs";
 import {
     loadForeignIndexes,
     markComplete,
@@ -178,6 +180,15 @@ describe("packValue", () => {
         expect(back.entries).toBeInstanceOf(AddressEntries);
         expect(readCanonicalKey(back.tuple)).toBe(back.tuple);
         expect(back.lookalike).toEqual({ "\u0000pb": "address", key: "not-an-address" });
+    });
+
+    it("retains a withheld public culture through the cache", () => {
+        const culture = readCanonicalKey("parity-note-lore-corpus");
+        const record = { data: { culture }, [PUBLIC_CULTURE]: undefined };
+        const restored: any = unpackValue(packValue(record));
+        expect(isDeepStrictEqual(restored, record)).toBe(true);
+        expect(projectPopulationRecord(restored, "public").data.culture).toBeUndefined();
+        expect(projectPopulationRecord(restored, "all").data.culture).toEqual(culture);
     });
 
     it("refuses a function rather than dropping it", () => {

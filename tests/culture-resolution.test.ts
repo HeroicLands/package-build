@@ -14,6 +14,7 @@ import {
     indexRecordsForNote,
     prepareContentIndex,
     resolveCultures,
+    serializeContentIndex,
 } from "../engine/content-index.mjs";
 import { sourceReferenceNames } from "../engine/journals.mjs";
 import { formatDiagnostic, formatLocator } from "../engine/diagnostics.mjs";
@@ -22,6 +23,9 @@ import { encodeAddresses } from "../engine/note-addresses.mjs";
 import { loadForeignIndexes, metadataFileName } from "../engine/metadata-index.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 import { openNotesDatabase } from "../engine/sql-tables.mjs";
+import { cloneAddressState } from "../engine/address-values.mjs";
+import { projectPopulationFrontmatter } from "../engine/population-values.mjs";
+import { lexicalSectionsFor } from "../engine/lexical-sections.mjs";
 
 /**
  * How each note resolves its culture, by the rules the content index applies:
@@ -477,6 +481,40 @@ describe("a place three levels below a cultured root", () => {
         expect(hamlet.data.culture).toEqual({ address: VEDYARI, anchor: null, anchorKind: null });
     });
 
+    it("omits secret-derived cultures from emitted index and terms", async () => {
+        cultures();
+        place("hiddenseat", "{culture: lore-vedyari}");
+        affiliation(
+            "crown",
+            "polity",
+            "{seat: {ref: place-hiddenseat, secret: true}, territorial_population: {actual: 1000}, glossary: [{name: Crown, definition: The ruling council.}]}",
+        );
+        note(
+            "Affiliations/gmcrown.md",
+            "type: affiliation",
+            "subType: polity",
+            "shortcode: gmcrown",
+            "tags: [gm]",
+            "data: {seat: {ref: place-hiddenseat, secret: true}, territorial_population: {actual: 1000}}",
+        );
+        const publication = await prepareContentIndex({ config: config() });
+        const emitted = emitContentIndex({ publication });
+        const rows = fs
+            .readFileSync(emitted.file, "utf8")
+            .trim()
+            .split("\n")
+            .map((line) => JSON.parse(line));
+        expect(
+            rows.find((row: any) => row.shortcode === "crown" && !row.documents).data.culture,
+        ).toBeUndefined();
+        expect(
+            rows.find((row: any) => row.shortcode === "gmcrown" && !row.documents).data.culture,
+        ).toBeUndefined();
+        const terms = fs.readFileSync(emitted.terms.file, "utf8");
+        expect(terms).toContain("Crown");
+        expect(terms).not.toContain(VEDYARI);
+    });
+
     it("writes a byte-identical index across two runs", async () => {
         tree();
         const first = fs.readFileSync(
@@ -692,6 +730,46 @@ describe("edges", () => {
         expect(cultureOf(records, "place", "hamlet")).toBe(VEDYARI);
     });
 
+    it("omits GM parents from a public glossary's cultures", () => {
+        cultures();
+        note(
+            "Affiliations/parent.md",
+            "type: affiliation",
+            "subType: polity",
+            "shortcode: parent",
+            "tags: [gm]",
+            "data: {culture: lore-vedyari}",
+        );
+        affiliation(
+            "child",
+            "polity",
+            "{parents: [affiliation-parent], glossary: [{name: Crown, definition: The ruling council.}]}",
+        );
+        const records = collect();
+        const term = (audience: "public" | "all") =>
+            lexicalSectionsFor(records, records, { audience }).get(
+                `${PKG}-note-affiliation-child`,
+            )?.[0].result.rows[0];
+        expect(term("public")).toMatchObject({ name: "Crown", cultures: [] });
+        expect(term("all")).toMatchObject({ name: "Crown", cultures: [VEDYARI] });
+    });
+
+    it("withholds culture inherited from a GM-only foreign parent", () => {
+        cultures();
+        place("hamlet", "{parents: [sohl-note-place-shire]}");
+        const foreignRecord = (key: string) =>
+            key === "sohl-note-place-shire" ?
+                { tags: ["gm"], culture: readCanonicalKey(VEDYARI) }
+            :   undefined;
+        const records = collect([], { foreignRecord });
+        const hamlet = records.find(
+            (record: any) => record.shortcode === "hamlet" && !record.documents,
+        );
+        const fm = cloneAddressState(authoredFrontmatter(hamlet));
+        expect(projectPopulationFrontmatter(fm, "public").data.culture).toBeUndefined();
+        expect(encodeAddresses(projectPopulationFrontmatter(fm, "all").data.culture)).toBe(VEDYARI);
+    });
+
     it("a local parent never asks for a foreign record", () => {
         cultures();
         place("realm", "{culture: lore-vedyari}");
@@ -705,6 +783,65 @@ describe("edges", () => {
 });
 
 describe("the frontmatter", () => {
+    it("does not expose cultures inherited through secret seats or governments in public SQL", async () => {
+        cultures();
+        place("hiddenseat", "{culture: lore-vedyari}");
+        place(
+            "hiddenholding",
+            "{culture: lore-osket, government: {ref: affiliation-crown, secret: true}}",
+        );
+        affiliation("seatpolity", "polity", "{seat: {ref: place-hiddenseat, secret: true}}");
+        affiliation(
+            "crown",
+            "polity",
+            "{glossary: [{name: Crown, definition: The ruling council.}]}",
+        );
+        affiliation("child", "polity", "{parents: [affiliation-seatpolity]}");
+        affiliation("publicpolity", "polity", "{seat: place-hiddenseat}");
+        const records = collect();
+        const sections = (audience: "public" | "all") =>
+            JSON.stringify(
+                lexicalSectionsFor(records, records, { audience }).get(
+                    `${PKG}-note-affiliation-crown`,
+                ),
+            );
+        expect(sections("public")).not.toContain(OSKET);
+        expect(sections("all")).toContain(OSKET);
+        const crown = records.find(
+            (record: any) => record.shortcode === "crown" && !record.documents,
+        );
+        const fm = cloneAddressState(authoredFrontmatter(crown));
+        expect(projectPopulationFrontmatter(fm, "public").data.culture).toBeUndefined();
+        expect(encodeAddresses(projectPopulationFrontmatter(fm, "all").data.culture)).toBe(OSKET);
+        const published = serializeContentIndex(records)
+            .trim()
+            .split("\n")
+            .map((line: string) => JSON.parse(line));
+        expect(
+            published.find((row: any) => row.shortcode === "seatpolity").data.culture,
+        ).toBeUndefined();
+        expect(
+            published.find((row: any) => row.shortcode === "crown").data.culture,
+        ).toBeUndefined();
+        for (const audience of ["public", "all"] as const) {
+            const db = await openNotesDatabase(records, { audience });
+            try {
+                const { rows } = await db.query(
+                    "SELECT shortcode, data.culture AS culture FROM notes WHERE type = 'affiliation' ORDER BY shortcode",
+                );
+                const values = Object.fromEntries(
+                    rows.map((row: any) => [row.shortcode, row.culture]),
+                );
+                expect(values.seatpolity).toBe(audience === "all" ? VEDYARI : null);
+                expect(values.child).toBe(audience === "all" ? VEDYARI : null);
+                expect(values.crown).toBe(audience === "all" ? OSKET : null);
+                expect(values.publicpolity).toBe(VEDYARI);
+            } finally {
+                await db.close();
+            }
+        }
+    });
+
     it("is not changed by resolution", () => {
         const notes = [
             {

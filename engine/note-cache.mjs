@@ -68,6 +68,7 @@ import { privateArtRoots } from "./art-inputs.mjs";
 import { assertPrivateArtRoots, masterAssetRecords } from "./art-masters.mjs";
 import { collectPackageArtMasters } from "./art-packages.mjs";
 import { formatDiagnostic } from "./diagnostics.mjs";
+import { PUBLIC_CULTURE } from "./index-records.mjs";
 import { walkMarkdownFiles, parseMarkdownFile } from "./helpers.mjs";
 import { cachedMetadataFiles, loadForeignIndexes } from "./metadata-index.mjs";
 import { configFileIn } from "./note-calendars.mjs";
@@ -161,13 +162,15 @@ function encode(value, seen, sources = false) {
         const plain = Object.getPrototypeOf(value) === null;
         // A plain object that happens to hold the tag key is wrapped, so it
         // never reads back as a typed value.
-        if (plain || Object.hasOwn(value, TAG)) {
+        if (plain || Object.hasOwn(value, TAG) || Object.hasOwn(value, PUBLIC_CULTURE)) {
             out = { [TAG]: plain ? "bare" : "object" };
             seen.set(value, out);
             out.entries = Object.entries(value).map(([key, item]) => [
                 key,
                 encode(item, seen, sources),
             ]);
+            if (Object.hasOwn(value, PUBLIC_CULTURE))
+                out.publicCulture = [encode(value[PUBLIC_CULTURE], seen, sources)];
         } else {
             out = {};
             seen.set(value, out);
@@ -243,6 +246,7 @@ function decode(value, seen) {
             const out = value[TAG] === "bare" ? Object.create(null) : {};
             seen.set(value, out);
             for (const [key, item] of value.entries) out[key] = decode(item, seen);
+            if (value.publicCulture) out[PUBLIC_CULTURE] = decode(value.publicCulture[0], seen);
             return out;
         }
         default:

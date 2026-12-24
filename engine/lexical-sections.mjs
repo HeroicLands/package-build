@@ -28,7 +28,7 @@ import { DICTIONARY_COLUMNS, TERM_COLUMNS, dictionaryAndTermRows } from "./dicti
 import { glossaryLanguage } from "./glossary-language.mjs";
 import { languageNotesByCode } from "./note-language.mjs";
 import { scanHeadingAttributes } from "./heading-attributes.mjs";
-import { isNoteRecord } from "./index-records.mjs";
+import { isNoteRecord, PUBLIC_CULTURE } from "./index-records.mjs";
 
 /** The automatic lexical sections and the authored anchors each may reuse. */
 export const LEXICAL_SECTIONS = Object.freeze(
@@ -117,8 +117,18 @@ const keyOf = (record) =>
  * @returns {Map<string, LexicalSection[]>} Sections by owning Address.
  */
 export function lexicalSectionsFor(records, all = records, { audience = "public" } = {}) {
-    const visible = encodeAddresses(records).filter(isNoteRecord);
-    const complete = encodeAddresses(all).filter(isNoteRecord);
+    const project = (items) =>
+        encodeAddresses(
+            items.map((record) => {
+                if (audience !== "public" || !Object.hasOwn(record, PUBLIC_CULTURE)) return record;
+                const data = { ...record.data };
+                if (record[PUBLIC_CULTURE] === undefined) delete data.culture;
+                else data.culture = record[PUBLIC_CULTURE];
+                return { ...record, data };
+            }),
+        ).filter(isNoteRecord);
+    const visible = project(records);
+    const complete = project(all);
     const byKey = new Map(visible.map((record) => [keyOf(record), record]));
     const languageNotes = languageNotesByCode(complete, keyOf);
     const addressContext = {
@@ -126,7 +136,10 @@ export function lexicalSectionsFor(records, all = records, { audience = "public"
         packages: new Set(complete.map((record) => record.package)),
         system: "note",
     };
-    const { dictionary, terms } = dictionaryAndTermRows(visible, complete, { audience });
+    const { dictionary, terms } = dictionaryAndTermRows(visible, complete, {
+        audience,
+        privacyRecords: audience === "public" ? encodeAddresses(all) : complete,
+    });
     const sections = new Map();
     for (const [key, record] of byKey) {
         if (!key) continue;

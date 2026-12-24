@@ -10,6 +10,7 @@ import { ITEM_FIELDS } from "../sohl/item-fields.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 import { decodeNoteAddresses } from "../engine/note-addresses.mjs";
 import { collectContentIndex, resolveCultures } from "../engine/content-index.mjs";
+import { projectPopulationRecord } from "../engine/population-values.mjs";
 import { buildLinkIndex } from "../engine/content-links.mjs";
 import { loadPackConfig } from "../engine/pack-config.mjs";
 
@@ -18,7 +19,7 @@ afterEach(() =>
     trees.splice(0).forEach((tree) => fs.rmSync(tree, { recursive: true, force: true })),
 );
 
-function cultureFixture(route: string, override?: string) {
+function cultureFixture(route: string, override?: string, extraOptions = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "private-culture-"));
     trees.push(root);
     const write = (shortcode, fields) =>
@@ -53,7 +54,7 @@ function cultureFixture(route: string, override?: string) {
         skipDirectories: [],
         problems: [],
     });
-    resolveCultures(records, { contentPackage: "demo" });
+    resolveCultures(records, { contentPackage: "demo", ...extraOptions });
     const config = {
         ...loadPackConfig(),
         contentPackage: "demo",
@@ -68,6 +69,16 @@ function cultureFixture(route: string, override?: string) {
     }).filter((finding) => finding.message.includes("GM-only"));
     return { root, records, note, findings };
 }
+
+it.each(["seat", "governed"])(
+    "does not switch %s to the public pass for an unknown option",
+    (route) => {
+        const { records } = cultureFixture(route, undefined, { publicPass: true });
+        const reader = records.find((record) => record.shortcode === "reader");
+        expect(reader.data.culture.shortcode).toBe("hidden");
+        expect(projectPopulationRecord(reader, "public").data.culture).toBeUndefined();
+    },
+);
 
 it.each(["seat", "parents", "governed"])("accepts a GM culture derived through %s", (route) => {
     const { records, note, findings } = cultureFixture(route);

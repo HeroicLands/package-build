@@ -4120,6 +4120,10 @@ The culture of a note, in order:
 5. Otherwise none. A parent or place that resolves to nothing contributes
    nothing.
 
+Public output resolves this culture using public relationships: a secret seat or
+government does not contribute, nor does a GM-only note. A private output can
+use those relationships. An explicitly stated culture remains public.
+
 A `being`, a `doc/settingguide` and a `doc/chargen` use the value they state.
 Other `lore` notes use their own value. Other note types read as none.
 

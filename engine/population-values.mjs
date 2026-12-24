@@ -15,6 +15,7 @@ import { fitsKind } from "./data-keys.mjs";
 import { publicStandings, secretBodies, readStandings, isSecretStanding } from "./standings.mjs";
 import { AddressEntries } from "./address-values.mjs";
 import { isAddressTuple, parseAddress, renderAddress, readCanonicalKey } from "./address.mjs";
+import { PUBLIC_CULTURE } from "./index-records.mjs";
 import {
     hasPrivateMarker,
     publicLocationReferences,
@@ -125,6 +126,7 @@ export function projectPopulationFrontmatter(fm, audience = "public", options = 
     populationForAudience(undefined, audience);
     if (!fm || typeof fm !== "object") return fm;
     const visible = audience === "public" ? publicSystemSkillReferences(fm, options) : { ...fm };
+    if (audience === "public") delete visible[PUBLIC_CULTURE];
     const data = fm.data;
     if (data === undefined) return visible;
     if (
@@ -135,6 +137,10 @@ export function projectPopulationFrontmatter(fm, audience = "public", options = 
     )
         throw new TypeError("Frontmatter data must be a plain map");
     const projected = audience === "public" ? publicLocationReferences(data) : { ...data };
+    if (audience === "public" && Object.hasOwn(fm, PUBLIC_CULTURE)) {
+        if (fm[PUBLIC_CULTURE] === undefined) delete projected.culture;
+        else projected.culture = fm[PUBLIC_CULTURE];
+    }
     if (audience === "public" && Object.hasOwn(data, "items")) {
         if (Array.isArray(data.items)) projected.items = visible.data.items;
         else delete projected.items;

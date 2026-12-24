@@ -158,6 +158,8 @@ export function authoredFrontmatter(record) {
     for (const [key, value] of Object.entries(record ?? {})) {
         if (!DERIVED_KEYS.includes(key)) fm[key] = value;
     }
+    if (record && Object.hasOwn(record, PUBLIC_CULTURE))
+        fm[PUBLIC_CULTURE] = record[PUBLIC_CULTURE];
     return fm;
 }
 
@@ -179,6 +181,9 @@ export function withIndexedName(fm, record) {
 }
 
 const resolvedCultureSources = new WeakMap();
+
+/** Carries the independently resolved public culture through record copies. */
+export const PUBLIC_CULTURE = Symbol("public culture");
 
 /**
  * Retain the authored cause of a resolved culture outside the published record.

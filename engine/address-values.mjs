@@ -202,5 +202,9 @@ export function cloneAddressState(value) {
     if (Array.isArray(value)) return value.map(cloneAddressState);
     if (!value || typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype)
         return value;
-    return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, cloneAddressState(v)]));
+    return Object.fromEntries(
+        Reflect.ownKeys(value)
+            .filter((key) => Object.prototype.propertyIsEnumerable.call(value, key))
+            .map((key) => [key, cloneAddressState(value[key])]),
+    );
 }

@@ -237,6 +237,18 @@ describe("a secret affiliation", () => {
             expect(usage("all")).toContain("sohl-note-being-mara");
         }));
 
+    it("keeps secret office holders private when the complete records are an iterator", () =>
+        withTree({ ...realm(), "Crown.md": crownNote({}, [{ being: "being-mara" }]) }, (root) => {
+            const records = encodeAddresses(recordsOf(root));
+            const usage = (audience: "public" | "all") =>
+                dictionaryAndTermRows(records, records.values(), { audience })
+                    .terms.filter((row: any) => row.name === "Spymaster")
+                    .flatMap((row: any) => row.usage);
+            expect(usage("public")).toContain("sohl-note-affiliation-crown");
+            expect(usage("public")).not.toContain("sohl-note-being-mara");
+            expect(usage("all")).toContain("sohl-note-being-mara");
+        }));
+
     it("publishes GM-owned glossary rows without secret membership usage", async () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), "gm-glossary-"));
         try {
