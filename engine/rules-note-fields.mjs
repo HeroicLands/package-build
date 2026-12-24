@@ -204,6 +204,10 @@ export const NOTE_FIELD_RULES = ownedBy(PIPELINE_STAGES, [
         description: "An icon master's non-AI alternative is another icon master.",
     },
     {
+        code: "art.icon-provenance-missing",
+        description: "An icon master states its creator, license and AI status in its XMP.",
+    },
+    {
         code: "art.game-icons-outside-archive",
         description: "The vendored Game-Icons directory is read only from an artwork archive.",
     },

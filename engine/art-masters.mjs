@@ -181,6 +181,47 @@ function checkIdentifiedAlternatives(identified) {
     return findings;
 }
 
+/** The XMP fields an icon master states, by the record key that carries each. */
+const ICON_PROVENANCE = Object.freeze([
+    ["creator", "dc:creator"],
+    ["license", "hl:license"],
+    ["ai", "hl:ai"],
+]);
+
+/**
+ * Refuse an icon master whose XMP leaves out its creator, licence or AI status.
+ *
+ * An icon master is published with no sidecar, so its XMP carries what a
+ * local icon's `provenance.yaml` must state: the attribution, the license and
+ * whether a machine made it.
+ *
+ * @param {Record<string, any>} record - The master's provenance record.
+ * @throws {Error} With rule `art.icon-provenance-missing`, naming each field
+ *   the record leaves out.
+ */
+function assertIconProvenance(record) {
+    const stated = {
+        creator:
+            Array.isArray(record.creator) &&
+            record.creator.some((entry) => typeof entry === "string" && entry.trim()),
+        license: typeof record.license === "string" && Boolean(record.license.trim()),
+        ai: typeof record.ai === "boolean",
+    };
+    const missing = ICON_PROVENANCE.filter(([key]) => !stated[key]).map(([, field]) => field);
+    if (!missing.length) return;
+    const named =
+        missing.length === 1 ?
+            missing[0]
+        :   `${missing.slice(0, -1).join(", ")} or ${missing[missing.length - 1]}`;
+    throw Object.assign(
+        new Error(
+            `icon master states no ${named}; an icon master states its creator in dc:creator, ` +
+                "its license in hl:license and its AI status in hl:ai",
+        ),
+        { rule: "art.icon-provenance-missing" },
+    );
+}
+
 /**
  * Rewrite each icon master's `hl:nonAiAlternative`, a repository path, as the
  * address of the icon master at that path.
@@ -366,7 +407,10 @@ export function collectArtMasters(
                     path: masterRepositoryPath(currentRoot, file),
                     sha256: masterChecksum(bytes),
                 };
-                if (!address && publication === "master" && isMasterPath(identity.path)) {
+                const recognized = publication === "master" && isMasterPath(identity.path);
+                const name = recognized ? masterIconName(identity.path) : undefined;
+                if (name) assertIconProvenance(record);
+                if (!address && recognized) {
                     const entry = {
                         file,
                         identity,
@@ -375,7 +419,6 @@ export function collectArtMasters(
                         dimensions: imageDimensions(file, path.extname(file).toLowerCase(), bytes),
                     };
                     identified.set(masterReference(identity), entry);
-                    const name = masterIconName(identity.path);
                     if (name) {
                         const icon = canonicalKey(contentPackage, "none", "icon", name);
                         register(icon, {

@@ -408,7 +408,12 @@ the master, with the warning `asset.public-superseded-by-master`.
 needs no `provenance.yaml` and no sidecar. The build reads `dc:creator` as the
 attribution, `hl:license` as the license, `hl:ai` as the AI status and
 `hl:subject` as the subject. The art repository writes `hl:license` as
-`CC-BY-SA-4.0` and `hl:ai` as `False` on every icon it draws. The icon's index
+`CC-BY-SA-4.0` and `hl:ai` as `False` on every icon it draws. An icon master
+must state `dc:creator`, `hl:license` and `hl:ai`, as a local icon's
+`provenance.yaml` states `attribution`, `license` and `ai`. A master that
+leaves one out is an error at the master, `art.icon-provenance-missing`, and
+is not an icon of the package. The XMP sits in the SVG's
+`<metadata id="hl-provenance">` element. The icon's index
 row records the master as its `source`, written as the master's repository path
 and the SHA-256 of its bytes:
 

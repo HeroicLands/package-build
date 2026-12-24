@@ -149,6 +149,83 @@ describe("an icon master of the art repository layout", () => {
         ]);
     });
 
+    it("refuses an icon master that does not state its creator, licence and AI status", () => {
+        const without = (title: string, ...elements: string[]) =>
+            Buffer.from(
+                elements.reduce(
+                    (text, element) =>
+                        text.replace(new RegExp(`\\s*<${element}>.*?</${element}>`, "su"), ""),
+                    artIcon(title).toString("utf8"),
+                ),
+            );
+        const root = writeTree({
+            "assets/masters/non-ai/icons/anvil.svg": without("Anvil", "dc:creator"),
+            "assets/masters/non-ai/icons/bell.svg": without("Bell", "hl:license"),
+            "assets/masters/non-ai/icons/cart.svg": without("Cart", "hl:ai"),
+            "assets/masters/non-ai/icons/drum.svg": without(
+                "Drum",
+                "dc:creator",
+                "hl:license",
+                "hl:ai",
+            ),
+            "assets/masters/non-ai/icons/kentra-emblem.svg": without("Kentra", "hl:license"),
+            "assets/masters/non-ai/icons/oar.svg": artIcon("Oar"),
+        });
+        const collected = collectArtMasters([root], "sample");
+        const icon = (name: string) => path.join(root, `assets/masters/non-ai/icons/${name}.svg`);
+        expect(
+            collected.findings.map(({ file, rule, message }: any) => ({ file, rule, message })),
+        ).toEqual([
+            {
+                file: icon("anvil"),
+                rule: "art.icon-provenance-missing",
+                message:
+                    "icon master states no dc:creator; an icon master states its creator in dc:creator, its license in hl:license and its AI status in hl:ai",
+            },
+            {
+                file: icon("bell"),
+                rule: "art.icon-provenance-missing",
+                message:
+                    "icon master states no hl:license; an icon master states its creator in dc:creator, its license in hl:license and its AI status in hl:ai",
+            },
+            {
+                file: icon("cart"),
+                rule: "art.icon-provenance-missing",
+                message:
+                    "icon master states no hl:ai; an icon master states its creator in dc:creator, its license in hl:license and its AI status in hl:ai",
+            },
+            {
+                file: icon("drum"),
+                rule: "art.icon-provenance-missing",
+                message:
+                    "icon master states no dc:creator, hl:license or hl:ai; an icon master states its creator in dc:creator, its license in hl:license and its AI status in hl:ai",
+            },
+        ]);
+        expect([...collected.masters.keys()]).toEqual(["sample-none-icon-oar"]);
+        expect(collected.identified.size).toBe(2);
+    });
+
+    it("refuses an addressed icon master that does not state its creator, licence and AI status", () => {
+        const addressed = (text: string) =>
+            Buffer.from(
+                text.replace(
+                    "<hl:kind>icon</hl:kind>",
+                    "<hl:kind>icon</hl:kind>\n   <hl:address>sample-none-icon-anvil</hl:address>",
+                ),
+            );
+        const stripped = artIcon("Anvil")
+            .toString("utf8")
+            .replace(/\s*<dc:creator>.*?<\/dc:creator>/su, "");
+        const root = writeTree({
+            "assets/masters/non-ai/icons/anvil.svg": addressed(stripped),
+        });
+        const collected = collectArtMasters([root], "sample");
+        expect(collected.findings.map(({ rule }: any) => rule)).toEqual([
+            "art.icon-provenance-missing",
+        ]);
+        expect(collected.masters.size).toBe(0);
+    });
+
     it("addresses an AI icon's alternative as an icon, and refuses one that is not an icon", () => {
         const root = writeTree({
             "assets/masters/ai/icons/drawn.svg": artIcon("Drawn", {
