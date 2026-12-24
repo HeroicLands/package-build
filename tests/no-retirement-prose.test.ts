@@ -31,6 +31,16 @@ const ALLOWLIST: { file: string; line: RegExp; reason: string }[] = [
         reason: "Names the English name-form diagnostic rule.",
     },
     {
+        file: "engine/english-names.mjs",
+        line: /\bRETIRED_KEYS\b/,
+        reason: "Lists the English name keys the `english.retired-key` rule refuses.",
+    },
+    {
+        file: "engine/english-names.mjs",
+        line: /^\s*`\\`data\.english\.\$\{key\}\\` is retired; ` \+$/,
+        reason: "States the `english.retired-key` finding.",
+    },
+    {
         file: "engine/rules-names-and-references.mjs",
         line: /^\s*code: "english\.retired-key",$/,
         reason: "Declares the English name-form diagnostic rule.",

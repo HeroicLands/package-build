@@ -206,8 +206,14 @@ export function checkItemModel(note, model, path, index) {
                         rel.itemCatalog === true &&
                         (rel.contentPackage ?? rel.id) === tuple.package,
                 );
-            if (catalogue && mapsNoteType(map, tuple.type, "Item") && index.addressHit(document))
-                return [];
+            if (catalogue && mapsNoteType(map, tuple.type, "Item")) {
+                if (index.addressHit(document)) return [];
+                return fail(
+                    "item.model-unresolved",
+                    `names \`${document}\`, which does not resolve in the item catalogue of ` +
+                        `\`${tuple.package}\`; correct the Address`,
+                );
+            }
         }
     }
     const systems = systemPackages(config);

@@ -208,7 +208,12 @@ describe("vehicle actor compilation", () => {
                 },
                 {
                     items: [
-                        { key: "a", type: "weapongear" },
+                        {
+                            key: "a",
+                            type: "weapongear",
+                            name: "Cargo",
+                            system: { shortcode: "cargo" },
+                        },
                         { type: "weapongear", name: "Spare", system: { shortcode: "spare" } },
                     ],
                 },

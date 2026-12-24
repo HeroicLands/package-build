@@ -88,6 +88,8 @@ name:
 
     // A note that happens to be called `README.md`. The filename
     // decides nothing: it is addressed by `(type, shortcode)` like any other.
+    // Each note here has prose, because a note with an empty body is a stub
+    // and carries no Address.
     note(
         "Rules/README.md",
         `type: doc
@@ -96,6 +98,7 @@ shortcode: rulesidx
 id: cccccccccccccccc
 name:
     full: The Rules`,
+        "The rules, in order.\n",
     );
 
     // A second `doc`, to pin that an ordinary note is addressed by
@@ -108,6 +111,7 @@ shortcode: creatures
 id: dddddddddddddddd
 name:
     full: Creatures`,
+        "The creatures of the setting.\n",
     );
 
     // A `doc` with no subtype. Read as having no section it has no address;
@@ -119,6 +123,7 @@ shortcode: homeless
 id: 1111111111111111
 name:
     full: Homeless`,
+        "A page filed under no section.\n",
     );
 });
 

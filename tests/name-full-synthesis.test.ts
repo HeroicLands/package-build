@@ -239,7 +239,7 @@ describe("deprecated non-English name lists", () => {
         ).toContain(`name.${FIRST}: {"full":"Vileira","aliases":["Vileir"]}`);
         expect(
             deprecated.find((finding) => finding.message.includes("on empty"))?.message,
-        ).toContain(`name.${FIRST}: {"aliases":[]}`);
+        ).toContain("remove the empty entry");
         expect(recordOf(records, "folk").name[FIRST]).toEqual(["Vileira", "Vileir"]);
     });
 });

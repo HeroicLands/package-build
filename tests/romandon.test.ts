@@ -607,7 +607,7 @@ describe("rendered body text", () => {
     it("keeps a Foundry link intact when a common name is the whole label", () => {
         const link = "@UUID[JournalEntry.abc]{Dun}";
         expect(foundry(link)).toContain(`<span class="rmn">${link}</span>`);
-        expect(foundry("@UUID[JournalEntry.abc]{Tantsou}")).not.toContain(ROMANDON_CLASS);
+        expect(foundry("@UUID[JournalEntry.abc]{The Gate}")).not.toContain(ROMANDON_CLASS);
         expect(foundry("@UUID[JournalEntry.abc]{Dun Valley}")).not.toContain(ROMANDON_CLASS);
     });
 
@@ -647,7 +647,7 @@ describe("rendered body text", () => {
             `[${link}](https://example.org/)`,
             '<a href="https://example.org/">' + link + "</a>",
             "@UUID[JournalEntry.abc]{Dun *Valley*}",
-            "@UUID[JournalEntry.abc]{Tantsou Valley}",
+            "@UUID[JournalEntry.abc]{The Gate Valley}",
             "@Compendium[demo.notes.abc]{Dun Valley}",
             "@Embed[JournalEntry.abc]{Dun Valley}",
             `@Embed[JournalEntry.abc]{${link}}`,

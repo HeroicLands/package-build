@@ -1,5 +1,7 @@
 ---
-"@heroiclands/package-build": minor
+"@heroiclands/package-build": patch
 ---
 
-English pronunciation blocks accept only a reading. State a demonym in the note’s name.
+**Content and notes**
+
+- English pronunciation blocks accept only a reading, so state a demonym in the note’s name.

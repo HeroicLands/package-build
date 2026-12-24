@@ -209,18 +209,21 @@ describe("an undeclared top-level key", () => {
 /**
  * The top-level properties a pass may read although no note writes them.
  *
- * Three, and each is a fact about the toolchain rather than a key an author
- * may author — which is what makes the scan below provable rather than a list
- * of exceptions that grows:
+ * Each is a fact about the toolchain rather than a key an author may author,
+ * which is what makes the scan below provable rather than a list of exceptions
+ * that grows:
  *
  * - `id` is **derived**. `resolveNoteId` fills it in on the parsed frontmatter
  *   before any pass sees it, so forty-odd readers consult a value no note
  *   wrote.
+ * - `authoredItems` is **derived**. The content index captures a note's
+ *   `data.items` entries as written, and the compiler copies them onto an
+ *   actor's frontmatter so each system resolves the list independently.
  * - `package` and `folder` are **refused by name**. Each has one reader, whose
  *   whole job is to throw — a compile does not run the frontmatter lint, so
  *   without them a note carrying either key would compile silently.
  */
-const READABLE_WITHOUT_DECLARATION = Object.freeze(["id", "package", "folder"]);
+const READABLE_WITHOUT_DECLARATION = Object.freeze(["id", "authoredItems", "package", "folder"]);
 
 /** Every `.mjs` under the directories a build runs from. */
 function sources(): string[] {

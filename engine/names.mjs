@@ -275,6 +275,8 @@ const spellingKey = (text) => normalizeName(withoutArticle(text));
  * Index accepted spellings and the forms that supply them. Diacritic folds
  * locate candidates, while the exact keys decide whether a spelling is valid.
  * @param {object} options - Captured local and published dependency metadata.
+ * @param {readonly object[]} options.records - Captured local records.
+ * @param {ReturnType<typeof import("./content-links.mjs").buildLinkIndex>} options.index - Captured address space.
  * @returns {{
  *   match: (text: string, owner?: {key: string}, kind?: NameKind) =>
  *     {declared?: string, replacement?: string}|undefined,

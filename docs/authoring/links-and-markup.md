@@ -124,7 +124,8 @@ Lint warns with `names.undeclared-form` when an identifiable name differs
 from a declared form in its diacritics. A link or `ref` identifies the
 owning note. Unlinked text needs a unique match. The warning shows the
 declaration and the spelling to use. Code, verse, `lang=` and `enc=`
-runs, secret titles, retired rows and language lexicon registers are exempt.
+runs, secret titles and the lexicon registers of a language note, such as
+`data.retired`, are exempt.
 
 ### The first use is bold
 

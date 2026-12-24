@@ -41,7 +41,7 @@
  */
 
 import { loadPackConfig } from "./pack-config.mjs";
-import { resolveImg } from "./helpers.mjs";
+import { resolveImg } from "./foundry-img.mjs";
 
 /**
  * Every content type that compiles into an item — and therefore into an item
@@ -100,7 +100,16 @@ function lookup(what, table, type, system, config) {
     return /** @type {Record<string, unknown>} */ (config[table])[type];
 }
 
-/** Whether this system has a builder for the content type. */
+/**
+ * Whether the configuration registers a builder for an item type.
+ *
+ * @param {string} type - The note's `type` frontmatter.
+ * @param {string} [system] - The system asking, where a build declares more
+ *   than one registry. Omitted, a type only one registry declares still
+ *   resolves; a contested one throws rather than picking a side.
+ * @param {object} [config] - The captured build configuration; defaults to the loaded configuration.
+ * @returns {boolean} Whether a builder function is registered for `type`.
+ */
 export function hasItemBuilder(type, system, config = loadPackConfig()) {
     return typeof lookup("builder", "itemBuilders", type, system, config) === "function";
 }

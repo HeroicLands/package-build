@@ -1678,6 +1678,8 @@ export function lintNote(
                 fm.subType,
                 note.lang ?? fm.data?.lang,
             )) {
+                // A key refused above holds no name form to spell.
+                if (!allowed.has(path[0]) && !codes.has(path[0])) continue;
                 const problem = romandonNameProblem(value);
                 if (problem)
                     findings.push({

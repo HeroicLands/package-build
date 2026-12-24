@@ -681,6 +681,9 @@ export function createFirstUseChecker({
 /**
  * Warn about visible names whose diacritics differ from a declaration.
  * @param {object} options - The local records and dependency-aware link index.
+ * @param {readonly object[]} options.records - Captured local records.
+ * @param {ReturnType<typeof import("./content-links.mjs").buildLinkIndex>} options.index - Captured address space.
+ * @param {import("./names.mjs").NameCatalog} [options.catalog] - Shared name lookups; built from the records and index when omitted.
  * @returns {(note: {file: string, raw: string}) => Array<{file: string, line: number, column: number, severity: "warning", rule: string, message: string}>} Located warnings.
  */
 export function createNameFormChecker({
