@@ -1,5 +1,17 @@
 # @heroiclands/package-build
 
+## 25.13.28
+
+**Content and notes**
+
+- Authors of gear notes no longer see a lint or compile error when `data.craft.skill` names a skill that no note declares, or that several dependencies publish; the gear compiles without derived expenses. A single GM-only skill still fails public output.
+
+**Builds and commands**
+
+- Authors see a warning, never a failed build, for a missing, unlabelled or unresolved reference, an unknown word, a failed table query or an unembeddable actor item, and a whole-corpus nightly run reports them.
+- A maintainer whose configured exception matches nothing or suppresses nothing now sees a `config.exception-unmatched` or `config.exception-unused` warning naming the entry, and the command still passes.
+- A `packFolder` address that matches no folder note files the document at the pack root with one warning naming the address, instead of failing the build.
+
 ## 25.13.27
 
 **Languages and scripts**
