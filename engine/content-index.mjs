@@ -2185,6 +2185,9 @@ export function indexRecordsFor({
     ) {
         const collected = collectPackageArtMasters(resolved.art.masterRoots ?? [], resolved, {
             componentRoots: resolved.art.componentRoots,
+            contentBase: contentBase ?? resolved.paths.content,
+            assetsBase: assetsBase ?? resolved.paths.assets,
+            skipDirectories: skipDirectories ?? resolved.skipDirectories,
         });
         if (problems) problems.push(...collected.findings);
         else publicationProblems(collected.findings);

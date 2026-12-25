@@ -485,6 +485,18 @@ describe("an icon from an artwork archive", () => {
         const f = setup({
             extra: { "assets/masters/ai/icons/drawn.svg": artIcon("Drawn", { ai: "True" }) },
         });
+        fs.writeFileSync(
+            path.join(f.root, "assets/content/drawn.md"),
+            note(
+                {
+                    type: "being",
+                    shortcode: "drawn",
+                    name: { full: "Drawn" },
+                    data: { icon: "icon-drawn" },
+                },
+                "Drawn.",
+            ),
+        );
         const session = await createContentSession({ config: f.config });
         try {
             expect(session.problems).toEqual([
@@ -493,6 +505,19 @@ describe("an icon from an artwork archive", () => {
                     file: expect.stringMatching(/assets\/masters\/ai\/icons\/drawn\.svg$/u),
                 }),
             ]);
+        } finally {
+            await session.dispose();
+        }
+    });
+
+    it("neither publishes nor checks an AI icon no note names", async () => {
+        const f = setup({
+            extra: { "assets/masters/ai/icons/drawn.svg": artIcon("Drawn", { ai: "True" }) },
+        });
+        const session = await createContentSession({ config: f.config });
+        try {
+            expect(session.problems).toEqual([]);
+            expect(session.masters.has("sample-none-icon-drawn")).toBe(false);
         } finally {
             await session.dispose();
         }

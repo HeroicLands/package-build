@@ -126,6 +126,10 @@ Screen books render their own JPEG artwork from masters at 150 DPI and quality 7
 
 The repository keeps every picture; the Foundry package carries a filtered copy, laid out flat. A picture ships unless its record says `ai: true`, and only when its license is one of `LicenseRef-PublicDomain`, `CC0-1.0`, `CC0`, `CC-BY-3.0`, `CC-BY-4.0`, `CC-BY-SA-3.0`, `CC-BY-SA-4.0` or `LicenseRef-NounProject-Pro`, together with any license the package adds under `packageBuild.shippingLicenses`. A shipped picture sits at `icons/<basename>` or `images/<basename>` at the package root, whatever directories it is kept in here, and the package's asset set, `asset-sets/default.json`, lists what it ships. A `packageBuild.assets` row may copy other files under `icons/` or `images/`; the shipped pictures are written beside them, and a row's file at the same path as a shipped picture is an error.
 
+An icon master or a vendored Game-Icons icon from an artwork archive ships only when the package names it; see [Icons from an artwork archive](#icons-from-an-artwork-archive).
+
+Each entry of the asset set credits its picture under `credit`: the creators its provenance names, its license, and its source. The source is the provenance's own source, such as a Game-Icons contributor's page, or the picture's master reference when the provenance names none. A picture whose terms require a licence text, such as a Game-Icons icon, also names that text's path in the package, and the package carries the text there. The release's `icons.zip` and `images.zip` hold the same asset set, and `icons.zip` holds each licence text its icons name.
+
 A note may still name a picture the package does not ship. For known-AI masters, its compiled document draws the declared non-AI alternative. Other exclusions, such as a human-made picture whose license does not permit shipping, use the package's stand-in — `icons/missing.<ext>` or `images/missing.<ext>`, which you provide as an ordinary human-made picture licensed to ship, addressed `<package>-none-icon-missing` and `<package>-none-image-missing` — and keeps the real picture's address, so a world that holds the real file can point back at it. A picture requiring a stand-in fails the build at the note when its package ships no stand-in of that type. See [what a package ships](../reference/format-details.md#what-a-package-ships).
 
 **A hero image is 1792×768.** `data.banner` fills one fixed strip wherever it is drawn, so every banner is cut to that size and a picture of any other size is a finding naming both sizes — resize the picture to match. That is the one size any art field requires.
@@ -378,7 +382,8 @@ has its own directory.
 A build uses a directory that holds its completion marker as it is. It
 downloads nothing, hashes nothing and extracts nothing. It reads the masters
 under `files/`, and only those vendored icons that its notes and
-`art.gameIcons.include` name.
+`art.gameIcons.include` name. It ships only the icon masters that its notes and
+`art.icons.include` name.
 
 When the directory is missing, the build creates it in five steps:
 
@@ -455,8 +460,9 @@ art:
 ```
 
 **Names.** Every master under an `icons/` directory of `assets/masters/ai/` or
-`assets/masters/non-ai/` is an icon of the consuming package. Its name is the
-file name without the extension. Directories between `icons/` and the file do
+`assets/masters/non-ai/` is an icon master. An icon master that the package
+ships is an icon of the consuming package. Its name is the file name without
+the extension. Directories between `icons/` and the file do
 not enter the name. A package `sample` that declares the archive above gets
 `assets/masters/non-ai/icons/anvil.svg` as `sample-none-icon-anvil`. A note
 names it the way it names a local icon:
@@ -472,7 +478,7 @@ data:
 
 A file name that is not lowercase letters and digits cannot be a shortcode, so
 such a master is not an icon. An image recipe can still name it as a master.
-Two icon masters with one name are both errors, `art.master-address-duplicate`.
+Two shipped icon masters with one name are both errors, `art.master-address-duplicate`.
 A local file at `assets/icons/<name>.<ext>` with the same name is replaced by
 the master, with the warning `asset.public-superseded-by-master`.
 
@@ -493,9 +499,49 @@ and the SHA-256 of its bytes:
 assets/masters/non-ai/icons/anvil.svg#sha256:<64 lowercase hex digits>
 ```
 
-**Shipping.** An icon master follows the same rules as a local icon. It ships in
-the Foundry package at `icons/<name>.svg` unless it is AI-made or its license is
-not on the shipping list. The package's asset set lists it, the website ZIP
+**Shipping named icons.** By default, the package ships only the icon masters
+it names. The other icon masters of the release do not enter the package, its
+index, its asset set or the website ZIP. The package names an icon master in
+these places:
+
+- a note's art slot, as a bare name such as `data.icon: anvil`;
+- a note's frontmatter or body, as `icon-<name>`, the complete address
+  `sample-none-icon-<name>`, or the deployed path `icons/<name>.svg`,
+  `icons/<name>.webp` or `icons/<name>.jpg`, bare or under
+  `sample/assets/`;
+- the configuration file, in the same forms;
+- the default image that an item type pairs with its builder in
+  `itemBuilders`.
+
+Only a name of the package's own icon counts. An address or pathname of
+another package names nothing here. `sohl-none-icon-armor` does not ship an
+icon master named `armor`. The Foundry build, the content index and the note
+tree all apply the same rule.
+
+The build reads every note under the content tree, item notes included. List
+an icon that another package needs, and that no note names, under
+[`art.icons.include`](../configuration.md#articons). A package that wants every
+icon master sets `ship: all`:
+
+```yaml
+art:
+  icons:
+    ship: all
+```
+
+The kinds of picture follow different shipping rules:
+
+| Picture                                                      | Ships                                           |
+| ------------------------------------------------------------ | ----------------------------------------------- |
+| An icon master under `assets/masters/ai/` or `non-ai/` icons | when named, or every one under `art.icons`      |
+| A vendored Game-Icons icon                                   | when named, or every one under `art.gameIcons`  |
+| A local picture under `assets/icons/` or `assets/images/`    | always, subject to its provenance               |
+| A master that carries its own Address, and an image master   | always, subject to its provenance               |
+| An image recipe's picture                                    | always, subject to the provenance of its master |
+
+**Shipping.** A shipped icon master follows the same rules as a local icon. It
+ships in the Foundry package at `icons/<name>.svg` unless it is AI-made or its
+license is not on the shipping list. The package's asset set lists it, the website ZIP
 holds it, and the book draws it from the master. The build writes a public copy
 of the master with the creator, rights and AI status, and without the master's
 description or processing notes. The Foundry stage and the website ZIP pass that
@@ -503,10 +549,12 @@ copy through [`packageBuild.assetTransform`](../configuration.md#packagebuildass
 so an icon from an archive is themed the same way as a local icon.
 
 **AI icons.** An AI icon master names its non-AI alternative in
-`hl:nonAiAlternative` by repository path. An AI icon with no alternative is an
-error at the master, `art.alternative-required`, because the package publishes
-it. The other masters of the release need none. The alternative must be another icon master. The build records it as that
-icon's address. An alternative that is not an icon master is an error at the
+`hl:nonAiAlternative` by repository path. A shipped AI icon with no
+alternative is an error at the master, `art.alternative-required`, because the
+package publishes it. An AI icon master that the package does not ship needs
+none, and neither do the other masters of the release. The alternative must be
+another icon master. The package ships the alternative with the AI icon, and
+the build records it as that icon's address. An alternative that is not an icon master is an error at the
 master, `art.icon-alternative-not-icon`.
 
 **A missing icon.** An art slot that names an icon no local file or master
@@ -551,9 +599,11 @@ data:
 
 **Shipping named icons.** By default, the build ships each vendored icon that
 a note or the configuration file names. A name can be `icon-<shortcode>`, the
-icon's complete address, or its deployed path, `icons/<shortcode>.svg`. The build
-reads every note under the content tree, including item notes. It also ships
-every icon master under `assets/masters/ai/icons/` or `assets/masters/non-ai/icons/`.
+icon's complete address, its deployed path, `icons/<shortcode>.svg`, or a bare
+shortcode in an art slot. A name of another package's icon names nothing. The build
+reads every note under the content tree, including item notes, and the default
+image of each item type. Icon masters follow the same rule under
+[`art.icons`](../configuration.md#articons).
 
 **Sharing icons with other packages.** If another package needs an icon that
 your notes never use, list its shortcode under
@@ -609,6 +659,10 @@ vendored file's repository path and the SHA-256 of its bytes:
 ```text
 assets/vendor/game-icons/lorc/bolas.svg#sha256:<64 lowercase hex digits>
 ```
+
+A package that ships any vendored icon carries the text of `license.txt` at
+`licenses/game-icons.txt`, and each such icon's credit in the asset set names
+that file.
 
 `license.txt` must state the sentence "Icons provided under the Creative
 Commons 3.0 BY or CC0 if mentioned below.", which sets the terms of every icon.

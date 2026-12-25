@@ -186,6 +186,15 @@ export const CLI_DIAGNOSTIC_RULES = ownedBy(
         },
         { code: "config.art-roots-overlap", description: "Artwork roots do not overlap." },
         {
+            code: "config.art-icons-ship",
+            description: "The icon master shipping option is `named` or `all`.",
+        },
+        {
+            code: "config.art-icons-include",
+            description:
+                "Each extra icon names a unique icon master of the artwork inputs and requires named shipping.",
+        },
+        {
             code: "config.art-game-icons-ship",
             description: "The Game-Icons shipping option is `named` or `all`.",
         },

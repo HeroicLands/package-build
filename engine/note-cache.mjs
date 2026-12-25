@@ -991,6 +991,8 @@ async function readTree(config, { cache, toolchain, loadForeign, prepareTables }
     const before = cache ? packageFingerprint(config) : "";
     const art = collectPackageArtMasters(config.art?.masterRoots ?? [], config, {
         componentRoots: config.art?.componentRoots ?? [],
+        contentBase,
+        skipDirectories,
     });
     if (art.findings.length) throw new Error(art.findings.map(formatDiagnostic).join("\n"));
     const masterRecords = masterAssetRecords(art.masters);

@@ -156,13 +156,99 @@ describe("the vendored Game-Icons collection", () => {
     });
 
     it("finds the icons a source names by address or by deployed path", () => {
+        expect(
+            [
+                ...referencedIconShortcodes(
+                    {
+                        notes: [
+                            "---\ndata:\n  icon: icon-lorcbolas\n---\n",
+                            "![[icon-delapouitestairs|Stairs]] and sample-none-icon-lucasmsbelt",
+                        ],
+                        texts: [
+                            "img: sample/assets/icons/zeromancerheartminus.svg; lexicon-word is not one",
+                        ],
+                    },
+                    { contentPackage: "sample" },
+                ),
+            ].sort(),
+        ).toEqual(["delapouitestairs", "lorcbolas", "lucasmsbelt", "zeromancerheartminus"]);
+    });
+
+    it("reads a bare art-slot value as the package's own icon", () => {
+        expect(
+            [
+                ...referencedIconShortcodes(
+                    {
+                        notes: [
+                            "---\ntype: being\ndata:\n  icon: anvil\n  tokenIcon: bobcat\n---\nA smith.\n",
+                        ],
+                    },
+                    { contentPackage: "sample" },
+                ),
+            ].sort(),
+        ).toEqual(["anvil", "bobcat"]);
+    });
+
+    it("reads an art slot in every YAML form the frontmatter may take", () => {
+        const named = (note: string) => [
+            ...referencedIconShortcodes({ notes: [note] }, { contentPackage: "sample" }),
+        ];
+        expect(named("---\ndata: {icon: anvil}\n---\n")).toEqual(["anvil"]);
+        expect(named('---\ndata:\n  "icon": anvil\n---\n')).toEqual(["anvil"]);
+        expect(named("---\ndata:\n  'tokenIcon': bobcat\n---\n")).toEqual(["bobcat"]);
+        expect(named('---\ndata:\n  icon: "anvil"\n---\n')).toEqual(["anvil"]);
+        expect(named('---\n"data": {"\\x69con": anvil}\n---\n')).toEqual(["anvil"]);
+        expect(named("---\ndata:\n  icon:\n    anvil\n---\n")).toEqual(["anvil"]);
+        expect(named("---\ndata:\n  icon: anvil\n---\n")).toEqual(["anvil"]);
+    });
+
+    it("reads the art an entry of data.items sets", () => {
+        expect(
+            [
+                ...referencedIconShortcodes(
+                    {
+                        notes: [
+                            "---\ntype: being\ndata:\n  items: [{name: Hammer, img: anvil}, {name: Cap, data: {icon: helmet}}]\n---\n",
+                            '---\ndata:\n  items:\n    - name: Rope\n      img: "coil"\n---\n',
+                        ],
+                    },
+                    { contentPackage: "sample" },
+                ),
+            ].sort(),
+        ).toEqual(["anvil", "coil", "helmet"]);
+    });
+
+    it("reads the bare icon-<shortcode> form wherever a reference starts", () => {
+        const named = (sources: { notes?: string[]; texts?: string[] }) =>
+            [...referencedIconShortcodes(sources, { contentPackage: "sample" })].sort();
+        expect(named({ texts: ["itemTypes:\n  gear:\n    img: icon-cart\n"] })).toEqual(["cart"]);
+        expect(named({ texts: ['{"defaultImage":"icon-cart"}'] })).toEqual(["cart"]);
+        expect(named({ texts: ["icon-cart"] })).toEqual(["cart"]);
+        expect(
+            named({
+                texts: ["a=icon-anvil, (icon-bobcat) [icon-coil] 'icon-helmet' x:icon-rope"],
+            }),
+        ).toEqual(["anvil", "bobcat", "coil", "helmet", "rope"]);
+        expect(
+            named({ notes: ["---\nsummary: drawn as icon-cart\n---\nSee icon-anvil.\n"] }),
+        ).toEqual(["anvil", "cart"]);
+        expect(
+            named({ texts: ["lexicon-word, sohl-none-icon-cart, assets/icon-cart.svg"] }),
+        ).toEqual([]);
+    });
+
+    it("selects nothing for another package's icon address or pathname", () => {
         expect([
-            ...referencedIconShortcodes([
-                "data:\n  icon: icon-lorcbolas\n",
-                "![[icon-delapouitestairs|Stairs]] and sample-none-icon-lucasmsbelt",
-                "img: sample/icons/zeromancerheartminus.svg; lexicon-word is not one",
-            ]),
-        ]).toEqual(["lorcbolas", "delapouitestairs", "lucasmsbelt", "zeromancerheartminus"]);
+            ...referencedIconShortcodes(
+                {
+                    notes: [
+                        "---\ndata:\n  icon: sohl-none-icon-armor\n---\n![[sohl-none-icon-shield]]\n",
+                    ],
+                    texts: ["sohl/assets/icons/sword.svg", "sohl-none-icon-helm", "icons/axe.svg"],
+                },
+                { contentPackage: "sample" },
+            ),
+        ]).toEqual(["axe"]);
     });
 });
 

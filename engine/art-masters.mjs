@@ -159,16 +159,46 @@ function screenFormatFields(file, format, bytes) {
  * Whether an identified master is one the package publishes as an asset of
  * its own.
  *
- * Only an icon master is: it joins `masters` as an icon of the consuming
- * package. Every other identified master is a source an image recipe may name,
- * and the recipe's picture is what the package publishes, so its non-AI
- * alternative is neither required nor checked.
+ * Only a shipped icon master is: it joins `masters` as an icon of the
+ * consuming package. Every other identified master is a source an image recipe
+ * may name, and the recipe's picture is what the package publishes, so its
+ * non-AI alternative is neither required nor checked.
  *
  * @param {{identity: {path: string}}} master - An identified master.
+ * @param {ReadonlySet<string> | "all"} shipped - The icon names the package
+ *   ships, or `"all"`.
  * @returns {boolean} True for a published master.
  */
-function publishesIdentified(master) {
-    return masterIconName(master.identity.path) !== null;
+function publishesIdentified(master, shipped) {
+    const name = masterIconName(master.identity.path);
+    return name !== null && (shipped === "all" || shipped.has(name));
+}
+
+/**
+ * The icon masters a package ships: the names it references, and the non-AI
+ * alternative of each shipped icon, followed until no further icon is added.
+ *
+ * @param {readonly {name: string, entry: {record: Record<string, any>}}[]} candidates - The icon masters read.
+ * @param {ReadonlySet<string> | "all"} referenced - The icon names the package
+ *   names, or `"all"`.
+ * @returns {ReadonlySet<string> | "all"} The names shipped, or `"all"`.
+ */
+function shippedIconNames(candidates, referenced) {
+    if (referenced === "all") return "all";
+    const shipped = new Set(referenced);
+    let added = true;
+    while (added) {
+        added = false;
+        for (const { name, entry } of candidates) {
+            if (!shipped.has(name)) continue;
+            const alternative = masterIconName(entry.record.nonAiAlternative);
+            if (alternative && !shipped.has(alternative)) {
+                shipped.add(alternative);
+                added = true;
+            }
+        }
+    }
+    return shipped;
 }
 
 /**
@@ -179,15 +209,16 @@ function publishesIdentified(master) {
  * checked.
  *
  * @param {Map<string, {file: string, identity: {path: string}, record: Record<string, any>}>} identified Identified masters.
+ * @param {ReadonlySet<string> | "all"} shipped - The icon names the package ships.
  * @returns {object[]} Findings at the master naming the alternative.
  */
-function checkIdentifiedAlternatives(identified) {
+function checkIdentifiedAlternatives(identified, shipped) {
     const byPath = new Map(
         [...identified.values()].map((master) => [master.identity.path, master]),
     );
     const findings = [];
     for (const master of identified.values()) {
-        if (!publishesIdentified(master)) continue;
+        if (!publishesIdentified(master, shipped)) continue;
         const alternative = master.record.nonAiAlternative;
         if (alternative === undefined) {
             if (provenanceAi(master.record) === true)
@@ -324,11 +355,15 @@ function addressIconAlternatives(masters, contentPackage) {
  * master keeps its address.
  *
  * An identified master under an `icons/` directory whose file stem is a
- * shortcode is also an icon of the consuming package: it joins `masters` as
- * `<contentPackage>-none-icon-<stem>`, with the master's own provenance, its
- * `identity` and `artIcon` set. Its `hl:nonAiAlternative` must name another
- * icon master, and joins the record as that icon's address. Two icon masters
- * with one stem, or an icon master and an addressed master with one address,
+ * shortcode is an **icon master**, and every icon master must state its
+ * creator, licence and AI status. A shipped icon master is also an icon of the
+ * consuming package: it joins `masters` as `<contentPackage>-none-icon-<stem>`,
+ * with the master's own provenance, its `identity` and `artIcon` set. The
+ * shipped icon masters are those `icons.referenced` names, with the non-AI
+ * alternative of each shipped icon; without `icons`, every icon master ships.
+ * A shipped icon's `hl:nonAiAlternative` must name another icon master, and
+ * joins the record as that icon's address. Two shipped icon masters with one
+ * stem, or a shipped icon master and an addressed master with one address,
  * are duplicate addresses.
  *
  * A master's address names the consuming package or one of the picture
@@ -347,16 +382,17 @@ function addressIconAlternatives(masters, contentPackage) {
  *
  * @param {readonly string[]} roots Private input directories.
  * @param {string} contentPackage The package owning the inputs.
- * @param {{componentRoots?: readonly string[], dependencyPackages?: Iterable<string>, gameIcons?: {scratch: ReadonlyMap<string, string>, referenced: ReadonlySet<string> | "all"}}} [options]
+ * @param {{componentRoots?: readonly string[], dependencyPackages?: Iterable<string>, icons?: {referenced: ReadonlySet<string> | "all"}, gameIcons?: {scratch: ReadonlyMap<string, string>, referenced: ReadonlySet<string> | "all"}}} [options]
  *   Unpublished component input roots, the picture packages whose masters
- *   this package accepts, and the private directory of each archive root and
- *   the icon shortcodes the package names.
+ *   this package accepts, the icon master names the package ships, and the
+ *   private directory of each archive root and the vendored icon shortcodes
+ *   the package names.
  * @returns {{identified: Map<string, object>, masters: Map<string, {file: string, publication?: "master"|"component", dependency?: boolean, artIcon?: boolean, identity?: {path: string, sha256: string}, indexed?: Record<string, any>, record: import('./art-provenance-core.mjs').ProvenanceRecord, dimensions?: {width: number, height: number}}>, components: Map<string, {file: string, publication?: "master"|"component", dependency?: boolean, indexed?: Record<string, any>, record: import("./art-provenance-core.mjs").ProvenanceRecord, dimensions?: {width: number, height: number}}>, findings: object[], paths: string[]}} Parsed masters, input paths and findings.
  */
 export function collectArtMasters(
     roots,
     contentPackage,
-    { componentRoots = [], dependencyPackages = [], gameIcons } = {},
+    { componentRoots = [], dependencyPackages = [], icons, gameIcons } = {},
 ) {
     const declared = [...dependencyPackages];
     assertPrivateArtRoots(roots, componentRoots, { inspectChildren: false, role: "input" });
@@ -368,6 +404,8 @@ export function collectArtMasters(
     const reported = new Set();
     const identified = new Map();
     const vendored = [];
+    /** @type {{name: string, entry: Record<string, any>, publication: "master"|"component"}[]} */
+    const iconMasters = [];
     let currentRoot = "";
     /** A refusal of one master, carrying its rule to the finding. */
     const refusal = (rule, message) => Object.assign(new Error(message), { rule });
@@ -469,15 +507,7 @@ export function collectArtMasters(
                         dimensions: imageDimensions(file, path.extname(file).toLowerCase(), bytes),
                     };
                     identified.set(masterReference(identity), entry);
-                    if (name) {
-                        const icon = canonicalKey(contentPackage, "none", "icon", name);
-                        register(icon, {
-                            ...entry,
-                            publication,
-                            artIcon: true,
-                            record: { ...record, address: icon },
-                        });
-                    }
+                    if (name) iconMasters.push({ name, entry, publication });
                     continue;
                 }
                 if (!address)
@@ -552,6 +582,17 @@ export function collectArtMasters(
         currentRoot = root;
         visit(root, "component");
     }
+    const shipped = shippedIconNames(iconMasters, icons?.referenced ?? "all");
+    for (const { name, entry, publication } of iconMasters) {
+        if (shipped !== "all" && !shipped.has(name)) continue;
+        const icon = canonicalKey(contentPackage, "none", "icon", name);
+        register(icon, {
+            ...entry,
+            publication,
+            artIcon: true,
+            record: { ...entry.record, address: icon },
+        });
+    }
     const archived = vendored.filter(({ root, directory }) => {
         if (gameIcons?.scratch.has(root)) return true;
         add(
@@ -582,7 +623,7 @@ export function collectArtMasters(
         }
     }
     findings.push(...checkCompositionSources(all));
-    findings.push(...checkIdentifiedAlternatives(identified));
+    findings.push(...checkIdentifiedAlternatives(identified, shipped));
     findings.push(...addressIconAlternatives(masters, contentPackage));
     return { masters, components, identified, findings, paths };
 }

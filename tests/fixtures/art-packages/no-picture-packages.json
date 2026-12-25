@@ -11,7 +11,7 @@
     "stage": [
         [
             "asset-sets/default.json",
-            "402373fcf8ef154df3ca8eebcc77fbf60256b4c04ee4606a67ee71e0f2d33d12"
+            "bcdccc083ed7efcb74c20a405350120dfc8f7424964aa36d51ae726f007f1631"
         ],
         ["icons/anvil.svg", "a396fe24102cd29c641ca1ab109d495221da0f91fefdc599086c7d422b7eb0f6"],
         ["icons/hammer.svg", "900fbe934249ad120004bd24adf66aad8817d89586273c0cc50e187bddebb601"],

@@ -733,7 +733,7 @@ export function publishesContentPages(config) {
  * @property {Record<string, any> & {inputs?: string}} [site] Site settings;
  *                                          inputs names the optional local input provider.
  * @property {PathsInput} [paths]           Layout overrides. See {@link DEFAULT_PATHS}.
- * @property {{masterRoots?: string[], componentRoots?: string[], archives?: {url:string, sha256:string}[], packages?: {package:string, url:string, sha256:string}[], gameIcons?: {ship?: "named" | "all", include?: string[]}}} [art] Private roots or pinned original artwork archives, the pinned indexes of picture packages whose masters this package accepts, and which vendored Game-Icons icons the package ships.
+ * @property {{masterRoots?: string[], componentRoots?: string[], archives?: {url:string, sha256:string}[], packages?: {package:string, url:string, sha256:string}[], icons?: {ship?: "named" | "all", include?: string[]}, gameIcons?: {ship?: "named" | "all", include?: string[]}}} [art] Private roots or pinned original artwork archives, the pinned indexes of picture packages whose masters this package accepts, and which icon masters and vendored Game-Icons icons the package ships.
  * @property {{url: string, sha256: string, mirrors?: string[]}} [fonts] The fonts release zip,
  *                                          pinned by its HTTPS URL and SHA-256, with
  *                                          optional HTTPS mirrors of the same zip.
@@ -811,7 +811,7 @@ export function publishesContentPages(config) {
  * @property {Readonly<Record<string, any> & {inputs: string}>} site Frozen site settings;
  *                                     inputs is the local provider path or an empty string.
  * @property {Readonly<ResolvedPaths>} paths
- * @property {Readonly<{masterRoots: readonly string[], componentRoots: readonly string[], archives: readonly {url:string, sha256:string}[], packages: readonly {package:string, url:string, sha256:string}[], gameIcons: Readonly<{ship: "named" | "all", include?: readonly string[]}>}>} art Artwork inputs.
+ * @property {Readonly<{masterRoots: readonly string[], componentRoots: readonly string[], archives: readonly {url:string, sha256:string}[], packages: readonly {package:string, url:string, sha256:string}[], icons: Readonly<{ship: "named" | "all", include?: readonly string[]}>, gameIcons: Readonly<{ship: "named" | "all", include?: readonly string[]}>}>} art Artwork inputs.
  * @property {Readonly<{url: string, sha256: string, mirrors?: readonly string[]}>|null} fonts
  *                                     The pinned fonts release zip, with its mirrors
  *                                     when any are stated, or `null` when none is
@@ -1935,7 +1935,7 @@ function normalizeArt(
     const input = /** @type {Record<string, unknown>} */ (value ?? {});
     rejectUnknownKeys(
         input,
-        ["masterRoots", "componentRoots", "archives", "packages", "gameIcons"],
+        ["masterRoots", "componentRoots", "archives", "packages", "icons", "gameIcons"],
         "art.",
     );
     const archives = input.archives === undefined ? [] : input.archives;
@@ -2065,6 +2065,37 @@ function normalizeArt(
             "cannot be combined with private artwork roots",
             "config.art-archives-private",
         );
+    const icons = input.icons === undefined ? {} : input.icons;
+    if (!isPlainObject(icons)) fail("art.icons", "must be an object", "config.mapping");
+    rejectUnknownKeys(icons, ["ship", "include"], "art.icons.");
+    const iconShip = icons.ship === undefined ? "named" : icons.ship;
+    if (iconShip !== "named" && iconShip !== "all")
+        fail(
+            "art.icons.ship",
+            "must be `named` (the icon masters the package names) or `all` (every icon master)",
+            "config.art-icons-ship",
+        );
+    const iconInclude = icons.include;
+    if (iconInclude !== undefined) {
+        const field = "art.icons.include";
+        const rule = "config.art-icons-include";
+        if (iconShip === "all") fail(field, "cannot be combined with `ship: all`", rule);
+        if (!Array.isArray(iconInclude)) fail(field, "must be a list of icon names", "config.list");
+        const seen = new Set();
+        for (const [index, name] of iconInclude.entries()) {
+            const entry = `${field}[${index}]`;
+            if (!isAddressSegment(name))
+                fail(entry, "must be an icon name of lowercase letters and digits", rule);
+            if (seen.has(name)) fail(entry, `names \`${name}\` more than once`, rule);
+            seen.add(name);
+        }
+        if (iconInclude.length && !normalizedArchives.length && !groups.masterRoots.length)
+            fail(
+                field,
+                "needs an artwork archive in `art.archives` or a root in `art.masterRoots` to supply the listed icons",
+                rule,
+            );
+    }
     const gameIcons = input.gameIcons === undefined ? {} : input.gameIcons;
     if (!isPlainObject(gameIcons)) fail("art.gameIcons", "must be an object", "config.mapping");
     rejectUnknownKeys(gameIcons, ["ship", "include"], "art.gameIcons.");
@@ -2105,6 +2136,10 @@ function normalizeArt(
         );
     return Object.freeze({
         archives: Object.freeze(normalizedArchives),
+        icons: Object.freeze({
+            ship: iconShip,
+            ...(iconInclude === undefined ? {} : { include: Object.freeze([...iconInclude]) }),
+        }),
         gameIcons: Object.freeze({
             ship,
             ...(include === undefined ? {} : { include: Object.freeze([...include]) }),

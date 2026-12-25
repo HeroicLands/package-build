@@ -224,6 +224,32 @@ export function selectStagedAssets(records, additions = []) {
  * @property {string} target - Its path relative to the location's root, in the
  *   deployed layout.
  * @property {number} size - Its size in bytes.
+ * @property {AssetCredit} credit - Who made it, under which licence, and from where.
+ */
+
+/**
+ * The credit of one shipped file.
+ *
+ * @typedef {object} AssetCredit
+ * @property {string[]} creator - The creators its provenance names.
+ * @property {string} license - Its licence identifier.
+ * @property {string} source - Where it was obtained: its provenance source, or
+ *   its master reference when the provenance names none.
+ * @property {string} [notice] - The licence text its terms require the package
+ *   to carry, relative to the package root.
+ */
+
+/**
+ * What a master adds to the credit its asset record gives: the source its
+ * provenance states, the master reference that stands in for a missing
+ * source, and a licence text the package carries with it.
+ *
+ * @typedef {object} MasterCredit
+ * @property {string} [source] - The master's provenance source.
+ * @property {string} [reference] - The master's reference, the source when
+ *   neither its provenance nor its asset record states one.
+ * @property {{path: string, text: string}} [notice] - A licence text and the
+ *   path, relative to the package root, where the package carries it.
  */
 
 /**
@@ -259,17 +285,26 @@ export function shippedSetName(title) {
  * @param {Iterable<string>} [picturePackages] - The picture packages the
  *   staged package declares, whose pictures sit under their package's
  *   directory.
+ * @param {ReadonlyMap<string, MasterCredit>} [credits] - What each master adds
+ *   to its record's credit, by address.
  * @returns {AssetsManifestEntry[]} In target order.
  */
-export function assetsManifest(staged, stageDir, picturePackages = []) {
+export function assetsManifest(staged, stageDir, picturePackages = [], credits) {
     return staged
         .map((record) => {
             const target = /** @type {string} */ (deployedAssetPath(record, picturePackages));
+            const extra = credits?.get(record.address.canonical);
             return {
                 address: record.address.canonical,
                 source: path.posix.relative(path.posix.dirname(SHIPPED_SET_FILE), target),
                 target,
                 size: fs.statSync(path.join(stageDir, ...target.split("/"))).size,
+                credit: {
+                    creator: [...(record.asset.attribution ?? [])],
+                    license: record.asset.license ?? "",
+                    source: extra?.source || record.asset.source || extra?.reference || "",
+                    ...(extra?.notice ? { notice: extra.notice.path } : {}),
+                },
             };
         })
         .sort((a, b) => (a.target < b.target ? -1 : 1));
@@ -304,7 +339,9 @@ export function transformedPicture(record, { from, prepared, captured, transform
  * Stage a package's shipped pictures flat at the package root, and write the
  * package's own asset set, `asset-sets/default.json`. A picture of a picture
  * package declared under `art.packages` is staged one level down, under
- * `<icons|images>/<package>/`.
+ * `<icons|images>/<package>/`. Each entry of the set credits its picture's
+ * creator, licence and source, and a licence text a staged picture's
+ * {@link MasterCredit} names is written at its path once.
  *
  * The records are read by {@link module:engine/asset-index.collectAssetRecords},
  * so provenance resolves exactly as the content index resolves it — per file,
@@ -336,6 +373,8 @@ export function transformedPicture(record, { from, prepared, captured, transform
  * @param {object[]} [opts.records] - Asset records for this build.
  * @param {readonly string[]} [opts.picturePackages] - The picture packages the
  *   package declares under `art.packages`.
+ * @param {ReadonlyMap<string, MasterCredit>} [opts.credits] - What each master
+ *   adds to its record's credit, by address.
  * @returns {{staged: object[], excluded: {record: object, reason: string}[],
  *   findings: object[], manifest: AssetSet|null}}
  *   What was staged and left out, and the findings that stopped the stage —
@@ -353,6 +392,7 @@ export function stagePackageAssets({
     artSources,
     records: suppliedRecords,
     picturePackages = [],
+    credits,
 }) {
     const findings = [];
     const hasPictures = DEPLOYED_ASSET_TYPES.some(({ root }) =>
@@ -387,6 +427,23 @@ export function stagePackageAssets({
             ),
         };
     });
+    const notices = new Map();
+    for (const record of staged) {
+        const notice = credits?.get(record.address.canonical)?.notice;
+        if (notice) notices.set(notice.path, notice.text);
+    }
+    for (const [relative, text] of notices) {
+        const to = path.join(stageDir, ...relative.split("/"));
+        if (!fs.existsSync(to) || fs.readFileSync(to, "utf8") === text) continue;
+        findings.push({
+            rule: "asset.stage-conflict",
+            file: to,
+            severity: "error",
+            message:
+                `\`${relative}\` is already in the stage, copied by a \`packageBuild.assets\` row; ` +
+                "the licence text of the shipped icons was not staged over it",
+        });
+    }
     for (const { record, from, to, transformed, source } of planned) {
         if (!fs.existsSync(to)) continue;
         const bytes =
@@ -412,10 +469,15 @@ export function stagePackageAssets({
         else if (transformed != null) fs.writeFileSync(to, transformed);
         else fs.copyFileSync(from, to);
     }
+    for (const [relative, text] of notices) {
+        const to = path.join(stageDir, ...relative.split("/"));
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        fs.writeFileSync(to, text);
+    }
     const manifest = {
         name: shippedSetName(title),
         package: contentPackage,
-        assets: assetsManifest(staged, stageDir, picturePackages),
+        assets: assetsManifest(staged, stageDir, picturePackages, credits),
     };
     const setFile = path.join(stageDir, ...SHIPPED_SET_FILE.split("/"));
     fs.mkdirSync(path.dirname(setFile), { recursive: true });

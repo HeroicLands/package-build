@@ -26,6 +26,7 @@ import { checkScriptFonts, copyScriptFonts, STAGED_FONTS_DIR } from "./script-fo
 import { createContentSession } from "./content-session.mjs";
 import { privateArtRoots } from "./art-inputs.mjs";
 import { assertPrivateArtRoots, shippingAssetRecords } from "./art-masters.mjs";
+import { masterReference } from "./art-master-identity.mjs";
 import { renderArtMasters } from "./art-master-render.mjs";
 import { artPackageNames } from "./art-packages.mjs";
 import { hasImageRecipes, recipesFor, renderRecipeSet } from "./image-recipe-build.mjs";
@@ -84,6 +85,30 @@ export async function loadAssetTransform(config) {
         );
     }
     return transform;
+}
+
+/**
+ * What each collected master adds to its asset record's credit: the source its
+ * provenance states, the master reference that stands in when it states none,
+ * and the licence text it carries.
+ *
+ * The master reference is `<repository path>#sha256:<hex>` for a master named
+ * by its identity, and its Address for a master that carries its own.
+ *
+ * @param {ReadonlyMap<string, {record: Record<string, any>, identity?: {path: string, sha256: string}, notice?: {path: string, text: string}}>} masters - Collected masters by address.
+ * @returns {Map<string, import("./asset-shipping.mjs").MasterCredit>} By address.
+ */
+export function masterCredits(masters) {
+    const credits = new Map();
+    for (const [address, master] of masters) {
+        const source = typeof master.record?.source === "string" ? master.record.source : "";
+        credits.set(address, {
+            ...(source ? { source } : {}),
+            reference: master.identity ? masterReference(master.identity) : address,
+            ...(master.notice ? { notice: master.notice } : {}),
+        });
+    }
+    return credits;
 }
 
 /**
@@ -211,6 +236,7 @@ export async function stagePackageBuildAssets({
                     )
                 :   undefined,
             picturePackages: artPackageNames(packConfig),
+            credits: artSession && masterCredits(artSession.masters),
         });
         if (pictures.findings.length) {
             const error = new Error(pictures.findings.map(formatDiagnostic).join("\n"));

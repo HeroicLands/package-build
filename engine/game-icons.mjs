@@ -25,7 +25,8 @@
  * declares the archive addresses the icon as `<package>-none-icon-<shortcode>`
  * and writes `icon-<shortcode>` in a note.
  *
- * A package ships only the icons its notes and its configuration name. Each
+ * A package ships only the icons its notes and its configuration name, as
+ * {@link referencedIconShortcodes} reads them. Each
  * shipped icon is redrawn black on a transparent ground, the form of a
  * Game-Icons file the package holds itself, before the package's
  * `assetTransform` sees it.
@@ -35,7 +36,12 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { canonicalKey } from "./address.mjs";
+import YAML from "yaml";
+import { canonicalKey, parseAddress } from "./address.mjs";
+import { pictureReferences } from "./art-naming.mjs";
+import { ASSET_SYSTEM, ASSET_TYPE_NAMES } from "./asset-types.mjs";
+import { splitFrontmatter } from "./diagnostics.mjs";
+import { resolvePathname } from "./pathnames.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import { masterChecksum, masterRepositoryPath } from "./art-master-identity.mjs";
 
@@ -50,6 +56,9 @@ export const GAME_ICONS_MANIFEST = "assets/vendor/game-icons.manifest.sha256";
 
 /** The licence notice inside the directory. */
 const LICENSE_FILE = "license.txt";
+
+/** Where a package that ships a vendored icon carries `license.txt`, relative to its root. */
+export const GAME_ICONS_NOTICE = "licenses/game-icons.txt";
 
 /** The sentence of `license.txt` that states the terms of every icon. */
 const LICENSE_TERMS = "Icons provided under the Creative Commons 3.0 BY or CC0 if mentioned below.";
@@ -221,24 +230,164 @@ export function transparentGameIcon(text) {
     return `<svg${match[1]}>${children.join("")}</svg>`;
 }
 
-/** An icon reference: `icon-<shortcode>`, alone or ending an address, or `icons/<shortcode>.svg`. */
-const REFERENCE = /(?<![a-z0-9])(?:icon-([a-z0-9]+)(?![a-z0-9])|icons\/([a-z0-9]+)\.svg)/gu;
+/**
+ * A word that may be an Address: one to four hyphen-joined segments, standing
+ * alone rather than inside a pathname or a file name.
+ */
+const ADDRESS_WORD = /(?<![\w./-])[a-z0-9]+(?:-[a-z0-9]+){1,3}(?![\w/-]|\.\w)/gu;
+
+/** A pathname ending in a deployed icon, `…icons/<name>.svg`, `.webp` or `.jpg`. */
+const ICON_PATHNAME = /(?<![\w.:/-])(?:[\w.-]+\/)*icons\/[a-z0-9]+\.(?:svg|webp|jpg)(?![\w.-])/gu;
 
 /**
- * The icon shortcodes a package's sources name.
+ * A word whose last two parts are `icon` and a shortcode, so only icon-typed
+ * Addresses reach the parser: the bare `icon-<shortcode>` or a longer form
+ * such as `<package>-none-icon-<shortcode>`.
+ */
+const ICON_WORD = /(?:^|-)icon-[a-z0-9]+$/u;
+
+/** A deployed icon's suffix within its package. */
+const ICON_SUFFIX = /^icons\/([a-z0-9]+)\.(?:svg|webp|jpg)$/u;
+
+/** A plain YAML map: an object that is neither an array nor `null`. */
+const isMap = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * The frontmatter whose art slots a note sets: the note's own, then one for
+ * each entry of its `data.items`. An entry's `img` reads as that entry's
+ * `icon` slot, and an entry's own `data` holds its other slots, as the actor
+ * compiler reads them.
  *
- * A source names an icon by `icon-<shortcode>`, alone or as the end of a
- * complete address, or by its deployed path, `icons/<shortcode>.svg`.
+ * @param {unknown} frontmatter - The note's parsed frontmatter.
+ * @returns {Record<string, any>[]} Each frontmatter that may set an art slot.
+ */
+function artSlotHolders(frontmatter) {
+    if (!isMap(frontmatter)) return [];
+    const holders = [frontmatter];
+    const items = isMap(frontmatter.data) ? frontmatter.data.items : undefined;
+    for (const entry of Array.isArray(items) ? items : []) {
+        if (!isMap(entry)) continue;
+        if (entry.img !== undefined) holders.push({ data: { icon: entry.img } });
+        if (isMap(entry.data)) holders.push({ data: entry.data });
+    }
+    return holders;
+}
+
+/**
+ * Parse a note's frontmatter as the content index parses it.
  *
- * @param {Iterable<string>} texts - The text of each note and of the
- *   configuration.
+ * @param {string} yaml - The YAML between the fences.
+ * @returns {unknown} The parsed value, or `null` when the YAML does not parse.
+ */
+function parseFrontmatter(yaml) {
+    try {
+        return YAML.parse(yaml);
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * The shortcode of this package's icon one Address names, or `undefined`.
+ *
+ * @param {Record<string, any>} tuple - A parsed Address, or a reason it does not parse.
+ * @param {string} contentPackage - The package being built.
+ * @returns {string|undefined} The shortcode.
+ */
+function ownIcon(tuple, contentPackage) {
+    if (tuple.reason || tuple.package !== contentPackage) return undefined;
+    return tuple.system === ASSET_SYSTEM && tuple.type === "icon" ? tuple.shortcode : undefined;
+}
+
+/**
+ * The shortcodes of this package's icons that one text names by Address or by
+ * pathname.
+ *
+ * @param {string} text - A note, the configuration file or a default image.
+ * @param {Record<string, any>} config - The resolved configuration.
+ * @param {Set<string>} found - Collects the shortcodes.
+ */
+function textIcons(text, config, found) {
+    const contentPackage = config.contentPackage;
+    for (const [word] of text.matchAll(ADDRESS_WORD)) {
+        if (!ICON_WORD.test(word)) continue;
+        const tuple = parseAddress(
+            word,
+            { package: contentPackage, system: ASSET_SYSTEM, types: ASSET_TYPE_NAMES },
+            { declared: true },
+        );
+        const shortcode = ownIcon(tuple, contentPackage);
+        if (shortcode) found.add(shortcode);
+    }
+    for (const [written] of text.matchAll(ICON_PATHNAME)) {
+        let forms;
+        try {
+            forms = resolvePathname(written, config);
+        } catch {
+            continue;
+        }
+        if (forms?.state !== "package" || forms.package !== contentPackage) continue;
+        const shortcode = ICON_SUFFIX.exec(forms.suffix)?.[1];
+        if (shortcode) found.add(shortcode);
+    }
+}
+
+/**
+ * The shortcodes of the package's own icons that its sources name.
+ *
+ * Every reference is read as the Address or pathname it is, and only one that
+ * names this package selects an icon:
+ *
+ * - an Address whose type is `icon`: `icon-<shortcode>`, `none-icon-<shortcode>`,
+ *   or `<package>-none-icon-<shortcode>` when `<package>` is this package;
+ * - a bare value in a note's art slot, `data.icon: anvil`, which the slot
+ *   reads as this package's icon, and an embed or body image a note writes,
+ *   read as the content index reads them. Every note's frontmatter is parsed,
+ *   so a slot reads the same in any YAML form: block or flow, quoted or plain.
+ *   An entry of `data.items` sets slots too: its `img` is its `icon`, and its
+ *   own `data` holds the rest;
+ * - a pathname of a deployed icon, `icons/<shortcode>.svg`, `.webp` or
+ *   `.jpg`, bare or under this package's own `<package>/assets/`.
+ *
+ * An Address or pathname naming another package selects nothing here, so
+ * `sohl-none-icon-armor` never selects a master of this package named
+ * `armor`. One collection serves the vendored Game-Icons and the icon masters
+ * of the artwork inputs.
+ *
+ * @param {{notes?: Iterable<string>, texts?: Iterable<string>}} sources - The
+ *   raw text of each note, and each other text: the configuration file and
+ *   each default image the configuration declares.
+ * @param {Record<string, any>} config - The resolved configuration; its
+ *   `contentPackage` is the package being built.
  * @returns {Set<string>} The shortcodes named.
  */
-export function referencedIconShortcodes(texts) {
+export function referencedIconShortcodes({ notes = [], texts = [] }, config) {
     const found = new Set();
-    for (const text of texts)
-        for (const [, address, file] of String(text).matchAll(REFERENCE))
-            found.add(address ?? file);
+    const contentPackage = config.contentPackage;
+    for (const text of texts) textIcons(String(text), config, found);
+    for (const raw of notes) {
+        const text = String(raw);
+        textIcons(text, config, found);
+        const split = splitFrontmatter(text);
+        const holders = artSlotHolders(split ? parseFrontmatter(split.yaml) : null);
+        const sources = [{ frontmatter: holders[0] ?? null, body: split ? split.body : text }];
+        for (const holder of holders.slice(1)) sources.push({ frontmatter: holder, body: "" });
+        for (const { frontmatter, body } of sources) {
+            for (const { address } of pictureReferences({
+                frontmatter,
+                body,
+                contentPackage,
+                packages: new Set([contentPackage]),
+                config,
+            })) {
+                const shortcode = ownIcon(
+                    parseAddress(address, { types: ASSET_TYPE_NAMES }, { declared: true }),
+                    contentPackage,
+                );
+                if (shortcode) found.add(shortcode);
+            }
+        }
+    }
     return found;
 }
 
@@ -254,8 +403,10 @@ export function referencedIconShortcodes(texts) {
  * Each named icon is read, redrawn by {@link transparentGameIcon} into the
  * source's private `scratch` directory, and returned as an icon master of the
  * consuming package. Its record states the contributor as creator, the
- * licence from `license.txt`, `ai` false and subject `graphic`; its identity is
- * its repository path and the SHA-256 of the vendored bytes.
+ * licence from `license.txt`, `ai` false, subject `graphic` and the
+ * contributor's URL as source; its identity is its repository path and the
+ * SHA-256 of the vendored bytes. Its `notice` is the text of `license.txt`,
+ * which a package shipping the icon carries at {@link GAME_ICONS_NOTICE}.
  *
  * @param {{root: string, directory: string, scratch: string}[]} sources -
  *   Archive roots, the vendored directory in each, and a private directory
@@ -366,6 +517,7 @@ export function collectGameIcons(sources, contentPackage, referenced) {
             vendored: icon.file,
             publication: "master",
             gameIcon: true,
+            notice: { path: GAME_ICONS_NOTICE, text: license.text },
             screenFormat: "svg",
             identity: {
                 path: masterRepositoryPath(icon.source.root, icon.file),

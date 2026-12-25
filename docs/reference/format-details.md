@@ -3051,26 +3051,33 @@ package's own set there:
       "address": "thalorna-none-icon-anvil",
       "source": "../icons/anvil.svg",
       "target": "icons/anvil.svg",
-      "size": 412
+      "size": 412,
+      "credit": {
+        "creator": ["Icon Maker"],
+        "license": "CC-BY-SA-4.0",
+        "source": "assets/masters/non-ai/icons/anvil.svg#sha256:<64 lowercase hex digits>"
+      }
     }
   ]
 }
 ```
 
-| Key       | What it says                                                                                                                                                                                    |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`    | The set's display name: the package's manifest title with ` — shipped art` appended, or the content package without a title.                                                                    |
-| `package` | The content package — the addresses' first segment, not the Foundry id.                                                                                                                         |
-| `assets`  | One entry per file, in `target` order.                                                                                                                                                          |
-| `address` | The file's canonical address.                                                                                                                                                                   |
-| `target`  | The file's path relative to the location's root, in the deployed layout, extension included.                                                                                                    |
-| `source`  | Where the file is fetched from, resolved against the URL of the set file holding it — `new URL(source, setUrl)`. The package's own set sits in `asset-sets/`, so its `source` is `../<target>`. |
-| `size`    | The staged file's size in bytes.                                                                                                                                                                |
+| Key       | What it says                                                                                                                                                                                                                                       |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`    | The set's display name: the package's manifest title with ` — shipped art` appended, or the content package without a title.                                                                                                                       |
+| `package` | The content package — the addresses' first segment, not the Foundry id.                                                                                                                                                                            |
+| `assets`  | One entry per file, in `target` order.                                                                                                                                                                                                             |
+| `address` | The file's canonical address.                                                                                                                                                                                                                      |
+| `target`  | The file's path relative to the location's root, in the deployed layout, extension included.                                                                                                                                                       |
+| `source`  | Where the file is fetched from, resolved against the URL of the set file holding it — `new URL(source, setUrl)`. The package's own set sits in `asset-sets/`, so its `source` is `../<target>`.                                                    |
+| `size`    | The staged file's size in bytes.                                                                                                                                                                                                                   |
+| `credit`  | The file's credit: `creator`, the creators its provenance names; `license`, its licence; `source`, its provenance source or else its master reference; and `notice`, when its terms require one, the path of the licence text the package carries. |
 
 `target` is never the record's source `path`. Each release attaches
 `icons.zip` and `images.zip` beside the package archive: one picture root of
 the stage each, with `asset-sets/default.json`, for a GM placing the files by
-hand.
+hand. Each archive also holds every licence text that a `credit.notice` of its
+pictures names, such as `licenses/game-icons.txt`.
 
 ##### Every reference states its address
 

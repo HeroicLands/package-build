@@ -232,9 +232,21 @@ describe("asset-sets/default.json lists the stage in the deployed layout", () =>
         expect(set().name).toBe("Test Package — shipped art");
     });
 
-    it("carries exactly `address`, `source`, `target` and `size` on every entry", () => {
+    it("carries exactly `address`, `source`, `target`, `size` and `credit` on every entry", () => {
         for (const entry of manifest()) {
-            expect(Object.keys(entry).sort()).toEqual(["address", "size", "source", "target"]);
+            expect(Object.keys(entry).sort()).toEqual([
+                "address",
+                "credit",
+                "size",
+                "source",
+                "target",
+            ]);
+            const record = recordForDeployed(entry.target)!;
+            expect(entry.credit).toEqual({
+                creator: record.asset.attribution ?? [],
+                license: record.asset.license ?? "",
+                source: record.asset.source ?? "",
+            });
         }
     });
 

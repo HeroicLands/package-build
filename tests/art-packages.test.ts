@@ -833,6 +833,9 @@ it("leaves picture-package rows out of the package's own published index", async
 });
 
 it("builds a package that declares no picture packages exactly as before", async () => {
+    // Icons carry their credit in the asset set, so the golden asset set holds
+    // that credit; every other output matches the build of a package without
+    // picture packages.
     const golden = JSON.parse(
         fs.readFileSync(
             path.resolve("tests/fixtures/art-packages/no-picture-packages.json"),

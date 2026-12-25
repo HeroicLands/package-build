@@ -406,12 +406,26 @@ async function publishSchemaAsset({ stage, out }) {
 }
 
 /**
+ * The directories above a path inside an archive, outermost first, each
+ * ending in `/`.
+ *
+ * @param {string} name - A `/`-separated member path.
+ * @returns {string[]} Its parent directories.
+ */
+function noticeDirectories(name) {
+    const parts = name.split("/").slice(0, -1);
+    return parts.map((_, index) => `${parts.slice(0, index + 1).join("/")}/`);
+}
+
+/**
  * Zip each picture root of the stage, with its asset set, beside the
  * archive — `icons.zip` and `images.zip`.
  *
  * Each archive unpacks at a location's root: `icons/` or `images/`, and the
- * `asset-sets/default.json` listing every picture the package ships. A stage
- * with no such set staged no pictures and publishes neither.
+ * `asset-sets/default.json` listing every picture the package ships with its
+ * creator, licence and source. Each licence text that an entry of the set
+ * under the archive's root names as its `credit.notice` is added at its path.
+ * A stage with no such set staged no pictures and publishes neither.
  *
  * @param {object} opts
  * @param {string} opts.stage - The staged tree.
@@ -421,10 +435,25 @@ async function publishSchemaAsset({ stage, out }) {
 async function publishPictureArchives({ stage, out }) {
     const list = path.join(stage, ...SHIPPED_SET_FILE.split("/"));
     if (!fs.existsSync(list)) return [];
+    const set = JSON.parse(await fsp.readFile(list, "utf8"));
     const written = [];
     for (const { root } of DEPLOYED_ASSET_TYPES) {
         const dir = path.join(stage, root);
         if (!fs.existsSync(dir)) continue;
+        const notices = [
+            ...new Set(
+                (set.assets ?? [])
+                    .filter((entry) => entry.target?.startsWith(`${root}/`) && entry.credit?.notice)
+                    .map((entry) => entry.credit.notice),
+            ),
+        ]
+            .filter(
+                (notice) =>
+                    typeof notice === "string" &&
+                    !path.posix.isAbsolute(notice) &&
+                    !notice.split("/").some((part) => part === ".." || part === ""),
+            )
+            .sort();
         const zipPath = path.join(out, `${root}.zip`);
         const output = fs.createWriteStream(zipPath);
         const archive = new ZipArchive({ zlib: { level: 9 } });
@@ -446,6 +475,19 @@ async function publishPictureArchives({ stage, out }) {
             date,
             mode: 0o644,
         });
+        const appended = new Set([`${path.posix.dirname(SHIPPED_SET_FILE)}/`]);
+        for (const notice of notices) {
+            for (const parent of noticeDirectories(notice))
+                if (!appended.has(parent)) {
+                    appended.add(parent);
+                    archive.append(Buffer.alloc(0), { name: parent, date, mode: 0o755 });
+                }
+            archive.append(await fsp.readFile(path.join(stage, ...notice.split("/"))), {
+                name: notice,
+                date,
+                mode: 0o644,
+            });
+        }
         archive.append(Buffer.alloc(0), { name: `${root}/`, date, mode: 0o755 });
         await appendTree(archive, dir, date, `${root}/`);
         await archive.finalize();

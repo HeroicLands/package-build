@@ -243,6 +243,90 @@ describe("packRelease", () => {
         subprocessTimeout(2),
     );
 
+    it(
+        "adds to icons.zip each licence text its icons' credits name, with the crediting set",
+        async () => {
+            const list = JSON.stringify({
+                name: "Sample — shipped art",
+                package: "sample",
+                assets: [
+                    {
+                        address: "sample-none-icon-anvil",
+                        source: "../icons/anvil.svg",
+                        target: "icons/anvil.svg",
+                        size: 6,
+                        credit: {
+                            creator: ["Icon Maker"],
+                            license: "CC-BY-SA-4.0",
+                            source: "https://example.invalid/",
+                        },
+                    },
+                    {
+                        address: "sample-none-icon-lorcbolas",
+                        source: "../icons/lorcbolas.svg",
+                        target: "icons/lorcbolas.svg",
+                        size: 6,
+                        credit: {
+                            creator: ["Lorc"],
+                            license: "CC-BY-3.0",
+                            source: "http://lorcblog.blogspot.com",
+                            notice: "licenses/game-icons.txt",
+                        },
+                    },
+                    {
+                        address: "sample-none-image-hall",
+                        source: "../images/hall.webp",
+                        target: "images/hall.webp",
+                        size: 1,
+                        credit: { creator: ["Painter"], license: "CC0-1.0", source: "" },
+                    },
+                ],
+            });
+            const { stageDir, outDir } = stage({
+                "module.json": JSON.stringify({ id: "sample", version: "1.0.0" }),
+                "asset-sets/default.json": list,
+                "licenses/game-icons.txt": "Icons provided under the Creative Commons 3.0 BY.\n",
+                "icons/anvil.svg": "<svg/>",
+                "icons/lorcbolas.svg": "<svg/>",
+                "images/hall.webp": "h",
+            });
+
+            await packRelease({ stageDir, outDir, artifact: "module", pdf: false });
+
+            const icons = path.join(outDir, "icons.zip");
+            expect(zipEntries(icons)).toEqual([
+                "asset-sets/default.json",
+                "icons/anvil.svg",
+                "icons/lorcbolas.svg",
+                "licenses/game-icons.txt",
+            ]);
+            expect(zipEntries(path.join(outDir, "images.zip"))).toEqual([
+                "asset-sets/default.json",
+                "images/hall.webp",
+            ]);
+            const read = (member: string) =>
+                execFileSync("unzip", ["-p", icons, member], { encoding: "utf8" });
+            expect(read("licenses/game-icons.txt")).toContain("Creative Commons 3.0 BY");
+            const credits = Object.fromEntries(
+                JSON.parse(read("asset-sets/default.json")).assets.map((entry: any) => [
+                    entry.target,
+                    entry.credit,
+                ]),
+            );
+            expect(credits["icons/anvil.svg"]).toEqual({
+                creator: ["Icon Maker"],
+                license: "CC-BY-SA-4.0",
+                source: "https://example.invalid/",
+            });
+            expect(credits["icons/lorcbolas.svg"]).toMatchObject({
+                creator: ["Lorc"],
+                license: "CC-BY-3.0",
+                source: "http://lorcblog.blogspot.com",
+            });
+        },
+        subprocessTimeout(2),
+    );
+
     it("publishes no picture archives when the stage staged no pictures", async () => {
         const { stageDir, outDir } = stage({
             "system.json": JSON.stringify({ id: "sohl", version: "0.8.2" }),
