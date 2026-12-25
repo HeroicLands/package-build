@@ -382,6 +382,15 @@ function files(directory) {
     });
 }
 
+/** Make every directory of a tree writable, so the read-only expanded archives can be removed. */
+function writableTree(target) {
+    const info = fs.lstatSync(target, { throwIfNoEntry: false });
+    if (!info?.isDirectory()) return;
+    fs.chmodSync(target, 0o700);
+    for (const entry of fs.readdirSync(target, { withFileTypes: true }))
+        if (entry.isDirectory()) writableTree(path.join(target, entry.name));
+}
+
 /** Clear generated data while retaining only materialized dependency inputs. */
 export function clearOutputs(consumer) {
     const build = path.join(consumer, "build");
@@ -442,8 +451,8 @@ export async function proveRelease({ fixture } = {}) {
     const requireCandidate = createRequire(path.join(installed, "package.json"));
     const YAML = requireCandidate("yaml");
     const moduleAt = (name) => import(pathToFileURL(path.join(installed, "engine", name)).href);
-    const { downloadCached } = await moduleAt("download-cache.mjs");
-    const { openArtArchive } = await moduleAt("art-archive.mjs");
+    const { downloadCached, downloadVerified } = await moduleAt("download-cache.mjs");
+    const { expandedArchiveName, openArtArchive } = await moduleAt("art-archive.mjs");
     const { collectArtMasters, masterAssetRecords } = await moduleAt("art-masters.mjs");
     const { inspectPublicDerivative } = await moduleAt("art-public-derivative.mjs");
     const { decodeIndexAddresses } = await moduleAt("note-addresses.mjs");
@@ -591,21 +600,29 @@ export async function proveRelease({ fixture } = {}) {
         assert.ok(
             !fs
                 .readdirSync(cache)
-                .some((name) => name.startsWith(".art-archive-") || name.startsWith(".download-")),
+                .some((name) => /^\.(?:art-expand-|art-scratch-|download-)/u.test(name)),
             "archive extraction or download temporary files leak",
         );
     };
+    const expandedDirectory = (archive) =>
+        path.join(cache, expandedArchiveName(upstream.transport(archive.url), archive.sha256));
     const cachedFiles = async () => {
         for (const archive of archives) {
-            const file = path.join(cache, archive.sha256);
-            assert.equal(fs.statSync(file).size, archive.bytes);
+            assert.ok(!fs.existsSync(path.join(cache, archive.sha256)), "a cached ZIP remains");
+            const marker = JSON.parse(
+                fs.readFileSync(path.join(expandedDirectory(archive), "complete.json"), "utf8"),
+            );
             assert.equal(
-                await fileHash(file),
+                marker.sha256,
                 archive.sha256,
-                "cached archive differs from its native digest",
+                "expanded archive differs from its native digest",
             );
         }
     };
+    // The cache keeps no ZIP, so the proof downloads its own copy to inventory.
+    const inventoryFiles = new Map();
+    const inventoryDirectory = path.join(scratch, "inventory");
+    fs.mkdirSync(inventoryDirectory);
     const pictureOnly = packageName !== consumerPackage;
     let originals;
     let expected;
@@ -769,9 +786,15 @@ export async function proveRelease({ fixture } = {}) {
                 "released checksum does not identify the exact native-digest ZIP",
             );
             assert.ok(
-                !fs.existsSync(path.join(cache, archive.sha256)),
+                !fs.existsSync(expandedDirectory(archive)),
                 "cold archive cache must be empty",
             );
+            const inventoryFile = path.join(inventoryDirectory, archive.sha256);
+            await downloadVerified(upstream.transport(archive.url), archive.sha256, inventoryFile, {
+                maxBytes: 2_000_000_000,
+                signal: AbortSignal.timeout(Math.min(20 * 60 * 1000, remaining())),
+            });
+            inventoryFiles.set(archive.sha256, inventoryFile);
         }
         if (index) {
             // The released index bytes are verified before its checksum can vouch for them.
@@ -843,7 +866,7 @@ export async function proveRelease({ fixture } = {}) {
                         [
                             "-c",
                             "import hashlib,json,sys,zipfile\nwith zipfile.ZipFile(sys.argv[1]) as z:\n result=[]\n for entry in z.infolist():\n  h=hashlib.sha256()\n  with z.open(entry) as f:\n   while chunk:=f.read(1048576): h.update(chunk)\n  result.append({'name':entry.filename,'bytes':entry.file_size,'sha256':h.hexdigest()})\n print(json.dumps(result))",
-                            path.join(cache, archive.sha256),
+                            inventoryFiles.get(archive.sha256),
                         ],
                         {
                             encoding: "utf8",
@@ -870,7 +893,7 @@ export async function proveRelease({ fixture } = {}) {
                 parts.push({
                     name: archive.name,
                     inventory,
-                    metadataIndex: session.metadataIndex,
+                    metadataIndex: await session.readMetadataIndex(),
                 });
             }
             assertArchiveIndexes(parts, index);
@@ -963,6 +986,7 @@ export async function proveRelease({ fixture } = {}) {
         kill();
         clearTimeout(deadlineTimer);
         fs.writeFileSync(configFile, originalConfig);
+        writableTree(scratch);
         fs.rmSync(scratch, { recursive: true, force: true });
         process.removeListener("SIGTERM", cancel);
         process.removeListener("SIGINT", cancel);

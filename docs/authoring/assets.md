@@ -280,9 +280,9 @@ pinned as and is not attached as a SQL schema.
 ## Artwork archives
 
 Declare original PNG and SVG archives in [`art.archives`](../configuration.md#artarchives).
-Each entry names an HTTPS URL and SHA-256 digest. Builds verify the shared cached
-archive and extract private originals for the content session. Public outputs are
-derived under `build/`; local notes remain authoritative. AI assets name explicit
+Each entry names an HTTPS URL and SHA-256 digest. A build expands each archive
+once into the shared download cache and reads its originals from there. Public
+outputs are derived under `build/`; local notes remain authoritative. AI assets name explicit
 eligible non-AI alternatives by address, and unknown AI status remains unknown.
 An archive may also contain root-level `README.md`, `CHANGELOG.md` and `CATALOG.md`. These
 files count toward archive safety limits and are checked for corruption; they
@@ -294,7 +294,7 @@ and checks and discards its other files. Other non-image files are refused.
 
 An archive may also carry exactly one root-level `<name>-metadata.jsonl`, where
 `<name>` is lowercase letters and digits, as the package's metadata index. The
-archive reader returns its bytes and never extracts it as a picture. The entry is
+archive reader keeps it beside the extracted pictures, never among them. The entry is
 limited to 64 MiB, and its path is checked like every other entry: a second
 index, a differently named file, a path under `artwork/` or a case-variant name
 is refused, and a bad checksum or a size that differs from the entry header
@@ -335,13 +335,14 @@ art:
       sha256: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
 ```
 
-The first build needs network access to download missing archives. Subsequent
-builds verify each cached archive's SHA-256 before reuse and can acquire artwork
-offline while all declared archives remain cached. Other build dependencies have
-their own acquisition requirements. Original image bytes, including embedded
-metadata, remain unchanged; public derivatives omit private generation details.
-Screen output uses JPEG for opaque rasters, WebP for transparency and SVG for
-vectors. Print books render from these same originals.
+The first build needs network access to download missing archives. Later builds
+use the expanded directories and need no network for artwork. Other build
+dependencies have their own acquisition requirements. Original image bytes,
+including embedded metadata, remain unchanged; public derivatives omit private
+generation details. Screen output uses JPEG for opaque rasters, WebP for
+transparency and SVG for vectors. Print books render from these same originals.
+
+### The shared download cache
 
 The shared download cache is outside project clones:
 
@@ -354,19 +355,90 @@ The shared download cache is outside project clones:
 An absolute `XDG_CACHE_HOME` overrides these defaults on every platform; the
 cache is then `$XDG_CACHE_HOME/heroiclands/downloads`. Relative values do not
 change the default. API callers can select an absolute `cacheDir` explicitly.
-Use a disk-backed cache with room for the verified ZIPs, an in-progress archive
-snapshot, and the expanded originals for each active session. Streams and archive
-size limits bound memory and extraction; system temp is not used for these files.
+Every repository and worktree of one user shares the cache.
+
+The cache keeps one expanded directory for each archive, and never the ZIP. The
+directory's name is the ZIP's file name without `.zip`, a hyphen and the
+archive's SHA-256. For example, a build that declares
+`https://github.com/example/artwork/releases/download/v0.1.7/artthalorna-originals-0.1.7.zip`
+uses this directory:
+
+```text
+downloads/artthalorna-originals-0.1.7-<sha256>/
+  complete.json                 the completion marker
+  artthalorna-metadata.jsonl    the metadata index, when the archive carries one
+  files/                        the extracted masters, icons and license.txt
+```
+
+A ZIP file name that is not one plain token (letters, digits, `.`, `+`, `_`
+and `-`, starting with a letter or digit) gives the name `archive-<sha256>`.
+Each part of a multipart release has its own name and digest, so each part
+has its own directory.
+
+A build uses a directory that holds its completion marker as it is. It
+downloads nothing, hashes nothing and extracts nothing. It reads the masters
+under `files/`, and only those vendored icons that its notes and
+`art.gameIcons.include` name.
+
+When the directory is missing, the build creates it in five steps:
+
+1. It downloads the ZIP to a temporary file in the cache.
+2. It verifies the ZIP's SHA-256 against the declared digest.
+3. It expands the ZIP into a temporary directory beside the final one, with
+   every archive check described above.
+4. It writes the completion marker, which records the digest and a hash of the
+   manifest of the expanded files, and makes the tree read-only.
+5. It renames the temporary directory to its final name in one step.
+
+The build deletes the ZIP whether the expansion succeeds, fails or is
+cancelled. Two builds that start together each expand their own copy. The
+first rename wins, and the other build discards its copy and uses the winner's
+directory. An expansion that stops part way has no marker, so no build ever
+uses it. A directory under the final name without a valid marker is discarded
+and expanded again.
+
+The digest is checked once, on the downloaded ZIP. After that, the directory's
+name and its marker are what a build trusts. To check a directory again,
+remove it and let the next build download the archive again. Because the tree
+is read-only, remove it with `package-build cache prune`, or make it writable
+first (`chmod -R u+w`).
+
+The summary of `package-build content build` says, for each archive, whether
+the build reused its directory or created it.
+
+### Pruning the cache
+
+Each art release adds a new expanded directory to the cache. Every build that
+uses a directory updates the modification time of its marker, so that time
+records the directory's last use.
+[`package-build cache prune`](../commands.md#package-build-cache-prune) lists
+every expanded directory with its last use. With `--yes`, it removes each one
+unused for longer than the prune window. The window is 3 days unless
+`PACKAGE_BUILD_CACHE_DAYS` or [`packageBuild.cache.pruneDays`](../configuration.md#packagebuildcache)
+sets another number. A prune renames each directory aside before deleting it,
+so no build sees a half-deleted tree. A pruned archive costs one download and
+expansion the next time a build needs it.
+
+`package-build content build` runs the prune with `--yes` at the end of the
+build, at most once a day, under the lock file `.prune.lock` in the cache. When
+`PACKAGE_BUILD_CACHE_DAYS` is not a positive whole number, that run prints a
+warning and removes nothing.
+
+Use a disk-backed cache with room for the expanded archives, plus one ZIP and
+its expansion while a build creates a directory. Streams and archive size
+limits bound memory and extraction; system temp is not used for these files.
 
 `package-build clean` removes project build outputs and leaves this shared cache
-intact. Sessions remove their private `.art-archive-…` directories on disposal,
-failure or cancellation. After an abrupt process stop, the next archive
-acquisition removes abandoned sessions from the same host only when their owning
-process is absent. Live sessions, other hosts and unrecognized directories remain
+intact. Each content session also writes derived icons to a private
+`.art-scratch-…` directory in the cache, which it removes when it ends. A
+build expands an archive into a private `.art-expand-…` directory and its ZIP
+beside it. After an abrupt process stop, the next build removes these
+temporary entries from the same host, but only when their owning process is
+absent. Live sessions, other hosts and unrecognized directories remain
 untouched. Ownership uses the host and PID; reuse of that PID by a live process
-defers reclamation until the PID is absent. To reclaim the entire cache manually,
-stop builds using it and remove the cache directory; the next build downloads
-its declared inputs again.
+defers removal until the PID is absent. To reclaim the entire cache by hand,
+stop the builds that use it, make it writable and remove the cache directory.
+The next build downloads its declared inputs again.
 
 ## Icons from an artwork archive
 

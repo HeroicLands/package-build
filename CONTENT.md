@@ -8,8 +8,9 @@ publishes fresh indexes, emits calendars, stages assets, checks content and link
 and compiles packs in one invocation. See the [command reference](docs/commands.md#package-build-content-build)
 for ordering, publication readiness and failure behavior.
 
-Declare pinned original artwork archives in `art.archives`; builds verify and
-cache the ZIPs and derive public images from their PNG and SVG originals. See
+Declare pinned original artwork archives in `art.archives`; builds verify each
+ZIP once, keep it expanded in the shared download cache and derive public images
+from its PNG and SVG originals. See
 [artwork archives](docs/authoring/assets.md#artwork-archives).
 
 Private PNG and SVG art masters can be declared in `art.masterRoots`. Each

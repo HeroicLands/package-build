@@ -26,12 +26,14 @@ import { ENGINE_NOTE_SCHEMAS } from "../engine/note-schemas.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
 import { note } from "./content-session-fixture.js";
+import { removeTreeSync, serveArchive, stopServingArchives } from "./helpers/art-archive-server.js";
 
 const roots: string[] = [];
 afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
-    for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+    stopServingArchives();
+    for (const root of roots.splice(0)) removeTreeSync(root);
 });
 
 const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
@@ -306,9 +308,7 @@ describe("an icon from an artwork archive", () => {
             ),
         );
         const digest = sha256(zip);
-        const downloads = path.join(cacheHome, "heroiclands/downloads");
-        fs.mkdirSync(downloads, { recursive: true });
-        fs.writeFileSync(path.join(downloads, digest), zip);
+        const url = serveArchive(`https://127.0.0.1:1/icons-${digest.slice(0, 12)}.zip`, zip);
         fs.writeFileSync(
             path.join(root, "assets/content/smith.md"),
             note(
@@ -357,7 +357,7 @@ describe("an icon from an artwork archive", () => {
                 stats: { lastModifiedBy: "samplebuilder000" },
                 compatibility: { minimum: "14", verified: "14" },
                 packs: [],
-                art: { archives: [{ url: "https://127.0.0.1:1/icons.zip", sha256: digest }] },
+                art: { archives: [{ url, sha256: digest }] },
             },
             path.join(root, "package-build.config.yaml"),
         );

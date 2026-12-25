@@ -73,6 +73,7 @@ import { referencedIconShortcodes } from "./game-icons.mjs";
  * @property {ReturnType<typeof createContentTimings>} timings
  * @property {() => void} assertUnchanged
  * @property {() => Promise<void>} dispose
+ * @property {{directory: string, reused: boolean}[]} [artArchives] - The expanded directory of each `art.archives` entry in the shared download cache, and whether the session reused it or created it.
  */
 
 /**
@@ -128,7 +129,7 @@ export function registerExceptionNotes(stage, records) {
  * @param {import("./exception-run.mjs").ExceptionStage} [options.indexExceptionStage] - Shared index exception participant.
  * @param {import("./exception-run.mjs").ExceptionStage} [options.sqlExceptionStage] - Shared `sql` table exception participant; the index participant, then the compilation participant, when absent.
  * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [options.sqlTimings] - Per-query SQL accounting; absent, queries are not timed.
- * @param {{root: string, scratch: string}[]} [archives] Verified session-owned archive roots, each with a private directory for derived inputs.
+ * @param {{root: string, scratch: string}[]} [archives] The read-only roots of the expanded archives, each with a private directory for derived inputs.
  * @returns {Promise<ContentSession>} Captured sources and lazy prepared views; dispose after use.
  */
 async function createContentSessionInternal(
@@ -153,12 +154,11 @@ async function createContentSessionInternal(
         try {
             for (const [index, archive] of config.art.archives.entries()) {
                 try {
-                    // The session keeps the root and its cleanup, not the index bytes.
-                    const { root, scratch, dispose } = await openArtArchive(
+                    const { root, scratch, directory, reused, dispose } = await openArtArchive(
                         archive.url,
                         archive.sha256,
                     );
-                    opened.push({ root, scratch, dispose });
+                    opened.push({ root, scratch, directory, reused, dispose });
                 } catch (cause) {
                     const field = `art.archives[${index}]`;
                     const error = Object.assign(new Error(`${field}: ${cause.message}`), { field });
@@ -181,6 +181,7 @@ async function createContentSessionInternal(
                 },
                 opened.map(({ root, scratch }) => ({ root, scratch })),
             );
+            session.artArchives = opened.map(({ directory, reused }) => ({ directory, reused }));
             const dispose = session.dispose.bind(session);
             let closing;
             session.dispose = () =>

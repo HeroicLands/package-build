@@ -128,17 +128,17 @@ if (fault === "reference") {
 }
 if (fault === "cached-bytes") {
     const config = YAML.parse(fs.readFileSync(process.env.PACKAGE_BUILD_CONFIG, "utf8"));
-    const file = path.join(
-        process.env.XDG_CACHE_HOME,
-        "heroiclands/downloads",
-        config.art.archives[0].sha256,
-    );
-    const bytes = fs.readFileSync(file);
-    bytes[0] ^= 1;
-    fs.writeFileSync(file, bytes);
+    const downloads = path.join(process.env.XDG_CACHE_HOME, "heroiclands/downloads");
+    const expanded = fs
+        .readdirSync(downloads)
+        .find((name) => name.endsWith(`-${config.art.archives[0].sha256}`));
+    const marker = path.join(downloads, expanded, "complete.json");
+    const record = JSON.parse(fs.readFileSync(marker, "utf8"));
+    fs.chmodSync(marker, 0o644);
+    fs.writeFileSync(marker, JSON.stringify({ ...record, sha256: "0".repeat(64) }));
 }
 if (fault === "cleanup")
-    fs.mkdirSync(path.join(process.env.XDG_CACHE_HOME, "heroiclands/downloads/.art-archive-leak"));
+    fs.mkdirSync(path.join(process.env.XDG_CACHE_HOME, "heroiclands/downloads/.art-expand-leak"));
 for (const directory of ["build/.cache/art", "build/cache/note-page"]) {
     fs.mkdirSync(directory, { recursive: true });
     fs.writeFileSync(path.join(directory, "fixture-sentinel"), "must be removed");

@@ -74,6 +74,7 @@ const SECTION_KEYS = [
     "converterData",
     "schema",
     "clean",
+    "cache",
     "lang",
     "deploy",
     "release",
@@ -719,6 +720,9 @@ function normalizeStringMap(value, where, allowed) {
  *                                   the repository stages assets verbatim.
  * @property {readonly string[]} cleanExtra  Directories to remove beyond the
  *                                   conventional build artifacts.
+ * @property {number|null} cachePruneDays  Days without use after which a prune
+ *                                   removes an expanded artwork archive from the
+ *                                   shared download cache. `null` takes the default.
  * @property {string} langSources    Glob for the localization files to check.
  * @property {string|null} langHelp  Extra guidance printed after a failure.
  * @property {string} langPrimary    The localization file coverage is measured
@@ -980,6 +984,21 @@ export function resolvePackageBuildConfig(shared) {
         requireNonEmptyString(dir, `packageBuild.clean.extra[${i}]`),
     );
 
+    const cache = section.cache ?? {};
+    if (!isMapping(cache)) fail("packageBuild.cache", "must be a mapping", "config.mapping");
+    rejectUnknownKeys(
+        /** @type {Record<string, unknown>} */ (cache),
+        ["pruneDays"],
+        "packageBuild.cache.",
+    );
+    const pruneDays = /** @type {Record<string, unknown>} */ (cache).pruneDays ?? null;
+    if (pruneDays !== null && (!Number.isSafeInteger(pruneDays) || pruneDays < 1))
+        fail(
+            "packageBuild.cache.pruneDays",
+            "must be a positive integer",
+            "config.positive-integer",
+        );
+
     const lang = section.lang ?? {};
     if (!isMapping(lang)) fail("packageBuild.lang", "must be a mapping", "config.mapping");
     rejectUnknownKeys(
@@ -1109,6 +1128,7 @@ export function resolvePackageBuildConfig(shared) {
                     requireNonEmptyString(section.manifestFlags, "packageBuild.manifestFlags"),
                 ),
         cleanExtra: Object.freeze(cleanExtra),
+        cachePruneDays: /** @type {number|null} */ (pruneDays),
         langSources:
             langInput.sources === undefined ?
                 "lang/*.json"

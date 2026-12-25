@@ -18,7 +18,8 @@ when the helper finishes.
 
 The archive is served over loopback HTTPS with a temporary trusted certificate;
 production URL, checksum and artwork validation apply. The cold build downloads
-it into an isolated shared cache outside both checkouts. The cached build runs
+it and expands it into an isolated shared cache outside both checkouts, and no
+ZIP remains in that cache. The cached build runs
 with the server stopped and local note, image and compiler outputs cleared.
 Dependency inputs remain available. Both use `npm run build:db` and verify the
 real documents' image references, JPEG/WebP/SVG files, public metadata, unchanged
@@ -143,8 +144,9 @@ requests and rejects warm archive requests before network access. Other dependen
 requests retain their normal behavior; this is an offline artwork-cache proof,
 not a fully disconnected build.
 
-Normal extraction validates the archive, and an independent streaming ZIP read
-compares every extracted original's size and hash with its released member.
+Normal extraction validates the archive. The cache keeps no ZIP, so the proof
+downloads its own copy of each part, and an independent streaming read of that
+copy compares every extracted original's size and hash with its released member.
 Each part contains root `README.md` and `CHANGELOG.md`, with originals under
 `artwork/`. A part may also contain a root `CATALOG.md`. The proof reads the originals as the consumer's own pictures when the
 package is the consumer's, and as the pictures of a declared picture package

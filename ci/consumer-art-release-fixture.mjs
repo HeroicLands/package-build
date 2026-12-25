@@ -263,7 +263,7 @@ try {
         ["fixture-origin", /127\.0\.0\.1/],
         ["tls", /TLS verification is required/],
         ["cold-extra-fetch", /exactly once/],
-        ["cached-bytes", /cached archive differs from its native digest/],
+        ["cached-bytes", /expanded archive differs from its native digest/],
         ["digest", /expected digest pin/],
         ["declared-mismatch", /declared artwork must exactly match/],
         ["sidecar", /released checksum does not identify/],

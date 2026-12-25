@@ -14,13 +14,14 @@ import { stagePackageAssets } from "../engine/asset-shipping.mjs";
 import { shippingAssetRecords } from "../engine/art-masters.mjs";
 import { renderArtMasters } from "../engine/art-master-render.mjs";
 import { inspectPublicDerivative } from "../engine/art-public-derivative.mjs";
+import { removeTreeSync } from "./helpers/art-archive-server.js";
 
 const roots: string[] = [];
 afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
-    for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+    for (const root of roots.splice(0)) removeTreeSync(root);
 });
 function setup() {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "archive-consumer-"));
@@ -93,7 +94,8 @@ it("captures original artwork through the session and renders public derivatives
     } finally {
         await session.dispose();
     }
-    expect(fs.existsSync(original)).toBe(false);
+    // The expanded original stays in the shared cache for the next build.
+    expect(fs.readFileSync(original)).toEqual(f.bytes);
     vi.stubGlobal(
         "fetch",
         vi.fn(() => {
@@ -104,7 +106,7 @@ it("captures original artwork through the session and renders public derivatives
     await cached.dispose();
 });
 
-it("reports duplicate addresses across extracted originals and removes the private root", async () => {
+it("reports duplicate addresses across extracted originals and keeps them in the shared cache", async () => {
     const f = setup();
     const zip = Buffer.from(
         zipSync({ "icons/one.svg": f.bytes, "icons/two.svg": f.bytes }, { level: 0 }),
@@ -131,10 +133,10 @@ it("reports duplicate addresses across extracted originals and removes the priva
         session.problems.some((finding: any) => /duplicate master address/.test(finding.message)),
     ).toBe(true);
     await session.dispose();
-    expect(fs.existsSync(original)).toBe(false);
+    expect(fs.existsSync(original)).toBe(true);
 });
 
-it("cleans an earlier extracted archive when a later download fails", async () => {
+it("leaves no temporary files when a later download fails", async () => {
     const f = setup();
     vi.spyOn(os, "tmpdir").mockReturnValue(f.root);
     const zip = Buffer.from(zipSync({ "icons/example.svg": f.bytes }, { level: 0 }));
@@ -171,7 +173,7 @@ it("cleans an earlier extracted archive when a later download fails", async () =
     expect(
         fs
             .readdirSync(path.join(f.root, "shared-cache/heroiclands/downloads"))
-            .filter((name) => name.startsWith(".art-archive-")),
+            .filter((name) => /^\.(?:art-expand-|art-scratch-|download-)|\.zip$/u.test(name)),
     ).toEqual([]);
     vi.restoreAllMocks();
 });

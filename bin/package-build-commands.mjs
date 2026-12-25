@@ -64,7 +64,7 @@ import {
 import { writeSiteRoot } from "../engine/site-root.mjs";
 import { DEPLOY_ROOT } from "../engine/site-config.mjs";
 import { compilesFoundryDocuments, siteBase } from "../content-config.mjs";
-import { loadPackConfig, packConfigPath } from "../engine/pack-config.mjs";
+import { findConfigFile, loadPackConfig, packConfigPath } from "../engine/pack-config.mjs";
 import { createRepositoryExceptionStage } from "../engine/exception-run.mjs";
 import { BUILD_ARTIFACT_DIRS, cleanBuildArtifacts, resetStage } from "../stage.mjs";
 import {
@@ -435,6 +435,47 @@ function cleanCommand() {
             });
             for (const dir of removed) console.log(`Removed ${dir}`);
             if (!removed.length) console.log("Nothing to clean.");
+        }),
+    };
+}
+
+/**
+ * `cache prune` — remove the expanded artwork archives no build has used for
+ * the prune window.
+ *
+ * It runs outside a repository as well; inside one, the repository's
+ * `packageBuild.cache.pruneDays` sets the window unless
+ * `PACKAGE_BUILD_CACHE_DAYS` does.
+ *
+ * @returns {object} The yargs command module.
+ */
+function cacheCommand() {
+    return {
+        command: "cache <action>",
+        describe: "Manage the shared download cache",
+        builder: (y) =>
+            y
+                .positional("action", {
+                    choices: ["prune"],
+                    describe: "Remove expanded artwork archives unused for the prune window",
+                })
+                .option("yes", {
+                    type: "boolean",
+                    default: false,
+                    describe:
+                        "Remove what the plan lists; without it the command only prints the plan",
+                })
+                .epilog(
+                    "PACKAGE_BUILD_CACHE_DAYS sets the prune window in days, over the repository's " +
+                        "packageBuild.cache.pruneDays; the default is 3.",
+                ),
+        handler: handler(async (args) => {
+            const { cachePruneDays, cachePrunePlanLines, pruneCache } =
+                await import("../engine/cache-prune.mjs");
+            const configured = process.env.PACKAGE_BUILD_CONFIG || findConfigFile(process.cwd());
+            const setting = configured ? loadPackageBuildConfig().cachePruneDays : null;
+            const plan = await pruneCache({ days: cachePruneDays({ setting }), yes: args.yes });
+            for (const line of cachePrunePlanLines(plan)) console.log(line);
         }),
     };
 }
@@ -2109,6 +2150,7 @@ registerContentCommands(
             .command(initCommand())
             .command(ciCommand())
             .command(cleanCommand())
+            .command(cacheCommand())
             .command(assetsCommand())
             .command(stageCommand())
             .command(calendarsCommand())

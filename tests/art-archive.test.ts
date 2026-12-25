@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { zipSync } from "fflate";
 import { afterEach, expect, it, vi } from "vitest";
-import { openArtArchive } from "../engine/art-archive.mjs";
-import { downloadCached } from "../engine/download-cache.mjs";
+import { expandedArchiveName, openArtArchive } from "../engine/art-archive.mjs";
+import { removeTree } from "../engine/cache-prune.mjs";
 
 const hooks = vi.hoisted(() => ({
     lstat: undefined as undefined | ((file: string) => Promise<void>),
@@ -45,14 +45,29 @@ const zip = (files: Record<string, Uint8Array>) => Buffer.from(zipSync(files, { 
 const hash = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const fetcher = (bytes: Buffer) => async () => new Response(bytes);
 const url = "https://example.test/originals";
+const refuse = async (): Promise<Response> => {
+    throw new Error("the expanded directory must be reused");
+};
+// Temporary expansions, private scratch directories, downloads and ZIPs left in the cache.
+async function leftovers(cacheDir: string) {
+    return (await fs.readdir(cacheDir)).filter(
+        (name) =>
+            /^\.(?:art-expand-|art-scratch-|download-|prune-)/u.test(name) ||
+            /\.zip$/u.test(name) ||
+            /^[0-9a-f]{64}$/u.test(name),
+    );
+}
+async function expanded(cacheDir: string) {
+    return (await fs.readdir(cacheDir)).filter((name) => /-[0-9a-f]{64}$/u.test(name));
+}
 afterEach(async () => {
     hooks.lstat = undefined;
     hooks.opened = undefined;
     vi.restoreAllMocks();
-    await Promise.all(roots.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
+    await Promise.all(roots.splice(0).map((dir) => removeTree(dir)));
 });
 
-it("extracts exact original bytes and disposes the private root", async () => {
+it("expands exact original bytes into a read-only directory named by the ZIP and digest", async () => {
     const { cacheDir } = await setup();
     const bytes = zip({
         "README.md": new TextEncoder().encode("Release information"),
@@ -61,17 +76,79 @@ it("extracts exact original bytes and disposes the private root", async () => {
         "images/sample.png": png,
         "icons/sample.svg": svg,
     });
-    const result = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
+    const archiveUrl = "https://example.test/download/artsample-originals-1.0.0.zip";
+    const result = await openArtArchive(archiveUrl, hash(bytes), {
+        cacheDir,
+        fetch: fetcher(bytes),
+    });
+    expect(result.reused).toBe(false);
+    expect(result.directory).toBe(path.join(cacheDir, `artsample-originals-1.0.0-${hash(bytes)}`));
+    expect(result.root).toBe(path.join(result.directory, "files"));
     expect(await fs.readFile(path.join(result.root, "images/sample.png"))).toEqual(
         Buffer.from(png),
     );
     expect(await fs.readFile(path.join(result.root, "icons/sample.svg"))).toEqual(Buffer.from(svg));
     expect((await fs.readdir(result.root)).sort()).toEqual(["icons", "images"]);
-    expect((await fs.stat(result.root)).mode & 0o777).toBe(0o700);
-    expect((await fs.stat(path.join(result.root, "images/sample.png"))).mode & 0o777).toBe(0o600);
+    expect((await fs.readdir(result.directory)).sort()).toEqual(["complete.json", "files"]);
+    const marker = JSON.parse(
+        await fs.readFile(path.join(result.directory, "complete.json"), "utf8"),
+    );
+    expect(marker).toEqual({
+        sha256: hash(bytes),
+        manifest: expect.stringMatching(/^[0-9a-f]{64}$/u),
+        metadataIndex: null,
+    });
+    for (const dir of [result.directory, result.root, path.join(result.root, "images")])
+        expect((await fs.stat(dir)).mode & 0o777).toBe(0o555);
+    expect((await fs.stat(path.join(result.root, "images/sample.png"))).mode & 0o777).toBe(0o444);
+    expect((await fs.stat(result.scratch)).mode & 0o777).toBe(0o700);
+    expect(await fs.readdir(result.scratch)).toEqual([]);
+    expect(await leftovers(cacheDir)).toEqual([path.basename(result.scratch)]);
     await result.dispose();
-    await expect(fs.stat(result.root)).rejects.toMatchObject({ code: "ENOENT" });
-    expect((await fs.readdir(cacheDir)).filter((x) => x.startsWith(".art-archive-"))).toEqual([]);
+    await expect(fs.stat(result.scratch)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await fs.readFile(path.join(result.root, "images/sample.png"))).toEqual(
+        Buffer.from(png),
+    );
+    expect(await leftovers(cacheDir)).toEqual([]);
+});
+
+it("reuses a complete directory without downloading, and records the use on its marker", async () => {
+    const { cacheDir } = await setup();
+    const bytes = zip({ "images/sample.png": png });
+    const first = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
+    await first.dispose();
+    const marker = path.join(first.directory, "complete.json");
+    const old = new Date(Date.now() - 10 * 86_400_000);
+    await fs.utimes(marker, old, old);
+    const opened: string[] = [];
+    hooks.opened = (file) => opened.push(file);
+    const second = await openArtArchive(url, hash(bytes), { cacheDir, fetch: refuse });
+    expect(second.reused).toBe(true);
+    expect(second.root).toBe(first.root);
+    expect(opened).toEqual([]);
+    expect((await fs.stat(marker)).mtimeMs).toBeGreaterThan(old.getTime() + 86_400_000);
+    expect(await fs.readFile(path.join(second.root, "images/sample.png"))).toEqual(
+        Buffer.from(png),
+    );
+    await second.dispose();
+    expect(await leftovers(cacheDir)).toEqual([]);
+});
+
+it("names the directory archive when the URL has no plain ZIP file name", () => {
+    const digest = "a".repeat(64);
+    expect(expandedArchiveName("https://example.test/a/originals.ZIP", digest)).toBe(
+        `originals-${digest}`,
+    );
+    expect(expandedArchiveName("https://example.test/a/originals", digest)).toBe(
+        `originals-${digest}`,
+    );
+    for (const odd of [
+        "https://example.test/",
+        "https://example.test/a/.zip",
+        "https://example.test/%2E%2E.zip",
+        "https://example.test/x%20y.zip",
+    ])
+        expect(expandedArchiveName(odd, digest)).toBe(`archive-${digest}`);
 });
 
 it.each([
@@ -90,7 +167,8 @@ it.each([
     await expect(
         openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) }),
     ).rejects.toThrow();
-    expect((await fs.readdir(cacheDir)).filter((x) => x.startsWith(".art-archive-"))).toEqual([]);
+    expect(await leftovers(cacheDir)).toEqual([]);
+    expect(await expanded(cacheDir)).toEqual([]);
 });
 
 it("rejects case collisions, bad CRC and truncated archives", async () => {
@@ -109,7 +187,8 @@ it("rejects case collisions, bad CRC and truncated archives", async () => {
     await expect(
         openArtArchive(url, hash(truncated), { cacheDir, fetch: fetcher(truncated) }),
     ).rejects.toThrow();
-    expect((await fs.readdir(cacheDir)).filter((x) => x.startsWith(".art-archive-"))).toEqual([]);
+    expect(await leftovers(cacheDir)).toEqual([]);
+    expect(await expanded(cacheDir)).toEqual([]);
 });
 
 it.each(["README.md", "CATALOG.md"])(
@@ -164,22 +243,87 @@ it("enforces entry limits and cancellation without leaving session files", async
     await expect(
         openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes), signal: abort.signal }),
     ).rejects.toThrow();
-    expect((await fs.readdir(cacheDir)).filter((x) => x.startsWith(".art-archive-"))).toEqual([]);
+    expect(await leftovers(cacheDir)).toEqual([]);
+    expect(await expanded(cacheDir)).toEqual([]);
 });
 
-it("creates independent roots from one cached source", async () => {
+it("lets two concurrent first builds share the directory the first rename places", async () => {
     const { cacheDir } = await setup();
     const bytes = zip({ "sample.png": png });
+    let requests = 0;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const fetch = async () => {
+        if (++requests === 2) release();
+        await gate;
+        return new Response(bytes);
+    };
     const [a, b] = await Promise.all([
-        openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) }),
-        openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) }),
+        openArtArchive(url, hash(bytes), { cacheDir, fetch }),
+        openArtArchive(url, hash(bytes), { cacheDir, fetch }),
     ]);
-    expect(a.root).not.toBe(b.root);
-    expect(path.dirname(path.dirname(a.root))).toBe(cacheDir);
-    expect(hash(await fs.readFile(path.join(a.root, "sample.png")))).toBe(hash(Buffer.from(png)));
+    expect(requests).toBe(2);
+    expect([a.reused, b.reused].sort()).toEqual([false, true]);
+    expect(a.root).toBe(b.root);
+    expect(a.scratch).not.toBe(b.scratch);
+    expect(await expanded(cacheDir)).toEqual([path.basename(a.directory)]);
     await a.dispose();
     expect(await fs.readFile(path.join(b.root, "sample.png"))).toEqual(Buffer.from(png));
     await b.dispose();
+    expect(await leftovers(cacheDir)).toEqual([]);
+});
+
+it("never reuses an interrupted expansion", async () => {
+    const { cacheDir } = await setup();
+    const bytes = zip({ "a.png": png, "b.png": png });
+    const controller = new AbortController();
+    hooks.opened = (file) => {
+        if (file.endsWith(".zip")) controller.abort();
+    };
+    await expect(
+        openArtArchive(url, hash(bytes), {
+            cacheDir,
+            fetch: fetcher(bytes),
+            signal: controller.signal,
+        }),
+    ).rejects.toThrow();
+    hooks.opened = undefined;
+    expect(await leftovers(cacheDir)).toEqual([]);
+    expect(await expanded(cacheDir)).toEqual([]);
+    // A directory under the final name without its marker is discarded and expanded again.
+    const name = expandedArchiveName(url, hash(bytes));
+    await fs.mkdir(path.join(cacheDir, name, "files"), { recursive: true });
+    await fs.writeFile(path.join(cacheDir, name, "files", "a.png"), "partial");
+    let requests = 0;
+    const counted = async () => {
+        requests++;
+        return new Response(bytes);
+    };
+    const opened = await openArtArchive(url, hash(bytes), { cacheDir, fetch: counted });
+    expect(requests).toBe(1);
+    expect(opened.reused).toBe(false);
+    expect(await fs.readFile(path.join(opened.root, "a.png"))).toEqual(Buffer.from(png));
+    await opened.dispose();
+    expect(await leftovers(cacheDir)).toEqual([]);
+});
+
+it("discards a directory whose marker names another digest", async () => {
+    const { cacheDir } = await setup();
+    const bytes = zip({ "a.png": png });
+    const first = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
+    await first.dispose();
+    const marker = path.join(first.directory, "complete.json");
+    await fs.chmod(first.directory, 0o755);
+    await fs.chmod(marker, 0o644);
+    await fs.writeFile(
+        marker,
+        JSON.stringify({ sha256: "0".repeat(64), manifest: "0".repeat(64), metadataIndex: null }),
+    );
+    const second = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
+    expect(second.reused).toBe(false);
+    expect(JSON.parse(await fs.readFile(marker, "utf8")).sha256).toBe(hash(bytes));
+    await second.dispose();
+    expect(await leftovers(cacheDir)).toEqual([]);
 });
 
 it("refuses symbolic links and size mismatches", async () => {
@@ -247,7 +391,8 @@ it("rejects missing and mismatched descriptors", async () => {
     await expect(openArtArchive(url, hash(out), { cacheDir, fetch: fetcher(out) })).rejects.toThrow(
         /descriptor/,
     );
-    expect((await fs.readdir(cacheDir)).filter((x) => x.startsWith(".art-archive-"))).toEqual([]);
+    expect(await leftovers(cacheDir)).toEqual([]);
+    expect(await expanded(cacheDir)).toEqual([]);
 });
 
 it.each([2, 4, 6])("accepts DEFLATE option bits %i", async (flags) => {
@@ -277,7 +422,8 @@ it("rejects trailing bytes after a deflate stream", async () => {
     await expect(
         openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) }),
     ).rejects.toThrow(/trailing/);
-    expect((await fs.readdir(cacheDir)).filter((x) => x.startsWith(".art-archive-"))).toEqual([]);
+    expect(await leftovers(cacheDir)).toEqual([]);
+    expect(await expanded(cacheDir)).toEqual([]);
 });
 
 it("rejects decompression output larger than both matching headers claim", async () => {
@@ -289,51 +435,8 @@ it("rejects decompression output larger than both matching headers claim", async
     await expect(
         openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) }),
     ).rejects.toThrow(/size limit/);
-    expect((await fs.readdir(cacheDir)).filter((x) => x.startsWith(".art-archive-"))).toEqual([]);
-});
-
-it("rejects a cache mutation between verification and snapshot capture", async () => {
-    const { cacheDir } = await setup();
-    const bytes = zip({ "image.png": png });
-    const digest = hash(bytes);
-    const target = await downloadCached(url, digest, { cacheDir, fetch: fetcher(bytes) });
-    let calls = 0;
-    hooks.lstat = async (file) => {
-        if (file === target && ++calls === 3)
-            await fs.writeFile(target, "changed after verification");
-    };
-    await expect(openArtArchive(url, digest, { cacheDir, fetch: fetcher(bytes) })).rejects.toThrow(
-        /SHA-256/,
-    );
-    expect(calls).toBe(3);
-    expect((await fs.readdir(cacheDir)).filter((x) => x.startsWith(".art-archive-"))).toEqual([]);
-});
-
-it("cleans up when capture is aborted after reading begins", async () => {
-    const { cacheDir } = await setup();
-    const bytes = zip({ "image.png": png });
-    const digest = hash(bytes);
-    const target = await downloadCached(url, digest, { cacheDir, fetch: fetcher(bytes) });
-    const controller = new AbortController();
-    let opens = 0,
-        captured = false;
-    hooks.opened = (file, handle) => {
-        if (file !== target || ++opens !== 2) return;
-        const read = handle.createReadStream.bind(handle);
-        handle.createReadStream = (options: any) => {
-            const stream = read(options);
-            stream.once("data", () => {
-                captured = true;
-                controller.abort();
-            });
-            return stream;
-        };
-    };
-    await expect(
-        openArtArchive(url, digest, { cacheDir, fetch: fetcher(bytes), signal: controller.signal }),
-    ).rejects.toThrow();
-    expect(captured).toBe(true);
-    expect((await fs.readdir(cacheDir)).filter((x) => x.startsWith(".art-archive-"))).toEqual([]);
+    expect(await leftovers(cacheDir)).toEqual([]);
+    expect(await expanded(cacheDir)).toEqual([]);
 });
 
 it("rejects a truncated data descriptor", async () => {
@@ -344,7 +447,8 @@ it("rejects a truncated data descriptor", async () => {
     await expect(
         openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) }),
     ).rejects.toThrow(/descriptor/);
-    expect((await fs.readdir(cacheDir)).filter((x) => x.startsWith(".art-archive-"))).toEqual([]);
+    expect(await leftovers(cacheDir)).toEqual([]);
+    expect(await expanded(cacheDir)).toEqual([]);
 });
 
 it("rejects a signed descriptor that overlaps the central directory", async () => {
@@ -358,9 +462,7 @@ it("rejects a signed descriptor that overlaps the central directory", async () =
     await expect(
         openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) }),
     ).rejects.toThrow("invalid artwork entry descriptor");
-    expect(
-        (await fs.readdir(cacheDir)).filter((entry) => entry.startsWith(".art-archive-")),
-    ).toEqual([]);
+    expect(await leftovers(cacheDir)).toEqual([]);
 });
 
 it.each(["encrypted", "unsupported method", "ZIP64 sizes", "ZIP64 footer", "ZIP64 extra"])(
@@ -393,33 +495,36 @@ it.each(["encrypted", "unsupported method", "ZIP64 sizes", "ZIP64 footer", "ZIP6
         await expect(
             openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) }),
         ).rejects.toThrow(/unsupported|ZIP64/);
-        expect(
-            (await fs.readdir(cacheDir)).filter((name) => name.startsWith(".art-archive-")),
-        ).toEqual([]);
+        expect(await leftovers(cacheDir)).toEqual([]);
     },
 );
 
-it("reclaims dead local sessions while preserving live, foreign and unrecognized directories", async () => {
+it("reclaims abandoned temporary entries of dead local processes only", async () => {
     const { cacheDir } = await setup();
     const bytes = zip({ "image.png": png });
     const a = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
     const host = createHash("sha256").update(os.hostname()).digest("hex").slice(0, 16);
     const deadPid = process.pid + 100000;
-    const dead = path.join(cacheDir, `.art-archive-${host}-${deadPid}-stale`);
-    const foreign = path.join(cacheDir, `.art-archive-otherhost-${deadPid}-keep`);
-    const unknown = path.join(cacheDir, `.art-archive-${host}-unknown`);
-    for (const dir of [dead, foreign, unknown]) {
+    const dead = path.join(cacheDir, `.art-expand-${host}-${deadPid}-stale`);
+    const deadZip = `${dead}.zip`;
+    const deadScratch = path.join(cacheDir, `.art-scratch-${host}-${deadPid}-stale`);
+    const foreign = path.join(cacheDir, `.art-expand-otherhost-${deadPid}-keep`);
+    const unknown = path.join(cacheDir, `.art-scratch-${host}-unknown`);
+    for (const dir of [dead, deadScratch, foreign, unknown]) {
         await fs.mkdir(dir);
         await fs.writeFile(path.join(dir, "original.png"), png);
     }
+    await fs.chmod(dead, 0o555);
+    await fs.writeFile(deadZip, bytes);
     const kill = process.kill.bind(process);
     vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
         if (pid === deadPid) throw Object.assign(new Error("absent"), { code: "ESRCH" });
         return kill(pid, signal);
     });
-    const b = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
-    await expect(fs.stat(dead)).rejects.toMatchObject({ code: "ENOENT" });
-    expect(await fs.readFile(path.join(a.root, "image.png"))).toEqual(png);
+    const b = await openArtArchive(url, hash(bytes), { cacheDir, fetch: refuse });
+    for (const gone of [dead, deadZip, deadScratch])
+        await expect(fs.stat(gone)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await fs.readdir(a.scratch)).toEqual([]);
     for (const dir of [foreign, unknown])
         expect(await fs.readFile(path.join(dir, "original.png"))).toEqual(png);
     await a.dispose();
@@ -436,14 +541,20 @@ async function openWith(files: Record<string, Uint8Array>, options = {}) {
 
 it("returns one root-level metadata index and never extracts it as a picture", async () => {
     const opened = await openWith({ "art-metadata.jsonl": indexBytes, "image.png": png });
-    expect(Buffer.from(opened.metadataIndex!).equals(Buffer.from(indexBytes))).toBe(true);
+    const index = await opened.readMetadataIndex();
+    expect(Buffer.from(index!).equals(Buffer.from(indexBytes))).toBe(true);
     expect(await fs.readdir(opened.root)).toEqual(["image.png"]);
+    expect((await fs.readdir(opened.directory)).sort()).toEqual([
+        "art-metadata.jsonl",
+        "complete.json",
+        "files",
+    ]);
     await opened.dispose();
 });
 
 it("reads an empty and a deflated metadata index", async () => {
     const empty = await openWith({ "art-metadata.jsonl": new Uint8Array(0), "image.png": png });
-    expect(empty.metadataIndex).toEqual(Buffer.alloc(0));
+    expect(await empty.readMetadataIndex()).toEqual(Buffer.alloc(0));
     await empty.dispose();
     const { cacheDir } = await setup();
     const big = new TextEncoder().encode("{}\n".repeat(5000));
@@ -451,13 +562,13 @@ it("reads an empty and a deflated metadata index", async () => {
         zipSync({ "art-metadata.jsonl": [big, { level: 9 }], "image.png": png }),
     );
     const opened = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
-    expect(Buffer.from(opened.metadataIndex!).equals(Buffer.from(big))).toBe(true);
+    expect(Buffer.from((await opened.readMetadataIndex())!).equals(Buffer.from(big))).toBe(true);
     await opened.dispose();
 });
 
-it("behaves as before for an archive without an index", async () => {
+it("reads no index from an archive without one", async () => {
     const opened = await openWith({ "README.md": indexBytes, "image.png": png });
-    expect("metadataIndex" in opened).toBe(false);
+    expect(await opened.readMetadataIndex()).toBeUndefined();
     expect(await fs.readdir(opened.root)).toEqual(["image.png"]);
     await opened.dispose();
 });
@@ -506,13 +617,18 @@ it("refuses an index whose bytes fail the checksum or whose size differs from it
     ).rejects.toThrow(/checksum or size mismatch/);
 });
 
-it("fetchArtArchives caches each declared archive by its checksum and refuses a wrong digest", async () => {
+it("fetchArtArchives expands each declared archive, keeps no ZIP and refuses a wrong digest", async () => {
     const { fetchArtArchives } = await import("../engine/art-archive.mjs");
     const { cacheDir } = await setup();
     const bytes = zip({ "assets/masters/non-ai/a.png": png });
     const config = { art: { archives: [{ url, sha256: hash(bytes) }] } };
     expect(await fetchArtArchives(config, { fetch: fetcher(bytes), cacheDir })).toBe(1);
-    expect(await fs.readFile(path.join(cacheDir, hash(bytes)))).toEqual(bytes);
+    const directory = path.join(cacheDir, expandedArchiveName(url, hash(bytes)));
+    expect(await fs.readFile(path.join(directory, "files/assets/masters/non-ai/a.png"))).toEqual(
+        Buffer.from(png),
+    );
+    expect(await leftovers(cacheDir)).toEqual([]);
+    expect(await fetchArtArchives(config, { fetch: refuse, cacheDir })).toBe(1);
     const wrong = { art: { archives: [{ url, sha256: "0".repeat(64) }] } };
     await expect(fetchArtArchives(wrong, { fetch: fetcher(bytes), cacheDir })).rejects.toThrow(
         /art\.archives\[0\]/u,

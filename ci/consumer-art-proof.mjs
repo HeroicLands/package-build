@@ -40,7 +40,7 @@ assert.ok(installed.startsWith(consumer + path.sep), "candidate must be installe
 const requireCandidate = createRequire(path.join(installed, "package.json"));
 const YAML = requireCandidate("yaml");
 const sharp = requireCandidate("sharp");
-const { zipSync, unzipSync } = requireCandidate("fflate");
+const { zipSync } = requireCandidate("fflate");
 const moduleAt = (file) => import(pathToFileURL(path.join(installed, "engine", file)).href);
 const { writeProvenance, writeSvgProvenance } = await moduleAt("art-provenance.mjs");
 const { inspectPublicDerivative } = await moduleAt("art-public-derivative.mjs");
@@ -53,6 +53,14 @@ const fixtureAddress = (spec) =>
         type: "image",
         shortcode: spec.shortcode,
     });
+/** Make every directory of a tree writable, so the read-only expanded archive can be removed. */
+function writableTree(target) {
+    const info = fs.lstatSync(target, { throwIfNoEntry: false });
+    if (!info?.isDirectory()) return;
+    fs.chmodSync(target, 0o700);
+    for (const entry of fs.readdirSync(target, { withFileTypes: true }))
+        if (entry.isDirectory()) writableTree(path.join(target, entry.name));
+}
 const scratch = fs.mkdtempSync(path.join(proof, "archive-fixture-"));
 const cacheHome = path.join(scratch, "cache");
 const temp = path.join(scratch, "tmp");
@@ -270,7 +278,7 @@ function inspectOutputs() {
     assert.deepEqual(
         fs
             .readdirSync(path.join(cacheHome, "heroiclands/downloads"))
-            .filter((name) => name.startsWith(".art-archive-")),
+            .filter((name) => /^\.(?:art-expand-|art-scratch-|download-)/u.test(name)),
         [],
         "cached archive captures leak",
     );
@@ -430,8 +438,20 @@ try {
         overlay(file, changed);
     }
     assert.equal(found.size, specs.length);
-    const cacheFile = path.join(cacheHome, "heroiclands/downloads", zipHash);
-    assert.ok(!fs.existsSync(cacheFile), "cold archive cache must be empty");
+    const downloads = path.join(cacheHome, "heroiclands/downloads");
+    const expanded = path.join(downloads, `fixture-originals-${zipHash}`);
+    assert.ok(!fs.existsSync(expanded), "cold archive cache must be empty");
+    // The cache holds the expanded members and no ZIP.
+    const assertExpanded = () => {
+        assert.ok(!fs.existsSync(path.join(downloads, zipHash)), "a cached ZIP remains");
+        assert.equal(
+            JSON.parse(fs.readFileSync(path.join(expanded, "complete.json"), "utf8")).sha256,
+            zipHash,
+        );
+        for (const [name, bytes] of Object.entries(entries))
+            if (/\.(?:png|svg)$/u.test(name))
+                assert.deepEqual(fs.readFileSync(path.join(expanded, "files", name)), bytes);
+    };
     const env = {
         ...process.env,
         XDG_CACHE_HOME: cacheHome,
@@ -443,10 +463,7 @@ try {
     const cold = inspectOutputs();
     assert.equal(badRequests, 0);
     assert.equal(requests, 1, "cold build must download the archive exactly once");
-    assert.deepEqual(fs.readFileSync(cacheFile), zip);
-    const cachedEntries = unzipSync(fs.readFileSync(cacheFile));
-    for (const [name, bytes] of Object.entries(entries))
-        assert.deepEqual(Buffer.from(cachedEntries[name]), bytes);
+    assertExpanded();
     assertSourceBytes();
     await stopServer();
     clearBuildOutputs();
@@ -454,7 +471,7 @@ try {
     const warm = inspectOutputs();
     assert.deepEqual(warm, cold, "cold and cached consumer artwork differ");
     assert.equal(requests, 1);
-    assert.deepEqual(fs.readFileSync(cacheFile), zip);
+    assertExpanded();
     assertSourceBytes();
     const receipt = {
         scope: "Synthetic artwork archive interoperability in pinned real Kethira; not public-release or collection-eligibility evidence",
@@ -487,6 +504,7 @@ try {
         try {
             for (const [file, bytes] of restored) fs.writeFileSync(file, bytes);
         } finally {
+            writableTree(scratch);
             fs.rmSync(scratch, { recursive: true, force: true });
             process.removeListener("SIGTERM", cancel);
             process.removeListener("SIGINT", cancel);

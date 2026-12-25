@@ -28,12 +28,14 @@ import { stagePackageAssets } from "../engine/asset-shipping.mjs";
 import { shippingAssetRecords } from "../engine/art-masters.mjs";
 import { stagePackageBuildAssets } from "../engine/build-assets.mjs";
 import { note } from "./content-session-fixture.js";
+import { removeTreeSync, serveArchive, stopServingArchives } from "./helpers/art-archive-server.js";
 
 const roots: string[] = [];
 afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
-    for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+    stopServingArchives();
+    for (const root of roots.splice(0)) removeTreeSync(root);
 });
 const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 async function fixture(alpha = false) {
@@ -73,10 +75,8 @@ async function fixture(alpha = false) {
     }).bytes;
     function seed(bytes: Buffer) {
         const zip = Buffer.from(zipSync({ "images/portrait.png": bytes }, { level: 0 }));
-        const sha256 = digest(zip),
-            dir = path.join(cacheHome, "heroiclands/downloads");
-        fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(path.join(dir, sha256), zip);
+        const sha256 = digest(zip);
+        serveArchive("https://127.0.0.1:1/original.zip", zip);
         return { url: "https://127.0.0.1:1/original.zip", sha256 };
     }
     const configData: any = {
@@ -122,10 +122,16 @@ async function fixture(alpha = false) {
         alpha,
     };
 }
+// Temporary expansions, private scratch directories, downloads and ZIPs left in the cache.
 function captures(root: string) {
     return fs
         .readdirSync(path.join(root, "user-cache/heroiclands/downloads"))
-        .filter((name) => name.startsWith(".art-archive-"));
+        .filter(
+            (name) =>
+                /^\.(?:art-expand-|art-scratch-|download-)/u.test(name) ||
+                /\.zip$/u.test(name) ||
+                /^[0-9a-f]{64}$/u.test(name),
+        );
 }
 
 it("keeps archive records in publication and the standalone compiler after disposal", async () => {
@@ -274,70 +280,48 @@ it.each([false, true])(
             await session.dispose();
         }
         const { buildPdf, pdfFileName } = await import("../engine/pdf-build.mjs");
-        const originalMkdir = fs.mkdtempSync;
-        let mutated = false;
-        const hook = vi.spyOn(fs, "mkdtempSync").mockImplementation(((
-            prefix: any,
-            ...args: any[]
-        ) => {
-            if (!mutated && String(prefix).includes("content-pdf-")) {
-                const cache = path.join(
-                    f.cacheHome,
-                    "heroiclands/downloads",
-                    config.art.archives[0].sha256,
-                );
-                fs.writeFileSync(cache, "changed after acquisition");
-                mutated = true;
+        const result = await buildPdf({ config, edition: "screen", compile: false });
+        expect(result.built, JSON.stringify(result.findings)).toBe(true);
+        const stage = pdfFileName(config.pdf.books[0].out, "", "screen").replace(/\.pdf$/, "");
+        const body = `${stage}/assets/images/portrait.jpg`,
+            cover = `${stage}/cover/portrait.jpg`,
+            banner = `${stage}/plates/assets/images/portrait.jpg`;
+        for (const relative of [body, cover, banner]) {
+            const output = fs.readFileSync(path.join(f.root, "build/dist", relative));
+            expect(output.equals(screen!)).toBe(false);
+            const metadata = await sharp(output).metadata();
+            expect({
+                format: metadata.format,
+                width: metadata.width,
+                height: metadata.height,
+            }).toEqual({
+                format: "jpeg",
+                width: 4,
+                height: 4,
+            });
+            expect(readJpegProvenance(output).record.creator).toEqual(["Artist", "Credit"]);
+            const { data } = await sharp(output)
+                .removeAlpha()
+                .raw()
+                .toBuffer({ resolveWithObject: true });
+            expect(data[0]).toBeGreaterThan(240);
+            if (alpha) {
+                expect(data[1]).toBeGreaterThan(120);
+                expect(data[1]).toBeLessThan(180);
+                expect(data[2]).toBeGreaterThan(120);
+                expect(data[2]).toBeLessThan(180);
+            } else {
+                expect(data[1]).toBeLessThan(15);
+                expect(data[2]).toBeLessThan(15);
             }
-            return originalMkdir(prefix, ...(args as []));
-        }) as typeof fs.mkdtempSync);
-        try {
-            const result = await buildPdf({ config, edition: "screen", compile: false });
-            expect(result.built, JSON.stringify(result.findings)).toBe(true);
-            expect(mutated).toBe(true);
-            const stage = pdfFileName(config.pdf.books[0].out, "", "screen").replace(/\.pdf$/, "");
-            const body = `${stage}/assets/images/portrait.jpg`,
-                cover = `${stage}/cover/portrait.jpg`,
-                banner = `${stage}/plates/assets/images/portrait.jpg`;
-            for (const relative of [body, cover, banner]) {
-                const output = fs.readFileSync(path.join(f.root, "build/dist", relative));
-                expect(output.equals(screen!)).toBe(false);
-                const metadata = await sharp(output).metadata();
-                expect({
-                    format: metadata.format,
-                    width: metadata.width,
-                    height: metadata.height,
-                }).toEqual({
-                    format: "jpeg",
-                    width: 4,
-                    height: 4,
-                });
-                expect(readJpegProvenance(output).record.creator).toEqual(["Artist", "Credit"]);
-                const { data } = await sharp(output)
-                    .removeAlpha()
-                    .raw()
-                    .toBuffer({ resolveWithObject: true });
-                expect(data[0]).toBeGreaterThan(240);
-                if (alpha) {
-                    expect(data[1]).toBeGreaterThan(120);
-                    expect(data[1]).toBeLessThan(180);
-                    expect(data[2]).toBeGreaterThan(120);
-                    expect(data[2]).toBeLessThan(180);
-                } else {
-                    expect(data[1]).toBeLessThan(15);
-                    expect(data[2]).toBeLessThan(15);
-                }
-            }
-            const typst = result.books
-                .filter((book: any) => book.typ)
-                .map((book: any) => fs.readFileSync(book.typ, "utf8"))
-                .join("\n");
-            for (const relative of [body, cover, banner]) expect(typst).toContain(relative);
-            expect(typst).toContain(`#book-place-map([Sample map: Ground], "${body}")`);
-            expect(captures(f.root)).toEqual([]);
-        } finally {
-            hook.mockRestore();
         }
+        const typst = result.books
+            .filter((book: any) => book.typ)
+            .map((book: any) => fs.readFileSync(book.typ, "utf8"))
+            .join("\n");
+        for (const relative of [body, cover, banner]) expect(typst).toContain(relative);
+        expect(typst).toContain(`#book-place-map([Sample map: Ground], "${body}")`);
+        expect(captures(f.root)).toEqual([]);
     },
 );
 
@@ -345,15 +329,18 @@ it.each(["corrupt", "invalid master", "second archive"])(
     "preserves content-build output and marker on %s",
     async (kind) => {
         const f = await fixture();
+        const { expandedArchiveName, openArtArchive } = await import("../engine/art-archive.mjs");
         if (kind === "corrupt") {
-            fs.writeFileSync(
-                path.join(
-                    f.cacheHome,
-                    "heroiclands/downloads",
-                    f.configData.art.archives[0].sha256,
-                ),
-                "invalid cache",
+            // A directory under the final name without its marker is never reused.
+            const first = f.configData.art.archives[0];
+            const partial = path.join(
+                f.cacheHome,
+                "heroiclands/downloads",
+                expandedArchiveName(first.url, first.sha256),
+                "files/images",
             );
+            fs.mkdirSync(partial, { recursive: true });
+            fs.writeFileSync(path.join(partial, "portrait.png"), "partial");
         } else if (kind === "second archive") {
             f.configData.art.archives.push({
                 url: "https://127.0.0.1:1/missing.zip",
@@ -367,9 +354,11 @@ it.each(["corrupt", "invalid master", "second archive"])(
             }).bytes;
             f.configData.art.archives = [f.seed(invalid)];
             f.save();
+            // The build runs in a child process, which reaches no served archive.
+            const first = f.configData.art.archives[0];
+            await (await openArtArchive(first.url, first.sha256)).dispose();
         }
         if (kind === "second archive") {
-            const { openArtArchive } = await import("../engine/art-archive.mjs");
             const first = f.configData.art.archives[0];
             const checked = await openArtArchive(first.url, first.sha256);
             expect(fs.readFileSync(path.join(checked.root, "images/portrait.png"))).toEqual(
@@ -462,7 +451,7 @@ it("builds a site with archive artwork and closes its source session", async () 
         ),
     );
     const sha256 = digest(zip);
-    fs.writeFileSync(path.join(f.cacheHome, "heroiclands/downloads", sha256), zip);
+    serveArchive("https://127.0.0.1:1/site.zip", zip);
     f.configData.art.archives = [{ url: "https://127.0.0.1:1/site.zip", sha256 }];
     f.configData.site = {
         title: "Sample",

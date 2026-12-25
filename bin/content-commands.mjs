@@ -2223,6 +2223,7 @@ function contentBuildCommand() {
             const sqlTimings = sqlTimingsRequested(argv) ? createSqlTimings() : undefined;
             let sqlTimingsDestination;
             let session;
+            let packaging;
             const shared = {
                 ...argv,
                 references: true,
@@ -2260,7 +2261,7 @@ function contentBuildCommand() {
                 if (lintExceptionStage) shared[EXCEPTION_LINT_STAGE] = lintExceptionStage;
                 if (linkExceptionStage) shared[EXCEPTION_LINK_STAGE] = linkExceptionStage;
                 const marker = path.join(config.paths.contentIndex, ".publication-ready");
-                const packaging = loadPackageBuildConfig();
+                packaging = loadPackageBuildConfig();
                 const checked = contentBuildOutputs(config, packaging, {
                     sqlTimingsFile: argv.sqlTimingsFile,
                 });
@@ -2370,6 +2371,10 @@ function contentBuildCommand() {
                 log.info(
                     `Content work: ${session?.sources.size ?? 0} sources; ${session?.parsed.size ?? 0} parsed notes; ${session?.records.length ?? 0} records; reuse ${JSON.stringify(summary.hits)}; peak RSS ${(process.resourceUsage().maxRSS / 1024).toFixed(1)} MiB.`,
                 );
+                for (const archive of session?.artArchives ?? [])
+                    log.info(
+                        `Artwork archive ${path.basename(archive.directory)}: ${archive.reused ? "reused" : "created"} in the shared download cache.`,
+                    );
                 // A requested file is written only once its destination passed
                 // the output checks.
                 if (sqlTimings && (sqlTimingsDestination || !argv.sqlTimingsFile)) {
@@ -2386,6 +2391,17 @@ function contentBuildCommand() {
                     }
                 }
                 await session?.dispose();
+                // A configuration that did not load names no prune window to trust.
+                if (packaging) {
+                    try {
+                        const { pruneCacheAfterBuild } = await import("../engine/cache-prune.mjs");
+                        await pruneCacheAfterBuild({ setting: packaging.cachePruneDays, log });
+                    } catch (error) {
+                        log.warn(
+                            `The daily prune of the shared download cache failed: ${error.message}`,
+                        );
+                    }
+                }
             }
         },
     };
@@ -3989,7 +4005,10 @@ function depsCommand() {
                     const pinned = await fetchArtPackageIndexes(config);
                     if (pinned) log.info(`Fetched ${pinned} picture package index(es).`);
                     const archives = await fetchArtArchives(config);
-                    if (archives) log.info(`Fetched ${archives} art archive(s).`);
+                    if (archives)
+                        log.info(
+                            `Expanded ${archives} art archive(s) in the shared download cache.`,
+                        );
                     if (await fetchPinnedFonts(config)) log.info("Fetched the pinned fonts.");
                     return;
                 }
@@ -4006,7 +4025,8 @@ function depsCommand() {
                 const pictures = await fetchArtPackageIndexes(config);
                 if (pictures) log.info(`Fetched ${pictures} picture package index(es).`);
                 const archives = await fetchArtArchives(config);
-                if (archives) log.info(`Fetched ${archives} art archive(s).`);
+                if (archives)
+                    log.info(`Expanded ${archives} art archive(s) in the shared download cache.`);
                 const fonts = await fetchPinnedFonts(config);
                 if (fonts) log.info("Fetched the pinned fonts.");
                 const count = await fetchAllCatalogs(config);

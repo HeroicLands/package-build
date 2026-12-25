@@ -95,35 +95,35 @@ function safeUrl(value, base, allowLoopback = false) {
     return parsed;
 }
 
+/** Build download errors that name the URL without its query string or fragment. */
+function failureFor(parsed) {
+    // Query strings and fragments may carry signed download credentials.
+    const displayUrl = `${parsed.origin}${parsed.pathname}`.slice(0, 512);
+    return (message, status) =>
+        new Error(`${message}: ${displayUrl}${status === undefined ? "" : ` (HTTP ${status})`}`);
+}
+
 /**
- * Fetch bytes into the shared checksum cache and return their verified path.
+ * Download bytes into a new file and verify their SHA-256 while they stream.
+ *
+ * The file is created exclusively with mode `0600`; the caller owns it and
+ * removes it whatever the outcome. A failure never names the query string or
+ * fragment of the URL.
  * @param {string} url HTTPS URL without user information.
- * @param {string|null} sha256 Expected lowercase SHA-256, or `null` with `trustOnFirstUse`, which
- *   names the file by the SHA-256 of the bytes received.
- * @param {{trustOnFirstUse?: boolean, cacheDir?: string, maxBytes?: number, signal?: AbortSignal, fetch?: typeof globalThis.fetch, token?: string, allowLoopback?: boolean, config?: object}} [options] Download options.
- * @returns {Promise<string>} Absolute path of the verified cached file.
+ * @param {string|null} sha256 Expected lowercase SHA-256, or `null` to accept any bytes.
+ * @param {string} file Absolute path of the file to create; it must not exist.
+ * @param {{maxBytes?: number, signal?: AbortSignal, fetch?: typeof globalThis.fetch, token?: string, allowLoopback?: boolean, config?: object}} [options] Download options.
+ * @returns {Promise<string>} The SHA-256 of the bytes written.
  */
-export async function downloadCached(url, sha256, options = {}) {
-    const firstUse = sha256 === null && options.trustOnFirstUse === true;
-    if (!firstUse && (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(sha256)))
+export async function downloadVerified(url, sha256, file, options = {}) {
+    if (sha256 !== null && (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(sha256)))
         throw new Error("expected a lowercase SHA-256 digest");
     let parsed = safeUrl(url, undefined, options.allowLoopback === true);
     const origin = parsed.origin;
-    // Query strings and fragments may carry signed download credentials.
-    const displayUrl = `${parsed.origin}${parsed.pathname}`.slice(0, 512);
-    const failure = (message, status) =>
-        new Error(`${message}: ${displayUrl}${status === undefined ? "" : ` (HTTP ${status})`}`);
-    const cache = options.cacheDir ?? downloadCacheDirectory();
-    if (typeof cache !== "string" || !path.isAbsolute(cache))
-        throw new Error("download cache directory must be absolute");
+    const failure = failureFor(parsed);
     const maxBytes = options.maxBytes ?? Number.MAX_SAFE_INTEGER;
     if (!Number.isSafeInteger(maxBytes) || maxBytes < 0)
         throw new Error("download size limit must be a non-negative safe integer");
-    await mkdir(cache, { recursive: true });
-    if (!firstUse && (await matches(path.join(cache, sha256), sha256, maxBytes, options.signal)))
-        return path.join(cache, sha256);
-    const temporary = await mkdtemp(path.join(cache, ".download-"));
-    const file = path.join(temporary, "content");
     let response;
     try {
         try {
@@ -213,16 +213,49 @@ export async function downloadCached(url, sha256, options = {}) {
             throw error;
         }
         const actual = hash.digest("hex");
-        if (!firstUse && actual !== sha256)
+        if (sha256 !== null && actual !== sha256)
             throw failure("download SHA-256 does not match", response?.status);
-        sha256 = actual;
+        return actual;
+    } finally {
+        if (response?.body && !response.body.locked) await response.body.cancel().catch(() => {});
+    }
+}
+
+/**
+ * Fetch bytes into the shared checksum cache and return their verified path.
+ * @param {string} url HTTPS URL without user information.
+ * @param {string|null} sha256 Expected lowercase SHA-256, or `null` with `trustOnFirstUse`, which
+ *   names the file by the SHA-256 of the bytes received.
+ * @param {{trustOnFirstUse?: boolean, cacheDir?: string, maxBytes?: number, signal?: AbortSignal, fetch?: typeof globalThis.fetch, token?: string, allowLoopback?: boolean, config?: object}} [options] Download options.
+ * @returns {Promise<string>} Absolute path of the verified cached file.
+ */
+export async function downloadCached(url, sha256, options = {}) {
+    const firstUse = sha256 === null && options.trustOnFirstUse === true;
+    if (!firstUse && (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(sha256)))
+        throw new Error("expected a lowercase SHA-256 digest");
+    const failure = failureFor(safeUrl(url, undefined, options.allowLoopback === true));
+    const cache = options.cacheDir ?? downloadCacheDirectory();
+    if (typeof cache !== "string" || !path.isAbsolute(cache))
+        throw new Error("download cache directory must be absolute");
+    const maxBytes = options.maxBytes ?? Number.MAX_SAFE_INTEGER;
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 0)
+        throw new Error("download size limit must be a non-negative safe integer");
+    await mkdir(cache, { recursive: true });
+    if (!firstUse && (await matches(path.join(cache, sha256), sha256, maxBytes, options.signal)))
+        return path.join(cache, sha256);
+    const temporary = await mkdtemp(path.join(cache, ".download-"));
+    const file = path.join(temporary, "content");
+    try {
+        sha256 = await downloadVerified(url, firstUse ? null : sha256, file, {
+            ...options,
+            maxBytes,
+        });
         const target = path.join(cache, sha256);
         await rename(file, target);
         for (let attempt = 0; attempt < 3; attempt++)
             if (await matches(target, sha256, maxBytes, options.signal)) return target;
-        throw failure("cached download failed verification", response?.status);
+        throw failure("cached download failed verification");
     } finally {
-        if (response?.body && !response.body.locked) await response.body.cancel().catch(() => {});
         await rm(temporary, { recursive: true, force: true });
     }
 }

@@ -330,7 +330,80 @@ Nothing to clean.
 
 **SEE ALSO**
 
-[Configuration](configuration.md).
+[Configuration](configuration.md), [`package-build cache prune`](#package-build-cache-prune).
+
+### `package-build cache prune`
+
+**NAME**
+
+Remove the expanded artwork archives that no build has used recently.
+
+**SYNOPSIS**
+
+```
+package-build cache prune [--yes]
+```
+
+**DESCRIPTION**
+
+The only action is `prune`. A build expands each archive declared in [`art.archives`](configuration.md#artarchives)
+into the shared download cache. Each archive gets a directory named
+`<zip name>-<sha256>`. Each build that uses the directory updates the
+modification time of its completion marker. This command lists every such
+directory and the date its marker was last modified. It marks for removal each
+directory not used for more than the prune window. The prune window is a number of days:
+
+- `PACKAGE_BUILD_CACHE_DAYS`, when it is set and not empty, gives the window. A
+  value that is not a positive whole number is an error.
+- Otherwise the repository's [`packageBuild.cache.pruneDays`](configuration.md#packagebuildcache)
+  gives it, when the command runs inside a repository that sets it.
+- Otherwise the window is 3 days.
+
+Without `--yes` the command only prints the plan. With `--yes` it removes each
+directory in the plan. It renames the directory aside first and then deletes
+it, so no build ever sees a partly deleted tree. A directory that a build used
+after the plan was printed is kept. A directory left aside by an interrupted
+prune is deleted too. Nothing else in the cache is touched: cached downloads,
+fonts and indexes stay. A removed archive costs one download and expansion
+the next time a build needs it.
+
+`package-build content build` runs the same prune with `--yes` when it ends,
+at most once a day. That run holds the lock file `.prune.lock` in the cache,
+so two builds never prune at once. It records its time in `.prune.stamp`. A
+lock older than an hour is taken over. The end-of-build run never uses a bad
+window: when `PACKAGE_BUILD_CACHE_DAYS` is not a positive whole number, it
+prints a warning and removes nothing.
+
+The command runs outside a repository as well. The cache is the one described
+in [the artwork guide](authoring/assets.md#artwork-archives).
+
+**OPTIONS**
+
+| Option  | Type    | Default | Description                                                  |
+| ------- | ------- | ------- | ------------------------------------------------------------ |
+| `--yes` | boolean | `false` | Remove what the plan lists. Without it, only print the plan. |
+
+**EXIT STATUS**
+
+1 when `PACKAGE_BUILD_CACHE_DAYS` or the configuration is invalid, or a
+directory cannot be removed. Otherwise 0, whether or not there was anything to
+remove.
+
+**EXAMPLES**
+
+```
+$ package-build cache prune
+Shared download cache: /home/me/.cache/heroiclands/downloads (window 3 days)
+keep    artthalorna-originals-0.1.8-5f0c…e2a1 (last used 2026-12-24)
+remove  artthalorna-originals-0.1.7-d4b7…0c1 (last used 2026-12-18)
+Nothing removed: run with --yes to remove 1 directory.
+$ package-build cache prune --yes
+```
+
+**SEE ALSO**
+
+[Artwork archives](authoring/assets.md#artwork-archives),
+[`packageBuild.cache`](configuration.md#packagebuildcache).
 
 ### `package-build stage reset`
 
@@ -1895,8 +1968,17 @@ Public and complete SQL preparations remain separate and each is reused by
 operations needing that audience. No resolved index or source cache survives
 into another invocation. Standalone commands and `content run` remain available.
 
-Artwork archives are verified by digest and their originals are collected before
-their assets are used.
+Each artwork archive is used from its expanded directory in the shared download
+cache. A build downloads, verifies and expands an archive only when that
+directory is missing. The summary at the end of the build names each directory
+and says whether the build reused it or created it:
+
+```text
+[…] Artwork archive artthalorna-originals-0.1.7-d4b74ed2…: reused in the shared download cache.
+```
+
+After the summary, the build runs [`package-build cache prune`](#package-build-cache-prune)
+with `--yes`, at most once a day.
 
 The command clears its index directory, generated calendar directory, pack JSON
 and configured compiled pack directories before preparing publication. Other
@@ -2277,6 +2359,12 @@ bytes do not, with the error located at the entry:
 ```
 package-build.config.yaml:14:7: error: art.packages[0]: download SHA-256 does not match: https://github.com/example/art-sample/releases/download/v1.0.0/artsample-metadata.jsonl
 ```
+
+Each artwork archive under [`art.archives`](configuration.md#artarchives) is
+expanded into the shared download cache, as a build expands it, and no ZIP is
+kept. An archive whose expanded directory is already complete is not
+downloaded again. A download whose SHA-256 differs from the pin is refused,
+with the error located at the entry.
 
 The fonts zip is pinned the same way, by its URL and SHA-256 under `fonts`. It
 is downloaded through the shared download cache and refused when its bytes do

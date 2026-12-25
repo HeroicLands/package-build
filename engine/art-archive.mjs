@@ -12,31 +12,50 @@
  */
 import { createHash } from "node:crypto";
 import { constants, createWriteStream } from "node:fs";
-import { lstat, mkdir, mkdtemp, open, readdir, rm } from "node:fs/promises";
+import {
+    chmod,
+    lstat,
+    mkdir,
+    mkdtemp,
+    open,
+    readFile,
+    readdir,
+    rename,
+    rm,
+    utimes,
+    writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import zlib, { createInflateRaw } from "node:zlib";
-import { downloadCached } from "./download-cache.mjs";
+import { EXPANDED_MARKER, discardCacheDirectory, removeTree } from "./cache-prune.mjs";
+import { downloadCacheDirectory, downloadVerified } from "./download-cache.mjs";
 import { isGameIconsInput, isGameIconsMember } from "./game-icons.mjs";
 
-// Cache sessions belong to one host and process; a live owner is never swept.
-async function archiveSession(cache) {
+/** The directory of an expanded archive that holds the extracted members. */
+const FILES = "files";
+
+function temporaryPrefix(kind) {
     const host = createHash("sha256").update(os.hostname()).digest("hex").slice(0, 16);
-    const prefix = `.art-archive-${host}-`;
+    return `.art-${kind}-${host}-`;
+}
+
+// Temporary entries belong to one host and process; a live owner's are never swept.
+async function sweepAbandoned(cache) {
+    const prefixes = [temporaryPrefix("expand"), temporaryPrefix("scratch")];
     for (const entry of await readdir(cache, { withFileTypes: true })) {
-        if (!entry.isDirectory() || !entry.name.startsWith(prefix)) continue;
-        const owner = /^(\d+)-[A-Za-z0-9]+$/u.exec(entry.name.slice(prefix.length));
+        const prefix = prefixes.find((candidate) => entry.name.startsWith(candidate));
+        if (!prefix) continue;
+        const owner = /^(\d+)-[A-Za-z0-9]+(?:\.zip)?$/u.exec(entry.name.slice(prefix.length));
         if (!owner || !Number.isSafeInteger(Number(owner[1])) || Number(owner[1]) <= 0) continue;
         try {
             process.kill(Number(owner[1]), 0);
         } catch (error) {
-            if (error.code === "ESRCH")
-                await rm(path.join(cache, entry.name), { recursive: true, force: true });
+            if (error.code === "ESRCH") await removeTree(path.join(cache, entry.name));
         }
     }
-    return mkdtemp(path.join(cache, `${prefix}${process.pid}-`));
 }
 
 /**
@@ -249,57 +268,7 @@ async function entries(file, size, limits, signal) {
 
 const DEFAULT_MAX_ARCHIVE_BYTES = 2_000_000_000;
 
-/**
- * Fill the shared download cache with every archive `art.archives` declares.
- *
- * An archive already cached under its declared SHA-256 is kept. Otherwise it
- * is downloaded through the shared download cache, which refuses bytes whose
- * SHA-256 is not the declared one and names the file by that digest. Nothing
- * is extracted. No token is sent: the archives are public release downloads.
- * A failure is located at the `art.archives` entry and never names the query
- * string of the URL.
- *
- * @param {object} config The resolved build configuration.
- * @param {{fetch?: typeof globalThis.fetch, cacheDir?: string, signal?: AbortSignal}} [options] The fetch implementation, the shared download cache directory and a stop signal.
- * @returns {Promise<number>} How many archives are cached.
- */
-export async function fetchArtArchives(config, { fetch, cacheDir, signal } = {}) {
-    const { configSourcePath, locateConfigError } = await import("./pack-config.mjs");
-    let count = 0;
-    for (const [index, archive] of (config?.art?.archives ?? []).entries()) {
-        try {
-            await downloadCached(archive.url, archive.sha256, {
-                fetch,
-                cacheDir,
-                signal,
-                maxBytes: DEFAULT_MAX_ARCHIVE_BYTES,
-            });
-        } catch (cause) {
-            const field = `art.archives[${index}]`;
-            const error = Object.assign(new Error(`${field}: ${cause.message}`), { field });
-            throw locateConfigError(error, configSourcePath(config));
-        }
-        count += 1;
-    }
-    return count;
-}
-
-/**
- * Extract a verified original-art ZIP into a private directory.
- *
- * A member is a PNG or SVG master, a root `README.md`, `CHANGELOG.md`,
- * `CATALOG.md` or `<name>-metadata.jsonl`, or vendored Game-Icons content: a
- * file under `assets/vendor/game-icons/`, or `assets/vendor/game-icons.yaml`
- * or `assets/vendor/game-icons.manifest.sha256` beside it. Any other member
- * refuses the archive. Every member passes the same path, size and checksum
- * checks. Masters, vendored icons and the vendored `license.txt` are written
- * under the root; every other member is checked and discarded.
- * @param {string} url HTTPS archive URL.
- * @param {string} sha256 Expected lowercase SHA-256.
- * @param {{cacheDir?: string, fetch?: typeof globalThis.fetch, signal?: AbortSignal, maxArchiveBytes?: number, maxDirectoryBytes?: number, maxEntries?: number, maxEntryBytes?: number, maxTotalBytes?: number}} [options] Cache, request and archive limits.
- * @returns {Promise<{root: string, scratch: string, metadataIndex?: Buffer, dispose: () => Promise<void>}>} The root, an empty private directory beside it that the build may write derived inputs to, the bytes of the root-level `<name>-metadata.jsonl` when the archive carries one, and the cleanup function that removes both directories.
- */
-export async function openArtArchive(url, sha256, options = {}) {
+function archiveLimits(options) {
     const limits = {
         maxArchiveBytes: options.maxArchiveBytes ?? DEFAULT_MAX_ARCHIVE_BYTES,
         maxDirectoryBytes: options.maxDirectoryBytes ?? 16_000_000,
@@ -310,124 +279,319 @@ export async function openArtArchive(url, sha256, options = {}) {
     for (const value of Object.values(limits))
         if (!Number.isSafeInteger(value) || value <= 0)
             throw new Error("artwork archive limits must be positive safe integers");
-    const cached = await downloadCached(url, sha256, {
-        cacheDir: options.cacheDir,
-        fetch: options.fetch,
-        signal: options.signal,
-        maxBytes: limits.maxArchiveBytes,
-    });
-    const session = await archiveSession(path.dirname(cached));
-    const root = path.join(session, "originals"),
-        scratch = path.join(session, "scratch"),
-        snapshot = path.join(session, "archive.zip");
-    let source, archive;
+    return limits;
+}
+
+async function prepareCache(cacheDir) {
+    const cache = cacheDir ?? downloadCacheDirectory();
+    if (typeof cache !== "string" || !path.isAbsolute(cache))
+        throw new Error("download cache directory must be absolute");
+    await mkdir(cache, { recursive: true });
+    await sweepAbandoned(cache);
+    return cache;
+}
+
+/**
+ * Name the expanded directory of an archive in the shared download cache.
+ *
+ * The name is the ZIP's file name without `.zip`, a hyphen and the SHA-256.
+ * A file name that is not one plain token (letters, digits, `.`, `+`, `_`,
+ * `-`, starting with a letter or digit and not ending with `.`) is replaced
+ * by `archive`.
+ *
+ * @param {string} url - The archive's HTTPS URL.
+ * @param {string} sha256 - The archive's lowercase SHA-256.
+ * @returns {string} `<zip name>-<sha256>`.
+ */
+export function expandedArchiveName(url, sha256) {
+    let stem = "";
     try {
-        const before = await lstat(cached);
-        if (!before.isFile() || before.isSymbolicLink())
-            throw new Error("invalid cached artwork archive");
-        source = await open(cached, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-        const info = await source.stat();
+        stem = decodeURIComponent(new URL(url).pathname.split("/").pop() ?? "");
+    } catch {}
+    stem = stem.replace(/\.zip$/iu, "");
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9._+-]{0,126}[A-Za-z0-9_+-])?$/u.test(stem)) stem = "archive";
+    return `${stem}-${sha256}`;
+}
+
+/**
+ * Read the completion marker of an expanded directory.
+ *
+ * @returns {Promise<{state: "absent"} | {state: "broken"} | {state: "complete", marker: {sha256: string, manifest: string, metadataIndex: string|null}}>}
+ */
+async function readMarker(directory, sha256) {
+    try {
+        const info = await lstat(directory);
+        if (!info.isDirectory()) return { state: "broken" };
+    } catch (error) {
+        if (error.code === "ENOENT") return { state: "absent" };
+        throw error;
+    }
+    try {
+        const file = path.join(directory, EXPANDED_MARKER);
+        const info = await lstat(file);
+        if (!info.isFile() || info.size > 4096) return { state: "broken" };
+        const marker = JSON.parse(await readFile(file, "utf8"));
+        const files = await lstat(path.join(directory, FILES));
         if (
-            !info.isFile() ||
-            info.dev !== before.dev ||
-            info.ino !== before.ino ||
-            info.size > limits.maxArchiveBytes
+            !files.isDirectory() ||
+            marker?.sha256 !== sha256 ||
+            typeof marker.manifest !== "string" ||
+            !/^[0-9a-f]{64}$/u.test(marker.manifest) ||
+            !(
+                marker.metadataIndex === null ||
+                (typeof marker.metadataIndex === "string" && indexName.test(marker.metadataIndex))
+            )
         )
-            throw new Error("invalid cached artwork archive");
-        const hash = createHash("sha256");
-        let size = 0;
-        const meter = new Transform({
-            transform(chunk, _, done) {
-                size += chunk.length;
-                if (size > limits.maxArchiveBytes)
-                    return done(new Error("artwork archive exceeds size limit"));
-                hash.update(chunk);
-                done(null, chunk);
+            return { state: "broken" };
+        return {
+            state: "complete",
+            marker: {
+                sha256: marker.sha256,
+                manifest: marker.manifest,
+                metadataIndex: marker.metadataIndex,
             },
-        });
-        await pipeline(
-            source.createReadStream({ autoClose: false, signal: options.signal }),
-            meter,
-            createWriteStream(snapshot, { flags: "wx", mode: 0o600 }),
-            { signal: options.signal },
-        );
-        if (hash.digest("hex") !== sha256)
-            throw new Error("artwork archive SHA-256 does not match");
-        await source.close();
-        source = undefined;
-        archive = await open(snapshot, "r");
-        const list = await entries(archive, size, limits, options.signal);
+        };
+    } catch (error) {
+        if (error.code === "ENOENT" || error.code === "ENOTDIR" || error instanceof SyntaxError)
+            return { state: "broken" };
+        throw error;
+    }
+}
+
+// The marker's modification time is the directory's last use, which a prune reads.
+async function touch(directory) {
+    const now = new Date();
+    try {
+        await utimes(path.join(directory, EXPANDED_MARKER), now, now);
+    } catch (error) {
+        if (!["EPERM", "EACCES", "EROFS"].includes(error.code)) throw error;
+    }
+}
+
+async function makeReadOnly(directory) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+        const file = path.join(directory, entry.name);
+        if (entry.isDirectory()) {
+            await makeReadOnly(file);
+            await chmod(file, 0o555);
+        } else await chmod(file, 0o444);
+    }
+}
+
+/**
+ * Expand a verified ZIP into a new directory and write its completion marker.
+ *
+ * Masters, vendored icons and the vendored `license.txt` go under `files/`,
+ * the metadata index beside it, and every other member is checked and
+ * discarded. Everything below the directory is read-only afterwards.
+ */
+async function expandArchive(file, sha256, tree, limits, signal) {
+    let archive;
+    try {
+        archive = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+        const info = await archive.stat();
+        if (!info.isFile()) throw new Error("invalid artwork archive download");
+        const list = await entries(archive, info.size, limits, signal);
+        const root = path.join(tree, FILES);
         await mkdir(root, { mode: 0o700 });
-        await mkdir(scratch, { mode: 0o700 });
-        let metadataIndex;
+        const manifest = [];
+        let metadataIndex = null;
         for (const item of list) {
-            options.signal?.throwIfAborted();
-            const output = path.join(root, ...item.name.split("/"));
+            signal?.throwIfAborted();
+            const relative = item.index ? item.name : `${FILES}/${item.name}`;
+            const output = path.join(tree, ...relative.split("/"));
             if (item.isDir) {
                 await mkdir(output, { recursive: true, mode: 0o700 });
                 continue;
             }
-            if (!item.discard) await mkdir(path.dirname(output), { recursive: true, mode: 0o700 });
+            const keep = item.index || !item.discard;
+            if (keep) await mkdir(path.dirname(output), { recursive: true, mode: 0o700 });
             let crc = 0,
                 actual = 0;
+            const digest = createHash("sha256");
             const check = new Transform({
                 transform(chunk, _, done) {
                     actual += chunk.length;
                     if (actual > item.plain || actual > limits.maxEntryBytes)
                         return done(new Error("artwork entry exceeds size limit"));
                     crc = crc32(crc, chunk);
+                    digest.update(chunk);
                     done(null, chunk);
                 },
             });
             if (item.compressed === 0) {
                 if (item.plain !== 0 || item.method !== 0)
                     throw new Error("invalid empty artwork entry");
-                if (item.index) metadataIndex = Buffer.alloc(0);
-                else if (!item.discard) await open(output, "wx", 0o600).then((f) => f.close());
+                if (keep) await open(output, "wx", 0o600).then((f) => f.close());
             } else {
-                const input = rangeChunks(archive, item.start, item.compressed, options.signal);
+                const input = rangeChunks(archive, item.start, item.compressed, signal);
                 const inflater = item.method === 8 ? createInflateRaw() : undefined;
-                const collected = [];
                 const target =
-                    item.index ?
-                        new Writable({
-                            write(chunk, _encoding, done) {
-                                collected.push(chunk);
-                                done();
-                            },
-                        })
-                    : item.discard ?
-                        new Writable({
+                    keep ?
+                        createWriteStream(output, { flags: "wx", mode: 0o600 })
+                    :   new Writable({
                             write(_chunk, _encoding, done) {
                                 done();
                             },
-                        })
-                    :   createWriteStream(output, { flags: "wx", mode: 0o600 });
+                        });
                 const streams =
                     inflater ? [input, inflater, check, target] : [input, check, target];
-                await pipeline(streams, { signal: options.signal });
+                await pipeline(streams, { signal });
                 if (inflater && inflater.bytesWritten !== item.compressed)
                     throw new Error("artwork entry has trailing compressed bytes");
-                if (item.index) metadataIndex = Buffer.concat(collected);
             }
             if (actual !== item.plain || crc !== item.crc)
                 throw new Error("artwork entry checksum or size mismatch");
+            if (item.index) metadataIndex = item.name;
+            if (keep) manifest.push(`${relative}\t${actual}\t${digest.digest("hex")}`);
         }
         await archive.close();
         archive = undefined;
-        await rm(snapshot);
-        return {
-            root,
-            scratch,
-            ...(metadataIndex && { metadataIndex }),
-            async dispose() {
-                await rm(session, { recursive: true, force: true });
-            },
+        signal?.throwIfAborted();
+        const marker = {
+            sha256,
+            manifest: createHash("sha256").update(manifest.sort().join("\n")).digest("hex"),
+            metadataIndex,
         };
-    } catch (error) {
-        await source?.close();
+        await writeFile(path.join(tree, EXPANDED_MARKER), `${JSON.stringify(marker)}\n`, {
+            flag: "wx",
+            mode: 0o600,
+        });
+        await makeReadOnly(tree);
+        return marker;
+    } finally {
         await archive?.close();
-        await rm(session, { recursive: true, force: true });
-        throw error;
     }
+}
+
+/**
+ * Find or create the expanded directory of one archive in the shared cache.
+ *
+ * @returns {Promise<{directory: string, marker: {sha256: string, manifest: string, metadataIndex: string|null}, reused: boolean}>}
+ */
+async function expandedArchive(url, sha256, cache, limits, options) {
+    if (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(sha256))
+        throw new Error("expected a lowercase SHA-256 digest");
+    const name = expandedArchiveName(url, sha256);
+    const directory = path.join(cache, name);
+    const found = await readMarker(directory, sha256);
+    if (found.state === "complete") {
+        await touch(directory);
+        return { directory, marker: found.marker, reused: true };
+    }
+    if (found.state === "broken") await discardCacheDirectory(cache, name);
+    const tree = await mkdtemp(path.join(cache, `${temporaryPrefix("expand")}${process.pid}-`));
+    const download = `${tree}.zip`;
+    try {
+        await downloadVerified(url, sha256, download, {
+            fetch: options.fetch,
+            signal: options.signal,
+            maxBytes: limits.maxArchiveBytes,
+        });
+        const marker = await expandArchive(download, sha256, tree, limits, options.signal);
+        await rm(download, { force: true });
+        try {
+            await rename(tree, directory);
+        } catch (error) {
+            if (!["EEXIST", "ENOTEMPTY", "EPERM", "EACCES"].includes(error.code)) throw error;
+            // Another build expanded the same archive first; use its directory.
+            const winner = await readMarker(directory, sha256);
+            if (winner.state !== "complete") throw error;
+            await touch(directory);
+            return { directory, marker: winner.marker, reused: true };
+        }
+        await chmod(directory, 0o555);
+        await touch(directory);
+        return { directory, marker, reused: false };
+    } finally {
+        await rm(download, { force: true });
+        await removeTree(tree);
+    }
+}
+
+/**
+ * Expand every archive `art.archives` declares into the shared download cache.
+ *
+ * An archive whose expanded directory is already complete is kept, and its
+ * last use is updated. Otherwise the archive is downloaded, verified and
+ * expanded exactly as {@link openArtArchive} does it, and the ZIP is deleted.
+ * No token is sent: the archives are public release downloads. A failure is
+ * located at the `art.archives` entry and never names the query string of the
+ * URL.
+ *
+ * @param {object} config The resolved build configuration.
+ * @param {{fetch?: typeof globalThis.fetch, cacheDir?: string, signal?: AbortSignal}} [options] The fetch implementation, the shared download cache directory and a stop signal.
+ * @returns {Promise<number>} How many archives are expanded in the cache.
+ */
+export async function fetchArtArchives(config, { fetch, cacheDir, signal } = {}) {
+    const archives = config?.art?.archives ?? [];
+    if (!archives.length) return 0;
+    const { configSourcePath, locateConfigError } = await import("./pack-config.mjs");
+    const limits = archiveLimits({});
+    const cache = await prepareCache(cacheDir);
+    for (const [index, archive] of archives.entries()) {
+        try {
+            await expandedArchive(archive.url, archive.sha256, cache, limits, { fetch, signal });
+        } catch (cause) {
+            const field = `art.archives[${index}]`;
+            const error = Object.assign(new Error(`${field}: ${cause.message}`), { field });
+            throw locateConfigError(error, configSourcePath(config));
+        }
+    }
+    return archives.length;
+}
+
+/**
+ * Open the expanded directory of an original-art ZIP in the shared cache.
+ *
+ * The directory is `<zip name>-<sha256>` (see {@link expandedArchiveName}).
+ * When it holds its completion marker it is used as it is: nothing is
+ * downloaded, hashed or extracted. Otherwise the ZIP is downloaded to a
+ * temporary file in the cache, its SHA-256 is verified, and it is expanded
+ * into a temporary directory beside the final one. The marker records the
+ * digest and a hash of the expanded files' manifest; the tree is made
+ * read-only and moved into place in one step. The ZIP is deleted whether
+ * the expansion succeeds, fails or is cancelled. When two builds expand one
+ * archive at once, the later rename fails and that build uses the
+ * directory the first one placed. Every use updates the marker's
+ * modification time.
+ *
+ * A member is a PNG or SVG master, a root `README.md`, `CHANGELOG.md`,
+ * `CATALOG.md` or `<name>-metadata.jsonl`, or vendored Game-Icons content: a
+ * file under `assets/vendor/game-icons/`, or `assets/vendor/game-icons.yaml`
+ * or `assets/vendor/game-icons.manifest.sha256` beside it. Any other member
+ * refuses the archive. Every member passes the same path, size and checksum
+ * checks. Masters, vendored icons and the vendored `license.txt` are written
+ * under the root; the metadata index is kept beside the root; every other
+ * member is checked and discarded.
+ * @param {string} url HTTPS archive URL.
+ * @param {string} sha256 Expected lowercase SHA-256.
+ * @param {{cacheDir?: string, fetch?: typeof globalThis.fetch, signal?: AbortSignal, maxArchiveBytes?: number, maxDirectoryBytes?: number, maxEntries?: number, maxEntryBytes?: number, maxTotalBytes?: number}} [options] Cache, request and archive limits.
+ * @returns {Promise<{root: string, directory: string, reused: boolean, scratch: string, readMetadataIndex: () => Promise<Buffer|undefined>, dispose: () => Promise<void>}>} The read-only root of the extracted members, the expanded directory, whether that directory was already complete, an empty private directory the build may write derived inputs to, a reader of the root-level `<name>-metadata.jsonl` when the archive carries one, and the cleanup function that removes the private directory.
+ */
+export async function openArtArchive(url, sha256, options = {}) {
+    const limits = archiveLimits(options);
+    const cache = await prepareCache(options.cacheDir);
+    const { directory, marker, reused } = await expandedArchive(
+        url,
+        sha256,
+        cache,
+        limits,
+        options,
+    );
+    const scratch = await mkdtemp(path.join(cache, `${temporaryPrefix("scratch")}${process.pid}-`));
+    return {
+        root: path.join(directory, FILES),
+        directory,
+        reused,
+        scratch,
+        async readMetadataIndex() {
+            return marker.metadataIndex === null ?
+                    undefined
+                :   readFile(path.join(directory, marker.metadataIndex));
+        },
+        async dispose() {
+            await removeTree(scratch);
+        },
+    };
 }

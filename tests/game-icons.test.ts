@@ -23,6 +23,7 @@ import { ENGINE_NOTE_SCHEMAS } from "../engine/note-schemas.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
 import { note } from "./content-session-fixture.js";
+import { removeTreeSync, serveArchive, stopServingArchives } from "./helpers/art-archive-server.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixture = path.join(here, "fixtures/game-icons");
@@ -35,7 +36,8 @@ const roots: string[] = [];
 afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
-    for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+    stopServingArchives();
+    for (const root of roots.splice(0)) removeTreeSync(root);
 });
 function temporary(prefix: string) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -92,14 +94,12 @@ function artIcon(title: string) {
     );
 }
 
-/** Store a ZIP where the download cache finds it, returning its digest. */
-function cacheZip(cacheHome: string, members: Record<string, Buffer>) {
+/** Serve a ZIP to the build, returning its pin. */
+function servedZip(index: number, members: Record<string, Buffer>) {
     const zip = Buffer.from(zipSync(members, { level: 0 }));
     const digest = sha256(zip);
-    const downloads = path.join(cacheHome, "heroiclands/downloads");
-    fs.mkdirSync(downloads, { recursive: true });
-    fs.writeFileSync(path.join(downloads, digest), zip);
-    return digest;
+    const url = serveArchive(`https://127.0.0.1:1/icons-${index}-${digest.slice(0, 12)}.zip`, zip);
+    return { url, sha256: digest };
 }
 
 describe("the vendored Game-Icons collection", () => {
@@ -170,9 +170,9 @@ describe("an artwork archive holding the vendored collection", () => {
     it("extracts the icons and license.txt and checks every other vendored member", async () => {
         const cacheDir = temporary("game-icons-cache-");
         const zip = Buffer.from(zipSync(vendoredMembers(), { level: 0 }));
-        fs.writeFileSync(path.join(cacheDir, sha256(zip)), zip);
         const opened = await openArtArchive("https://127.0.0.1:1/a.zip", sha256(zip), {
             cacheDir,
+            fetch: async () => new Response(zip),
         });
         try {
             const vendored = path.join(opened.root, "assets/vendor/game-icons");
@@ -201,9 +201,11 @@ describe("an artwork archive holding the vendored collection", () => {
             const zip = Buffer.from(
                 zipSync(vendoredMembers({ [name]: Buffer.from("x\n") }), { level: 0 }),
             );
-            fs.writeFileSync(path.join(cacheDir, sha256(zip)), zip);
             await expect(
-                openArtArchive("https://127.0.0.1:1/a.zip", sha256(zip), { cacheDir }),
+                openArtArchive("https://127.0.0.1:1/a.zip", sha256(zip), {
+                    cacheDir,
+                    fetch: async () => new Response(zip),
+                }),
             ).rejects.toThrow("unsupported artwork archive content");
         }
     });
@@ -243,10 +245,7 @@ function archivePackage({
             compatibility: { minimum: "14", verified: "14" },
             packs: [],
             art: {
-                archives: archives.map((members, index) => ({
-                    url: `https://127.0.0.1:1/icons-${index}.zip`,
-                    sha256: cacheZip(cacheHome, members),
-                })),
+                archives: archives.map((members, index) => servedZip(index, members)),
                 ...(gameIcons === undefined ? {} : { gameIcons }),
             },
         },

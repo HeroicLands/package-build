@@ -27,10 +27,18 @@ import { createContentSession } from "../engine/content-session.mjs";
 import { createExceptionRun, createExceptionRunId } from "../engine/exception-run.mjs";
 import { serveSite } from "../engine/site-serve.mjs";
 import { cacheNavigation, fixtureConfig } from "./helpers/parity";
+import { expandedArchiveName } from "../engine/art-archive.mjs";
+import {
+    removeTreeSync,
+    serveArchive,
+    stopServingArchives,
+    withdrawArchive,
+} from "./helpers/art-archive-server.js";
 
 const roots: string[] = [];
 afterEach(() => {
-    for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+    stopServingArchives();
+    for (const root of roots.splice(0)) removeTreeSync(root);
     vi.unstubAllEnvs();
 });
 
@@ -254,8 +262,9 @@ describe("site exceptions", () => {
             const cacheHome = path.join(root, "user-cache");
             vi.stubEnv("XDG_CACHE_HOME", cacheHome);
             let config = initialConfig;
-            let archiveFile: string | undefined;
+            let archiveUrl: string | undefined;
             let archiveBytes: Buffer | undefined;
+            let expanded: string | undefined;
             if (archive) {
                 const icon = writeSvgProvenance('<svg xmlns="http://www.w3.org/2000/svg"/>', {
                     address: "searchdemo-none-icon-standin",
@@ -267,15 +276,18 @@ describe("site exceptions", () => {
                 }).bytes;
                 const bytes = Buffer.from(zipSync({ "icons/standin.svg": icon }));
                 const sha256 = createHash("sha256").update(bytes).digest("hex");
-                fs.mkdirSync(path.join(cacheHome, "heroiclands/downloads"), { recursive: true });
-                archiveFile = path.join(cacheHome, "heroiclands/downloads", sha256);
+                archiveUrl = serveArchive("https://127.0.0.1:1/archive.zip", bytes);
                 archiveBytes = bytes;
-                fs.writeFileSync(archiveFile, bytes);
+                expanded = path.join(
+                    cacheHome,
+                    "heroiclands/downloads",
+                    expandedArchiveName(archiveUrl, sha256),
+                );
                 config = {
                     ...initialConfig,
                     art: {
                         ...initialConfig.art,
-                        archives: [{ url: "https://127.0.0.1:1/archive.zip", sha256 }],
+                        archives: [{ url: archiveUrl, sha256 }],
                     },
                 };
             }
@@ -332,7 +344,11 @@ describe("site exceptions", () => {
                     const initialIndexing = progress.filter(
                         (message) => message === "indexing content",
                     ).length;
-                    if (archiveFile) fs.unlinkSync(archiveFile);
+                    // An edit that opened the archive again would find it neither cached nor served.
+                    if (expanded && archiveUrl) {
+                        withdrawArchive(archiveUrl);
+                        fs.renameSync(expanded, `${expanded}.aside`);
+                    }
                     fs.writeFileSync(
                         file,
                         original.replace("Portlow is a place of the small world.", "TBD"),
@@ -345,7 +361,10 @@ describe("site exceptions", () => {
                     expect(
                         progress.filter((message) => message === "indexing content"),
                     ).toHaveLength(initialIndexing);
-                    if (archiveFile && archiveBytes) fs.writeFileSync(archiveFile, archiveBytes);
+                    if (expanded && archiveUrl && archiveBytes) {
+                        fs.renameSync(`${expanded}.aside`, expanded);
+                        serveArchive(archiveUrl, archiveBytes);
+                    }
                     const failedBefore = events.filter((event) => event === "failed").length;
                     fs.writeFileSync(
                         file,

@@ -619,9 +619,9 @@ name form resolves before reaching here.
 **Type:** array of objects · **Optional** · default `[]`.
 
 Each entry declares an HTTPS `url` and lowercase `sha256` for a ZIP of original
-PNG and SVG artwork. Builds verify the archive through a shared user download
-cache, extract its originals into private session storage and derive public
-images under `build/`. Archives cannot be combined with `art.masterRoots` or
+PNG and SVG artwork. A build expands the archive once into a read-only directory
+of the shared user download cache, reads its originals from there and derives
+public images under `build/`. Archives cannot be combined with `art.masterRoots` or
 `art.componentRoots`. Every original carries its own attribution, and local
 notes remain authoritative. An original outside `assets/masters/` carries its
 own Address. An original in the `art` repository layout, under
@@ -639,11 +639,12 @@ icons the package's notes or this configuration name ship, unless
 [Game-Icons from an artwork archive](authoring/assets.md#game-icons-from-an-artwork-archive)
 describes the names, credits and drawing. AI images require eligible non-AI
 alternatives.
-`package-build deps fetch` downloads each archive into the shared download cache,
-where its SHA-256 names the file, and refuses bytes whose digest differs from the
-declared one. It does not extract the archive and sends no token. Each ZIP is
-limited to 2,000,000,000 bytes; the [archive API](api.md#original-artwork-archive)
-documents the entry and extraction limits.
+`package-build deps fetch` expands each archive into the shared download cache,
+exactly as a build does, and refuses bytes whose digest differs from the declared
+one. It sends no token. Each ZIP is limited to 2,000,000,000 bytes; the
+[archive API](api.md#original-artwork-archive) documents the entry and extraction
+limits. [Artwork archives](authoring/assets.md#artwork-archives) describes the
+expanded directory and how it is reused and pruned.
 
 | Key (under `art.archives[]`) | Type                      | Required |
 | ---------------------------- | ------------------------- | -------- |
@@ -3091,6 +3092,7 @@ packageBuild:
 | [`packageBuild.converterData`](#packagebuildconverterdata)                                 | string (stage-relative JSON path)           | no       | `null`                                                     |
 | [`packageBuild.schema`](#packagebuildschema)                                               | object (`{documentType: {from, registry}}`) | no       | none (an empty mapping)                                    |
 | [`packageBuild.clean`](#packagebuildclean)                                                 | object                                      | no       | `{extra: []}`                                              |
+| [`packageBuild.cache`](#packagebuildcache)                                                 | object                                      | no       | `{pruneDays: 3}`                                           |
 | [`packageBuild.lang`](#packagebuildlang)                                                   | object                                      | no       | see below                                                  |
 | [`packageBuild.deploy`](#packagebuilddeploy)                                               | object                                      | no       | `{envPrefix: "SOHL"}`                                      |
 | [`packageBuild.release`](#packagebuildrelease)                                             | object                                      | no       | `{artifact: <from packageKind>}`                           |
@@ -3103,7 +3105,7 @@ packageBuild:
 | [`packageBuild.texinfo`](#packagebuildtexinfo)                                             | array of objects                            | no       | `[]`                                                       |
 | `packageBuild.texinfoSource`                                                               | string                                      | no       | `docs`                                                     |
 
-> ``package-build config: `packageBuild.<key>` is not a recognized key (expected one of: stageDir, assets, assetTransform, shippingLicenses, baseStyles, manifest, manifestFlags, converterData, schema, clean, lang, deploy, release, bundle, container, e2e, proseLint, proseScore, settlementPopulation, texinfo, texinfoSource).``
+> ``package-build config: `packageBuild.<key>` is not a recognized key (expected one of: stageDir, assets, assetTransform, shippingLicenses, baseStyles, manifest, manifestFlags, converterData, schema, clean, cache, lang, deploy, release, bundle, container, e2e, proseLint, proseScore, settlementPopulation, texinfo, texinfoSource).``
 
 ### `packageBuild.proseLint`
 
@@ -3421,6 +3423,31 @@ Directories to remove beyond the conventional build artifacts.
 > ``package-build config: `packageBuild.clean.extra` must be a list.``
 
 > ``package-build config: `packageBuild.clean.extra[<index>]` must be a non-empty string.``
+
+### `packageBuild.cache`
+
+| Key                            | Type             | Required | Default |
+| ------------------------------ | ---------------- | -------- | ------- |
+| `packageBuild.cache.pruneDays` | positive integer | no       | `3`     |
+
+The number of days an expanded artwork archive may go unused in the shared
+download cache before [`package-build cache prune`](commands.md#package-build-cache-prune)
+removes it. The setting applies to the prune command run in this repository and
+to the daily prune at the end of `package-build content build`. The
+`PACKAGE_BUILD_CACHE_DAYS` environment variable, when set and not empty,
+overrides it.
+
+```yaml
+packageBuild:
+  cache:
+    pruneDays: 14
+```
+
+> ``package-build config: `packageBuild.cache` must be a mapping.``
+
+> ``package-build config: `packageBuild.cache.<key>` is not a recognized key (expected one of: pruneDays).``
+
+> ``package-build config: `packageBuild.cache.pruneDays` must be a positive integer.``
 
 ### `packageBuild.lang`
 
