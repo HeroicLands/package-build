@@ -371,7 +371,7 @@ describe("the Address rule", () => {
         expect(lines[0]).toMatch(/resolves to no note; correct the Address/);
     });
 
-    it("refuses a note that is not an item note", () => {
+    it("warns about a note that is not an item note", () => {
         const lines = itemFindings(
             lint({
                 "place.md": {
@@ -385,7 +385,7 @@ describe("the Address rule", () => {
             }),
         ).filter((line) => /model/.test(line));
         expect(lines).toHaveLength(1);
-        expect(lines[0]).toMatch(/names a `place` note, which is not an item note/);
+        expect(lines[0]).toMatch(/: warning: .*names a `place` note, which is not an item note/);
     });
 
     it("accepts a required module item in either actor list by note or system Address", () => {
@@ -413,7 +413,9 @@ describe("the Address rule", () => {
                     lint({ "skill.md": source, "actor.md": actor }, catalogueConfig),
                 ).filter((line) => line.startsWith("actor.md:") && line.includes("model"));
             expect(findings(skill)).toEqual([]);
-            expect(findings({ ...skill, hm3: undefined, sohl: {} })).toHaveLength(1);
+            expect(findings({ ...skill, hm3: undefined, sohl: {} })).toEqual([
+                expect.stringMatching(/: warning: .*which is not an item note/),
+            ]);
             expect(findings({ ...skill, shortcode: "swim" })).toHaveLength(1);
         },
     );

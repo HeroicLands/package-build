@@ -50,6 +50,7 @@ author to review.
 - `frontmatter.address-unresolved`
 - `frontmatter.field-shortcode-unresolved`
 - `frontmatter.social-tie-target-unresolved`
+- `item.model-not-item-note`
 - `item.model-unresolved`
 - `item.unique-link`
 - `link.ambiguous`

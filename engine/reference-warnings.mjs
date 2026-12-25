@@ -15,7 +15,8 @@
  * The rules a build reports as warnings rather than errors.
  *
  * Each rule names a reference between notes, packages or files that is
- * missing, unlabelled, unused or ambiguous, or that names something unwritten.
+ * missing, unlabelled, unused or ambiguous, that names something unwritten, or
+ * that names a note of an unexpected type.
  * A few name a figure derived across notes that does not add up, or a content
  * table whose query the database refuses. A corpus grows by hand over time, so
  * such a finding informs the author and never stops a build. A link renders its
@@ -46,6 +47,7 @@ export const REFERENCE_WARNING_RULES = Object.freeze(
         "frontmatter.address-unresolved",
         "frontmatter.field-shortcode-unresolved",
         "frontmatter.social-tie-target-unresolved",
+        "item.model-not-item-note",
         "item.model-unresolved",
         "item.unique-link",
         "link.ambiguous",
