@@ -1,5 +1,15 @@
 # @heroiclands/package-build
 
+## 25.13.29
+
+**Content and notes**
+
+- Authors see a warning, not an error, when an item entry's `model` names a skill, mystery or other note that is not an item note.
+
+**Builds and commands**
+
+- A release tag now publishes to npm without running the test suite a third time, because the suite has already passed on the pull request and on the release pull request.
+
 ## 25.13.28
 
 **Content and notes**
