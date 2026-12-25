@@ -346,7 +346,7 @@ data:
     );
 
     it(
-        "fails loudly on an address no folder note answers to",
+        "files a note whose address no folder note answers to at the pack root, with one warning",
         () => {
             const root = folderRepo({
                 ...TREE_NOTES,
@@ -355,8 +355,80 @@ data:
             roots.push(root);
             const result = compile(root);
 
-            expect(result.errors, result.output).toBeGreaterThan(0);
-            expect(result.output).toMatch(/no folder note is addressed "sohl-none-folder-nowhere"/);
+            expect(result.errors, result.output).toBe(0);
+            expect(packDocs(root, "items")["Bowl Nowhere"].folder).toBeNull();
+            expect(packDocs(root, "journals")["Bowl Nowhere"].folder).toBeNull();
+            // The items pass and the journals pass both resolve the address,
+            // and the build still says so once.
+            const warnings = result.output.match(
+                /^.*warning.*no folder note is addressed "sohl-none-folder-nowhere".*$/gm,
+            );
+            expect(warnings, result.output).toHaveLength(1);
+            expect(warnings?.[0]).toContain("Bad.md");
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "warns once for each missing address one note names, in the same build",
+        () => {
+            // The system block names one missing folder for the item and
+            // another for its documentation journal.
+            const root = folderRepo({
+                ...TREE_NOTES,
+                "Split.md": gear("Bowl Split", "bowlsplit", "lang", "en").replace(
+                    /^sohl:$/m,
+                    "sohl:\n  packFolder:\n    items: nowhere\n    journals: elsewhere",
+                ),
+            });
+            roots.push(root);
+            const result = compile(root);
+
+            expect(result.errors, result.output).toBe(0);
+            expect(packDocs(root, "items")["Bowl Split"].folder).toBeNull();
+            expect(packDocs(root, "journals")["Bowl Split"].folder).toBeNull();
+            for (const shortcode of ["nowhere", "elsewhere"]) {
+                const warnings = result.output.match(
+                    new RegExp(
+                        `^.*warning.*no folder note is addressed "sohl-none-folder-${shortcode}".*$`,
+                        "gm",
+                    ),
+                );
+                expect(warnings, result.output).toHaveLength(1);
+                expect(warnings?.[0]).toContain("Split.md");
+            }
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
+
+    it(
+        "files a note by the entry its pack-keyed map holds for each pack",
+        () => {
+            const root = folderRepo({
+                ...TREE_NOTES,
+                "Keyed.md": gear("Bowl Keyed", "bowlkeyed", "lang", "en").replace(
+                    /^sohl:$/m,
+                    "sohl:\n  packFolder:\n    items: cookware",
+                ),
+                "Defaulted.md": gear("Bowl Defaulted", "bowldefault", "lang", "en").replace(
+                    /^sohl:$/m,
+                    "sohl:\n  packFolder:\n    default: gear\n    items: cookware",
+                ),
+            });
+            roots.push(root);
+            const result = compile(root);
+            const items = packDocs(root, "items");
+            const journals = packDocs(root, "journals");
+
+            expect(result.errors, result.output).toBe(0);
+            expect(result.output).not.toMatch(/packFolder:/);
+            // Each pack takes its own entry.
+            expect(items["Bowl Keyed"].folder).toBe(items["Cookware"]._id);
+            expect(items["Bowl Defaulted"].folder).toBe(items["Cookware"]._id);
+            // A pack the map does not name takes `default`, and with no
+            // `default` the document sits at the root.
+            expect(journals["Bowl Defaulted"].folder).toBe(journals["Gear"]._id);
+            expect(journals["Bowl Keyed"].folder).toBeNull();
         },
         SUBPROCESS_TEST_TIMEOUT,
     );

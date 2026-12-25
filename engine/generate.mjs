@@ -61,9 +61,11 @@ import { statsForPack, folderFilename } from "./helpers.mjs";
 import {
     buildFolderNoteIndex,
     collectFolderNotes,
+    DEFAULT_PARENT,
     FOLDER_TYPE,
     folderDocument,
 } from "./folder-notes.mjs";
+import { isAddressTuple, renderAddress } from "./address.mjs";
 import { countContentNotes } from "./content-tree.mjs";
 import { emitDiagnostic } from "./diagnostics.mjs";
 // The corpus every pass runs over, derived once.
@@ -485,6 +487,9 @@ export function unsatisfiedPassDependencies(running, config) {
  *     differently.
  * @param {import("./exception-run.mjs").ExceptionStage} exceptionTracker - Shared compilation participant.
  * @param {Map<string, object>} droppedItems - Rejected local Items and their first retained causes.
+ * @param {Set<string>} unresolvedFolders - The note and address pairs whose
+ *     unmatched `packFolder` this build has already warned about, shared by
+ *     every pass.
  * @returns {Promise<{errors: number, compiled: number}>} The compiler's error
  *     count (0 on success) and the number of entries it wrote.
  */
@@ -497,6 +502,7 @@ async function generatePack(
     corpus,
     exceptionTracker,
     droppedItems,
+    unresolvedFolders,
 ) {
     const contentBase = config.paths.content;
     const dest = packJsonDir(name, config);
@@ -523,14 +529,49 @@ async function generatePack(
      * The Foundry folder id a note names, by its folder note's address.
      *
      * `packFolder` names a folder **note**, resolved through the address index
-     * shared by the whole build.
+     * shared by the whole build. An address that matches no folder note is a
+     * warning, not an error: the document is filed at the pack root and the
+     * build goes on. Each note and address pair warns once per build, however
+     * many packs file the note.
      *
-     * @param {string|null|undefined} value - As authored.
-     * @returns {string|null} The folder id, or `null` for an absent value.
+     * A map keyed by pack names one address per pack. This pack takes its own
+     * entry, or the `default` entry when the map has none for it. A map with
+     * neither entry names no folder here, so the document sits at the pack
+     * root without a warning.
+     *
+     * @param {string|object|null|undefined} value - As authored: an address,
+     *     or a map of addresses keyed by pack.
+     * @param {{note?: string}} [options] - The path of the note being compiled.
+     * @returns {string|null} The folder id, or `null` for an absent value or
+     *     one that matches no folder note.
      */
-    const resolver = (value) => {
+    const resolver = (authored, options) => {
+        const value =
+            authored != null && typeof authored === "object" && !isAddressTuple(authored) ?
+                Object.hasOwn(authored, name) ?
+                    authored[name]
+                :   authored[DEFAULT_PARENT]
+            :   authored;
         if (value == null || value === "") return null;
-        const folder = folderNotes.resolve(value);
+        let folder;
+        try {
+            folder = folderNotes.resolve(value);
+        } catch (err) {
+            // Keyed by the canonical address: a parsed address is a plain
+            // object, so two different addresses would share a string form.
+            const address = isAddressTuple(value) ? renderAddress(value) : String(value);
+            const key = JSON.stringify([options?.note ?? null, address]);
+            if (!unresolvedFolders.has(key)) {
+                unresolvedFolders.add(key);
+                emitDiagnostic({
+                    rule: "compile.note-warning",
+                    file: options?.note,
+                    severity: "warning",
+                    message: `packFolder: ${err.message}; the document is filed at the pack root`,
+                });
+            }
+            return null;
+        }
         // Its ancestors with it: a `Folder` whose parent is absent from the
         // pack is an orphan Foundry renders at the root, so materialising a
         // folder without its chain breaks the tree at the top rather than
@@ -953,6 +994,7 @@ export async function generatePacksJson({
     }
 
     const droppedItems = new Map();
+    const unresolvedFolders = new Set();
     let totalErrors = unclaimed.length + corpusProblems.length;
     const passes = [];
     for (const pack of ordered) {
@@ -965,6 +1007,7 @@ export async function generatePacksJson({
             corpus,
             exceptionTracker,
             droppedItems,
+            unresolvedFolders,
         );
         totalErrors += errors;
         passes.push({

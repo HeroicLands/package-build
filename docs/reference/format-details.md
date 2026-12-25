@@ -1558,7 +1558,8 @@ way every other reference is, and written in any form [the grammar
 admits](#shorter-forms). The field supplies the type, so a bare shortcode is a
 complete address here; `folder-poisonsandtoxins` and the fully qualified
 `sohl-none-folder-poisonsandtoxins` name the same folder. An address no folder
-note answers to is a build error naming the folders the package does declare.
+note answers to files the document at the pack root. The build reports one
+warning for that note, naming the address and the folders the package declares.
 
 Note this is the _pack_ folder, and a note's directory has no bearing on it
 or on any query.

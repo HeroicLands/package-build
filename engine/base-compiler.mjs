@@ -270,7 +270,7 @@ export class BasePackCompiler {
     assetsBase;
     /** @type {string} */
     outputDir;
-    /** @type {(path: string|null) => string|null} */
+    /** @type {(address: string|null, options?: object) => string|null} */
     folderResolver;
     /** @type {number} */
     errorCount = 0;
@@ -343,9 +343,10 @@ export class BasePackCompiler {
      * @param {string} options.dest - Where this pass writes its JSON.
      * @param {readonly string[]} options.skipDirectories - Directories the walk
      *   never descends into. Required: see {@link assertStatedScope}.
-     * @param {(address: string|null) => string|null} [options.folderResolver] -
+     * @param {(address: string|null, options?: {note?: string}) => string|null} [options.folderResolver] -
      *   Resolves a `packFolder` — a folder note's address — to the Foundry
-     *   folder id it materialises as in this pack.
+     *   folder id it materialises as in this pack. Each call receives the
+     *   path of the note being compiled as `note`.
      * @param {string} [options.packName] - The pack this pass writes.
      * @param {string|null} [options.packSystem] - The system that pack declares,
      *   which decides the `_stats` it stamps and the system block a note must
@@ -401,8 +402,11 @@ export class BasePackCompiler {
             value: dest,
             writable: false,
         });
+        // Every call names the note being compiled, so the resolver can say
+        // which note holds an address that matches no folder.
         Object.defineProperty(this, "folderResolver", {
-            value: folderResolver,
+            value: (address, options) =>
+                folderResolver(address, { ...options, note: this.currentNote?.absPath }),
             writable: false,
         });
         // The walk's scope, stated by whoever built this pass rather than
