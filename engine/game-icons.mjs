@@ -44,6 +44,7 @@ import { splitFrontmatter } from "./diagnostics.mjs";
 import { resolvePathname } from "./pathnames.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import { masterChecksum, masterRepositoryPath } from "./art-master-identity.mjs";
+import { ensureCacheDirectorySync, writeCacheFileSync } from "./download-cache.mjs";
 
 /** The vendored directory, relative to the archive root. */
 export const GAME_ICONS_DIRECTORY = "assets/vendor/game-icons";
@@ -507,8 +508,9 @@ export function collectGameIcons(sources, contentPackage, referenced) {
             continue;
         }
         const prepared = path.join(icon.source.scratch, ...icon.inner.split("/"));
-        fs.mkdirSync(path.dirname(prepared), { recursive: true, mode: 0o700 });
-        fs.writeFileSync(prepared, drawn, { mode: 0o600 });
+        // The scratch directory is in the shared cache, so every entry takes the shared modes.
+        ensureCacheDirectorySync(path.dirname(prepared));
+        writeCacheFileSync(prepared, drawn);
         const contributor = icon.inner.slice(0, icon.inner.indexOf("/"));
         const { creator, license: licence, source } = credit(contributor);
         const address = canonicalKey(contentPackage, "none", "icon", icon.shortcode);

@@ -1,21 +1,38 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import { createHash } from "node:crypto";
+import { statSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { zipSync } from "fflate";
 import { afterEach, expect, it, vi } from "vitest";
 import { expandedArchiveName, openArtArchive } from "../engine/art-archive.mjs";
-import { removeTree } from "../engine/cache-prune.mjs";
+import { pruneCache, removeTree } from "../engine/cache-prune.mjs";
 
 const hooks = vi.hoisted(() => ({
+    chmod: undefined as undefined | ((file: string) => Promise<void>),
+    readdir: undefined as undefined | ((file: string) => Promise<void>),
+    rm: undefined as undefined | ((file: string) => Promise<void>),
     lstat: undefined as undefined | ((file: string) => Promise<void>),
     opened: undefined as undefined | ((file: string, handle: any) => void),
+    rename: undefined as undefined | ((from: string, to: string) => Promise<void>),
 }));
 vi.mock("node:fs/promises", async (original) => {
     const actual = await original<typeof import("node:fs/promises")>();
     return {
         ...actual,
+        chmod: async (file: string, mode: number) => {
+            await hooks.chmod?.(String(file));
+            return actual.chmod(file, mode);
+        },
+        readdir: (async (file: string, options?: any) => {
+            await hooks.readdir?.(String(file));
+            return actual.readdir(file, options);
+        }) as typeof actual.readdir,
+        rm: async (file: string, options?: any) => {
+            await hooks.rm?.(String(file));
+            return actual.rm(file, options);
+        },
         lstat: async (file: string) => {
             await hooks.lstat?.(file);
             return actual.lstat(file);
@@ -24,6 +41,10 @@ vi.mock("node:fs/promises", async (original) => {
             const handle = await actual.open(...args);
             hooks.opened?.(String(args[0]), handle);
             return handle;
+        },
+        rename: async (from: string, to: string) => {
+            await hooks.rename?.(from, to);
+            return actual.rename(from, to);
         },
     };
 });
@@ -60,14 +81,23 @@ async function leftovers(cacheDir: string) {
 async function expanded(cacheDir: string) {
     return (await fs.readdir(cacheDir)).filter((name) => /-[0-9a-f]{64}$/u.test(name));
 }
+// The reader leases of a cache, which every disposed or failed call ends.
+async function leases(cacheDir: string) {
+    const names = await fs.readdir(path.join(cacheDir, ".locks")).catch(() => []);
+    return names.filter((name) => name.includes(".lease."));
+}
 afterEach(async () => {
+    hooks.chmod = undefined;
+    hooks.readdir = undefined;
+    hooks.rm = undefined;
     hooks.lstat = undefined;
     hooks.opened = undefined;
+    hooks.rename = undefined;
     vi.restoreAllMocks();
     await Promise.all(roots.splice(0).map((dir) => removeTree(dir)));
 });
 
-it("expands exact original bytes into a read-only directory named by the ZIP and digest", async () => {
+it("expands exact original bytes into a group-shared directory named by the ZIP and digest", async () => {
     const { cacheDir } = await setup();
     const bytes = zip({
         "README.md": new TextEncoder().encode("Release information"),
@@ -97,14 +127,23 @@ it("expands exact original bytes into a read-only directory named by the ZIP and
         sha256: hash(bytes),
         manifest: expect.stringMatching(/^[0-9a-f]{64}$/u),
         metadataIndex: null,
+        archiveBytes: bytes.length,
+        directoryBytes: expect.any(Number),
+        entries: 5,
+        largestEntryBytes: png.length,
+        totalBytes: expect.any(Number),
     });
+    // The modes are set after creation, so the test process's umask does not narrow them.
     for (const dir of [result.directory, result.root, path.join(result.root, "images")])
-        expect((await fs.stat(dir)).mode & 0o777).toBe(0o555);
-    expect((await fs.stat(path.join(result.root, "images/sample.png"))).mode & 0o777).toBe(0o444);
-    expect((await fs.stat(result.scratch)).mode & 0o777).toBe(0o700);
+        expect((await fs.stat(dir)).mode & 0o7777).toBe(0o2775);
+    for (const file of ["files/images/sample.png", "complete.json"])
+        expect((await fs.stat(path.join(result.directory, file))).mode & 0o7777).toBe(0o664);
+    expect((await fs.stat(result.scratch)).mode & 0o7777).toBe(0o2775);
     expect(await fs.readdir(result.scratch)).toEqual([]);
     expect(await leftovers(cacheDir)).toEqual([path.basename(result.scratch)]);
+    expect(await leases(cacheDir)).toHaveLength(1);
     await result.dispose();
+    expect(await leases(cacheDir)).toEqual([]);
     await expect(fs.stat(result.scratch)).rejects.toMatchObject({ code: "ENOENT" });
     expect(await fs.readFile(path.join(result.root, "images/sample.png"))).toEqual(
         Buffer.from(png),
@@ -121,7 +160,10 @@ it("reuses a complete directory without downloading, and records the use on its 
     const old = new Date(Date.now() - 10 * 86_400_000);
     await fs.utimes(marker, old, old);
     const opened: string[] = [];
-    hooks.opened = (file) => opened.push(file);
+    // Lock and lease files aside, a reuse opens nothing.
+    hooks.opened = (file) => {
+        if (!file.includes(`${path.sep}.locks${path.sep}`)) opened.push(file);
+    };
     const second = await openArtArchive(url, hash(bytes), { cacheDir, fetch: refuse });
     expect(second.reused).toBe(true);
     expect(second.root).toBe(first.root);
@@ -324,6 +366,16 @@ it("discards a directory whose marker names another digest", async () => {
     expect(JSON.parse(await fs.readFile(marker, "utf8")).sha256).toBe(hash(bytes));
     await second.dispose();
     expect(await leftovers(cacheDir)).toEqual([]);
+});
+
+it("keeps the executable bit of a member as mode 0775", async () => {
+    const { cacheDir } = await setup();
+    const bytes = zip({ "run.png": png });
+    const central = bytes.readUInt32LE(bytes.length - 22 + 16);
+    bytes.writeUInt32LE((0o100755 << 16) >>> 0, central + 38);
+    const opened = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
+    expect((await fs.stat(path.join(opened.root, "run.png"))).mode & 0o7777).toBe(0o775);
+    await opened.dispose();
 });
 
 it("refuses symbolic links and size mismatches", async () => {
@@ -530,6 +582,285 @@ it("reclaims abandoned temporary entries of dead local processes only", async ()
     await a.dispose();
     expect(await fs.readFile(path.join(b.root, "image.png"))).toEqual(png);
     await b.dispose();
+});
+
+// Another account owns `tree`: this account may neither change its modes nor read or remove it.
+function ownedByAnotherAccount(tree: (file: string) => boolean) {
+    const refuse = (code: string) => async (file: string) => {
+        if (tree(file)) throw Object.assign(new Error(`${code}: ${file}`), { code });
+    };
+    hooks.chmod = refuse("EPERM");
+    hooks.readdir = refuse("EACCES");
+    hooks.rm = refuse("EACCES");
+}
+
+it("skips an abandoned entry it cannot remove, with a warning, and still opens the archive", async () => {
+    const { cacheDir } = await setup();
+    const bytes = zip({ "image.png": png });
+    const host = createHash("sha256").update(os.hostname()).digest("hex").slice(0, 16);
+    const deadPid = process.pid + 100000;
+    const blocked = path.join(cacheDir, `.art-scratch-${host}-${deadPid}-other`);
+    const child = path.join(blocked, "lorc");
+    await fs.mkdir(child, { recursive: true });
+    await fs.writeFile(path.join(child, "bolas.svg"), svg);
+    await fs.chmod(child, 0o700);
+    const kill = process.kill.bind(process);
+    vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+        if (pid === deadPid) throw Object.assign(new Error("absent"), { code: "ESRCH" });
+        return kill(pid, signal);
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    ownedByAnotherAccount((file) => file === child);
+    const opened = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
+    expect(await fs.readFile(path.join(opened.root, "image.png"))).toEqual(Buffer.from(png));
+    const again = await openArtArchive(url, hash(bytes), { cacheDir, fetch: refuse });
+    expect(again.reused).toBe(true);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(`Skipped ${blocked}`));
+    expect(await fs.readFile(path.join(child, "bolas.svg"))).toEqual(Buffer.from(svg));
+    await again.dispose();
+    await opened.dispose();
+});
+
+it("rebuilds a broken directory another account owns and leaves the moved-aside tree for a prune", async () => {
+    const { cacheDir } = await setup();
+    const bytes = zip({ "a.png": png });
+    const name = expandedArchiveName(url, hash(bytes));
+    const old = path.join(cacheDir, name);
+    await fs.mkdir(path.join(old, "files"), { recursive: true });
+    await fs.writeFile(path.join(old, "files", "a.png"), "partial");
+    await fs.chmod(path.join(old, "files"), 0o555);
+    await fs.chmod(old, 0o555);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    ownedByAnotherAccount((file) => path.basename(file).startsWith(`.prune-${name}-`));
+    const opened = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
+    expect(opened.reused).toBe(false);
+    expect(await fs.readFile(path.join(opened.root, "a.png"))).toEqual(Buffer.from(png));
+    await opened.dispose();
+    const aside = (await fs.readdir(cacheDir)).filter((entry) => entry.startsWith(".prune-"));
+    expect(aside).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(`Left ${path.join(cacheDir, aside[0])}`),
+    );
+    // A prune that cannot delete the tree reports it and finishes.
+    const plan = await pruneCache({ cacheDir, days: 3, yes: true });
+    expect(plan.leftover).toEqual(aside);
+    expect(plan.abandoned).toEqual([]);
+    // The owning account's prune deletes it.
+    hooks.chmod = hooks.readdir = hooks.rm = undefined;
+    const owner = await pruneCache({ cacheDir, days: 3, yes: true });
+    expect(owner.abandoned).toEqual(aside);
+    expect(owner.leftover).toEqual([]);
+    expect(await leftovers(cacheDir)).toEqual([]);
+});
+
+// A directory an interrupted earlier build published with mode 0700 under another
+// account: this account sees the directory and is refused everything inside it.
+function privateToAnotherAccount(dir: string) {
+    hooks.lstat = async (file: string) => {
+        const inside = String(file).startsWith(`${dir}${path.sep}`);
+        if (inside && (statSync(dir).mode & 0o777) === 0o700)
+            throw Object.assign(new Error(`EACCES: ${file}`), { code: "EACCES" });
+    };
+    ownedByAnotherAccount((file) =>
+        path.basename(file).startsWith(`.prune-${path.basename(dir)}-`),
+    );
+}
+
+it("rebuilds a complete directory whose marker another account keeps private", async () => {
+    const { cacheDir } = await setup();
+    const bytes = zip({ "a.png": png });
+    const name = expandedArchiveName(url, hash(bytes));
+    const old = await placeDirectory(cacheDir, name, hash(bytes));
+    await fs.chmod(old, 0o700);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    privateToAnotherAccount(old);
+    const opened = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
+    expect(opened.reused).toBe(false);
+    expect(await fs.readFile(path.join(opened.root, "a.png"))).toEqual(Buffer.from(png));
+    await opened.dispose();
+    const aside = (await fs.readdir(cacheDir)).filter((entry) => entry.startsWith(".prune-"));
+    expect(aside).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(`Left ${path.join(cacheDir, aside[0])}`),
+    );
+    // A prune that cannot delete the moved-aside tree reports it and finishes.
+    const plan = await pruneCache({ cacheDir, days: 3, yes: true });
+    expect(plan.leftover).toEqual(aside);
+});
+
+it.skipIf(process.getuid?.() === 0)(
+    "rebuilds a complete directory whose members this account cannot read",
+    async () => {
+        const { cacheDir } = await setup();
+        const bytes = zip({ "a.png": png });
+        const name = expandedArchiveName(url, hash(bytes));
+        const old = await placeDirectory(cacheDir, name, hash(bytes));
+        await fs.chmod(old, 0o755);
+        await fs.chmod(path.join(old, "files"), 0o300);
+        const opened = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
+        expect(opened.reused).toBe(false);
+        expect(await fs.readFile(path.join(opened.root, "a.png"))).toEqual(Buffer.from(png));
+        await opened.dispose();
+        expect(await leftovers(cacheDir)).toEqual([]);
+    },
+);
+
+it("fails the open on an unrelated error reading the marker", async () => {
+    const { cacheDir } = await setup();
+    const bytes = zip({ "a.png": png });
+    const name = expandedArchiveName(url, hash(bytes));
+    const old = await placeDirectory(cacheDir, name, hash(bytes));
+    for (const code of ["EIO", "ENOSPC"]) {
+        hooks.lstat = async (file: string) => {
+            if (String(file) === path.join(old, "complete.json"))
+                throw Object.assign(new Error(`${code}: ${file}`), { code });
+        };
+        await expect(
+            openArtArchive(url, hash(bytes), { cacheDir, fetch: refuse }),
+        ).rejects.toMatchObject({ code });
+    }
+    hooks.lstat = undefined;
+    expect(await fs.readdir(cacheDir)).toContain(name);
+    expect(await leftovers(cacheDir)).toEqual([]);
+});
+
+// A complete directory another build placed, whose marker records `sizes`.
+async function placeDirectory(cacheDir: string, name: string, sha256: string, sizes = {}) {
+    const dir = path.join(cacheDir, name);
+    await fs.mkdir(path.join(dir, "files"), { recursive: true });
+    await fs.writeFile(path.join(dir, "files", "a.png"), png);
+    const marker = {
+        sha256,
+        manifest: "0".repeat(64),
+        metadataIndex: null,
+        archiveBytes: 100,
+        directoryBytes: 50,
+        entries: 1,
+        largestEntryBytes: png.length,
+        totalBytes: png.length,
+        ...sizes,
+    };
+    await fs.writeFile(path.join(dir, "complete.json"), JSON.stringify(marker));
+    await fs.chmod(dir, 0o555);
+    return dir;
+}
+
+it("checks the caller's limits against the sizes the marker records on every reuse", async () => {
+    const { cacheDir } = await setup();
+    const bytes = zip({ "a.png": png, "b.png": png });
+    const first = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
+    await first.dispose();
+    await expect(
+        openArtArchive(url, hash(bytes), { cacheDir, fetch: refuse, maxEntries: 1 }),
+    ).rejects.toThrow(/directory/);
+    await expect(
+        openArtArchive(url, hash(bytes), { cacheDir, fetch: refuse, maxEntryBytes: 2 }),
+    ).rejects.toThrow(/size limits/);
+    await expect(
+        openArtArchive(url, hash(bytes), { cacheDir, fetch: refuse, maxArchiveBytes: 22 }),
+    ).rejects.toThrow(/archive size/);
+    // A marker written under looser limits than the defaults is refused under the defaults.
+    const looser = expandedArchiveName(url, "c".repeat(64));
+    await placeDirectory(cacheDir, looser, "c".repeat(64), { totalBytes: 3_000_000_000 });
+    await expect(openArtArchive(url, "c".repeat(64), { cacheDir, fetch: refuse })).rejects.toThrow(
+        /size limits/,
+    );
+    expect(await leases(cacheDir)).toEqual([]);
+    expect(await leftovers(cacheDir)).toEqual([]);
+});
+
+it("checks the caller's limits on the directory that won the publication race", async () => {
+    const { cacheDir } = await setup();
+    const bytes = zip({ "a.png": png });
+    const name = expandedArchiveName(url, hash(bytes));
+    // Another build places its directory while this one downloads.
+    const fetch = async () => {
+        await placeDirectory(cacheDir, name, hash(bytes), { entries: 20_000 });
+        return new Response(bytes);
+    };
+    await expect(openArtArchive(url, hash(bytes), { cacheDir, fetch })).rejects.toThrow(
+        /directory/,
+    );
+    expect(await expanded(cacheDir)).toEqual([name]);
+    expect(await leases(cacheDir)).toEqual([]);
+    expect(await leftovers(cacheDir)).toEqual([]);
+});
+
+it("never sets aside a directory another build placed while recovering a broken one", async () => {
+    const { cacheDir } = await setup();
+    const bytes = zip({ "a.png": png });
+    const name = expandedArchiveName(url, hash(bytes));
+    await fs.mkdir(path.join(cacheDir, name, "files"), { recursive: true });
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let requests = 0;
+    const fetch = async () => {
+        if (++requests === 4) release();
+        await gate;
+        return new Response(bytes);
+    };
+    const inodes: number[] = [];
+    const opened = await Promise.all(
+        Array.from({ length: 4 }, () =>
+            openArtArchive(url, hash(bytes), { cacheDir, fetch }).then(async (result) => {
+                inodes.push((await fs.stat(result.directory)).ino);
+                return result;
+            }),
+        ),
+    );
+    const placed = (await fs.stat(path.join(cacheDir, name))).ino;
+    expect(inodes).toEqual([placed, placed, placed, placed]);
+    expect(opened.filter((result) => !result.reused)).toHaveLength(1);
+    for (const result of opened) {
+        expect(await fs.readFile(path.join(result.root, "a.png"))).toEqual(Buffer.from(png));
+        await result.dispose();
+    }
+    expect(await leases(cacheDir)).toEqual([]);
+    expect(await leftovers(cacheDir)).toEqual([]);
+});
+
+it("keeps a directory with a live reader lease through a prune until disposal", async () => {
+    const { cacheDir } = await setup();
+    const bytes = zip({ "a.png": png });
+    const opened = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
+    const old = new Date(Date.now() - 10 * 86_400_000);
+    await fs.utimes(path.join(opened.directory, "complete.json"), old, old);
+    const plan = await pruneCache({ cacheDir, days: 3, yes: true });
+    expect(plan.remove).toEqual([]);
+    expect(plan.keep).toEqual([
+        { name: path.basename(opened.directory), lastUsed: expect.any(Number), inUse: true },
+    ]);
+    expect(await fs.readFile(path.join(opened.root, "a.png"))).toEqual(Buffer.from(png));
+    await opened.dispose();
+    const after = await pruneCache({ cacheDir, days: 3, yes: true });
+    expect(after.remove.map((item) => item.name)).toEqual([path.basename(opened.directory)]);
+    expect(await expanded(cacheDir)).toEqual([]);
+});
+
+it("sets the shared modes before the rename, so no interruption leaves a marked directory with other modes", async () => {
+    const { cacheDir } = await setup();
+    const bytes = zip({ "a.png": png });
+    const name = expandedArchiveName(url, hash(bytes));
+    const modes: number[] = [];
+    hooks.rename = async (from, to) => {
+        if (to !== path.join(cacheDir, name)) return;
+        modes.push((await fs.stat(from)).mode & 0o7777);
+        expect(JSON.parse(await fs.readFile(path.join(from, "complete.json"), "utf8")).sha256).toBe(
+            hash(bytes),
+        );
+        throw Object.assign(new Error("interrupted"), { code: "EIO" });
+    };
+    await expect(
+        openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) }),
+    ).rejects.toThrow(/interrupted/);
+    expect(modes).toEqual([0o2775]);
+    expect(await expanded(cacheDir)).toEqual([]);
+    expect(await leftovers(cacheDir)).toEqual([]);
+    expect(await leases(cacheDir)).toEqual([]);
+    hooks.rename = undefined;
+    const opened = await openArtArchive(url, hash(bytes), { cacheDir, fetch: fetcher(bytes) });
+    expect((await fs.stat(opened.directory)).mode & 0o7777).toBe(0o2775);
+    await opened.dispose();
 });
 
 const indexBytes = new TextEncoder().encode('{"id":"a"}\n{"id":"b"}\n');

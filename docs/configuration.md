@@ -619,8 +619,8 @@ name form resolves before reaching here.
 **Type:** array of objects · **Optional** · default `[]`.
 
 Each entry declares an HTTPS `url` and lowercase `sha256` for a ZIP of original
-PNG and SVG artwork. A build expands the archive once into a read-only directory
-of the shared user download cache, reads its originals from there and derives
+PNG and SVG artwork. A build expands the archive once into a directory
+of the shared download cache, reads its originals from there and derives
 public images under `build/`. Archives cannot be combined with `art.masterRoots` or
 `art.componentRoots`. Every original carries its own attribution, and local
 notes remain authoritative. An original outside `assets/masters/` carries its
@@ -3495,6 +3495,11 @@ Directories to remove beyond the conventional build artifacts.
 | Key                            | Type             | Required | Default |
 | ------------------------------ | ---------------- | -------- | ------- |
 | `packageBuild.cache.pruneDays` | positive integer | no       | `3`     |
+
+The shared download cache serves every account and every repository on one
+host and belongs to that host alone; sharing it across hosts is not supported.
+`PACKAGE_BUILD_CACHE_DIR` names its directory (see
+[The shared download cache](authoring/assets.md#the-shared-download-cache)).
 
 The number of days an expanded artwork archive may go unused in the shared
 download cache before [`package-build cache prune`](commands.md#package-build-cache-prune)

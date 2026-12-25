@@ -11,6 +11,7 @@ import { createContentSession } from "../engine/content-session.mjs";
 import { openArtArchive } from "../engine/art-archive.mjs";
 import { collectArtMasters } from "../engine/art-masters.mjs";
 import {
+    collectGameIcons,
     gameIconShortcode,
     readGameIconsCredits,
     referencedIconShortcodes,
@@ -272,6 +273,30 @@ describe("an artwork archive holding the vendored collection", () => {
                 false,
             );
             expect(fs.readdirSync(opened.scratch)).toEqual([]);
+        } finally {
+            await opened.dispose();
+        }
+    });
+
+    it("writes the redrawn icons into the scratch directory with the shared cache modes", async () => {
+        const cacheDir = temporary("game-icons-cache-");
+        const zip = Buffer.from(zipSync(vendoredMembers(), { level: 0 }));
+        const opened = await openArtArchive("https://127.0.0.1:1/a.zip", sha256(zip), {
+            cacheDir,
+            fetch: async () => new Response(zip),
+        });
+        try {
+            const directory = path.join(opened.root, "assets/vendor/game-icons");
+            const source = { root: opened.root, directory, scratch: opened.scratch };
+            const { masters, findings } = collectGameIcons([source], "sample", "all");
+            expect(findings).toEqual([]);
+            const prepared = [...masters.values()].map((master) => master.file);
+            expect(prepared.length).toBeGreaterThan(0);
+            for (const file of prepared) {
+                expect(fs.statSync(file).mode & 0o7777).toBe(0o664);
+                for (let dir = path.dirname(file); dir !== opened.scratch; dir = path.dirname(dir))
+                    expect(fs.statSync(dir).mode & 0o7777).toBe(0o2775);
+            }
         } finally {
             await opened.dispose();
         }

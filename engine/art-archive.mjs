@@ -10,39 +10,50 @@
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { constants, createWriteStream } from "node:fs";
 import {
+    access,
     chmod,
     lstat,
-    mkdir,
     mkdtemp,
     open,
     readFile,
     readdir,
     rename,
     rm,
-    utimes,
     writeFile,
 } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import zlib, { createInflateRaw } from "node:zlib";
-import { EXPANDED_MARKER, discardCacheDirectory, removeTree } from "./cache-prune.mjs";
-import { downloadCacheDirectory, downloadVerified } from "./download-cache.mjs";
+import { hostId, leaseCacheKey, withCacheKeyLock } from "./cache-lock.mjs";
+import {
+    EXPANDED_MARKER,
+    removeTree,
+    removeTreeIfPermitted,
+    setCacheDirectoryAside,
+} from "./cache-prune.mjs";
+import {
+    CACHE_DIR_MODE,
+    CACHE_FILE_MODE,
+    downloadCacheDirectory,
+    downloadVerified,
+    ensureCacheDirectory,
+} from "./download-cache.mjs";
 import { isGameIconsInput, isGameIconsMember } from "./game-icons.mjs";
 
 /** The directory of an expanded archive that holds the extracted members. */
 const FILES = "files";
 
 function temporaryPrefix(kind) {
-    const host = createHash("sha256").update(os.hostname()).digest("hex").slice(0, 16);
-    return `.art-${kind}-${host}-`;
+    return `.art-${kind}-${hostId()}-`;
 }
 
 // Temporary entries belong to one host and process; a live owner's are never swept.
+// An entry the sweep cannot read or remove is skipped with a warning, so it never
+// stops the open that runs the sweep.
 async function sweepAbandoned(cache) {
     const prefixes = [temporaryPrefix("expand"), temporaryPrefix("scratch")];
     for (const entry of await readdir(cache, { withFileTypes: true })) {
@@ -53,7 +64,16 @@ async function sweepAbandoned(cache) {
         try {
             process.kill(Number(owner[1]), 0);
         } catch (error) {
-            if (error.code === "ESRCH") await removeTree(path.join(cache, entry.name));
+            if (error.code !== "ESRCH") continue;
+            const abandoned = path.join(cache, entry.name);
+            try {
+                await removeTree(abandoned);
+            } catch (failure) {
+                console.warn(
+                    `Skipped ${abandoned} in the shared download cache: it cannot be removed ` +
+                        `(${failure.code ?? failure.message}). The account that owns it can remove it.`,
+                );
+            }
         }
     }
 }
@@ -256,14 +276,55 @@ async function entries(file, size, limits, signal) {
             rangeEnd += signed ? 16 : 12;
         }
         ranges.push([local, rangeEnd]);
-        result.push({ name, isDir, discard, index, method, crc, compressed, plain, start });
+        const executable = !isDir && (mode & 0o111) !== 0;
+        result.push({
+            name,
+            isDir,
+            discard,
+            index,
+            executable,
+            method,
+            crc,
+            compressed,
+            plain,
+            start,
+        });
         at += 46 + nl + el + cl;
     }
     if (at !== directory.length) throw new Error("invalid artwork archive directory length");
     ranges.sort((a, b) => a[0] - b[0]);
     for (let i = 1; i < ranges.length; i++)
         if (ranges[i][0] < ranges[i - 1][1]) throw new Error("overlapping artwork archive entries");
-    return result;
+    const sizes = {
+        archiveBytes: size,
+        directoryBytes: dirSize,
+        entries: count,
+        largestEntryBytes: Math.max(...result.map((item) => item.plain)),
+        totalBytes: total,
+    };
+    return { list: result, sizes };
+}
+
+/** The sizes and counts a completion marker records, which every reuse checks. */
+const SIZE_FIELDS = [
+    "archiveBytes",
+    "directoryBytes",
+    "entries",
+    "largestEntryBytes",
+    "totalBytes",
+];
+
+/**
+ * Refuse a recorded archive that the caller's limits would refuse, with the
+ * error a fresh expansion under those limits gives.
+ */
+function checkRecordedSizes(sizes, limits) {
+    if (sizes.archiveBytes > limits.maxArchiveBytes)
+        throw new Error("invalid artwork archive size");
+    if (sizes.entries > limits.maxEntries || sizes.directoryBytes > limits.maxDirectoryBytes)
+        throw new Error("unsupported artwork archive directory");
+    if (sizes.largestEntryBytes > limits.maxEntryBytes || sizes.totalBytes > limits.maxTotalBytes)
+        throw new Error("artwork archive exceeds size limits");
 }
 
 const DEFAULT_MAX_ARCHIVE_BYTES = 2_000_000_000;
@@ -286,7 +347,7 @@ async function prepareCache(cacheDir) {
     const cache = cacheDir ?? downloadCacheDirectory();
     if (typeof cache !== "string" || !path.isAbsolute(cache))
         throw new Error("download cache directory must be absolute");
-    await mkdir(cache, { recursive: true });
+    await ensureCacheDirectory(cache);
     await sweepAbandoned(cache);
     return cache;
 }
@@ -313,10 +374,19 @@ export function expandedArchiveName(url, sha256) {
     return `${stem}-${sha256}`;
 }
 
+// The errors that make a published directory unusable to this account: a part is
+// missing, or another account owns a part this account may not read. An
+// interrupted earlier build can leave the directory and its files private to
+// the account that ran it.
+const UNUSABLE = new Set(["ENOENT", "EACCES", "EPERM"]);
+
 /**
  * Read the completion marker of an expanded directory.
  *
- * @returns {Promise<{state: "absent"} | {state: "broken"} | {state: "complete", marker: {sha256: string, manifest: string, metadataIndex: string|null}}>}
+ * A directory whose marker, members or index this account cannot read is
+ * broken, so the caller sets it aside and expands the archive again.
+ *
+ * @returns {Promise<{state: "absent"} | {state: "broken"} | {state: "complete", marker: {sha256: string, manifest: string, metadataIndex: string|null, archiveBytes: number, directoryBytes: number, entries: number, largestEntryBytes: number, totalBytes: number}}>}
  */
 async function readMarker(directory, sha256) {
     try {
@@ -340,41 +410,62 @@ async function readMarker(directory, sha256) {
             !(
                 marker.metadataIndex === null ||
                 (typeof marker.metadataIndex === "string" && indexName.test(marker.metadataIndex))
-            )
+            ) ||
+            !SIZE_FIELDS.every((field) => Number.isSafeInteger(marker[field]) && marker[field] >= 0)
         )
             return { state: "broken" };
-        return {
-            state: "complete",
-            marker: {
-                sha256: marker.sha256,
-                manifest: marker.manifest,
-                metadataIndex: marker.metadataIndex,
-            },
+        const record = {
+            sha256: marker.sha256,
+            manifest: marker.manifest,
+            metadataIndex: marker.metadataIndex,
         };
+        for (const field of SIZE_FIELDS) record[field] = marker[field];
+        // A build reads the members and the index, so a tree it cannot read is broken.
+        await access(path.join(directory, FILES), constants.R_OK | constants.X_OK);
+        if (record.metadataIndex !== null)
+            await access(path.join(directory, record.metadataIndex), constants.R_OK);
+        return { state: "complete", marker: record };
     } catch (error) {
-        if (error.code === "ENOENT" || error.code === "ENOTDIR" || error instanceof SyntaxError)
+        if (UNUSABLE.has(error.code) || error.code === "ENOTDIR" || error instanceof SyntaxError)
             return { state: "broken" };
         throw error;
     }
 }
 
-// The marker's modification time is the directory's last use, which a prune reads.
+// The marker's modification time is the directory's last use, which a prune
+// reads. The marker is rewritten and moved over the old one, because only a
+// file's owner may set its times and the marker may belong to another account.
 async function touch(directory) {
-    const now = new Date();
+    const marker = path.join(directory, EXPANDED_MARKER);
+    const next = `${marker}.${process.pid}-${randomBytes(6).toString("hex")}`;
     try {
-        await utimes(path.join(directory, EXPANDED_MARKER), now, now);
+        await writeFile(next, await readFile(marker), { flag: "wx", mode: CACHE_FILE_MODE });
+        await chmod(next, CACHE_FILE_MODE);
+        await rename(next, marker);
     } catch (error) {
+        await rm(next, { force: true });
         if (!["EPERM", "EACCES", "EROFS"].includes(error.code)) throw error;
     }
 }
 
-async function makeReadOnly(directory) {
+// A tree moved aside stays aside when another account owns part of it. A prune run
+// by the owning account deletes it.
+async function removeAside(aside) {
+    if (!(await removeTreeIfPermitted(aside)))
+        console.warn(
+            `Left ${aside} in the shared download cache: another account owns files in it. ` +
+                "A prune run by the owning account deletes it.",
+        );
+}
+
+// Every account of the cache's group may read, replace and remove the tree.
+async function shareTree(directory, executables) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
         const file = path.join(directory, entry.name);
         if (entry.isDirectory()) {
-            await makeReadOnly(file);
-            await chmod(file, 0o555);
-        } else await chmod(file, 0o444);
+            await shareTree(file, executables);
+            await chmod(file, CACHE_DIR_MODE);
+        } else await chmod(file, executables.has(file) ? 0o775 : CACHE_FILE_MODE);
     }
 }
 
@@ -383,7 +474,9 @@ async function makeReadOnly(directory) {
  *
  * Masters, vendored icons and the vendored `license.txt` go under `files/`,
  * the metadata index beside it, and every other member is checked and
- * discarded. Everything below the directory is read-only afterwards.
+ * discarded. The marker records the archive's sizes and counts. Every
+ * directory then has mode `2775`, and every file `0664`, or `0775` for a
+ * member the archive marks executable.
  */
 async function expandArchive(file, sha256, tree, limits, signal) {
     let archive;
@@ -391,21 +484,22 @@ async function expandArchive(file, sha256, tree, limits, signal) {
         archive = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
         const info = await archive.stat();
         if (!info.isFile()) throw new Error("invalid artwork archive download");
-        const list = await entries(archive, info.size, limits, signal);
+        const { list, sizes } = await entries(archive, info.size, limits, signal);
         const root = path.join(tree, FILES);
-        await mkdir(root, { mode: 0o700 });
+        await ensureCacheDirectory(root);
         const manifest = [];
+        const executables = new Set();
         let metadataIndex = null;
         for (const item of list) {
             signal?.throwIfAborted();
             const relative = item.index ? item.name : `${FILES}/${item.name}`;
             const output = path.join(tree, ...relative.split("/"));
             if (item.isDir) {
-                await mkdir(output, { recursive: true, mode: 0o700 });
+                await ensureCacheDirectory(output);
                 continue;
             }
             const keep = item.index || !item.discard;
-            if (keep) await mkdir(path.dirname(output), { recursive: true, mode: 0o700 });
+            if (keep) await ensureCacheDirectory(path.dirname(output));
             let crc = 0,
                 actual = 0;
             const digest = createHash("sha256");
@@ -444,6 +538,7 @@ async function expandArchive(file, sha256, tree, limits, signal) {
                 throw new Error("artwork entry checksum or size mismatch");
             if (item.index) metadataIndex = item.name;
             if (keep) manifest.push(`${relative}\t${actual}\t${digest.digest("hex")}`);
+            if (keep && item.executable) executables.add(output);
         }
         await archive.close();
         archive = undefined;
@@ -452,12 +547,14 @@ async function expandArchive(file, sha256, tree, limits, signal) {
             sha256,
             manifest: createHash("sha256").update(manifest.sort().join("\n")).digest("hex"),
             metadataIndex,
+            ...sizes,
         };
         await writeFile(path.join(tree, EXPANDED_MARKER), `${JSON.stringify(marker)}\n`, {
             flag: "wx",
             mode: 0o600,
         });
-        await makeReadOnly(tree);
+        await shareTree(tree, executables);
+        await chmod(tree, CACHE_DIR_MODE);
         return marker;
     } finally {
         await archive?.close();
@@ -465,24 +562,43 @@ async function expandArchive(file, sha256, tree, limits, signal) {
 }
 
 /**
- * Find or create the expanded directory of one archive in the shared cache.
+ * Find or create the expanded directory of one archive in the shared cache,
+ * and lease it for reading.
  *
- * @returns {Promise<{directory: string, marker: {sha256: string, manifest: string, metadataIndex: string|null}, reused: boolean}>}
+ * The lease is taken first. The directory is checked, moved aside when
+ * broken, and moved into place only under its lock, so a prune that sees
+ * no lease under the same lock runs before the check, and no build sets
+ * aside a directory another build placed after the check. Each rename first
+ * checks that the lock is still this build's, and fails when it is not.
+ *
+ * @returns {Promise<{directory: string, marker: object, reused: boolean, release: () => Promise<void>}>}
  */
 async function expandedArchive(url, sha256, cache, limits, options) {
     if (typeof sha256 !== "string" || !/^[0-9a-f]{64}$/u.test(sha256))
         throw new Error("expected a lowercase SHA-256 digest");
     const name = expandedArchiveName(url, sha256);
     const directory = path.join(cache, name);
-    const found = await readMarker(directory, sha256);
-    if (found.state === "complete") {
+    const lease = await leaseCacheKey(cache, name);
+    const release = () => lease.release();
+    let tree, download;
+    // Under the lock: use a complete directory, or set a broken one aside.
+    const settle = async (lock) => {
+        const found = await readMarker(directory, sha256);
+        if (found.state === "broken") found.aside = await setCacheDirectoryAside(cache, name, lock);
+        return found;
+    };
+    const reuse = async (found) => {
+        checkRecordedSizes(found.marker, limits);
         await touch(directory);
-        return { directory, marker: found.marker, reused: true };
-    }
-    if (found.state === "broken") await discardCacheDirectory(cache, name);
-    const tree = await mkdtemp(path.join(cache, `${temporaryPrefix("expand")}${process.pid}-`));
-    const download = `${tree}.zip`;
+        return { directory, marker: found.marker, reused: true, release };
+    };
     try {
+        const found = await withCacheKeyLock(cache, name, options.signal, settle);
+        if (found.aside) await removeAside(found.aside);
+        if (found.state === "complete") return await reuse(found);
+        tree = await mkdtemp(path.join(cache, `${temporaryPrefix("expand")}${process.pid}-`));
+        await chmod(tree, CACHE_DIR_MODE);
+        download = `${tree}.zip`;
         await downloadVerified(url, sha256, download, {
             fetch: options.fetch,
             signal: options.signal,
@@ -490,22 +606,25 @@ async function expandedArchive(url, sha256, cache, limits, options) {
         });
         const marker = await expandArchive(download, sha256, tree, limits, options.signal);
         await rm(download, { force: true });
-        try {
-            await rename(tree, directory);
-        } catch (error) {
-            if (!["EEXIST", "ENOTEMPTY", "EPERM", "EACCES"].includes(error.code)) throw error;
-            // Another build expanded the same archive first; use its directory.
-            const winner = await readMarker(directory, sha256);
-            if (winner.state !== "complete") throw error;
-            await touch(directory);
-            return { directory, marker: winner.marker, reused: true };
-        }
-        await chmod(directory, 0o555);
+        const placed = await withCacheKeyLock(cache, name, options.signal, async (lock) => {
+            const current = await settle(lock);
+            if (current.state !== "complete") {
+                await lock.assertHeld();
+                await rename(tree, directory);
+            }
+            return current;
+        });
+        if (placed.aside) await removeAside(placed.aside);
+        // Another build placed the directory first; use it.
+        if (placed.state === "complete") return await reuse(placed);
         await touch(directory);
-        return { directory, marker, reused: false };
+        return { directory, marker, reused: false, release };
+    } catch (error) {
+        await release();
+        throw error;
     } finally {
-        await rm(download, { force: true });
-        await removeTree(tree);
+        if (download) await rm(download, { force: true });
+        if (tree) await removeTree(tree);
     }
 }
 
@@ -531,7 +650,11 @@ export async function fetchArtArchives(config, { fetch, cacheDir, signal } = {})
     const cache = await prepareCache(cacheDir);
     for (const [index, archive] of archives.entries()) {
         try {
-            await expandedArchive(archive.url, archive.sha256, cache, limits, { fetch, signal });
+            const { release } = await expandedArchive(archive.url, archive.sha256, cache, limits, {
+                fetch,
+                signal,
+            });
+            await release();
         } catch (cause) {
             const field = `art.archives[${index}]`;
             const error = Object.assign(new Error(`${field}: ${cause.message}`), { field });
@@ -546,15 +669,19 @@ export async function fetchArtArchives(config, { fetch, cacheDir, signal } = {})
  *
  * The directory is `<zip name>-<sha256>` (see {@link expandedArchiveName}).
  * When it holds its completion marker it is used as it is: nothing is
- * downloaded, hashed or extracted. Otherwise the ZIP is downloaded to a
+ * downloaded, hashed or extracted, and the sizes and counts the marker
+ * records must pass this call's limits. Otherwise the ZIP is downloaded to a
  * temporary file in the cache, its SHA-256 is verified, and it is expanded
  * into a temporary directory beside the final one. The marker records the
- * digest and a hash of the expanded files' manifest; the tree is made
- * read-only and moved into place in one step. The ZIP is deleted whether
- * the expansion succeeds, fails or is cancelled. When two builds expand one
- * archive at once, the later rename fails and that build uses the
- * directory the first one placed. Every use updates the marker's
- * modification time.
+ * digest, a hash of the expanded files' manifest and the archive's sizes and
+ * counts; every directory of the tree, its root included, gets mode `2775`
+ * and every file `0664`, and then the tree is moved into place in one step.
+ * The ZIP is deleted whether the expansion succeeds, fails or is cancelled.
+ * The directory is checked and moved only under its
+ * lock, so when two builds expand one archive at once, the later one finds
+ * the first one's directory and uses it. The call holds a reader lease on
+ * the directory until `dispose`, and a prune never removes a leased
+ * directory. Every use updates the marker's modification time.
  *
  * A member is a PNG or SVG master, a root `README.md`, `CHANGELOG.md`,
  * `CATALOG.md` or `<name>-metadata.jsonl`, or vendored Game-Icons content: a
@@ -567,19 +694,26 @@ export async function fetchArtArchives(config, { fetch, cacheDir, signal } = {})
  * @param {string} url HTTPS archive URL.
  * @param {string} sha256 Expected lowercase SHA-256.
  * @param {{cacheDir?: string, fetch?: typeof globalThis.fetch, signal?: AbortSignal, maxArchiveBytes?: number, maxDirectoryBytes?: number, maxEntries?: number, maxEntryBytes?: number, maxTotalBytes?: number}} [options] Cache, request and archive limits.
- * @returns {Promise<{root: string, directory: string, reused: boolean, scratch: string, readMetadataIndex: () => Promise<Buffer|undefined>, dispose: () => Promise<void>}>} The read-only root of the extracted members, the expanded directory, whether that directory was already complete, an empty private directory the build may write derived inputs to, a reader of the root-level `<name>-metadata.jsonl` when the archive carries one, and the cleanup function that removes the private directory.
+ * @returns {Promise<{root: string, directory: string, reused: boolean, scratch: string, readMetadataIndex: () => Promise<Buffer|undefined>, dispose: () => Promise<void>}>} The root of the extracted members, the expanded directory, whether that directory was already complete, an empty directory of this call's own that the build may write derived inputs to, a reader of the root-level `<name>-metadata.jsonl` when the archive carries one, and the cleanup function that removes the private directory and ends the lease.
  */
 export async function openArtArchive(url, sha256, options = {}) {
     const limits = archiveLimits(options);
     const cache = await prepareCache(options.cacheDir);
-    const { directory, marker, reused } = await expandedArchive(
+    const { directory, marker, reused, release } = await expandedArchive(
         url,
         sha256,
         cache,
         limits,
         options,
     );
-    const scratch = await mkdtemp(path.join(cache, `${temporaryPrefix("scratch")}${process.pid}-`));
+    let scratch;
+    try {
+        scratch = await mkdtemp(path.join(cache, `${temporaryPrefix("scratch")}${process.pid}-`));
+        await chmod(scratch, CACHE_DIR_MODE);
+    } catch (error) {
+        await release();
+        throw error;
+    }
     return {
         root: path.join(directory, FILES),
         directory,
@@ -592,6 +726,7 @@ export async function openArtArchive(url, sha256, options = {}) {
         },
         async dispose() {
             await removeTree(scratch);
+            await release();
         },
     };
 }

@@ -3,9 +3,7 @@ shortcode: authoringassets
 name: { full: "Images, icons, audio, and provenance" }
 type: doc
 subType: howto
-texinfo:
-  parent: homepage-root
-  after: [authoringlinksandmarkup]
+texinfo: { parent: homepage-root, after: [authoringlinksandmarkup] }
 ---
 
 # Images, icons, audio, and provenance
@@ -348,7 +346,18 @@ transparency and SVG for vectors. Print books render from these same originals.
 
 ### The shared download cache
 
-The shared download cache is outside project clones:
+The shared download cache is outside project clones. One cache serves every
+account and every repository on one host, and it belongs to that host alone:
+sharing it across hosts is not supported.
+
+An absolute `PACKAGE_BUILD_CACHE_DIR` names the cache directory. Set it to the
+same directory for every account of a developer host, such as
+`/src/HeroicLands/cache`, and set it in the environment of each CI runner.
+Create that directory before the first build, owned by the group the accounts
+share, with mode `2775`. A relative `PACKAGE_BUILD_CACHE_DIR` stops the build
+with an error.
+
+Without `PACKAGE_BUILD_CACHE_DIR`, each account has its own cache:
 
 | Platform                     | Default directory                                                                                                 |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -358,8 +367,14 @@ The shared download cache is outside project clones:
 
 An absolute `XDG_CACHE_HOME` overrides these defaults on every platform; the
 cache is then `$XDG_CACHE_HOME/heroiclands/downloads`. Relative values do not
-change the default. API callers can select an absolute `cacheDir` explicitly.
-Every repository and worktree of one user shares the cache.
+change the default. An API caller's absolute `cacheDir` comes before
+`PACKAGE_BUILD_CACHE_DIR`.
+
+Every directory the cache creates has mode `2775`: the group may write it, and
+new entries take the directory's group. Every file it keeps has mode `0664`,
+or `0775` for an archive member marked executable. The build sets these modes
+after it creates each entry, so a `022` umask does not narrow them. Any account
+in the group can then use, replace and remove any entry.
 
 The cache keeps one expanded directory for each archive, and never the ZIP. The
 directory's name is the ZIP's file name without `.zip`, a hyphen and the
@@ -383,7 +398,11 @@ A build uses a directory that holds its completion marker as it is. It
 downloads nothing, hashes nothing and extracts nothing. It reads the masters
 under `files/`, and only those vendored icons that its notes and
 `art.gameIcons.include` name. It ships only the icon masters that its notes and
-`art.icons.include` name.
+`art.icons.include` name. The marker records the archive's sizes and
+counts: its ZIP size, its central directory size, its number of members, its
+largest member and its total expanded size. Each build checks these against
+its own archive limits, so a directory that a fresh expansion would refuse is
+refused on reuse too.
 
 When the directory is missing, the build creates it in five steps:
 
@@ -391,22 +410,53 @@ When the directory is missing, the build creates it in five steps:
 2. It verifies the ZIP's SHA-256 against the declared digest.
 3. It expands the ZIP into a temporary directory beside the final one, with
    every archive check described above.
-4. It writes the completion marker, which records the digest and a hash of the
-   manifest of the expanded files, and makes the tree read-only.
+4. It writes the completion marker, which records the digest, a hash of the
+   manifest of the expanded files and the archive's sizes and counts. Then it
+   gives the tree its shared modes, the temporary directory itself included.
 5. It renames the temporary directory to its final name in one step.
 
 The build deletes the ZIP whether the expansion succeeds, fails or is
-cancelled. Two builds that start together each expand their own copy. The
-first rename wins, and the other build discards its copy and uses the winner's
-directory. An expansion that stops part way has no marker, so no build ever
-uses it. A directory under the final name without a valid marker is discarded
-and expanded again.
+cancelled. An expansion that stops part way leaves no directory under the
+final name, so no build ever uses it. A directory under the final name without
+a valid marker is moved aside and expanded again. So is a directory whose marker,
+`files/` or metadata index this account cannot read, such as one an earlier
+build left private to another account.
+
+Builds coordinate through small files in the cache's `.locks/` directory.
+Each archive's directory has a lock. A build holds the lock only while it
+checks the directory, renames a broken one aside or renames its own copy into
+place. Two builds that start together each expand their own copy. The first
+build to take the lock after expanding renames its copy into place. The
+other build then finds a complete directory under the lock, discards its
+copy and uses that directory. A build never renames aside a directory that
+another build has just placed.
+
+The lock's key is the directory's name in lower case. Two names that differ
+only in case can be one directory on a case-insensitive file system, so they
+share one lock.
+
+A build also holds a reader lease on each directory it opens, from before its
+first check until the build ends. A prune never removes a directory with a
+live lease.
+
+A lock or lease file names its host, its process and a random token. A lock or
+lease is live while its process runs, whichever account runs it. Once the
+process is gone, the next build or prune renames the file aside and removes
+it. Every file has a name of its own, so clearing a stale one never removes
+another build's file. Immediately before a build or prune renames a directory,
+it checks that its own lock file is still there. When the file is gone, the
+build stops with an error and leaves the directory as it is.
+
+A lock or lease from another host is always live, because this host cannot
+see that host's processes. A build that meets such a lock stops with an error
+that names the file. A prune lists such a file as a warning, keeps the
+directory it protects and prunes the other directories. When no build runs on
+the other host, remove the file by hand.
 
 The digest is checked once, on the downloaded ZIP. After that, the directory's
-name and its marker are what a build trusts. To check a directory again,
-remove it and let the next build download the archive again. Because the tree
-is read-only, remove it with `package-build cache prune`, or make it writable
-first (`chmod -R u+w`).
+name and its marker are what a build trusts; the marker's manifest hash
+records what the expansion wrote. To check a directory again, remove it and
+let the next build download the archive again.
 
 The summary of `package-build content build` says, for each archive, whether
 the build reused its directory or created it.
@@ -420,12 +470,20 @@ records the directory's last use.
 every expanded directory with its last use. With `--yes`, it removes each one
 unused for longer than the prune window. The window is 3 days unless
 `PACKAGE_BUILD_CACHE_DAYS` or [`packageBuild.cache.pruneDays`](../configuration.md#packagebuildcache)
-sets another number. A prune renames each directory aside before deleting it,
-so no build sees a half-deleted tree. A pruned archive costs one download and
-expansion the next time a build needs it.
+sets another number. A directory with a live reader lease is kept, whatever its
+age. A prune takes each directory's lock, checks its leases and last use
+again, and renames it aside before deleting it, so no build sees a
+half-deleted tree. A pruned archive costs one download and expansion the next
+time a build needs it.
+
+An account cannot delete a tree in which another account owns files. Such a
+tree, once a build or prune has moved it aside, stays in the cache under its
+`.prune-` name. The build or prune prints a warning that names it and carries
+on, and a prune run by the owning account deletes it. A build likewise skips,
+with a warning, an abandoned temporary entry that it cannot remove.
 
 `package-build content build` runs the prune with `--yes` at the end of the
-build, at most once a day, under the lock file `.prune.lock` in the cache. When
+build, at most once a day, under the cache's prune lock in `.locks/`. When
 `PACKAGE_BUILD_CACHE_DAYS` is not a positive whole number, that run prints a
 warning and removes nothing.
 

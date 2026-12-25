@@ -11,16 +11,37 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 import { createHash } from "node:crypto";
-import { constants, createWriteStream } from "node:fs";
-import { lstat, mkdir, mkdtemp, open, rename, rm } from "node:fs/promises";
+import { chmodSync, constants, createWriteStream, mkdirSync, writeFileSync } from "node:fs";
+import { chmod, lstat, mkdir, mkdtemp, open, rename, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fetchFollowingRedirects } from "./user-agent.mjs";
 
-/** Return the user's shared download cache directory. */
+/** The mode of every directory the shared download cache creates: group-writable, setgid. */
+export const CACHE_DIR_MODE = 0o2775;
+
+/** The mode of every file the shared download cache keeps: group-writable. */
+export const CACHE_FILE_MODE = 0o664;
+
+/**
+ * Return the shared download cache directory.
+ *
+ * An absolute `PACKAGE_BUILD_CACHE_DIR` names the directory. Otherwise an
+ * absolute `XDG_CACHE_HOME` gives `$XDG_CACHE_HOME/heroiclands/downloads`,
+ * and the platform's cache directory under the home directory gives it last.
+ *
+ * @returns {string} The absolute cache directory.
+ * @throws {Error} When `PACKAGE_BUILD_CACHE_DIR` is set and not absolute.
+ */
 export function downloadCacheDirectory() {
+    const shared = process.env.PACKAGE_BUILD_CACHE_DIR;
+    if (shared) {
+        if (!path.isAbsolute(shared))
+            throw new Error("PACKAGE_BUILD_CACHE_DIR must be an absolute path");
+        return shared;
+    }
     const xdg = process.env.XDG_CACHE_HOME;
     if (xdg && path.isAbsolute(xdg)) return path.join(xdg, "heroiclands", "downloads");
     const home = os.homedir();
@@ -34,6 +55,52 @@ export function downloadCacheDirectory() {
             process.env.LOCALAPPDATA
         :   path.join(home, ".cache");
     return path.join(base, "heroiclands", "downloads");
+}
+
+/**
+ * Create a directory of the shared download cache, with its missing parents,
+ * and give each directory it creates {@link CACHE_DIR_MODE}. The mode is set
+ * after creation, so the umask cannot narrow it.
+ *
+ * @param {string} dir - The absolute directory.
+ * @returns {Promise<void>}
+ */
+export async function ensureCacheDirectory(dir) {
+    const first = await mkdir(dir, { recursive: true });
+    if (first === undefined) return;
+    for (let at = dir; ; at = path.dirname(at)) {
+        await chmod(at, CACHE_DIR_MODE);
+        if (at === first || at === path.dirname(at)) break;
+    }
+}
+
+/**
+ * Create a directory of the shared download cache synchronously, as
+ * {@link ensureCacheDirectory} does.
+ *
+ * @param {string} dir - The absolute directory.
+ * @returns {void}
+ */
+export function ensureCacheDirectorySync(dir) {
+    const first = mkdirSync(dir, { recursive: true });
+    if (first === undefined) return;
+    for (let at = dir; ; at = path.dirname(at)) {
+        chmodSync(at, CACHE_DIR_MODE);
+        if (at === first || at === path.dirname(at)) break;
+    }
+}
+
+/**
+ * Write a file of the shared download cache synchronously and give it
+ * {@link CACHE_FILE_MODE}, set after the write so the umask cannot narrow it.
+ *
+ * @param {string} file - The absolute file.
+ * @param {string|Uint8Array} data - The contents.
+ * @returns {void}
+ */
+export function writeCacheFileSync(file, data) {
+    writeFileSync(file, data, { mode: CACHE_FILE_MODE });
+    chmodSync(file, CACHE_FILE_MODE);
 }
 
 async function matches(file, expected, maxBytes, signal) {
@@ -240,7 +307,7 @@ export async function downloadCached(url, sha256, options = {}) {
     const maxBytes = options.maxBytes ?? Number.MAX_SAFE_INTEGER;
     if (!Number.isSafeInteger(maxBytes) || maxBytes < 0)
         throw new Error("download size limit must be a non-negative safe integer");
-    await mkdir(cache, { recursive: true });
+    await ensureCacheDirectory(cache);
     if (!firstUse && (await matches(path.join(cache, sha256), sha256, maxBytes, options.signal)))
         return path.join(cache, sha256);
     const temporary = await mkdtemp(path.join(cache, ".download-"));
@@ -251,6 +318,7 @@ export async function downloadCached(url, sha256, options = {}) {
             maxBytes,
         });
         const target = path.join(cache, sha256);
+        await chmod(file, CACHE_FILE_MODE);
         await rename(file, target);
         for (let attempt = 0; attempt < 3; attempt++)
             if (await matches(target, sha256, maxBytes, options.signal)) return target;

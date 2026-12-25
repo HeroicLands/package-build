@@ -23,7 +23,15 @@
 import { randomBytes } from "node:crypto";
 import { chmod, lstat, open, readdir, rename, rm, utimes } from "node:fs/promises";
 import path from "node:path";
-import { downloadCacheDirectory } from "./download-cache.mjs";
+import {
+    cacheKey,
+    cacheLeases,
+    FOREIGN_CLAIM,
+    foreignClaimMessage,
+    tryLockCacheKey,
+    withCacheKeyLock,
+} from "./cache-lock.mjs";
+import { CACHE_DIR_MODE, CACHE_FILE_MODE, downloadCacheDirectory } from "./download-cache.mjs";
 
 /** The completion marker an expanded archive directory holds. */
 export const EXPANDED_MARKER = "complete.json";
@@ -34,10 +42,9 @@ export const DEFAULT_CACHE_DAYS = 3;
 const DAY_MS = 86_400_000;
 const EXPANDED_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9._+-]*[A-Za-z0-9_+-])?-[0-9a-f]{64}$/u;
 const ASIDE_PREFIX = ".prune-";
-const LOCK_FILE = ".prune.lock";
 const STAMP_FILE = ".prune.stamp";
-// A lock older than this belongs to a build that stopped without releasing it.
-const STALE_LOCK_MS = 3_600_000;
+// The lock key of the end-of-build prune; no expanded directory has this name.
+const PRUNE_KEY = "prune";
 
 /**
  * Whether a cache entry name is an expanded archive directory's.
@@ -52,7 +59,9 @@ export function isExpandedArchiveName(name) {
 async function makeWritable(target) {
     const info = await lstat(target);
     if (!info.isDirectory()) return;
-    await chmod(target, 0o700);
+    // Removal lists and changes the directory. A group-writable directory of another
+    // account allows that, and only its owner may chmod it.
+    if ((info.mode & 0o700) !== 0o700) await chmod(target, CACHE_DIR_MODE);
     for (const entry of await readdir(target, { withFileTypes: true }))
         if (entry.isDirectory()) await makeWritable(path.join(target, entry.name));
 }
@@ -76,23 +85,47 @@ export async function removeTree(target) {
 }
 
 /**
- * Remove one directory of the cache by renaming it aside first, so no build
- * sees a partly removed tree under its name.
+ * Remove a tree as {@link removeTree} does, and leave it in place when the
+ * file system refuses the removal because another account owns part of it.
+ * Any other failure throws.
+ *
+ * @param {string} target - The absolute path to remove.
+ * @returns {Promise<boolean>} True when the tree is gone, false when it is
+ *   left in place.
+ */
+export async function removeTreeIfPermitted(target) {
+    try {
+        await removeTree(target);
+        return true;
+    } catch (error) {
+        if (error.code === "EACCES" || error.code === "EPERM") return false;
+        throw error;
+    }
+}
+
+/**
+ * Rename one directory of the cache aside, so no build sees a partly removed
+ * tree under its name. The caller holds the directory's lock and removes the
+ * returned tree after releasing it. The lock is checked immediately before the
+ * rename, and a lock reclaimed as stale fails the call without touching the
+ * directory.
  *
  * @param {string} cacheDir - The shared download cache.
  * @param {string} name - The directory's name in the cache.
- * @returns {Promise<boolean>} False when the directory is absent.
+ * @param {{assertHeld: () => Promise<void>}} lock - The directory's lock.
+ * @returns {Promise<string|undefined>} The tree to remove, or `undefined`
+ *   when the directory is absent.
  */
-export async function discardCacheDirectory(cacheDir, name) {
+export async function setCacheDirectoryAside(cacheDir, name, lock) {
     const aside = path.join(cacheDir, `${ASIDE_PREFIX}${name}-${randomBytes(6).toString("hex")}`);
+    await lock.assertHeld();
     try {
         await rename(path.join(cacheDir, name), aside);
     } catch (error) {
-        if (error.code === "ENOENT") return false;
+        if (error.code === "ENOENT") return undefined;
         throw error;
     }
-    await removeTree(aside);
-    return true;
+    return aside;
 }
 
 /**
@@ -118,11 +151,13 @@ export function cachePruneDays({ env = process.env, setting = null } = {}) {
     return setting ?? DEFAULT_CACHE_DAYS;
 }
 
+// A marker this account cannot reach, in a directory another account keeps
+// private, counts as absent.
 async function lastUse(directory) {
     try {
         return (await lstat(path.join(directory, EXPANDED_MARKER))).mtimeMs;
     } catch (error) {
-        if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+        if (!["ENOENT", "ENOTDIR", "EACCES", "EPERM"].includes(error.code)) throw error;
         return (await lstat(directory)).mtimeMs;
     }
 }
@@ -131,9 +166,15 @@ async function lastUse(directory) {
  * @typedef {object} CachePrunePlan
  * @property {string} cacheDir - The shared download cache.
  * @property {number} days - The prune window.
- * @property {{name: string, lastUsed: number}[]} keep - Directories used within the window.
+ * @property {{name: string, lastUsed: number, inUse?: true}[]} keep - Directories used
+ *   within the window, and directories a build is reading.
  * @property {{name: string, lastUsed: number}[]} remove - Directories unused for longer.
- * @property {string[]} abandoned - Directories a stopped prune moved aside.
+ * @property {string[]} abandoned - Directories a stopped prune or build moved aside.
+ * @property {string[]} leftover - Directories moved aside that another account
+ *   owns, so this account cannot delete them. A prune run by the owning account
+ *   deletes them.
+ * @property {string[]} foreign - Lock and lease files another host made,
+ *   which the prune treats as live and never removes.
  * @property {boolean} removed - Whether the plan was carried out.
  */
 
@@ -142,9 +183,17 @@ async function lastUse(directory) {
  *
  * A directory named `<zip name>-<sha256>` is removed when its completion
  * marker was last modified more than `days` days before `now`; one without a
- * marker counts from its own modification time. Each removal renames the
- * directory aside, then deletes it. A directory a stopped prune left aside is
- * deleted too. Nothing else in the cache is touched.
+ * marker, or with a marker this account cannot reach, counts from its own
+ * modification time. A directory with a live
+ * reader lease is kept, whatever its age. Each removal takes the directory's
+ * lock, checks the leases and the last use again and renames the directory
+ * aside, then deletes it after releasing the lock. A directory a stopped
+ * prune or build left aside is deleted too, and so are stale locks and leases.
+ * A tree moved aside that the file system refuses to delete, because another
+ * account owns it, stays aside and the plan lists it under `leftover`. A lock
+ * or lease from another host is never removed: the plan lists it, keeps the
+ * directory whose key it holds and prunes the others. Nothing else in the
+ * cache is touched.
  *
  * @param {{cacheDir?: string, days?: number, now?: number, yes?: boolean}} [options] -
  *   The cache, the window, the current time in milliseconds and whether to remove.
@@ -159,7 +208,16 @@ export async function pruneCache({
     if (!path.isAbsolute(cacheDir)) throw new Error("download cache directory must be absolute");
     if (!Number.isSafeInteger(days) || days < 1)
         throw new Error("the prune window must be a positive whole number of days");
-    const plan = { cacheDir, days, keep: [], remove: [], abandoned: [], removed: yes };
+    const plan = {
+        cacheDir,
+        days,
+        keep: [],
+        remove: [],
+        abandoned: [],
+        leftover: [],
+        foreign: [],
+        removed: yes,
+    };
     let entries;
     try {
         entries = await readdir(cacheDir, { withFileTypes: true });
@@ -168,28 +226,61 @@ export async function pruneCache({
         throw error;
     }
     const limit = days * DAY_MS;
+    const leases = await cacheLeases(cacheDir, yes);
+    const leased = leases.keys;
+    plan.foreign = leases.foreign;
     for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
         if (entry.name.startsWith(ASIDE_PREFIX)) plan.abandoned.push(entry.name);
         else if (entry.isDirectory() && isExpandedArchiveName(entry.name)) {
-            const lastUsed = await lastUse(path.join(cacheDir, entry.name));
-            (now - lastUsed > limit ? plan.remove : plan.keep).push({
+            const item = {
                 name: entry.name,
-                lastUsed,
-            });
+                lastUsed: await lastUse(path.join(cacheDir, entry.name)),
+            };
+            if (leased.has(cacheKey(item.name))) plan.keep.push({ ...item, inUse: true });
+            else (now - item.lastUsed > limit ? plan.remove : plan.keep).push(item);
         }
     }
     if (!yes) return plan;
-    for (const name of plan.abandoned) await removeTree(path.join(cacheDir, name));
+    const cleared = [];
+    for (const name of plan.abandoned)
+        if (await removeTreeIfPermitted(path.join(cacheDir, name))) cleared.push(name);
+        else plan.leftover.push(name);
+    plan.abandoned = cleared;
     const removed = [];
     for (const item of plan.remove) {
-        // A build may have used the directory since the plan was made.
-        const lastUsed = await lastUse(path.join(cacheDir, item.name)).catch(() => undefined);
-        if (lastUsed === undefined) continue;
-        if (now - lastUsed <= limit) plan.keep.push({ name: item.name, lastUsed });
-        else if (await discardCacheDirectory(cacheDir, item.name)) removed.push(item);
+        // A build may have opened or used the directory since the plan was made.
+        const aside = await withCacheKeyLock(cacheDir, item.name, undefined, async (lock) => {
+            if ((await cacheLeases(cacheDir)).keys.has(cacheKey(item.name))) {
+                plan.keep.push({ ...item, inUse: true });
+                return undefined;
+            }
+            const lastUsed = await lastUse(path.join(cacheDir, item.name)).catch(() => undefined);
+            if (lastUsed === undefined) return undefined;
+            if (now - lastUsed <= limit) {
+                plan.keep.push({ name: item.name, lastUsed });
+                return undefined;
+            }
+            return setCacheDirectoryAside(cacheDir, item.name, lock);
+        }).catch((error) => {
+            // Another host locked the key after the plan was made.
+            if (error.code !== FOREIGN_CLAIM) throw error;
+            if (!plan.foreign.includes(error.file)) plan.foreign.push(error.file);
+            plan.keep.push({ ...item, inUse: true });
+            return undefined;
+        });
+        if (aside === undefined) continue;
+        if (await removeTreeIfPermitted(aside)) removed.push(item);
+        else plan.leftover.push(path.basename(aside));
     }
     plan.remove = removed;
     return plan;
+}
+
+function leftoverMessage(cacheDir, name) {
+    return (
+        `${path.join(cacheDir, name)} is moved aside, and another account owns files in it, ` +
+        "so this account cannot delete it. A prune run by the owning account deletes it."
+    );
 }
 
 /**
@@ -202,10 +293,15 @@ export function cachePrunePlanLines(plan) {
     const when = (time) => new Date(time).toISOString().slice(0, 10);
     const lines = [`Shared download cache: ${plan.cacheDir} (window ${plan.days} days)`];
     for (const item of plan.keep)
-        lines.push(`keep    ${item.name} (last used ${when(item.lastUsed)})`);
+        lines.push(
+            `keep    ${item.name} (last used ${when(item.lastUsed)}${item.inUse ? ", in use" : ""})`,
+        );
     for (const item of plan.remove)
         lines.push(`remove  ${item.name} (last used ${when(item.lastUsed)})`);
-    for (const name of plan.abandoned) lines.push(`remove  ${name} (left by a stopped prune)`);
+    for (const name of plan.abandoned) lines.push(`remove  ${name} (moved aside earlier)`);
+    for (const name of plan.leftover)
+        lines.push(`warning: ${leftoverMessage(plan.cacheDir, name)}`);
+    for (const file of plan.foreign) lines.push(`warning: ${foreignClaimMessage(file)}`);
     const count = plan.remove.length + plan.abandoned.length;
     if (!count) lines.push("Nothing to remove.");
     else if (plan.removed) lines.push(`Removed ${count} director${count === 1 ? "y" : "ies"}.`);
@@ -216,25 +312,11 @@ export function cachePrunePlanLines(plan) {
     return lines;
 }
 
-async function takeLock(file, now) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-            return await open(file, "wx", 0o600);
-        } catch (error) {
-            if (error.code !== "EEXIST") throw error;
-            const info = await lstat(file).catch(() => undefined);
-            if (info && now - info.mtimeMs <= STALE_LOCK_MS) return undefined;
-            await rm(file, { force: true });
-        }
-    }
-    return undefined;
-}
-
 /**
  * Prune the shared download cache at the end of a build, at most once a day.
  *
- * The run holds `.prune.lock` in the cache, so two builds never prune at
- * once, and records its time in `.prune.stamp`; a run within a day of the
+ * The run holds the cache's prune lock, so two builds never prune at once,
+ * and records its time in `.prune.stamp`; a run within a day of the
  * stamp does nothing. A cache that does not exist is left alone. A
  * `PACKAGE_BUILD_CACHE_DAYS` that is not a positive whole number skips the
  * prune with a warning.
@@ -265,8 +347,13 @@ export async function pruneCacheAfterBuild({
         if (error.code === "ENOENT") return undefined;
         throw error;
     }
-    const lockFile = path.join(cacheDir, LOCK_FILE);
-    const lock = await takeLock(lockFile, now);
+    let lock;
+    try {
+        lock = await tryLockCacheKey(cacheDir, PRUNE_KEY);
+    } catch (error) {
+        log.warn(`Skipped the daily prune of the shared download cache: ${error.message}`);
+        return undefined;
+    }
     if (!lock) return undefined;
     try {
         const stamp = path.join(cacheDir, STAMP_FILE);
@@ -276,15 +363,20 @@ export async function pruneCacheAfterBuild({
         );
         if (last !== undefined && now - last < DAY_MS) return undefined;
         const plan = await pruneCache({ cacheDir, days, now, yes: true });
-        await (await open(stamp, "w", 0o600)).close();
-        await utimes(stamp, now / 1000, now / 1000);
+        // A new file moved over the stamp, since only a file's owner may set its times.
+        const next = `${stamp}.${randomBytes(6).toString("hex")}`;
+        await (await open(next, "wx", CACHE_FILE_MODE)).close();
+        await chmod(next, CACHE_FILE_MODE);
+        await utimes(next, now / 1000, now / 1000);
+        await rename(next, stamp);
         for (const item of plan.remove)
             log.info(
                 `Pruned ${item.name} from the shared download cache: unused for more than ${days} days.`,
             );
+        for (const name of plan.leftover) log.warn(leftoverMessage(cacheDir, name));
+        for (const file of plan.foreign) log.warn(foreignClaimMessage(file));
         return plan;
     } finally {
-        await lock.close();
-        await rm(lockFile, { force: true });
+        await lock.release();
     }
 }

@@ -2,8 +2,9 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { resolvePackageBuildConfig } from "../config.mjs";
+import { hostId, leaseCacheKey } from "../engine/cache-lock.mjs";
 import {
     DEFAULT_CACHE_DAYS,
     cachePruneDays,
@@ -17,6 +18,7 @@ const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 25, 12);
 const roots: string[] = [];
 afterEach(async () => {
+    vi.restoreAllMocks();
     await Promise.all(roots.splice(0).map((dir) => removeTree(dir)));
 });
 
@@ -81,12 +83,27 @@ it("removes read-only directories unused for longer than the window with yes", a
     const plan = await pruneCache({ cacheDir, days: 3, now: NOW, yes: true });
     expect(plan.remove.map((item) => item.name)).toEqual([old]);
     expect(plan.removed).toBe(true);
-    expect((await fs.readdir(cacheDir)).sort()).toEqual([edge, recent].sort());
+    expect((await fs.readdir(cacheDir)).sort()).toEqual([".locks", edge, recent].sort());
     expect(cachePrunePlanLines(plan).at(-1)).toBe("Removed 2 directories.");
     const wider = await pruneCache({ cacheDir, days: 30, now: NOW + 10 * DAY, yes: true });
     expect(wider.remove).toEqual([]);
     expect(cachePrunePlanLines(wider).at(-1)).toBe("Nothing to remove.");
 });
+
+it.skipIf(process.getuid?.() === 0)(
+    "dates a directory whose marker this account cannot reach by the directory itself",
+    async () => {
+        const cacheDir = await cache();
+        const name = await expanded(cacheDir, "artsample-originals-1.0.0", "c", 1);
+        const dir = path.join(cacheDir, name);
+        const used = new Date(NOW - 5 * DAY);
+        await fs.utimes(dir, used, used);
+        await fs.chmod(dir, 0o000);
+        const plan = await pruneCache({ cacheDir, days: 3, now: NOW });
+        expect(plan.remove).toEqual([{ name, lastUsed: used.getTime() }]);
+        expect(plan.keep).toEqual([]);
+    },
+);
 
 it("keeps a directory a build used after the plan was made", async () => {
     const cacheDir = await cache();
@@ -149,22 +166,134 @@ it("prunes at the end of a build at most once a day", async () => {
     expect(await fs.readdir(cacheDir)).toContain(later);
     const next = await pruneCacheAfterBuild({ cacheDir, env: {}, now: NOW + DAY + 1, log });
     expect(next?.remove.map((item) => item.name)).toEqual([later]);
-    expect((await fs.readdir(cacheDir)).sort()).toEqual([".prune.stamp"]);
+    expect((await fs.readdir(cacheDir)).sort()).toEqual([".locks", ".prune.stamp"]);
 });
+
+/** A lock or lease file of `key`, owned by `pid` on `host`. */
+async function claim(cacheDir: string, key: string, kind: string, pid: number, host = hostId()) {
+    await fs.mkdir(path.join(cacheDir, ".locks"), { recursive: true });
+    const file = path.join(
+        cacheDir,
+        ".locks",
+        `${key}.${kind}.${host}.${pid}.${"0".repeat(11)}${pid % 10}`,
+    );
+    await fs.writeFile(file, "");
+    return file;
+}
+const DEAD_PID = process.pid + 100000;
+function deadProcess() {
+    const kill = process.kill.bind(process);
+    vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+        if (pid === DEAD_PID) throw Object.assign(new Error("absent"), { code: "ESRCH" });
+        return kill(pid, signal);
+    });
+}
 
 it("skips the end-of-build prune while another build holds the lock", async () => {
     const cacheDir = await cache();
     const old = await expanded(cacheDir, "artsample-originals-1.0.0", "a", 5);
-    await fs.writeFile(path.join(cacheDir, ".prune.lock"), "");
+    const owner = await claim(cacheDir, "prune", "lock", process.pid);
     const { log } = silent();
     expect(await pruneCacheAfterBuild({ cacheDir, env: {}, log })).toBe(undefined);
     expect(await fs.readdir(cacheDir)).toContain(old);
-    // A lock older than an hour belongs to a build that stopped.
-    const stale = new Date(Date.now() - 2 * 3_600_000);
-    await fs.utimes(path.join(cacheDir, ".prune.lock"), stale, stale);
+    expect(await fs.readdir(path.join(cacheDir, ".locks"))).toEqual([path.basename(owner)]);
+    // A lock from a process that is gone on this host belongs to a build that stopped.
+    await fs.rm(owner);
+    deadProcess();
+    await claim(cacheDir, "prune", "lock", DEAD_PID);
     const plan = await pruneCacheAfterBuild({ cacheDir, env: {}, log });
     expect(plan?.remove.map((item) => item.name)).toEqual([old]);
-    expect(await fs.readdir(cacheDir)).toEqual([".prune.stamp"]);
+    expect((await fs.readdir(cacheDir)).sort()).toEqual([".locks", ".prune.stamp"]);
+    expect(await fs.readdir(path.join(cacheDir, ".locks"))).toEqual([]);
+});
+
+it("clears a stale prune lock without touching the lock of the owner that replaced it", async () => {
+    const cacheDir = await cache();
+    const old = await expanded(cacheDir, "artsample-originals-1.0.0", "a", 5);
+    deadProcess();
+    const stale = await claim(cacheDir, "prune", "lock", DEAD_PID);
+    const backdated = new Date(Date.now() - 1000);
+    await fs.utimes(stale, backdated, backdated);
+    const replacement = await claim(cacheDir, "prune", "lock", process.pid);
+    const { log } = silent();
+    expect(await pruneCacheAfterBuild({ cacheDir, env: {}, log })).toBe(undefined);
+    expect(await fs.readdir(path.join(cacheDir, ".locks"))).toEqual([path.basename(replacement)]);
+    expect(await fs.readdir(cacheDir)).toContain(old);
+});
+
+it("keeps a leased directory until its lease ends or its process is gone", async () => {
+    const cacheDir = await cache();
+    const old = await expanded(cacheDir, "artsample-originals-1.0.0", "a", 5);
+    const lease = await leaseCacheKey(cacheDir, old);
+    const plan = await pruneCache({ cacheDir, days: 3, now: NOW, yes: true });
+    expect(plan.remove).toEqual([]);
+    expect(cachePrunePlanLines(plan)).toContain(`keep    ${old} (last used 2026-12-20, in use)`);
+    await lease.release();
+    deadProcess();
+    await claim(cacheDir, old, "lease", DEAD_PID);
+    const after = await pruneCache({ cacheDir, days: 3, now: NOW, yes: true });
+    expect(after.remove.map((item) => item.name)).toEqual([old]);
+    expect(await fs.readdir(path.join(cacheDir, ".locks"))).toEqual([]);
+});
+
+it("never reclaims a lock or lease from another host and says how to clear it", async () => {
+    const cacheDir = await cache();
+    const old = await expanded(cacheDir, "artsample-originals-1.0.0", "a", 5);
+    const foreignLease = await claim(cacheDir, old, "lease", 4242, "f".repeat(16));
+    const plan = await pruneCache({ cacheDir, days: 3, now: NOW, yes: true });
+    expect(plan.remove).toEqual([]);
+    expect(plan.foreign).toEqual([foreignLease]);
+    expect(cachePrunePlanLines(plan)).toContain(
+        `warning: ${foreignLease} belongs to another host. The shared download cache serves one host and must not be shared across hosts. When no build runs on that host, remove the file by hand.`,
+    );
+    const foreignLock = await claim(cacheDir, "prune", "lock", 4242, "f".repeat(16));
+    const { lines, log } = silent();
+    expect(await pruneCacheAfterBuild({ cacheDir, env: {}, now: NOW, log })).toBe(undefined);
+    expect(lines).toEqual([
+        `warn: Skipped the daily prune of the shared download cache: ${foreignLock} belongs to another host. The shared download cache serves one host and must not be shared across hosts. When no build runs on that host, remove the file by hand.`,
+    ]);
+    expect((await fs.readdir(path.join(cacheDir, ".locks"))).sort()).toEqual(
+        [path.basename(foreignLease), path.basename(foreignLock)].sort(),
+    );
+});
+
+it("keeps the directory a lock from another host holds and prunes the others", async () => {
+    const cacheDir = await cache();
+    const held = await expanded(cacheDir, "artsample-originals-1.0.0", "a", 5);
+    const free = await expanded(cacheDir, "artsample-originals-1.0.1", "b", 5);
+    const foreignLock = await claim(cacheDir, held.toLowerCase(), "lock", 4242, "f".repeat(16));
+    const plan = await pruneCache({ cacheDir, days: 3, now: NOW, yes: true });
+    expect(plan.remove.map((item) => item.name)).toEqual([free]);
+    expect(plan.keep).toEqual([{ name: held, lastUsed: expect.any(Number), inUse: true }]);
+    expect(plan.foreign).toEqual([foreignLock]);
+    expect(cachePrunePlanLines(plan)).toContain(
+        `warning: ${foreignLock} belongs to another host. The shared download cache serves one host and must not be shared across hosts. When no build runs on that host, remove the file by hand.`,
+    );
+    expect((await fs.readdir(cacheDir)).sort()).toEqual([".locks", held]);
+    const { lines, log } = silent();
+    await fs.rm(path.join(cacheDir, ".prune.stamp"), { force: true });
+    const after = await pruneCacheAfterBuild({ cacheDir, env: {}, now: NOW, log });
+    expect(after?.remove).toEqual([]);
+    expect(lines).toEqual([
+        `warn: ${foreignLock} belongs to another host. The shared download cache serves one host and must not be shared across hosts. When no build runs on that host, remove the file by hand.`,
+    ]);
+});
+
+it("keeps a directory another account's running build leases", async () => {
+    const cacheDir = await cache();
+    const old = await expanded(cacheDir, "artsample-originals-1.0.0", "a", 5);
+    const otherAccount = process.pid + 200000;
+    const kill = process.kill.bind(process);
+    vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+        if (pid === otherAccount)
+            throw Object.assign(new Error("not permitted"), { code: "EPERM" });
+        return kill(pid, signal);
+    });
+    const lease = await claim(cacheDir, old, "lease", otherAccount);
+    const plan = await pruneCache({ cacheDir, days: 3, now: NOW, yes: true });
+    expect(plan.remove).toEqual([]);
+    expect(plan.keep.map((item) => item.inUse)).toEqual([true]);
+    expect(await fs.readdir(path.join(cacheDir, ".locks"))).toEqual([path.basename(lease)]);
 });
 
 it("never prunes at the end of a build with a bad window, and leaves an absent cache alone", async () => {

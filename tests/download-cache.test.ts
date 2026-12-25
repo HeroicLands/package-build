@@ -103,10 +103,29 @@ it("installs only verified bytes when callers download concurrently", async () =
 
 it("uses an absolute XDG cache outside caller directories", async () => {
     const base = await root();
+    vi.stubEnv("PACKAGE_BUILD_CACHE_DIR", "");
     vi.stubEnv("XDG_CACHE_HOME", path.join(base, "cache"));
     expect(downloadCacheDirectory()).toBe(path.join(base, "cache", "heroiclands", "downloads"));
     const actual = await downloadCached(url, digest, { fetch: async () => response() });
     expect(actual).toBe(path.join(downloadCacheDirectory(), digest));
+});
+
+it("takes the cache from PACKAGE_BUILD_CACHE_DIR before XDG, and an explicit cacheDir before both", async () => {
+    const base = await root();
+    vi.stubEnv("XDG_CACHE_HOME", path.join(base, "xdg"));
+    vi.stubEnv("PACKAGE_BUILD_CACHE_DIR", path.join(base, "host"));
+    expect(downloadCacheDirectory()).toBe(path.join(base, "host"));
+    const shared = await downloadCached(url, digest, { fetch: async () => response() });
+    expect(shared).toBe(path.join(base, "host", digest));
+    expect((await fs.stat(path.join(base, "host"))).mode & 0o7777).toBe(0o2775);
+    expect((await fs.stat(shared)).mode & 0o777).toBe(0o664);
+    const cacheDir = path.join(base, "explicit");
+    const explicit = await downloadCached(url, digest, { cacheDir, fetch: async () => response() });
+    expect(explicit).toBe(path.join(cacheDir, digest));
+    vi.stubEnv("PACKAGE_BUILD_CACHE_DIR", "relative/cache");
+    expect(() => downloadCacheDirectory()).toThrow(
+        "PACKAGE_BUILD_CACHE_DIR must be an absolute path",
+    );
 });
 
 it("rejects malformed pins, credentialed URLs and relative cache directories", async () => {
