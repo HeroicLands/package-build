@@ -2312,7 +2312,9 @@ export function lintNote(
         // that was never going to resolve. Once it passes, the field's type and
         // the value form the `(type, shortcode)` pair the resolver takes; it
         // resolves in any reachable package, because the value comes from
-        // every package the actor draws on.
+        // every package the actor draws on. The crafting producer skill is
+        // the exception: it is taken as written and is not checked against
+        // any note, so gear can name a skill before the skill note exists.
         const codeType = field.code;
         if (codeType && typeof value === "string" && value) {
             if (!isAddressSegment(value)) {
@@ -2328,7 +2330,11 @@ export function lintNote(
                         `items, where packages do not exist, but reads ` +
                         `${JSON.stringify(value)}`,
                 });
-            } else if (index && !index.shortcodeHit(codeType, value)) {
+            } else if (
+                field.to !== "craftSkillCode" &&
+                index &&
+                !index.shortcodeHit(codeType, value)
+            ) {
                 findings.push({
                     file: note.file,
                     ...at(head, value),
@@ -2337,21 +2343,6 @@ export function lintNote(
                     message:
                         `${label} names ${codeType} ` +
                         `"${value}", and no note or fetched index declares it`,
-                });
-            } else if (
-                field.to === "craftSkillCode" &&
-                index?.shortcodeMatches?.(codeType, value).length > 1
-            ) {
-                const keyPath =
-                    from === "system" ?
-                        ["sohl", "system", "craftSkillCode"]
-                    :   ["data", "craft", "skill"];
-                findings.push({
-                    file: note.file,
-                    ...positionOfFrontmatterPath(raw(), keyPath),
-                    severity: "error",
-                    ...ruleFields("frontmatter.crafting-skill-ambiguous"),
-                    message: `Crafting skill ${JSON.stringify(value)} is ambiguous`,
                 });
             }
         }

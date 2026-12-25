@@ -38,7 +38,7 @@ describe("indexed craft expenses", () => {
             address: { canonical: "relics-sohl-skill-other" },
         } as any);
         expect(craftSkillExpense(records, index, "other")).toBeUndefined();
-        expect(() => craftSkillExpense(records, index, "missing")).toThrow(/does not resolve/);
+        expect(craftSkillExpense(records, index, "missing")).toBeUndefined();
         records.push({ ...skill("glas"), address: { canonical: "relics-sohl-skill-glas" } });
         expect(craftSkillExpense(records, index, "glas")).toEqual(ceramic);
     });
@@ -57,14 +57,23 @@ describe("indexed craft expenses", () => {
         expect(craftSkillExpense(records, index, "remote", { audience: "all" })).toEqual(glass);
     });
 
-    it("rejects distinct dependency producers while deduplicating their address aliases", () => {
+    it("checks the audience only of a producer that names exactly one skill", () => {
+        const foreign = new Map([
+            ["rates-sohl-skill-glas", { ...skill("glas", glass), gm: true }],
+            ["other-sohl-skill-glas", { ...skill("glas", ceramic), gm: true }],
+        ]);
+        expect(craftSkillExpense([], foreign, "glas")).toBeUndefined();
+        expect(craftSkillExpense([], foreign, "absent")).toBeUndefined();
+    });
+
+    it("takes distinct dependency producers as written while deduplicating their address aliases", () => {
         const foreign = new Map([
             ["rates-sohl-skill-glas", skill("glas", glass)],
             ["rates-note-skill-glas", skill("glas", glass)],
         ]);
         expect(craftSkillExpense([], foreign, "glas")).toEqual(glass);
         foreign.set("other-sohl-skill-glas", skill("glas", ceramic));
-        expect(() => craftSkillExpense([], foreign, "glas")).toThrow(/ambiguous/);
+        expect(craftSkillExpense([], foreign, "glas")).toBeUndefined();
         const local = [{ ...skill("glas"), address: { canonical: "relics-sohl-skill-glas" } }];
         expect(craftSkillExpense(local, foreign, "glas")).toEqual(ceramic);
     });

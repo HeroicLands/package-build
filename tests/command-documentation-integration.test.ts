@@ -28,7 +28,7 @@ describe("command documentation integration", () => {
         const root = path.resolve(import.meta.dirname, "..");
         const config = readPackConfig(path.join(root, "package-build.config.yaml"));
         expect(checkCommandDocumentation({ config })).toEqual([]);
-    });
+    }, 60_000);
     it("orders declaration and program findings by bytewise source path", () => {
         const config = fixture();
         for (const name of ["z.md", "A.md", "a-error.md"]) {

@@ -1202,15 +1202,11 @@ describe("crafting validation shared by lint and compilation", () => {
         ).toMatchObject({ line: 12 });
     });
 
-    it("checks producer references and syntax while leaving secondary references unchecked", () => {
+    it("checks producer syntax and leaves producer and secondary references unchecked", () => {
         expect(
             lint(["  craft:", "    skill: wpnc", "    secondary: [mtlc, mnrl, unknown]"]).findings,
         ).toEqual([]);
-        expect(
-            lint(["  craft:", "    skill: unknown"])
-                .findings.map((f) => f.message)
-                .join(" "),
-        ).toContain("no note or fetched index declares it");
+        expect(lint(["  craft:", "    skill: unknown"]).findings).toEqual([]);
         expect(
             lint(["  craft:", '    skill: " wpnc "'])
                 .findings.map((f) => f.message)

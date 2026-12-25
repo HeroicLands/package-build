@@ -69,6 +69,12 @@ export function calculateCraftExpenses(
 /**
  * Prepare a lookup from the captured local and dependency indexes.
  *
+ * The lookup returns the daily expense figures of the one skill note a
+ * shortcode names. A shortcode that names no skill note, or several, is taken
+ * as written: the lookup returns `undefined` and reports nothing, so the
+ * article compiles without derived expenses. A shortcode outside the address
+ * segment charset fails, and so does a GM-only skill named in public output.
+ *
  * @param {object[]} [records] - The local content index records.
  * @param {Map<string, object>} [foreign] - The dependency records by canonical address.
  * @param {object} [options]
@@ -110,10 +116,7 @@ export function createCraftSkillLookup(
             stubs,
             foreign ?? new Map(),
         ]);
-        if (!matches.length)
-            throw new Error(`Crafting skill ${JSON.stringify(code)} does not resolve`);
-        if (matches.length > 1)
-            throw new Error(`Crafting skill ${JSON.stringify(code)} is ambiguous`);
+        if (matches.length !== 1) return undefined;
         const found = matches[0];
         if ((found.gm === true || isGmNote(found)) && audience !== "all")
             throw new Error(

@@ -415,7 +415,7 @@ const CRAFT_FIELDS = Object.freeze([
         shape: "a nonblank skill shortcode",
         default: "",
         describe:
-            "The producer skill; lint requires an existing skill shortcode. Empty when unauthored.",
+            "The producer skill shortcode; a missing or ambiguous skill is allowed, and a single match supplies derived expenses and must suit the output audience. Empty when unauthored.",
         validate: (value, context) => {
             validateCraftBlock(context.fm);
             validateCraftSkill(value, context);

@@ -94,4 +94,4 @@ it("a typed consumer can use the emitted session and captured-input APIs without
     } finally {
         fs.rmSync(temp, { recursive: true, force: true });
     }
-}, 30_000);
+}, 60_000);

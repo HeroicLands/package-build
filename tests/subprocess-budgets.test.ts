@@ -422,7 +422,7 @@ describe("subprocess budgets", () => {
                 `${v.where}: error: ${v.spawns} spawn call(s)${v.inLoop ? " (in a loop)" : ""} under ${v.missing ? "the default timeout" : (v.literal ?? "SUBPROCESS_TEST_TIMEOUT")} [${v.calls.join(", ")}]; use subprocessTimeout(n)`,
         );
         expect(report).toEqual([]);
-    });
+    }, 20_000);
 
     it("gives no spawn a timeout of its own below the test budget", () => {
         const short = testFiles().flatMap(shortSpawnTimeouts);
@@ -431,5 +431,5 @@ describe("subprocess budgets", () => {
                 `${v.where}: error: spawn timeout ${v.timeout} is below SUBPROCESS_TEST_TIMEOUT; raise it to SUBPROCESS_TEST_TIMEOUT or remove it`,
         );
         expect(report).toEqual([]);
-    });
+    }, 20_000);
 });

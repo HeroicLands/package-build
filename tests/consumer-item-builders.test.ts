@@ -396,7 +396,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
     );
 
     it(
-        "checks producer references against the setting's real note index",
+        "takes a missing producer as written and still checks its shortcode shape",
         () => {
             const configPath = stockConsumerRepo();
             const content = path.join(path.dirname(configPath), "vault/notes");
@@ -434,8 +434,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
         `,
             );
             expect(result.valid).toEqual([]);
-            expect(result.missing).toHaveLength(1);
-            expect(result.missing[0].message).toContain("no note or fetched index declares it");
+            expect(result.missing).toEqual([]);
             expect(result.malformed).toHaveLength(1);
             expect(result.malformed[0].message).toContain("must be a shortcode");
         },
@@ -648,7 +647,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
     );
 
     it(
-        "compiles gear against a declared dependency and prefers a local shortcode",
+        "compiles gear against a declared dependency, takes an ambiguous producer as written and prefers a local shortcode",
         () => {
             const configPath = stockConsumerRepo();
             const root = path.dirname(configPath);
@@ -716,9 +715,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                 process.stdout.write(JSON.stringify({ errors: items.errorCount, diagnostics, lint, gear: output.find((entry) => entry.type === "miscgear") }));`;
             const foreign = underConfig(configPath, compile);
             expect(foreign.errors).toBe(0);
-            expect(foreign.lint.map((finding: any) => finding.message)).not.toContain(
-                'Crafting skill "glas" is ambiguous',
-            );
+            expect(foreign.lint).toEqual([]);
             expect(foreign.gear.system).toMatchObject({ craftCost: 3.75, craftTime: 15 });
             const second = path.join(cache, "other@0.1.0");
             fs.mkdirSync(second, { recursive: true });
@@ -745,16 +742,14 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
             for (const pair of [`${rates} }, { ${other}`, `${other} }, { ${rates}`]) {
                 fs.writeFileSync(configPath, config.replace(rates, pair));
                 const ambiguous = underConfig(configPath, compile);
-                expect(ambiguous.errors).toBeGreaterThan(0);
-                expect(ambiguous.gear).toBeUndefined();
-                expect(ambiguous.diagnostics.join("\n")).toMatch(
-                    /gear\.md:\d+:\d+: error:.*Crafting skill "glas" is ambiguous/,
-                );
-                expect(ambiguous.lint).toEqual(
-                    expect.arrayContaining([
-                        expect.objectContaining({ message: 'Crafting skill "glas" is ambiguous' }),
-                    ]),
-                );
+                expect(ambiguous.errors).toBe(0);
+                expect(ambiguous.diagnostics.join("\n")).not.toMatch(/Crafting skill/);
+                expect(ambiguous.lint).toEqual([]);
+                expect(ambiguous.gear.system).toMatchObject({
+                    craftSkillCode: "glas",
+                    craftCost: null,
+                    craftTime: null,
+                });
             }
             fs.writeFileSync(
                 path.join(content, "local.md"),
@@ -778,9 +773,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
             );
             const local = underConfig(configPath, compile);
             expect(local.errors).toBe(0);
-            expect(local.lint.map((finding: any) => finding.message)).not.toContain(
-                'Crafting skill "glas" is ambiguous',
-            );
+            expect(local.lint).toEqual([]);
             expect(local.gear.system).toMatchObject({ craftCost: 4.5, craftTime: 15 });
         },
         subprocessTimeout(3),
@@ -1110,12 +1103,13 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
                 data: { kind: "miscgear", value: 9, craft: { skill: "cmcs" } }, sohl: { templatePriority: null } };
             const build = (fm) => items.buildEntry(fm, "").system;
             const unknown = { ...base, data: { kind: "miscgear" } };
+            const missing = { ...base, data: { ...base.data, craft: { skill: "absent" } } };
             const explicit = { ...base, sohl: { ...base.sohl, system: { craftCost: null } } };
             const zero = { ...base, sohl: { ...base.sohl, system: { craftTime: 0 } } };
             const fractional = { ...base, sohl: { ...base.sohl, system: { craftCost: 0.25 } } };
             const shared = { ...base, data: { ...base.data, craft: { skill: "cmcs", cost: null, time: 0 } } };
             const before = JSON.stringify(base);
-            const output = [build(base), build(unknown), build(explicit), build(zero), build(fractional), build(shared)];
+            const output = [build(base), build(unknown), build(explicit), build(zero), build(fractional), build(shared), build(missing)];
             const invalid = ["9", -1].map((value) => {
                 try { build({ ...base, data: { ...base.data, value } }); return null; }
                 catch (error) { return error.message; }
@@ -1130,6 +1124,11 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
             expect(result.output[3]).toMatchObject({ craftCost: 4.5, craftTime: 0 });
             expect(result.output[4]).toMatchObject({ craftCost: 0.25, craftTime: 15 });
             expect(result.output[5]).toMatchObject({ craftCost: null, craftTime: 0 });
+            expect(result.output[6]).toMatchObject({
+                craftSkillCode: "absent",
+                craftCost: null,
+                craftTime: null,
+            });
             expect(result.invalid).toEqual([
                 expect.stringMatching(/finite nonnegative/),
                 expect.stringMatching(/finite nonnegative/),

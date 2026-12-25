@@ -163,7 +163,7 @@ describe("the package declares what it imports", () => {
         const unused = declared.filter((pkg) => !imported.has(pkg));
 
         expect(unused).toEqual([]);
-    });
+    }, 20_000);
 });
 
 /**

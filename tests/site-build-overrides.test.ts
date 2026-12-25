@@ -9,6 +9,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { cacheNavigation, fixtureConfig, PACKAGE_ROOT } from "./helpers/parity";
 import { defaultMetadataCache, pinFontsFixture } from "./helpers/pinned-fonts";
 import { siteBuildConfig } from "../content-config.mjs";
+import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
 
 const roots: string[] = [];
 const CLI = path.join(PACKAGE_ROOT, "bin/package-build.mjs");
@@ -51,16 +52,20 @@ function build(root: string, args: string[]) {
 afterAll(() => roots.forEach((root) => fs.rmSync(root, { recursive: true, force: true })));
 
 describe("site build runtime URLs", () => {
-    it("fails the site command when a declared Info manual is invalid", () => {
-        const root = fixture();
-        fs.appendFileSync(
-            path.join(root, "package-build.config.yaml"),
-            "\npackageBuild:\n  texinfo:\n    - page: absent.md\n",
-        );
-        const result = build(root, []);
-        expect(result.status).toBe(1);
-        expect(result.stderr).toMatch(/error:.*(?:absent|manual)/i);
-    });
+    it(
+        "fails the site command when a declared Info manual is invalid",
+        () => {
+            const root = fixture();
+            fs.appendFileSync(
+                path.join(root, "package-build.config.yaml"),
+                "\npackageBuild:\n  texinfo:\n    - page: absent.md\n",
+            );
+            const result = build(root, []);
+            expect(result.status).toBe(1);
+            expect(result.stderr).toMatch(/error:.*(?:absent|manual)/i);
+        },
+        SUBPROCESS_TEST_TIMEOUT,
+    );
     it("documents every option declared by siteBuildCommand in its own reference section", () => {
         const source = fs.readFileSync(path.join(PACKAGE_ROOT, "bin/content-commands.mjs"), "utf8");
         const body = source.match(/function siteBuildCommand\(\) \{([\s\S]*?)\n\}/)![1];

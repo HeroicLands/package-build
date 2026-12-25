@@ -131,14 +131,16 @@ value and follows the same validation. The `data.craft` block is a map accepting
 only `skill`, `secondary`, `cost`, and `time`; malformed blocks and unknown keys are errors in
 both lint and compilation.
 
-Lint also requires the producer skill to name an existing skill note in the
-package or a fetched dependency, using only lowercase ASCII letters and digits
-(`a`–`z`, `0`–`9`). The stock gear compiler resolves the producer against local
-and declared dependency indexes in the same order as lint. Local notes take
-precedence over local stubs, which take precedence over dependencies. Multiple
-producers in the selected tier are ambiguous. A missing or ambiguous producer,
-or a GM-only producer in public output, fails the build, including when both
-expenses are authored. Private output can use either audience.
+The producer skill is a shortcode of lowercase ASCII letters and digits
+(`a`–`z`, `0`–`9`). The skill may be missing or ambiguous: lint reports no
+finding when the shortcode names no skill note, or several. Gear can therefore
+name a skill before the skill note exists. Compilation looks for skill notes
+in local notes first, then local stubs, then declared dependencies, and uses
+the first of those levels that has a match. When that level holds exactly one
+match, compilation checks its audience and derives expenses from its rates. A
+single GM-only match fails public output, even when both expenses are authored.
+Private output can use either audience. A shortcode with no match, or with
+several matches at that level, compiles without derived expenses.
 Secondary skills receive shape validation, but neither lint nor compilation
 checks their spelling or reference existence.
 

@@ -99,9 +99,5 @@ export const FRONTMATTER_RULES = ownedBy(
             code: "frontmatter.field-shortcode-unresolved",
             description: "An embedded reference names a known shortcode.",
         },
-        {
-            code: "frontmatter.crafting-skill-ambiguous",
-            description: "A crafting skill shortcode identifies one skill.",
-        },
     ],
 );
