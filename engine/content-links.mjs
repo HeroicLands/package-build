@@ -1026,8 +1026,11 @@ export function auditHomepageLinks(index) {
  *   `"unknown-type"`, `"no-content-index"`, `"stub"` (with the stub's path) or
  *   `"unresolved"`, never `"ambiguous"`: every target here expands to one
  *   canonical address before anything is looked up, so there is no candidate
- *   set for two packages to claim — and every reason is an **error**: the
- *   checker and the resolver agree on severity for every class.
+ *   set for two packages to claim. The checker and the resolver agree on
+ *   severity for every class:
+ *   {@link module:engine/reference-warnings.referenceSeverity} makes an
+ *   unlabelled link and a target that resolves to nothing warnings, and every
+ *   other reason an error.
  */
 export function auditLinks(index) {
     const { notes, anchors, linksOf, embedsOf, resolve, manifestHit, isAddress } = index;

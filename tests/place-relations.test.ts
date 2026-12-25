@@ -274,8 +274,9 @@ describe("check 1 — every `to` resolves to a place", () => {
         const { findings, root } = lint({
             "A.md": place("aaa", { borders: [{ to: "nowhere", bearing: "N" }] }),
         });
-        expect(errors(findings)).toHaveLength(1);
-        const [f] = errors(findings);
+        expect(errors(findings)).toEqual([]);
+        expect(warnings(findings)).toHaveLength(1);
+        const [f] = warnings(findings);
         expect(f.file).toBe(path.join(root, "A.md"));
         expect(f.line).toBe(10);
         expect(f.column).toBeGreaterThan(1);
@@ -290,9 +291,10 @@ describe("check 1 — every `to` resolves to a place", () => {
             }),
             "Folk.md": lore("humanflk"),
         });
-        expect(errors(findings)).toHaveLength(1);
-        expect(errors(findings)[0].message).toMatch(/lore/);
-        expect(errors(findings)[0].message).toMatch(/"humanflk"/);
+        expect(errors(findings)).toEqual([]);
+        expect(warnings(findings)).toHaveLength(1);
+        expect(warnings(findings)[0].message).toMatch(/lore/);
+        expect(warnings(findings)[0].message).toMatch(/"humanflk"/);
     });
 
     it("accepts a `to` written as an address, at every length that names a place", () => {
@@ -533,12 +535,12 @@ describe("check 3 — routes are reciprocal in bearing, days and mode", () => {
         expect(warnings(findings)[0].message).toContain(`by ship in ${duration}, but`);
     });
 
-    it("errors when the days differ", () => {
+    it("warns when the days differ", () => {
         const { findings } = lint({
             "A.md": place("aaa", { routes: [route("bbb", "N", "land", 3)] }),
             "B.md": place("bbb", { routes: [route("aaa", "S", "land", 5)] }),
         });
-        const mine = errors(findings).filter((f) => /days/.test(f.message));
+        const mine = warnings(findings).filter((f) => /days/.test(f.message));
         expect(mine.length).toBeGreaterThanOrEqual(1);
         expect(mine[0].message).toMatch(/3/);
         expect(mine[0].message).toMatch(/5/);
@@ -549,7 +551,9 @@ describe("check 3 — routes are reciprocal in bearing, days and mode", () => {
             "A.md": place("aaa", { routes: [route("bbb", "N", "ship", 1)] }),
             "B.md": place("bbb", { routes: [route("aaa", "S", "ship", 2)] }),
         });
-        const messages = errors(findings).map((f) => f.message);
+        const messages = warnings(findings)
+            .filter((f) => f.rule === "place.relation-route-days-mismatch")
+            .map((f) => f.message);
         expect(messages).toHaveLength(2);
         expect(messages.some((message) => message.includes("by ship in 1 day, but"))).toBe(true);
         expect(messages.some((message) => message.includes("by ship in 2 days, but"))).toBe(true);

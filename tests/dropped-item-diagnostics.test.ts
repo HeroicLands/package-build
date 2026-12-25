@@ -57,6 +57,9 @@ beforeEach(() => {
     fs.mkdirSync(content);
     fs.mkdirSync(output);
     errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    // An actor reports an item it cannot embed as a warning; both severities
+    // are read from one list, and each test names the severity it expects.
+    vi.spyOn(console, "warn").mockImplementation((...args) => console.error(...args));
 });
 afterEach(() => {
     vi.restoreAllMocks();
@@ -283,11 +286,12 @@ describe("dropped local item causes", () => {
                         ).items,
                     ).toEqual([]);
                     expect(models.size).toBe(0);
-                    expect(compiler.errorCount).toBe(2);
+                    expect(compiler.errorCount).toBe(0);
                     const findings = errors.mock.calls.map((args: any[]) => String(args[0]));
                     expect(findings).toHaveLength(2);
                     for (const message of findings) {
                         expect(message).toContain("dropped");
+                        expect(message).toContain("warning:");
                         expect(message).toContain(`${files[at]}:7:5:`);
                         expect(message).toContain(
                             at === 0 ?
@@ -399,11 +403,12 @@ describe("dropped local item causes", () => {
                     ).items,
                 ).toEqual([]);
                 expect(models.size).toBe(0);
-                expect(compiler.errorCount).toBe(2);
+                expect(compiler.errorCount).toBe(0);
                 const findings = errors.mock.calls.map((args: any[]) => String(args[0]));
                 expect(findings).toHaveLength(2);
                 for (const message of findings) {
                     expect(message).toContain("dropped");
+                    expect(message).toContain("warning:");
                     expect(message).toContain(file);
                     expect(message).toContain("compile.pack-routing-incomplete");
                     expect(message).not.toContain("compile.pack-routing-invalid");
@@ -458,6 +463,7 @@ describe("dropped local item causes", () => {
             expect(findings).toHaveLength(2);
             for (const message of findings) {
                 expect(message).toContain("dropped");
+                expect(message).toContain("warning:");
                 expect(message).toContain(file);
                 expect(message).toContain("compile.pack-routing-invalid");
                 expect(message).toContain("unknown");
@@ -696,6 +702,7 @@ describe("dropped local item causes", () => {
                 expect(findings).toHaveLength(2);
                 for (const message of findings) {
                     expect(message).toContain("dropped");
+                    expect(message).toContain("warning:");
                     expect(message).toContain(`${rejected}:5:`);
                     expect(message).toContain("frontmatter.package-forbidden");
                     expect(message).not.toContain('model "foreign-');
@@ -707,7 +714,7 @@ describe("dropped local item causes", () => {
     );
 
     it("reports the first retained cause and source for every actor carrying the item", async () => {
-        const file = source("first", "[[skill-missing|Missing]] and [[skill-other|Other]]");
+        const file = source("first", "[[skill-Missing|Missing]] and [[skill-Other|Other]]");
         const items = pass();
         await items.compile();
         expect(items.compiledCount).toBe(0);
@@ -719,7 +726,7 @@ describe("dropped local item causes", () => {
             compiler.currentNote = { absPath: actorFile };
             expect(resolve(compiler, "first", {}, new Map(), "skill", name)).toBeNull();
         }
-        expect(compiler.errorCount).toBe(2);
+        expect(compiler.errorCount).toBe(0);
         const actorMessages = errors.mock.calls
             .map((args: any[]) => String(args[0]))
             .filter((message: string) => message.includes("actor.item-predefined-missing"));
@@ -728,22 +735,23 @@ describe("dropped local item causes", () => {
             expect(message).toContain(at === 0 ? "First actor.md:4:" : "Second actor.md:4:");
             expect(message).toContain(`model "${packageName}-sohl-skill-first"`);
             expect(message).toContain("dropped");
+            expect(message).toContain("warning:");
             expect(message).toContain(`${file}:13:1`);
-            expect(message).toContain("link.unresolved");
-            expect(message).toContain("skill-missing");
-            expect(message).not.toContain("skill-other");
+            expect(message).toContain("link.shortcode-case");
+            expect(message).toContain("skill-Missing");
+            expect(message).not.toContain("skill-Other");
         }
     });
 
     it("retains the first non-waived cause and rejects direct event links", async () => {
-        source("first", "[[skill-missing|Missing]] and [[#change|Change]]");
+        source("first", "[[skill-Missing|Missing]] and [[#change|Change]]");
         const tracker = createExceptionTracker({
             rules: createDiagnosticRuleRegistry(CONTENT_LINK_RULES),
             entries: [
                 {
-                    rule: "link.unresolved",
+                    rule: "link.shortcode-case",
                     address: "skill-first",
-                    reason: "Accepted unresolved link",
+                    reason: "Accepted miscased link",
                 },
             ],
             contentPackage: packageName,
@@ -757,18 +765,18 @@ describe("dropped local item causes", () => {
         errors.mockClear();
         expect(resolve(actor(items.droppedItems))).toBeNull();
         expect(messages()).toContain("link.event-anchor");
-        expect(messages()).not.toContain("link.unresolved");
+        expect(messages()).not.toContain("link.shortcode-case");
     });
 
     it("does not record a note whose only finding is waived", async () => {
-        source("first", "[[skill-missing|Missing]]");
+        source("first", "[[skill-Missing|Missing]]");
         const tracker = createExceptionTracker({
             rules: createDiagnosticRuleRegistry(CONTENT_LINK_RULES),
             entries: [
                 {
-                    rule: "link.unresolved",
+                    rule: "link.shortcode-case",
                     address: "skill-first",
-                    reason: "Accepted unresolved link",
+                    reason: "Accepted miscased link",
                 },
             ],
             contentPackage: packageName,
@@ -835,7 +843,7 @@ describe("dropped local item causes", () => {
     });
 
     it("keeps missing and foreign models separate from a dropped local model", async () => {
-        source("first", "[[skill-missing|Missing]]");
+        source("first", "[[skill-Missing|Missing]]");
         const items = pass();
         await items.compile();
         const compiler = actor(items.droppedItems);
@@ -860,7 +868,7 @@ describe("dropped local item causes", () => {
     });
 
     it("scopes causes to the package, system, subtype, shortcode and build", async () => {
-        source("first", "[[skill-missing|Missing]]");
+        source("first", "[[skill-Missing|Missing]]");
         const items = pass();
         await items.compile();
         const anotherPackage = actor(items.droppedItems);
@@ -888,7 +896,7 @@ describe("dropped local item causes", () => {
     });
 
     it("resolves an unqualified model within the captured build package", async () => {
-        source("first", "[[skill-missing|Missing]]");
+        source("first", "[[skill-Missing|Missing]]");
         const items = pass();
         items.corpus.config.contentPackage = "another";
         await items.compile();
@@ -903,7 +911,7 @@ describe("dropped local item causes", () => {
     });
 
     it("does not reuse a cause in a fresh compile of the same corpus", async () => {
-        source("first", "[[skill-missing|Missing]]");
+        source("first", "[[skill-Missing|Missing]]");
         const first = pass();
         await first.compile();
         const second = pass();
@@ -915,7 +923,7 @@ describe("dropped local item causes", () => {
         expect(first.droppedItems.size).toBe(1);
     });
     it("does not reconstruct a rejected local neutral model", async () => {
-        source("first", "[[skill-missing|Missing]]");
+        source("first", "[[skill-Missing|Missing]]");
         const items = pass();
         await items.compile();
         const compiler = actor(items.droppedItems);
@@ -937,9 +945,9 @@ describe("dropped local item causes", () => {
         );
         expect(result.items).toEqual([]);
         expect(models.size).toBe(0);
-        expect(compiler.errorCount).toBe(1);
+        expect(compiler.errorCount).toBe(0);
         expect(messages()).toContain("dropped");
-        expect(messages()).toContain("link.unresolved");
+        expect(messages()).toContain("link.shortcode-case");
     });
 
     it("keys a rejected model by the system's emitted subtype", async () => {
@@ -949,7 +957,7 @@ describe("dropped local item causes", () => {
                 return fm.type === "projectilegear";
             }
         }
-        const file = source("first", "[[skill-missing|Missing]]");
+        const file = source("first", "[[skill-Missing|Missing]]");
         fs.writeFileSync(
             file,
             fs

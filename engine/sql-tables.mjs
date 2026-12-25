@@ -1937,9 +1937,11 @@ export async function prepareSqlTables(
                     allowEmpty: block.allowEmpty,
                 });
             } catch (err) {
+                // A failure that names no rule is the database's own, such as
+                // a column or table that does not exist.
                 forNote.push({
                     reason: String(err?.message ?? err).split("\n")[0],
-                    ...(err?.rule ? { rule: err.rule } : {}),
+                    rule: err?.rule ?? "table.sql-query-failed",
                     allowEmpty: block.allowEmpty,
                 });
             }

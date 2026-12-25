@@ -102,15 +102,15 @@ describe("`ai` is a required provenance key", () => {
 });
 
 describe("every asset is covered by a provenance record", () => {
-    it("reports a file no record covers, at the file", () => {
+    it("warns about a file no record covers, at the file", () => {
         const base = assetTree({ "icons/game/anvil.svg": "<svg/>" });
         const findings = findingsFor(base);
         const asset = path.join(base, "icons/game/anvil.svg");
         expect(findings).toHaveLength(1);
         expect(findings[0].file).toBe(asset);
-        expect(findings[0].severity).toBe("error");
+        expect(findings[0].severity).toBe("warning");
         expect(findings[0].message).toMatch(/no provenance record covers this file/);
-        expect(formatDiagnostic(findings[0]).startsWith(`${shown(asset)}: error: `)).toBe(true);
+        expect(formatDiagnostic(findings[0]).startsWith(`${shown(asset)}: warning: `)).toBe(true);
     });
 
     it("counts a sidecar, its own folder's record, and an ancestor's up to the root", () => {

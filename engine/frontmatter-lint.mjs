@@ -52,6 +52,7 @@
  * @module
  */
 
+import { referenceSeverity } from "./reference-warnings.mjs";
 import { romandonNameFields, romandonNameProblem } from "./name-romandon.mjs";
 import { seatRowOf } from "./settlement-seat.mjs";
 import { createExceptionTracker } from "./diagnostic-rules.mjs";
@@ -818,7 +819,7 @@ function checkDataReferences(note, field, value, segments, context, index) {
             rule,
             ...(ownAddress ? { address: ownAddress } : {}),
             ...positionOfFrontmatterPath(note.raw ?? "", path, { key: check.key || check.atKey }),
-            severity: "error",
+            severity: referenceSeverity(rule),
             // The value as the file states it: the note's own Addresses are
             // already canonical, and a key is quoted as the key it is.
             message: `\`${path.join(".")}\` ${reason}, but reads ${JSON.stringify(
@@ -944,7 +945,7 @@ export function systemAddressFindings(note, { index, schemas, systems } = {}) {
                 findings.push({
                     file: note.file,
                     ...positionOfFrontmatterPath(note.raw ?? "", path, { key: item.key }),
-                    severity: "error",
+                    severity: "warning",
                     ...verifiedRuleFields(note, index.contentPackage, "link.system-unresolved"),
                     message:
                         `\`${path.map(String).join(".")}\` names ${target}, which does not ` +
@@ -2331,7 +2332,7 @@ export function lintNote(
                 findings.push({
                     file: note.file,
                     ...at(head, value),
-                    severity: "error",
+                    severity: "warning",
                     ...ruleFields("frontmatter.field-shortcode-unresolved"),
                     message:
                         `${label} names ${codeType} ` +

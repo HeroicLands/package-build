@@ -732,16 +732,17 @@ export class SystemActorCompiler extends BasePackCompiler {
         if (page)
             built.system[this.constructor.itemDescriptionField] = `@UUID[${page}]{${built.name}}`;
         else if (documentation?.uuid || localDoc?.foundry?.note?.uuid) {
-            this.noteError(
-                `${ctx}: ${label} model's documentation has no published page; ` +
-                    "publish its documentation with a page or correct the model address and fetch the updated index",
+            // The item still embeds, without a description link to a page
+            // that does not exist.
+            this.noteWarn(
+                `${ctx}: ${label} model's documentation has no published page, so the item ` +
+                    "carries no description link; publish its documentation with a page or " +
+                    "correct the model address and fetch the updated index",
                 {
                     ...where(),
                     rule: "actor.item-model-documentation-unpublished",
                 },
             );
-            this.errorCount++;
-            return null;
         }
         return built;
     }
@@ -810,23 +811,21 @@ export class SystemActorCompiler extends BasePackCompiler {
         try {
             modelBlock = itemSystemBlock(source ?? rejected?.frontmatter, this.system);
         } catch (err) {
-            this.noteError(`${ctx}: model "${renderAddress(read)}": ${err.message}`, {
+            this.noteWarn(`${ctx}: model "${renderAddress(read)}": ${err.message}`, {
                 ...where(),
                 rule: "actor.item-model-unresolved",
             });
-            this.errorCount++;
             return null;
         }
         if (read?.system === "note" && !modelBlock) {
             if (!source) {
-                this.noteError(
+                this.noteWarn(
                     `${ctx}: ${label} model "${renderAddress(read)}" resolves to no item note`,
                     {
                         ...where(),
                         rule: "actor.item-model-unresolved",
                     },
                 );
-                this.errorCount++;
             }
             return null;
         }
@@ -836,14 +835,13 @@ export class SystemActorCompiler extends BasePackCompiler {
             (!reachable || !settingItem) &&
             !this.droppedItem(modelBlock.type, read.shortcode, read.package)
         ) {
-            this.noteError(
+            this.noteWarn(
                 `${ctx}: ${label} model "${renderAddress(read)}" must name a setting item note of this package or a required module`,
                 {
                     ...where(),
                     rule: "actor.item-model-unresolved",
                 },
             );
-            this.errorCount++;
             return null;
         }
         const fields = resolveItemDefaults(entry, modelBlock ? source : undefined);
@@ -1212,11 +1210,10 @@ export class SystemActorCompiler extends BasePackCompiler {
                     noteType ?? modelType ?? type,
                     shortcode,
                 );
-                this.noteError(
+                this.noteWarn(
                     `${ctx}: ${indexKey}: model "${model}" ${this.droppedItemCause(dropped)}`,
                     { ...where(), rule: "actor.item-predefined-missing" },
                 );
-                this.errorCount++;
                 return null;
             }
             base = template ?? itemsMap.get(address);
@@ -1229,11 +1226,10 @@ export class SystemActorCompiler extends BasePackCompiler {
                         `${this.documentSubtypes.system} Item subtype a ` +
                         `"${type}" note compiles into)`
                     );
-                this.noteError(
+                this.noteWarn(
                     `${ctx}: no predefined item for "${type}:${shortcode}"${translated}`,
                     { ...where(), rule: "actor.item-predefined-missing" },
                 );
-                this.errorCount++;
                 return null;
             }
             base = stripCompendiumFields(base);

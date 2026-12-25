@@ -232,7 +232,7 @@ for (const [system, Compiler] of [
                 "---\ndata:\n  items:\n    - model: demo-note-trauma-harm\n---\n",
             );
             compiler.currentNote = { absPath: file };
-            const findings = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
+            const findings = vi.spyOn(compiler, "noteWarn").mockImplementation(() => {});
             const items = compiler.buildEmbeddedItems(
                 new Map(),
                 "actor0000000000",
@@ -250,7 +250,7 @@ for (const [system, Compiler] of [
                 expect.stringContaining("hm3.type"),
                 expect.anything(),
             );
-            expect(compiler.errorCount).toBe(1);
+            expect(compiler.errorCount).toBe(0);
             expect(items).toHaveLength(1);
             expect(items[0].type).toBe("weapongear");
             fs.rmSync(dir, { recursive: true, force: true });
@@ -318,7 +318,7 @@ for (const [system, Compiler] of [
                             ]),
                         };
                     else compiler.corpus = { records: [record] };
-                    const findings = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
+                    const findings = vi.spyOn(compiler, "noteWarn").mockImplementation(() => {});
                     const model = completeAddress({
                         package: "demo",
                         system: "note",
@@ -348,7 +348,7 @@ for (const [system, Compiler] of [
                         column: 14,
                         rule: "actor.item-model-unresolved",
                     });
-                    expect(compiler.errorCount).toBe(1);
+                    expect(compiler.errorCount).toBe(0);
                     expect(items).toHaveLength(1);
                     fs.rmSync(dir, { recursive: true, force: true });
                 }
@@ -524,7 +524,7 @@ for (const [system, Compiler] of [
             try {
                 const compiler = new Compiler({ contentBase: dir, dest: dir, skipDirectories: [] });
                 compiler.currentNote = { absPath: file };
-                const error = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
+                const error = vi.spyOn(compiler, "noteWarn").mockImplementation(() => {});
                 const model = completeAddress({
                     package: "demo",
                     system: "note",
@@ -559,7 +559,7 @@ for (const [system, Compiler] of [
                     expect.stringMatching(/publish.*page.*correct.*model/i),
                     expect.objectContaining({ line: 7 }),
                 );
-                expect(compiler.errorCount).toBe(1);
+                expect(compiler.errorCount).toBe(0);
             } finally {
                 fs.rmSync(dir, { recursive: true, force: true });
             }
@@ -983,7 +983,7 @@ it.each(["data", "sohl"])(
         const modelLine = lines.findIndex((line) => line.includes(missing.model));
         const compiler = new Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
         compiler.currentNote = { raw };
-        const report = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
+        const report = vi.spyOn(compiler, "noteWarn").mockImplementation(() => {});
         const projected = projectPopulationFrontmatter(fm, "public", {
             system: "sohl",
             authoredItems: fm.data.items,

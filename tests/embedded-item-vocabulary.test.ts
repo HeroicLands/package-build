@@ -422,14 +422,15 @@ describe("a being's embedded items, end to end through the translation", () => {
                         },
                         "",
                     );
-                    expect(pass.errorCount).toBe(1);
+                    // A warning: the actor compiles without the item.
+                    expect(pass.errorCount).toBe(0);
                     const finding = said.find((line) => line.includes("brst"));
                     expect(finding).toBeTruthy();
                     // `path:line:column: severity: message`, the path first.
                     expect(
                         finding!.startsWith(absPath) || finding!.includes("Ancient_Warrior.md"),
                     ).toBe(true);
-                    expect(finding).toMatch(/error:/);
+                    expect(finding).toMatch(/warning:/);
                     expect(finding).toContain("Ancient Warrior");
                     // The reference as authored. SoHL's note and document
                     // vocabularies spell every row the same word again now that

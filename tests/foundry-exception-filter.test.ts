@@ -301,7 +301,7 @@ describe("Foundry exception filtering", () => {
         );
         fs.writeFileSync(
             path.join(content, "b.md"),
-            source("jmp", "Jumping", "[[skill-missing|Missing]] and [[NoLabel]]"),
+            source("jmp", "Jumping", "[[skill-missing|Missing]] and [[skill-Bad|Bad]]"),
         );
         try {
             const records: any[] = indexRecordsFor({ contentBase: content, skipDirectories: [] });
@@ -337,7 +337,7 @@ describe("Foundry exception filtering", () => {
             try {
                 await pass.compile();
                 expect(pass.compiledCount, JSON.stringify(errors.mock.calls)).toBe(1);
-                expect(pass.errorCount).toBe(2);
+                expect(pass.errorCount).toBe(1);
                 expect(tracker.counts()).toEqual([2]);
                 const entries = fs
                     .readdirSync(dest)
@@ -350,7 +350,7 @@ describe("Foundry exception filtering", () => {
                 expect(entries[0].body).toContain("Missing picture");
                 expect(entries[0].body).not.toContain("![[nosuchthing");
                 expect(errors.mock.calls.map((call) => String(call[0])).join("\n")).toContain(
-                    "link.unlabelled",
+                    "link.shortcode-case",
                 );
             } finally {
                 errors.mockRestore();
@@ -583,18 +583,19 @@ describe("Foundry exception filtering", () => {
             pass.currentNote = { absPath: file, bodyLine: 7, bodyColumn: 1 };
             pass.eventNotes = () => [];
             pass.errorCount = 0;
-            const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+            const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
             try {
                 expect(() =>
                     pass.convertBody(
                         { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
                         "[[skill-missing|Missing]]",
                     ),
-                ).toThrow();
-                expect(pass.errorCount).toBe(1);
+                ).not.toThrow();
+                expect(pass.errorCount).toBe(0);
+                expect(warnings.mock.calls.map(String).join("\n")).toContain("link.unresolved");
                 expect(tracker.counts()).toEqual([0]);
             } finally {
-                errors.mockRestore();
+                warnings.mockRestore();
             }
         } finally {
             fs.rmSync(root, { recursive: true, force: true });

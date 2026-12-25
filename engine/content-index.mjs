@@ -85,6 +85,7 @@
  * @module
  */
 
+import { isErrorFinding } from "./reference-warnings.mjs";
 import { hasPrivateMarker, isSecretReference, referenceValue } from "./secret-references.mjs";
 import { sourceReferenceNames, splitPages } from "./journals.mjs";
 import { separateFootnotes } from "./content-footnotes.mjs";
@@ -101,6 +102,7 @@ import { nameFormLists, nameFullOf } from "./name-forms.mjs";
 import { normalizeOccupations, normalizeChargen } from "./chargen.mjs";
 import { cultureInheritance, reportCultureParents } from "./culture-parents.mjs";
 import {
+    emitDiagnostic,
     formatDiagnostic,
     locateFrontmatterKey,
     positionOfFrontmatterPath,
@@ -2185,11 +2187,7 @@ export function indexRecordsFor({
             componentRoots: resolved.art.componentRoots,
         });
         if (problems) problems.push(...collected.findings);
-        else if (collected.findings.length) {
-            const error = new Error(collected.findings.map(formatDiagnostic).join("\n"));
-            error.located = true;
-            throw error;
-        }
+        else publicationProblems(collected.findings);
         masterRecords = masterAssetRecords(collected.masters);
         identifiedMasters ??= collected.identified;
     }
@@ -2199,14 +2197,8 @@ export function indexRecordsFor({
         identified: identifiedMasters,
         assetsBase: assetsBase ?? resolved.paths?.assets,
     });
-    if (recipeSet.findings.length) {
-        if (problems) problems.push(...recipeSet.findings);
-        else {
-            const error = new Error(recipeSet.findings.map(formatDiagnostic).join("\n"));
-            error.located = true;
-            throw error;
-        }
-    }
+    if (problems) problems.push(...recipeSet.findings);
+    else publicationProblems(recipeSet.findings);
     if (recipeSet.records.length) masterRecords = [...(masterRecords ?? []), ...recipeSet.records];
     const tree = contentBase ?? resolved.paths.content;
     if (!fs.existsSync(tree) && needsContentTree(resolved)) {
@@ -2318,10 +2310,27 @@ function dynamicPublicationBody(body) {
     );
 }
 
-/** Publication errors are located and always precede output creation. */
-function publicationProblems(problems) {
-    if (!problems.length) return;
-    throw Object.assign(new Error(problems.map(formatDiagnostic).join("\n")), { located: true });
+/**
+ * Publication errors are located and always precede output creation. A warning
+ * among them is printed and stops nothing.
+ *
+ * @param {object[]} problems - The findings.
+ * @param {Set<string>} [reported] - Warnings a caller checking several
+ *   audiences already printed, so each is printed once.
+ * @returns {void}
+ */
+function publicationProblems(problems, reported = new Set()) {
+    for (const finding of problems) {
+        if (isErrorFinding(finding)) continue;
+        const warning = { ...finding, severity: "warning" };
+        const key = formatDiagnostic(warning);
+        if (reported.has(key)) continue;
+        reported.add(key);
+        emitDiagnostic(warning);
+    }
+    const errors = problems.filter(isErrorFinding);
+    if (!errors.length) return;
+    throw Object.assign(new Error(errors.map(formatDiagnostic).join("\n")), { located: true });
 }
 
 /** Private dynamic headings publish literal anchor declarations without their expression text. */
@@ -2575,6 +2584,7 @@ export async function preparePublicationBodies({
         ) ?
             "all"
         :   "public";
+    const reportedWarnings = new Set();
     for (const [audience, populationAudience] of [
         ["public", "public"],
         ["all", "public"],
@@ -2684,6 +2694,7 @@ export async function preparePublicationBodies({
                             return [finding];
                         }),
                     ),
+                reportedWarnings,
             );
             bodies.set(file, expanded);
             const byId = new Map(

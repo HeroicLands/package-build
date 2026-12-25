@@ -51,6 +51,7 @@
  * @module
  */
 
+import { isErrorFinding } from "./reference-warnings.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -473,7 +474,8 @@ export function gatesFailed(gates) {
  * Whether a site build found anything that stops its pages being written: a
  * gate that fired, or a note whose table, expression, block, caption, heading,
  * footnote, link, image or embed is in error. What drawing the maps found does
- * not stop it.
+ * not stop it, and neither does a warning, such as a link to a note nobody
+ * publishes.
  *
  * @param {object} result - From {@link buildSite}.
  * @returns {boolean} Whether the build failed.
@@ -491,7 +493,7 @@ export function siteBuildFailed(result) {
             result.wikiErrors,
             result.imageErrors,
             result.embedErrors,
-        ].some((list) => list?.length)
+        ].some((list) => list?.some(isErrorFinding))
     );
 }
 

@@ -63,6 +63,7 @@
  * @module
  */
 
+import { referenceSeverity } from "./reference-warnings.mjs";
 import { encodeAddresses } from "./address-values.mjs";
 
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
@@ -303,7 +304,10 @@ function checkRelation(note, { field, index }) {
         rule,
         message,
     });
-    const error = (rule, i, key, message) => findings.push(finding(rule, i, key, "error", message));
+    // An unresolved target and a disagreement about days are warnings, and
+    // every other finding an error.
+    const error = (rule, i, key, message) =>
+        findings.push(finding(rule, i, key, referenceSeverity(rule), message));
     // Absent, or not one value: the inner-key check's finding, made from the
     // declaration, so nothing here repeats it.
     const unread = (value) =>

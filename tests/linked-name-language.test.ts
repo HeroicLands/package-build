@@ -158,6 +158,7 @@ describe("language-marked references", () => {
                     message:
                         "`Stranger` is not a word of the `vyl` lexicon, a registered name, or a regular form of one; coin it in the lexicon (or register the name) first",
                     rule: "content.run-word-unknown",
+                    severity: "warning",
                 },
             ]);
         },

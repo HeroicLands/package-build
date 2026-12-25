@@ -142,10 +142,10 @@ describe("a `data.banner` address", () => {
         expect(emitted({ home: "hero" }).home.data.banner).toBe(HERO_URL);
     });
 
-    it("that names no image is a finding at its line and column", () => {
+    it("that names no image is a warning at its line and column", () => {
         const found = bannerFindings({ home: "nosuchimage" });
         expect(found).toHaveLength(1);
-        expect(found[0]).toMatchObject({ severity: "error", line: 5, column: 11 });
+        expect(found[0]).toMatchObject({ severity: "warning", line: 5, column: 11 });
         expect(found[0].message).toMatch(/data\.banner/);
         expect(found[0].message).toMatch(/nosuchimage/);
         expect(found[0].message).toMatch(/none/);

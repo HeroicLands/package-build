@@ -138,6 +138,7 @@ describe("a footnote reference no top-level definition resolves is a finding", (
                 column: 6,
                 message: expect.stringContaining("[^z]"),
                 rule: "content.footnote-undefined",
+                severity: "warning",
             },
         ]);
     });
@@ -185,6 +186,7 @@ describe("a footnote definition no reference uses is a finding", () => {
                 column: 1,
                 message: expect.stringContaining("[^orphan]"),
                 rule: "content.footnote-unused",
+                severity: "warning",
             },
         ]);
         expect(footnoteFindings(source)).toHaveLength(1);
@@ -271,6 +273,7 @@ describe("verse is opaque to block footnote definitions", () => {
                                 column: prefix.length + 7,
                                 message: expect.stringContaining("[^one] has no definition"),
                                 rule: "content.footnote-undefined",
+                                severity: "warning",
                             },
                         ]);
                     }
@@ -309,6 +312,7 @@ describe("verse is opaque to block footnote definitions", () => {
                             column: 6,
                             message: expect.stringContaining("[^one] has no definition"),
                             rule: "content.footnote-undefined",
+                            severity: "warning",
                         },
                     ]);
                     expect(unusedFootnoteDefinitions(source)).toEqual([]);

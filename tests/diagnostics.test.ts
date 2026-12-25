@@ -398,12 +398,16 @@ describe("an unresolved wikilink names the file, line and column", () => {
         const spy = vi
             .spyOn(console, "error")
             .mockImplementation((l: any) => void out.push(String(l)));
+        const warn = vi
+            .spyOn(console, "warn")
+            .mockImplementation((l: any) => void out.push(String(l)));
         const dest = path.join(content, "probes");
         fs.mkdirSync(dest, { recursive: true });
         try {
             await new Probe({ skipDirectories: [], contentBase: content, dest }).compile();
         } finally {
             spy.mockRestore();
+            warn.mockRestore();
         }
         return out;
     }
@@ -422,8 +426,8 @@ describe("an unresolved wikilink names the file, line and column", () => {
         const second = await compile(line(2));
         // Line 8, column 31 and line 10, column 16 — the positions of the two
         // links in their respective bodies, counted from the file's start.
-        expect(first).toEqual([expect.stringContaining("Capital.md:8:31: error: ")]);
-        expect(second).toEqual([expect.stringContaining("Capital.md:10:16: error: ")]);
+        expect(first).toEqual([expect.stringContaining("Capital.md:8:31: warning: ")]);
+        expect(second).toEqual([expect.stringContaining("Capital.md:10:16: warning: ")]);
     });
 
     it("still says what is wrong, and about which link", async () => {
@@ -441,8 +445,10 @@ describe("an unresolved wikilink names the file, line and column", () => {
     it("carries no log prefix ahead of the path", async () => {
         // A `[timestamp] [ERROR]:` prefix sits exactly where a parser reads the
         // filename from, so the line must begin with the path itself.
-        for (const l of await compile(line(1))) {
-            expect(l).toMatch(/^[^\s]*Capital\.md:\d+:\d+: error: /);
+        const lines = await compile(line(1));
+        expect(lines).toHaveLength(1);
+        for (const l of lines) {
+            expect(l).toMatch(/^[^\s]*Capital\.md:\d+:\d+: warning: /);
         }
     });
 });

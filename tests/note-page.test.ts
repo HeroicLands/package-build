@@ -110,7 +110,7 @@ describe("renderNoteFile", () => {
                 file: path.join(root, "assets", "content", LOST_NOTE),
                 line: 9,
                 column: 13,
-                severity: "error",
+                severity: "warning",
                 message: expect.stringContaining("[[place-nowhere]] resolves to no note"),
             }),
         ]);

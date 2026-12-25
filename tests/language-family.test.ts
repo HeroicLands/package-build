@@ -145,11 +145,11 @@ describe("data.family", () => {
         expect(at(text, findings[0]).startsWith("skill-smithing")).toBe(true);
     });
 
-    it("refuses a value that resolves to nothing, at the value", () => {
+    it("warns of a value that resolves to nothing, at the value", () => {
         const text = skill("lostlng", "language", ["family: skill-nowhere"]);
         const findings = on({ ...WORLD, "Skills/Lost.md": text }, "Skills/Lost.md");
         expect(findings).toHaveLength(1);
-        expect(findings[0].severity).toBe("error");
+        expect(findings[0].severity).toBe("warning");
         expect(findings[0].message).toMatch(/does not resolve/);
         expect(at(text, findings[0]).startsWith("skill-nowhere")).toBe(true);
     });

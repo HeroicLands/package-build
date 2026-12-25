@@ -110,7 +110,10 @@ queries public notes, while a page tagged `gm` can query public and GM notes.
 Tag an index `gm` if it should list GM notes; the page then carries the
 "This note contains spoilers and is for GMs only" banner. SQL on a public page silently omits GM notes.
 If the query returns no rows, the build fails with `table.sql-empty` unless
-the fence specifies `{allow-empty=true}`.
+the fence specifies `{allow-empty=true}`. If the database refuses the query,
+for example because it names a column that does not exist, the build leaves
+the table out and reports one `table.sql-query-failed` warning naming the note,
+the line and the database's message.
 
 The build writes no automatic type or listing pages between the homepage and
 the authored pages: a package's navigation above individual notes is a set of

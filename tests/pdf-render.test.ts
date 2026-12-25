@@ -746,7 +746,7 @@ describe("what the book cannot set", () => {
     it("reports a footnote reference with no definition, and says nothing about one with", () => {
         const { findings, typst } = render("a[^y] only");
         expect(typst).toContain("\\[^y\\]");
-        expect(findings[0]).toMatchObject({ line: 1, column: 2, severity: "error" });
+        expect(findings[0]).toMatchObject({ line: 1, column: 2, severity: "warning" });
         expect(findings[0].message).toContain("[^y]");
         expect(render("a[^x] only\n\n[^x]: note").findings).toEqual([]);
     });

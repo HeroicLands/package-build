@@ -760,7 +760,7 @@ it("draws a picture-package picture in compendium documents, and the stand-in fo
     );
 });
 
-it("reports a picture-package picture cited without a master, as an error when originals are configured", async () => {
+it("reports a picture-package picture cited without a master as a warning, with or without originals", async () => {
     const note = {
         frontmatter: { data: { banner: "artsample-none-image-harbor" } },
         body: "![[artsample-none-image-portrait|Portrait]]\n\n![[artsample-none-image-harbor|Harbor]]\n",
@@ -778,7 +778,7 @@ it("reports a picture-package picture cited without a master, as an error when o
             file: "content/place.md",
             line: 3,
             column: 11,
-            severity: "error",
+            severity: "warning",
             rule: "art.referenced-master-missing",
             message: message("artsample-none-image-harbor"),
         },
@@ -786,7 +786,7 @@ it("reports a picture-package picture cited without a master, as an error when o
             file: "content/place.md",
             line: 7,
             column: 4,
-            severity: "error",
+            severity: "warning",
             rule: "art.referenced-master-missing",
             message: message("artsample-none-image-harbor"),
         },

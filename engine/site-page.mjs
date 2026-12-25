@@ -22,6 +22,7 @@
  * @module
  */
 
+import { isErrorFinding } from "./reference-warnings.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
 import { createRequire } from "node:module";
 
@@ -701,7 +702,7 @@ export function pageDiagnostics(result, rawOf) {
             file: e.source,
             line: typeof e.line === "number" ? e.line + 1 : undefined,
             column: e.column,
-            severity: "error",
+            severity: isErrorFinding(e) ? "error" : "warning",
             message: e.reason,
             ...(e.rule ? { rule: e.rule } : {}),
             ...(e.address ? { address: e.address } : {}),
@@ -714,7 +715,7 @@ export function pageDiagnostics(result, rawOf) {
         result.footnoteErrors,
         result.embedErrors,
     ])
-        for (const e of list) out.push({ ...e, severity: "error" });
+        for (const e of list) out.push({ ...e, severity: isErrorFinding(e) ? "error" : "warning" });
     // Worded by the shared table the pack build words the same finding
     // with, and located by searching the note for the link. An embed's
     // directive speaks the image vocabulary rather than the link one, and
@@ -723,7 +724,7 @@ export function pageDiagnostics(result, rawOf) {
         out.push({
             file: e.file,
             ...positionOfLiteral(rawOf(e.file), e.link, e.occurrence),
-            severity: "error",
+            severity: isErrorFinding(e) ? "error" : "warning",
             message: e.message ?? linkFindingMessage(e),
             ...(e.rule ? { rule: e.rule } : {}),
             ...(e.address ? { address: e.address } : {}),

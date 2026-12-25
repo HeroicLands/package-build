@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { isErrorFinding } from "../engine/reference-warnings.mjs";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -566,14 +567,14 @@ describe("preparing directives ahead of expansion", () => {
         }
     });
 
-    it("does not assign a broad waiver to parse, bind, resource or clone failures", async () => {
+    it("codes parse, bind, resource and clone failures as a failed query", async () => {
         const cases = ["SELECT FROM", "SELECT missing_column FROM notes"];
         for (const query of cases) {
             const prepared = await prepareSqlTables(db, [
                 { source: "N.md", markdown: `\`\`\`sql\n${query}\n\`\`\`` },
             ]);
             expect(prepared.get("N.md")?.[0]?.reason).toBeTruthy();
-            expect(prepared.get("N.md")?.[0]?.rule).toBeUndefined();
+            expect(prepared.get("N.md")?.[0]?.rule).toBe("table.sql-query-failed");
         }
         for (const faulty of [
             {
@@ -587,7 +588,7 @@ describe("preparing directives ahead of expansion", () => {
                 { source: "N.md", markdown: "```sql\nSELECT 1\n```" },
             ]);
             expect(prepared.get("N.md")?.[0]?.reason).toBeTruthy();
-            expect(prepared.get("N.md")?.[0]?.rule).toBeUndefined();
+            expect(prepared.get("N.md")?.[0]?.rule).toBe("table.sql-query-failed");
         }
     });
 
@@ -635,6 +636,30 @@ describe("preparing directives ahead of expansion", () => {
         ]);
 
         expect(prepared.get("N.md")?.[0]?.reason).toMatch(/nope/i);
+    });
+
+    it("leaves out a table whose query names a missing column, with one warning", async () => {
+        const text = 'Before.\n\n```sql\nSELECT form AS "Form" FROM notes\n```\n\nAfter.\n';
+        const prepared = await prepareSqlTables(db, [{ source: "N.md", markdown: text }]);
+        const { markdown, errors, unsafe } = expandContentTables(text, {
+            source: "N.md",
+            sqlTables: prepared.get("N.md"),
+        });
+        expect(errors).toHaveLength(1);
+        expect(errors[0]).toMatchObject({
+            source: "N.md",
+            line: 2,
+            column: 1,
+            rule: "table.sql-query-failed",
+            severity: "warning",
+        });
+        expect(errors[0].reason).toMatch(/form/);
+        expect(isErrorFinding(errors[0])).toBe(false);
+        expect(unsafe).toEqual([]);
+        expect(markdown).toContain("Before.");
+        expect(markdown).toContain("After.");
+        expect(markdown).not.toContain("SELECT");
+        expect(markdown).not.toContain("|");
     });
 
     it("refuses a key on a fence set as a table, at the fence line", async () => {

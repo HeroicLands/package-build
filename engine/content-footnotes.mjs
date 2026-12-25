@@ -170,6 +170,8 @@ export function misplacedFootnoteDefinitions(source) {
 /**
  * A footnote reference with no top-level definition to resolve against.
  *
+ * A warning: the reference is set as text and the note still renders.
+ *
  * Covers both commoner slips alike: a label never defined at all, and one
  * "defined" only inside a table cell, which is inline content and never
  * registers as a definition on any surface. A label misplaced in a list or a
@@ -182,7 +184,7 @@ export function misplacedFootnoteDefinitions(source) {
  *   already extracted them with {@link separateFootnotes}. Derived from
  *   `source` when omitted; a caller already holding both passes its own
  *   extraction instead, so the two cannot disagree about what is defined.
- * @returns {Array<{line: number, column: number, message: string, rule: string}>}
+ * @returns {Array<{line: number, column: number, message: string, rule: string, severity: "warning"}>}
  */
 export function unresolvedFootnoteReferences(source, definitions) {
     const src = String(source ?? "");
@@ -196,6 +198,7 @@ export function unresolvedFootnoteReferences(source, definitions) {
         errors.push({
             ...lineColumn(src, match.index),
             rule: "content.footnote-undefined",
+            severity: "warning",
             message:
                 `footnote [^${label}] has no definition, so it is set as text — write ` +
                 `\`[^${label}]: …\` at the top level of the note`,
@@ -208,16 +211,13 @@ export function unresolvedFootnoteReferences(source, definitions) {
  * A top-level footnote definition no reference anywhere in the note uses.
  *
  * `separateFootnotes` lifts it out correctly, nothing resolves against it,
- * and the paragraph it held vanishes from every surface with the build
- * exiting 0 — a dropped paragraph is not something a reader can notice is
- * missing, so it is an error here rather than a warning, the same severity
- * every other silent loss this pass catches already carries. A note mid-edit,
- * with the reference already deleted and the definition not yet followed, is
- * exactly the case this refuses — which is the point: the alternative is
- * shipping it.
+ * and the paragraph it held does not appear on any surface. A reader cannot
+ * notice a missing paragraph, so the finding tells the author. It is a
+ * warning: a note mid-edit, with the reference deleted and the definition not
+ * yet, still builds.
  *
  * @param {string} source - A note's markdown body.
- * @returns {Array<{line: number, column: number, message: string, rule: string}>}
+ * @returns {Array<{line: number, column: number, message: string, rule: string, severity: "warning"}>}
  */
 export function unusedFootnoteDefinitions(source) {
     const src = String(source ?? "");
@@ -235,6 +235,7 @@ export function unusedFootnoteDefinitions(source) {
         errors.push({
             ...lineColumn(src, at.index),
             rule: "content.footnote-unused",
+            severity: "warning",
             message:
                 `footnote [^${label}] is defined but no reference uses it — delete the ` +
                 `definition, or add a [^${label}] where it belongs`,

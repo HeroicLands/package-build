@@ -95,16 +95,18 @@ describe("dictionary citation audiences", () => {
         SUBPROCESS_TEST_TIMEOUT,
     );
     it(
-        "accepts authored private links while rejecting unknown notes",
+        "accepts authored private links while warning of unknown notes",
         () => {
             write(
                 path.join(content, "Authored.md"),
                 note("authored", "[[lore-secret|Secret]] and [[lore-missing|Missing]]."),
             );
             const result = links();
-            expect(result.status, result.output).toBe(1);
+            expect(result.status, result.output).toBe(0);
             expect(result.output).not.toContain("GM-only note from a player-facing note");
-            expect(result.output).toContain("lore-missing");
+            expect(result.output.match(/\[link\.unresolved\]$/gm)).toHaveLength(1);
+            expect(result.output).toMatch(/Authored\.md:\d+:\d+: warning: .*lore-missing/);
+            expect(result.output).not.toMatch(/: error:/);
         },
         SUBPROCESS_TEST_TIMEOUT,
     );

@@ -15,6 +15,7 @@ import path from "node:path";
 import { authoredFrontmatter, isNoteRecord, noteFile } from "./index-records.mjs";
 import { createPackageDiagnosticRuleRegistry } from "./rule-registry.mjs";
 import { settlementNoteAddress } from "./settlement-tables.mjs";
+import { isErrorFinding } from "./reference-warnings.mjs";
 
 const DIAGNOSTIC_RULES = createPackageDiagnosticRuleRegistry();
 
@@ -26,7 +27,7 @@ export function pdfTableFindings(page, expanded) {
             ...(typeof err.line === "number" ?
                 { line: (page.bodyLine ?? 1) + err.line, column: err.column }
             :   {}),
-            severity: "error",
+            severity: isErrorFinding(err) ? "error" : "warning",
             message: err.reason ?? String(err.message ?? err),
             ...(err.rule ? { rule: err.rule } : {}),
         })),

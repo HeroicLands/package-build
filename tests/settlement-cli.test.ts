@@ -683,10 +683,13 @@ it(
                 configFile,
                 originalConfig + "\npackageBuild:\n  settlementPopulation:\n    mode: complete\n",
             );
+            // A population that does not add up is a warning, and the write goes ahead.
             const incompleteWrite = run("--write");
-            expect(incompleteWrite.status).toBe(1);
-            expect(incompleteWrite.stderr).toContain("allowed difference is five percent");
-            expect(fs.readFileSync(crown, "utf8")).toBe(incomplete);
+            expect(incompleteWrite.status, incompleteWrite.stderr).toBe(0);
+            expect(incompleteWrite.stderr).toMatch(
+                /warning: .*allowed difference is five percent.*\[settlement\.complete-population\]/,
+            );
+            write(crown, incomplete);
             const withinTolerance = before.replace(
                 "territorial_population:\n    actual: 5",
                 "territorial_population:\n    actual: 21",

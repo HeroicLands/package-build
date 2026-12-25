@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -568,10 +568,17 @@ describe("a membership is derived into the SoHL item, never authored twice", () 
         }
     });
 
-    it("reports a membership in a body that compiles to no item", () => {
-        const { items, errors } = build({ greenwardens: { rank: 1 } });
-        expect(items).toHaveLength(0);
-        expect(errors).toBe(1);
+    it("warns of a membership in a body that compiles to no item", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        try {
+            const { items, errors } = build({ greenwardens: { rank: 1 } });
+            expect(items).toHaveLength(0);
+            expect(errors).toBe(0);
+            expect(warn).toHaveBeenCalledTimes(1);
+            expect(String(warn.mock.calls[0][0])).toContain("warning:");
+        } finally {
+            warn.mockRestore();
+        }
     });
 
     it("embeds nothing for a being that belongs to nobody", () => {

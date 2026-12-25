@@ -11,6 +11,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { isErrorFinding } from "./reference-warnings.mjs";
 import { scanPageBreaks } from "./page-breaks.mjs";
 import { scanBlocks } from "./content-blocks.mjs";
 import { scanAlerts } from "./content-alerts.mjs";
@@ -87,7 +88,7 @@ export function markupFindings(source, file, syntax, runs, { includeAnchors = fa
     ].map((error) => ({
         file,
         ...error,
-        severity: "error",
+        severity: isErrorFinding(error) ? "error" : "warning",
     }));
     const warnings = (marked?.warnings ?? []).map((warning) => ({
         file,

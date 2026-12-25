@@ -5,11 +5,11 @@
  *
  * `tests/fixtures/parity/` is a small package: one note holding every
  * construct the renderers handle, the notes its links reach, mapping notes,
- * script notes and language notes, and two pictures. Four more notes each
- * hold what the build refuses: a link no package publishes, emphasis in a
- * non-English span, a cartouche written as a block, and two
- * `scroll` fences, one with no characters to a column and one in a script
- * written in lines. {@link buildParity} copies it to a scratch directory and
+ * script notes and language notes, and two pictures. One more note holds a
+ * link no package publishes, which the build warns of. Three more each hold
+ * what the build refuses: emphasis in a non-English span, a cartouche written
+ * as a block, and two `scroll` fences, one with no characters to a column and
+ * one in a script written in lines. {@link buildParity} copies it to a scratch directory and
  * renders the corpus the way each target renders a note.
  *
  * | Target | Route |
@@ -215,7 +215,8 @@ function buildFoundry(root: string): Rendered & { findings: string } {
         return file ? journalText(path.join(dir, file)) : "";
     };
     // A note the compile refuses has no journal, so what a reader of the
-    // outcome sees is the finding that refused it.
+    // outcome sees is the finding that refused it. Each note's findings
+    // follow its journal, so a warning shows beside the journal it concerns.
     return {
         corpus: named("The_Corpus_"),
         lost: [named("The_Lost_Note_"), ...about(findings, LOST_NOTE)].join("\n"),

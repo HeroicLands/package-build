@@ -153,8 +153,10 @@ describe("the lint of a package that recommends a system and embeds its items", 
             try {
                 const output = lint(root);
                 expect(output).toMatch(
-                    /^assets\/content\/Beings\/Guard\.md:\d+:\d+: error: `sohl\.items\[1\]\.model` names `sohl-sohl-skill-awer`, which does not resolve/m,
+                    /^assets\/content\/Beings\/Guard\.md:\d+:\d+: warning: `sohl\.items\[1\]\.model` names `sohl-sohl-skill-awer`, which does not resolve/m,
                 );
+                expect(output.match(/\[item\.model-unresolved\]$/gm)).toHaveLength(1);
+                expect(output).not.toMatch(/: error:/);
                 expect(output).not.toContain("`sohl-sohl-skill-awar`");
             } finally {
                 fs.rmSync(root, { recursive: true, force: true });

@@ -441,7 +441,7 @@ describe("an icon from an artwork archive", () => {
         }
     });
 
-    it("resolves a note's icon by its name, and an icon no master answers is an error at the note", async () => {
+    it("resolves a note's icon by its name, and an icon no master answers is a warning at the note", async () => {
         const f = setup();
         fs.writeFileSync(
             path.join(f.root, "assets/content/hunter.md"),
@@ -470,7 +470,7 @@ describe("an icon from an artwork archive", () => {
             expect(findings).toEqual([
                 expect.objectContaining({
                     file: path.join(f.config.paths.content, "hunter.md"),
-                    severity: "error",
+                    severity: "warning",
                     rule: "frontmatter.address-unresolved",
                 }),
             ]);

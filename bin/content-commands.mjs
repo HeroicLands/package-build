@@ -41,6 +41,7 @@
  *   npm run docs:item-fields               // → … docs item-fields --out …
  */
 
+import { isErrorFinding, referenceSeverity } from "../engine/reference-warnings.mjs";
 import { buildInfo, listInfoAssets } from "../engine/info-build.mjs";
 import { checkCommandDocumentation } from "../engine/command-documentation-check.mjs";
 import { settlementCommand } from "./settlement-command.mjs";
@@ -2663,7 +2664,7 @@ function linksCommand() {
                     emitDiagnostic({
                         file: d.note.file,
                         ...positionOfLiteral(d.note.raw, d.text, d.occurrence),
-                        severity: "error",
+                        severity: referenceSeverity(d.rule),
                         ...(d.rule ? { rule: d.rule } : {}),
                         ...(d.address ? { address: d.address } : {}),
                         message: linkFindingMessage({
@@ -2673,16 +2674,16 @@ function linksCommand() {
                         }),
                     });
                 }
-                // Every link is an address and every address must
-                // resolve, so all of these are errors — but they read
+                // A malformed link is an error. An unlabelled link, and an
+                // address that resolves to nothing, is a warning. They read
                 // differently because the corrections differ. The wording comes
                 // from the shared table, so the checker cannot describe a
-                // defect differently from the build that also refuses it.
+                // defect differently from the build that also reports it.
                 for (const d of [...deadAddresses, ...unlabelledLinks, ...deadEmbeds]) {
                     emitDiagnostic({
                         file: d.note.file,
                         ...positionOfLiteral(d.note.raw, d.text, d.occurrence),
-                        severity: "error",
+                        severity: referenceSeverity(d.rule),
                         ...(d.rule ? { rule: d.rule } : {}),
                         ...(d.address ? { address: d.address } : {}),
                         // An embed's directive speaks the image vocabulary and
@@ -2723,17 +2724,25 @@ function linksCommand() {
                     });
                 }
 
-                const failures =
-                    deadAnchors.length +
-                    deadAddresses.length +
-                    deadEmbeds.length +
-                    unlabelledLinks.length +
-                    frontmatterLinks.length +
-                    systemReferences.length +
-                    homepageLinks.length;
+                const reported = [
+                    ...deadAnchors,
+                    ...deadAddresses,
+                    ...deadEmbeds,
+                    ...unlabelledLinks,
+                    ...frontmatterLinks,
+                    ...systemReferences,
+                    ...homepageLinks,
+                ];
+                const failures = reported.filter(isErrorFinding).length;
+                const warnings = reported.length - failures;
                 if (failures) {
                     log.error(`${failures} link problem(s) across ${index.notes.length} note(s).`);
                     process.exitCode = 1;
+                } else if (warnings) {
+                    log.info(
+                        `${index.notes.length} notes: ${warnings} unlabelled or ` +
+                            `unresolved reference(s), each reported above as a warning.`,
+                    );
                 } else {
                     log.info(
                         `${index.notes.length} notes: every link is a labeled ` +

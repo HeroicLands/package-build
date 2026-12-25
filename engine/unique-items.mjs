@@ -76,7 +76,7 @@ export function checkUniqueItem(note, { index } = {}) {
         {
             file: note.file,
             ...positionOfFrontmatterPath(note.raw ?? "", ["data", "unique"], { key: true }),
-            severity: "error",
+            severity: "warning",
             rule: "item.unique-link",
             message:
                 "a unique item links no place or being; link where it lies or who " +

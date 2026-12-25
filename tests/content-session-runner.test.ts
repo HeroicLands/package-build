@@ -146,9 +146,10 @@ describe("the explicit multi-target content command", () => {
             const lint = run(input, "lint");
             const links = run(input, "links");
             const combined = run(input, "content", "run", "links", "lint", "links");
+            // Each finding is an unknown-anchor warning, so every run exits zero.
             expect(lint.status, lint.output).toBe(0);
-            expect(links.status, links.output).toBe(1);
-            expect(combined.status, combined.output).toBe(1);
+            expect(links.status, links.output).toBe(0);
+            expect(combined.status, combined.output).toBe(0);
             expect(located(combined.output)).toEqual([
                 ...located(lint.output),
                 ...located(links.output),

@@ -53,4 +53,8 @@ export const SQL_TABLE_RULES = ownedBy(PIPELINE_STAGES, [
         code: "table.sql-empty",
         description: "An SQL table selects at least one row unless allowed empty.",
     },
+    {
+        code: "table.sql-query-failed",
+        description: "An SQL table's query runs without a database error.",
+    },
 ]);

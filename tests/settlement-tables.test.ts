@@ -2262,12 +2262,18 @@ describe("settlement policy entry points", () => {
                         f.message.startsWith("territorial population:"),
                     ),
                 ).toHaveLength(0);
+                // The share is a warning: publication reports it and continues.
+                const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
                 expect(() =>
                     derivedSections(records(), {
                         fileOf: (r: any) => path.join(root, `${r.shortcode}.md`),
                         config: { packageBuild: { settlementPopulation: policy } },
                     }),
-                ).toThrow(/urban settlements/);
+                ).not.toThrow();
+                expect(warn.mock.calls.map(String).join("\n")).toMatch(
+                    /warning: .*urban settlements/,
+                );
+                warn.mockRestore();
                 expect(() =>
                     derivedSections(records(), {
                         fileOf: (r: any) => path.join(root, `${r.shortcode}.md`),
@@ -2347,7 +2353,11 @@ describe("public settlement policy validation", () => {
             town.data.population.actual++;
             expect(check()).toHaveLength(1);
             expect(check()[0].message).toContain(`allowed share of ${percent} percent`);
-            expect(publish).toThrow(/exceed the allowed share/);
+            expect(check()[0].severity).toBe("warning");
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+            expect(publish).not.toThrow();
+            expect(warn.mock.calls.map(String).join("\n")).toContain("exceed the allowed share");
+            warn.mockRestore();
         },
     );
 });
@@ -2396,7 +2406,10 @@ describe("metropolis population policy", () => {
                 vocabulary: NOTE_VOCABULARY,
             }).findings.some((f: any) => f.message.includes("exceed the allowed share")),
         ).toBe(true);
-        expect(() => publish()).toThrow(/exceed the allowed share/);
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        expect(() => publish()).not.toThrow();
+        expect(warn.mock.calls.map(String).join("\n")).toContain("exceed the allowed share");
+        warn.mockRestore();
         for (const policy of [{ urbanShare: 1 }, { mode: "complete" }]) {
             expect(check(policy)).toHaveLength(0);
             expect(() => publish(policy)).not.toThrow();

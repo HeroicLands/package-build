@@ -141,7 +141,9 @@ export function addressFields(fields) {
  * module:engine/system-block.mergeSystemData} edits it: what the caller holds is
  * the document being assembled, and a field the reduction cannot read is left
  * exactly as authored — the findings stop the build, so nothing ships either
- * way, and an untouched value is what a reader of the failing note sees.
+ * way, and an untouched value is what a reader of the failing note sees. A
+ * target with no published Item UUID is the exception: the value is left out,
+ * a scalar field reads `null`, and the finding is a warning.
  *
  * @param {object} emitted - The `system` block, already built.
  * @param {readonly object[]} fields - The type's field declaration.
@@ -155,10 +157,18 @@ export function reduceAddressFields(emitted, fields, vocabulary = {}) {
     for (const field of addressFields(fields)) {
         const value = getFrontmatter(emitted, field.to, undefined);
         const reduced = reduceOne(value, field, vocabulary, findings);
-        if (reduced !== undefined) setPath(emitted, field.to, reduced);
+        if (reduced === OMITTED) setPath(emitted, field.to, null);
+        else if (reduced !== undefined) setPath(emitted, field.to, reduced);
     }
     return findings;
 }
+
+/**
+ * What {@link readOne} returns for a target with no published Item UUID: the
+ * value is left out of the document, because a UUID field holding an Address
+ * names nothing Foundry can open.
+ */
+const OMITTED = Symbol("omitted");
 
 /**
  * Reduce one field's value, by the shape its position holds.
@@ -187,16 +197,22 @@ function reduceOne(value, field, vocabulary, findings) {
             const code = read(written);
             // The first standing stands, so the emitted map does not depend on
             // which key the reduction reached first.
-            if (code !== undefined && !Object.hasOwn(out, code)) out[code] = standing;
+            if (code !== undefined && code !== OMITTED && !Object.hasOwn(out, code))
+                out[code] = standing;
         }
         return out;
     }
 
     if (shape === "items") {
         if (!Array.isArray(value)) return undefined;
-        return value.map((written) => {
+        return value.flatMap((written) => {
             const actual = position.secretReference ? referenceValue(written) : written;
-            return read(actual) ?? actual;
+            const reduced = read(actual);
+            return (
+                reduced === OMITTED ? []
+                : reduced === undefined ? [actual]
+                : [reduced]
+            );
         });
     }
 
@@ -261,10 +277,10 @@ function readOne(written, field, defaults, seen, findings, shape, vocabulary) {
         const uuid = target?.uuid;
         if (!uuid || !/^Compendium\.[^.]+\.[^.]+\.Item\.[^.]+$/.test(uuid)) {
             report(
-                `\`${key}\` names \`${address}\`, but its exact native Item has no published Item UUID`,
+                `\`${key}\` names \`${address}\`, but its exact native Item has no published Item UUID, so the document leaves the value out`,
                 "compile.address-field-uuid-missing",
             );
-            return undefined;
+            return OMITTED;
         }
         return uuid;
     }

@@ -176,6 +176,7 @@
  * @module engine/art-provenance
  */
 
+import { referenceSeverity } from "./reference-warnings.mjs";
 import zlib from "node:zlib";
 import { ART_SUBJECTS } from "./art-subjects.mjs";
 export { ART_SUBJECTS } from "./art-subjects.mjs";
@@ -3133,7 +3134,7 @@ export function checkProvenance(entries, options = {}) {
             ...(message.includes("hl:subject") && inputs.has(file) ?
                 artSubjectPosition(inputs.get(file))
             :   {}),
-            severity: "error",
+            severity: referenceSeverity(rule),
             ...(rule ? { rule } : {}),
             message,
         });

@@ -865,7 +865,7 @@ ${success ? ': > "$last"' : "exit 1"}
         );
         fs.writeFileSync(
             path.join(dir, "assets", "content", "Gear", "hidden.md"),
-            "---\ntype: weapongear\nshortcode: hidden\nname:\n  full: Hidden Blade\ntags: [gm]\n---\n\n[[weapongear-dagger#missing|broken link]]\n",
+            "---\ntype: weapongear\nshortcode: hidden\nname:\n  full: Hidden Blade\ntags: [gm]\n---\n\n[[weapongear-Dagger|broken link]]\n",
         );
         const result = await buildPdf({ config, configPath, compile: false });
         const companion = result.books.find((book: { id: string }) => book.id === "core_gm");

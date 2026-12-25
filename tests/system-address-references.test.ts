@@ -235,9 +235,10 @@ describe("references authored in a system block", () => {
         () => {
             const result = run("links");
 
-            expect(result.status, result.output).toBe(1);
+            // A warning: the command reports it and exits zero.
+            expect(result.status, result.output).toBe(0);
             expect(result.output).toMatch(
-                /Affiliation\.md:\d+:\d+: error: `sohl\.system\.commonSkills\.1` names .*probemodelzz.*does not resolve/,
+                /Affiliation\.md:\d+:\d+: warning: `sohl\.system\.commonSkills\.1` names .*probemodelzz.*does not resolve/,
             );
             expect(result.output).not.toContain("every address resolves");
         },
@@ -267,7 +268,7 @@ describe("references authored in a system block", () => {
                 ];
                 fs.writeFileSync(configFile, YAML.stringify(config));
                 const result = run(...args);
-                expect(result.status, result.output).toBe(1);
+                expect(result.status, result.output).toBe(0);
                 expect(result.output.match(/\[link\.system-unresolved\]/g)).toHaveLength(1);
                 expect(result.output).toContain("Second.md");
                 expect(result.output).not.toContain("Affiliation.md:");

@@ -41,6 +41,7 @@
  * @module
  */
 
+import { referenceSeverity } from "./reference-warnings.mjs";
 import MarkdownIt from "markdown-it";
 import { assetImageInfoByPathname } from "./art-fields.mjs";
 import { blockTokens } from "./markdown-blocks.mjs";
@@ -910,12 +911,20 @@ function analyseRuns(source, ctx, syntax) {
     const warnings = [];
     const footnotes = footnoteLabels(text);
     /**
+     * Records one finding in `errors`. A finding of an unknown language or
+     * word carries `severity: "warning"`; every other finding is an error and
+     * carries no severity.
+     *
      * @param {{line: number, column: number}} at
      * @param {string} message
      * @param {string} rule - The finding's rule code.
      */
     const report = (at, message, rule) =>
-        errors.push({ line: at.line, column: at.column, message, rule });
+        errors.push(
+            referenceSeverity(rule) === "warning" ?
+                { line: at.line, column: at.column, message, rule, severity: "warning" }
+            :   { line: at.line, column: at.column, message, rule },
+        );
     /** @param {Record<string, string>} values */
     const runKeys = (values) =>
         Object.fromEntries(Object.entries(values).filter(([key]) => RUN_KEYS.includes(key)));

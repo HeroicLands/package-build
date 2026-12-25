@@ -3981,6 +3981,7 @@ one of them a status:
 | `engine/recipe-environment`               | internal  |
 | `engine/reckoning-markers`                | supported |
 | `engine/reference-targets`                | internal  |
+| `engine/reference-warnings`               | internal  |
 | `engine/region-events`                    | supported |
 | `engine/related-pages`                    | internal  |
 | `engine/roman-characters`                 | supported |

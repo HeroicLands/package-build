@@ -67,6 +67,7 @@ import { buildWikilinkIndex, convertWikilinks } from "./wikilinks.mjs";
 // builds word the same defect differently.
 import { linkFindingMessage } from "./wikilink-syntax.mjs";
 import { LINK_REASON_RULES } from "./rules-content-links.mjs";
+import { referenceSeverity } from "./reference-warnings.mjs";
 // The declared tag vocabulary, which is where `draft` is stated. Read
 // from there rather than respelt, so the tag and its one reader cannot drift.
 import { isGmNote, isDraftNote } from "./note-vocabulary.mjs";
@@ -971,11 +972,14 @@ export function buildContentLinkIndex(
  * @param {Array<{line: number, generated: boolean}>} [ctx.lineMap] - Which
  *   authored line each body line came from, from {@link module:engine/content-tables.expandContentTables}.
  * @returns {{markdown: string, unresolved: Array<object>}}
- * @throws {Error} On any link that does not resolve — an unlabelled one, a
- *   target that is not an address, or an address nothing publishes — and on a
- *   body image whose pathname names no file a Foundry install serves. The error
- *   carries `file` and `position`, so a caller reports it in the same form
- *   rather than re-deriving one.
+ * @throws {Error} On any link finding — a target that is not an address, or
+ *   an address nothing publishes — and on a body image whose pathname names no
+ *   file a Foundry install serves. The error carries `file` and `position`, so
+ *   a caller reports it in the same form rather than re-deriving one, and
+ *   `findings`, each with its `severity`, and `partialResult`, the converted
+ *   body. A finding of a
+ *   {@link module:engine/reference-warnings.REFERENCE_WARNING_RULES} rule is a
+ *   warning, and its link renders as a marked label in `partialResult`.
  */
 export function convertNoteWikilinks(
     body,
@@ -1041,7 +1045,7 @@ export function convertNoteWikilinks(
             });
 
     /**
-     * Fails the note, carrying the position for the caller to report.
+     * Records one finding, carrying the position for the caller to report.
      *
      * @param {object} u - The offending link.
      * @param {string} message - What is wrong.
@@ -1059,6 +1063,7 @@ export function convertNoteWikilinks(
             message:
                 at.generated ? `${message} Emitted by the content table on this line.` : message,
             ...(u.rule ? { rule: u.rule } : {}),
+            severity: referenceSeverity(u.rule),
         });
     };
 
@@ -1107,9 +1112,11 @@ export function convertNoteWikilinks(
     }
 
     for (const u of result.unresolved) {
-        // Every class fails, and every class is worded by the shared table,
-        // so an author who ran the pack build first and the link checker second
-        // is told one thing about one mistake.
+        // Every class is reported, and every class is worded by the shared
+        // table, so an author who ran the pack build first and the link checker
+        // second is told one thing about one mistake. A reference that resolves
+        // to nothing is a warning: the link renders its label, marked
+        // unresolved.
         //
         // The note's name is appended rather than woven in: the message is the
         // defect, the name is the context this build can add.

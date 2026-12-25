@@ -28,6 +28,49 @@ repository file, a localization key or template text for the rules of the
 repository checks; see
 [Choose the address](../guides/diagnostic-exceptions.md#choose-the-address).
 
+The rules in the following list report warnings, and every other rule
+reports errors. A warning rule names a reference that is missing,
+unlabelled, unused or unresolved, a figure across notes that does not add
+up, or a content table whose query fails. A warning never fails a build,
+and the output leaves out only the part that needs the missing target. A
+whole-corpus run, such as a nightly build, reports these warnings for an
+author to review.
+
+- `actor.item-model-documentation-unpublished`
+- `actor.item-model-unresolved`
+- `actor.item-predefined-missing`
+- `art.primary-note-missing`
+- `art.referenced-master-missing`
+- `asset.provenance-uncovered`
+- `compile.address-field-uuid-missing`
+- `content.footnote-undefined`
+- `content.footnote-unused`
+- `content.run-language-unknown`
+- `content.run-word-unknown`
+- `frontmatter.address-unresolved`
+- `frontmatter.field-shortcode-unresolved`
+- `frontmatter.social-tie-target-unresolved`
+- `item.model-unresolved`
+- `item.unique-link`
+- `link.ambiguous`
+- `link.stub`
+- `link.system-unresolved`
+- `link.unknown-anchor`
+- `link.unlabelled`
+- `link.unresolved`
+- `place.relation-route-days-mismatch`
+- `place.relation-target-unresolved`
+- `see-also.address-unresolved`
+- `settlement.complete-population`
+- `settlement.reference-government`
+- `settlement.reference-holder`
+- `settlement.reference-location`
+- `settlement.reference-parents`
+- `settlement.reference-polity`
+- `settlement.territorial-ceiling`
+- `settlement.urban-share`
+- `table.sql-query-failed`
+
 | Rule                                             | Owner stages                               | Waivable | Address          | Meaning                                                                                                                           |
 | ------------------------------------------------ | ------------------------------------------ | -------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `actor.anchor-section-misplaced`                 | `compile`                                  | yes      | note             | An anchor that feeds an actor field sits on a top-level heading.                                                                  |
@@ -1418,6 +1461,7 @@ repository checks; see
 | `table.sql-key-table-layout`                     | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | SQL key applies to a dictionary or glossary.                                                                                      |
 | `table.sql-layout-column-required`               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An SQL layout selects its required columns.                                                                                       |
 | `table.sql-layout-invalid`                       | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | SQL layout is recognized.                                                                                                         |
+| `table.sql-query-failed`                         | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An SQL table's query runs without a database error.                                                                               |
 | `table.sql-reference-context`                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An SQL reference has a complete Address context.                                                                                  |
 | `table.sql-reference-invalid`                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An SQL reference is an Address.                                                                                                   |
 | `table.sql-render-column-required`               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An SQL table selects a rendered column.                                                                                           |

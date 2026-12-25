@@ -127,6 +127,11 @@ describe("the declaration matches what a pass actually emits", () => {
         // index, so a fixture that names one has to ship it.
         assets = path.join(tmp, "assets");
         fs.mkdirSync(path.join(assets, "icons", "mystery"), { recursive: true });
+        // The index carries only a file its provenance covers.
+        fs.writeFileSync(
+            path.join(assets, "icons", "mystery", "provenance.yaml"),
+            ["attribution: Tom Rodriguez", "license: CC-BY-SA-4.0"].join("\n"),
+        );
         fs.writeFileSync(path.join(assets, ART_FILE), "webp");
         fs.writeFileSync(
             path.join(content, "Parrot.md"),

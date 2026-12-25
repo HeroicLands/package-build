@@ -77,7 +77,8 @@ import YAML from "yaml";
 
 import { canonicalKey } from "./content-address.mjs";
 import { ART_SUBJECTS } from "./art-subjects.mjs";
-import { formatDiagnostic, positionOfYamlPath } from "./diagnostics.mjs";
+import { emitDiagnostic, formatDiagnostic, positionOfYamlPath } from "./diagnostics.mjs";
+import { isErrorFinding, referenceSeverity } from "./reference-warnings.mjs";
 import { ASSET_SYSTEM, ASSET_TYPES, imageDimensions, isAssetShortcode } from "./asset-types.mjs";
 
 /**
@@ -603,7 +604,7 @@ export function collectAssetRecords(
     // while a reader gets every one at once instead of losing the rest to the
     // first bad filename.
     const report = (rule, file, message) =>
-        findings.push({ rule, file, severity: "error", message });
+        findings.push({ rule, file, severity: referenceSeverity(rule), message });
     const subjectReports = new Set();
 
     for (const { type, root, extensions } of ASSET_TYPES) {
@@ -657,16 +658,20 @@ export function collectAssetRecords(
                     // ancestor walk is not consulted when one is present.
                 :   inheritedProvenance(path.dirname(absPath), rootDir, cache, findings);
 
+            // A file no provenance record covers is a warning, and the index
+            // leaves it out: the stage ships a file only on its attribution
+            // and license, so a reference to it reports as unresolved.
             if (provenance === null) {
                 report(
                     "asset.provenance-uncovered",
                     absPath,
-                    `no provenance record covers this file — add \`${path.basename(absPath)}` +
+                    `no provenance record covers this file, so the build leaves it out — add \`${path.basename(absPath)}` +
                         `${PROVENANCE_SIDECAR_SUFFIX}\` beside it, or a \`${PROVENANCE_FILE}\` ` +
                         `in its directory or one above it up to ${root}/. Every asset states ` +
                         "its attribution, its license and whether it is machine-generated, " +
                         "and the stage ships a file only on those answers",
                 );
+                continue;
             }
 
             if (["image", "icon"].includes(type) && provenance !== null) {
@@ -770,13 +775,16 @@ export function collectAssetRecords(
     }
     records.push(...masterRecords, ...(assetRecords ?? []));
 
-    if (findings.length) {
+    if (!problems)
+        for (const finding of findings) if (!isErrorFinding(finding)) emitDiagnostic(finding);
+    const errors = problems ? findings : findings.filter(isErrorFinding);
+    if (errors.length) {
         if (!problems) {
             // Every finding, each a located diagnostic line, so a tree with a
             // dozen uncovered files is fixed in one pass rather than one
             // rebuild per file.
-            const first = findings[0];
-            const err = new Error(findings.map(formatDiagnostic).join("\n"));
+            const first = errors[0];
+            const err = new Error(errors.map(formatDiagnostic).join("\n"));
             err.file = first.file;
             if (first.line) err.position = { line: first.line, column: first.column };
             /** @type {any} */ (err).located = true;

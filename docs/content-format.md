@@ -514,7 +514,7 @@ every polity. A `sql` fence tests `seatRow IS NOT NULL` to tell a row seat from 
 
 `data.population` on an affiliation counts its members. A polity's separate
 `data.territorial_population` counts inhabitants: listed and noted settlements
-throughout its subordinate chain must not exceed that total. Towns, cities, and metropolises must not exceed the configured urban share, ten percent by default.
+throughout its subordinate chain must not exceed that total. Towns, cities, and metropolises must not exceed the configured urban share, ten percent by default. A total that breaks one of these limits is a warning, and the build carries on.
 A polity requires this total when it has a seat, governs a settlement (a row in its own `data.settlements` or a settlement note naming it as `data.government`), or has subordinate polities. A polity whose `data.seat` is null and which governs no settlement and has no subordinate polities holds no land of its own, such as a clan, a guild or a militia under a kingdom, and needs no territorial total; an empty `data.settlements` list governs nothing.
 Each polity declares at most one superior in `data.parents`.
 Seats count once, and subordinate territorial totals are never added to the

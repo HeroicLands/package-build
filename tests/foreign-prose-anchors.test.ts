@@ -200,16 +200,17 @@ describe("foreign prose anchors from the publisher's fetched metadata", () => {
     });
 
     it(
-        "reports a missing foreign section at each authored link through the CLI",
+        "warns of a missing foreign section at each authored link through the CLI",
         () => {
             const link = "[[pub-note-doc-guide#missing|the section]]";
             const file = reader(`First ${link}.\n\nSecond ${link}.`);
             const result = run(leaf, "links");
-            expect(result.status, result.output).toBe(1);
+            expect(result.status, result.output).toBe(0);
             for (const occurrence of [1, 2]) {
                 const at = positionOfLiteral(fs.readFileSync(file, "utf8"), link, occurrence);
-                expect(result.output).toContain(`Reader.md:${at.line}:${at.column}: error:`);
+                expect(result.output).toContain(`Reader.md:${at.line}:${at.column}: warning:`);
             }
+            expect(result.output).not.toMatch(/: error:/);
             expect(result.output.match(/no section "#missing" is published for it/g)).toHaveLength(
                 2,
             );

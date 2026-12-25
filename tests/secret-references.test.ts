@@ -119,7 +119,7 @@ describe.each(subjects)("$type.$key secret reference", (subject) => {
         const hit = result.find((entry: any) => entry.message.includes("does not resolve"));
         expect(hit).toMatchObject({
             file: note.file,
-            severity: "error",
+            severity: "warning",
             line: note.raw.split("\n").findIndex((line) => line.includes("ref:")) + 1,
         });
         expect(hit?.column).toBeGreaterThan(0);

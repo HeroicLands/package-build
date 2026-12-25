@@ -66,8 +66,11 @@ describe("explicit place government", () => {
                 schemas: ENGINE_NOTE_SCHEMAS,
                 index: { contentPackage: "demo", addressHit: () => null } as any,
             });
+            // A government that names no note is a warning; a malformed one is
+            // an error.
+            const severity = government === "missing" ? "warning" : "error";
             expect(
-                findings.filter((f) => f.severity === "error" && f.message.includes("government")),
+                findings.filter((f) => f.severity === severity && f.message.includes("government")),
             ).not.toEqual([]);
         },
     );

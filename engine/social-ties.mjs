@@ -144,6 +144,7 @@ export function checkSocialTies(note, { index } = {}) {
             } else if (index?.addressHit && !index.addressHit(target)) {
                 findings.push({
                     ...at(sourceKey),
+                    severity: "warning",
                     rule: "frontmatter.social-tie-target-unresolved",
                     message: `data.socialTies target ${target} does not resolve`,
                 });

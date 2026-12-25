@@ -28,7 +28,7 @@ file:line:column: severity: message
 For example:
 
 ```text
-assets/content/Regions/Capital_Nome.md:43:635: error: address [[place-kenbetpat]] resolves to no note — no package publishes it. Fix the shortcode, or declare the package that does as a dependency and run `package-build deps fetch` — in "The Capital Nome".
+assets/content/Regions/Capital_Nome.md:43:635: warning: address [[place-kenbetpat]] resolves to no note — no package publishes it. Fix the shortcode, or declare the package that does as a dependency and run `package-build deps fetch` — in "The Capital Nome".
 ```
 
 That is the same shape every C-family compiler, `tsc` and ESLint already use,
@@ -605,7 +605,7 @@ emitDiagnostic({
   file: "assets/content/Regions/Capital_Nome.md",
   line: 43,
   column: 635,
-  severity: "error",
+  severity: "warning",
   message:
     "address [[place-kenbetpat]] resolves to no note — no package publishes it. " +
     "Fix the shortcode, or declare the package that does as a dependency and " +
@@ -676,14 +676,14 @@ process.exitCode = errors.length ? 1 : 0;
 Running `node parse.mjs` prints:
 
 ```text
-2 error(s), 1 warning(s):
+1 error(s), 2 warning(s):
 
-[error] assets/content/Regions/Capital_Nome.md:43:635 — address [[place-kenbetpat]] resolves to no note — no package publishes it. Fix the shortcode, or declare the package that does as a dependency and run `package-build deps fetch` — in "The Capital Nome".
+[warning] assets/content/Regions/Capital_Nome.md:43:635 — address [[place-kenbetpat]] resolves to no note — no package publishes it. Fix the shortcode, or declare the package that does as a dependency and run `package-build deps fetch` — in "The Capital Nome".
 [warning] assets/content/Regions/Capital_Nome.md:12 — `system.sohl.unemitted` is declared but no builder ever sets it
 [error] assets/content/Regions/Capital_Nome.md — duplicate frontmatter key `name` — the second declaration wins and the first is dead
 ```
 
-and exits `1`, because it saw two `error`-severity diagnostics. The summary
+and exits `1`, because it saw one `error`-severity diagnostic. The summary
 line the emitting process printed to stdout, `3 finding(s) across 1
 note(s).`, never reaches the parser at all — it was never on stderr, and the
 regex would not have matched it if it had been.

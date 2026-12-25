@@ -54,7 +54,7 @@ describe("declared data Address targets", () => {
             expect(
                 findings.some(
                     (finding: any) =>
-                        finding.severity === "error" &&
+                        ["warning", "error"].includes(finding.severity) &&
                         finding.message.includes("does not resolve") &&
                         finding.message.includes(`data.${field.name}`),
                 ),
@@ -120,7 +120,7 @@ describe("declared data Address targets", () => {
         ).toMatchObject({
             file: "/tree/group.md",
             line: 5,
-            severity: "error",
+            severity: "warning",
         });
     });
 

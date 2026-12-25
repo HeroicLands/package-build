@@ -1080,17 +1080,19 @@ export const CONSTRUCTS: Record<string, Construct> = {
     },
 
     "wikilink-unresolved": {
-        summary: "A link to a note no package publishes is an error at the link.",
+        summary: "A link to a note no package publishes is a warning at the link.",
         probe: "[[place-nowhere|a lost place]]",
         probeIn: "lost",
         foundry: {
             sees: [
-                /lore-lost\.md:9:13: error: address \[\[place-nowhere\]\] resolves to no note.* \[link\.unresolved\]$/m,
+                /<!-- page "Introduction"/,
+                /<span class="sohl-unresolved-link" title="Unresolved link: place-nowhere">a lost place<\/span>/,
+                /lore-lost\.md:9:13: warning: address \[\[place-nowhere\]\] resolves to no note.* \[link\.unresolved\]$/m,
             ],
-            absent: [/<!-- page/],
+            absent: [/: error: /],
             of: "lost",
             differs:
-                "Foundry refuses the whole note: it compiles no journal and reports the link as an error.",
+                "Foundry compiles the journal, marks the link as unresolved in the sentence and reports it as a warning.",
         },
         web: {
             sees: [
@@ -1098,7 +1100,7 @@ export const CONSTRUCTS: Record<string, Construct> = {
             ],
             of: "lost",
             differs:
-                "The site keeps the note and marks the link as unresolved in the sentence; the build reports it as an error.",
+                "The site keeps the note and marks the link as unresolved in the sentence; the build reports it as a warning.",
         },
         preview: {
             sees: [
@@ -1118,11 +1120,12 @@ export const CONSTRUCTS: Record<string, Construct> = {
         book: {
             sees: [
                 /The link to a lost place \(unresolved link\) names a note/,
-                /lore-lost\.md:9:13: error: address \[\[place-nowhere\]\] resolves to no note/,
+                /lore-lost\.md:9:13: warning: address \[\[place-nowhere\]\] resolves to no note/,
             ],
+            absent: [/: error: /],
             of: "lost",
             differs:
-                "The book keeps the note and prints the label followed by (unresolved link); the build reports it as an error.",
+                "The book keeps the note and prints the label followed by (unresolved link); the build reports it as a warning.",
         },
     },
 

@@ -116,8 +116,9 @@ describe("the pack compiler locates a body fault at its own column", () => {
             fs.writeFileSync(file, noteFile(INDENTED_FOOTNOTE_PROBLEMS));
             const out = path.join(tmp, "out");
             fs.mkdirSync(out, { recursive: true });
+            // An undefined footnote is a warning, so it reaches `console.warn`.
             const lines: string[] = [];
-            spy = vi.spyOn(console, "error").mockImplementation((line: unknown) => {
+            spy = vi.spyOn(console, "warn").mockImplementation((line: unknown) => {
                 lines.push(String(line));
             });
             const pack = new Probe({ skipDirectories: [], contentBase: content, dest: out });
@@ -125,7 +126,7 @@ describe("the pack compiler locates a body fault at its own column", () => {
             const at = (marker: string) =>
                 lines
                     .filter((line) => line.includes(`footnote [^${marker}]`))
-                    .map((line) => line.slice(0, line.indexOf(": error:")));
+                    .map((line) => line.slice(0, line.indexOf(": warning:")));
             // The body starts on file line 8, two columns in.
             expect(at("z")).toEqual([`${file}:8:15`]);
             expect(at("y")).toEqual([`${file}:10:5`]);
@@ -270,8 +271,13 @@ describe("the pack compiler, the site build and the book agree on one note's fin
             const out = path.join(tmp, "out");
             fs.mkdirSync(out, { recursive: true });
             spy = vi.spyOn(console, "error").mockImplementation(() => {});
+            const warned: string[] = [];
+            const warn = vi
+                .spyOn(console, "warn")
+                .mockImplementation((line: unknown) => warned.push(String(line)));
             const pack = new Probe({ skipDirectories: [], contentBase: content, dest: out });
             await pack.compile();
+            warn.mockRestore();
 
             const page = {
                 kind: "content" as const,
@@ -296,14 +302,31 @@ describe("the pack compiler, the site build and the book agree on one note's fin
             const findings: { severity: string; message: string }[] = [];
             markdownToTypst(BLOCK_AND_FOOTNOTE_PROBLEMS, { findings, file: "Probe.md" });
 
-            // One mistake, one finding: the pack compiler's single `errorCount`
-            // is the sum of both checks' own arrays on the site build, and the
-            // book's two findings match them as a set — never a fault doubled,
-            // never one swallowed by the other.
-            expect(pack.errorCount).toBe(2);
+            // One mistake, one finding: the pack compiler reports the block
+            // fault as its one error and the undefined footnote as its one
+            // warning, the site build holds one of each in its own array, and
+            // the book's two findings match them as a set with the same
+            // severities — never a fault doubled, never one swallowed by the
+            // other.
+            expect(pack.errorCount).toBe(1);
+            expect(warned.filter((line) => line.includes("footnote [^z]"))).toHaveLength(1);
+            expect(warned.filter((line) => line.includes("footnote [^z]"))[0]).toContain(
+                ": warning: ",
+            );
             expect(site.secretErrors).toHaveLength(1);
             expect(site.footnoteErrors).toHaveLength(1);
             expect(findings).toHaveLength(2);
+            expect(
+                findings.map((f) => [
+                    f.message.startsWith("footnote") ? "footnote" : "block",
+                    f.severity,
+                ]),
+            ).toEqual(
+                expect.arrayContaining([
+                    ["block", "error"],
+                    ["footnote", "warning"],
+                ]),
+            );
 
             const asSet = (list: { message: string }[]) => new Set(list.map((f) => f.message));
             const expected = new Set([

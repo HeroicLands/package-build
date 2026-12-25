@@ -258,8 +258,9 @@ describe("provenance resolves per address", () => {
             "icons/anvil.svg": "<svg/>",
         });
         const problems: any[] = [];
-        const [record] = collectAssetRecords(base, { contentPackage: "sohl", problems });
-        expect(record.asset.attribution).toEqual([]);
+        // An uncovered file is left out of the index, with a warning.
+        expect(collectAssetRecords(base, { contentPackage: "sohl", problems })).toEqual([]);
+        expect(problems.map((p) => p.severity)).toEqual(["warning"]);
         expect(problems.map((p) => p.message)).toEqual([
             expect.stringMatching(/no provenance record covers this file/),
         ]);

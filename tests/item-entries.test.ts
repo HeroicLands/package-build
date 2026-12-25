@@ -754,7 +754,7 @@ describe("resolved item defaults in the content index", () => {
                     packSystem: system,
                 });
                 await compiler.prepare();
-                const diagnostics = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
+                const diagnostics = vi.spyOn(compiler, "noteWarn").mockImplementation(() => {});
                 const result: Record<string, unknown> = {};
                 for (const id of order) {
                     const actor = corpus.records.find(
@@ -796,7 +796,7 @@ describe("resolved item defaults in the content index", () => {
                             }),
                         ],
                     ],
-                    errors: 1,
+                    errors: 0,
                 },
             });
             expect(await run(["subject", "second"])).toEqual(alone);

@@ -358,7 +358,7 @@ it.each(["session", "standalone"])(
 );
 
 it.each(["session", "standalone"])(
-    "keeps SQL failure fatal beside a deferred page list in %s mode",
+    "warns about a failed SQL table beside a fatal deferred page list in %s mode",
     async (mode) => {
         const tree = fixture(0, "pageproof");
         write(
@@ -369,15 +369,22 @@ it.each(["session", "standalone"])(
             ),
         );
         const session = await createContentSession({ config: tree.config });
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
         try {
+            // The empty page list is an error and declines the note; the
+            // failed query is a warning.
             await expect(
                 generatePacksJson({
                     config: tree.config,
                     ...(mode === "session" ? { session } : {}),
                 }),
-            ).rejects.toThrow(/missing_column/);
+            ).resolves.toBeGreaterThan(0);
             expect(packDocs(tree.root, "journals")).toEqual({});
+            expect(warn.mock.calls.map(String).join("\n")).toMatch(
+                /warning: .*missing_column.*\[table\.sql-query-failed\]/,
+            );
         } finally {
+            warn.mockRestore();
             await session.dispose();
             fs.rmSync(tree.root, { recursive: true, force: true });
         }

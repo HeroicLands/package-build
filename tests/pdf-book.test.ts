@@ -225,7 +225,7 @@ it(
 );
 
 it(
-    "reports an incomplete GM companion without treating missing stats as a crash",
+    "leaves a failed table out of the GM companion without treating missing stats as a crash",
     () => {
         const dir = makeRepo("content");
         try {
@@ -244,9 +244,13 @@ it(
                 "---\ntype: weapongear\nshortcode: hidden\nname: { full: Hidden }\ntags: [gm]\n---\n\n```sql\nSELECT FROM\n```\n",
             );
             const result = build(dir, "--no-compile");
-            expect(result.status).not.toBe(0);
-            expect(result.out).toContain("[content.table-incomplete]");
-            expect(result.out).toContain("core_gm: book was not written");
+            // A query the database refuses is a warning, and the table is left out.
+            expect(result.status, result.out).toBe(0);
+            expect(result.out).toMatch(
+                /hidden\.md:\d+:\d+: warning: .*\[table\.sql-query-failed\]/,
+            );
+            expect(result.out).not.toContain("[content.table-incomplete]");
+            expect(result.out).not.toContain("core_gm: book was not written");
             expect(result.out).not.toContain("Cannot read properties of null");
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
@@ -556,13 +560,12 @@ it(
             expect(source).toContain("missing gear (unresolved link)");
             expect(source).not.toContain("sohl-draft-link");
             expect(source).not.toContain("sohl-unresolved-link");
-            // An **error**, as the same address is from the pack build and the site
-            // build. The source is written and the compiler still runs — a reader
-            // can see which page the marker is on — and the run fails, because a
-            // reader holding paper is the one who cannot act on the defect.
-            expect(built.status).toBe(1);
+            // A warning, as the same address is from the pack build and the site
+            // build. The source is written, the compiler runs, and the run
+            // succeeds.
+            expect(built.status, built.out).toBe(0);
             expect(built.out).toMatch(
-                /dagger\.md:\d+:\d+: error: address \[\[weapongear-missing\]\] resolves to no note/,
+                /dagger\.md:\d+:\d+: warning: address \[\[weapongear-missing\]\] resolves to no note/,
             );
             // A draft link is not a defect: the note exists and renders marked.
             expect(built.out).not.toMatch(/weapongear-shield.*error/);

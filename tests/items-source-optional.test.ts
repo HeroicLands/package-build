@@ -83,7 +83,7 @@ describe("itemsSourceDirs is optional", () => {
             dest: path.join(dir, "out"),
         });
         const errors: string[] = [];
-        compiler.noteError = (msg: string) => errors.push(msg);
+        compiler.noteWarn = (msg: string) => errors.push(msg);
         compiler.errorCount = 0;
 
         const resolved = compiler.resolveEmbedded(
@@ -96,8 +96,9 @@ describe("itemsSourceDirs is optional", () => {
             "Bandit",
         );
 
+        // A warning: the actor compiles without the item.
         expect(resolved).toBeNull();
-        expect(compiler.errorCount).toBe(1);
+        expect(compiler.errorCount).toBe(0);
         expect(errors).toHaveLength(1);
         expect(errors[0]).toContain("Bandit");
         expect(errors[0]).toContain('no predefined item for "skill:awar"');

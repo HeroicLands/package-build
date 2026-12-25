@@ -405,7 +405,7 @@ describe("prepared content-index publication", () => {
     );
 
     it(
-        "continues to refuse a missing foreign prose section",
+        "warns about a missing foreign prose section",
         () => {
             write(
                 path.join(leaf.config.paths.content, "Reader.md"),
@@ -415,14 +415,14 @@ describe("prepared content-index publication", () => {
                 ),
             );
             const result = run(leaf, "links");
-            expect(result.status, result.output).toBe(1);
-            expect(result.output).toMatch(/Reader\.md:\d+:\d+: error:.*no section "#absent"/);
+            expect(result.status, result.output).toBe(0);
+            expect(result.output).toMatch(/Reader\.md:\d+:\d+: warning:.*no section "#absent"/);
         },
         subprocessTimeout(1),
     );
 
     it(
-        "refuses missing foreign sections on plain targets with zero prose anchors",
+        "warns about missing foreign sections on plain targets with zero prose anchors",
         () => {
             for (const shortcode of ["plain", "unpacked"]) {
                 const target = `pub-note-lore-${shortcode}`;
@@ -454,7 +454,8 @@ describe("prepared content-index publication", () => {
                     expect.objectContaining({ reason: "unknown-anchor", anchor: "absent" }),
                 ]);
                 const checked = run(leaf, "links");
-                expect(checked.status, checked.output).toBe(1);
+                expect(checked.status, checked.output).toBe(0);
+                expect(checked.output).toContain("[link.unknown-anchor]");
             }
         },
         subprocessTimeout(1),
@@ -1139,7 +1140,7 @@ describe("prepared content-index publication", () => {
         }
     });
 
-    it("refuses failed SQL preparation before publishing any relation", async () => {
+    it("prepares a note whose SQL fails, leaving its table out with one warning", async () => {
         const broken = configure("broken");
         write(
             path.join(broken.config.paths.content, "Broken.md"),
@@ -1148,7 +1149,14 @@ describe("prepared content-index publication", () => {
                 "```sql\nSELECT no_such_column FROM notes\n```",
             ),
         );
-        await expect(prepare(broken)).rejects.toThrow(/Broken\.md|no_such_column/);
-        expect(fs.existsSync(broken.config.paths.contentIndex)).toBe(false);
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        try {
+            await expect(prepare(broken)).resolves.toBeTruthy();
+            const lines = warn.mock.calls.map(String).filter((l) => l.includes("Broken.md"));
+            expect(lines).toHaveLength(1);
+            expect(lines[0]).toMatch(/warning: .*no_such_column.*\[table\.sql-query-failed\]/);
+        } finally {
+            warn.mockRestore();
+        }
     });
 });

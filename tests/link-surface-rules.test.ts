@@ -92,13 +92,19 @@ describe("link surface findings", () => {
             compiler.noteError = (message: string, position: any) => {
                 findings.push({ message, ...position });
             };
-            expect(() =>
+            compiler.noteWarn = (message: string, position: any) => {
+                findings.push({ message, ...position, severity: "warning" });
+            };
+            // Both findings are warnings, so the note converts.
+            expect(
                 compiler.convertBody(
                     { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
                     body,
                 ),
-            ).toThrow();
+            ).toContain("sohl-unresolved-link");
             check(findings, "sohl-sohl-skill-clmb");
+            expect(findings.every((f) => f.severity === "warning")).toBe(true);
+            expect(compiler.errorCount).toBe(0);
             compiler.currentNote.absPath = fileB;
             findings.length = 0;
             expect(() =>
@@ -106,7 +112,7 @@ describe("link surface findings", () => {
                     { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Jumping" } },
                     body,
                 ),
-            ).toThrow();
+            ).not.toThrow();
             check(findings, "sohl-sohl-skill-jmp");
             const embeds =
                 "![[image-missing|Missing]]\n![Banner](packagebuild/assets/images/banners/afflictionbnr.webp)\n![Foreign](unknownpkg/assets/thing.webp)";
@@ -228,7 +234,7 @@ describe("link surface findings", () => {
                     { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
                     "```sql\nSELECT name FROM notes\n```",
                 ),
-            ).toThrow();
+            ).not.toThrow();
             const generatedFindings = findings.filter((f) => f.rule === "link.unresolved");
             expect(generatedFindings).toHaveLength(2);
             expect(generatedFindings.every((f) => f.line === 7 && f.column === undefined)).toBe(
@@ -294,7 +300,7 @@ describe("link surface findings", () => {
                         { type: "skill", id: "aaaaaaaaaaaaaaa1", name: { full: "Climbing" } },
                         body,
                     ),
-                ).toThrow();
+                ).not.toThrow();
                 expect(findings).toHaveLength(2);
                 expect(findings.every((f) => !f.address)).toBe(true);
             }

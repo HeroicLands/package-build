@@ -188,7 +188,7 @@ it("answers a cold start, keeps failed output out of service, and recovers on la
     const options = setup();
     const note = path.join(root, "assets/content/Places/portlow.md");
     const source = fs.readFileSync(note, "utf8");
-    fs.writeFileSync(note, source + "\n[[place-missing|Missing]].\n");
+    fs.writeFileSync(note, source + "\n[[place-Missing|Missing]].\n");
     control.wait = new Promise<void>((resolve) => {
         release = resolve;
     });
@@ -221,7 +221,7 @@ it("answers a cold start, keeps failed output out of service, and recovers on la
 
     fs.writeFileSync(
         note,
-        source.replace("full: Portlow", "full: Portlow Town") + "\n[[place-missing|Missing]].\n",
+        source.replace("full: Portlow", "full: Portlow Town") + "\n[[place-Missing|Missing]].\n",
     );
     await expect.poll(() => events.filter((event) => event === "failed").length).toBe(2);
     await served.settled();

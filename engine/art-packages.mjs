@@ -262,11 +262,9 @@ export function collectPackageArtMasters(roots, config, { componentRoots = [], g
  * does not hold.
  *
  * Such a picture is in its package's pinned index but has nothing to render
- * from, so no surface of this package carries it. With `art.archives` or
- * `art.masterRoots` configured, the originals this build was given disagree
- * with the pinned index, and the finding is an error; with neither, it is a
- * warning. A reference to an address the index does not hold is left to the
- * ordinary unresolved-address findings.
+ * from, so no surface of this package carries it. The finding is a warning.
+ * A reference to an address the index does not hold is left to the ordinary
+ * unresolved-address findings.
  *
  * @param {readonly Record<string, any>[]} records - This build's index records.
  * @param {object} options
@@ -285,8 +283,6 @@ export function checkUnmasteredPictures(records, { parsed, config, indexed }) {
             .filter((record) => record.asset && declared.has(record.package))
             .map((record) => renderAddress(readCanonicalKey(record.address.canonical))),
     );
-    const severity =
-        config.art?.archives?.length || config.art?.masterRoots?.length ? "error" : "warning";
     const findings = [];
     for (const [file, note] of parsed) {
         const seen = new Map();
@@ -303,7 +299,7 @@ export function checkUnmasteredPictures(records, { parsed, config, indexed }) {
             findings.push({
                 file,
                 ...positionOfLiteral(note.raw, written, occurrence),
-                severity,
+                severity: "warning",
                 rule: "art.referenced-master-missing",
                 message:
                     `\`${written}\` names ${address}, a picture of \`${readCanonicalKey(address).package}\` ` +

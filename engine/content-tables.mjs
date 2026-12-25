@@ -165,6 +165,21 @@ export function expandContentTables(
             continue;
         }
         const prepared = sqlTables?.[sqlOrdinal++];
+        // A query the database refused is a warning, and the table is left
+        // out: nothing half-built reaches the page.
+        if (close < lines.length && prepared?.rule === "table.sql-query-failed") {
+            errors.push({
+                source,
+                directive: block.join("\n"),
+                reason: `SQL query failed, so the table is left out: ${prepared.reason}`,
+                rule: "table.sql-query-failed",
+                severity: "warning",
+                line: prepared.line ?? i,
+                column: prepared.column ?? indent.length + 1,
+            });
+            i = close;
+            continue;
+        }
         const failure =
             close >= lines.length ? "SQL content table has no closing fence"
             : !prepared ? "SQL content table was not prepared"

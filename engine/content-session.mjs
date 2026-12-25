@@ -12,6 +12,7 @@
  */
 
 /** One invocation's authored sources and context-specific prepared views. */
+import { isErrorFinding } from "./reference-warnings.mjs";
 import { assertSettlementRecords } from "./settlement-tables.mjs";
 import { isNoteRecord, noteFile } from "./index-records.mjs";
 import { buildCompileAudiences, rejectedCorpusNotes } from "./compile-corpus.mjs";
@@ -326,6 +327,14 @@ async function createContentSessionInternal(
                 rule: "content.index-incomplete",
                 message: "the note cannot be included in the content index",
             });
+    }
+    // A warning reaches `problems` from a producer that reports both
+    // severities in one list. It moves to `warnings`, which every command
+    // prints and none fails on.
+    const misfiled = problems.filter((finding) => !isErrorFinding(finding));
+    if (misfiled.length) {
+        problems.splice(0, problems.length, ...problems.filter(isErrorFinding));
+        warnings.push(...misfiled.map((finding) => ({ ...finding, severity: "warning" })));
     }
     const memo = (key, make) => {
         active();

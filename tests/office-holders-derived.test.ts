@@ -279,7 +279,7 @@ describe("a unique item is linked to the places and beings involved", () => {
                     item("")
                         .split("\n")
                         .findIndex((l) => l.includes("unique:")) + 1,
-                severity: "error",
+                severity: "warning",
                 message: expect.stringMatching(/unique item links no place or being/),
             },
         ]);

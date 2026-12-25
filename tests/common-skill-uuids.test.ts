@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+import { isErrorFinding } from "../engine/reference-warnings.mjs";
 import { describe, expect, it } from "vitest";
 import { addressPositions, decodeNoteAddresses } from "../engine/note-addresses.mjs";
 import { ITEM_FIELDS } from "../sohl/item-fields.mjs";
@@ -90,8 +91,13 @@ describe("native UUID field declarations", () => {
             "sohl-sohl-skill-herb",
         ]);
     });
-    it("reports missing, unpublished and non-Item native targets", () => {
-        expect(compileSkills(["missing"]).findings[0].message).toContain("no published Item UUID");
+    it("warns about missing, unpublished and non-Item native targets and leaves them out", () => {
+        const missing = compileSkills(["missing", "sohl-sohl-skill-herb"]);
+        expect(missing.findings).toHaveLength(1);
+        expect(missing.findings[0].message).toContain("no published Item UUID");
+        expect(missing.findings[0].rule).toBe("compile.address-field-uuid-missing");
+        expect(isErrorFinding(missing.findings[0])).toBe(false);
+        expect(missing.emitted.commonSkills).toEqual([foreign]);
         expect(
             compileSkills(["herb"], { referenceTargets: new Map([["world-sohl-skill-herb", {}]]) })
                 .findings[0].message,

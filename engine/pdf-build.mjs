@@ -116,6 +116,7 @@ import { collectContentPages, siteGates, gatesFailed, resolveSitePass } from "./
 import { figureIndexKeys, resolveInfoboxRef } from "./site-index.mjs";
 import { expandContent, expandTables } from "./content-expand.mjs";
 import { linkFindingMessage } from "./wikilink-syntax.mjs";
+import { referenceSeverity } from "./reference-warnings.mjs";
 import {
     positionOfFrontmatterPath,
     positionOfLiteral,
@@ -1999,18 +2000,16 @@ async function buildBook(book, shared) {
             }
             return raw;
         };
-        // An **error**, as it is from the pack build and from the site build. One
-        // authored address that resolves nowhere is one defect, and a reader of
-        // the book is the one reader who cannot act on it: a page printing
-        // `(unresolved link)` has shipped the mistake to somebody holding paper.
-        // The source is written and the compiler still runs, so the finding is a
-        // report on a book that was built, exactly as the site writes its pages
-        // and refuses the run.
+        // The same severity as from the pack build and from the site build. A
+        // reference that resolves to nothing is a warning, and the page prints
+        // the label followed by `(unresolved link)`. A malformed link is an
+        // error. The source is written and the compiler still runs either way,
+        // so the finding is a report on a book that was built.
         for (const err of expanded.findings.links) {
             findings.push({
                 file: page.file,
                 ...positionOfLiteral(noteSource(), err.link, err.occurrence),
-                severity: "error",
+                severity: referenceSeverity(err.rule),
                 // A link finding names a `reason` from the shared table and no
                 // sentence of its own; an embed's directive complaint carries
                 // the sentence instead.

@@ -11,6 +11,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+import { referenceSeverity } from "./reference-warnings.mjs";
 import { parseAddress, renderAddress, hasAnchor } from "./address.mjs";
 import { ASSET_TYPE_NAMES } from "./asset-types.mjs";
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
@@ -90,7 +91,7 @@ export function checkSeeAlso(note, { index, addressContext } = {}) {
             findings.push({
                 file: note.file,
                 ...positionOfFrontmatterPath(note.raw ?? "", ["data", "seeAlso", i, "address"]),
-                severity: "error",
+                severity: referenceSeverity(rule),
                 rule,
                 message: `\`data.seeAlso.${i}.address\` ${reason}`,
             });

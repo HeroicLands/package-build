@@ -124,6 +124,10 @@ describe("a Foundry journal image carries its role and its pixels", () => {
         try {
             const imageDir = path.join(dir, "assets", "images");
             fs.mkdirSync(imageDir, { recursive: true });
+            fs.writeFileSync(
+                path.join(imageDir, "provenance.yaml"),
+                ["attribution: Tom Rodriguez", "license: CC-BY-SA-4.0"].join("\n"),
+            );
             fs.writeFileSync(path.join(imageDir, "map.png"), pngBytes(800, 600));
 
             const render = await freshRenderer(path.join(dir, "package-build.config.yaml"));
@@ -140,6 +144,10 @@ describe("a Foundry journal image carries its role and its pixels", () => {
         try {
             const iconDir = path.join(dir, "assets", "icons");
             fs.mkdirSync(iconDir, { recursive: true });
+            fs.writeFileSync(
+                path.join(iconDir, "provenance.yaml"),
+                ["attribution: Tom Rodriguez", "license: CC-BY-SA-4.0"].join("\n"),
+            );
             fs.writeFileSync(path.join(iconDir, "anvil.svg"), "<svg/>");
 
             const render = await freshRenderer(path.join(dir, "package-build.config.yaml"));

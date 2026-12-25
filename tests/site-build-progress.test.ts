@@ -58,7 +58,7 @@ it(
 );
 
 it(
-    "applies configured exceptions in the site build command without hiding sibling errors",
+    "applies configured exceptions in the site build command without hiding sibling warnings",
     () => {
         const tree = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "site-cli-exception-")));
         try {
@@ -91,10 +91,10 @@ it(
                     .readFileSync(sibling, "utf8")
                     .replace(/shortcode:\s*portlow/, "shortcode: sibling"),
             );
-            const rejected = run();
-            expect(rejected.status).toBe(1);
-            expect(rejected.stderr).toContain("[link.unresolved]");
-            expect(rejected.stderr).toContain("sibling.md");
+            // An unresolved link is a warning: the build writes its pages.
+            const warned = run();
+            expect(warned.status, warned.stderr).toBe(0);
+            expect(warned.stderr).toMatch(/sibling\.md:\d+:\d+: warning: .*\[link\.unresolved\]/);
         } finally {
             fs.rmSync(tree, { recursive: true, force: true });
         }
@@ -128,8 +128,10 @@ it(
 it(
     "keeps located diagnostics on stderr when a build fails",
     () => {
+        // A capital in a link's shortcode is an error, unlike a link to a
+        // note nobody publishes.
         const note = path.join(root, "assets/content/Places/portlow.md");
-        fs.appendFileSync(note, "\n[[place-missing|Missing]].\n");
+        fs.appendFileSync(note, "\n[[place-Missing|Missing]].\n");
         const result = spawnSync(process.execPath, [cli, "site", "build"], {
             cwd: root,
             encoding: "utf8",

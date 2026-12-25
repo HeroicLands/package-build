@@ -18,11 +18,11 @@ An Address names content independently of its filename or folder. Its full form 
 ![[icon-harbor|Harbor emblem]]{float=top-left size=medium}
 ```
 
-The part after `|` is the displayed link text or an embed's alternative text. An empty label uses the target's current name in a regular link and marks an embed decorative. A missing pipe is an error. Search may use `name.full` and the forms a note's `name` lists; authored links use Addresses. The [Address reference](../reference/format-details.md#addresses) explains short forms, package qualification, and ambiguity diagnostics.
+The part after `|` is the displayed link text or an embed's alternative text. An empty label uses the target's current name in a regular link and marks an embed decorative. A missing pipe is a warning, and the link shows its target text marked unresolved. Search may use `name.full` and the forms a note's `name` lists; authored links use Addresses. The [Address reference](../reference/format-details.md#addresses) explains short forms, package qualification, and ambiguity diagnostics.
 
 A link to a note tagged `draft` retains its target and carries a visible draft cue. In a book, the cue reads `(draft)` after the link.
 
-**An address that resolves nowhere is an error on all three surfaces**, worded the same way by each. The pack build refuses the note and produces no pack from it. The site build and the book build write what they can and fail the run: a page marks the link for the reader, and a book sets `(unresolved link)` after its label. The book is written so the page carrying the mistake can be found, not because the mistake is tolerated there.
+**An address that resolves nowhere is a warning on all three surfaces**, worded the same way by each. Every build still writes its output. A journal and a page show the link's label marked unresolved, and a book sets `(unresolved link)` after the label. The same holds for a section the target does not publish, a target with an empty body, and a short address that two packages publish. A corpus grows over time, so a whole-corpus run, such as a nightly build, reports these warnings for an author to review.
 
 An HTML comment is an aside to whoever reads the note next, and no surface shows one — the packs and the website emit it into the HTML, where it stays a comment, and a book leaves it out. Write a `markdownlint` pragma or a note about a quoted passage freely. A comment inside a fence or a code span is an example and is printed as written, and a comment that is never closed is an error.
 

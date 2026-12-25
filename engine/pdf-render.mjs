@@ -62,6 +62,7 @@
  * @module
  */
 
+import { isErrorFinding } from "./reference-warnings.mjs";
 import { escapeInvalidPageBreaks, scanPageBreaks } from "./page-breaks.mjs";
 import { createRenderer } from "./content-render.mjs";
 import { bookDraftNoticePreamble } from "./draft-notice.mjs";
@@ -385,7 +386,7 @@ function reportUnrenderable(source, definitions, opts, original) {
             error.file ?
                 { file: error.file, line: error.line, column: error.column }
             :   linePosition(error.line, error.column, opts),
-            "error",
+            isErrorFinding(error) ? "error" : "warning",
             error.message,
             error,
         );
@@ -450,9 +451,9 @@ function reportUnrenderable(source, definitions, opts, original) {
     for (const error of misplacedFootnoteDefinitions(source))
         report(linePosition(error.line, error.column, opts), "error", error.message, error);
     for (const error of unresolvedFootnoteReferences(source, definitions))
-        report(linePosition(error.line, error.column, opts), "error", error.message, error);
+        report(linePosition(error.line, error.column, opts), "warning", error.message, error);
     for (const error of unusedFootnoteDefinitions(original))
-        report(linePosition(error.line, error.column, opts), "error", error.message, error);
+        report(linePosition(error.line, error.column, opts), "warning", error.message, error);
 }
 
 /**

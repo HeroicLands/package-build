@@ -64,6 +64,7 @@
 const exceptionOccurrences = new WeakMap();
 const refusalExceptionOccurrences = new WeakMap();
 
+import { isErrorFinding } from "./reference-warnings.mjs";
 import { resolveReference } from "./wikilinks.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
@@ -696,7 +697,7 @@ export class BasePackCompiler {
 
     /**
      * Report every finding {@link BasePackCompiler#convertBody} collected
-     * across its passes, and decline the note if there were any.
+     * across its passes, and decline the note if any is an error.
      *
      * Reported directly, one `noteError` per finding, rather than thrown as a
      * single wrapped message: the site build and the book report the same way,
@@ -705,8 +706,12 @@ export class BasePackCompiler {
      * sentinel carries `alreadyReported` so the compile loop's generic catch
      * does not add a fourth, vaguer line on top of the three already said.
      *
-     * @param {readonly {message: string, file?: string, line?: number, column?: number, rule?: string, address?: string}[]} findings
-     * @throws {Error} When `findings` is non-empty, after reporting all of them.
+     * A warning, by its `severity` or by its rule
+     * ({@link module:engine/reference-warnings.isErrorFinding}), is reported as
+     * a warning and neither counts as an error nor declines the note.
+     *
+     * @param {readonly {message: string, file?: string, line?: number, column?: number, rule?: string, address?: string, severity?: "error"|"warning"}[]} findings
+     * @throws {Error} When any finding is an error, after reporting all of them.
      */
     reportConvertBodyFindings(findings) {
         this.externalBodyFindings ??= new Set();
@@ -759,6 +764,19 @@ export class BasePackCompiler {
                         address: owner,
                     });
                 if (suppressed) continue;
+            }
+            if (!isErrorFinding(finding)) {
+                this.noteWarn(finding.message, {
+                    file: finding.file,
+                    line: finding.line,
+                    column: finding.column,
+                    rule: finding.rule,
+                    address:
+                        finding.address === undefined && typeof owner === "string" ?
+                            owner
+                        :   finding.address,
+                });
+                continue;
             }
             retained++;
             if (this.currentNote)
@@ -933,8 +951,9 @@ export class BasePackCompiler {
                 docPack: this.router?.resolveOrNull(fm, "JournalEntry"),
             },
         });
-        // A table the preparation could not answer fails the note on its own,
-        // at the table's line.
+        // A table the preparation could not answer is reported at the table's
+        // line. A query the database refused is a warning, and the table is
+        // left out.
         const { tables } = expanded.findings;
         if (tables.length) {
             const tableFindings = tables.map((table) => ({
@@ -1141,7 +1160,10 @@ export class BasePackCompiler {
      *
      * @param {object} emitted - The `system` block, assembled.
      * @param {readonly object[]} [fields] - The type's field declaration.
-     * @returns {number} How many findings were reported.
+     * A target with no published Item UUID is a warning, and the value is
+     * left out.
+     *
+     * @returns {number} How many errors were reported.
      */
     reduceEmittedAddresses(emitted, fields) {
         const findings = reduceAddressFields(emitted, fields ?? [], {
@@ -1153,13 +1175,18 @@ export class BasePackCompiler {
             foreignReferences: this.linkIndex?.foreignReferences,
         });
         for (const finding of findings) {
-            this.errorCount++;
-            this.noteError(finding.message, {
+            const position = {
                 ...locateFrontmatterKey(this.currentNote?.absPath, finding.key, finding.written),
                 rule: finding.rule,
-            });
+            };
+            if (!isErrorFinding(finding)) {
+                this.noteWarn(finding.message, position);
+                continue;
+            }
+            this.errorCount++;
+            this.noteError(finding.message, position);
         }
-        return findings.length;
+        return findings.filter(isErrorFinding).length;
     }
 
     /**
@@ -1522,17 +1549,21 @@ export class BasePackCompiler {
         // which pass sees the note first.
         if (this.reportsCorpusProblems) {
             for (const problem of this.corpus.problems ?? []) {
-                stats.declined++;
-                this.errorCount++;
                 // Emitted directly rather than through `noteError`, which reads
                 // the file from `currentNote` — the loop has not started, so
-                // there is no current note and the problem carries its own.
+                // there is no current note and the problem carries its own. A
+                // warning is reported and declines nothing.
+                const error = isErrorFinding(problem);
+                if (error) {
+                    stats.declined++;
+                    this.errorCount++;
+                }
                 emitDiagnostic({
                     rule: problem.rule ?? "compile.corpus-problem",
                     file: problem.file,
                     line: problem.line,
                     column: problem.column,
-                    severity: "error",
+                    severity: error ? "error" : "warning",
                     message: problem.message,
                 });
             }

@@ -1243,10 +1243,11 @@ could read it as the court reads it.
 [Lokazor lonak thiruthrimar. lokamen zaron.]{lang=vyl font=semaron-kuriale enc=vylsemaronenc}
 ```
 
-Linting reports the unknown word, at its first character:
+Linting reports the unknown word as a warning, at its first character. The
+warning never fails a build:
 
 ```text
-assets/content/Lore/Oath_Road.md:11:16: error: `thiruthrimar` is not a word of the `vyl` lexicon, a registered name, or a regular form of one; coin it in the lexicon (or register the name) first [content.run-word-unknown]
+assets/content/Lore/Oath_Road.md:11:16: warning: `thiruthrimar` is not a word of the `vyl` lexicon, a registered name, or a regular form of one; coin it in the lexicon (or register the name) first [content.run-word-unknown]
 ```
 
 The word is a coinage. It goes into the dictionary before it is used, so the

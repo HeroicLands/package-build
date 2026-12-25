@@ -680,7 +680,7 @@ describe("a package declared `contentIndex: false`, in all three", () => {
 /*  The command line                                                      */
 /* ---------------------------------------------------------------------- */
 
-describe("`package-build links` refuses a tree with an unresolved address", () => {
+describe("`package-build links` warns about an unresolved address", () => {
     /**
      * A throwaway consumer repository: the smallest configuration that
      * resolves, plus a content tree with one dead address.
@@ -725,20 +725,20 @@ describe("`package-build links` refuses a tree with an unresolved address", () =
     }
 
     it(
-        "exits non-zero, with a compiler-parseable diagnostic naming note and link",
+        "exits zero, with a compiler-parseable warning naming note and link",
         () => {
             const { code, shown } = links(repo("See [[skill-nosuch|Nothing]] here."));
-            expect(code).not.toBe(0);
-            // `file:line:column: error: message`, the path starting the line.
+            expect(code).toBe(0);
+            // `file:line:column: warning: message`, the path starting the line.
             const line = shown
                 .split("\n")
-                .find((l) => l.includes("skill-nosuch") && l.includes("error:"));
+                .find((l) => l.includes("skill-nosuch") && l.includes("warning:"));
             expect(line).toBeDefined();
             // The path may be relative or absolute — a temporary directory reached
             // through a symlink relativizes to neither cleanly — but it starts the
             // line either way, which is the rule a parser depends on.
             expect(line).toMatch(
-                /^\S*assets\/content\/Skills\/Jumping\.md:\d+:\d+: error: .*skill-nosuch/,
+                /^\S*assets\/content\/Skills\/Jumping\.md:\d+:\d+: warning: .*skill-nosuch/,
             );
         },
         SUBPROCESS_TEST_TIMEOUT,

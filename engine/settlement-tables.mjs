@@ -12,6 +12,7 @@
  */
 
 /** Indexed polity settlement facts, validation and shared table markup. @module */
+import { referenceSeverity } from "./reference-warnings.mjs";
 import { isSecretReference, referenceValue } from "./secret-references.mjs";
 import { glossaryName } from "./culture-reach.mjs";
 import { assertSiteRecords } from "./site-tables.mjs";
@@ -660,7 +661,7 @@ export function checkSettlementTables(
     const fm = fmOf(note);
     const findings = [];
     const noteAddress = settlementNoteAddress(note, index.contentPackage);
-    const report = (rule, label, path, message, severity = "error") => {
+    const report = (rule, label, path, message, severity = referenceSeverity(rule)) => {
         let at = Array.isArray(path) ? {} : path;
         if (Array.isArray(path))
             for (let length = path.length; length; length--) {

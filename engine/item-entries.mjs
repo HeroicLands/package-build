@@ -39,6 +39,7 @@
  * @module
  */
 
+import { referenceSeverity } from "./reference-warnings.mjs";
 import { canonicalKey, isAddressTuple, parseAddress, readCanonicalKey } from "./address.mjs";
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
 import { isPlainMap } from "./data-keys.mjs";
@@ -58,7 +59,7 @@ function finding(rule, note, path, message, key = false) {
     return {
         file: note.file,
         ...positionOfFrontmatterPath(note.raw ?? "", path, { key }),
-        severity: "error",
+        severity: referenceSeverity(rule),
         rule,
         message,
     };

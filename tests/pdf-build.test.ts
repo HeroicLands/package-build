@@ -460,7 +460,7 @@ describe("buildPdf image findings", () => {
         expect(
             invalid.findings.some(
                 (finding) =>
-                    finding.severity === "error" &&
+                    finding.severity === "warning" &&
                     finding.message.includes('no section "#missing"'),
             ),
         ).toBe(true);

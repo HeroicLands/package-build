@@ -18,6 +18,7 @@ import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs
 import { EXCEPTION_SUBJECTS } from "../engine/diagnostic-rules.mjs";
 import { formatGenerated } from "../engine/format-generated.mjs";
 import { formatDiagnostic } from "../engine/diagnostics.mjs";
+import { REFERENCE_WARNING_RULES } from "../engine/reference-warnings.mjs";
 
 /** Renders the diagnostic rule registry as the generated reference page. */
 export function renderDiagnosticRules(registry) {
@@ -58,6 +59,16 @@ export function renderDiagnosticRules(registry) {
         "repository file, a localization key or template text for the rules of the",
         "repository checks; see",
         "[Choose the address](../guides/diagnostic-exceptions.md#choose-the-address).",
+        "",
+        "The rules in the following list report warnings, and every other rule",
+        "reports errors. A warning rule names a reference that is missing,",
+        "unlabelled, unused or unresolved, a figure across notes that does not add",
+        "up, or a content table whose query fails. A warning never fails a build,",
+        "and the output leaves out only the part that needs the missing target. A",
+        "whole-corpus run, such as a nightly build, reports these warnings for an",
+        "author to review.",
+        "",
+        ...[...REFERENCE_WARNING_RULES].sort().map((code) => `- \`${code}\``),
         "",
         "| Rule | Owner stages | Waivable | Address | Meaning |",
         "| --- | --- | --- | --- | --- |",

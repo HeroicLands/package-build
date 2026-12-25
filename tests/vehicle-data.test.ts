@@ -262,9 +262,12 @@ it("resolves vehicle references through local and dependency indexes", async () 
                         found.length,
                         `${origin} ${key} ${value} ${JSON.stringify(problems)}`,
                     ).toBe(valid ? 0 : 1);
+                    // A target that resolves to nothing is a warning; one that
+                    // resolves to the wrong kind of note is an error.
                     if (!valid)
                         expect(found[0]).toMatchObject({
-                            severity: "error",
+                            severity:
+                                /does not resolve/.test(found[0].message) ? "warning" : "error",
                             line: expect.any(Number),
                             message: expect.stringContaining(key),
                         });
