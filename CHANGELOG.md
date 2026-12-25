@@ -1,5 +1,13 @@
 # @heroiclands/package-build
 
+## 25.13.30
+
+**Builds and commands**
+
+- A package author sees each artwork archive downloaded once across builds, and `package-build cache prune` clears archives unused for 3 days.
+- Builds of one host share a single artwork cache, set by `PACKAGE_BUILD_CACHE_DIR`, and a build or a prune never removes a directory another build is reading.
+- A package author finds that the build ships only the icons the package names, each credited with its creator, licence and source.
+
 ## 25.13.29
 
 **Content and notes**
