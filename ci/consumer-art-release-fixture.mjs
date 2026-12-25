@@ -449,7 +449,13 @@ try {
             assert.ok(receipt.cold.references.length > 0);
             assert.deepEqual(receipt.cold, receipt.warm);
             assert.equal(receipt.coldArchiveRequests.length, 1);
-            assert.equal(requests.filter((url) => url.endsWith(".zip")).length, 1);
+            // The proof downloads its own inventory copy outside the cache, and the
+            // cold build downloads the ZIP once more; the warm build downloads none.
+            assert.equal(
+                requests.filter((url) => url.endsWith(".zip")).length,
+                2,
+                "one inventory download and one cold-build download of the ZIP",
+            );
             assert.match(receipt.consumerGitTreeSha256, /^[a-f0-9]{64}$/);
             assert.match(receipt.postInstallWorkingSourceSha256, /^[a-f0-9]{64}$/);
         }
