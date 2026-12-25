@@ -268,13 +268,12 @@ release runs in two halves, one on each:
    Gitea is switched on by the repository variable `HL_RELEASE_ENABLED`.
 2. **Publish, on GitHub.** The push mirror carries the tag to GitHub, where it
    starts the **Publish to npm** workflow, `.github/workflows/release.yml`, the
-   only workflow GitHub runs. A read-only job runs the full test suite on the
-   tagged commit. After it passes, a separate job publishes through npm Trusted
+   only workflow GitHub runs. Its single job publishes through npm Trusted
    Publishing with provenance and creates the GitHub Release from the version's
-   changelog section. If the test job fails because of a transient or environment
-   problem, rerun the failed GitHub workflow on the same tag. For a real test
-   failure, fix `main` and release the next patch; leave the failed version
-   unpublished.
+   changelog section. The full test suite has already passed on the pull
+   request and on the Version Packages pull request, which carries the same
+   tree, so the tag runs no tests. If the job fails because of a transient or
+   environment problem, rerun the failed GitHub workflow on the same tag.
 
 The release stamps its milestone on the pull requests it contains. The manual
 workflow `.gitea/workflows/release-milestones.yml` runs that step by hand: a
