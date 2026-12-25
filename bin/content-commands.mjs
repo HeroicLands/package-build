@@ -268,7 +268,8 @@ const EXCEPTION_SITE_STAGE = Symbol("exception site stage");
 /**
  * Summarize a command's exception use and report its audit: the suppression
  * count of every exception, then the unmatched and unused exceptions among
- * those whose rules' owner stages all finished in the run.
+ * those whose rules' owner stages all finished in the run, as warnings that
+ * leave the exit status alone.
  *
  * @param {import("../engine/exception-run.mjs").ExceptionRun} run - The command's exception run.
  * @param {object} config - Resolved configuration.
@@ -280,7 +281,6 @@ function reportExceptionRun(run, config) {
     const file = configSourcePath(config) ?? packConfigPath();
     for (const diagnostic of exceptionAuditFindings(findings, config, file))
         emitDiagnostic(diagnostic);
-    if (findings.length) process.exitCode = 1;
 }
 
 /**
@@ -2833,11 +2833,12 @@ function contentIndexCommand() {
         },
         handler: async (argv) => {
             let session;
+            let config;
+            let localRun;
             try {
-                const config =
-                    argv[CONTENT_SESSION]?.config ?? argv[CONTENT_CONFIG] ?? loadPackConfig();
+                config = argv[CONTENT_SESSION]?.config ?? argv[CONTENT_CONFIG] ?? loadPackConfig();
                 const contentBase = argv.root ?? config.paths.content;
-                const localRun =
+                localRun =
                     config.exceptions?.length && !argv[CONTENT_SESSION] ?
                         createExceptionRun({
                             runId: createExceptionRunId(),
@@ -2876,6 +2877,10 @@ function contentIndexCommand() {
                             `(${written.rows} ${relation} rows)`,
                     );
                 log.info(indexTimings(session.timings.snapshot().stages));
+                // An index of the whole content tree completes the `index`
+                // stage; an index of a narrower root leaves its exceptions
+                // unaudited.
+                if (localRun && argv.root === undefined) finishExceptionStages(localRun, ["index"]);
                 return true;
             } catch (err) {
                 reportContentFailure(err, argv);
@@ -2883,6 +2888,7 @@ function contentIndexCommand() {
                 return false;
             } finally {
                 if (!argv[CONTENT_SESSION]) await session?.dispose();
+                if (localRun) reportExceptionRun(localRun, config);
             }
         },
     };

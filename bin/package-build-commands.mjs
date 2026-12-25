@@ -1085,9 +1085,9 @@ function langHardcoded(config) {
     exceptions.stage.finish();
     const report = exceptions.report();
     for (const line of report.summary) console.log(line);
-    const audited = reportFindings(report.findings, {});
+    reportFindings(report.findings, {});
 
-    if (literals || broken || audited) {
+    if (literals || broken) {
         if (literals) {
             console.error(
                 `\npackage-build: ${literals} user-visible literal(s) are not ` +

@@ -396,6 +396,52 @@ describe("exception auditing in a full content run", () => {
         },
         subprocessTimeout(3),
     );
+    it(
+        "reports the exception audit of content-index once for complete, partial and failed runs",
+        () => {
+            const input = fixture(8);
+            try {
+                const config = YAML.parse(fs.readFileSync(input.configFile, "utf8"));
+                config.exceptions = [
+                    {
+                        rule: "content.culture-conflict",
+                        address: "place-absent",
+                        reason: "Example.",
+                    },
+                ];
+                write(input.configFile, YAML.stringify(config));
+                const run = (args: string[]) =>
+                    spawnSync(process.execPath, [CLI, "content-index", ...args], {
+                        cwd: input.root,
+                        env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                        encoding: "utf8",
+                    });
+                const totals = (output: string) =>
+                    output.split("\n").filter((line) => line.includes("Exceptions suppressed"));
+                const complete = run([]);
+                const output = `${complete.stdout ?? ""}${complete.stderr ?? ""}`;
+                expect(totals(output), output).toHaveLength(1);
+                // The rule has owner stages besides `index`, so content-index
+                // alone does not audit the entry.
+                expect(output).not.toContain("[config.exception-");
+                expect(complete.status, output).toBe(0);
+                const partial = run([input.config.paths.content]);
+                const partialOutput = `${partial.stdout ?? ""}${partial.stderr ?? ""}`;
+                expect(totals(partialOutput), partialOutput).toHaveLength(1);
+                expect(partialOutput).not.toContain("[config.exception-");
+                expect(partial.status, partialOutput).toBe(0);
+                fs.rmSync(input.config.paths.content, { recursive: true, force: true });
+                const missing = run([]);
+                const missingOutput = `${missing.stdout ?? ""}${missing.stderr ?? ""}`;
+                expect(totals(missingOutput), missingOutput).toHaveLength(1);
+                expect(missingOutput).not.toContain("[config.exception-");
+                expect(missing.status, missingOutput).not.toBe(0);
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        subprocessTimeout(3),
+    );
     it.each(["index", "compile"])(
         "uses the shared tracker in the %s publication path",
         (target) => {
@@ -527,7 +573,7 @@ describe("exception auditing in a full content run", () => {
         SUBPROCESS_TEST_TIMEOUT,
     );
     it(
-        "reports an unmatched address after all content stages complete",
+        "warns once about an unmatched address after all content stages complete and passes",
         () => {
             const input = fixture(8);
             try {
@@ -546,8 +592,14 @@ describe("exception auditing in a full content run", () => {
                     },
                 );
                 const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
-                expect(result.status, output).not.toBe(0);
-                expect(output).toContain("[config.exception-unmatched]");
+                expect(result.status, output).toBe(0);
+                const warnings = output
+                    .split("\n")
+                    .filter((line) => line.includes("[config.exception-unmatched]"));
+                expect(warnings).toHaveLength(1);
+                expect(warnings[0]).toContain(
+                    'warning: exception "place-absent" matches no note [config.exception-unmatched]',
+                );
             } finally {
                 fs.rmSync(input.root, { recursive: true, force: true });
             }
@@ -574,8 +626,10 @@ describe("exception auditing in a full content run", () => {
                     },
                 );
                 const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
-                expect(result.status, output).not.toBe(0);
-                expect(output).toContain("[config.exception-unused]");
+                expect(result.status, output).toBe(0);
+                expect(output).toContain(
+                    'warning: unused exception for settlement.notes at "lore-n0" [config.exception-unused]',
+                );
                 expect(output).not.toContain("[config.exception-unmatched]");
                 expect(output).toContain(
                     "Exception settlement.notes at lore-n0 suppressed 0 finding(s).",
@@ -723,7 +777,7 @@ describe("exception auditing in a standalone lint", () => {
                 expect(output).toContain("Note0.md");
                 expect(output).toContain("[config.exception-unused]");
                 expect(output).not.toContain("[config.exception-unmatched]");
-                expect(status, output).not.toBe(0);
+                expect(status, output).toBe(0);
             } finally {
                 fs.rmSync(input.root, { recursive: true, force: true });
             }
@@ -824,7 +878,7 @@ describe("exception auditing in a standalone lint", () => {
                 ]);
                 const full = runCli(input, ["lint"]);
                 expect(full.output).toContain("[config.exception-unused]");
-                expect(full.status, full.output).not.toBe(0);
+                expect(full.status, full.output).toBe(0);
                 const partial = runCli(input, ["lint", "--no-references"]);
                 expect(partial.output).not.toContain("[config.exception-");
                 expect(partial.output).toContain(
@@ -886,7 +940,7 @@ describe("exception auditing in a standalone compile", () => {
                 ]);
                 const full = runCli(input, ["package", "compile"]);
                 expect(full.output).toContain("[config.exception-unused]");
-                expect(full.status, full.output).not.toBe(0);
+                expect(full.status, full.output).toBe(0);
                 const partial = runCli(input, ["package", "compile", "journals"]);
                 expect(partial.output).not.toContain("[config.exception-");
                 expect(partial.status, partial.output).toBe(0);

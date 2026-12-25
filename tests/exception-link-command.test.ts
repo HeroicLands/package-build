@@ -82,7 +82,7 @@ describe("link exceptions", () => {
                 });
                 const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
                 expect(output).toContain("[config.exception-unused]");
-                expect(result.status, output).not.toBe(0);
+                expect(result.status, output).toBe(0);
                 if (args[0] !== "links") return;
                 const partial = spawnSync(
                     process.execPath,

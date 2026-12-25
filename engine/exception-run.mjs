@@ -117,12 +117,13 @@ export function configuredGuardRules(config) {
  * diagnostics for audit findings, positioned on the entry's `address` in the
  * configuration file when the configuration was read from one. An unmatched
  * entry is reported as matching no subject of its rule's kind: no note, or no
- * npm script, repository file, localization key or template text.
+ * npm script, repository file, localization key or template text. Both are
+ * warnings: a stale entry is housekeeping and never fails the run.
  *
  * @param {{index: number, kind: "unmatched-address"|"unused-exception"}[]} findings - Audit findings.
  * @param {{exceptions: readonly {rule: string, address: string}[]}} config - Resolved configuration.
  * @param {string} [file] - The configuration file; defaults to the file the configuration was read from.
- * @returns {{file?: string, line?: number, column?: number, severity: "error", rule: string, message: string}[]} Diagnostics ready to emit.
+ * @returns {{file?: string, line?: number, column?: number, severity: "warning", rule: string, message: string}[]} Diagnostics ready to emit.
  */
 export function exceptionAuditFindings(findings, config, file = configSourcePath(config)) {
     let source = "";
@@ -144,7 +145,7 @@ export function exceptionAuditFindings(findings, config, file = configSourcePath
                 key: true,
                 expectedValue: entry.address,
             }),
-            severity: /** @type {const} */ ("error"),
+            severity: /** @type {const} */ ("warning"),
             rule: unmatched ? "config.exception-unmatched" : "config.exception-unused",
             message:
                 unmatched ?
@@ -399,7 +400,7 @@ export async function runCoordinatedExceptions({
         externalRules,
         snapshots,
     });
-    return { exitCode: exitCode || (audit.findings.length ? 1 : 0), ...audit };
+    return { exitCode, ...audit };
 }
 
 /**

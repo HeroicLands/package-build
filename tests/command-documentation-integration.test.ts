@@ -229,7 +229,7 @@ describe("command documentation integration", () => {
                     file,
                     line: 9,
                     column: 5,
-                    severity: "error",
+                    severity: "warning",
                     rule: "config.exception-unmatched",
                     message: 'exception "missing" matches no npm script',
                 },

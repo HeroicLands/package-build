@@ -2528,12 +2528,11 @@ for (const finding of check(notes))
   if (!guard.suppress({ rule: finding.rule, address: finding.address })) report(finding);
 const { findings } = await guard.finish();
 for (const diagnostic of findings) emitDiagnostic(diagnostic);
-if (findings.length) process.exitCode = 1;
 ```
 
 `suppress` throws for a rule the guard does not own. Run on its own, `finish()`
 resolves to the `config.exception-unmatched` and `config.exception-unused`
-diagnostics for the entries whose rules this guard owns, located on the entry's
+warnings for the entries whose rules this guard owns, located on the entry's
 `address` in the configuration file; entries for other rules are not audited.
 Launched by `content run|build --guard <name>=<module>` or by
 `runCoordinatedExceptions`, the guard sends its use to the coordinator, which

@@ -2808,12 +2808,13 @@ A full `content run index lint links compile` or `content build` therefore
 audits every entry whose rule package-build owns, except the rules owned by
 `site`, `preview` or `pdf`, which only `site build` or `pdf` audits, the rules
 of the repository checks, which only their own command audits, and the rules of
-a guard, which only that guard audits. An audit finding is an error,
-positioned on the entry's `address` in `package-build.config.yaml`:
+a guard, which only that guard audits. An audit finding is a warning,
+positioned on the entry's `address` in `package-build.config.yaml`. A warning
+does not fail the command:
 
 ```text
-package-build.config.yaml:3:5: error: exception "affiliation-towncouncil" matches no note [config.exception-unmatched]
-package-build.config.yaml:6:5: error: unused exception for settlement.notes at "place-north*" [config.exception-unused]
+package-build.config.yaml:3:5: warning: exception "affiliation-towncouncil" matches no note [config.exception-unmatched]
+package-build.config.yaml:6:5: warning: unused exception for settlement.notes at "place-north*" [config.exception-unused]
 ```
 
 A stage does not finish when the command stops early. `lint` does not finish

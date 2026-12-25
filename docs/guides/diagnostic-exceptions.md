@@ -218,11 +218,11 @@ matches nothing is a mistyped or stale pattern. An entry that matches its
 subjects but suppresses nothing waives a rule they do not break: notes for most
 rules, or the npm scripts, repository files, localization keys or template texts
 the command and localization checks read. Both mean the
-entry does no work, and both fail the command:
+entry does no work. Both are warnings, and neither fails the command:
 
 ```text
-package-build.config.yaml:3:5: error: exception "affiliation-towncouncil" matches no note [config.exception-unmatched]
-package-build.config.yaml:6:5: error: unused exception for settlement.notes at "place-north*" [config.exception-unused]
+package-build.config.yaml:3:5: warning: exception "affiliation-towncouncil" matches no note [config.exception-unmatched]
+package-build.config.yaml:6:5: warning: unused exception for settlement.notes at "place-north*" [config.exception-unused]
 ```
 
 Delete the entry, correct its address, or fix the rule it names.
@@ -349,14 +349,13 @@ if (
 
 const { findings } = await guard.finish();
 for (const finding of findings) console.error(formatDiagnostic(finding));
-if (findings.length) process.exitCode = 1;
 ```
 
 `createExceptionGuard` loads the package configuration itself, so the script
 reads `exceptions` and `guards` from the same file as everything else.
 `suppress` returns true when an entry covers the finding, and the guard then
-drops the finding. `finish()` resolves to the audit diagnostics of the guard's
-own rules, which the script prints and counts toward its exit code.
+drops the finding. `finish()` resolves to the audit warnings of the guard's
+own rules. The script prints them and leaves its exit code alone.
 
 ### Run a guard on its own
 

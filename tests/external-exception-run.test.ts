@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import YAML from "yaml";
-import { runCoordinatedExceptions } from "../engine/exception-run.mjs";
+import { exceptionAuditFindings, runCoordinatedExceptions } from "../engine/exception-run.mjs";
 import { fixture, note, write } from "./content-session-fixture.js";
 import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
 
@@ -82,7 +82,22 @@ describe("coordinated exception runs", () => {
                 expect(result.findings).toEqual(
                     suppress ? [] : [{ index: 0, kind: "unused-exception" }],
                 );
-                expect(result.exitCode).toBe(suppress ? 0 : 1);
+                expect(result.exitCode).toBe(0);
+                expect(
+                    exceptionAuditFindings(result.findings, { exceptions: [entry] }).map(
+                        ({ severity, rule, message }) => ({ severity, rule, message }),
+                    ),
+                ).toEqual(
+                    suppress ?
+                        []
+                    :   [
+                            {
+                                severity: "warning",
+                                rule: "config.exception-unused",
+                                message: 'unused exception for coverage.homed-being at "lore-n1"',
+                            },
+                        ],
+                );
                 expect(
                     fs.readFileSync(path.join(input.root, "build/sql-timings.txt"), "utf8"),
                 ).toMatch(/^SQL timings\naudience all: /);

@@ -144,12 +144,12 @@ describe("a guard run on its own", () => {
         const { findings } = await guard.finish();
         expect(findings).toEqual([
             {
-                severity: "error",
+                severity: "warning",
                 rule: "config.exception-unused",
                 message: 'unused exception for spelling.unknown-word at "lore-unused"',
             },
             {
-                severity: "error",
+                severity: "warning",
                 rule: "config.exception-unmatched",
                 message: 'exception "lore-absent" matches no note',
             },
@@ -178,7 +178,7 @@ describe("a guard run on its own", () => {
         coverage.registerNotes(["acme-note-lore-word"]);
         expect((await coverage.finish()).findings).toEqual([
             {
-                severity: "error",
+                severity: "warning",
                 rule: "config.exception-unmatched",
                 message: 'exception "lore-absent" matches no note',
             },
@@ -224,7 +224,7 @@ describe("a consumer guard under the coordinator", () => {
         const guard = path.join(root, "spelling-guard.mjs");
         write(
             guard,
-            `import {createExceptionGuard} from ${JSON.stringify(moduleUrl)};\nconst guard=createExceptionGuard({name:"spelling"});\nguard.registerNotes(["sessionproof-note-lore-n1"]);\nif(process.env.SUPPRESS==="1"&&!guard.suppress({rule:"spelling.unknown-word",address:"sessionproof-note-lore-n1"})) process.exitCode=1;\nconst {findings}=await guard.finish();\nif(findings.length) process.exitCode=1;\n`,
+            `import {createExceptionGuard} from ${JSON.stringify(moduleUrl)};\nconst guard=createExceptionGuard({name:"spelling"});\nguard.registerNotes(["sessionproof-note-lore-n1"]);\nif(process.env.SUPPRESS==="1"&&!guard.suppress({rule:"spelling.unknown-word",address:"sessionproof-note-lore-n1"})) process.exitCode=1;\nawait guard.finish();\n`,
         );
         return { data, guard };
     }
@@ -253,7 +253,7 @@ describe("a consumer guard under the coordinator", () => {
     );
 
     it(
-        "runs the guard from the command line and reports an unused exception",
+        "runs the guard from the command line, warns about an unused exception and passes",
         () => {
             const input = fixture(8);
             try {
@@ -278,9 +278,9 @@ describe("a consumer guard under the coordinator", () => {
                     },
                 );
                 const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
-                expect(result.status, output).toBe(1);
+                expect(result.status, output).toBe(0);
                 expect(output).toContain(
-                    'unused exception for spelling.unknown-word at "lore-n1" [config.exception-unused]',
+                    'warning: unused exception for spelling.unknown-word at "lore-n1" [config.exception-unused]',
                 );
             } finally {
                 fs.rmSync(input.root, { recursive: true, force: true });
