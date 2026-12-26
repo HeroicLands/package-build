@@ -127,28 +127,21 @@ from those references. See [place governments](docs/authoring/frontmatter.md#pla
 
 Government and seat fields also accept `{ref: Address, secret: true}`. Public fields omit these relationships; local GM output retains their actual targets. The published dependency index includes GM-tagged notes and their companion identities. See [private governments and seats](docs/authoring/frontmatter.md#private-governments-and-seats).
 
-A being lists the items it has, and a culture lore note the items its people
-typically carry, in `data.items`. An entry is `{key?, model?, name?, img?, kind?,
-chance?, system?: {subType?, quantity?, weight?}}`; with `model` alone, an item
-note supplies the rest, and without `model` the entry states `name` and `kind`
-and defines the item inline. `kind` is one of `weapon`, `armor`, `clothing`,
-`container`, `miscgear`, `projectile`, `concoction`, `elixir`, `potion`, `simples`, `disease`, `poisontoxin`,
-`maladiction`, `physcond`, `quirk`, `disorder`, `privation`, `fear`, `language`,
-`script`, `arcaneability`, `spell`, `psychicgift`, `incantation` or
-`divination`. A note model belongs to the local setting or a directly or transitively required module.
-An actor can also name an Item by its system Address in either list. A `key` is unique
-within `data.items` and within each system's `items` list. An item note
-(`weapongear`, `armorgear`, `containergear`, `miscgear`, `projectilegear`,
-`concoctiongear`, `affliction`, `trauma` or `mysticalability`) states the same
-shape in its `data` block with `kind` required. See
+A being lists the items it has in `data.items`, and a culture lore note lists
+the items its people typically carry. Each entry states a required `key`. It
+names an item note by its `note` Address in `model`, or it defines an item inline
+with `name` and `type`. Its `data` holds game-neutral values over the note's,
+such as `weight`, `value` and `quantity`. A `sohl`, `hm3` or `dnd5e` block holds
+the Item `type`, `img` and `system` values for that system. A system gets the
+item only when the model note or the entry carries that system's block, and an
+empty block such as `sohl: {}` is enough. Attributes and armor locations belong
+only in a system's own `items` list. A membership in an affiliation is
+written in `data.affiliations`. See
 [items in a note](docs/reference/format-details.md#items-in-a-note).
 
-For each actor, `data.items` sets the initial order. The actor's system list
-replaces a whole entry in place when the keys match. Other system entries append
-in authored order. Either list can name a model from the system's item catalogue
-or build an item from a local or required module's item note. Each entry takes
-defaults from its own model. A shared model naming a system document applies
-only to that system.
+For each actor, `data.items` sets the initial order. An entry in the actor's
+system list replaces the `data.items` entry with the same key, in place. Other
+system entries follow in the order they are written.
 
 A polity (`affiliation`, `subType: polity`) lists settlements without notes in
 `data.settlements`. Each row names its settlement and polity and states its type, population and market.
@@ -332,7 +325,7 @@ native writing and first-listed ties. Marked words keep exact decoding.
 See [encodings](docs/reference/format-details.md#encodings) and
 [native spellings and parts](docs/reference/format-details.md#native-spellings-and-parts).
 
-Vehicle notes can list actual cargo and fittings in `data.items`; an item entry may name an item model or define an item inline, using the same fields, including `chance`, as a being’s items. A vehicle picture record pairs `data.portrait` and `data.portraitSettings` with an authored `data.icon` image or icon Address. The text-only [vehicle prompt command](docs/commands.md#package-build-vehicle) composes from indexed facts and items without writing the note.
+Vehicle notes can list actual cargo and fittings in `data.items`. An entry names an item note by `model` or defines an item inline, with the same keys as a being’s entries, `chance` included. A vehicle picture record pairs `data.portrait` and `data.portraitSettings` with an authored `data.icon` image or icon Address. The text-only [vehicle prompt command](docs/commands.md#package-build-vehicle) composes from indexed facts and items without writing the note.
 
 A `cohort` note authors an ordered roster of existing SoHL actors and an optional
 leader. The cohort and its members require import into the Foundry world. Items

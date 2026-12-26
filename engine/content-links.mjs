@@ -80,7 +80,12 @@ import { ASSET_TYPE_NAMES } from "./asset-types.mjs";
 import { resolveEmbeds } from "./content-embeds.mjs";
 import { foundryAddressFinding, servesFoundry } from "./pathnames.mjs";
 import { hasDocEntry } from "./item-docs.mjs";
-import { ownDocumentSystem, shortcodeHitFromMaps, shortcodeMatchesFromMaps } from "./address.mjs";
+import {
+    ownDocumentSystem,
+    shortcodeHitFromMaps,
+    shortcodeMatchesFromMaps,
+    systemDocumentAddresses,
+} from "./address.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import { NOTE_SYSTEM } from "./systems.mjs";
 import { isGmNote } from "./note-vocabulary.mjs";
@@ -345,6 +350,11 @@ export function buildLinkIndex(
             // type into a document of its own, as the site index keys it.
             if (hasDocEntry(type, resolved) || ownDocumentSystem(type) !== NOTE_SYSTEM)
                 into.set(canonicalKey(pkg, NOTE_SYSTEM, type, fm.shortcode), note);
+            // And every system whose block the note carries answers with its
+            // own document Address: a being with `sohl` and `hm3` blocks is
+            // reached as `-sohl-being-` and as `-hm3-being-`.
+            for (const key of systemDocumentAddresses(pkg, type, fm.shortcode, fm))
+                if (!into.has(key)) into.set(key, note);
         }
     }
 

@@ -776,10 +776,15 @@ This subpath exports `cultureField(checkCultureChoice)`, which creates a frozen
 
 ### `engine/item-terms`
 
-This subpath exports the frozen `ITEM_KINDS` and `ITEM_NOTE_TYPES` lists,
-`ITEM_ENTRY` declaration and `ITEM_NOTE_FIELDS` list. The
-`itemsField(checkItems)` factory creates a frozen `data.items` field declaration
-using `ITEM_ENTRY` and the supplied check function.
+This subpath exports the frozen `ITEM_KINDS`, `ITEM_NOTE_TYPES`,
+`ITEM_MODEL_TYPES` and `SYSTEM_SPECIFIC_ITEM_TYPES` lists, the `ITEM_ENTRY`
+declaration, and the `ENTRY_DATA_FIELDS` and `ITEM_NOTE_FIELDS` lists.
+`ITEM_MODEL_TYPES` is every note type a `data.items` entry may name as its
+`model`. `SYSTEM_SPECIFIC_ITEM_TYPES` holds `attribute` and `armorlocation`,
+which only a system's own `items` list names. `ENTRY_DATA_FIELDS` declares the
+keys of an entry's `data`. The `itemsField(checkItems)` factory creates a frozen
+`data.items` field declaration using `ITEM_ENTRY` and the supplied check
+function.
 
 ### `engine.markdownExpressions`
 
@@ -2600,6 +2605,7 @@ When it is omitted, they use the loaded configuration.
 | `documentSubtype`        | `function documentSubtype(map, noteType, fm, { file, absPath } = {})`    | `string\|undefined` The subtype, or `undefined` where this system maps nothing for the type — which means no document, not an error. | The document subtype a note compiles into for one system.                  |
 | `itemDocumentSubtype`    | `function itemDocumentSubtype(map, fm, options?)`                        | `string` The native item subtype.                                                                                                    | Resolve an item note's mapped type and validate its system-block override. |
 | `isNativeItemSubtype`    | `function isNativeItemSubtype(map, value)`                               | `boolean` Whether the map declares the native item subtype.                                                                          | Validate a native item type without translating it as a note type.         |
+| `itemTypeUnsupported`    | `function itemTypeUnsupported(map, fm)`                                  | `boolean` Whether the system has no Item type for the item note.                                                                     | Tell an item note the system cannot express from one with an Item type.    |
 | `referencedSubtype`      | `function referencedSubtype(map, noteType, document, { declared } = {})` | `ReferencedSubtype` The subtype, or why there is none.                                                                               | The document subtype a `(type, shortcode)` **reference** addresses.        |
 | `systemOf`               | `function systemOf(type, maps)`                                          | `string` The system id, or {@link NO_SYSTEM}.                                                                                        | Which system defines the document a note of this type compiles into.       |
 
@@ -2972,20 +2978,21 @@ SoHL's Actor pass — what a SoHL `being` document holds and nothing else: the b
 
 Which of SoHL's facts a note's summary panel carries, and how they group. Read off the same field declaration the compiler obeys, with a builder of its own only where a box is derived rather than read field by field.
 
-| Export                    | Signature                               | Returns               | Use it when                                                                         |
-| ------------------------- | --------------------------------------- | --------------------- | ----------------------------------------------------------------------------------- |
-| `SOHL_INFOBOX`            | `const SOHL_INFOBOX`                    | —                     | reading SoHL's infobox declaration                                                  |
-| `SOHL_INFOBOX_TITLE`      | `const SOHL_INFOBOX_TITLE`              | —                     | naming SoHL's box                                                                   |
-| `SOHL_FIELD_PRESENTATION` | `const SOHL_FIELD_PRESENTATION`         | —                     | looking up what one of SoHL's fields is called, or why it carries no row            |
-| `PROTECTION_FIELDS`       | `const PROTECTION_FIELDS`               | —                     | reading the declarations of the aspects armour is rated against, in the order shown |
-| `UNSTATED`                | `const UNSTATED`                        | —                     | naming what a strike mode shows where a value was not stated                        |
-| `affiliationSections`     | `affiliationSections(fm, ctx)`          | `object[]`            | building an affiliation's box with skill documentation links                        |
-| `armorSections`           | `armorSections(fm, ctx)`                | `object[]`            | building armour's box, protection included                                          |
-| `beingSections`           | `beingSections(fm, { block, resolve })` | `object[]`            | building a being's attributes, skills, mystical abilities and equipment             |
-| `decodeItem`              | `decodeItem(entry)`                     | `object \| undefined` | reading what one `sohl.items` entry names, whichever form it was written in         |
-| `projectileSections`      | `projectileSections(fm, ctx)`           | `object[]`            | building a projectile's box, its impact composed into one row                       |
-| `strikeModes`             | `strikeModes(declared)`                 | `[string, object][]`  | reading a weapon's strike modes, whichever of the two shapes were authored          |
-| `weaponSections`          | `weaponSections(fm, ctx)`               | `object[]`            | building a weapon's box, strike modes included                                      |
+| Export                    | Signature                               | Returns               | Use it when                                                                           |
+| ------------------------- | --------------------------------------- | --------------------- | ------------------------------------------------------------------------------------- |
+| `SOHL_INFOBOX`            | `const SOHL_INFOBOX`                    | —                     | reading SoHL's infobox declaration                                                    |
+| `SOHL_INFOBOX_TITLE`      | `const SOHL_INFOBOX_TITLE`              | —                     | naming SoHL's box                                                                     |
+| `SOHL_FIELD_PRESENTATION` | `const SOHL_FIELD_PRESENTATION`         | —                     | looking up what one of SoHL's fields is called, or why it carries no row              |
+| `PROTECTION_FIELDS`       | `const PROTECTION_FIELDS`               | —                     | reading the declarations of the aspects armour is rated against, in the order shown   |
+| `UNSTATED`                | `const UNSTATED`                        | —                     | naming what a strike mode shows where a value was not stated                          |
+| `affiliationSections`     | `affiliationSections(fm, ctx)`          | `object[]`            | building an affiliation's box with skill documentation links                          |
+| `armorSections`           | `armorSections(fm, ctx)`                | `object[]`            | building armour's box, protection included                                            |
+| `beingSections`           | `beingSections(fm, { block, resolve })` | `object[]`            | building a being's attributes, skills, mystical abilities and equipment               |
+| `decodeItem`              | `decodeItem(entry)`                     | `object \| undefined` | reading what one `sohl.items` entry names, whichever form it was written in           |
+| `decodeNeutralItem`       | `decodeNeutralItem(entry, block)`       | `object \| undefined` | reading what one `data.items` entry names in a system, or that it names nothing there |
+| `projectileSections`      | `projectileSections(fm, ctx)`           | `object[]`            | building a projectile's box, its impact composed into one row                         |
+| `strikeModes`             | `strikeModes(declared)`                 | `[string, object][]`  | reading a weapon's strike modes, whichever of the two shapes were authored            |
+| `weaponSections`          | `weaponSections(fm, ctx)`               | `object[]`            | building a weapon's box, strike modes included                                        |
 
 ### `sohl.kbPasses`
 

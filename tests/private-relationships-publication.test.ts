@@ -607,7 +607,7 @@ it.each(["inline", "modeled"])(
     (kind) => {
         const neutral =
             kind === "inline" ?
-                { key: "trained", kind: "weapon", name: "Public blade" }
+                { key: "trained", type: "weapongear", name: "Public blade" }
             :   {
                     key: "trained",
                     model: readCanonicalKey("demo-note-weapongear-blade"),

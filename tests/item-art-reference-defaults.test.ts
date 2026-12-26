@@ -105,7 +105,12 @@ describe("item image reference defaults", () => {
                     { key: "qualified", model: "miscgear-qualified" },
                     { key: "foreign", model: "foreign-note-miscgear-cart" },
                     { key: "foreignqualified", model: "foreign-note-miscgear-qualified" },
-                    { key: "inline", name: "Inline", kind: "miscgear", img: "image-cart" },
+                    {
+                        key: "inline",
+                        name: "Inline",
+                        type: "miscgear",
+                        data: { icon: "image-cart" },
+                    },
                 ]),
             ),
         );
@@ -118,7 +123,7 @@ describe("item image reference defaults", () => {
         const entry = records.find(
             (record: any) => isNoteRecord(record) && record.type === "being",
         ) as any;
-        const images = encodeAddresses(entry.data.items.map((item: any) => item.img));
+        const images = encodeAddresses(entry.data.items.map((item: any) => item.data.icon));
         expect(images).toEqual([
             "demo-none-image-cart",
             "demo-none-image-cart",

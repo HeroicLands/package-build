@@ -59,7 +59,7 @@ import { metadataFileName, PACKAGEBUILD_PACKAGE } from "./packages.mjs";
 import { packageBuildRecords } from "./packagebuild-index.mjs";
 import { itemSystemBlock } from "./system-item-entries.mjs";
 import { isPackageRecord } from "./index-records.mjs";
-import { ITEM_NOTE_TYPES, systemPackages } from "./item-entries.mjs";
+import { ITEM_MODEL_TYPES, systemPackages } from "./item-entries.mjs";
 
 export { metadataFileName };
 import {
@@ -747,19 +747,16 @@ export function loadForeignIndexes(
                 ...(Array.isArray(record.authoredItems) ?
                     { authoredItems: record.authoredItems }
                 :   {}),
-                ...(ITEM_NOTE_TYPES.includes(parts.type) ?
+                // Every note type a `data.items` entry may name as its model,
+                // whole, so a consumer embeds a dependency's item, skill or
+                // mystery as it embeds its own. A skill's `sohl` block keeps
+                // its `craft` rates for the crafting expense lookup.
+                ...(ITEM_MODEL_TYPES.includes(parts.type) ?
                     {
                         data: record.data,
                         sohl: indexedItemBlock(record, "sohl"),
                         hm3: indexedItemBlock(record, "hm3"),
                         itemRecord: record,
-                    }
-                : parts.type === "skill" ?
-                    {
-                        sohl:
-                            record.sohl?.craft === undefined ?
-                                undefined
-                            :   { craft: record.sohl.craft },
                     }
                 : parts.type === "lore" && record.subType === "culture" ?
                     {
@@ -786,13 +783,13 @@ export function loadForeignIndexes(
                         },
                     }
                 :   {}),
-                ...(parts.type === "skill" && record.subType === "language" ?
-                    {
-                        data: { names: record.data?.names },
-                        ...(typeof record.languageCode === "string" ?
-                            { languageCode: record.languageCode }
-                        :   {}),
-                    }
+                // A language skill's name lists arrive in its `data` above.
+                ...((
+                    parts.type === "skill" &&
+                    record.subType === "language" &&
+                    typeof record.languageCode === "string"
+                ) ?
+                    { languageCode: record.languageCode }
                 :   {}),
                 ...(["place", "affiliation"].includes(parts.type) ?
                     { settlementRecord: record }

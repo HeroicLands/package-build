@@ -58,7 +58,7 @@ import { ASSET_TYPE_NAMES } from "./asset-types.mjs";
 import { resolveEmbeds } from "./content-embeds.mjs";
 // One slug rule for the whole build — see `./content-slug.mjs`.
 import { slugify } from "./content-slug.mjs";
-import { NOTE_SYSTEM } from "./systems.mjs";
+import { NOTE_SYSTEM, isSystemId } from "./systems.mjs";
 import { hasDocEntry, itemDocEntryId } from "./item-docs.mjs";
 import { replaceOutsideCode } from "./code-fences.mjs";
 // The syntax lives in `./wikilink-syntax.mjs`, beside the vocabulary of link
@@ -192,6 +192,12 @@ export function buildWikilinkIndex(
                     // type and a UUID carries the pack name, so the address
                     // cannot be derived from the type alone.
                     uuid: compendiumUuid(packageId, d.type, d.id, d.pack),
+                    systemUuids: Object.fromEntries(
+                        Object.entries(d.systemPacks ?? {}).map(([system, pack]) => [
+                            system,
+                            compendiumUuid(packageId, d.type, d.id, pack),
+                        ]),
+                    ),
                     anchors: d.anchorUuids,
                     docAnchors: d.docAnchorUuids,
                     // The readable note has a separate JournalEntry whose id
@@ -625,7 +631,7 @@ function resolveWikilink(literal, rawInner, view, { markdown, captionLabels }) {
         if (!found) return unresolved({ reason: "unresolved" }, label ?? target);
     }
 
-    const { destination, itemDoc, foreign } = found;
+    const { destination, itemDoc, foreign, system } = found;
     // An address with an *empty* label has no prose to show, a shortcode not
     // being display text, so the target's **current** name stands in and a
     // rename shows at every citation with no link edited. A link to a
@@ -634,7 +640,7 @@ function resolveWikilink(literal, rawInner, view, { markdown, captionLabels }) {
         samePage ?
             (captionLabels?.get(anchor) ?? destination.name ?? anchor)
         :   (destination.name ?? target);
-    const located = view.locate(destination, anchor, { samePage, itemDoc, foreign });
+    const located = view.locate(destination, anchor, { samePage, itemDoc, foreign, system });
     if (located.reason)
         return unresolved(
             { reason: located.reason, anchor },
@@ -761,22 +767,29 @@ export function packLinkView(index, { type, id, pack, docPack }) {
                 read.package === index.contentPackage ?
                     index.byShortcode.get(`${baseType ?? read.type}/${read.shortcode}`)
                 :   undefined;
-            if (local) return { destination: local, itemDoc };
+            // A game system in the Address names that system's document.
+            const system = isSystemId(address.system) ? address.system : undefined;
+            if (local) return { destination: local, itemDoc, ...(system ? { system } : {}) };
             // Nothing local answers. A foreign package may publish this
             // address, in which case its manifest hands back a complete UUID —
             // including, for a section link, the anchor's own.
             const hits = foreignHits(index, read);
             if (hits.length > 1)
                 return { ambiguous: true, packages: hits.map((h) => h.package).filter(Boolean) };
-            return hits.length ? { destination: hits[0], foreign: true } : undefined;
+            return hits.length ?
+                    { destination: hits[0], foreign: true, ...(system ? { system } : {}) }
+                :   undefined;
         },
         collides: () => false,
         declared: (read) =>
             Boolean(shortcodeCase(index, { shortcode: "", lowercase: read }).declared),
-        locate(doc, anchor, { itemDoc = false, foreign = false } = {}) {
+        locate(doc, anchor, { itemDoc = false, foreign = false, system } = {}) {
             if (foreign) {
                 if (anchor && isEventAnchor(doc, anchor)) return { reason: "event-anchor" };
-                const uuid = anchor ? doc.anchors?.[anchor] : doc.uuid;
+                const uuid =
+                    anchor ?
+                        doc.anchors?.[anchor]
+                    :   ((system && doc.systemUuids?.[system]) ?? doc.uuid);
                 return uuid ? { uuid } : { reason: "unknown-anchor" };
             }
             // Both addresses were computed when the target was indexed. An
@@ -791,7 +804,12 @@ export function packLinkView(index, { type, id, pack, docPack }) {
                     doc.docPack,
                 ),
             };
-            const entryUuid = itemDoc ? addresses.docUuid : addresses.uuid;
+            const entryUuid =
+                itemDoc ? addresses.docUuid
+                : system && Object.keys(addresses.systemUuids ?? {}).length ?
+                    // A system the note carries no block for has no document.
+                    addresses.systemUuids[system]
+                :   addresses.uuid;
             // The target has no single Foundry document. Its address is real,
             // but a compendium has nothing to open, so the reader gets the
             // label.

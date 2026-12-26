@@ -307,7 +307,7 @@ export const NOTE_FIELD_PRESENTATION = Object.freeze({
     "scenario.items": Object.freeze({ label: "Items" }),
     ...Object.fromEntries(
         ITEM_NOTE_TYPES.flatMap((type) =>
-            ["kind", "name", "img", "system"].map((key) => [
+            ["kind", "name", "img"].map((key) => [
                 `${type}.${key}`,
                 Object.freeze({
                     withheld: "listing machinery, read by the notes that list this item",

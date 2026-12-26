@@ -406,8 +406,8 @@ describe("Address read and write boundaries", () => {
         ]);
         const sections = beingSections(
             {
-                sohl: {
-                    items: [{ type: "miscgear", shortcode: "parchment", name: "Premium sheets" }],
+                data: {
+                    items: [{ key: "parchment", type: "miscgear", name: "Premium sheets" }],
                 },
             },
             {

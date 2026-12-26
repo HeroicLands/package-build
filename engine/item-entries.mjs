@@ -14,15 +14,15 @@
 /**
  * **The items a note lists, and the item notes they name.**
  *
- * Gear, afflictions and mystical abilities are things in a setting's world; only
+ * Gear, skills and mystical abilities are things in a setting's world; only
  * their numbers belong to a game system. A being, or a culture, lists what it
  * has or typically carries in one `data.items` list, and an item note carries a
- * system-neutral `data` block, so an entry can give `model` alone.
+ * system-neutral `data` block, so an entry can give `key` and `model` alone.
  *
- * An entry is `{key?, model?, name?, img?, kind?, chance?, system?: {subType?,
- * quantity?, weight?}}`. Without `model`, `name` and `kind` are required and the
- * entry defines an item inline. An item note's `data` block follows the same
- * shape: `kind` (required), `name`, `img` and `system`.
+ * An entry is `{key, model?, name?, type?, chance?, data?, <system>?: {type?,
+ * img?, system?}}`. `data` holds game-neutral values over the model's `data:`,
+ * and each system block mirrors the note's own block for that system. Without
+ * `model`, `name` and `type` are required and the entry defines an item inline.
  *
  * A note model resolves to an item note defined in the
  * note's own content package or in a package it requires as a module, followed
@@ -48,10 +48,23 @@ import { SHIPPED_SYSTEMS, subtypeMapFor } from "./subtype-registry.mjs";
 import { hasItemBuilder } from "./item-registry.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { NOTE_SYSTEM } from "./systems.mjs";
-import { ITEM_KINDS, ITEM_NOTE_TYPES, itemsField } from "./item-terms.mjs";
+import {
+    ITEM_KINDS,
+    ITEM_MODEL_TYPES,
+    ITEM_NOTE_TYPES,
+    SYSTEM_SPECIFIC_ITEM_TYPES,
+    itemsField,
+} from "./item-terms.mjs";
 /** The shared item-list field with its entry validation. */
 export const ITEMS_FIELD = itemsField(checkItems);
-export { ITEM_KINDS, ITEM_NOTE_TYPES, ITEM_ENTRY, ITEM_NOTE_FIELDS } from "./item-terms.mjs";
+export {
+    ITEM_KINDS,
+    ITEM_MODEL_TYPES,
+    ITEM_NOTE_TYPES,
+    ITEM_ENTRY,
+    ITEM_NOTE_FIELDS,
+    SYSTEM_SPECIFIC_ITEM_TYPES,
+} from "./item-terms.mjs";
 export { resolveItemDefaults } from "./system-item-entries.mjs";
 
 /** Where the path of one frontmatter value sits, as a located finding. */
@@ -156,7 +169,7 @@ export function checkItemModel(note, model, path, index) {
                 model,
                 {
                     package: index.contentPackage,
-                    types: index.types ?? new Set(ITEM_NOTE_TYPES),
+                    types: index.types ?? new Set(ITEM_MODEL_TYPES),
                     system: block === "data" ? NOTE_SYSTEM : block,
                 },
                 { declared: true },
@@ -169,18 +182,38 @@ export function checkItemModel(note, model, path, index) {
                 "write the Address of an item note, such as `weapongear-sword`",
         );
     const written = canonicalKey(tuple.package, NOTE_SYSTEM, tuple.type, tuple.shortcode);
+    if (block === "data" && SYSTEM_SPECIFIC_ITEM_TYPES.includes(tuple.type))
+        return fail(
+            "item.model-system-specific",
+            `names a \`${tuple.type}\` note; attributes and armor locations are system-specific, ` +
+                "so list them in each system's own `items`, such as `sohl.items` or `hm3.items`",
+        );
+    if (block === "data" && tuple.type === "affiliation")
+        return fail(
+            "item.model-affiliation",
+            `names an \`affiliation\` note; write the membership in \`data.affiliations\`, ` +
+                "keyed by the affiliation's Address",
+        );
     const config = index.config;
     if (tuple.system !== NOTE_SYSTEM) {
         const actor = ["being", "vehicle"].includes(note.fm?.type);
         const map = subtypeMapFor(tuple.system);
-        if (!actor || !map || (block !== "data" && block !== tuple.system))
+        if (!actor || !map || block === "data" || block !== tuple.system)
             return fail(
                 "item.model-document",
-                `names the \`${tuple.system}\` document; write the note Address \`${written}\` or an Item Address for this actor's system`,
+                block === "data" ?
+                    `names the \`${tuple.system}\` document; write the note Address \`${written}\`, and put what ${tuple.system} makes of the item in the entry's \`${tuple.system}\` block`
+                :   `names the \`${tuple.system}\` document; write the note Address \`${written}\` or an Item Address for this actor's system`,
             );
         const document = canonicalKey(tuple.package, tuple.system, tuple.type, tuple.shortcode);
         if (tuple.package === config.contentPackage) {
             const local = index.addressHit(written)?.fm;
+            if (local && !isPlainMap(local[tuple.system]))
+                return fail(
+                    "item.model-unresolved",
+                    `names \`${document}\`, but the note carries no \`${tuple.system}\` block, so ` +
+                        `${tuple.system} has no such Item; add the block to the note, or name the note Address \`${written}\``,
+                );
             if (
                 isPlainMap(local?.[tuple.system]) &&
                 mapsNoteType(map, tuple.type, "Item") &&
@@ -234,11 +267,11 @@ export function checkItemModel(note, model, path, index) {
                 "`relationships.requires` with `type: module`, or name an item note of this " +
                 "package",
         );
-    if (!ITEM_NOTE_TYPES.includes(tuple.type))
+    if (!ITEM_MODEL_TYPES.includes(tuple.type))
         return fail(
             "item.model-not-item-note",
             `names a \`${tuple.type}\` note, which is not an item note; \`model\` names a note ` +
-                `of type ${ITEM_NOTE_TYPES.map((type) => `\`${type}\``).join(", ")}`,
+                `of type ${ITEM_MODEL_TYPES.map((type) => `\`${type}\``).join(", ")}`,
         );
     if (!index.addressHit(written) && !fetchedItemNote(index, tuple))
         return fail(
@@ -251,11 +284,65 @@ export function checkItemModel(note, model, path, index) {
 }
 
 /**
+ * The note type an entry's `model` names, or `undefined` where it does not
+ * read as an Address.
+ */
+function modelType(model, index) {
+    if (isAddressTuple(model)) return model.type;
+    if (typeof model !== "string") return undefined;
+    const tuple = parseAddress(
+        model,
+        {
+            package: index?.contentPackage ?? "local",
+            types: index?.types ?? new Set(ITEM_MODEL_TYPES),
+            system: NOTE_SYSTEM,
+        },
+        { declared: true },
+    );
+    return isAddressTuple(tuple) && !tuple.reason ? tuple.type : undefined;
+}
+
+/**
+ * The finding for one system block's `type` on an entry, or none.
+ *
+ * The note type fixes the document class in every system, so `type` names an
+ * Item type of that system and never an Actor type.
+ *
+ * @param {object} note - The note.
+ * @param {object} entry - The entry.
+ * @param {string|undefined} noteType - The note type of the model or the inline item.
+ * @param {Array<string|number>} path - Where the entry sits.
+ * @returns {object[]} The findings.
+ */
+function checkEntrySystemTypes(note, entry, noteType, path) {
+    const findings = [];
+    for (const system of SHIPPED_SYSTEMS) {
+        const block = entry[system];
+        if (!isPlainMap(block) || !Object.hasOwn(block, "type")) continue;
+        const map = subtypeMapFor(system);
+        try {
+            itemDocumentSubtype(map, { type: noteType ?? "", [map.block]: { type: block.type } });
+        } catch (error) {
+            findings.push(
+                finding(
+                    "item.system-type-invalid",
+                    note,
+                    [...path, system, "type"],
+                    `\`${path[0]}.${path[1]}[${path[2]}].${system}.type\`: ${error.message}`,
+                ),
+            );
+        }
+    }
+    return findings;
+}
+
+/**
  * Check the entries of a note's `data.items`.
  *
  * Beyond the shape the inner-key check holds them to: an inline entry states its
- * `name` and `kind`, `chance` lies between 0 and 100, a `key` is used once, and
- * a `model` obeys the Address rule.
+ * `name` and `type`, an entry with a `model` states no `type`, a system block's
+ * `type` is an Item type of that system, `chance` lies between 0 and 100, a
+ * `key` is used once, and a `model` obeys the Address rule.
  *
  * @param {object} note - The note: `file`, `raw` and parsed `fm`.
  * @param {{index?: object}} [options] - The lint's options.
@@ -270,7 +357,8 @@ export function checkItems(note, { index } = {}) {
         if (!isPlainMap(entry)) return;
         const path = ["data", "items", at];
         const label = `data.items[${at}]`;
-        if (entry.model == null || entry.model === "") {
+        const inline = entry.model == null || entry.model === "";
+        if (inline) {
             if (entry.name == null || entry.name === "")
                 findings.push(
                     finding(
@@ -281,18 +369,50 @@ export function checkItems(note, { index } = {}) {
                             "or give `model` naming an item note",
                     ),
                 );
-            if (entry.kind == null || entry.kind === "")
+            if (entry.type == null || entry.type === "")
                 findings.push(
                     finding(
-                        "item.inline-kind-missing",
+                        "item.inline-type-missing",
                         note,
                         path,
-                        `\`${label}\` defines an item inline but states no \`kind\`; add \`kind\`, ` +
+                        `\`${label}\` defines an item inline but states no \`type\`; add \`type\`, ` +
                             "or give `model` naming an item note",
                     ),
                 );
-        } else if (index?.config)
-            findings.push(...checkItemModel(note, entry.model, [...path, "model"], index));
+            else if (!ITEM_MODEL_TYPES.includes(entry.type))
+                findings.push(
+                    finding(
+                        "item.inline-type-invalid",
+                        note,
+                        [...path, "type"],
+                        `\`${label}.type\` is ${JSON.stringify(entry.type)}, which is not an item ` +
+                            `note type; write one of ${ITEM_MODEL_TYPES.map((type) => `\`${type}\``).join(", ")}`,
+                    ),
+                );
+        } else {
+            if (entry.type !== undefined)
+                findings.push(
+                    finding(
+                        "item.model-type-conflict",
+                        note,
+                        [...path, "type"],
+                        `\`${label}\` states both \`model\` and \`type\`; delete \`type\`, because ` +
+                            "the model note states its type. A system block's `type` names what that " +
+                            "system makes of it",
+                        true,
+                    ),
+                );
+            if (index?.config)
+                findings.push(...checkItemModel(note, entry.model, [...path, "model"], index));
+        }
+        findings.push(
+            ...checkEntrySystemTypes(
+                note,
+                entry,
+                inline ? entry.type : modelType(entry.model, index),
+                path,
+            ),
+        );
         const chance = Number(entry.chance);
         if (
             entry.chance != null &&

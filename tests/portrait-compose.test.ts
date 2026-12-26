@@ -19,9 +19,9 @@ const base = {
     ageBand: "adult",
     look: { skin_color: "brown", hair_color: "black", complexion: ["freckled"] },
     items: [
-        { kind: "clothing", name: "wool cloak" },
-        { kind: "weapon", name: "sword" },
-        { kind: "spell", name: "invisibility" },
+        { name: "wool cloak", data: { kind: "clothing" } },
+        { name: "sword", data: { kind: "weapon" } },
+        { name: "invisibility", data: { kind: "spell" } },
     ],
     extra: ["stormy shore"],
 };
@@ -196,7 +196,7 @@ describe("portrait prompt composition", () => {
             composePortrait({
                 ...base,
                 look: { extra_features: ["ink-stained fingers"] },
-                items: [{ kind: "miscgear", name: "ink pot" }],
+                items: [{ name: "ink pot", data: { kind: "miscgear" } }],
             }).positive,
         ).toContain("ink pot");
         expect(() => composePortrait({ ...base, extra: ["ink drawing"] })).toThrow(/ink drawing/);
@@ -256,7 +256,10 @@ describe("portrait prompt composition", () => {
     it("rejects incompatible free-form directions and unknown styles", () => {
         expect(() => composePortrait({ ...base, extra: ["full-body pose"] })).toThrow(/full-body/);
         expect(() =>
-            composePortrait({ ...base, items: [{ kind: "clothing", name: "ink outline coat" }] }),
+            composePortrait({
+                ...base,
+                items: [{ name: "ink outline coat", data: { kind: "clothing" } }],
+            }),
         ).toThrow(/ink/);
         expect(() => composePortrait({ ...base, style: "other" })).toThrow(/style/);
     });

@@ -347,8 +347,8 @@ it("delivers secret skill and item references as private relationships", async (
             items: [
                 {
                     key: "trained",
-                    model: "demo-sohl-skill-hidden",
-                    system: { masteryLevelBase: 62 },
+                    model: "demo-note-skill-hidden",
+                    sohl: { system: { masteryLevelBase: 62 } },
                 },
             ],
         },
@@ -378,8 +378,11 @@ it.each([true, false])(
                     {
                         key: "trained",
                         ...(secretOnOverride ?
-                            { model: "demo-sohl-skill-hidden", system: { masteryLevelBase: 62 } }
-                        :   { model: "demo-sohl-skill-hidden" }),
+                            {
+                                model: "demo-note-skill-hidden",
+                                sohl: { system: { masteryLevelBase: 62 } },
+                            }
+                        :   { model: "demo-note-skill-hidden" }),
                     },
                 ],
             },

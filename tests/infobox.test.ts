@@ -1638,8 +1638,45 @@ describe("decodeItem — what one `sohl.items` entry names", () => {
         });
         expect(
             sections.find((section: { id: string }) => section.id === "equipment"),
-        ).toMatchObject({
-            groups: [{ entries: [{ text: "Dagger" }] }],
+        ).toBeUndefined();
+    });
+
+    it("shows the being's data.items as its inventory, and no system-only entry", () => {
+        const sections = beingSections(
+            {
+                type: "being",
+                data: {
+                    items: [
+                        { key: "dagger", model: "demo-note-weapongear-dagger" },
+                        { key: "rope", model: "demo-note-miscgear-rope", data: { quantity: 2 } },
+                        { key: "apron", name: "Leather apron", type: "miscgear", hm3: {} },
+                    ],
+                },
+                sohl: { items: [{ model: "demo-sohl-weapongear-sword" }] },
+            },
+            {
+                block: "sohl",
+                resolve: (ref: { shortcode?: string }) =>
+                    ref.shortcode === "dagger" ? { name: "Dagger" }
+                    : ref.shortcode === "rope" ? { name: "Rope" }
+                    : ref.shortcode === "sword" ? { name: "Sword" }
+                    : undefined,
+            },
+        );
+        expect(sections.find((section: { id: string }) => section.id === "equipment")).toEqual({
+            id: "equipment",
+            label: "Equipment",
+            layout: "runin",
+            groups: [
+                { label: "Weapons", entries: [expect.objectContaining({ text: "Dagger" })] },
+                {
+                    label: "Misc",
+                    entries: [
+                        expect.objectContaining({ text: "Rope (2)" }),
+                        expect.objectContaining({ text: "Leather apron" }),
+                    ],
+                },
+            ],
         });
     });
 

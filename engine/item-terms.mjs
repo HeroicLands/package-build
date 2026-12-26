@@ -12,6 +12,7 @@
  */
 /** Item field declarations. @module */
 import { ART_SLOTS } from "./art-slots.mjs";
+import { SYSTEM_IDS } from "./systems.mjs";
 /**
  * What sort of thing an item is, from one system-neutral list. It categorises
  * the item for the setting and has no mapping to a system's item types.
@@ -74,36 +75,26 @@ export const GEAR_NOTE_TYPES = Object.freeze(
     ITEM_NOTE_TYPES.filter((type) => type.endsWith("gear")),
 );
 
-/** The keys of an entry's `system` block, shared with an item note's. */
-const SYSTEM_FIELDS = Object.freeze([
-    Object.freeze({
-        name: "subType",
-        kind: "string",
-        shape: "string",
-        describe: "The item's own genre within its kind, as a word.",
-    }),
-    Object.freeze({
-        name: "quantity",
-        kind: "number",
-        shape: "number",
-        describe: "How many of the item there are.",
-    }),
-    Object.freeze({
-        name: "weight",
-        kind: "number",
-        shape: "number",
-        describe: "What the item weighs.",
-    }),
-]);
+/**
+ * The note types a `data.items` entry may name as its `model`: every item note
+ * type, plus the skills and mysteries a being holds. Each is a note type some
+ * system compiles into an Item. A membership in an affiliation is written in
+ * `data.affiliations`, never here.
+ *
+ * @type {readonly string[]}
+ */
+export const ITEM_MODEL_TYPES = Object.freeze([...ITEM_NOTE_TYPES, "skill", "mystery"]);
 
-/** The `system` map an entry or an item note's `data` carries. */
-const SYSTEM_MAP = Object.freeze({
-    kind: "map",
-    shape: "a map of `subType`, `quantity` and `weight`",
-    fields: SYSTEM_FIELDS,
-});
+/**
+ * The Item note types that mean something different in every system, so a
+ * neutral entry never names one: attributes and armor locations. They belong in
+ * a system's own `items` list.
+ *
+ * @type {readonly string[]}
+ */
+export const SYSTEM_SPECIFIC_ITEM_TYPES = Object.freeze(["attribute", "armorlocation"]);
 
-/** The art Address an entry or an item note states as `img`. */
+/** The art Address an item note states as `img`. */
 const IMG_FIELD = Object.freeze({
     name: "img",
     kind: "address",
@@ -121,7 +112,7 @@ const NAME_FIELD = Object.freeze({
     describe: "The item's name.",
 });
 
-/** The `kind` an entry or an item note states. */
+/** The `kind` an entry's `data` or an item note states. */
 const KIND_FIELD = Object.freeze({
     name: "kind",
     kind: "string",
@@ -129,6 +120,91 @@ const KIND_FIELD = Object.freeze({
     allowed: ITEM_KINDS,
     describe: "What sort of thing the item is.",
 });
+
+/** A number an entry's `data` overrides. */
+const NUMBER_FIELD = Object.freeze({ kind: "number", shape: "number" });
+
+/**
+ * The keys of an entry's `data`: the game-neutral values an entry overrides,
+ * each named as the model note's own `data:` names it.
+ *
+ * @type {readonly object[]}
+ */
+export const ENTRY_DATA_FIELDS = Object.freeze([
+    KIND_FIELD,
+    Object.freeze({
+        name: "icon",
+        kind: "address",
+        ref: "icon",
+        accepts: ART_SLOTS.find((slot) => slot.key === "icon").accepts,
+        shape: "an Address",
+        describe: "The item's image in every system, an `icon` or `image` Address.",
+    }),
+    Object.freeze({ name: "weight", ...NUMBER_FIELD, describe: "What one of the item weighs." }),
+    Object.freeze({ name: "value", ...NUMBER_FIELD, describe: "What one of the item is worth." }),
+    Object.freeze({ name: "quality", ...NUMBER_FIELD, describe: "How well the item is made." }),
+    Object.freeze({
+        name: "durability",
+        ...NUMBER_FIELD,
+        describe: "How much wear the item takes before it fails.",
+    }),
+    Object.freeze({
+        name: "quantity",
+        ...NUMBER_FIELD,
+        describe:
+            "How many of the item the subject has, on any gear entry, weapons, armor and " +
+            "containers included.",
+    }),
+    Object.freeze({
+        name: "masteryLevel",
+        ...NUMBER_FIELD,
+        describe: "A skill's mastery level before any modifier.",
+    }),
+]);
+
+/**
+ * One system's block on an entry. It mirrors the system block of an item note:
+ * the Item type that system makes of the item, its image there, and the values
+ * merged over the Item's `system` data.
+ *
+ * @param {string} system - The system id.
+ * @returns {object} The inner-key declaration.
+ */
+function entrySystemBlock(system) {
+    return Object.freeze({
+        name: system,
+        kind: "map",
+        shape: `a map of \`type\`, \`img\` and \`system\``,
+        describe:
+            `What the ${system} system makes of the item. Present, even empty, it gives ` +
+            "the item an Item in that system; absent, that system has no item for this entry.",
+        fields: Object.freeze([
+            Object.freeze({
+                name: "type",
+                kind: "string",
+                shape: `one of the ${system} Item types`,
+                describe: `The ${system} Item type, where the note type maps to several or none.`,
+            }),
+            Object.freeze({
+                name: "img",
+                kind: "address",
+                ref: "icon",
+                accepts: ART_SLOTS.find((slot) => slot.key === "icon").accepts,
+                nullable: true,
+                shape: "an Address, or `null` for no image",
+                describe: `The item's image in ${system}; \`null\` for none.`,
+            }),
+            Object.freeze({
+                name: "system",
+                kind: "map",
+                shape: `a map of ${system} Item fields`,
+                values: Object.freeze({ kind: "any", shape: "any value" }),
+                fields: Object.freeze([]),
+                describe: `Values merged over the ${system} Item's \`system\` data.`,
+            }),
+        ]),
+    });
+}
 
 /**
  * One `data.items` entry, as an inner-key declaration.
@@ -143,20 +219,29 @@ export const ITEM_ENTRY = Object.freeze({
             name: "key",
             kind: "string",
             shape: "string",
+            required: true,
             describe:
-                "A key identifies one entry in this list. An actor’s system entry with the same key replaces it in place.",
+                "Identifies the entry in this list. Two entries with the same model are two items. " +
+                "An actor’s system entry with the same key replaces it in place.",
         }),
         Object.freeze({
             name: "model",
             kind: "address",
             shape: "an Address",
             describe:
-                "An item note of this package or a required module. Actor entries also accept a system Item Address. " +
-                "The entry's fields override the model defaults.",
+                "An item note of this package or a required module, by its `note` Address. " +
+                "The entry takes everything it does not state from the note.",
         }),
-        NAME_FIELD,
-        IMG_FIELD,
-        KIND_FIELD,
+        Object.freeze({
+            ...NAME_FIELD,
+            describe: "The item's name, overriding the model's; required on an inline entry.",
+        }),
+        Object.freeze({
+            name: "type",
+            kind: "string",
+            shape: "an item note type",
+            describe: "An inline item's note type; an entry with a `model` takes the note's.",
+        }),
         Object.freeze({
             name: "chance",
             kind: "number",
@@ -165,7 +250,14 @@ export const ITEM_ENTRY = Object.freeze({
                 "On a culture or occupation, the percent chance that the item is drawn, each " +
                 "item on its own.",
         }),
-        Object.freeze({ name: "system", ...SYSTEM_MAP, describe: "Numbers about the item." }),
+        Object.freeze({
+            name: "data",
+            kind: "map",
+            shape: "a map of game-neutral item values",
+            fields: ENTRY_DATA_FIELDS,
+            describe: "Game-neutral values over the model's `data:`.",
+        }),
+        ...[...SYSTEM_IDS].map(entrySystemBlock),
     ]),
 });
 
@@ -187,11 +279,6 @@ export const ITEM_NOTE_FIELDS = Object.freeze([
         ...IMG_FIELD,
         describe: "The item's image — an `icon` or `image` Address.",
     }),
-    Object.freeze({
-        name: "system",
-        ...SYSTEM_MAP,
-        describe: "Numbers about the item, shared by every game system.",
-    }),
 ]);
 
 /**
@@ -209,6 +296,6 @@ export function itemsField(checkItems) {
         check: checkItems,
         describe:
             "The items the subject has or typically carries, each an entry that names an item " +
-            "note by `model` or defines an item inline with `name` and `kind`.",
+            "note by `model` or defines an item inline with `name` and `type`.",
     });
 }

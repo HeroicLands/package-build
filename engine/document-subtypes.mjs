@@ -265,6 +265,21 @@ export function documentSubtype(map, noteType, fm, { file, absPath } = {}) {
     return declared;
 }
 
+/**
+ * Whether a system can make no Item of an item note: the system has no row for
+ * the note type and the note's block names no `type`. Such a note compiles into
+ * no Item in that system, which is information rather than an error.
+ *
+ * @param {DocumentSubtypeMap} map - The target system map.
+ * @param {object} fm - The note frontmatter.
+ * @returns {boolean} Whether the system has no Item type for the note.
+ */
+export function itemTypeUnsupported(map, fm) {
+    if (!ITEM_NOTE_TYPES.includes(fm?.type) || subtypeRow(map, fm.type)) return false;
+    const block = fm?.[map.block];
+    return !(block != null && typeof block === "object" && Object.hasOwn(block, "type"));
+}
+
 /** Resolve an item note's native type, including a valid system override.
  * @param {DocumentSubtypeMap} map - The target system map.
  * @param {object} fm - The note frontmatter.
@@ -284,7 +299,9 @@ export function itemDocumentSubtype(map, fm, options = {}) {
         if (!value || (allowed ? !allowed.includes(value) : !isNativeItemSubtype(map, value))) {
             const choices = allowed ?? nativeItemSubtypes(map);
             throw located(
-                `\`${map.block}.type\` on a "${fm.type}" note must name one of ${list(choices)}`,
+                `\`${map.block}.type\` on a "${fm.type}" note is ${JSON.stringify(raw)}, but a ` +
+                    `"${fm.type}" note is an Item in every system, so it must name one of the ` +
+                    `${map.system} Item types ${list(choices)}`,
                 { ...options, path: [map.block, "type"] },
             );
         }

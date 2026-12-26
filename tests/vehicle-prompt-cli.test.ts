@@ -55,7 +55,7 @@ it(
                 "---\ntype: miscgear\nshortcode: rope\nname: {full: Rope}\ndata: {kind: miscgear, name: Rope}\n---\nRope.\n",
             );
             const source =
-                "---\ntype: vehicle\nshortcode: cart\nname: {full: Cart}\ndata:\n  family: Cart\n  size: 1\n  locomotion: [wheeled]\n  role: [merchant]\n  capacity: 1\n  movementProperties: [{medium: terrestrial, rates: [{prob: 1, distance: 0, distUnit: feet, timeUnit: hour}]}]\n  items: [{model: miscgear-rope}]\n---\nCart.\n";
+                "---\ntype: vehicle\nshortcode: cart\nname: {full: Cart}\ndata:\n  family: Cart\n  size: 1\n  locomotion: [wheeled]\n  role: [merchant]\n  capacity: 1\n  movementProperties: [{medium: terrestrial, rates: [{prob: 1, distance: 0, distUnit: feet, timeUnit: hour}]}]\n  items: [{key: rope, model: miscgear-rope}]\n---\nCart.\n";
             const file = path.join(content, "cart.md");
             fs.writeFileSync(file, source);
             const run = (...args: string[]) =>
@@ -102,12 +102,14 @@ it(
             const { vehiclePromptFromData } = await import("../engine/vehicle-prompt.mjs");
             const YAML = (await import("yaml")).default;
             const missingImage = YAML.parse(source.split("---\n")[1]);
-            missingImage.data.items = [{ name: "Rope", kind: "miscgear", img: "image-missing" }];
+            missingImage.data.items = [
+                { key: "rope", name: "Rope", type: "miscgear", data: { icon: "image-missing" } },
+            ];
             fs.writeFileSync(file, `---\n${YAML.stringify(missingImage)}---\nCart.\n`);
             const invalidItemImage = run("vehicle-cart", "--model", "sdxl", "--seed", "test");
             expect(invalidItemImage.status).not.toBe(0);
             expect(invalidItemImage.stderr).toMatch(/cart\.md:\d+:\d+: error:/);
-            missingImage.data.items[0].img = "being-cart";
+            missingImage.data.items[0].data.icon = "being-cart";
             fs.writeFileSync(file, `---\n${YAML.stringify(missingImage)}---\nCart.\n`);
             const wrongItemImage = run("vehicle-cart", "--model", "sdxl", "--seed", "test");
             expect(wrongItemImage.status).not.toBe(0);
@@ -125,7 +127,7 @@ it(
             fm.data.portraitSettings = { model: "sdxl", seed: "test", view: "side" };
             const result = vehiclePromptFromData(
                 fm.data,
-                [{ kind: "miscgear", name: "Rope" }],
+                [{ name: "Rope", data: { kind: "miscgear" } }],
                 fm.data.items,
             );
             fm.data.portrait = { prompt: result.positive, negativePrompt: result.negative };

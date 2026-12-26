@@ -59,9 +59,14 @@ import {
 } from "./address.mjs";
 import { cloneAddressState } from "./address-values.mjs";
 import { referenceValue } from "./secret-references.mjs";
-import { itemPackages, systemPackages, ITEM_NOTE_TYPES } from "./item-entries.mjs";
+import {
+    itemPackages,
+    systemPackages,
+    ITEM_MODEL_TYPES,
+    SYSTEM_SPECIFIC_ITEM_TYPES,
+} from "./item-entries.mjs";
 import { itemSystemBlock, resolveItemDefaults, systemItemEntries } from "./system-item-entries.mjs";
-import { deepMerge } from "./deep-merge.mjs";
+import { deepMerge, isPlainObject } from "./deep-merge.mjs";
 export { deepMerge, isPlainObject } from "./deep-merge.mjs";
 import { makeId } from "./helpers.mjs";
 import {
@@ -76,14 +81,21 @@ import {
 export { extractAnchorSection, renderSection } from "./anchored-sections.mjs";
 import { misplacedAnchorSection } from "./anchored-sections.mjs";
 import { BasePackCompiler } from "./base-compiler.mjs";
+import { checkAuthoredSystemData, checkEmittedSystemData } from "./schema-check.mjs";
+import { systemDataPaths } from "./system-block.mjs";
 import { beingDefaultArt } from "./art-fields.mjs";
 import { contentPackage } from "./content-package.mjs";
 import { isNoteRecord, noteFile } from "./index-records.mjs";
 // Which Foundry Actor subtype a note's `type` compiles into, and which note
 // types are actors at all. Looked up in the system's declared map, never
 // inferred from the type itself.
-import { subtypeMapFor } from "./subtype-registry.mjs";
-import { mapsNoteType, noteTypesFor, referencedSubtype, subtypeRow } from "./document-subtypes.mjs";
+import {
+    itemDocumentSubtype,
+    mapsNoteType,
+    noteTypesFor,
+    referencedSubtype,
+    subtypeRow,
+} from "./document-subtypes.mjs";
 // An `items:` entry's `system:` overlay is merged verbatim, so it reaches the
 // document by a path no field declaration sits on — including the
 // fields the document is supposed to write for itself in play. `itemArt` is
@@ -670,8 +682,8 @@ export class SystemActorCompiler extends BasePackCompiler {
         );
     }
 
-    /** Read or compile a template without adding it to the pass's catalogue. */
-    indexedTemplate(tuple, noteKey, source, catalogueItem, ctx, label, where) {
+    /** An Item pass of this system, sharing this pass's index and corpus. */
+    embeddedItemCompiler() {
         const ItemCompiler = this.constructor.itemCompiler;
         if (!ItemCompiler)
             throw new Error(`${this.constructor.name} must declare a static itemCompiler`);
@@ -684,6 +696,12 @@ export class SystemActorCompiler extends BasePackCompiler {
         compiler.linkIndex = this.linkIndex;
         compiler.corpus = this.corpus;
         compiler.populationAudience = this.populationAudience;
+        return compiler;
+    }
+
+    /** Read or compile a template without adding it to the pass's catalogue. */
+    indexedTemplate(tuple, noteKey, source, catalogueItem, ctx, label, where) {
+        const compiler = this.embeddedItemCompiler();
         const localModel = this.#itemNotes?.get(noteKey) === source;
         const modelFile =
             localModel && source.file?.path ? noteFile(this.contentBase, source) : null;
@@ -755,7 +773,10 @@ export class SystemActorCompiler extends BasePackCompiler {
             declared,
             this.system,
         )) {
-            const embedded = this.buildListedItem(itemsMap, actorId, entry, block, index, ctx);
+            const embedded =
+                block === "data" ?
+                    this.buildDataItem(itemsMap, actorId, entry, index, ctx)
+                :   this.buildListedItem(itemsMap, actorId, entry, block, index, ctx);
             if (embedded) items.push(embedded);
         }
         return { items };
@@ -798,7 +819,7 @@ export class SystemActorCompiler extends BasePackCompiler {
         const noteKey = read && canonicalKey(read.package, "note", read.type, read.shortcode);
         const config = this.corpus?.config;
         // Native catalogue references can also build a setting item from its indexed note.
-        const settingItem = read && ITEM_NOTE_TYPES.includes(read.type);
+        const settingItem = read && ITEM_MODEL_TYPES.includes(read.type);
         const reachable =
             !config ||
             (read &&
@@ -924,6 +945,489 @@ export class SystemActorCompiler extends BasePackCompiler {
         );
     }
 
+    /**
+     * The Item type this system makes of one entry, or why it makes none.
+     *
+     * The note type fixes the document class, so a named type is one of this
+     * system's Item types. Unnamed, a one-to-one row answers; a row with several
+     * Item types needs one named; a note type with no Item row makes no item.
+     *
+     * @param {string} noteType - The note type of the model or the inline item.
+     * @param {unknown} named - The `type` the entry's or the note's block states.
+     * @returns {{subType?: string, unsupported?: true, choices?: readonly string[], invalid?: string}}
+     *   The subtype, or what stands in its way.
+     */
+    entryItemType(noteType, named) {
+        const map = this.documentSubtypes;
+        if (named !== undefined) {
+            try {
+                return {
+                    subType: itemDocumentSubtype(map, {
+                        type: noteType,
+                        [map.block]: { type: named },
+                    }),
+                };
+            } catch (error) {
+                return { invalid: error.message };
+            }
+        }
+        const row = subtypeRow(map, noteType);
+        if (!row || row.document !== "Item") return { unsupported: true };
+        if (row.subType) return { subType: row.subType };
+        if (row.discriminator === "type" && row.subTypes?.includes(noteType))
+            return { subType: noteType };
+        return { choices: row.subTypes ?? [] };
+    }
+
+    /**
+     * The `system` values one entry's `data` gives this system's Item.
+     *
+     * Each neutral value goes where this system's field declaration for the
+     * final Item subtype sends it, so `weight` is `weightBase` in one system
+     * and `weight` in another. A `containergear` entry written as HM3
+     * `miscgear` reads miscgear's declaration, which has no capacity.
+     * `quantity` goes to `system.quantity` on every type.
+     *
+     * @param {string} noteType - The note type of the model or the inline item.
+     * @param {string} subType - The Item subtype the entry compiles into.
+     * @param {object|undefined} data - The entry's `data`.
+     * @returns {object} The `system` overlay.
+     */
+    entryDataSystem(noteType, subType, data) {
+        const out = {};
+        const fieldsType = this.embeddedItemCompiler().itemRegistryType(
+            { type: noteType, [this.system]: { type: subType } },
+            subType,
+        );
+        if (!isPlainObject(data)) return out;
+        const set = (to, value) => {
+            const parts = to.split(".");
+            let at = out;
+            for (const part of parts.slice(0, -1)) at = at[part] ??= {};
+            at[parts.at(-1)] = value;
+        };
+        for (const field of itemFields(fieldsType, this.system, this.corpus?.config) ?? []) {
+            if (typeof field.name !== "string" || !field.name.startsWith("data.") || !field.to)
+                continue;
+            const key = field.name.slice("data.".length);
+            if (key !== "quantity" && data[key] !== undefined) set(field.to, data[key]);
+        }
+        if (data.quantity !== undefined) out.quantity = data.quantity;
+        return out;
+    }
+
+    /**
+     * Compile one `data.items` entry into this system's embedded Item, or none.
+     *
+     * The item exists in this system only where the model note carries this
+     * system's block or the entry does; an inline entry needs its own block. An
+     * empty block counts. The values stack in this order, each over the one
+     * before: the system's defaults, the note's `data:` and block, the entry's
+     * `data`, and the entry's block.
+     *
+     * @param {Map<string, object>} itemsMap - The predefined items, by address.
+     * @param {string} actorId - The owning actor's id.
+     * @param {unknown} entry - The authored entry.
+     * @param {number} index - Its position in `data.items`.
+     * @param {string} ctx - Diagnostic context (the actor's label).
+     * @returns {object|null} The embedded item, or `null`.
+     */
+    buildDataItem(itemsMap, actorId, entry, index, ctx) {
+        const label = `data.items[${index}]`;
+        const where = (field = "model", key = false) =>
+            positionOfFrontmatterPath(
+                this.currentNote?.raw ??
+                    (this.currentNote?.absPath ?
+                        fs.readFileSync(this.currentNote.absPath, "utf8")
+                    :   ""),
+                field ? ["data", "items", index, field] : ["data", "items", index],
+                { key },
+            );
+        const fail = (message, rule, field = null, key = false) => {
+            const joined = message.startsWith(":") ? message : ` ${message}`;
+            this.noteError(`${ctx}: ${label}${joined}`, { ...where(field, key), rule });
+            this.errorCount++;
+            return null;
+        };
+        if (!isPlainObject(entry)) return fail("is not an object", "actor.item-entry-invalid");
+        if (entry.model !== undefined && entry.type !== undefined)
+            return fail(
+                "states both `model` and `type`. Drop `type` because the model names its type.",
+                "actor.item-model-type-conflict",
+                "type",
+                true,
+            );
+        const system = this.system;
+        const entryBlock = entry[system] ?? undefined;
+        if (entryBlock !== undefined && !isPlainObject(entryBlock))
+            return fail(
+                `\`${system}\` must be a map of \`type\`, \`img\` and \`system\``,
+                "actor.item-entry-invalid",
+                system,
+                true,
+            );
+        if (entryBlock?.system !== undefined && !isPlainObject(entryBlock.system))
+            return fail(
+                `\`${system}.system\` must be a map of ${system} Item fields`,
+                "actor.item-entry-invalid",
+                system,
+                true,
+            );
+
+        let read = null;
+        let reachable = true;
+        let source;
+        let noteKey;
+        let noteType;
+        let noteBlock;
+        let shortcode;
+        if (entry.model !== undefined) {
+            read = this.readModel(entry.model, index, ctx, "data", where);
+            if (!read) return null;
+            noteKey = canonicalKey(read.package, "note", read.type, read.shortcode);
+            if (SYSTEM_SPECIFIC_ITEM_TYPES.includes(read.type))
+                return fail(
+                    `model "${renderAddress(read)}" names a \`${read.type}\` note; attributes and ` +
+                        `armor locations are system-specific, so list them in \`${system}.items\``,
+                    "actor.item-model-system-specific",
+                    "model",
+                );
+            if (read.type === "affiliation")
+                return fail(
+                    `model "${renderAddress(read)}" names an \`affiliation\` note; write the ` +
+                        "membership in `data.affiliations`, keyed by the affiliation's Address",
+                    "actor.item-model-affiliation",
+                    "model",
+                );
+            const config = this.corpus?.config;
+            reachable =
+                !config ||
+                (!systemPackages(config).has(read.package) &&
+                    itemPackages(config, this.corpus.foreign?.requires).has(read.package));
+            source = this.indexedItem(read, noteKey);
+            // A rejected note has its own finding at the note, and the entry
+            // reports it as dropped where it embeds it.
+            const record = source ?? this.corpus?.rejectedNotes?.get(noteKey)?.frontmatter;
+            if (!record) {
+                this.noteWarn(
+                    `${ctx}: ${label} model "${renderAddress(read)}" resolves to no item note`,
+                    { ...where(), rule: "actor.item-model-unresolved" },
+                );
+                return null;
+            }
+            noteType = read.type;
+            shortcode = read.shortcode;
+            noteBlock = record[system] ?? undefined;
+            if (noteBlock !== undefined && !isPlainObject(noteBlock)) {
+                this.noteWarn(
+                    `${ctx}: model "${renderAddress(read)}": \`${system}\` must be a map of system fields`,
+                    { ...where(), rule: "actor.item-model-unresolved" },
+                );
+                return null;
+            }
+        } else {
+            noteType = entry.type;
+            if (typeof noteType !== "string" || !noteType)
+                return fail(
+                    "names no `model` and no `type`; name an item note by `model`, or define the item inline with `name` and `type`.",
+                    "actor.item-type-required",
+                );
+            if (!ITEM_MODEL_TYPES.includes(noteType))
+                return fail(
+                    `\`type: ${noteType}\` is not an item note type; write one of ${ITEM_MODEL_TYPES.join(", ")}`,
+                    "actor.item-type-invalid",
+                    "type",
+                    true,
+                );
+            shortcode =
+                typeof entryBlock?.system?.shortcode === "string" ?
+                    entryBlock.system.shortcode
+                :   entry.key;
+        }
+
+        // No block for this system on the note or the entry: no item here.
+        if (noteBlock === undefined && entryBlock === undefined) return null;
+
+        const subject = read ? `"${noteType}" note ${renderAddress(read)}` : `"${noteType}" item`;
+        const named = entryBlock?.type ?? noteBlock?.type;
+        const resolved = this.entryItemType(noteType, named);
+        if (resolved.unsupported) {
+            this.noteWarn(
+                `${ctx}: ${label}: ${system} has no Item type for the ${subject}, so this actor ` +
+                    `carries no ${system} item for it; write \`${system}.type\` on the note or ` +
+                    "the entry to give it one",
+                { ...where(read ? "model" : "type"), rule: "actor.item-system-type-unsupported" },
+            );
+            return null;
+        }
+        if (resolved.choices)
+            return fail(
+                `: the ${subject} compiles into one of several ${system} Item types; write ` +
+                    `\`${system}.type\` on the note or the entry as one of ` +
+                    resolved.choices.map((value) => `"${value}"`).join(", "),
+                "actor.item-system-type-required",
+                read ? "model" : "type",
+            );
+        if (resolved.invalid && entryBlock?.type === undefined) {
+            // The note's own block is at fault, and the note reports it.
+            this.noteWarn(`${ctx}: model "${renderAddress(read)}": ${resolved.invalid}`, {
+                ...where(),
+                rule: "actor.item-model-unresolved",
+            });
+            return null;
+        }
+        if (resolved.invalid)
+            return fail(
+                `: \`${system}.type: ${JSON.stringify(named)}\` for the ${subject}: ${resolved.invalid}`,
+                "actor.item-system-type-invalid",
+                entryBlock?.type !== undefined ? system
+                : read ? "model"
+                : "type",
+            );
+        const subType = /** @type {string} */ (resolved.subType);
+        if (
+            read &&
+            (!ITEM_MODEL_TYPES.includes(read.type) || !reachable) &&
+            !this.droppedItem(subType, shortcode, read.package)
+        ) {
+            this.noteWarn(
+                `${ctx}: ${label} model "${renderAddress(read)}" must name a setting item note of this package or a required module`,
+                { ...where(), rule: "actor.item-model-unresolved" },
+            );
+            return null;
+        }
+
+        // The note's own Item answers where the note carries this system's
+        // block and the entry keeps its type; otherwise the item is compiled
+        // from the note and the entry together.
+        let ownSubtype;
+        if (source && noteBlock !== undefined) {
+            try {
+                ownSubtype = itemSystemBlock(source, system)?.type;
+            } catch {
+                ownSubtype = undefined;
+            }
+        }
+        // An entry that changes the Item type keeps the model note's fields
+        // only where the new type declares them.
+        const retyped =
+            read !== undefined &&
+            entryBlock?.type !== undefined &&
+            this.entryItemType(noteType, noteBlock?.type).subType !== subType;
+        let template;
+        if (read && !source) {
+            // Rejected: the dropped finding comes from the embedding below.
+        } else if (ownSubtype === subType) {
+            // A dropped note's Item is reported where the entry embeds it.
+            if (!this.droppedItem(subType, shortcode, read.package))
+                template = this.indexedTemplate(
+                    read,
+                    noteKey,
+                    source,
+                    itemsMap.get(catalogueKey(subType, shortcode, read.package)),
+                    ctx,
+                    label,
+                    where,
+                );
+            if (template === null) return null;
+        } else {
+            const { type: _type, ...ownFields } = noteBlock ?? {};
+            const merged = deepMerge(
+                isPlainObject(ownFields.system) ? ownFields.system : {},
+                entryBlock?.system ?? {},
+            );
+            // The overlay below writes the entry's own fields again, and the
+            // audit of the completed item reports the ones the type does not
+            // declare against the entry.
+            const blockSystem = retyped ? this.declaredSystemData(merged, subType) : merged;
+            const synthesized = {
+                ...(source ?? {}),
+                type: noteType,
+                shortcode,
+                ...(source?.id || entry.key === undefined ?
+                    {}
+                :   { id: makeId(actorId, `${noteType}:${entry.key}`) }),
+                name:
+                    typeof entry.name === "string" ?
+                        { full: entry.name }
+                    :   (source?.name ?? { full: String(entry.key ?? shortcode) }),
+                subType: blockSystem.subType ?? source?.subType,
+                // An embedded item is no template unless the note says so.
+                ...((
+                    source?.templatePriority === undefined &&
+                    source?.data?.templatePriority === undefined &&
+                    ownFields.templatePriority === undefined
+                ) ?
+                    { templatePriority: null }
+                :   {}),
+                data: deepMerge(
+                    isPlainObject(source?.data) ? source.data : {},
+                    isPlainObject(entry.data) ? entry.data : {},
+                ),
+                [system]: { ...ownFields, type: subType, system: blockSystem },
+            };
+            try {
+                template =
+                    read ?
+                        this.indexedTemplate(read, noteKey, synthesized, null, ctx, label, where)
+                    :   this.embeddedItemCompiler().buildEntry(synthesized, "");
+            } catch (error) {
+                return fail(
+                    `: the ${system} "${subType}" Item for the ${subject} lacks a value it ` +
+                        `requires: ${error.message}`,
+                    "actor.item-required-value-missing",
+                    read ? "model" : "type",
+                );
+            }
+            if (!template) return null;
+        }
+
+        const name =
+            typeof entry.name === "string" ? entry.name
+            : typeof source?.data?.name === "string" ? source.data.name
+            : undefined;
+        const overlay = {
+            ...(name !== undefined ? { name } : {}),
+            system: deepMerge(
+                this.entryDataSystem(noteType, subType, entry.data),
+                entryBlock?.system ?? {},
+            ),
+            ...(entry.data?.icon !== undefined ? { data: { icon: entry.data.icon } } : {}),
+        };
+        if (system === "hm3") delete overlay.system.shortcode;
+        // The entry is answerable for every field it writes. A field the model
+        // note supplies for a different Item type is the note's, not the
+        // entry's, so it is dropped once the entry changes the type.
+        const authored = new Set(systemDataPaths(overlay.system));
+        const item = this.resolveEmbedded(
+            itemsMap,
+            actorId,
+            subType,
+            shortcode,
+            overlay,
+            `data.items:${index}`,
+            ctx,
+            {
+                locate: () => where(read ? "model" : "type"),
+                modelPackage: read?.package,
+                noteType,
+                systemTypes: true,
+                template,
+                identity:
+                    typeof entry.key === "string" && entry.key.trim() ?
+                        entry.key.trim()
+                    :   undefined,
+            },
+        );
+        if (!item) return item;
+        this.reportEmbeddedSystemData(item, {
+            ctx,
+            label: typeof entry.key === "string" ? `data.items entry "${entry.key}"` : label,
+            noteType,
+            locate: () => where(entryBlock?.system !== undefined ? system : "model"),
+            authored,
+            dropInherited: retyped,
+        });
+        if (entryBlock?.img === undefined) return item;
+        if (entryBlock.img === null) item.img = null;
+        else {
+            const path = this.artPathOf(entryBlock.img, "icon", "icon");
+            if (path) item.img = path;
+        }
+        return item;
+    }
+
+    /**
+     * A copy of a `system` block without the paths the Item type does not
+     * declare in this system's published schema. Nothing is removed where the
+     * build has no schema for this system, or the schema names no such subtype.
+     *
+     * @param {object} block - The `system` block, left unchanged.
+     * @param {string} subType - The Item type the block is built into.
+     * @returns {object} The block's declared paths.
+     */
+    declaredSystemData(block, subType) {
+        const findings = checkAuthoredSystemData(
+            { [this.system]: { system: block } },
+            {
+                block: this.system,
+                documentType: "Item",
+                subType,
+                system: this.system,
+                config: this.corpus?.config,
+            },
+        );
+        if (!findings.length) return block;
+        const declared = structuredClone(block);
+        for (const { path } of findings) {
+            const parts = path.split(".");
+            let at = declared;
+            for (const part of parts.slice(0, -1)) at = at?.[part];
+            if (isPlainObject(at)) delete at[parts.at(-1)];
+        }
+        return declared;
+    }
+
+    /**
+     * Report every `system` key a completed embedded item carries that its
+     * Item subtype does not declare.
+     *
+     * The item is checked after the note's block, the entry's `data` and the
+     * entry's block have all merged into it, so a field any of them writes is
+     * caught here. Foundry discards an undeclared `system` key at load without
+     * a word, so each one is an error. Silent where the build has no published
+     * schema for this system, or the schema names no such subtype.
+     *
+     * Where the entry changes the Item type, a field the model note supplies
+     * belongs to the note's own Item type. Such a field is removed from the
+     * item without a finding when the new type does not declare it. A field
+     * the entry writes itself is still reported.
+     *
+     * @param {object} item - The completed embedded item.
+     * @param {object} opts
+     * @param {string} opts.ctx - Diagnostic context (the actor's label).
+     * @param {string} opts.label - The entry, by key where it has one.
+     * @param {string} opts.noteType - The note type of the model or the inline item.
+     * @param {() => object} opts.locate - The entry's position in the note.
+     * @param {Set<string>} [opts.authored] - The `system` paths the entry writes.
+     * @param {boolean} [opts.dropInherited] - Whether a field the entry does not
+     *   write is removed instead of reported.
+     * @returns {number} How many findings were reported.
+     */
+    reportEmbeddedSystemData(
+        item,
+        { ctx, label, noteType, locate, authored = new Set(), dropInherited = false },
+    ) {
+        const findings = checkEmittedSystemData(item.system, {
+            fm: {},
+            block: this.system,
+            documentType: "Item",
+            subType: item.type,
+            type: noteType,
+            system: this.system,
+            config: this.corpus?.config,
+        });
+        let reported = 0;
+        for (const finding of findings) {
+            if (dropInherited && !authored.has(finding.field)) {
+                const parts = finding.field.split(".");
+                let at = item.system;
+                for (const part of parts.slice(0, -1)) at = at?.[part];
+                if (isPlainObject(at)) delete at[parts.at(-1)];
+                continue;
+            }
+            reported++;
+            this.noteError(
+                `${ctx}: ${label}: the ${this.system} "${item.type}" Item declares no ` +
+                    `\`system.${finding.field}\` in ${this.system} ${finding.systemVersion}, ` +
+                    "so Foundry discards it at load; remove it or write a field the Item type declares",
+                { ...locate(), rule: "actor.item-system-key-undeclared" },
+            );
+            this.errorCount++;
+        }
+        return reported;
+    }
+
     /** @inheritdoc */
     reportDetail(stats) {
         log.debug(
@@ -1011,7 +1515,7 @@ export class SystemActorCompiler extends BasePackCompiler {
         // The types this system maps, which are the ones a `model` may name, and
         // every package one may reach: this repository's own plus each
         // dependency whose item catalogue was loaded.
-        const types = new Set([...Object.keys(this.documentSubtypes.types), ...ITEM_NOTE_TYPES]);
+        const types = new Set([...Object.keys(this.documentSubtypes.types), ...ITEM_MODEL_TYPES]);
         const localPackage = this.corpus?.config?.contentPackage ?? contentPackage();
         const packages = new Set([localPackage, ...this.foreignPackages]);
         const read = parseAddress(
@@ -1039,12 +1543,17 @@ export class SystemActorCompiler extends BasePackCompiler {
             this.errorCount++;
             return null;
         }
-        if (
-            read.system !== "note" &&
-            (read.system === this.system ?
-                !types.has(read.type)
-            :   block !== "data" || !subtypeMapFor(read.system))
-        ) {
+        if (block === "data" && read.system !== "note") {
+            this.noteError(
+                `${ctx}: ${key}[${index}] model names the ${read.system} document ` +
+                    `${renderAddress(read)}; write the item note's \`note\` Address and put ` +
+                    `what ${read.system} makes of it in the entry's \`${read.system}\` block`,
+                { ...where(), rule: "actor.item-model-system" },
+            );
+            this.errorCount++;
+            return null;
+        }
+        if (read.system !== "note" && (read.system !== this.system || !types.has(read.type))) {
             this.noteError(
                 `${ctx}: ${key}[${index}] model must name a ${this.system} item, but names ${renderAddress(read)}`,
                 { ...where(), rule: "actor.item-model-system" },
@@ -1108,6 +1617,8 @@ export class SystemActorCompiler extends BasePackCompiler {
      * @param {string} [at.noteType] - The model note's type for field and art lookup.
      * @param {object} [at.template] - A template resolved for this entry.
      * @param {boolean} [at.systemTypes] - Types are resolved system item types.
+     * @param {string} [at.identity] - The entry's own identity on the actor, its
+     *   `key`, in place of the item's shortcode.
      * @returns {object|null} The embedded item, or null when it resolved to
      *   nothing — always with a finding emitted.
      */
@@ -1127,6 +1638,7 @@ export class SystemActorCompiler extends BasePackCompiler {
             noteType,
             systemTypes = false,
             template,
+            identity: stated,
         } = {},
     ) {
         // Where a finding about this reference points. The value locates the
@@ -1260,7 +1772,7 @@ export class SystemActorCompiler extends BasePackCompiler {
             this.artPath(overlay ?? {}, "icon") ??
             merged.img ??
             this.embeddedItemArt(noteType ?? type, /** @type {string} */ (subType));
-        const identity = embeddedIdentity(merged, this.system);
+        const identity = stated ?? embeddedIdentity(merged, this.system);
         const claim = `${actorId}\u0000${itemAddress(/** @type {string} */ (subType), identity)}`;
         const first = this.#embeddedClaims.get(claim);
         if (first !== undefined) {

@@ -191,10 +191,13 @@ export function composePortrait({
             `${ages[ageBand]} person with ${choices[hash % choices.length]}`
         :   `${ages[ageBand]} person`,
         ...items
-            .filter((item) => ["clothing", "armor"].includes(item.kind) && item.name)
+            .filter((item) => ["clothing", "armor"].includes(item.data?.kind) && item.name)
             .map((item) => `wearing ${item.name}`),
         ...items
-            .filter((item) => ["weapon", "container", "miscgear"].includes(item.kind) && item.name)
+            .filter(
+                (item) =>
+                    ["weapon", "container", "miscgear"].includes(item.data?.kind) && item.name,
+            )
             .map((item) => `carrying ${item.name}`),
         ...extra,
     ].filter(Boolean);
@@ -203,7 +206,8 @@ export function composePortrait({
         if (error) throw error;
     }
     for (const [at, item] of items.entries()) {
-        if (!["clothing", "armor", "weapon", "container", "miscgear"].includes(item.kind)) continue;
+        if (!["clothing", "armor", "weapon", "container", "miscgear"].includes(item.data?.kind))
+            continue;
         const source = itemSources[at] ?? item;
         const key = source.name ? "name" : "model";
         const error = portraitDirectionError(item.name, ["data", "items", at, key]);

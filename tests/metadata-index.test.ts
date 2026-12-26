@@ -614,7 +614,7 @@ describe("resolving foreign addresses from cached indexes", () => {
         ]);
     });
 
-    it("carries published name lists only for foreign language skills", () => {
+    it("carries a foreign language skill's name lists and every skill's data whole", () => {
         const names = {
             pattern: "{given} {clan}",
             given: { female: ["Ara"], male: ["Oren"] },
@@ -633,12 +633,12 @@ describe("resolving foreign addresses from cached indexes", () => {
                 subType: "physical",
                 shortcode: "other",
                 address: { canonical: "thalorna-note-skill-other", slug: "skill-other" },
-                data: { names },
+                data: { templatePriority: null },
             }),
         ]);
         const { index } = loadForeignIndexes(config(), ["sohl"]);
         expect(index.get("thalorna-note-skill-tongue")?.data).toEqual({ names });
-        expect(index.get("thalorna-note-skill-other")?.data).toBeUndefined();
+        expect(index.get("thalorna-note-skill-other")?.data).toEqual({ templatePriority: null });
     });
 
     // The bug that killed the vendored manifest: SoHL's committed copy held

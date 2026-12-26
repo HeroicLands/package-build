@@ -75,9 +75,12 @@ export function vehiclePromptFromData(data, items = [], sources = data.items ?? 
     if (index)
         items.forEach((item, i) => {
             const source = sources[i] ?? {};
-            const value = source.img ?? item?.img;
+            const value = source.data?.icon ?? item?.data?.icon;
             if (value == null) return;
-            const path = ["data", "items", i, source.img != null ? "img" : "model"];
+            const path =
+                source.data?.icon != null ?
+                    ["data", "items", i, "data", "icon"]
+                :   ["data", "items", i, "model"];
             if (!readAssetAddress(index.assetIndex, value, "icon", ["icon", "image"]).record)
                 throw fail("item artwork must resolve to an icon or image", path);
         });
@@ -114,7 +117,7 @@ export function vehiclePromptFromData(data, items = [], sources = data.items ?? 
             .filter((entry) => entry?.name)
             .map(
                 (entry) =>
-                    `vehicle item: ${entry.name}${typeof entry.system?.quantity === "number" ? `, quantity ${entry.system.quantity}` : ""}`,
+                    `vehicle item: ${entry.name}${typeof entry.data?.quantity === "number" ? `, quantity ${entry.data.quantity}` : ""}`,
             ),
         ...(settings.extras ?? []),
     ].filter(Boolean);

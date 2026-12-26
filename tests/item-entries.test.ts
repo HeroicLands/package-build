@@ -182,13 +182,20 @@ function lint(notes: Record<string, object>, fixtureConfig = config) {
     );
 }
 
-/** A being listing the given entries. */
+/** A being listing the given entries, each given a `key` where it states none. */
 const being = (items: unknown[], extra: object = {}) => ({
     type: "being",
     subType: "creature",
     shortcode: "subject",
     name: { full: "Subject" },
-    data: { items, ...extra },
+    data: {
+        items: items.map((entry: any, at) =>
+            entry && typeof entry === "object" && !("key" in entry) ?
+                { key: `entry${at}`, ...entry }
+            :   entry,
+        ),
+        ...extra,
+    },
 });
 
 const blade = item("weapongear", "blade", { kind: "weapon" });
@@ -197,7 +204,7 @@ const blade = item("weapongear", "blade", { kind: "weapon" });
 const itemFindings = (lines: string[]) => lines.filter((line) => /items/.test(line));
 
 describe("the entry shape", () => {
-    it("accepts an entry with `model` alone", () => {
+    it("accepts an entry with `key` and `model` alone", () => {
         expect(
             itemFindings(
                 lint({ "blade.md": blade, "subject.md": being([{ model: "weapongear-blade" }]) }),
@@ -205,45 +212,117 @@ describe("the entry shape", () => {
         ).toEqual([]);
     });
 
-    it("accepts an inline entry with `name` and `kind`, and every optional key", () => {
+    it("accepts an inline entry with `name` and `type`, and every optional key", () => {
         expect(
-            lint({
-                "subject.md": being([
-                    {
-                        key: "coin",
-                        name: "Silver coin",
-                        kind: "miscgear",
-                        img: "icon-coin",
-                        chance: 40,
-                        system: { subType: "coin", quantity: 12, weight: 0.5 },
-                    },
-                ]),
-            }).filter((line) => /items\[0\](?!.*img)/.test(line)),
+            itemFindings(
+                lint({
+                    "subject.md": being([
+                        {
+                            key: "coin",
+                            name: "Silver coin",
+                            type: "miscgear",
+                            chance: 40,
+                            data: { kind: "miscgear", quantity: 12, weight: 0.5, value: 1 },
+                            sohl: { type: "miscgear", img: null, system: { shortcode: "coin" } },
+                            hm3: { system: {} },
+                        },
+                    ]),
+                }),
+            ),
         ).toEqual([]);
     });
 
-    it("refuses an inline entry without `name` or `kind`, saying how to correct it", () => {
+    it("refuses an inline entry without `name` or `type`, saying how to correct it", () => {
         const lines = itemFindings(lint({ "subject.md": being([{ key: "coin" }]) }));
         expect(lines.some((line) => /no `name`; add `name`, or give `model`/.test(line))).toBe(
             true,
         );
-        expect(lines.some((line) => /no `kind`; add `kind`, or give `model`/.test(line))).toBe(
+        expect(lines.some((line) => /no `type`; add `type`, or give `model`/.test(line))).toBe(
             true,
         );
         expect(lines.every((line) => /^subject\.md:\d+:\d+: error: /.test(line))).toBe(true);
     });
 
-    it("refuses an unknown `kind`", () => {
-        const lines = lint({ "subject.md": being([{ name: "Gem", kind: "gemstone" }]) });
-        expect(lines.some((line) => /items\[0\]\.kind` should be .*"gemstone"/.test(line))).toBe(
+    it("refuses an inline `type` that is not an item note type", () => {
+        const lines = itemFindings(
+            lint({ "subject.md": being([{ name: "Boat", type: "vehicle" }]) }),
+        );
+        expect(lines.some((line) => /"vehicle", which is not an item note type/.test(line))).toBe(
             true,
         );
+    });
+
+    it("refuses `type` beside `model`", () => {
+        const lines = itemFindings(
+            lint({
+                "blade.md": blade,
+                "subject.md": being([{ model: "weapongear-blade", type: "weapongear" }]),
+            }),
+        );
+        expect(lines.some((line) => /states both `model` and `type`/.test(line))).toBe(true);
+    });
+
+    it("requires `key`", () => {
+        const lines = itemFindings(
+            lint({ "subject.md": being([{ key: undefined, name: "Rope", type: "miscgear" }]) }),
+        );
+        expect(lines.some((line) => /must state `key`/.test(line))).toBe(true);
+    });
+
+    it.each([
+        ["kind", { kind: "miscgear" }],
+        ["img", { img: "icon-coin" }],
+        ["system", { system: { quantity: 2 } }],
+    ])("refuses the entry key `%s`, listing the keys an entry takes", (key, extra) => {
+        const lines = itemFindings(
+            lint({ "subject.md": being([{ name: "Rope", type: "miscgear", ...extra }]) }),
+        );
+        const refused = lines.filter((line) =>
+            line.includes(`"${key}" is not a key of \`data.items[0]\``),
+        );
+        expect(refused).toHaveLength(1);
+        expect(refused[0]).toMatch(/`data`, `dnd5e`|`data`.*`sohl`.*`hm3`|`sohl`, `hm3`/);
+    });
+
+    it("refuses a system `type` of another document class, naming the Item types", () => {
+        const lines = itemFindings(
+            lint({
+                "quiver.md": item("containergear", "quiver", { kind: "container" }),
+                "subject.md": being([
+                    { model: "containergear-quiver", hm3: { type: "container" } },
+                ]),
+            }),
+        );
+        const refused = lines.filter((line) => /hm3\.type/.test(line));
+        expect(refused).toHaveLength(1);
+        expect(refused[0]).toMatch(/is "container".*Item types.*miscgear/);
+    });
+
+    it("accepts a system `type` of the same document class", () => {
+        const lines = itemFindings(
+            lint({
+                "quiver.md": item("containergear", "quiver", { kind: "container" }),
+                "subject.md": being([{ model: "containergear-quiver", hm3: { type: "miscgear" } }]),
+            }),
+        );
+        expect(lines).toEqual([]);
+    });
+
+    it("refuses an unknown `data.kind`", () => {
+        const lines = lint({
+            "subject.md": being([{ name: "Gem", type: "miscgear", data: { kind: "gemstone" } }]),
+        });
+        expect(
+            lines.some((line) => /items\[0\]\.data\.kind` should be .*"gemstone"/.test(line)),
+        ).toBe(true);
     });
 
     it("accepts every kind in the closed list", () => {
         expect(ITEM_KINDS).toHaveLength(25);
         const lines = lint({
-            "subject.md": being(ITEM_KINDS.map((kind) => ({ name: kind, kind }))),
+            "subject.md": being(
+                ITEM_KINDS.map((kind) => ({ name: kind, type: "miscgear", data: { kind } })),
+            ),
         });
         expect(itemFindings(lines)).toEqual([]);
     });
@@ -253,11 +332,11 @@ describe("the entry shape", () => {
         (kind) => {
             const lines = lint({
                 "item.md": item("concoctiongear", "itemone", { kind }),
-                "subject.md": being([{ name: "Item", kind }]),
+                "subject.md": being([{ name: "Item", type: "concoctiongear", data: { kind } }]),
             });
-            expect(lines.filter((line) => /(?:data\.kind|items\[0\]\.kind)/.test(line))).toEqual(
-                [],
-            );
+            expect(
+                lines.filter((line) => /(?:data\.kind|items\[0\]\.data\.kind)/.test(line)),
+            ).toEqual([]);
         },
     );
 
@@ -270,10 +349,10 @@ describe("the entry shape", () => {
                 name: { full: "Cultureone" },
                 data: {
                     items: [
-                        { name: "Rope", kind: "miscgear", chance: 101 },
-                        { name: "Cord", kind: "miscgear", chance: -1 },
-                        { name: "Twine", kind: "miscgear", chance: 100 },
-                        { name: "Thread", kind: "miscgear", chance: 0 },
+                        { key: "a", name: "Rope", type: "miscgear", chance: 101 },
+                        { key: "b", name: "Cord", type: "miscgear", chance: -1 },
+                        { key: "c", name: "Twine", type: "miscgear", chance: 100 },
+                        { key: "d", name: "Thread", type: "miscgear", chance: 0 },
                     ],
                 },
             },
@@ -284,22 +363,22 @@ describe("the entry shape", () => {
     it("refuses a `quantity` or `weight` that is not a number", () => {
         const lines = lint({
             "subject.md": being([
-                { name: "Rope", kind: "miscgear", system: { quantity: "many", weight: "heavy" } },
+                { name: "Rope", type: "miscgear", data: { quantity: "many", weight: "heavy" } },
             ]),
         });
-        expect(lines.some((line) => /system\.quantity` should be number/.test(line))).toBe(true);
-        expect(lines.some((line) => /system\.weight` should be number/.test(line))).toBe(true);
+        expect(lines.some((line) => /data\.quantity` should be number/.test(line))).toBe(true);
+        expect(lines.some((line) => /data\.weight` should be number/.test(line))).toBe(true);
     });
 
     it("refuses a key the entry does not declare", () => {
-        const lines = lint({ "subject.md": being([{ name: "Rope", kind: "miscgear", mass: 3 }]) });
+        const lines = lint({ "subject.md": being([{ name: "Rope", type: "miscgear", mass: 3 }]) });
         expect(lines.some((line) => /"mass" is not a key of `data\.items\[0\]`/.test(line))).toBe(
             true,
         );
     });
 
     it("lists items on a culture lore note and on no other lore note", () => {
-        const entry = [{ name: "Rope", kind: "miscgear" }];
+        const entry = [{ key: "rope", name: "Rope", type: "miscgear" }];
         const lore = (subType: string) => ({
             type: "lore",
             subType,
@@ -388,9 +467,69 @@ describe("the Address rule", () => {
         expect(lines[0]).toMatch(/: warning: .*names a `place` note, which is not an item note/);
     });
 
-    it("accepts a required module item in either actor list by note or system Address", () => {
+    it("refuses a system Address in `data.items`, naming the note Address", () => {
+        const lines = model("modone-sohl-weapongear-axe");
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toMatch(
+            /names the `sohl` document; write the note Address `modone-note-weapongear-axe`/,
+        );
+    });
+
+    it("refuses an affiliation note as a model, sending the membership to data.affiliations", () => {
+        const lines = itemFindings(
+            lint({
+                "guild.md": { type: "affiliation", shortcode: "guild", name: { full: "Guild" } },
+                "subject.md": being([{ model: "affiliation-guild" }]),
+            }),
+        ).filter((line) => line.startsWith("subject.md") && /model/.test(line));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toMatch(/write the membership in `data\.affiliations`/);
+    });
+
+    it("accepts a skill, a mystical ability and a mystery as a model", () => {
+        for (const type of ["skill", "mysticalability", "mystery"]) {
+            const lines = itemFindings(
+                lint({
+                    "thing.md": item(
+                        type,
+                        "thing",
+                        type === "mysticalability" ? { kind: "spell" } : {},
+                    ),
+                    "subject.md": being([{ model: `${type}-thing` }]),
+                }),
+            ).filter((line) => line.startsWith("subject.md") && /model/.test(line));
+            expect(lines).toEqual([]);
+        }
+    });
+
+    it.each([
+        ["attribute", "str"],
+        ["armorlocation", "skull"],
+    ])("refuses a %s note as a model, saying it belongs in a system's own list", (type, code) => {
+        const lines = itemFindings(
+            lint({
+                "thing.md": { type, shortcode: code, name: { full: code } },
+                "subject.md": being([{ model: `demo-note-${type}-${code}` }]),
+            }),
+        ).filter((line) => line.startsWith("subject.md") && /model/.test(line));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toMatch(/attributes and armor locations are system-specific/);
+    });
+
+    it("refuses a vehicle note as a model", () => {
+        const lines = itemFindings(
+            lint({
+                "boat.md": { type: "vehicle", shortcode: "boat", name: { full: "Boat" } },
+                "subject.md": being([{ model: "vehicle-boat" }]),
+            }),
+        ).filter((line) => line.startsWith("subject.md") && /model/.test(line));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toMatch(/names a `vehicle` note, which is not an item note/);
+    });
+
+    it("accepts a required module item by note Address in data and by either in an actor list", () => {
+        expect(model("modone-note-weapongear-axe")).toEqual([]);
         for (const address of ["modone-sohl-weapongear-axe", "modone-note-weapongear-axe"]) {
-            expect(model(address)).toEqual([]);
             expect(
                 itemFindings(
                     lint({ "subject.md": { ...being([]), sohl: { items: [{ model: address }] } } }),
@@ -399,26 +538,29 @@ describe("the Address rule", () => {
         }
     });
 
-    it.each(["hm3", "data"])(
-        "checks a local HM3 skill catalogue reference in %s.items",
-        (block) => {
-            const catalogueConfig = {
-                ...config,
-                packs: [...config.packs, { name: "skills-hm3", type: "Item", system: "hm3" }],
-            };
-            const actor = { ...being([]), [block]: { items: [{ model: "demo-hm3-skill-climb" }] } };
-            const skill = { ...item("skill", "climb", {}), hm3: { pack: "skills-hm3" } };
-            const findings = (source: object) =>
-                itemFindings(
-                    lint({ "skill.md": source, "actor.md": actor }, catalogueConfig),
-                ).filter((line) => line.startsWith("actor.md:") && line.includes("model"));
-            expect(findings(skill)).toEqual([]);
-            expect(findings({ ...skill, hm3: undefined, sohl: {} })).toEqual([
-                expect.stringMatching(/: warning: .*which is not an item note/),
-            ]);
-            expect(findings({ ...skill, shortcode: "swim" })).toHaveLength(1);
-        },
-    );
+    it("refuses a local HM3 skill catalogue Address in data.items", () => {
+        const lines = model("demo-hm3-skill-climb");
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toMatch(/names the `hm3` document/);
+    });
+
+    it.each(["hm3"])("checks a local HM3 skill catalogue reference in %s.items", (block) => {
+        const catalogueConfig = {
+            ...config,
+            packs: [...config.packs, { name: "skills-hm3", type: "Item", system: "hm3" }],
+        };
+        const actor = { ...being([]), [block]: { items: [{ model: "demo-hm3-skill-climb" }] } };
+        const skill = { ...item("skill", "climb", {}), hm3: { pack: "skills-hm3" } };
+        const findings = (source: object) =>
+            itemFindings(lint({ "skill.md": source, "actor.md": actor }, catalogueConfig)).filter(
+                (line) => line.startsWith("actor.md:") && line.includes("model"),
+            );
+        expect(findings(skill)).toEqual([]);
+        expect(findings({ ...skill, hm3: undefined, sohl: {} })).toEqual([
+            expect.stringMatching(/: warning: .*the note carries no `hm3` block/),
+        ]);
+        expect(findings({ ...skill, shortcode: "swim" })).toHaveLength(1);
+    });
 
     it("refuses a value that is no Address", () => {
         const lines = model("not an address");
@@ -570,9 +712,9 @@ describe("`key`", () => {
     it("is unique within `data.items`", () => {
         const lines = lint({
             "subject.md": being([
-                { key: "a", name: "Rope", kind: "miscgear" },
-                { key: "b", name: "Cord", kind: "miscgear" },
-                { key: "a", name: "Twine", kind: "miscgear" },
+                { key: "a", name: "Rope", type: "miscgear" },
+                { key: "b", name: "Cord", type: "miscgear" },
+                { key: "a", name: "Twine", type: "miscgear" },
             ]),
         });
         const repeats = lines.filter((line) => /already the key of/.test(line));
@@ -584,7 +726,7 @@ describe("`key`", () => {
     it("is unique within each system's list, and may repeat across lists", () => {
         const lines = lint({
             "subject.md": {
-                ...being([{ key: "a", name: "Rope", kind: "miscgear" }]),
+                ...being([{ key: "a", name: "Rope", type: "miscgear" }]),
                 sohl: {
                     items: [
                         { key: "a", model: "skill-awar" },
@@ -603,15 +745,11 @@ describe("`key`", () => {
 });
 
 describe("an item note", () => {
-    it("states `kind`, and may state `name`, `img` and `system`", () => {
+    it("states `kind`, and may state `name` and `img`", () => {
         const lines = lint({
-            "blade.md": item("weapongear", "blade", {
-                kind: "weapon",
-                name: "Blade",
-                system: { subType: "sword", quantity: 1, weight: 1.5 },
-            }),
+            "blade.md": item("weapongear", "blade", { kind: "weapon", name: "Blade", weight: 1.5 }),
         });
-        expect(lines.filter((line) => /blade\.md/.test(line) && /kind|system/.test(line))).toEqual(
+        expect(lines.filter((line) => /blade\.md/.test(line) && /kind|name/.test(line))).toEqual(
             [],
         );
     });
@@ -628,14 +766,11 @@ describe("an item note", () => {
         expect(lines.some((line) => /data\.kind` should be .*"trinket"/.test(line))).toBe(true);
     });
 
-    it("refuses a non-number `system.weight`", () => {
+    it("refuses `data.system`", () => {
         const lines = lint({
-            "thing.md": item("miscgear", "thing", {
-                kind: "miscgear",
-                system: { weight: "heavy" },
-            }),
+            "thing.md": item("miscgear", "thing", { kind: "miscgear", system: { weight: 2 } }),
         });
-        expect(lines.some((line) => /data\.system\.weight` should be number/.test(line))).toBe(
+        expect(lines.some((line) => /thing\.md/.test(line) && /"system"|`system`/.test(line))).toBe(
             true,
         );
     });
@@ -646,7 +781,6 @@ describe("resolved item defaults in the content index", () => {
         ["modone-hm3-concoctiongear-tonic", "tonic", "miscgear"],
         ["modone-hm3-affliction-wound", "wound", "injury"],
         ["modone-hm3-affliction-hex", "hex", "spell"],
-        ["stray-sohl-miscgear-lantern", "Catalogue lantern", "miscgear"],
     ])("resolves %s identically from either authored list", async (model, name, type) => {
         const system = model.split("-")[1];
         const Compiler = system === "hm3" ? Hm3Actors : Actors;
@@ -658,7 +792,17 @@ describe("resolved item defaults in the content index", () => {
                     ...being([]),
                     shortcode: block,
                     [system]: {},
-                    [block]: { items: [{ model }] },
+                    [block]: {
+                        items: [
+                            {
+                                key: model.split("-").at(-1),
+                                model:
+                                    block === "data" ?
+                                        model.replace(`-${system}-`, "-note-")
+                                    :   model,
+                            },
+                        ],
+                    },
                 }),
             );
         }
@@ -696,8 +840,6 @@ describe("resolved item defaults in the content index", () => {
             const actor = corpus.records.find(
                 (record: any) => isNoteRecord(record) && record.shortcode === block,
             );
-            if (block === "data" && system === "sohl")
-                expect(actor.data.items[0].name).toBe("Index lantern");
             const items = compiler.buildEmbeddedItems(catalogue, "actor", actor, "test");
             expect(compiler.errorCount).toBe(0);
             expect(items).toMatchObject([{ name, type }]);
@@ -892,17 +1034,16 @@ describe("resolved item defaults in the content index", () => {
     it("compiles a model-only entry through the content index and item catalogue", () => {
         const content = path.join(root, `resolved-${(counter += 1)}`);
         const model = {
-            ...item("weapongear", "blade", {
-                kind: "weapon",
-                name: "Blade",
-                system: { quantity: 2 },
-            }),
+            ...item("weapongear", "blade", { kind: "weapon", name: "Blade" }),
             sohl: { type: "weapongear", system: { weight: 3 } },
         };
         write(path.join(content, "model.md"), noteText(model));
         write(
             path.join(content, "being.md"),
-            noteText({ ...being([{ model: "weapongear-blade" }]), sohl: {} }),
+            noteText({
+                ...being([{ model: "weapongear-blade", data: { quantity: 2 } }]),
+                sohl: {},
+            }),
         );
         const parsed = new Map();
         const records = indexRecordsFor({ contentBase: content, config, parsed });
@@ -934,7 +1075,7 @@ describe("resolved item defaults in the content index", () => {
                 item("weapongear", "blade", {
                     kind: "weapon",
                     name: "Blade",
-                    system: { quantity: 1, weight: 3 },
+                    weight: 3,
                     packFolder: "weapons",
                 }),
             ),
@@ -947,7 +1088,7 @@ describe("resolved item defaults in the content index", () => {
                         key: "blade",
                         model: "weapongear-blade",
                         chance: 60,
-                        system: { quantity: 2 },
+                        data: { quantity: 2 },
                     },
                 ]),
             ),
@@ -957,16 +1098,15 @@ describe("resolved item defaults in the content index", () => {
         expect(record.data.items[0]).toMatchObject({
             key: "blade",
             chance: 60,
-            kind: "weapon",
             name: "Blade",
-            system: { quantity: 2, weight: 3 },
+            data: { kind: "weapon", quantity: 2, weight: 3 },
         });
         expect(encodeAddresses(record.authoredItems)).toEqual([
             {
                 key: "blade",
                 model: "demo-note-weapongear-blade",
                 chance: 60,
-                system: { quantity: 2 },
+                data: { quantity: 2 },
             },
         ]);
         const published = JSON.parse(serializeContentIndex([record]).trim());
@@ -976,7 +1116,7 @@ describe("resolved item defaults in the content index", () => {
                 key: "blade",
                 model: "demo-note-weapongear-blade",
                 chance: 60,
-                system: { quantity: 2 },
+                data: { quantity: 2 },
             },
         ]);
         expect(record.data.items[0].model).toBeDefined();
@@ -985,8 +1125,8 @@ describe("resolved item defaults in the content index", () => {
 
     it("transports authored and resolved entries through a published dependency index", () => {
         publish("fixture", [
-            item("weapongear", "blade", { kind: "weapon", name: "Sword", system: { weight: 3 } }),
-            being([{ key: "blade", model: "weapongear-blade", system: { quantity: 2 } }]),
+            item("weapongear", "blade", { kind: "weapon", name: "Sword", weight: 3 }),
+            being([{ key: "blade", model: "weapongear-blade", data: { quantity: 2 } }]),
         ]);
         const consumer = {
             ...config,
@@ -999,13 +1139,12 @@ describe("resolved item defaults in the content index", () => {
             {
                 key: "blade",
                 model: "fixture-note-weapongear-blade",
-                kind: "weapon",
                 name: "Sword",
-                system: { quantity: 2, weight: 3 },
+                data: { kind: "weapon", quantity: 2, weight: 3 },
             },
         ]);
         expect(encodeAddresses(hit.authoredItems)).toEqual([
-            { key: "blade", model: "fixture-note-weapongear-blade", system: { quantity: 2 } },
+            { key: "blade", model: "fixture-note-weapongear-blade", data: { quantity: 2 } },
         ]);
     });
 
@@ -1017,6 +1156,6 @@ describe("resolved item defaults in the content index", () => {
         );
         const records = indexRecordsFor({ contentBase: content, config });
         const record = records.find((r: any) => isNoteRecord(r) && r.type === "being");
-        expect(record.data.items[0]).toMatchObject({ kind: "weapon", name: "Hatchet" });
+        expect(record.data.items[0]).toMatchObject({ name: "Hatchet", data: { kind: "weapon" } });
     });
 });

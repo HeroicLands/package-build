@@ -52,7 +52,12 @@ import {
     NEVER_PACKED_TYPES,
     DERIVED_PACKED_TYPES,
 } from "./note-claims.mjs";
-import { DEFAULT_DOCUMENT_SUBTYPES, SYSTEM_DOCUMENT_CLASSES } from "./subtype-registry.mjs";
+import {
+    DEFAULT_DOCUMENT_SUBTYPES,
+    SYSTEM_DOCUMENT_CLASSES,
+    subtypeMapFor,
+} from "./subtype-registry.mjs";
+import { itemTypeUnsupported } from "./document-subtypes.mjs";
 import { carriesSystemBlock } from "./system-block.mjs";
 import { compendiumUuid, packForType, pageUuid } from "./ids.mjs";
 import { hasDocEntry, itemDocEntryId } from "./item-docs.mjs";
@@ -284,6 +289,8 @@ export function entriesForNote(fm, name, address, body, ctx) {
             const targetSystem =
                 system || (pack && packRouter.systemOf?.(pack)) || DEFAULT_DOCUMENT_SUBTYPES.system;
             if (!carriesSystemBlock(routeFm, targetSystem)) return undefined;
+            const map = subtypeMapFor(targetSystem);
+            if (docType === "Item" && map && itemTypeUnsupported(map, routeFm)) return undefined;
         }
 
         return compendiumUuid(foundryPackageId, type, id, pack);
@@ -305,9 +312,10 @@ export function entriesForNote(fm, name, address, body, ctx) {
     const carriesDoc =
         ctx.docEntryTypes ? ctx.docEntryTypes.has(String(fm.type)) : hasDocEntry(fm.type);
     if (carriesDoc) {
-        // `NO_SYSTEM`, whatever the item is: a documentation journal is a
-        // JournalEntry, which no game system defines, and there is one of them
-        // however many system blocks the note carries.
+        // The `note` segment, whatever the item is: a documentation journal is
+        // a JournalEntry, which no game system defines, and there is one of
+        // them however many system blocks the note carries. It is also the
+        // item's system-neutral Address, the one a `data.items` model names.
         const docKey = canonicalKey(contentPackage, NOTE_SYSTEM, fm.type, fm.shortcode);
         const docEntryId = fm.id ? itemDocEntryId(fm.id) : undefined;
         const docUuid = uuidFor("doc", docEntryId, isGmNote(fm) ? fm : undefined);

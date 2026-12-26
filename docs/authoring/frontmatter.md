@@ -187,29 +187,90 @@ facial_hair_genders: []
 See [appearance profiles](../reference/format-details.md#appearance-profiles)
 for the complete declaration and inheritance rules.
 
-A being lists the items it has, and a culture lore note the items its people
-typically carry, in `data.items`. An entry is `{key?, model?, name?, img?, kind?,
-chance?, system?: {subType?, quantity?, weight?}}`; with `model` alone, an item
-note supplies the rest, and without `model` the entry states `name` and `kind`
-and defines the item inline. `kind` is one of `weapon`, `armor`, `clothing`,
-`container`, `miscgear`, `projectile`, `concoction`, `elixir`, `potion`, `simples`,
-`disease`, `poisontoxin`,
-`maladiction`, `physcond`, `quirk`, `disorder`, `privation`, `fear`, `language`,
-`script`, `arcaneability`, `spell`, `psychicgift`, `incantation` or
-`divination`. A note model belongs to the local setting or a directly or transitively required module.
-An actor can also name an Item by its system Address in either list. A `key` is unique
-within `data.items` and within each system's `items` list. An item note
-(`weapongear`, `armorgear`, `containergear`, `miscgear`, `projectilegear`,
-`concoctiongear`, `affliction`, `trauma` or `mysticalability`) states the same
-shape in its `data` block with `kind` required. See
-[items in a note](../reference/format-details.md#items-in-a-note).
+A being lists the items it has in `data.items`. A culture lore note lists the
+items its people typically carry in the same field. Each entry describes one item
+in game-neutral terms first, and each game system adds its own values second.
 
-For each actor, `data.items` sets the initial order. The actor's system list
-replaces a whole entry in place when the keys match. Other system entries append
-in authored order. Either list can name a model from the system's item catalogue
-or build an item from a local or required module's item note. Each entry takes
-defaults from its own model. A shared model naming a system document applies
-only to that system.
+```yaml
+data:
+  items:
+    - { key: tndrbx, model: miscgear-tndrbx }
+    - key: bktlrg
+      model: containergear-bucketleat
+      data: { weight: 8, value: 12, quantity: 2 }
+      sohl: { system: { maxCapacityBase: 30 } }
+      hm3: { type: miscgear }
+    - key: climbing
+      model: skill-climbing
+      sohl: { system: { masteryLevelBase: 62 } }
+      hm3: { system: { masteryLevel: 62 } }
+    - key: apron
+      name: Leather apron
+      type: miscgear
+      data: { weight: 1, value: 100, durability: 3 }
+      sohl: {}
+```
+
+An entry takes these keys:
+
+- `key` is required. It identifies the entry within the list, so two entries
+  with the same model are two items.
+- `model` names an item note by its `note` Address, such as `skill-climbing` or
+  `commons-note-miscgear-tndrbx`. The note belongs to this package or to a
+  module it requires, directly or through another module. An entry with only
+  `key` and `model` takes everything from the note.
+- `name` overrides the note's name.
+- `type` is the note type of an inline item, which is an entry with no `model`.
+  An inline entry states `name` and `type`.
+- `data` holds game-neutral values over the note's own `data:`: `kind`, `icon`,
+  `weight`, `value`, `quality`, `durability`, `quantity` and `masteryLevel`.
+  `quantity` is allowed on weapons, armor and containers too.
+- `sohl`, `hm3` and `dnd5e` each mirror the note's block for that system. A
+  block holds `type`, the Item type that system makes of the item; `img`, the
+  item's image there, or `null` for none; and `system`, values merged over that
+  system's Item data.
+- `chance` is the percent chance that a culture or occupation item is drawn for
+  a generated person.
+
+A system gets the item only when the model note or the entry carries that
+system's block. An empty block, such as `sohl: {}`, asks for the system's item
+with all its defaults. A system with no block on the note or the entry makes no
+item for that entry. The values stack in this order, each over the one before:
+the system's defaults, the note's `data:` and block, the entry's `data`, and the
+entry's block.
+When the entry's block names a different `type`, the item drops any field from
+the note that the new type does not declare. A field the entry writes that the
+type does not declare is a build error.
+
+Attributes and armor locations mean something different in each system, so they
+belong only in a system's own `items` list, such as `sohl.items`. Skills,
+mystical abilities, traits, mysteries, gear and every other item go in
+`data.items` when a neutral note exists for them, and in a system's `items` list
+when only that system's catalogue has them. A membership in an affiliation is written in
+`data.affiliations`, never in `data.items`. The `data.items` entries are the
+being's inventory on its pages, and a system's own `items` list never shows
+there.
+
+An item note (`weapongear`, `armorgear`, `containergear`, `miscgear`,
+`projectilegear`, `concoctiongear`, `affliction`, `trauma` or
+`mysticalability`) states `kind` in its `data` block. `kind` is one of
+`weapon`, `armor`, `clothing`, `container`, `miscgear`, `projectile`,
+`concoction`, `elixir`, `potion`, `simples`, `disease`, `poisontoxin`,
+`maladiction`, `physcond`, `quirk`, `disorder`, `privation`, `fear`,
+`language`, `script`, `arcaneability`, `spell`, `psychicgift`, `incantation` or
+`divination`. A `key` is unique within `data.items` and within each system's
+`items` list. See [items in a note](../reference/format-details.md#items-in-a-note).
+
+For each actor, `data.items` sets the initial order. An entry in the actor's
+system list replaces the `data.items` entry with the same key, in place. Other
+system entries follow in the order they are written. A system list names a model
+from the system's item catalogue or from an item note.
+
+The same rule holds for a note's own documents. A note makes an Actor or an Item
+in a system only when it carries that system's block, and `sohl: {}` is how an
+author asks for a system's document when all its defaults are right. A note
+makes no document in a system it has no block for. Its JournalEntry is made in
+every case.
 
 A `sohl:`, `hm3:` or `dnd5e:` block holds values for that Foundry system. Its `system:` child contains values sent to the system's DataModel. The system block can override shared routing and art where the declared field permits it. `data.pack` and `data.packFolder` are shared routes; a system-specific route belongs in that system block. The [detailed mapping reference](../reference/format-details.md#mappings-every-type-shares) and [system-block explanation](../reference/format-details.md#frontmatter-has-three-regions) cover precedence and emitted fields.
 
@@ -486,7 +547,7 @@ The `sohl` block produces a vehicle Actor. Native `sohl.system` values override
 generic defaults; capacities in seams do not determine the native pounds limit.
 A generic occupant maps to one native roster entry, with quantity one.
 
-Vehicle notes can list actual cargo and fittings in `data.items`; an item entry may name an item model or define an item inline, using the same fields, including `chance`, as a being’s items. A vehicle picture record pairs `data.portrait` and `data.portraitSettings` with an authored `data.icon` image or icon Address. The text-only [vehicle prompt command](../commands.md#package-build-vehicle) composes from indexed facts and items without writing the note.
+Vehicle notes can list actual cargo and fittings in `data.items`. An entry names an item note by `model` or defines an item inline, with the same keys as a being’s entries, `chance` included. A vehicle picture record pairs `data.portrait` and `data.portraitSettings` with an authored `data.icon` image or icon Address. The text-only [vehicle prompt command](../commands.md#package-build-vehicle) composes from indexed facts and items without writing the note.
 
 ## Command documentation
 

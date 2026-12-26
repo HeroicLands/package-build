@@ -33,6 +33,16 @@ These are the only keys a note writes at its top level, in the order the formatt
 | `hm3`         | What the `hm3` system makes of the subject — its document's mechanics, routing and art.                                                                                                                                                                                                                                |
 | `sohl`        | What the `sohl` system makes of the subject — its document's mechanics, routing and art.                                                                                                                                                                                                                               |
 
+## Documents in each system
+
+A note makes a document in a game system only when it carries that system's block. An empty block, such as `sohl: {}`, is enough, and the document then takes that system's defaults. A note with no block for a system makes no document there. The note's JournalEntry is made in every case.
+
+The note type fixes the Foundry document class in every system. A `vehicle` note is always an Actor. A gear, `skill`, `mysticalability`, `trauma` or `mystery` note is always an Item.
+
+A system block's `type` picks one of that system's document types within that class. A `containergear` note may be a `containergear` Item in SoHL and a `miscgear` Item in HM3. A `type` from the other class is a build error that names the note, the system, the type given and the allowed types.
+
+Some systems have no Item type for a note type. Such a note makes no Item in that system unless its block names a `type`, and the build reports this as information, not as an error.
+
 ## Shared `data` fields
 
 These fields are accepted by every note type. A field's value can still be irrelevant to a particular output; the build reports that where it can. `data.icon` is not shared: it is listed under each type whose document carries art.
@@ -112,27 +122,43 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                                       | Shape                                                                                                                        | Required | Meaning                                                                                                                                             |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data.movementProfiles[].medium`          | A movement medium.                                                                                                           | yes      | Required: `none`, `terrestrial`, `aquatic`, `aerial`, `burrowing`, `astral`.                                                                        |
-| `data.movementProfiles[].feetPerRound`    | Whole feet per round.                                                                                                        | no       | Optional finite nonnegative whole feet per six-second round; ten rounds are one minute.                                                             |
-| `data.movementProfiles[].leaguesPerWatch` | Leagues per watch.                                                                                                           | no       | Optional finite nonnegative leagues per four-hour watch, including fractions. One league is three nautical miles, or 5,556 meters.                  |
-| `data.items[].key`                        | string                                                                                                                       | no       | A key identifies one entry in this list. An actor’s system entry with the same key replaces it in place.                                            |
-| `data.items[].model`                      | an Address                                                                                                                   | no       | An item note of this package or a required module. Actor entries also accept a system Item Address. The entry's fields override the model defaults. |
-| `data.items[].name`                       | string                                                                                                                       | no       | The item's name.                                                                                                                                    |
-| `data.items[].img`                        | an Address                                                                                                                   | no       | The item's image — an `icon` or `image` Address.                                                                                                    |
-| `data.items[].kind`                       | one of the item kinds                                                                                                        | no       | What sort of thing the item is.                                                                                                                     |
-| `data.items[].chance`                     | a number from 0 to 100                                                                                                       | no       | On a culture or occupation, the percent chance that the item is drawn, each item on its own.                                                        |
-| `data.items[].system`                     | a map of `subType`, `quantity` and `weight`                                                                                  | no       | Numbers about the item.                                                                                                                             |
-| `data.items[].system.subType`             | string                                                                                                                       | no       | The item's own genre within its kind, as a word.                                                                                                    |
-| `data.items[].system.quantity`            | number                                                                                                                       | no       | How many of the item there are.                                                                                                                     |
-| `data.items[].system.weight`              | number                                                                                                                       | no       | What the item weighs.                                                                                                                               |
-| `data.homes[].ref`                        | an Address                                                                                                                   | yes      | The actual referenced note.                                                                                                                         |
-| `data.homes[].secret`                     | true                                                                                                                         | yes      | The reference is left out of every public surface.                                                                                                  |
-| `data.affiliations.<Address>.rank`        | the level on that body's own ladder, as a whole number — an ordinary member is `1`, and `0` is the rung for someone cast out | no       | The level on the body's own `governance.ranks` ladder; required unless a declared office is held by appointment.                                    |
-| `data.affiliations.<Address>.office`      | a post from that body's `governance.offices`, or a list of them                                                              | no       | A post the body names in its `governance.offices`, where one is held, or a list of the posts one being holds in that body.                          |
-| `data.affiliations.<Address>.societies`   | a list of society names                                                                                                      | no       | The societies the membership is held in, by name. SoHL carries one, the first, as the affiliation item's `system.society`.                          |
-| `data.affiliations.<Address>.secret`      | `true` or `false`                                                                                                            | no       | `true` for a membership only the GM sees: every public surface leaves it out, and the GM's surfaces keep it.                                        |
+| Key                                       | Shape                                                                                                                        | Required | Meaning                                                                                                                                                 |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data.movementProfiles[].medium`          | A movement medium.                                                                                                           | yes      | Required: `none`, `terrestrial`, `aquatic`, `aerial`, `burrowing`, `astral`.                                                                            |
+| `data.movementProfiles[].feetPerRound`    | Whole feet per round.                                                                                                        | no       | Optional finite nonnegative whole feet per six-second round; ten rounds are one minute.                                                                 |
+| `data.movementProfiles[].leaguesPerWatch` | Leagues per watch.                                                                                                           | no       | Optional finite nonnegative leagues per four-hour watch, including fractions. One league is three nautical miles, or 5,556 meters.                      |
+| `data.items[].key`                        | string                                                                                                                       | yes      | Identifies the entry in this list. Two entries with the same model are two items. An actor’s system entry with the same key replaces it in place.       |
+| `data.items[].model`                      | an Address                                                                                                                   | no       | An item note of this package or a required module, by its `note` Address. The entry takes everything it does not state from the note.                   |
+| `data.items[].name`                       | string                                                                                                                       | no       | The item's name, overriding the model's; required on an inline entry.                                                                                   |
+| `data.items[].type`                       | an item note type                                                                                                            | no       | An inline item's note type; an entry with a `model` takes the note's.                                                                                   |
+| `data.items[].chance`                     | a number from 0 to 100                                                                                                       | no       | On a culture or occupation, the percent chance that the item is drawn, each item on its own.                                                            |
+| `data.items[].data`                       | a map of game-neutral item values                                                                                            | no       | Game-neutral values over the model's `data:`.                                                                                                           |
+| `data.items[].data.kind`                  | one of the item kinds                                                                                                        | no       | What sort of thing the item is.                                                                                                                         |
+| `data.items[].data.icon`                  | an Address                                                                                                                   | no       | The item's image in every system, an `icon` or `image` Address.                                                                                         |
+| `data.items[].data.weight`                | number                                                                                                                       | no       | What one of the item weighs.                                                                                                                            |
+| `data.items[].data.value`                 | number                                                                                                                       | no       | What one of the item is worth.                                                                                                                          |
+| `data.items[].data.quality`               | number                                                                                                                       | no       | How well the item is made.                                                                                                                              |
+| `data.items[].data.durability`            | number                                                                                                                       | no       | How much wear the item takes before it fails.                                                                                                           |
+| `data.items[].data.quantity`              | number                                                                                                                       | no       | How many of the item the subject has, on any gear entry, weapons, armor and containers included.                                                        |
+| `data.items[].data.masteryLevel`          | number                                                                                                                       | no       | A skill's mastery level before any modifier.                                                                                                            |
+| `data.items[].sohl`                       | a map of `type`, `img` and `system`                                                                                          | no       | What the sohl system makes of the item. Present, even empty, it gives the item an Item in that system; absent, that system has no item for this entry.  |
+| `data.items[].sohl.type`                  | one of the sohl Item types                                                                                                   | no       | The sohl Item type, where the note type maps to several or none.                                                                                        |
+| `data.items[].sohl.img`                   | an Address, or `null` for no image                                                                                           | no       | The item's image in sohl; `null` for none.                                                                                                              |
+| `data.items[].sohl.system`                | a map of sohl Item fields                                                                                                    | no       | Values merged over the sohl Item's `system` data.                                                                                                       |
+| `data.items[].hm3`                        | a map of `type`, `img` and `system`                                                                                          | no       | What the hm3 system makes of the item. Present, even empty, it gives the item an Item in that system; absent, that system has no item for this entry.   |
+| `data.items[].hm3.type`                   | one of the hm3 Item types                                                                                                    | no       | The hm3 Item type, where the note type maps to several or none.                                                                                         |
+| `data.items[].hm3.img`                    | an Address, or `null` for no image                                                                                           | no       | The item's image in hm3; `null` for none.                                                                                                               |
+| `data.items[].hm3.system`                 | a map of hm3 Item fields                                                                                                     | no       | Values merged over the hm3 Item's `system` data.                                                                                                        |
+| `data.items[].dnd5e`                      | a map of `type`, `img` and `system`                                                                                          | no       | What the dnd5e system makes of the item. Present, even empty, it gives the item an Item in that system; absent, that system has no item for this entry. |
+| `data.items[].dnd5e.type`                 | one of the dnd5e Item types                                                                                                  | no       | The dnd5e Item type, where the note type maps to several or none.                                                                                       |
+| `data.items[].dnd5e.img`                  | an Address, or `null` for no image                                                                                           | no       | The item's image in dnd5e; `null` for none.                                                                                                             |
+| `data.items[].dnd5e.system`               | a map of dnd5e Item fields                                                                                                   | no       | Values merged over the dnd5e Item's `system` data.                                                                                                      |
+| `data.homes[].ref`                        | an Address                                                                                                                   | yes      | The actual referenced note.                                                                                                                             |
+| `data.homes[].secret`                     | true                                                                                                                         | yes      | The reference is left out of every public surface.                                                                                                      |
+| `data.affiliations.<Address>.rank`        | the level on that body's own ladder, as a whole number — an ordinary member is `1`, and `0` is the rung for someone cast out | no       | The level on the body's own `governance.ranks` ladder; required unless a declared office is held by appointment.                                        |
+| `data.affiliations.<Address>.office`      | a post from that body's `governance.offices`, or a list of them                                                              | no       | A post the body names in its `governance.offices`, where one is held, or a list of the posts one being holds in that body.                              |
+| `data.affiliations.<Address>.societies`   | a list of society names                                                                                                      | no       | The societies the membership is held in, by name. SoHL carries one, the first, as the affiliation item's `system.society`.                              |
+| `data.affiliations.<Address>.secret`      | `true` or `false`                                                                                                            | no       | `true` for a membership only the GM sees: every public surface leaves it out, and the GM's surfaces keep it.                                            |
 
 **System mappings**
 
@@ -212,33 +238,49 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                                          | Shape                                       | Required | Meaning                                                                                                                                                                     |
-| -------------------------------------------- | ------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data.movementProfiles[].medium`             | A movement medium.                          | yes      | Required: `none`, `terrestrial`, `aquatic`, `aerial`, `burrowing`, `astral`.                                                                                                |
-| `data.movementProfiles[].feetPerRound`       | Whole feet per round.                       | no       | Optional finite nonnegative whole feet per six-second round; ten rounds are one minute.                                                                                     |
-| `data.movementProfiles[].leaguesPerWatch`    | Leagues per watch.                          | no       | Optional finite nonnegative leagues per four-hour watch, including fractions. One league is three nautical miles, or 5,556 meters.                                          |
-| `data.items[].key`                           | string                                      | no       | A key identifies one entry in this list. An actor’s system entry with the same key replaces it in place.                                                                    |
-| `data.items[].model`                         | an Address                                  | no       | An item note of this package or a required module. Actor entries also accept a system Item Address. The entry's fields override the model defaults.                         |
-| `data.items[].name`                          | string                                      | no       | The item's name.                                                                                                                                                            |
-| `data.items[].img`                           | an Address                                  | no       | The item's image — an `icon` or `image` Address.                                                                                                                            |
-| `data.items[].kind`                          | one of the item kinds                       | no       | What sort of thing the item is.                                                                                                                                             |
-| `data.items[].chance`                        | a number from 0 to 100                      | no       | On a culture or occupation, the percent chance that the item is drawn, each item on its own.                                                                                |
-| `data.items[].system`                        | a map of `subType`, `quantity` and `weight` | no       | Numbers about the item.                                                                                                                                                     |
-| `data.items[].system.subType`                | string                                      | no       | The item's own genre within its kind, as a word.                                                                                                                            |
-| `data.items[].system.quantity`               | number                                      | no       | How many of the item there are.                                                                                                                                             |
-| `data.items[].system.weight`                 | number                                      | no       | What the item weighs.                                                                                                                                                       |
-| `data.occupants[].address`                   | A being Address.                            | yes      | Required Address resolving to a being note.                                                                                                                                 |
-| `data.occupants[].role`                      | An occupant role.                           | yes      | Required: `crew`, `passenger`, `draft_animal`.                                                                                                                              |
-| `data.movementProperties[].medium`           | A movement medium.                          | yes      | One of `terrestrial`, `aquatic`, `floating`, `aerial`, `burrowing`, `astral`. Aquatic is underwater; floating is on the water surface.                                      |
-| `data.movementProperties[].label`            | A nonblank text label.                      | no       | Optional nonblank free text naming how the vehicle moves in this distribution, such as `sail` or `oar`.                                                                     |
-| `data.movementProperties[].crew`             | A nonnegative whole count of oarsmen.       | no       | Optional nonnegative whole number of oarsmen that row this distribution.                                                                                                    |
-| `data.movementProperties[].rates`            | A list of records.                          | yes      | A nonempty list of rates sharing one distance unit and one time unit; each probability describes travel of its distance in that time. Probabilities sum to one within 1e-9. |
-| `data.movementProperties[].rates[].prob`     | A probability.                              | yes      | A finite probability from zero to one.                                                                                                                                      |
-| `data.movementProperties[].rates[].distance` | A distance.                                 | yes      | A finite nonnegative distance, strictly ascending within the rates.                                                                                                         |
-| `data.movementProperties[].rates[].distUnit` | A distance unit.                            | yes      | `feet`, `leagues`.                                                                                                                                                          |
-| `data.movementProperties[].rates[].timeUnit` | A time unit.                                | yes      | `minute`, `hour`, `watch`, `day`. A watch is four hours.                                                                                                                    |
-| `data.construction.methods`                  | Distinct nonblank methods.                  | yes      | A required nonempty list of distinct nonblank craft terms; the vocabulary is open.                                                                                          |
-| `data.construction.complexity`               | A positive complexity.                      | no       | A finite positive construction complexity.                                                                                                                                  |
+| Key                                          | Shape                                 | Required | Meaning                                                                                                                                                                     |
+| -------------------------------------------- | ------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data.movementProfiles[].medium`             | A movement medium.                    | yes      | Required: `none`, `terrestrial`, `aquatic`, `aerial`, `burrowing`, `astral`.                                                                                                |
+| `data.movementProfiles[].feetPerRound`       | Whole feet per round.                 | no       | Optional finite nonnegative whole feet per six-second round; ten rounds are one minute.                                                                                     |
+| `data.movementProfiles[].leaguesPerWatch`    | Leagues per watch.                    | no       | Optional finite nonnegative leagues per four-hour watch, including fractions. One league is three nautical miles, or 5,556 meters.                                          |
+| `data.items[].key`                           | string                                | yes      | Identifies the entry in this list. Two entries with the same model are two items. An actor’s system entry with the same key replaces it in place.                           |
+| `data.items[].model`                         | an Address                            | no       | An item note of this package or a required module, by its `note` Address. The entry takes everything it does not state from the note.                                       |
+| `data.items[].name`                          | string                                | no       | The item's name, overriding the model's; required on an inline entry.                                                                                                       |
+| `data.items[].type`                          | an item note type                     | no       | An inline item's note type; an entry with a `model` takes the note's.                                                                                                       |
+| `data.items[].chance`                        | a number from 0 to 100                | no       | On a culture or occupation, the percent chance that the item is drawn, each item on its own.                                                                                |
+| `data.items[].data`                          | a map of game-neutral item values     | no       | Game-neutral values over the model's `data:`.                                                                                                                               |
+| `data.items[].data.kind`                     | one of the item kinds                 | no       | What sort of thing the item is.                                                                                                                                             |
+| `data.items[].data.icon`                     | an Address                            | no       | The item's image in every system, an `icon` or `image` Address.                                                                                                             |
+| `data.items[].data.weight`                   | number                                | no       | What one of the item weighs.                                                                                                                                                |
+| `data.items[].data.value`                    | number                                | no       | What one of the item is worth.                                                                                                                                              |
+| `data.items[].data.quality`                  | number                                | no       | How well the item is made.                                                                                                                                                  |
+| `data.items[].data.durability`               | number                                | no       | How much wear the item takes before it fails.                                                                                                                               |
+| `data.items[].data.quantity`                 | number                                | no       | How many of the item the subject has, on any gear entry, weapons, armor and containers included.                                                                            |
+| `data.items[].data.masteryLevel`             | number                                | no       | A skill's mastery level before any modifier.                                                                                                                                |
+| `data.items[].sohl`                          | a map of `type`, `img` and `system`   | no       | What the sohl system makes of the item. Present, even empty, it gives the item an Item in that system; absent, that system has no item for this entry.                      |
+| `data.items[].sohl.type`                     | one of the sohl Item types            | no       | The sohl Item type, where the note type maps to several or none.                                                                                                            |
+| `data.items[].sohl.img`                      | an Address, or `null` for no image    | no       | The item's image in sohl; `null` for none.                                                                                                                                  |
+| `data.items[].sohl.system`                   | a map of sohl Item fields             | no       | Values merged over the sohl Item's `system` data.                                                                                                                           |
+| `data.items[].hm3`                           | a map of `type`, `img` and `system`   | no       | What the hm3 system makes of the item. Present, even empty, it gives the item an Item in that system; absent, that system has no item for this entry.                       |
+| `data.items[].hm3.type`                      | one of the hm3 Item types             | no       | The hm3 Item type, where the note type maps to several or none.                                                                                                             |
+| `data.items[].hm3.img`                       | an Address, or `null` for no image    | no       | The item's image in hm3; `null` for none.                                                                                                                                   |
+| `data.items[].hm3.system`                    | a map of hm3 Item fields              | no       | Values merged over the hm3 Item's `system` data.                                                                                                                            |
+| `data.items[].dnd5e`                         | a map of `type`, `img` and `system`   | no       | What the dnd5e system makes of the item. Present, even empty, it gives the item an Item in that system; absent, that system has no item for this entry.                     |
+| `data.items[].dnd5e.type`                    | one of the dnd5e Item types           | no       | The dnd5e Item type, where the note type maps to several or none.                                                                                                           |
+| `data.items[].dnd5e.img`                     | an Address, or `null` for no image    | no       | The item's image in dnd5e; `null` for none.                                                                                                                                 |
+| `data.items[].dnd5e.system`                  | a map of dnd5e Item fields            | no       | Values merged over the dnd5e Item's `system` data.                                                                                                                          |
+| `data.occupants[].address`                   | A being Address.                      | yes      | Required Address resolving to a being note.                                                                                                                                 |
+| `data.occupants[].role`                      | An occupant role.                     | yes      | Required: `crew`, `passenger`, `draft_animal`.                                                                                                                              |
+| `data.movementProperties[].medium`           | A movement medium.                    | yes      | One of `terrestrial`, `aquatic`, `floating`, `aerial`, `burrowing`, `astral`. Aquatic is underwater; floating is on the water surface.                                      |
+| `data.movementProperties[].label`            | A nonblank text label.                | no       | Optional nonblank free text naming how the vehicle moves in this distribution, such as `sail` or `oar`.                                                                     |
+| `data.movementProperties[].crew`             | A nonnegative whole count of oarsmen. | no       | Optional nonnegative whole number of oarsmen that row this distribution.                                                                                                    |
+| `data.movementProperties[].rates`            | A list of records.                    | yes      | A nonempty list of rates sharing one distance unit and one time unit; each probability describes travel of its distance in that time. Probabilities sum to one within 1e-9. |
+| `data.movementProperties[].rates[].prob`     | A probability.                        | yes      | A finite probability from zero to one.                                                                                                                                      |
+| `data.movementProperties[].rates[].distance` | A distance.                           | yes      | A finite nonnegative distance, strictly ascending within the rates.                                                                                                         |
+| `data.movementProperties[].rates[].distUnit` | A distance unit.                      | yes      | `feet`, `leagues`.                                                                                                                                                          |
+| `data.movementProperties[].rates[].timeUnit` | A time unit.                          | yes      | `minute`, `hour`, `watch`, `day`. A watch is four hours.                                                                                                                    |
+| `data.construction.methods`                  | Distinct nonblank methods.            | yes      | A required nonempty list of distinct nonblank craft terms; the vocabulary is open.                                                                                          |
+| `data.construction.complexity`               | A positive complexity.                | no       | A finite positive construction complexity.                                                                                                                                  |
 
 ### affiliation
 
@@ -384,33 +426,24 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Subtypes:** `disease`, `poisontoxin`, `maladiction`.
 
-| Field                              | Shape                                       | Meaning                                                                                                                              |
-| ---------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `data.icon`                        | an Address                                  | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
-| `data.templatePriority`            | A number or null.                           | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
-| `data.kind`                        | one of the item kinds                       | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
-| `data.name`                        | string                                      | The item's name as a list entry reads it.                                                                                            |
-| `data.img`                         | an Address                                  | The item's image — an `icon` or `image` Address.                                                                                     |
-| `data.system`                      | a map of `subType`, `quantity` and `weight` | Numbers about the item, shared by every game system.                                                                                 |
-| `data.transmission`                | string                                      | How it passes from one host to another.                                                                                              |
-| `data.outcome`                     | string                                      | Where it ends once it has run its course — `death` or `cured`.                                                                       |
-| `data.healingRate`                 | number                                      | How readily a healing test goes well.                                                                                                |
-| `data.contagionIndex`              | number                                      | How contagious it is.                                                                                                                |
-| `data.outcomeTraumas`              | string                                      | Expression returning the traumas recovery leaves behind.                                                                             |
-| `data.onsetDurationFormula`        | string                                      | Roll formula for the delay between contraction and onset.                                                                            |
-| `data.onsetDurationBase`           | number                                      | That delay in seconds, stated outright instead of rolled.                                                                            |
-| `data.healingCheckDurationFormula` | string                                      | Roll formula for the interval between healing checks.                                                                                |
-| `data.healingCheckDurationBase`    | number                                      | That interval in seconds, stated outright instead of rolled.                                                                         |
-| `data.resolutionDurationFormula`   | string                                      | Roll formula for the time from onset to resolution.                                                                                  |
-| `data.resolutionDurationBase`      | number                                      | That time in seconds, stated outright instead of rolled.                                                                             |
-
-**Inner keys** — a key a field's value does not declare is an error at its own line and column.
-
-| Key                    | Shape  | Required | Meaning                                          |
-| ---------------------- | ------ | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number | no       | How many of the item there are.                  |
-| `data.system.weight`   | number | no       | What the item weighs.                            |
+| Field                              | Shape                 | Meaning                                                                                                                              |
+| ---------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `data.icon`                        | an Address            | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
+| `data.templatePriority`            | A number or null.     | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
+| `data.kind`                        | one of the item kinds | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
+| `data.name`                        | string                | The item's name as a list entry reads it.                                                                                            |
+| `data.img`                         | an Address            | The item's image — an `icon` or `image` Address.                                                                                     |
+| `data.transmission`                | string                | How it passes from one host to another.                                                                                              |
+| `data.outcome`                     | string                | Where it ends once it has run its course — `death` or `cured`.                                                                       |
+| `data.healingRate`                 | number                | How readily a healing test goes well.                                                                                                |
+| `data.contagionIndex`              | number                | How contagious it is.                                                                                                                |
+| `data.outcomeTraumas`              | string                | Expression returning the traumas recovery leaves behind.                                                                             |
+| `data.onsetDurationFormula`        | string                | Roll formula for the delay between contraction and onset.                                                                            |
+| `data.onsetDurationBase`           | number                | That delay in seconds, stated outright instead of rolled.                                                                            |
+| `data.healingCheckDurationFormula` | string                | Roll formula for the interval between healing checks.                                                                                |
+| `data.healingCheckDurationBase`    | number                | That interval in seconds, stated outright instead of rolled.                                                                         |
+| `data.resolutionDurationFormula`   | string                | Roll formula for the time from onset to resolution.                                                                                  |
+| `data.resolutionDurationBase`      | number                | That time in seconds, stated outright instead of rolled.                                                                             |
 
 **System mappings**
 
@@ -431,37 +464,33 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Subtypes:** None.
 
-| Field                   | Shape                                       | Meaning                                                                                                                              |
-| ----------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `data.icon`             | an Address                                  | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
-| `data.templatePriority` | A number or null.                           | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
-| `data.kind`             | one of the item kinds                       | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
-| `data.name`             | string                                      | The item's name as a list entry reads it.                                                                                            |
-| `data.img`              | an Address                                  | The item's image — an `icon` or `image` Address.                                                                                     |
-| `data.system`           | a map of `subType`, `quantity` and `weight` | Numbers about the item, shared by every game system.                                                                                 |
-| `data.weight`           | number                                      | What the thing weighs.                                                                                                               |
-| `data.value`            | number                                      | What the thing is worth.                                                                                                             |
-| `data.quality`          | number                                      | How well it is made.                                                                                                                 |
-| `data.durability`       | number                                      | How much wear it takes before it fails.                                                                                              |
-| `data.craft`            | a map of crafting inputs                    | The skills, expense and time needed to make the article.                                                                             |
-| `data.made`             | an Address of one event                     | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
-| `data.lost`             | an Address of one event                     | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
-| `data.unique`           | `true` or `false`                           | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
-| `data.armorType`        | string                                      | The armor's class.                                                                                                                   |
-| `data.material`         | string                                      | What the armor is made of.                                                                                                           |
-| `data.detailMaterial`   | string                                      | Material detail shown on the page.                                                                                                   |
+| Field                   | Shape                    | Meaning                                                                                                                              |
+| ----------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `data.icon`             | an Address               | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
+| `data.templatePriority` | A number or null.        | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
+| `data.kind`             | one of the item kinds    | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
+| `data.name`             | string                   | The item's name as a list entry reads it.                                                                                            |
+| `data.img`              | an Address               | The item's image — an `icon` or `image` Address.                                                                                     |
+| `data.weight`           | number                   | What the thing weighs.                                                                                                               |
+| `data.value`            | number                   | What the thing is worth.                                                                                                             |
+| `data.quality`          | number                   | How well it is made.                                                                                                                 |
+| `data.durability`       | number                   | How much wear it takes before it fails.                                                                                              |
+| `data.craft`            | a map of crafting inputs | The skills, expense and time needed to make the article.                                                                             |
+| `data.made`             | an Address of one event  | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
+| `data.lost`             | an Address of one event  | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
+| `data.unique`           | `true` or `false`        | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
+| `data.armorType`        | string                   | The armor's class.                                                                                                                   |
+| `data.material`         | string                   | What the armor is made of.                                                                                                           |
+| `data.detailMaterial`   | string                   | Material detail shown on the page.                                                                                                   |
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                    | Shape                               | Required | Meaning                                          |
-| ---------------------- | ----------------------------------- | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string                              | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number                              | no       | How many of the item there are.                  |
-| `data.system.weight`   | number                              | no       | What the item weighs.                            |
-| `data.craft.skill`     | string                              | no       | Producer skill shortcode.                        |
-| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.                      |
-| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit.          |
-| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                          |
+| Key                    | Shape                               | Required | Meaning                                 |
+| ---------------------- | ----------------------------------- | -------- | --------------------------------------- |
+| `data.craft.skill`     | string                              | no       | Producer skill shortcode.               |
+| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.             |
+| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit. |
+| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                 |
 
 **System mappings**
 
@@ -496,37 +525,33 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Subtypes:** `mundane`, `exotic`, `elixir`.
 
-| Field                   | Shape                                       | Meaning                                                                                                                              |
-| ----------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `data.icon`             | an Address                                  | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
-| `data.templatePriority` | A number or null.                           | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
-| `data.kind`             | one of the item kinds                       | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
-| `data.name`             | string                                      | The item's name as a list entry reads it.                                                                                            |
-| `data.img`              | an Address                                  | The item's image — an `icon` or `image` Address.                                                                                     |
-| `data.system`           | a map of `subType`, `quantity` and `weight` | Numbers about the item, shared by every game system.                                                                                 |
-| `data.weight`           | number                                      | What the thing weighs.                                                                                                               |
-| `data.value`            | number                                      | What the thing is worth.                                                                                                             |
-| `data.quality`          | number                                      | How well it is made.                                                                                                                 |
-| `data.durability`       | number                                      | How much wear it takes before it fails.                                                                                              |
-| `data.craft`            | a map of crafting inputs                    | The skills, expense and time needed to make the article.                                                                             |
-| `data.made`             | an Address of one event                     | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
-| `data.lost`             | an Address of one event                     | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
-| `data.unique`           | `true` or `false`                           | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
-| `data.quantity`         | number                                      | How many of the thing there are; one when unstated.                                                                                  |
-| `data.potency`          | string                                      | Potency — `na`, `mild`, `strong` or `great`.                                                                                         |
-| `data.strength`         | number                                      | Strength; the higher, the stronger.                                                                                                  |
+| Field                   | Shape                    | Meaning                                                                                                                              |
+| ----------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `data.icon`             | an Address               | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
+| `data.templatePriority` | A number or null.        | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
+| `data.kind`             | one of the item kinds    | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
+| `data.name`             | string                   | The item's name as a list entry reads it.                                                                                            |
+| `data.img`              | an Address               | The item's image — an `icon` or `image` Address.                                                                                     |
+| `data.weight`           | number                   | What the thing weighs.                                                                                                               |
+| `data.value`            | number                   | What the thing is worth.                                                                                                             |
+| `data.quality`          | number                   | How well it is made.                                                                                                                 |
+| `data.durability`       | number                   | How much wear it takes before it fails.                                                                                              |
+| `data.craft`            | a map of crafting inputs | The skills, expense and time needed to make the article.                                                                             |
+| `data.made`             | an Address of one event  | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
+| `data.lost`             | an Address of one event  | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
+| `data.unique`           | `true` or `false`        | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
+| `data.quantity`         | number                   | How many of the thing there are; one when unstated.                                                                                  |
+| `data.potency`          | string                   | Potency — `na`, `mild`, `strong` or `great`.                                                                                         |
+| `data.strength`         | number                   | Strength; the higher, the stronger.                                                                                                  |
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                    | Shape                               | Required | Meaning                                          |
-| ---------------------- | ----------------------------------- | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string                              | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number                              | no       | How many of the item there are.                  |
-| `data.system.weight`   | number                              | no       | What the item weighs.                            |
-| `data.craft.skill`     | string                              | no       | Producer skill shortcode.                        |
-| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.                      |
-| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit.          |
-| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                          |
+| Key                    | Shape                               | Required | Meaning                                 |
+| ---------------------- | ----------------------------------- | -------- | --------------------------------------- |
+| `data.craft.skill`     | string                              | no       | Producer skill shortcode.               |
+| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.             |
+| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit. |
+| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                 |
 
 **System mappings**
 
@@ -542,35 +567,31 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Subtypes:** None.
 
-| Field                   | Shape                                       | Meaning                                                                                                                              |
-| ----------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `data.icon`             | an Address                                  | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
-| `data.templatePriority` | A number or null.                           | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
-| `data.kind`             | one of the item kinds                       | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
-| `data.name`             | string                                      | The item's name as a list entry reads it.                                                                                            |
-| `data.img`              | an Address                                  | The item's image — an `icon` or `image` Address.                                                                                     |
-| `data.system`           | a map of `subType`, `quantity` and `weight` | Numbers about the item, shared by every game system.                                                                                 |
-| `data.weight`           | number                                      | What the thing weighs.                                                                                                               |
-| `data.value`            | number                                      | What the thing is worth.                                                                                                             |
-| `data.quality`          | number                                      | How well it is made.                                                                                                                 |
-| `data.durability`       | number                                      | How much wear it takes before it fails.                                                                                              |
-| `data.craft`            | a map of crafting inputs                    | The skills, expense and time needed to make the article.                                                                             |
-| `data.made`             | an Address of one event                     | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
-| `data.lost`             | an Address of one event                     | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
-| `data.unique`           | `true` or `false`                           | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
-| `data.capacity`         | number                                      | How much it holds.                                                                                                                   |
+| Field                   | Shape                    | Meaning                                                                                                                              |
+| ----------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `data.icon`             | an Address               | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
+| `data.templatePriority` | A number or null.        | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
+| `data.kind`             | one of the item kinds    | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
+| `data.name`             | string                   | The item's name as a list entry reads it.                                                                                            |
+| `data.img`              | an Address               | The item's image — an `icon` or `image` Address.                                                                                     |
+| `data.weight`           | number                   | What the thing weighs.                                                                                                               |
+| `data.value`            | number                   | What the thing is worth.                                                                                                             |
+| `data.quality`          | number                   | How well it is made.                                                                                                                 |
+| `data.durability`       | number                   | How much wear it takes before it fails.                                                                                              |
+| `data.craft`            | a map of crafting inputs | The skills, expense and time needed to make the article.                                                                             |
+| `data.made`             | an Address of one event  | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
+| `data.lost`             | an Address of one event  | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
+| `data.unique`           | `true` or `false`        | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
+| `data.capacity`         | number                   | How much it holds.                                                                                                                   |
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                    | Shape                               | Required | Meaning                                          |
-| ---------------------- | ----------------------------------- | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string                              | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number                              | no       | How many of the item there are.                  |
-| `data.system.weight`   | number                              | no       | What the item weighs.                            |
-| `data.craft.skill`     | string                              | no       | Producer skill shortcode.                        |
-| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.                      |
-| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit.          |
-| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                          |
+| Key                    | Shape                               | Required | Meaning                                 |
+| ---------------------- | ----------------------------------- | -------- | --------------------------------------- |
+| `data.craft.skill`     | string                              | no       | Producer skill shortcode.               |
+| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.             |
+| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit. |
+| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                 |
 
 **System mappings**
 
@@ -588,35 +609,31 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Subtypes:** None.
 
-| Field                   | Shape                                       | Meaning                                                                                                                              |
-| ----------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `data.icon`             | an Address                                  | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
-| `data.templatePriority` | A number or null.                           | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
-| `data.kind`             | one of the item kinds                       | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
-| `data.name`             | string                                      | The item's name as a list entry reads it.                                                                                            |
-| `data.img`              | an Address                                  | The item's image — an `icon` or `image` Address.                                                                                     |
-| `data.system`           | a map of `subType`, `quantity` and `weight` | Numbers about the item, shared by every game system.                                                                                 |
-| `data.weight`           | number                                      | What the thing weighs.                                                                                                               |
-| `data.value`            | number                                      | What the thing is worth.                                                                                                             |
-| `data.quality`          | number                                      | How well it is made.                                                                                                                 |
-| `data.durability`       | number                                      | How much wear it takes before it fails.                                                                                              |
-| `data.craft`            | a map of crafting inputs                    | The skills, expense and time needed to make the article.                                                                             |
-| `data.made`             | an Address of one event                     | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
-| `data.lost`             | an Address of one event                     | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
-| `data.unique`           | `true` or `false`                           | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
-| `data.quantity`         | number                                      | How many of the thing there are; one when unstated.                                                                                  |
+| Field                   | Shape                    | Meaning                                                                                                                              |
+| ----------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `data.icon`             | an Address               | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
+| `data.templatePriority` | A number or null.        | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
+| `data.kind`             | one of the item kinds    | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
+| `data.name`             | string                   | The item's name as a list entry reads it.                                                                                            |
+| `data.img`              | an Address               | The item's image — an `icon` or `image` Address.                                                                                     |
+| `data.weight`           | number                   | What the thing weighs.                                                                                                               |
+| `data.value`            | number                   | What the thing is worth.                                                                                                             |
+| `data.quality`          | number                   | How well it is made.                                                                                                                 |
+| `data.durability`       | number                   | How much wear it takes before it fails.                                                                                              |
+| `data.craft`            | a map of crafting inputs | The skills, expense and time needed to make the article.                                                                             |
+| `data.made`             | an Address of one event  | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
+| `data.lost`             | an Address of one event  | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
+| `data.unique`           | `true` or `false`        | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
+| `data.quantity`         | number                   | How many of the thing there are; one when unstated.                                                                                  |
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                    | Shape                               | Required | Meaning                                          |
-| ---------------------- | ----------------------------------- | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string                              | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number                              | no       | How many of the item there are.                  |
-| `data.system.weight`   | number                              | no       | What the item weighs.                            |
-| `data.craft.skill`     | string                              | no       | Producer skill shortcode.                        |
-| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.                      |
-| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit.          |
-| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                          |
+| Key                    | Shape                               | Required | Meaning                                 |
+| ---------------------- | ----------------------------------- | -------- | --------------------------------------- |
+| `data.craft.skill`     | string                              | no       | Producer skill shortcode.               |
+| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.             |
+| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit. |
+| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                 |
 
 **System mappings**
 
@@ -658,28 +675,19 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Subtypes:** `spiritrite`, `spiritaction`, `spiritpower`, `ritualaction`, `divineincantation`, `arcaneincantation`, `arcanetalent`, `spirittalent`, `alchemy`, `divination`.
 
-| Field                   | Shape                                       | Meaning                                                                                                                              |
-| ----------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `data.icon`             | an Address                                  | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
-| `data.templatePriority` | A number or null.                           | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
-| `data.kind`             | one of the item kinds                       | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
-| `data.name`             | string                                      | The item's name as a list entry reads it.                                                                                            |
-| `data.img`              | an Address                                  | The item's image — an `icon` or `image` Address.                                                                                     |
-| `data.system`           | a map of `subType`, `quantity` and `weight` | Numbers about the item, shared by every game system.                                                                                 |
-| `data.assocSkill`       | an Address                                  | The skill it is associated with.                                                                                                     |
-| `data.assocAffiliation` | an Address                                  | The affiliation it is associated with.                                                                                               |
-| `data.masteryLevel`     | number                                      | Mastery before any modifier.                                                                                                         |
-| `data.level`            | number                                      | The magnitude of the ability.                                                                                                        |
-| `data.charges.value`    | number                                      | Charges available now; unset means charges are not used.                                                                             |
-| `data.charges.max`      | number                                      | Most charges it can hold; unset means no maximum.                                                                                    |
-
-**Inner keys** — a key a field's value does not declare is an error at its own line and column.
-
-| Key                    | Shape  | Required | Meaning                                          |
-| ---------------------- | ------ | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number | no       | How many of the item there are.                  |
-| `data.system.weight`   | number | no       | What the item weighs.                            |
+| Field                   | Shape                 | Meaning                                                                                                                              |
+| ----------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `data.icon`             | an Address            | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
+| `data.templatePriority` | A number or null.     | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
+| `data.kind`             | one of the item kinds | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
+| `data.name`             | string                | The item's name as a list entry reads it.                                                                                            |
+| `data.img`              | an Address            | The item's image — an `icon` or `image` Address.                                                                                     |
+| `data.assocSkill`       | an Address            | The skill it is associated with.                                                                                                     |
+| `data.assocAffiliation` | an Address            | The affiliation it is associated with.                                                                                               |
+| `data.masteryLevel`     | number                | Mastery before any modifier.                                                                                                         |
+| `data.level`            | number                | The magnitude of the ability.                                                                                                        |
+| `data.charges.value`    | number                | Charges available now; unset means charges are not used.                                                                             |
+| `data.charges.max`      | number                | Most charges it can hold; unset means no maximum.                                                                                    |
 
 **System mappings**
 
@@ -693,35 +701,31 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Subtypes:** `none`, `arrow`, `bolt`, `bullet`, `dart`, `other`.
 
-| Field                   | Shape                                       | Meaning                                                                                                                              |
-| ----------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `data.icon`             | an Address                                  | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
-| `data.templatePriority` | A number or null.                           | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
-| `data.kind`             | one of the item kinds                       | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
-| `data.name`             | string                                      | The item's name as a list entry reads it.                                                                                            |
-| `data.img`              | an Address                                  | The item's image — an `icon` or `image` Address.                                                                                     |
-| `data.system`           | a map of `subType`, `quantity` and `weight` | Numbers about the item, shared by every game system.                                                                                 |
-| `data.weight`           | number                                      | What the thing weighs.                                                                                                               |
-| `data.value`            | number                                      | What the thing is worth.                                                                                                             |
-| `data.quality`          | number                                      | How well it is made.                                                                                                                 |
-| `data.durability`       | number                                      | How much wear it takes before it fails.                                                                                              |
-| `data.craft`            | a map of crafting inputs                    | The skills, expense and time needed to make the article.                                                                             |
-| `data.made`             | an Address of one event                     | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
-| `data.lost`             | an Address of one event                     | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
-| `data.unique`           | `true` or `false`                           | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
-| `data.quantity`         | number                                      | How many of the thing there are; one when unstated.                                                                                  |
+| Field                   | Shape                    | Meaning                                                                                                                              |
+| ----------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `data.icon`             | an Address               | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
+| `data.templatePriority` | A number or null.        | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
+| `data.kind`             | one of the item kinds    | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
+| `data.name`             | string                   | The item's name as a list entry reads it.                                                                                            |
+| `data.img`              | an Address               | The item's image — an `icon` or `image` Address.                                                                                     |
+| `data.weight`           | number                   | What the thing weighs.                                                                                                               |
+| `data.value`            | number                   | What the thing is worth.                                                                                                             |
+| `data.quality`          | number                   | How well it is made.                                                                                                                 |
+| `data.durability`       | number                   | How much wear it takes before it fails.                                                                                              |
+| `data.craft`            | a map of crafting inputs | The skills, expense and time needed to make the article.                                                                             |
+| `data.made`             | an Address of one event  | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
+| `data.lost`             | an Address of one event  | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
+| `data.unique`           | `true` or `false`        | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
+| `data.quantity`         | number                   | How many of the thing there are; one when unstated.                                                                                  |
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                    | Shape                               | Required | Meaning                                          |
-| ---------------------- | ----------------------------------- | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string                              | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number                              | no       | How many of the item there are.                  |
-| `data.system.weight`   | number                              | no       | What the item weighs.                            |
-| `data.craft.skill`     | string                              | no       | Producer skill shortcode.                        |
-| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.                      |
-| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit.          |
-| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                          |
+| Key                    | Shape                               | Required | Meaning                                 |
+| ---------------------- | ----------------------------------- | -------- | --------------------------------------- |
+| `data.craft.skill`     | string                              | no       | Producer skill shortcode.               |
+| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.             |
+| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit. |
+| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                 |
 
 **System mappings**
 
@@ -1020,28 +1024,19 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Subtypes:** `injury`, `fear`, `morale`, `pall`, `psycond`, `physcond`, `auralshock`, `fatigue`, `infection`, `shock`, `coma`.
 
-| Field                                  | Shape                                       | Meaning                                                                                                                              |
-| -------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `data.icon`                            | an Address                                  | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
-| `data.templatePriority`                | A number or null.                           | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
-| `data.kind`                            | one of the item kinds                       | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
-| `data.name`                            | string                                      | The item's name as a list entry reads it.                                                                                            |
-| `data.img`                             | an Address                                  | The item's image — an `icon` or `image` Address.                                                                                     |
-| `data.system`                          | a map of `subType`, `quantity` and `weight` | Numbers about the item, shared by every game system.                                                                                 |
-| `data.healingCheckDurationFormula`     | string                                      | Roll formula for the interval between healing checks.                                                                                |
-| `data.healingCheckDurationBase`        | number                                      | That interval in seconds, stated outright instead of rolled.                                                                         |
-| `data.bloodLossAdvanceDurationFormula` | string                                      | Roll formula for the interval between blood-loss advances.                                                                           |
-| `data.bloodLossAdvanceDurationBase`    | number                                      | That interval in seconds. Setting it is what makes the wound bleed.                                                                  |
-| `data.courseDurationFormula`           | string                                      | Roll formula for the interval between course tests.                                                                                  |
-| `data.courseDurationBase`              | number                                      | That interval in seconds, stated outright instead of rolled.                                                                         |
-
-**Inner keys** — a key a field's value does not declare is an error at its own line and column.
-
-| Key                    | Shape  | Required | Meaning                                          |
-| ---------------------- | ------ | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number | no       | How many of the item there are.                  |
-| `data.system.weight`   | number | no       | What the item weighs.                            |
+| Field                                  | Shape                 | Meaning                                                                                                                              |
+| -------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `data.icon`                            | an Address            | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
+| `data.templatePriority`                | A number or null.     | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
+| `data.kind`                            | one of the item kinds | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
+| `data.name`                            | string                | The item's name as a list entry reads it.                                                                                            |
+| `data.img`                             | an Address            | The item's image — an `icon` or `image` Address.                                                                                     |
+| `data.healingCheckDurationFormula`     | string                | Roll formula for the interval between healing checks.                                                                                |
+| `data.healingCheckDurationBase`        | number                | That interval in seconds, stated outright instead of rolled.                                                                         |
+| `data.bloodLossAdvanceDurationFormula` | string                | Roll formula for the interval between blood-loss advances.                                                                           |
+| `data.bloodLossAdvanceDurationBase`    | number                | That interval in seconds. Setting it is what makes the wound bleed.                                                                  |
+| `data.courseDurationFormula`           | string                | Roll formula for the interval between course tests.                                                                                  |
+| `data.courseDurationBase`              | number                | That interval in seconds, stated outright instead of rolled.                                                                         |
 
 **System mappings**
 
@@ -1059,34 +1054,30 @@ These fields are accepted by every note type. A field's value can still be irrel
 
 **Subtypes:** None.
 
-| Field                   | Shape                                       | Meaning                                                                                                                              |
-| ----------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `data.icon`             | an Address                                  | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
-| `data.templatePriority` | A number or null.                           | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
-| `data.kind`             | one of the item kinds                       | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
-| `data.name`             | string                                      | The item's name as a list entry reads it.                                                                                            |
-| `data.img`              | an Address                                  | The item's image — an `icon` or `image` Address.                                                                                     |
-| `data.system`           | a map of `subType`, `quantity` and `weight` | Numbers about the item, shared by every game system.                                                                                 |
-| `data.weight`           | number                                      | What the thing weighs.                                                                                                               |
-| `data.value`            | number                                      | What the thing is worth.                                                                                                             |
-| `data.quality`          | number                                      | How well it is made.                                                                                                                 |
-| `data.durability`       | number                                      | How much wear it takes before it fails.                                                                                              |
-| `data.craft`            | a map of crafting inputs                    | The skills, expense and time needed to make the article.                                                                             |
-| `data.made`             | an Address of one event                     | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
-| `data.lost`             | an Address of one event                     | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
-| `data.unique`           | `true` or `false`                           | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
+| Field                   | Shape                    | Meaning                                                                                                                              |
+| ----------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `data.icon`             | an Address               | The document's profile art — an `icon` address, resolved into `img`.                                                                 |
+| `data.templatePriority` | A number or null.        | Required when compiling a SoHL document: a number for a template, or null for a non-template document.                               |
+| `data.kind`             | one of the item kinds    | What sort of thing the item is, one of the item kinds. Required; it categorizes the item for the setting and reaches no game system. |
+| `data.name`             | string                   | The item's name as a list entry reads it.                                                                                            |
+| `data.img`              | an Address               | The item's image — an `icon` or `image` Address.                                                                                     |
+| `data.weight`           | number                   | What the thing weighs.                                                                                                               |
+| `data.value`            | number                   | What the thing is worth.                                                                                                             |
+| `data.quality`          | number                   | How well it is made.                                                                                                                 |
+| `data.durability`       | number                   | How much wear it takes before it fails.                                                                                              |
+| `data.craft`            | a map of crafting inputs | The skills, expense and time needed to make the article.                                                                             |
+| `data.made`             | an Address of one event  | The event in which the thing was made — `lore-forging`, or one event of a note as `place-ironfells#raising`.                         |
+| `data.lost`             | an Address of one event  | The event in which the thing was lost — `lore-flood`, or one event of a note as `place-ironfells#sack`.                              |
+| `data.unique`           | `true` or `false`        | `true` for a one-of-a-kind item, such as a named weapon; its note links the places and beings involved. Absent, the item is common.  |
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                    | Shape                               | Required | Meaning                                          |
-| ---------------------- | ----------------------------------- | -------- | ------------------------------------------------ |
-| `data.system.subType`  | string                              | no       | The item's own genre within its kind, as a word. |
-| `data.system.quantity` | number                              | no       | How many of the item there are.                  |
-| `data.system.weight`   | number                              | no       | What the item weighs.                            |
-| `data.craft.skill`     | string                              | no       | Producer skill shortcode.                        |
-| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.                      |
-| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit.          |
-| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                          |
+| Key                    | Shape                               | Required | Meaning                                 |
+| ---------------------- | ----------------------------------- | -------- | --------------------------------------- |
+| `data.craft.skill`     | string                              | no       | Producer skill shortcode.               |
+| `data.craft.secondary` | list of skill shortcodes            | no       | Secondary skill shortcodes.             |
+| `data.craft.cost`      | a nonnegative finite number or null | no       | Crafting expense in the setting's unit. |
+| `data.craft.time`      | a nonnegative finite number or null | no       | Crafting time in hours.                 |
 
 **System mappings**
 
@@ -1202,16 +1193,32 @@ Lore records in-world knowledge. A `culture` describes a people; a `custom` desc
 | `data.currency[].symbol`                          | one character                                                                                                    | no       | The mark written after a number: `α`. Left out for a coin written in words after the number, with no mark.                                                                                                 |
 | `data.currency[].textMarker`                      | one character                                                                                                    | no       | The plain-keyboard form of the mark: `a`. It may differ from the symbol, as `s` stands for `$`. Left out for a coin with no mark.                                                                          |
 | `data.currency[].comments`                        | text                                                                                                             | no       | Anything further about the coin.                                                                                                                                                                           |
-| `data.items[].key`                                | string                                                                                                           | no       | A key identifies one entry in this list. An actor’s system entry with the same key replaces it in place.                                                                                                   |
-| `data.items[].model`                              | an Address                                                                                                       | no       | An item note of this package or a required module. Actor entries also accept a system Item Address. The entry's fields override the model defaults.                                                        |
-| `data.items[].name`                               | string                                                                                                           | no       | The item's name.                                                                                                                                                                                           |
-| `data.items[].img`                                | an Address                                                                                                       | no       | The item's image — an `icon` or `image` Address.                                                                                                                                                           |
-| `data.items[].kind`                               | one of the item kinds                                                                                            | no       | What sort of thing the item is.                                                                                                                                                                            |
+| `data.items[].key`                                | string                                                                                                           | yes      | Identifies the entry in this list. Two entries with the same model are two items. An actor’s system entry with the same key replaces it in place.                                                          |
+| `data.items[].model`                              | an Address                                                                                                       | no       | An item note of this package or a required module, by its `note` Address. The entry takes everything it does not state from the note.                                                                      |
+| `data.items[].name`                               | string                                                                                                           | no       | The item's name, overriding the model's; required on an inline entry.                                                                                                                                      |
+| `data.items[].type`                               | an item note type                                                                                                | no       | An inline item's note type; an entry with a `model` takes the note's.                                                                                                                                      |
 | `data.items[].chance`                             | a number from 0 to 100                                                                                           | no       | On a culture or occupation, the percent chance that the item is drawn, each item on its own.                                                                                                               |
-| `data.items[].system`                             | a map of `subType`, `quantity` and `weight`                                                                      | no       | Numbers about the item.                                                                                                                                                                                    |
-| `data.items[].system.subType`                     | string                                                                                                           | no       | The item's own genre within its kind, as a word.                                                                                                                                                           |
-| `data.items[].system.quantity`                    | number                                                                                                           | no       | How many of the item there are.                                                                                                                                                                            |
-| `data.items[].system.weight`                      | number                                                                                                           | no       | What the item weighs.                                                                                                                                                                                      |
+| `data.items[].data`                               | a map of game-neutral item values                                                                                | no       | Game-neutral values over the model's `data:`.                                                                                                                                                              |
+| `data.items[].data.kind`                          | one of the item kinds                                                                                            | no       | What sort of thing the item is.                                                                                                                                                                            |
+| `data.items[].data.icon`                          | an Address                                                                                                       | no       | The item's image in every system, an `icon` or `image` Address.                                                                                                                                            |
+| `data.items[].data.weight`                        | number                                                                                                           | no       | What one of the item weighs.                                                                                                                                                                               |
+| `data.items[].data.value`                         | number                                                                                                           | no       | What one of the item is worth.                                                                                                                                                                             |
+| `data.items[].data.quality`                       | number                                                                                                           | no       | How well the item is made.                                                                                                                                                                                 |
+| `data.items[].data.durability`                    | number                                                                                                           | no       | How much wear the item takes before it fails.                                                                                                                                                              |
+| `data.items[].data.quantity`                      | number                                                                                                           | no       | How many of the item the subject has, on any gear entry, weapons, armor and containers included.                                                                                                           |
+| `data.items[].data.masteryLevel`                  | number                                                                                                           | no       | A skill's mastery level before any modifier.                                                                                                                                                               |
+| `data.items[].sohl`                               | a map of `type`, `img` and `system`                                                                              | no       | What the sohl system makes of the item. Present, even empty, it gives the item an Item in that system; absent, that system has no item for this entry.                                                     |
+| `data.items[].sohl.type`                          | one of the sohl Item types                                                                                       | no       | The sohl Item type, where the note type maps to several or none.                                                                                                                                           |
+| `data.items[].sohl.img`                           | an Address, or `null` for no image                                                                               | no       | The item's image in sohl; `null` for none.                                                                                                                                                                 |
+| `data.items[].sohl.system`                        | a map of sohl Item fields                                                                                        | no       | Values merged over the sohl Item's `system` data.                                                                                                                                                          |
+| `data.items[].hm3`                                | a map of `type`, `img` and `system`                                                                              | no       | What the hm3 system makes of the item. Present, even empty, it gives the item an Item in that system; absent, that system has no item for this entry.                                                      |
+| `data.items[].hm3.type`                           | one of the hm3 Item types                                                                                        | no       | The hm3 Item type, where the note type maps to several or none.                                                                                                                                            |
+| `data.items[].hm3.img`                            | an Address, or `null` for no image                                                                               | no       | The item's image in hm3; `null` for none.                                                                                                                                                                  |
+| `data.items[].hm3.system`                         | a map of hm3 Item fields                                                                                         | no       | Values merged over the hm3 Item's `system` data.                                                                                                                                                           |
+| `data.items[].dnd5e`                              | a map of `type`, `img` and `system`                                                                              | no       | What the dnd5e system makes of the item. Present, even empty, it gives the item an Item in that system; absent, that system has no item for this entry.                                                    |
+| `data.items[].dnd5e.type`                         | one of the dnd5e Item types                                                                                      | no       | The dnd5e Item type, where the note type maps to several or none.                                                                                                                                          |
+| `data.items[].dnd5e.img`                          | an Address, or `null` for no image                                                                               | no       | The item's image in dnd5e; `null` for none.                                                                                                                                                                |
+| `data.items[].dnd5e.system`                       | a map of dnd5e Item fields                                                                                       | no       | Values merged over the dnd5e Item's `system` data.                                                                                                                                                         |
 | `data.english.reading`                            | string                                                                                                           | no       | How the demonym is said in English, as a respelling in the letters A to Z with no diacritic — vy-LAIR-ee-un.                                                                                               |
 | `data.appearanceProfile.frame`                    | a map of words to weights                                                                                        | yes      | Weighted `frame` words; a word left out is never drawn.                                                                                                                                                    |
 | `data.appearanceProfile.eye_color`                | a map of words to weights                                                                                        | no       | Weighted `eye_color` words; a word left out is never drawn. May be left out, and then none is drawn.                                                                                                       |

@@ -67,6 +67,7 @@ import { systemBlock, systemData } from "../engine/system-block.mjs";
 import { readCanonicalKey } from "../engine/content-address.mjs";
 import { readQualifier } from "../engine/address.mjs";
 import { NOTE_SCHEMAS } from "./note-schemas.mjs";
+import { systemItemEntries } from "../engine/system-item-entries.mjs";
 import { GEAR_TYPE_TO_KEY } from "./being-info.mjs";
 
 /** What this system's box is called. @type {string} */
@@ -199,10 +200,10 @@ const MODEL_TYPES = new Set(Object.keys(NOTE_SCHEMAS));
  * @param {unknown} model - The authored value.
  * @returns {{type: string, shortcode: string}|undefined} What it names.
  */
-function modelAddress(model) {
+function modelAddress(model, system = "sohl") {
     const target = parseAddress(
         model,
-        { package: contentPackage(), system: "sohl", types: MODEL_TYPES },
+        { package: contentPackage(), system, types: MODEL_TYPES },
         { declared: true },
     );
     return target.reason ? undefined : target;
@@ -246,7 +247,72 @@ export function decodeItem(entry) {
 }
 
 /**
- * Every decoded item a being embeds, in the order the note wrote them.
+ * What one `data.items` entry names in a system, or `undefined` where the entry
+ * gives that system no item: an inline entry without the system's block.
+ *
+ * @param {object} entry - One `data.items` entry.
+ * @param {string} block - The system's block key.
+ * @returns {{type: string, shortcode: string, name: string, system: object}|undefined}
+ *   What it names.
+ */
+export function decodeNeutralItem(entry, block) {
+    if (!isMapping(entry)) return undefined;
+    const own = isMapping(entry[block]) ? entry[block] : undefined;
+    const address = entry.model ? modelAddress(entry.model, "note") : undefined;
+    if (!address && !own) return undefined;
+    const type =
+        typeof own?.type === "string" ? own.type
+        : address ? address.type
+        : typeof entry.type === "string" ? entry.type
+        : "";
+    if (!type) return undefined;
+    const system = isMapping(own?.system) ? own.system : {};
+    const shortcode =
+        address?.shortcode ??
+        (typeof system.shortcode === "string" ? system.shortcode
+        : typeof entry.key === "string" ? entry.key
+        : "");
+    return {
+        ...(address ? { address } : {}),
+        type,
+        shortcode,
+        name: typeof entry.name === "string" ? entry.name : "",
+        system,
+    };
+}
+
+/**
+ * The items a being's inventory shows: each `data.items` entry, by its note
+ * type, name and quantity, whichever systems give it an item.
+ *
+ * @param {object} fm - The note's frontmatter.
+ * @returns {{type: string, shortcode: string, name: string, quantity?: number, system: object}[]}
+ *   The items, in the order the note wrote them.
+ */
+function inventoryOf(fm) {
+    const entries = Array.isArray(fm?.data?.items) ? fm.data.items : [];
+    return entries.flatMap((entry) => {
+        if (!isMapping(entry)) return [];
+        const address = entry.model ? modelAddress(entry.model, "note") : undefined;
+        const type = address?.type ?? (typeof entry.type === "string" ? entry.type : "");
+        if (!type) return [];
+        const quantity = isMapping(entry.data) ? Number(entry.data.quantity) : NaN;
+        return [
+            {
+                ...(address ? { address } : {}),
+                type,
+                shortcode: address?.shortcode ?? (typeof entry.key === "string" ? entry.key : ""),
+                name: typeof entry.name === "string" ? entry.name : "",
+                ...(Number.isFinite(quantity) ? { quantity } : {}),
+                system: {},
+            },
+        ];
+    });
+}
+
+/**
+ * Every decoded item a being embeds, in the order the note wrote them: its
+ * `data.items`, with each system entry of the same `key` in that entry's place.
  *
  * @param {object} fm - The note's frontmatter.
  * @param {string} block - The system's block key.
@@ -254,7 +320,11 @@ export function decodeItem(entry) {
  */
 function itemsOf(fm, block) {
     const declared = systemBlock(fm, block)?.items;
-    return (Array.isArray(declared) ? declared : []).map(decodeItem).filter(Boolean);
+    return systemItemEntries(fm?.data?.items, declared, block)
+        .map(({ entry, block: from }) =>
+            from === "data" ? decodeNeutralItem(entry, block) : decodeItem(entry),
+        )
+        .filter(Boolean);
 }
 
 /**
@@ -371,11 +441,16 @@ export function beingSections(fm, { block, resolve }) {
         });
     }
 
+    // The inventory is the being's neutral `data.items`, grouped by each item's
+    // note type. A system's own `items` list never shows here.
     const gear = new Map(Object.values(GEAR_TYPE_TO_KEY).map((key) => [key, []]));
-    for (const item of items) {
+    for (const item of inventoryOf(fm)) {
         const key = GEAR_TYPE_TO_KEY[item.type];
         if (!key) continue;
-        gear.get(key).push(itemValue(item, resolve, block));
+        const value = itemValue(item, resolve, block);
+        gear.get(key).push(
+            item.quantity > 1 ? { ...value, text: `${value.text} (${item.quantity})` } : value,
+        );
     }
     const gearGroups = [];
     for (const [key, entries] of gear) {

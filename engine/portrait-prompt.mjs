@@ -36,7 +36,7 @@ import {
     renderAddress,
 } from "./address.mjs";
 import { resolveItemDefaults } from "./system-item-entries.mjs";
-import { ITEM_NOTE_TYPES } from "./item-entries.mjs";
+import { ITEM_MODEL_TYPES } from "./item-entries.mjs";
 
 /**
  * Resolve item-note defaults from the content index, retaining entry overrides.
@@ -64,7 +64,7 @@ export function resolvePortraitItems(data, index, authoredItems) {
                 });
         if (!isAddressTuple(tuple)) throw fail("`data.items` has an invalid item model Address");
         if (
-            !ITEM_NOTE_TYPES.includes(tuple.type) &&
+            !ITEM_MODEL_TYPES.includes(tuple.type) &&
             !mapsNoteType(subtypeMapFor(tuple.system), tuple.type, "Item")
         )
             throw fail(`item model must name an item note; ${tuple.type} is not an item note`);
@@ -164,7 +164,7 @@ export function checkPortraitSettings(note, { index } = {}) {
             }
         }
         items.forEach((item, at) => {
-            if (["clothing", "armor", "weapon", "container", "miscgear"].includes(item?.kind))
+            if (["clothing", "armor", "weapon", "container", "miscgear"].includes(item?.data?.kind))
                 check(item.name, ["data", "items", at, sources[at]?.name ? "name" : "model"]);
         });
     }

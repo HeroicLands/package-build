@@ -156,19 +156,38 @@ describe("a generated npc", () => {
                 {
                     key: "certain",
                     name: "Coat",
-                    kind: "clothing",
+                    type: "armorgear",
+                    data: { kind: "clothing", weight: 2 },
                     chance: 100,
-                    system: { weight: 2 },
                 },
-                { key: "never", name: "Hat", kind: "clothing", chance: 0 },
+                {
+                    key: "never",
+                    name: "Hat",
+                    type: "armorgear",
+                    data: { kind: "clothing" },
+                    chance: 0,
+                },
             ],
-            occupationItems: [{ key: "tool", name: "Hammer", kind: "miscgear", chance: 100 }],
+            occupationItems: [
+                {
+                    key: "tool",
+                    name: "Hammer",
+                    type: "miscgear",
+                    data: { kind: "miscgear" },
+                    chance: 100,
+                },
+            ],
         };
         const result = split(generateNpc(spec("Ahmetega Zekar"), context).text).fm.data.items;
         expect(result).toEqual([
             { key: "always", model: "weapon-sword" },
-            { key: "certain", name: "Coat", kind: "clothing", system: { weight: 2 } },
-            { key: "tool", name: "Hammer", kind: "miscgear" },
+            {
+                key: "certain",
+                name: "Coat",
+                type: "armorgear",
+                data: { kind: "clothing", weight: 2 },
+            },
+            { key: "tool", name: "Hammer", type: "miscgear", data: { kind: "miscgear" } },
         ]);
         expect(split(generateNpc(spec("Ahmetega Zekar"), context).text).fm.data.items).toEqual(
             result,
@@ -179,7 +198,7 @@ describe("a generated npc", () => {
         const items = Array.from({ length: 16 }, (_, i) => ({
             key: `item${i}`,
             name: `Item ${i}`,
-            kind: "miscgear",
+            type: "miscgear",
             chance: 50,
         }));
         const results = Array.from({ length: 8 }, (_, i) => {
@@ -203,7 +222,7 @@ describe("a generated npc", () => {
         const occupationItems = Array.from({ length: 16 }, (_, i) => ({
             key: `job${i}`,
             name: `Tool ${i}`,
-            kind: "miscgear",
+            type: "miscgear",
             chance: 50,
         }));
         const drawn = (cultureItems: object[]) =>
@@ -215,12 +234,26 @@ describe("a generated npc", () => {
                     occupationItems,
                 }).text,
             ).fm.data.items.filter((item: { key: string }) => item.key.startsWith("job"));
-        expect(drawn([])).toEqual(drawn([{ key: "bag", name: "Bag", kind: "container" }]));
+        expect(drawn([])).toEqual(
+            drawn([
+                { key: "bag", name: "Bag", type: "containergear", data: { kind: "container" } },
+            ]),
+        );
     });
 
     it("replaces culture entries with drawn occupation entries sharing a key", () => {
-        const cultureItems = [{ key: "shared", name: "Bag", kind: "container", chance: 100 }];
-        const identical = [{ kind: "container", name: "Bag", key: "shared" }];
+        const cultureItems = [
+            {
+                key: "shared",
+                name: "Bag",
+                type: "containergear",
+                data: { kind: "container" },
+                chance: 100,
+            },
+        ];
+        const identical = [
+            { key: "shared", name: "Bag", type: "containergear", data: { kind: "container" } },
+        ];
         const context = { ...CONTEXT, cultureItems, occupationItems: identical };
         expect(split(generateNpc(spec("Ahmetega Zekar"), context).text).fm.data.items).toEqual(
             identical,
@@ -259,8 +292,19 @@ describe("a generated npc", () => {
     });
 
     it("rejects a repeated key in either source even when an entry has zero chance", () => {
-        const first = { key: "shared", name: "Bag", kind: "container" };
-        const never = { key: "shared", name: "Box", kind: "container", chance: 0 };
+        const first = {
+            key: "shared",
+            name: "Bag",
+            type: "containergear",
+            data: { kind: "container" },
+        };
+        const never = {
+            key: "shared",
+            name: "Box",
+            type: "containergear",
+            data: { kind: "container" },
+            chance: 0,
+        };
         for (const source of ["cultureItems", "occupationItems"]) {
             for (const items of [
                 [first, never],
@@ -277,25 +321,21 @@ describe("a generated npc", () => {
         const result = generateNpc(spec("Ahmetega Zekar"), {
             ...CONTEXT,
             cultureItems: [
-                { key: "tool", model: "demo-note-miscgear-tool", system: { quantity: 2 } },
+                { key: "tool", model: "demo-note-miscgear-tool", data: { quantity: 2 } },
             ],
         });
         const entry = split(result.text).fm.data.items[0];
         expect(entry).toEqual({
             key: "tool",
             model: "demo-note-miscgear-tool",
-            system: { quantity: 2 },
+            data: { quantity: 2 },
         });
         expect(
-            resolveItemDefaults(entry, {
-                data: { kind: "miscgear", name: "Hammer", system: { weight: 3 } },
-            }),
-        ).toMatchObject({ name: "Hammer", system: { quantity: 2, weight: 3 } });
+            resolveItemDefaults(entry, { data: { kind: "miscgear", name: "Hammer", weight: 3 } }),
+        ).toMatchObject({ name: "Hammer", data: { kind: "miscgear", quantity: 2, weight: 3 } });
         expect(
-            resolveItemDefaults(entry, {
-                data: { kind: "miscgear", name: "Mallet", system: { weight: 4 } },
-            }),
-        ).toMatchObject({ name: "Mallet", system: { quantity: 2, weight: 4 } });
+            resolveItemDefaults(entry, { data: { kind: "miscgear", name: "Mallet", weight: 4 } }),
+        ).toMatchObject({ name: "Mallet", data: { kind: "miscgear", quantity: 2, weight: 4 } });
     });
 
     it("writes indexed model and image Addresses in full", () => {
@@ -319,8 +359,11 @@ describe("a generated npc", () => {
     });
 
     it("keeps items explicitly stated in the spec", () => {
-        const items = [{ name: "Bag", kind: "container" }];
-        const context = { ...CONTEXT, cultureItems: [{ name: "Coat", kind: "clothing" }] };
+        const items = [{ key: "bag", name: "Bag", type: "containergear" }];
+        const context = {
+            ...CONTEXT,
+            cultureItems: [{ key: "coat", name: "Coat", type: "armorgear" }],
+        };
         expect(
             split(generateNpc(spec("Ahmetega Zekar", { items }), context).text).fm.data.items,
         ).toEqual(items);

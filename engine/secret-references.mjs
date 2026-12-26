@@ -12,7 +12,7 @@
  */
 
 import { isAddressTuple, parseAddress, readCanonicalKey } from "./address.mjs";
-import { ITEM_NOTE_TYPES } from "./item-terms.mjs";
+import { ITEM_MODEL_TYPES } from "./item-terms.mjs";
 
 /**
  * Whether a government or seat carries the closed secret-reference form.
@@ -184,8 +184,8 @@ export function publicSystemSkillReferences(fm, { system, authoredItems = fm.aut
                         model == null &&
                         typeof item?.name === "string" &&
                         item.name.trim() !== "" &&
-                        typeof item?.kind === "string" &&
-                        item.kind.trim() !== "";
+                        typeof item?.type === "string" &&
+                        item.type.trim() !== "";
                     return (
                         sameSkill ||
                         (!inline && typeof model !== "string" && !isAddressTuple(model))
@@ -246,9 +246,7 @@ export function publicSystemSkillReferences(fm, { system, authoredItems = fm.aut
                                 package: fm.package ?? "local",
                                 system: key,
                                 type: entry.type,
-                                types: new Set(
-                                    ["skill", ...ITEM_NOTE_TYPES, entry.type].filter(Boolean),
-                                ),
+                                types: new Set([...ITEM_MODEL_TYPES, entry.type].filter(Boolean)),
                             },
                             { declared: true },
                         )

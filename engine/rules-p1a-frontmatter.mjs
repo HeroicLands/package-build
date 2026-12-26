@@ -591,8 +591,29 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
         description: "An item defined inline states its name.",
     },
     {
-        code: "item.inline-kind-missing",
-        description: "An item defined inline states its kind.",
+        code: "item.inline-type-missing",
+        description: "An item defined inline states its note type.",
+    },
+    {
+        code: "item.inline-type-invalid",
+        description: "An item defined inline names an item note type.",
+    },
+    {
+        code: "item.model-type-conflict",
+        description: "An item entry with a model states no type of its own.",
+    },
+    {
+        code: "item.model-affiliation",
+        description:
+            "A neutral item entry names no affiliation; a membership is written in `data.affiliations`.",
+    },
+    {
+        code: "item.model-system-specific",
+        description: "A neutral item entry names no attribute or armor location.",
+    },
+    {
+        code: "item.system-type-invalid",
+        description: "An item entry's system block names an Item type of that system.",
     },
     {
         code: "item.chance-range",
