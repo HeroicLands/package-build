@@ -26,8 +26,19 @@ import { defineConfig } from "vitest/config";
  * `tests/import-needs-no-config.test.ts` deletes it from the environment it
  * spawns into, so the case proving the package imports with *no* configuration
  * is unaffected.
+ *
+ * **The suite never inherits a shared download cache.** A host may set
+ * `PACKAGE_BUILD_CACHE_DIR` for every job, and the engine prefers it over
+ * `XDG_CACHE_HOME`. Inherited, it would give every test, shard and run one
+ * cache, so a test that expects a fresh cache under its own `XDG_CACHE_HOME`
+ * would find another test's files. The configuration deletes the variable
+ * before any worker starts, and the workers and every process a test spawns
+ * inherit the environment without it. A test that needs the variable sets it
+ * itself. `tests/suite-cache-isolation.test.ts` proves the variable is gone.
  */
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+delete process.env.PACKAGE_BUILD_CACHE_DIR;
 
 export default defineConfig({
     test: {
