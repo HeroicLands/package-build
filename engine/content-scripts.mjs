@@ -1848,7 +1848,11 @@ function analyseRuns(source, ctx, syntax) {
      */
     const checkStream = (entry, roman, source) => {
         const state = openingState(entry);
-        const marks = entry.detail?.run.kind === "span" && entry.lang !== undefined;
+        // A language-tagged span and the label of a language-tagged link both
+        // read the notation of a name: capitals and ordinal marks.
+        const marks =
+            (entry.reference !== undefined || entry.detail?.run.kind === "span") &&
+            entry.lang !== undefined;
         const problems = romanTextProblems(roman, entry.inventory, state, { marks }).map(
             (problem) => ({
                 ...problem,
