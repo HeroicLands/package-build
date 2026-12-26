@@ -67,6 +67,10 @@ function unstated(spec: Spec, path: string): string | undefined {
     };
     if (SCALAR_KINDS.has(spec.kind ?? "")) return undefined;
     switch (spec.kind) {
+        // A value declared `any` states that it holds any value: an item
+        // entry's system values, which that system's own Item schema reads.
+        case "any":
+            return undefined;
         case "string-or-list":
         case "list":
             if (!spec.entryKind && !spec.entries) return `${path}: a list declaring no entries`;
