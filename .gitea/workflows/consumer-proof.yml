@@ -497,12 +497,17 @@ jobs:
                   info_tool_ready makeinfo
                   info_tool_ready install-info
                   ) 2>&1 | tee -a "$SOHL_INFO_RECEIPT/setup.log"
+            # The forge needs a signed-in reader, so the fetch sends the job's own
+            # token the way actions/checkout does.
             - name: Fetch pinned SoHL source
+              env:
+                  FORGE_TOKEN: ${{ github.token }}
               run: |
                   set -euo pipefail
                   (
                   git init -q "$SOHL_INFO_SOURCE"
-                  git -C "$SOHL_INFO_SOURCE" fetch -q --depth=1 https://github.com/HeroicLands/Song-of-Heroic-Lands-FoundryVTT.git a6e2bb46bf24a8a7089ff4f4cf295e4d3f4817ba
+                  auth=$(printf 'x-access-token:%s' "$FORGE_TOKEN" | base64 -w0)
+                  git -C "$SOHL_INFO_SOURCE" -c http.extraHeader="Authorization: basic $auth" fetch -q --depth=1 https://git.pupluppy.org/HeroicLands/Song-of-Heroic-Lands-FoundryVTT.git a6e2bb46bf24a8a7089ff4f4cf295e4d3f4817ba
                   git -C "$SOHL_INFO_SOURCE" checkout -q --detach FETCH_HEAD
                   test "$(git -C "$SOHL_INFO_SOURCE" rev-parse HEAD)" = a6e2bb46bf24a8a7089ff4f4cf295e4d3f4817ba
                   git -C "$SOHL_INFO_SOURCE" diff --quiet HEAD --
