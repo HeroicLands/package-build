@@ -42,6 +42,7 @@ import { pictureReferences } from "./art-naming.mjs";
 import { ASSET_SYSTEM, ASSET_TYPE_NAMES } from "./asset-types.mjs";
 import { splitFrontmatter } from "./diagnostics.mjs";
 import { resolvePathname } from "./pathnames.mjs";
+import { SYSTEM_IDS } from "./systems.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
 import { masterChecksum, masterRepositoryPath } from "./art-master-identity.mjs";
 import { ensureCacheDirectorySync, writeCacheFileSync } from "./download-cache.mjs";
@@ -255,9 +256,9 @@ const isMap = (value) => Boolean(value) && typeof value === "object" && !Array.i
 
 /**
  * The frontmatter whose art slots a note sets: the note's own, then one for
- * each entry of its `data.items`. An entry's `img` reads as that entry's
- * `icon` slot, and an entry's own `data` holds its other slots, as the actor
- * compiler reads them.
+ * each entry of its `data.items`. An entry's own `data` holds its art slots,
+ * and each system block's `img` reads as an `icon` slot, as the actor compiler
+ * reads them.
  *
  * @param {unknown} frontmatter - The note's parsed frontmatter.
  * @returns {Record<string, any>[]} Each frontmatter that may set an art slot.
@@ -268,8 +269,10 @@ function artSlotHolders(frontmatter) {
     const items = isMap(frontmatter.data) ? frontmatter.data.items : undefined;
     for (const entry of Array.isArray(items) ? items : []) {
         if (!isMap(entry)) continue;
-        if (entry.img !== undefined) holders.push({ data: { icon: entry.img } });
         if (isMap(entry.data)) holders.push({ data: entry.data });
+        for (const system of SYSTEM_IDS)
+            if (isMap(entry[system]) && entry[system].img != null)
+                holders.push({ data: { icon: entry[system].img } });
     }
     return holders;
 }

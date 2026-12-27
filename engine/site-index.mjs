@@ -65,6 +65,7 @@ import {
     isAddressTuple,
     ownDocumentSystem,
     expandAddress,
+    systemDocumentAddresses,
 } from "./address.mjs";
 import { NOTE_SYSTEM } from "./systems.mjs";
 import { contentPackage } from "./content-package.mjs";
@@ -310,6 +311,9 @@ export function buildSiteIndex(
                 // The same page answers to its readable Address.
                 index.set(canonicalKey(e.pkg ?? ownPackage, NOTE_SYSTEM, type, shortcode), value);
             }
+            // The same page answers to each system document Address the note has.
+            for (const key of systemDocumentAddresses(e.pkg ?? ownPackage, type, shortcode, e.fm))
+                if (!index.has(key)) index.set(key, value);
         }
     }
 

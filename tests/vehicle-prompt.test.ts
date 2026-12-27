@@ -26,7 +26,7 @@ it("composes full vehicle channels without mutation or human framing", () => {
     const input = { ...data, portraitSettings: { model: "sdxl", seed: "seed", view: "side" } };
     const before = structuredClone(input);
     const result = vehiclePromptFromData(input, [
-        { name: "Rope", kind: "miscgear", system: { quantity: 2 } },
+        { name: "Rope", data: { kind: "miscgear", quantity: 2 } },
     ]);
     expect(result.positive).toMatch(/full.vehicle/i);
     expect(result.positive).toMatch(/Cart/);
@@ -118,11 +118,15 @@ it("uses item addresses and accepts chance for vehicles, beings and cultures", a
     const { decodeNoteAddresses } = await import("../engine/note-addresses.mjs");
     const fm = {
         type: "vehicle",
-        data: { items: [{ model: "miscgear-rope", img: "image-rope", chance: 10 }] },
+        data: {
+            items: [
+                { key: "rope", model: "miscgear-rope", data: { icon: "image-rope" }, chance: 10 },
+            ],
+        },
     };
     const decoded = decodeNoteAddresses(fm, { package: "demo", system: "note" });
     expect(decoded.data.items[0].model).toMatchObject({ type: "miscgear" });
-    expect(decoded.data.items[0].img).toMatchObject({ type: "image" });
+    expect(decoded.data.items[0].data.icon).toMatchObject({ type: "image" });
     for (const type of ["vehicle", "being"])
         expect(
             checkItems({ fm: { ...fm, type } }).some((finding: any) =>
@@ -265,13 +269,17 @@ it("resolves equal item prompts from actual local and cached dependency indexes"
         expect(
             checkVehiclePortrait({ fm: { type: "vehicle", data: remoteStored } }, { index }),
         ).toEqual([]);
-        const source = [{ model: "remote-note-miscgear-rope", img: "remote-none-image-missing" }];
+        const source = [
+            { model: "remote-note-miscgear-rope", data: { icon: "remote-none-image-missing" } },
+        ];
         const bad = { ...data, portraitSettings: settings, items: source };
         expect(() =>
             vehiclePromptFromData(bad, resolvePortraitItems(bad, index), source, index),
         ).toThrow(/artwork/);
         const modelSource = [{ model: "remote-note-miscgear-rope" }];
-        const defaultedBad = [{ kind: "miscgear", name: "Rope", img: "remote-none-image-missing" }];
+        const defaultedBad = [
+            { name: "Rope", data: { kind: "miscgear", icon: "remote-none-image-missing" } },
+        ];
         try {
             vehiclePromptFromData(
                 { ...data, portraitSettings: settings },

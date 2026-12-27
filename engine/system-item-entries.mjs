@@ -15,6 +15,7 @@ import { deepMerge } from "./deep-merge.mjs";
 import { itemDocumentSubtype } from "./document-subtypes.mjs";
 import { authoredItemIndex } from "./secret-references.mjs";
 import { subtypeMapFor } from "./subtype-registry.mjs";
+import { ENTRY_DATA_FIELDS } from "./item-terms.mjs";
 
 /**
  * Read a model's system fields and resolve its mapped item type.
@@ -30,18 +31,33 @@ export function itemSystemBlock(model, system) {
     return { ...block, type: map ? itemDocumentSubtype(map, model) : (block.type ?? model.type) };
 }
 
+/** The keys of an entry's `data` block, each named as an item note's `data:` names it. */
+const ENTRY_DATA_KEYS = Object.freeze(ENTRY_DATA_FIELDS.map((field) => field.name));
+
 /**
  * Apply an item note's neutral defaults to an entry, preserving its identity.
+ *
+ * The result has the entry's own shape: `name` from the note's `data.name`, and
+ * `data` holding the note's game-neutral values with the entry's over them. A
+ * note's `data.img` answers for `data.icon`.
+ *
  * @param {object} entry - The neutral item entry.
  * @param {object|undefined} model - The indexed item note.
  * @returns {object} The entry with model defaults.
  */
 export function resolveItemDefaults(entry, model) {
     if (!isPlainMap(entry) || !isPlainMap(model?.data)) return entry;
-    const { kind, name, img, system } = model.data;
-    const defaults = Object.fromEntries(
-        Object.entries({ kind, name, img, system }).filter(([, value]) => value !== undefined),
+    const data = Object.fromEntries(
+        ENTRY_DATA_KEYS.filter((key) => model.data[key] !== undefined).map((key) => [
+            key,
+            model.data[key],
+        ]),
     );
+    if (data.icon === undefined && model.data.img !== undefined) data.icon = model.data.img;
+    const defaults = {
+        ...(model.data.name !== undefined ? { name: model.data.name } : {}),
+        ...(Object.keys(data).length ? { data } : {}),
+    };
     return deepMerge(defaults, entry);
 }
 

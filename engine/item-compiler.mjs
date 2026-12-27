@@ -64,7 +64,12 @@ import { itemDocEntryId, itemDocPointer } from "./item-docs.mjs";
 import { itemTypes, itemBuilder, hasItemBuilder, itemArt, itemFields } from "./item-registry.mjs";
 // Which Foundry Item subtype a note's `type` compiles into. Looked up in the
 // system's declared map, never inferred from the type itself.
-import { documentSubtype, itemDocumentSubtype, subtypeRow } from "./document-subtypes.mjs";
+import {
+    documentSubtype,
+    itemDocumentSubtype,
+    itemTypeUnsupported,
+    subtypeRow,
+} from "./document-subtypes.mjs";
 // The note-level `<system>:` block: `<system>.system` onto the document's
 // `system` verbatim, and `<system>.img` / `.effects` / `.flags` overriding
 // their shared top-level forms for this system alone.
@@ -314,17 +319,26 @@ export class SystemItemCompiler extends BasePackCompiler {
         return declared ?? fm.type;
     }
 
-    /** Select the registered builder for an item note with an explicit native subtype. */
+    /**
+     * Select the registered builder, and with it the field specs, for the
+     * Item subtype a note finally compiles into.
+     *
+     * A note type's own builder serves every subtype its map row emits. A
+     * `<system>.type` that names another subtype takes that subtype's builder,
+     * so a `containergear` note written as HM3 `miscgear` emits miscgear's
+     * fields and no container capacity.
+     *
+     * @param {object} fm - The note's frontmatter.
+     * @param {string} subType - The Item subtype the note compiles into.
+     * @returns {string} The builder key.
+     */
     itemRegistryType(fm, subType) {
         const { type } = fm;
         const map = this.constructor.documentSubtypes;
         const registered = (key) => hasItemBuilder(key, this.system, this.corpus?.config);
-        if (
-            !ITEM_NOTE_TYPES.includes(type) ||
-            !fm[this.system]?.type ||
-            subtypeRow(map, type) ||
-            registered(type)
-        )
+        if (!ITEM_NOTE_TYPES.includes(type) || !fm[this.system]?.type) return type;
+        const row = subtypeRow(map, type);
+        if (registered(type) && (row?.subType === subType || row?.subTypes?.includes(subType)))
             return type;
         if (registered(subType)) return subType;
         const rows = Object.entries(map.types).filter(
@@ -336,6 +350,25 @@ export class SystemItemCompiler extends BasePackCompiler {
             rows.find(([, row]) => row.subTypes?.includes(subType))?.[0] ??
             subType
         );
+    }
+
+    /**
+     * Skip an item note this system has no Item type for, with information
+     * rather than an error: the system cannot express it, and the note still
+     * compiles into its JournalEntry.
+     *
+     * @param {object} fm - The note's frontmatter.
+     * @returns {boolean} True to skip the note.
+     */
+    skipNote(fm) {
+        const map = /** @type {typeof SystemItemCompiler} */ (this.constructor).documentSubtypes;
+        if (!map || !itemTypeUnsupported(map, fm)) return false;
+        this.noteWarn(
+            `${map.system} has no Item type for a "${fm.type}" note, so it compiles into no ` +
+                `${map.system} Item; write \`${map.block}.type\` to give it one`,
+            { rule: "compile.item-type-unsupported" },
+        );
+        return true;
     }
 
     /** An item is named by its own type in the log, not by "item". */

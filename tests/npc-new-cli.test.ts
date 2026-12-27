@@ -107,7 +107,7 @@ packs:
         "equipped",
         "  lang: khelathi\n" +
             PROFILE +
-            "  items:\n    - {key: bag, name: Bag, kind: container}\n    - {key: lost, name: Hat, kind: clothing, chance: 0}\n",
+            "  items:\n    - {key: bag, name: Bag, type: containergear, data: {kind: container}}\n    - {key: lost, name: Hat, type: armorgear, data: {kind: clothing}, chance: 0}\n",
     );
     culture("Plainfolk", "plainfolk", "  lang: khelathi\n");
     culture("Wordless", "wordless", PROFILE);
@@ -150,11 +150,11 @@ afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 function occupationFixtures() {
     note(
         "Jobs/Porter.md",
-        `---\nshortcode: porter\nname: {full: Porter}\ntype: being\nsubType: npc\ndata:\n  items:\n    - {key: bag, name: Bag, kind: container}\n    - {key: rope, name: Rope, kind: miscgear, chance: 100}\n---\n\n${PROSE}`,
+        `---\nshortcode: porter\nname: {full: Porter}\ntype: being\nsubType: npc\ndata:\n  items:\n    - {key: bag, name: Bag, type: containergear, data: {kind: container}}\n    - {key: rope, name: Rope, type: miscgear, data: {kind: miscgear}, chance: 100}\n---\n\n${PROSE}`,
     );
     note(
         "Jobs/Conflict.md",
-        `---\nshortcode: conflict\nname: {full: Conflict}\ntype: being\nsubType: npc\ndata:\n  items:\n    - {key: bag, name: Box, kind: container}\n---\n\n${PROSE}`,
+        `---\nshortcode: conflict\nname: {full: Conflict}\ntype: being\nsubType: npc\ndata:\n  items:\n    - {key: bag, name: Box, type: containergear, data: {kind: container}}\n---\n\n${PROSE}`,
     );
     note(
         "Jobs/Character.md",
@@ -209,7 +209,7 @@ describe("package-build npc new", () => {
             const generated = run("npc", "new", "--spec", JSON.stringify(input), "--seed", "one");
             expect(generated.status).toBe(0);
             expect(frontmatterOf(generated.stdout).data.items).toEqual([
-                { key: "bag", name: "Bag", kind: "container" },
+                { key: "bag", name: "Bag", type: "containergear", data: { kind: "container" } },
             ]);
         },
         SUBPROCESS_TEST_TIMEOUT,
@@ -234,8 +234,8 @@ describe("package-build npc new", () => {
                 occupation: "Porter",
                 occupationNote: "porter",
                 items: [
-                    { key: "bag", name: "Bag", kind: "container" },
-                    { key: "rope", name: "Rope", kind: "miscgear" },
+                    { key: "bag", name: "Bag", type: "containergear", data: { kind: "container" } },
+                    { key: "rope", name: "Rope", type: "miscgear", data: { kind: "miscgear" } },
                 ],
             });
         },
@@ -253,7 +253,7 @@ describe("package-build npc new", () => {
             const conflict = run("npc", "new", "--spec", JSON.stringify(input));
             expect(conflict.status, conflict.stderr).toBe(0);
             expect(frontmatterOf(conflict.stdout).data.items).toEqual([
-                { key: "bag", name: "Box", kind: "container" },
+                { key: "bag", name: "Box", type: "containergear", data: { kind: "container" } },
             ]);
             for (const occupationNote of ["absent", "character", "lore-feast"]) {
                 const result = run(
@@ -277,7 +277,7 @@ describe("package-build npc new", () => {
                 "repeated",
                 "  lang: khelathi\n" +
                     PROFILE +
-                    "  items:\n    - {key: bag, name: Bag, kind: container}\n    - {key: bag, name: Box, kind: container, chance: 0}\n",
+                    "  items:\n    - {key: bag, name: Bag, type: containergear, data: {kind: container}}\n    - {key: bag, name: Box, type: containergear, data: {kind: container}, chance: 0}\n",
             );
             const result = run(
                 "npc",
@@ -293,7 +293,7 @@ describe("package-build npc new", () => {
             occupationFixtures();
             note(
                 "Jobs/Repeated.md",
-                `---\nshortcode: repeatedjob\nname: {full: Repeated}\ntype: being\nsubType: npc\ndata:\n  items:\n    - {key: tool, name: Hammer, kind: miscgear, chance: 0}\n    - {key: tool, name: Saw, kind: miscgear}\n---\n\n${PROSE}`,
+                `---\nshortcode: repeatedjob\nname: {full: Repeated}\ntype: being\nsubType: npc\ndata:\n  items:\n    - {key: tool, name: Hammer, type: miscgear, data: {kind: miscgear}, chance: 0}\n    - {key: tool, name: Saw, type: miscgear, data: {kind: miscgear}}\n---\n\n${PROSE}`,
             );
             const job = run(
                 "npc",
@@ -317,14 +317,14 @@ describe("package-build npc new", () => {
             try {
                 note(
                     "Gear/Tool.md",
-                    `---\nshortcode: tool\nname: {full: Tool}\ntype: miscgear\ndata:\n  kind: miscgear\n  name: Hammer\n  system: {weight: 3}\n---\n\n${PROSE}`,
+                    `---\nshortcode: tool\nname: {full: Tool}\ntype: miscgear\ndata:\n  kind: miscgear\n  name: Hammer\n  weight: 3\n---\n\n${PROSE}`,
                 );
                 culture(
                     "WithTool",
                     "withtool",
                     "  lang: khelathi\n" +
                         PROFILE +
-                        "  items:\n    - {key: first, model: miscgear-tool, system: {quantity: 2}}\n",
+                        "  items:\n    - {key: first, model: miscgear-tool, data: {quantity: 2}}\n",
                 );
                 note(
                     "Jobs/Worker.md",
@@ -344,7 +344,7 @@ describe("package-build npc new", () => {
                     {
                         key: "first",
                         model: "demo-note-miscgear-tool",
-                        system: { quantity: 2 },
+                        data: { quantity: 2 },
                     },
                     {
                         key: "second",
@@ -355,9 +355,8 @@ describe("package-build npc new", () => {
                 fs.mkdirSync(cache, { recursive: true });
                 const resolvedItem = {
                     model: "source-note-miscgear-tool",
-                    kind: "miscgear",
                     name: "Hammer",
-                    system: { weight: 3 },
+                    data: { kind: "miscgear", weight: 3 },
                 };
                 const records = [
                     {
@@ -373,7 +372,7 @@ describe("package-build npc new", () => {
                                 {
                                     key: "first",
                                     ...resolvedItem,
-                                    system: { weight: 3, quantity: 2 },
+                                    data: { kind: "miscgear", weight: 3, quantity: 2 },
                                 },
                             ],
                         },
@@ -385,7 +384,7 @@ describe("package-build npc new", () => {
                                     anchor: null,
                                     anchorKind: null,
                                 },
-                                system: { quantity: 2 },
+                                data: { quantity: 2 },
                             },
                         ],
                     },

@@ -458,6 +458,8 @@ try {
         TMPDIR: temp,
         NODE_EXTRA_CA_CERTS: trustFile,
     };
+    // The engine reads PACKAGE_BUILD_CACHE_DIR before XDG_CACHE_HOME.
+    delete env.PACKAGE_BUILD_CACHE_DIR;
     clearBuildOutputs();
     await run("npm", ["run", "build:db"], env);
     const cold = inspectOutputs();

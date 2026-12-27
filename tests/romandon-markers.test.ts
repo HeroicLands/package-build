@@ -238,6 +238,24 @@ describe("the span pipeline", () => {
         const result = scanRuns(bare, ctx);
         expect(result.errors.length).toBeGreaterThan(0);
     });
+    describe("a capital in a language-tagged run", () => {
+        const undeclared = (source: string) =>
+            scanRuns(source, ctx).errors.filter(
+                (error: any) => error.rule === "content.roman-character-undeclared",
+            );
+        it("passes in a span", () => {
+            expect(undeclared("[Gar-Au]{lang=demo}")).toEqual([]);
+        });
+        it("passes in a wikilink label", () => {
+            expect(undeclared("[[doc-target|Gar-Au]]{lang=demo}")).toEqual([]);
+        });
+        it("still reports a lower-case letter outside the character list in both", () => {
+            const stray = [..."abcdefghijklmnopqrstuvwxyz"].find((char) => !letters.includes(char));
+            expect(stray).toBeDefined();
+            expect(undeclared(`[gar${stray}]{lang=demo}`)).toHaveLength(1);
+            expect(undeclared(`[[doc-target|gar${stray}]]{lang=demo}`)).toHaveLength(1);
+        });
+    });
     it("does not flag the notation as undeclared Roman characters", () => {
         const inventory = { language: "demo", characters: new Set(letters + DIGITS + "-") };
         expect(romanTextProblems("Gar-Au #6", inventory, undefined, { marks: true })).toEqual([]);

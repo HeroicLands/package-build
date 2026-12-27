@@ -70,7 +70,7 @@ describe("npc prompt", () => {
                 );
                 fs.writeFileSync(
                     path.join(content, "bad-item.md"),
-                    `---\nshortcode: baditem\nname: {full: Person}\ntype: being\nsubType: npc\ndata:\n  portraitSettings: {model: sdxl, seed: sample, ageBand: adult}\n  items: [{model: being-other, kind: miscgear}]\n---\n\nA person.\n`,
+                    `---\nshortcode: baditem\nname: {full: Person}\ntype: being\nsubType: npc\ndata:\n  portraitSettings: {model: sdxl, seed: sample, ageBand: adult}\n  items: [{key: other, model: being-other}]\n---\n\nA person.\n`,
                 );
                 const badItem = run("being-baditem");
                 expect(badItem.status).not.toBe(0);
@@ -83,9 +83,9 @@ describe("npc prompt", () => {
                             details === "feature" ?
                                 "  appearance: {extra_features: [full-body pose]}\n"
                             : details === "item" ?
-                                "  items: [{kind: miscgear, name: flat colors}]\n"
+                                "  items: [{key: item, name: flat colors, type: miscgear, data: {kind: miscgear}}]\n"
                             : details === "ink" ?
-                                "  appearance: {extra_features: [ink-stained fingers]}\n  items: [{kind: miscgear, name: ink pot}]\n"
+                                "  appearance: {extra_features: [ink-stained fingers]}\n  items: [{key: item, name: ink pot, type: miscgear, data: {kind: miscgear}}]\n"
                             :   ""
                         }---\n\nA person.\n`,
                     );

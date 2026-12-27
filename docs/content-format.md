@@ -551,29 +551,21 @@ A being states its gender, frame and appearance in words from one closed vocabul
 
 A culture note may state what its people look like in `data.appearanceProfile`: weighted words for frame, skin and complexion; optional weighted eye color, hair color, hair texture and style, facial hair, face shape, ears, nose, brow and mouth; an optional `gill_slits` count per side; and height ranges by gender. Scalp hair color is required with hair texture or a style with hair. A culture's tongue is its language, and the note `languages:` names for that language may state `data.names`: the patterns its speakers' names are built by and the lists each part is drawn from. `package-build npc new` writes a complete npc note from a spec of a culture and a gender, drawing the name from those lists and everything else the spec leaves out from the profile. See [appearance profiles](reference/format-details.md#appearance-profiles), [name lists](reference/format-details.md#name-lists) and [the command](commands.md#package-build-npc-new).
 
-A being lists the items it has, and a culture lore note the items its people
-typically carry, in `data.items`. An entry is `{key?, model?, name?, img?, kind?,
-chance?, system?: {subType?, quantity?, weight?}}`; with `model` alone, an item
-note supplies the rest, and without `model` the entry states `name` and `kind`
-and defines the item inline. `kind` is one of `weapon`, `armor`, `clothing`,
-`container`, `miscgear`, `projectile`, `concoction`, `elixir`, `potion`, `simples`,
-`disease`, `poisontoxin`,
-`maladiction`, `physcond`, `quirk`, `disorder`, `privation`, `fear`, `language`,
-`script`, `arcaneability`, `spell`, `psychicgift`, `incantation` or
-`divination`. A note model belongs to the local setting or a directly or transitively required module.
-An actor can also name an Item by its system Address in either list. A `key` is unique
-within `data.items` and within each system's `items` list. An item note
-(`weapongear`, `armorgear`, `containergear`, `miscgear`, `projectilegear`,
-`concoctiongear`, `affliction`, `trauma` or `mysticalability`) states the same
-shape in its `data` block with `kind` required. See
+A being lists the items it has in `data.items`, and a culture lore note lists
+the items its people typically carry. Each entry states a required `key`. It
+names an item note by its `note` Address in `model`, or it defines an item inline
+with `name` and `type`. Its `data` holds game-neutral values over the note's,
+such as `weight`, `value` and `quantity`. A `sohl`, `hm3` or `dnd5e` block holds
+the Item `type`, `img` and `system` values for that system. A system gets the
+item only when the model note or the entry carries that system's block, and an
+empty block such as `sohl: {}` is enough. Attributes and armor locations belong
+only in a system's own `items` list. A membership in an affiliation is
+written in `data.affiliations`. See
 [items in a note](reference/format-details.md#items-in-a-note).
 
-For each actor, `data.items` sets the initial order. The actor's system list
-replaces a whole entry in place when the keys match. Other system entries append
-in authored order. Either list can name a model from the system's item catalogue
-or build an item from a local or required module's item note. Each entry takes
-defaults from its own model. A shared model naming a system document applies
-only to that system.
+For each actor, `data.items` sets the initial order. An entry in the actor's
+system list replaces the `data.items` entry with the same key, in place. Other
+system entries follow in the order they are written.
 
 A culture may name its larger cultures in `data.parents`. Each entry names a
 culture lore note. An omitted `data.appearanceProfile` inherits through those
@@ -598,7 +590,7 @@ Blockquote alerts use `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, or `[!WARNING]`, with
 
 A vehicle note with a `sohl` block compiles to a vehicle Actor. Generic occupant capacity, movement profiles and roster rows supply defaults; explicit native values override them. Descriptive capacities and travel probabilities remain in the note.
 
-Vehicle notes can list actual cargo and fittings in `data.items`; an item entry may name an item model or define an item inline, using the same fields, including `chance`, as a being’s items. A vehicle picture record pairs `data.portrait` and `data.portraitSettings` with an authored `data.icon` image or icon Address. The text-only [vehicle prompt command](commands.md#package-build-vehicle) composes from indexed facts and items without writing the note.
+Vehicle notes can list actual cargo and fittings in `data.items`. An entry names an item note by `model` or defines an item inline, with the same keys as a being’s entries, `chance` included. A vehicle picture record pairs `data.portrait` and `data.portraitSettings` with an authored `data.icon` image or icon Address. The text-only [vehicle prompt command](commands.md#package-build-vehicle) composes from indexed facts and items without writing the note.
 
 ## Site lists
 

@@ -27,7 +27,7 @@ import { NOTE_VOCABULARY, dataFields } from "./note-vocabulary.mjs";
 import { ASSET_TYPE_NAMES } from "./asset-types.mjs";
 import { ART_SLOTS } from "./art-slots.mjs";
 import { SHIPPED_SYSTEMS } from "./subtype-registry.mjs";
-import { NOTE_SYSTEM } from "./systems.mjs";
+import { NOTE_SYSTEM, SYSTEM_IDS } from "./systems.mjs";
 import { EVENT_ADDRESS_POSITIONS } from "./note-events.mjs";
 
 import { AddressEntries, AddressLink, readPublishedAddresses } from "./address-values.mjs";
@@ -139,13 +139,22 @@ export const STRUCTURED_ADDRESSES = Object.freeze([
         },
         {
             noteType,
-            path: ["data", "items", "*", "img"],
+            path: ["data", "items", "*", "data", "icon"],
             shape: "value",
             type: "icon",
             accepts: ["icon", "image"],
             system: "none",
             lenient: true,
         },
+        ...[...SYSTEM_IDS].map((system) => ({
+            noteType,
+            path: ["data", "items", "*", system, "img"],
+            shape: "value",
+            type: "icon",
+            accepts: ["icon", "image"],
+            system: "none",
+            lenient: true,
+        })),
     ]),
     {
         path: ["packFolder"],

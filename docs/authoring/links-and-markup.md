@@ -922,8 +922,10 @@ has an error is set exactly as written.
 
 Every configured language's text uses the shared Roman punctuation standard.
 The language note's `data.roman` adds its letters, accents, catch and digits;
-it does not repeat the shared marks. An uppercase letter is accepted only
-where the language's additions include it. Roman display retains the spelling
+it does not repeat the shared marks. An uppercase letter is accepted where the
+language's additions include it. A span or a link label with a `lang` tag also
+accepts the capital of any letter the additions list in lower case. In those
+places `#` directly before digits marks an ordinal. Roman display retains the spelling
 and case the author typed.
 
 | Mark  | Meaning                                                           |

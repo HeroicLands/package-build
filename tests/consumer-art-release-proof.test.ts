@@ -9,6 +9,7 @@ import {
     artworkMembers,
     assertDerivativeRights,
     clearOutputs,
+    isolatedCacheEnv,
     releaseArchives,
     releaseDigest,
     releaseIndex,
@@ -509,4 +510,15 @@ it("re-hashes the cached released index before reading its rows", async () => {
     } finally {
         fs.rmSync(dir, { recursive: true, force: true });
     }
+});
+
+it("keeps the proof cache out of an inherited shared cache directory", () => {
+    const scratch = path.join(os.tmpdir(), "proof-scratch-cache");
+    const env = isolatedCacheEnv(
+        { PACKAGE_BUILD_CACHE_DIR: "/shared/cache", XDG_CACHE_HOME: "/user/cache", KEEP: "1" },
+        scratch,
+    );
+    expect(env.XDG_CACHE_HOME).toBe(scratch);
+    expect(env).not.toHaveProperty("PACKAGE_BUILD_CACHE_DIR");
+    expect(env.KEEP).toBe("1");
 });

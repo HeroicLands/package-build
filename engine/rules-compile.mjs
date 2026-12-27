@@ -75,6 +75,43 @@ export const COMPILE_RULES = ownedBy(
             description: "An embedded item has a shortcode or enough fields to stand alone.",
         },
         {
+            code: "actor.item-model-affiliation",
+            description:
+                "A neutral embedded item names no affiliation; a membership is written in `data.affiliations`.",
+        },
+        {
+            code: "actor.item-model-system-specific",
+            description: "A neutral embedded item names no attribute or armor location.",
+        },
+        {
+            code: "actor.item-system-type-unsupported",
+            description:
+                "An embedded item whose note type the system has no Item type for is reported and left out.",
+        },
+        {
+            code: "actor.item-system-type-required",
+            description:
+                "An embedded item whose note type maps to several Item types names one for the system.",
+        },
+        {
+            code: "actor.item-system-type-invalid",
+            description: "An embedded item's system type is an Item type of that system.",
+        },
+        {
+            code: "actor.item-system-key-undeclared",
+            description:
+                "A completed embedded item writes only system fields its Item subtype declares.",
+        },
+        {
+            code: "actor.item-required-value-missing",
+            description: "An embedded item states every value its Item type requires.",
+        },
+        {
+            code: "compile.item-type-unsupported",
+            description:
+                "An item note whose type the system has no Item type for is reported and compiles into no Item.",
+        },
+        {
             code: "actor.item-identity-duplicate",
             description: "Each embedded item on an actor has its own type and shortcode.",
         },

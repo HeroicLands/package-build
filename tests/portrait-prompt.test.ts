@@ -165,7 +165,7 @@ describe("a being's portrait prompt", () => {
         const item = being([
             ...base,
             "    items:",
-            "        - {kind: miscgear, name: flat colors}",
+            "        - {key: paint, type: miscgear, name: flat colors, data: {kind: miscgear}}",
         ]);
         expect(
             lint(item).some(
@@ -267,7 +267,7 @@ describe("a being's portrait prompt", () => {
         const data = {
             items: [
                 { model: "miscgear-lamp", name: "iron lamp" },
-                { kind: "clothing", name: "linen coat" },
+                { name: "linen coat", data: { kind: "clothing" } },
             ],
         };
         const index = {
@@ -277,8 +277,8 @@ describe("a being's portrait prompt", () => {
             addressHit: () => ({ fm: { data: { kind: "miscgear", name: "lamp" } } }),
         };
         expect(resolvePortraitItems(data, index)).toEqual([
-            expect.objectContaining({ kind: "miscgear", name: "iron lamp" }),
-            { kind: "clothing", name: "linen coat" },
+            expect.objectContaining({ name: "iron lamp", data: { kind: "miscgear" } }),
+            { name: "linen coat", data: { kind: "clothing" } },
         ]);
         const named = {
             ...index,
@@ -314,7 +314,7 @@ describe("a being's portrait prompt", () => {
     it("uses authored entries instead of cached resolved defaults when checking staleness", () => {
         const note = being([
             "    portraitSettings: {model: flux-dev, seed: sample, ageBand: adult}",
-            "    items: [{model: miscgear-lamp, kind: miscgear, name: lamp}]",
+            "    items: [{key: lamp, model: miscgear-lamp, name: lamp, data: {kind: miscgear}}]",
         ]);
         const index = {
             contentPackage: "demo",
@@ -322,7 +322,9 @@ describe("a being's portrait prompt", () => {
             packages: new Set(["demo"]),
             addressHit: () => ({ fm: { data: { kind: "miscgear", name: "lantern" } } }),
         };
-        const frozen = portraitFromData(note.fm.data, [{ kind: "miscgear", name: "lamp" }]);
+        const frozen = portraitFromData(note.fm.data, [
+            { name: "lamp", data: { kind: "miscgear" } },
+        ]);
         note.fm.data.portrait = { prompt: frozen.positive };
         const indexed = { ...note, authoredItems: [{ model: "miscgear-lamp" }] };
         expect(checkPortraitPrompt(indexed, { index })[0].message).toContain("stale");

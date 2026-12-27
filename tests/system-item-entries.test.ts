@@ -213,7 +213,7 @@ for (const [system, Compiler] of [
             );
             expect(item.type).toBe("armorgear");
         });
-        it("reports an ambiguous model and continues with other entries", () => {
+        it("refuses an ambiguous model and continues with other entries", () => {
             if (system !== "hm3") return;
             const compiler = new Compiler({ contentBase: ".", dest: ".", skipDirectories: [] });
             const model = completeAddress({
@@ -232,12 +232,12 @@ for (const [system, Compiler] of [
                 "---\ndata:\n  items:\n    - model: demo-note-trauma-harm\n---\n",
             );
             compiler.currentNote = { absPath: file };
-            const findings = vi.spyOn(compiler, "noteWarn").mockImplementation(() => {});
+            const findings = vi.spyOn(compiler, "noteError").mockImplementation(() => {});
             const items = compiler.buildEmbeddedItems(
                 new Map(),
                 "actor0000000000",
                 {
-                    data: { items: [{ model }] },
+                    data: { items: [{ key: "harm", model }] },
                     hm3: {
                         items: [
                             { type: "weapongear", name: "Blade", system: { shortcode: "blade" } },
@@ -248,9 +248,9 @@ for (const [system, Compiler] of [
             );
             expect(findings).toHaveBeenCalledWith(
                 expect.stringContaining("hm3.type"),
-                expect.anything(),
+                expect.objectContaining({ rule: "actor.item-system-type-required" }),
             );
-            expect(compiler.errorCount).toBe(0);
+            expect(compiler.errorCount).toBe(1);
             expect(items).toHaveLength(1);
             expect(items[0].type).toBe("weapongear");
             fs.rmSync(dir, { recursive: true, force: true });
@@ -635,6 +635,21 @@ for (const [system, Compiler] of [
             const compiler = new Compiler({ contentBase: ".", dest: ".", skipDirectories: [] });
             const address = (code: string) =>
                 completeAddress({ package: "demo", system, type: "weapongear", shortcode: code });
+            const note = (code: string) =>
+                completeAddress({
+                    package: "demo",
+                    system: "note",
+                    type: "weapongear",
+                    shortcode: code,
+                });
+            compiler.corpus = {
+                records: ["blade", "spear"].map((shortcode) => ({
+                    package: "demo",
+                    type: "weapongear",
+                    shortcode,
+                    [system]: { templatePriority: null },
+                })),
+            };
             const catalogue = new Map(
                 ["blade", "spear", "axe"].map((shortcode) => [
                     `demo:weapongear:${shortcode}`,
@@ -646,11 +661,11 @@ for (const [system, Compiler] of [
                     items: [
                         {
                             key: "primary",
-                            model: address("blade"),
+                            model: note("blade"),
                             name: "Old blade",
-                            system: { quantity: 2 },
+                            data: { quantity: 2 },
                         },
-                        { model: address("spear") },
+                        { key: "spear", model: note("spear") },
                     ],
                 },
                 [system]: {
@@ -727,14 +742,9 @@ for (const [system, Compiler] of [
             const fm = {
                 data: {
                     items: [
-                        { model },
-                        {
-                            key: "a",
-                            name: "Inline",
-                            kind: "weapon",
-                            system: { shortcode: "inline" },
-                        },
-                        { name: "Unmapped", kind: "armor" },
+                        { key: "blade", model },
+                        { key: "a", name: "Inline", type: "weapongear" },
+                        { key: "u", name: "Unmapped", type: "armorgear" },
                     ],
                 },
                 [system]: {
@@ -833,7 +843,7 @@ for (const [system, Compiler] of [
                 shortcode: "blade",
             });
             const note = {
-                data: { kind: "weapon", name: "Model name", system: { quantity: 2, weight: 7 } },
+                data: { kind: "weapon", name: "Model name", weight: 7 },
                 [system]: { type: "weapongear", system: { weight: 3 } },
             };
             setModelIndex(compiler, { addressHit: () => ({ fm: note }) } as any);
@@ -847,12 +857,15 @@ for (const [system, Compiler] of [
                     },
                 ],
             ]);
-            const fm = { data: { items: [{ model, system: { quantity: 4 } }] }, [system]: {} };
+            const fm = {
+                data: { items: [{ key: "blade", model, data: { quantity: 4 } }] },
+                [system]: {},
+            };
             const items = compiler.buildEmbeddedItems(catalogue, "actor0000000000", fm, "test");
             expect(items).toHaveLength(1);
             expect(items[0]).toMatchObject({
                 name: "Model name",
-                system: { quantity: 4, weight: 7 },
+                system: { quantity: 4, weight: 3 },
             });
         });
         it("takes the replacement model defaults and the replacement entry fields", () => {
@@ -959,6 +972,10 @@ it("locates a wrong-system model on the selected system entry", () => {
     );
     expect(report.mock.calls).toEqual([
         [
+            expect.stringContaining("`note` Address"),
+            expect.objectContaining({ rule: "actor.item-model-system", line: 4, column: 14 }),
+        ],
+        [
             expect.any(String),
             expect.objectContaining({ rule: "actor.item-model-system", line: 7, column: 14 }),
         ],
@@ -969,7 +986,10 @@ it.each(["data", "sohl"])(
     "locates the visible %s.items model after a private entry",
     async (block) => {
         const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
-        const missing = { model: "demo-sohl-skill-missing" };
+        const missing =
+            block === "data" ?
+                { key: "two", model: "demo-note-skill-missing" }
+            :   { model: "demo-sohl-skill-missing" };
         const privateSkill = { key: "one", model: { ref: "demo-sohl-skill-hidden", secret: true } };
         const neutral = { key: "one", model: "demo-note-skill-hidden" };
         const fm = {
@@ -994,7 +1014,10 @@ it.each(["data", "sohl"])(
             [
                 expect.stringContaining("missing"),
                 expect.objectContaining({
-                    rule: "actor.item-predefined-missing",
+                    rule:
+                        block === "data" ?
+                            "actor.item-model-unresolved"
+                        :   "actor.item-predefined-missing",
                     line: modelLine + 1,
                     column: lines[modelLine].indexOf(missing.model) + 1,
                 }),
@@ -1313,7 +1336,6 @@ describe("derived skill parent on embedded items", () => {
             compiler.currentNote = { absPath: actorFile };
             compiler.corpus = { records: scope === "local" ? [source] : [] };
             // This injected record isolates source-ownership checks inside the compiler.
-            // Skills are authored in sohl.items; data.items does not accept skill models.
             compiler.linkIndex = {
                 foreign: new Map(
                     scope === "foreign" ?
@@ -1624,7 +1646,6 @@ it("compiles an HM3 actor from a foreign module's compiled catalogue item", () =
             system: { weight: 5, value: 400 },
         });
         expect(items[0]).not.toHaveProperty("model");
-        expect(compile("data")).toEqual(items);
     } finally {
         fs.rmSync(root, { recursive: true, force: true });
     }

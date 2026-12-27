@@ -24,6 +24,17 @@ const maxReleaseBytes = 8 * 1024 ** 3;
 const maxIndexBytes = 64 * 1024 ** 2;
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
+/**
+ * Build a child environment whose download cache is the scratch `cacheHome`.
+ * The engine reads `PACKAGE_BUILD_CACHE_DIR` before `XDG_CACHE_HOME`, so the
+ * inherited shared-cache variable is removed along with the XDG override.
+ */
+export function isolatedCacheEnv(parent, cacheHome) {
+    const env = { ...parent, XDG_CACHE_HOME: cacheHome };
+    delete env.PACKAGE_BUILD_CACHE_DIR;
+    return env;
+}
+
 /** Compare a public derivative with the rights retained from its released master. */
 export function assertDerivativeRights(rightsByAddress, address, rights) {
     assert.ok(rightsByAddress.has(address), `${address}: released master is missing`);
@@ -512,8 +523,7 @@ export async function proveRelease({ fixture } = {}) {
     fs.writeFileSync(requestsFile, "");
     const preload = pathToFileURL(path.join(checkout, "ci/consumer-art-release-network.mjs")).href;
     const env = {
-        ...process.env,
-        XDG_CACHE_HOME: cacheHome,
+        ...isolatedCacheEnv(process.env, cacheHome),
         TMPDIR: temp,
         PACKAGE_BUILD_CONFIG: configFile,
         ART_RELEASE_PROOF_NETWORK: network,

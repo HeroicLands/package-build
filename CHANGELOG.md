@@ -1,5 +1,15 @@
 # @heroiclands/package-build
 
+## 25.13.31
+
+**Languages and scripts**
+
+- A capital letter in the label of a language-tagged link is accepted, as it is in a language-tagged span.
+
+**Content and notes**
+
+- Breaking: a `data.items` entry needs a `key`, keeps neutral values in `data` and per-system values in `sohl`, `hm3` or `dnd5e`; entry `kind`, `img`, `system` and item-note `data.system` are refused.
+
 ## 25.13.30
 
 **Builds and commands**

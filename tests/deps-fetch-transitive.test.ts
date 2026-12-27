@@ -186,7 +186,7 @@ function modelFindings(config: ReturnType<typeof configFromData>, address: strin
             subType: "creature",
             shortcode: "subject",
             name: { full: "Subject" },
-            data: { items: [{ model: address }] },
+            data: { items: [{ key: "entry", model: address }] },
         }),
     );
     const parsed = new Map();

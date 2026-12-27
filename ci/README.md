@@ -244,10 +244,10 @@ source override and always reads the fixed anonymous GitHub repository.
 ## SoHL Info command-reference proof
 
 The `consumer-proof` workflow's `sohl-info` dispatch checks the exact candidate
-commit named by `candidate_sha` and fetches the public SoHL main
-commit `a6e2bb46bf24a8a7089ff4f4cf295e4d3f4817ba` and verifies its identity.
-The maintainer updates the pin after verifying that the source commit is on
-SoHL main and available from the public mirror. The proof copies
+commit named by `candidate_sha`. It fetches SoHL main commit
+`a6e2bb46bf24a8a7089ff4f4cf295e4d3f4817ba` from the forge with the job's own
+token and verifies its identity. The maintainer updates the pin after verifying
+that the source commit is on SoHL main. The proof copies
 `assets/content/Dev_Docs/how-to/build-and-deployment.md`, its package metadata,
 and `utils/build-system-manifest.mjs` into a disposable consumer. A CI-only
 overlay marks the page as the manual top, declares the existing `build:system`

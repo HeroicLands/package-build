@@ -120,11 +120,11 @@ export function privateRelationshipFacts(fm) {
                 path: ["data", "settlements", index, "location", "ref"],
             });
     const neutral = Array.isArray(fm?.data?.items) ? fm.data.items : [];
-    const addItem = (model, path, base, override) => {
+    const addItem = (model, path, base, override, blockName) => {
         const mastery =
             Object.hasOwn(override?.system ?? {}, "masteryLevelBase") ?
                 override.system.masteryLevelBase
-            :   base?.system?.masteryLevelBase;
+            :   base?.[blockName]?.system?.masteryLevelBase;
         facts.push({
             label: "Item",
             supplement: true,
@@ -158,7 +158,13 @@ export function privateRelationshipFacts(fm) {
             const base = neutralIndex < 0 ? undefined : neutral[neutralIndex];
             const secretOverride = isSecretReference(entry?.model);
             if (!secretOverride) continue;
-            addItem(entry.model, [blockName, "items", index, "model", "ref"], base, entry);
+            addItem(
+                entry.model,
+                [blockName, "items", index, "model", "ref"],
+                base,
+                entry,
+                blockName,
+            );
         }
     }
     return facts;

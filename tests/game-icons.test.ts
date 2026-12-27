@@ -209,8 +209,8 @@ describe("the vendored Game-Icons collection", () => {
                 ...referencedIconShortcodes(
                     {
                         notes: [
-                            "---\ntype: being\ndata:\n  items: [{name: Hammer, img: anvil}, {name: Cap, data: {icon: helmet}}]\n---\n",
-                            '---\ndata:\n  items:\n    - name: Rope\n      img: "coil"\n---\n',
+                            "---\ntype: being\ndata:\n  items: [{name: Hammer, sohl: {img: anvil}}, {name: Cap, data: {icon: helmet}}]\n---\n",
+                            '---\ndata:\n  items:\n    - name: Rope\n      hm3:\n        img: "coil"\n---\n',
                         ],
                     },
                     { contentPackage: "sample" },

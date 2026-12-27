@@ -750,6 +750,29 @@ export { makeId } from "./ids.mjs";
 // The content-type → document-type map, which decides *which* pack list a
 // note's own document is routed against.
 import { packForType } from "./ids.mjs";
+import { SYSTEM_DOCUMENT_CLASSES } from "./subtype-registry.mjs";
+import { carriesSystemBlock } from "./system-block.mjs";
+
+/**
+ * The pack each system's document of a note lands in, for each system whose
+ * block the note carries.
+ *
+ * @param {object} router - The build's pack router.
+ * @param {object} fm - The note's frontmatter.
+ * @returns {Record<string, string>|null} Pack names by system, or `null` for a
+ *   note whose document no system defines.
+ */
+function systemPacksOf(router, fm) {
+    const docType = packForType(fm.type).docType;
+    if (!SYSTEM_DOCUMENT_CLASSES.has(docType)) return null;
+    const out = {};
+    for (const system of router.systemsOfType?.(docType) ?? []) {
+        if (!carriesSystemBlock(fm, system)) continue;
+        const pack = router.resolveOrNull(fm, docType, system);
+        if (pack) out[system] = pack;
+    }
+    return out;
+}
 import { collectAnchors } from "./anchors.mjs";
 
 /* ------------------------------------------------------------------------ */
@@ -853,6 +876,9 @@ export function buildContentLinkIndex(
             // Where this note's own document lands, and where the JournalEntry
             // its prose compiles into lands — two documents, two packs.
             pack: noOwnDocument ? null : router.resolveOrNull(fm, packForType(fm.type).docType),
+            // Where each system's document lands, for a link whose Address
+            // names that system: `-hm3-being-` opens the HM3 Actor.
+            systemPacks: noOwnDocument ? null : systemPacksOf(router, fm),
             docPack: noOwnDocument ? null : router.resolveOrNull(fm, "JournalEntry"),
             // A note with no single document still has an address, but no
             // compendium UUID for a wikilink to open.

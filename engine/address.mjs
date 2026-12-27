@@ -133,7 +133,7 @@ import { isAddressSegment } from "./address-charset.mjs";
 import { NO_SYSTEM, NOTE_SYSTEM, isSystemSegment } from "./systems.mjs";
 import { renderAddress } from "./address-render.mjs";
 // Document subtype maps identify the system of a note's own Actor or Item.
-import { systemOf } from "./document-subtypes.mjs";
+import { subtypeRow, systemOf } from "./document-subtypes.mjs";
 import { KNOWN_DOCUMENT_SUBTYPE_MAPS } from "./subtype-registry.mjs";
 // `ids.mjs` is a leaf with no local imports, and `pack-config.mjs` reaches only
 // the configuration loader and the diagnostics writer — neither reads an
@@ -237,6 +237,33 @@ export function ownDocumentSystem(type) {
     return JOURNAL_TYPES.has(String(type)) || type === HOMEPAGE_TYPE ?
             NOTE_SYSTEM
         :   systemOf(type, KNOWN_DOCUMENT_SUBTYPE_MAPS);
+}
+
+/**
+ * Every system Address a note answers to beside its own: one for each system
+ * whose map compiles the note type into an Actor or an Item and whose block the
+ * note carries, an empty block included. A being with both a `sohl` and an
+ * `hm3` block answers to `<package>-sohl-being-<shortcode>` and to
+ * `<package>-hm3-being-<shortcode>`.
+ *
+ * @param {string} pkg - The note's content package.
+ * @param {string} type - The note's type.
+ * @param {string} shortcode - The note's shortcode.
+ * @param {object} fm - The note's frontmatter.
+ * @returns {string[]} The canonical keys, in registry order.
+ */
+export function systemDocumentAddresses(pkg, type, shortcode, fm) {
+    if (!fm || typeof fm !== "object") return [];
+    return KNOWN_DOCUMENT_SUBTYPE_MAPS.filter((map) => {
+        const block = /** @type {Record<string, unknown>} */ (fm)[map.block];
+        return (
+            subtypeRow(map, type)?.document !== undefined &&
+            ["Actor", "Item"].includes(subtypeRow(map, type).document) &&
+            block !== null &&
+            typeof block === "object" &&
+            !Array.isArray(block)
+        );
+    }).map((map) => canonicalKey(pkg, map.system, type, shortcode));
 }
 
 /**
