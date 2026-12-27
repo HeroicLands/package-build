@@ -24,7 +24,7 @@ jobs:
             github.event_name != 'pull_request' ||
             (contains(github.event.pull_request.labels.*.name, 'ci/slow') &&
             !startsWith(github.event.pull_request.title, 'WIP:'))
-        uses: HeroicLands/.github/.gitea/workflows/nightly-checks.yml@c3761b51898fa5b5f10b320ad0feebf37b480348 # main
+        uses: HeroicLands/.github/.gitea/workflows/nightly-checks.yml@c2d4de80d1b8946bba35dbece1f3fc94c5e59fa6 # main
         with:
             # The book, map and manual tests need Typst, GraphViz, and Texinfo
             # with TeX. The helper runs those install steps as Build & Test

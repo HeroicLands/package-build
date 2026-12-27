@@ -264,7 +264,7 @@
     "homepage": "https://github.com/HeroicLands/package-build#documentation",
     "overrides": {
         "minimatch": "$minimatch",
-        "katex": "0.19.1",
+        "katex": "0.19.4",
         "re2js": "2.11.0"
     }
 }
