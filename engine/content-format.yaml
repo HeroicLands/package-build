@@ -379,6 +379,7 @@ types:
         subTypes: []
     lore:
         data:
+            - stereotype
             - occupations
             - parents
             - epoch
@@ -508,6 +509,9 @@ types:
             - mappings
             - rules
             - culture
+            - theme
+            - prologue
+            - topothesia
             - guide
             - origins
             - tables

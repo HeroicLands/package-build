@@ -296,6 +296,7 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             "householdSize",
             "english",
             "units",
+            "stereotype",
         ],
         fm: () => ({
             type: "lore",
@@ -303,6 +304,7 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             shortcode: "cultureone",
             data: {
                 parents: [],
+                stereotype: "Outsiders picture them as stubborn river traders.",
                 householdSize: 4.5,
                 units: [
                     { term: "sack", kind: "weight", metric: 50 },
@@ -385,12 +387,27 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
         }),
     },
     doc: {
-        covers: ["culture"],
+        covers: ["culture", "theme", "prologue", "topothesia"],
         fm: () => ({
             type: "doc",
             subType: "settingguide",
             shortcode: "someguide",
-            data: { culture: "cultureone" },
+            data: {
+                culture: "cultureone",
+                theme: "A people who measure worth by the river.",
+                prologue: {
+                    type: "bargain",
+                    synopsis: "Two traders settle a price at the ford.",
+                    question: "Will the deal hold?",
+                },
+                topothesia: {
+                    synopsis: "The town rises above the river mist.",
+                    viewpoint: "arrival",
+                    timeOfDay: "dawn",
+                    vantage: "water",
+                    primarySense: "smell",
+                },
+            },
         }),
     },
     "doc:concepts": {
