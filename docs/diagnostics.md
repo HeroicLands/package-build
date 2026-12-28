@@ -221,18 +221,18 @@ thalorna: 2572 notes — 2089 full, 464 draft, 19 stub.
 
 ## A worked case: a note's culture
 
-A setting guide or character creation note must name its culture. When
-`data.culture` is missing, `package-build lint` reports the error at the
-`subType:` line.
+A setting guide, racial guide or character creation note must name its
+culture. When `data.culture` is missing, `package-build lint` reports the error
+at the `subType:` line.
 
 ```text
-assets/content/Guides/G1.md:5:1: error: a setting guide or character creation note must state `data.culture`, naming a culture lore note
+assets/content/Guides/G1.md:5:1: error: a setting guide, racial guide or character creation note must state `data.culture`, naming a culture lore note
 ```
 
 On other `doc` subtypes the error points to the `culture:` key.
 
 ```text
-assets/content/Guides/G2.md:8:3: error: `data.culture` is stated by a setting guide or character creation note, and this note's `subType` is neither `settingguide` nor `chargen`
+assets/content/Guides/G2.md:8:3: error: `data.culture` is stated by a setting guide, racial guide or character creation note, and this note's `subType` is none of `settingguide`, `racialguide` or `chargen`
 ```
 
 A `lore` note of `subType: culture` is its own culture. It may leave the field

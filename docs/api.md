@@ -753,8 +753,8 @@ The exact-day conversion functions use the corpus reckoning context. `dateFromCa
 `doc` vocabularies.
 `checkCultureChoice(note, { index })` checks that the Address resolves to a
 culture note. `checkCultureSubType(note, { index })` scopes the field by
-subtype. The `doc` subtypes `settingguide` and `chargen` require it. Other
-`doc` subtypes reject it. A `lore` note of `subType: culture` may state only
+subtype. The `doc` subtypes `settingguide`, `racialguide` and `chargen`
+require it. Other `doc` subtypes reject it. A `lore` note of `subType: culture` may state only
 its own Address, compared in canonical form. The vocabulary invokes both during
 frontmatter lint, which reads each note from its index record, so both see the
 resolved value: the culture a place or affiliation inherits through

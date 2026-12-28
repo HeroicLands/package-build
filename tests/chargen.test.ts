@@ -462,6 +462,20 @@ describe("chargen catalogs and tables", () => {
         ).toBe(true);
     });
 
+    it("accepts a racial guide as its guide", () => {
+        const f = fixture();
+        f.guide.fm.subType = "racialguide";
+        expect(checkChargen(f.chargen, f.options)).toEqual([]);
+    });
+
+    it("refuses a guide that is neither a setting guide nor a racial guide", () => {
+        const f = fixture();
+        f.guide.fm.subType = "concept";
+        const findings = checkChargen(f.chargen, f.options);
+        expect(findings.map((n: any) => n.rule)).toEqual(["chargen.target"]);
+        expect(findings[0].message).toContain("doc/settingguide or doc/racialguide");
+    });
+
     it("requires a resolver before publishing joined data", () => {
         const { chargen } = fixture();
         expect(normalizeChargen(chargen).rows).toEqual([]);

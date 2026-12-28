@@ -217,7 +217,7 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
     },
     {
         code: "chargen.guide-culture",
-        description: "A companion and its setting guide name the same culture.",
+        description: "A companion and its setting guide or racial guide name the same culture.",
     },
     {
         code: "chargen.visibility",
@@ -272,11 +272,12 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "culture.choice-setting-guide-only",
         description:
-            "Only setting guides and character creation companions state a culture on a doc note.",
+            "Only setting guides, racial guides and character creation companions state a culture on a doc note.",
     },
     {
         code: "culture.choice-setting-guide-missing",
-        description: "A setting guide or character creation companion states its culture.",
+        description:
+            "A setting guide, racial guide or character creation companion states its culture.",
     },
     {
         code: "culture.choice-names-another-note",

@@ -4135,7 +4135,7 @@ Public output resolves this culture using public relationships: a secret seat or
 government does not contribute, nor does a GM-only note. A private output can
 use those relationships. An explicitly stated culture remains public.
 
-A `being`, a `doc/settingguide` and a `doc/chargen` use the value they state.
+A `being`, a `doc/settingguide`, a `doc/racialguide` and a `doc/chargen` use the value they state.
 Other `lore` notes use their own value. Other note types read as none.
 
 Sources that agree give that culture. Sources that name different cultures, on a
@@ -10169,6 +10169,7 @@ did not foresee. Holes found in play are fixed in the scenario itself.
 - howto: A task with an outcome, written as the steps that reach it.
 - concept: An explanation of how something works and why it is shaped that way, read to understand rather than to follow.
 - settingguide: A culture's guide to the setting, which names its culture in `data.culture`. It orients a reader to a setting or region, bringing its places, peoples, institutions, and daily life into one usable frame with links to detailed notes.
+- racialguide: A people's guide, which names its culture in `data.culture`. It introduces one people to a reader: how they live, what they perceive and how to play one, with links to detailed notes.
 - chargen: Character creation choices for one culture, with optional origins, household livelihoods and occupations.
 - post: A blog post, which states the day it was published in `data.date` and may name its writer in `data.author`. A site whose `site.feed` names a section lists its posts there, newest first, and feeds them as Atom.
 
@@ -10220,7 +10221,7 @@ did not foresee. Holes found in play are fixed in the scenario itself.
 | `rules.verse-marks`                               | a map                                                                                          | Glyphs written at verse stanza and canto ends, each before its structural control; logographic and glyph-selection encodings only, with at least one stated.                                                                                                           |
 | `rules.verse-marks.stanza`                        | a glyph code                                                                                   | The font code written before the stanza control U+E010D at a verse stanza end; bare beside a canto end or after another stanza end.                                                                                                                                    |
 | `rules.verse-marks.canto`                         | a glyph code                                                                                   | The font code written before the canto control U+E010E at a verse canto end, which draws only this glyph. A canto end after another canto end, with only whitespace between, writes the bare control U+E010E and no glyph. A prose `***` line writes the bare control. |
-| `culture`                                         | `Address`                                                                                      | Required on `settingguide` and `chargen` only. Names a `lore/culture` note.                                                                                                                                                                                            |
+| `culture`                                         | `Address`                                                                                      | Required on `settingguide`, `racialguide` and `chargen` only. Names a `lore/culture` note.                                                                                                                                                                             |
 | `theme`                                           | string                                                                                         | The single concept a `settingguide` is told through, in one plain sentence                                                                                                                                                                                             |
 | `prologue`                                        | `{ type?, synopsis?, question? }`                                                              | The short scene that opens a `settingguide`, described so that guides can be compared                                                                                                                                                                                  |
 | `prologue.type`                                   | string                                                                                         | What kind of thing happens. Open; use one of bargain, battle, celebration, contest, crime, death, disaster, discovery, journey, judgment, rescue, reunion, rite or work where it applies                                                                               |
@@ -10232,7 +10233,7 @@ did not foresee. Holes found in play are fixed in the scenario itself.
 | `topothesia.timeOfDay`                            | `predawn`, `dawn`, `morning`, `midday`, `afternoon`, `dusk`, `twilight`, `night` or `unstated` | The time of day when the description begins. Dusk is sunset; twilight is after sunset, before full dark                                                                                                                                                                |
 | `topothesia.vantage`                              | string                                                                                         | Where the place is seen from. Open; use one of aerial, water, shore, road, gate, street, market, field or interior where it applies                                                                                                                                    |
 | `topothesia.primarySense`                         | `sight`, `sound`, `smell`, `touch` or `taste`                                                  | The sense that leads the description                                                                                                                                                                                                                                   |
-| `guide`                                           | `Address`                                                                                      | On `chargen` only. A public, finished `doc/settingguide` for the same culture.                                                                                                                                                                                         |
+| `guide`                                           | `Address`                                                                                      | On `chargen` only. A public, finished `doc/settingguide` or `doc/racialguide` for the same culture.                                                                                                                                                                    |
 | `origins`                                         | list of origins                                                                                | On `chargen` only. Places the character can come from.                                                                                                                                                                                                                 |
 | `origins[].key`                                   | `string`, required                                                                             | Unique key in this companion's list of origins.                                                                                                                                                                                                                        |
 | `origins[].place`                                 | `Address`, required                                                                            | A place note, such as a region or a settlement.                                                                                                                                                                                                                        |
@@ -10271,8 +10272,8 @@ did not foresee. Holes found in play are fixed in the scenario itself.
 | `sounds.marks[].kind`                             | `stress`, `length`, `apart`, `quality` or `tone`, required                                     | What it says of its letter; `tone` marks a rising or falling pitch                                                                                                                                                                                                     |
 | `sounds.marks[].limit`                            | `one` or `any`, required                                                                       | How many a word may carry                                                                                                                                                                                                                                              |
 
-A setting guide and a character creation companion each name one culture.
-They have no `data.parents` from which to inherit it. The other `doc` subtypes
+A setting guide, a racial guide and a character creation companion each name
+one culture. They have no `data.parents` from which to inherit it. The other `doc` subtypes
 reject `data.culture`. See [culture in the index](#culture-in-the-index).
 
 Use nonempty local keys with no leading or trailing whitespace. Occupation
@@ -10315,6 +10316,13 @@ Their routes, customs, and rival groups shape everyday journeys.
 The old ferry route is known to the local guides.
 :::
 ```
+
+Choose `racialguide` for a guide that introduces one people rather than a
+setting. It names the people's culture in `data.culture`, as a setting guide
+does. Its genre does not change its Address, journal, or page rendering either.
+A character creation companion may name a racial guide in `data.guide`. The
+opening fields `data.theme`, `data.prologue` and `data.topothesia` belong to
+`settingguide` alone, and a racial guide that states one is an error.
 
 The field is a genre and only a genre: it says what kind of page this is, never
 who reads it. A page written for a developer is a `howto` or a `concept` like

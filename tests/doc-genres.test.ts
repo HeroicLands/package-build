@@ -44,6 +44,7 @@ describe("a `doc` declares page genres", () => {
             "howto",
             "concept",
             "settingguide",
+            "racialguide",
             "chargen",
             "post",
         ]);
@@ -79,6 +80,29 @@ describe("a `doc` declares page genres", () => {
         ]);
     });
 
+    it("accepts `racialguide` — a people's guide, naming its culture", () => {
+        expect(
+            lintNote(
+                note("doc", { subType: "racialguide", data: { culture: "lore-vedyariclt" } }),
+                { ...opts, addressContext: { package: "thalorna", system: "note" } },
+            ),
+        ).toEqual([]);
+    });
+
+    it("refuses a `racialguide` that names no culture, at its `subType:` line", () => {
+        const findings = lintNote(note("doc", { subType: "racialguide" }), opts);
+        expect(findings).toEqual([
+            expect.objectContaining({
+                file: "/tree/doc.md",
+                line: 3,
+                column: 1,
+                severity: "error",
+                rule: "culture.choice-setting-guide-missing",
+                message: expect.stringContaining("must state `data.culture`"),
+            }),
+        ]);
+    });
+
     it("keeps the genres already declared", () => {
         for (const genre of ["rules", "userguide", "reference"]) {
             expect(lintNote(note("doc", { subType: genre }), opts), genre).toEqual([]);
@@ -100,7 +124,7 @@ describe("a `doc` declares page genres", () => {
         expect(findings).toHaveLength(1);
         expect(findings[0]).toMatchObject({ severity: "error" });
         expect(messages(findings)).toContain(
-            "is not one of the subtypes doc declares (rules, userguide, reference, howto, concept, settingguide, chargen, post)",
+            "is not one of the subtypes doc declares (rules, userguide, reference, howto, concept, settingguide, racialguide, chargen, post)",
         );
     });
 });

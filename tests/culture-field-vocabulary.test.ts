@@ -18,11 +18,11 @@ import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
  * - a `lore` note of `subType: culture` is the culture: it may omit the field
  *   or name itself, in any form the Address parser reads, and naming anything
  *   else is an error at the value;
- * - setting guides and character creation companions require it; every other
- *   `doc` subtype refuses it.
+ * - setting guides, racial guides and character creation companions require it;
+ *   every other `doc` subtype refuses it.
  */
 const CULTURE_TYPES = ["place", "affiliation", "lore", "being", "doc"] as const;
-const REQUIRED_ON = { doc: ["settingguide", "chargen"] } as Record<string, string[]>;
+const REQUIRED_ON = { doc: ["settingguide", "racialguide", "chargen"] } as Record<string, string[]>;
 const SELF_ON = { lore: ["culture"] } as Record<string, string[]>;
 
 const file = "assets/content/Notes/Example.md";

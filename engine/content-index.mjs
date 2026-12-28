@@ -896,8 +896,8 @@ export function indexRecordsForNote({
 /** The `lore` subType that is a culture, and so is its own. */
 const CULTURE_SUBTYPE = "culture";
 
-/** The `doc` subType whose culture is its own value. */
-const SETTING_GUIDE_SUBTYPE = "settingguide";
+/** The `doc` subTypes whose culture is their own value. */
+const OWN_CULTURE_DOC_SUBTYPES = new Set(["settingguide", "racialguide", "chargen"]);
 
 /** The `affiliation` subType that also takes the culture of the places it holds. */
 const POLITY_SUBTYPE = "polity";
@@ -947,8 +947,9 @@ function cultureTuple(value) {
  * - for a `polity` affiliation, else the resolved cultures of its places: its
  *   `data.seat` pooled with every place whose `data.government` names it, as
  *   one set;
- * - else nothing. Beings, setting guides, chargen companions and other lore
- *   notes have only their own value; other types and doc subtypes have none.
+ * - else nothing. Beings, setting guides, racial guides, chargen companions
+ *   and other lore notes have only their own value; other types and doc
+ *   subtypes have none.
  *
  * A parent's culture is its own resolved culture, found recursively; a parent
  * resolving to nothing is ignored, as is one in another package that its index
@@ -1160,8 +1161,7 @@ function resolveCulturePass(
         if (type === "lore" && subType === CULTURE_SUBTYPE)
             return { culture: readCanonicalKey(pageKey.get(record)), errored: false };
         if (!OWN_CULTURE_TYPES.has(type) && !INHERITING_TYPES.has(type)) return NO_CULTURE;
-        if (type === "doc" && subType !== SETTING_GUIDE_SUBTYPE && subType !== "chargen")
-            return NO_CULTURE;
+        if (type === "doc" && !OWN_CULTURE_DOC_SUBTYPES.has(subType)) return NO_CULTURE;
         const own = cultureTuple(record.data?.culture);
         if (own) return { culture: own, errored: false, source: resolvedCultureSource(record) };
         if (!INHERITING_TYPES.has(type)) return NO_CULTURE;

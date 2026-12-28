@@ -116,6 +116,29 @@ describe("the opening fields and the stereotype keep to their subType", () => {
         expect(findings.map((finding) => finding.rule)).toEqual(["settingguide.opening-scope"]);
     });
 
+    it.each([
+        ["theme", "The dead live on what others owe them."],
+        ["prologue", PROLOGUE],
+        ["topothesia", TOPOTHESIA],
+    ])("refuses `%s` on a racial guide", (key, value) => {
+        const findings = lintFrontmatter({
+            type: "doc",
+            subType: "racialguide",
+            data: { culture: "lore-vedyariclt", [key]: value },
+        });
+        expect(findings.map((finding) => finding.rule)).toEqual(["settingguide.opening-scope"]);
+    });
+
+    it("accepts a racial guide that states none of them", () => {
+        expect(
+            lintFrontmatter({
+                type: "doc",
+                subType: "racialguide",
+                data: { culture: "lore-vedyariclt" },
+            }),
+        ).toEqual([]);
+    });
+
     it("refuses a stereotype on a deity", () => {
         const findings = lintFrontmatter({
             type: "lore",

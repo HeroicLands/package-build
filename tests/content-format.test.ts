@@ -553,6 +553,7 @@ describe("a doc's subtype is a genre, and routes nothing", () => {
             "howto",
             "concept",
             "settingguide",
+            "racialguide",
             "chargen",
             "post",
         ];

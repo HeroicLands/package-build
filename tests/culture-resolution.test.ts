@@ -418,6 +418,20 @@ describe("the resolution order, type by type", () => {
             expected: OSKET,
         },
         {
+            name: "doc: a racial guide's own value",
+            type: "doc",
+            build: () =>
+                note(
+                    "Guides/People.md",
+                    "type: doc",
+                    "subType: racialguide",
+                    "shortcode: people",
+                    "data: {culture: lore-osket}",
+                ),
+            shortcode: "people",
+            expected: OSKET,
+        },
+        {
             name: "doc: none",
             type: "doc",
             build: () =>

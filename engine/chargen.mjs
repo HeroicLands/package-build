@@ -90,7 +90,13 @@ function ownAddress(note, options) {
     return tuple ? renderAddress(tuple) : null;
 }
 
-/** A located semantic check and its resolved sources. */
+/** The `doc` subtypes a companion's `data.guide` may name. */
+const GUIDE_SUBTYPES = Object.freeze(["settingguide", "racialguide"]);
+
+/**
+ * A located semantic check and its resolved sources. Its `resolve` takes the
+ * subType a target must carry, or a list of the subTypes it may carry.
+ */
 function checker(note, options) {
     const findings = [];
     const context = contextFor(note, options);
@@ -115,12 +121,11 @@ function checker(note, options) {
             return null;
         }
         const fm = frontmatter(target);
-        if (fm.type !== type || (subType && fm.subType !== subType)) {
-            add(
-                path,
-                `Address ${key} must name ${type}${subType ? `/${subType}` : ""}`,
-                "chargen.target",
-            );
+        const subTypes = subType === undefined ? [] : [subType].flat();
+        if (fm.type !== type || (subTypes.length > 0 && !subTypes.includes(fm.subType))) {
+            const named =
+                subTypes.length > 0 ? subTypes.map((each) => `${type}/${each}`).join(" or ") : type;
+            add(path, `Address ${key} must name ${named}`, "chargen.target");
             return null;
         }
         if (
@@ -344,7 +349,7 @@ function companion(note, options) {
         occupations.push(...entries.occupations);
     }
     if (data.guide !== undefined) {
-        const guide = check.resolve(data.guide, "doc", ["data", "guide"], "settingguide", true);
+        const guide = check.resolve(data.guide, "doc", ["data", "guide"], GUIDE_SUBTYPES, true);
         guideAddress = guide?.key ?? null;
         if (guide?.note && cultureAddress) {
             const guideContext = { ...check.context, package: guide.tuple.package };

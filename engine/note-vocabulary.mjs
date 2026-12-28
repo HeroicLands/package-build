@@ -2886,10 +2886,12 @@ export const NOTE_VOCABULARY = Object.freeze({
             "howto",
             "concept",
             "settingguide",
+            "racialguide",
             "chargen",
             POST_SUBTYPE,
         ]),
-        // Setting guides and character creation companions name their culture.
+        // Setting guides, racial guides and character creation companions name
+        // their culture.
         // Posts state the publication day and author.
         check: (note, context) => {
             const cultureFindings = checkCultureSubType(note, context);
@@ -2911,7 +2913,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ...LINK,
                 ref: "doc",
                 accepts: ["doc"],
-                describe: "The setting guide for this culture.",
+                describe: "The setting guide or racial guide for this culture.",
             },
             {
                 name: "origins",
@@ -3032,8 +3034,8 @@ export const NOTE_VOCABULARY = Object.freeze({
             {
                 ...CULTURE_FIELD,
                 describe:
-                    "The culture a setting guide introduces or a character creation companion serves, as a culture lore note. " +
-                    "Required on `settingguide` and `chargen`.",
+                    "The culture a setting guide or racial guide introduces or a character creation companion serves, " +
+                    "as a culture lore note. Required on `settingguide`, `racialguide` and `chargen`.",
             },
             {
                 name: "theme",

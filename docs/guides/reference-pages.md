@@ -117,8 +117,8 @@ Addresses of skill and affiliation notes. A local trade can stand alone.
 The companion uses two existing place notes, a settlement (`anlaghzetun`)
 and a region (`aukhelathrgq`). The region lets a player choose a village
 without a separate note for it. The example also links to the public
-setting guide `khelathuadvguide` for this culture. Omit `guide` if the culture
-has none. The optional `packFolder` names the shared compendium folder.
+setting guide `khelathuadvguide` for this culture. A people's companion can
+name its racial guide instead. Omit `guide` if the culture has none. The optional `packFolder` names the shared compendium folder.
 
 ````markdown
 ---
@@ -227,7 +227,7 @@ of 9 on the second trade row makes the total 21, so the error points to
 
 The Adventurer's Guide index selects `type = 'doc' AND subType = 'settingguide'`.
 A separate list selects `chargen`. Filtering on `data.culture` alone includes
-both kinds of page. The following fence links to the companions for one culture,
+both kinds of page, and racial guides as well. The following fence links to the companions for one culture,
 including those with no tables.
 
 ````markdown
@@ -248,11 +248,33 @@ Their public results exclude GM-only and draft material. Their column types
 stay the same even when every occupation omits its skills. DuckDB infers the
 types inside `notes.chargen` and `entries.chargen` from the available data.
 
+### List racial guides separately
+
+A racial guide introduces one people rather than a setting. It is a `doc` of
+`subType: racialguide`, and it names the people's culture in `data.culture`.
+It renders as the same kind of journal page as a setting guide. A page that
+lists setting guides and racial guides in two tables selects each subtype on
+its own. The following fence lists the racial guides.
+
+````markdown
+```sql
+SELECT address.slug AS _ref, name.full AS "Racial Guide"
+FROM notes
+WHERE type = 'doc' AND subType = 'racialguide'
+  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'gm')
+ORDER BY nameSort
+```
+````
+
+To list both kinds in one table, select
+`subType IN ('settingguide', 'racialguide')`.
+
 ### Compare how the guides open
 
 A setting guide may state the concept it is told through in `data.theme`. It
 may describe its opening scene in `data.prologue` and the
-description of the place that follows in `data.topothesia`. The
+description of the place that follows in `data.topothesia`. A racial guide
+states none of these opening fields. The
 [note-type reference](../reference/note-types.md#doc) lists their keys. One
 query then shows every opening side by side, so that a new guide can differ
 from the others.
