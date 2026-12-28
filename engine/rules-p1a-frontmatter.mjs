@@ -299,6 +299,14 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
         description: "Only a culture note states a household size.",
     },
     {
+        code: "culture.stereotype-scope",
+        description: "Only a culture note states a stereotype.",
+    },
+    {
+        code: "settingguide.opening-scope",
+        description: "Only a setting guide states a theme, a prologue or a topothesia.",
+    },
+    {
         code: "units.scope",
         description: "Only a culture note or the common measures note states units.",
     },

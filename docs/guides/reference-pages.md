@@ -248,6 +248,34 @@ Their public results exclude GM-only and draft material. Their column types
 stay the same even when every occupation omits its skills. DuckDB infers the
 types inside `notes.chargen` and `entries.chargen` from the available data.
 
+### Compare how the guides open
+
+A setting guide may state the concept it is told through in `data.theme`. It
+may describe its opening scene in `data.prologue` and the
+description of the place that follows in `data.topothesia`. The
+[note-type reference](../reference/note-types.md#doc) lists their keys. One
+query then shows every opening side by side, so that a new guide can differ
+from the others.
+
+````markdown
+```sql
+SELECT address.slug AS _ref, name.full AS "Guide", data.theme AS "Theme",
+       data.prologue.type AS "Prologue", data.prologue.question AS "Question",
+       data.topothesia.viewpoint AS "Viewpoint",
+       data.topothesia.timeOfDay AS "Time of day",
+       data.topothesia.vantage AS "Vantage",
+       data.topothesia.primarySense AS "Primary sense"
+FROM notes
+WHERE type = 'doc' AND subType = 'settingguide'
+  AND data.prologue IS NOT NULL
+  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'gm')
+ORDER BY nameSort
+```
+````
+
+At least one note in the package must state each field, because DuckDB infers
+the columns from the notes it reads.
+
 ## Link to the intended target
 
 An Address identifies a package, system, type, and shortcode. In a normal
