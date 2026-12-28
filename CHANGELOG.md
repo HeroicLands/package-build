@@ -1,5 +1,13 @@
 # @heroiclands/package-build
 
+## 25.13.32
+
+**Content and notes**
+
+- A setting guide can state the concept it is told through in `data.theme`.
+- A setting guide can describe its opening scene in `data.prologue` and its opening description of the place in `data.topothesia`, so a query can compare how guides open.
+- A culture note can state the picture outsiders hold of its people in `data.stereotype`.
+
 ## 25.13.31
 
 **Languages and scripts**
