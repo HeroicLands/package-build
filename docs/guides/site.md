@@ -406,7 +406,11 @@ package-build site build --root heroiclands.org
 
 These select `https://www.internal.heroiclands.org` and
 `https://cdn.internal.heroiclands.org`, or `https://www.heroiclands.org` and
-`https://cdn.heroiclands.org`, retaining the package's path. Without `--root`,
+`https://cdn.heroiclands.org`, retaining the package's path. The internal CDN
+files are also served at `https://cdn.preview.pupluppy.internal` from the same
+`/srv/preview/cdn` directory. Pair `https://cdn.preview.pupluppy.internal`
+with `https://www.preview.pupluppy.internal`; both use certificates from the
+home root CA. Without `--root`,
 the site defaults to the internal www origin and keeps configured `site.assets`
 (or derives the internal CDN if none is configured). An explicit root overrides
 the configured asset host. Build and publication are separate: this command

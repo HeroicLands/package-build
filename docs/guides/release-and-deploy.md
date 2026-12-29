@@ -238,7 +238,11 @@ internal pictures whose bytes match, and writes a named set listing the
 pictures the Foundry package leaves out. It builds no pictures. Site builds and
 releases do not publish pictures.
 
-The default destination is atlas at `https://cdn.internal.heroiclands.org`:
+The default destination is atlas at `https://cdn.internal.heroiclands.org`.
+The same files are also served at `https://cdn.preview.pupluppy.internal`.
+Pair that host with `https://www.preview.pupluppy.internal`; both use
+certificates from the home root CA. Both CDN hosts serve `/srv/preview/cdn`.
+Publish a release with:
 
 ```bash
 package-build cdn publish --zip build/dist/thalorna-website-1.0.0.zip --set alt-art.json --name "Thalorna — illustrated" --dry-run
