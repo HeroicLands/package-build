@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import YAML from "yaml";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
     checkCurrencyCoins,
@@ -316,12 +316,9 @@ describe("a currency in the infobox", () => {
         ]);
     });
 
-    it("preserves an unresolved address and known coins in infobox rows", () => {
+    it("omits an unresolved currency and preserves known coins in infobox rows", () => {
         const missing = polityNote([{ address: "lore-missing", code: "VL", par: { Crown: 2 } }]).fm;
-        expect(currencyRows(missing, missing.data.currency, () => undefined)).toEqual([
-            { label: "Currency", kind: "text", value: "lore-missing" },
-            { label: "Code", kind: "text", value: "VL" },
-        ]);
+        expect(currencyRows(missing, missing.data.currency, () => undefined)).toBeNull();
         const unknownCoin = polityNote([{ address: "coin", par: { Crown: 2 } }]).fm;
         expect(currencyRows(unknownCoin, unknownCoin.data.currency, resolve)).toContainEqual({
             label: "Par",
@@ -1284,6 +1281,112 @@ ${require ? "requirePolityCurrency: true\n" : ""}`,
         });
         return `${result.stdout ?? ""}${result.stderr ?? ""}`;
     };
+
+    it.each([
+        ["lore-missing", "Ardin", "currency.reference-unknown"],
+        ["lore-coin", "Crown", "currency.par-coin-unknown"],
+    ])(
+        "writes the surrounding content when %s has an unresolved reference",
+        (address, coin, rule) => {
+            const root = fixture(false);
+            const content = path.join(root, "assets", "content");
+            const config = path.join(root, "package-build.config.yaml");
+            try {
+                fs.writeFileSync(
+                    config,
+                    fs
+                        .readFileSync(config, "utf8")
+                        .replace(
+                            "{ name: items, label: Items, type: Item, system: sohl, default: true }",
+                            "{ name: journals, label: Journals, type: JournalEntry }",
+                        ),
+                );
+                fs.writeFileSync(
+                    path.join(content, "Realm.md"),
+                    `---
+name: { full: Realm }
+shortcode: realm
+type: affiliation
+subType: polity
+data:
+  id: realmxxxxxxxxxxx
+  currency:
+    - address: ${address}
+      par: { ${coin}: 2 }
+---
+
+The realm has a harbor.
+`,
+                );
+                fs.writeFileSync(
+                    path.join(content, "Coin.md"),
+                    `---
+name: { full: Coin }
+shortcode: coin
+type: lore
+subType: economy
+data:
+  id: coinxxxxxxxxxxxx
+  currency:
+    - { name: Ardin, par: 1 }
+---
+
+The coin is silver.
+`,
+                );
+                const env = { ...process.env, PACKAGE_BUILD_CONFIG: config };
+                const lint = spawnSync(process.execPath, [CLI, "lint"], {
+                    cwd: root,
+                    env,
+                    encoding: "utf8",
+                });
+                const diagnostics = `${lint.stdout ?? ""}${lint.stderr ?? ""}`;
+                const findings = diagnostics
+                    .split("\n")
+                    .filter((line) => line.includes(`[${rule}]`));
+                expect(findings).toHaveLength(1);
+                expect(findings[0]).toMatch(/Realm\.md:\d+:\d+: warning:/);
+                expect(findings[0]).toContain(
+                    rule === "currency.reference-unknown" ? address : coin,
+                );
+
+                const generate = pathToFileURL(
+                    path.join(
+                        path.dirname(path.dirname(fileURLToPath(import.meta.url))),
+                        "engine",
+                        "generate.mjs",
+                    ),
+                ).href;
+                const script = `const { generatePacksJson } = await import(${JSON.stringify(generate)}); console.log("ERRORS=" + await generatePacksJson());`;
+                const compiled = spawnSync(
+                    process.execPath,
+                    ["--input-type=module", "-e", script],
+                    { cwd: root, env, encoding: "utf8" },
+                );
+                expect(compiled.status).toBe(0);
+                expect(compiled.stdout).toContain("ERRORS=0");
+                const output = path.join(root, "build", "packs-json", "journals");
+                const documents = fs
+                    .readdirSync(output)
+                    .flatMap(
+                        (file) =>
+                            JSON.parse(fs.readFileSync(path.join(output, file), "utf8")).pages ??
+                            [],
+                    )
+                    .map((page) => page.text?.content ?? "")
+                    .join("\n");
+                expect(documents).toContain("The realm has a harbor.");
+                expect(documents).toContain("The coin is silver.");
+                if (rule === "currency.par-coin-unknown") {
+                    expect(documents).toContain("Ardin");
+                    expect(documents).not.toContain("Crown");
+                }
+            } finally {
+                fs.rmSync(root, { recursive: true, force: true });
+            }
+        },
+        subprocessTimeout(2),
+    );
 
     it(
         "passes requirePolityCurrency from the configuration to the check",

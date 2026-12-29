@@ -723,21 +723,17 @@ export function currencyRows(fm, raw, resolve, { showGm = false } = {}) {
         }
         if (entry.address === undefined || entry.address === null || entry.address === "") continue;
         const hit = resolve?.(entry.address, { type: "lore" });
-        if (hit?.gm && !showGm) continue;
-        rows.push(
-            hit ?
-                {
-                    label: "Currency",
-                    kind: "link",
-                    value: {
-                        text: String(hit.name ?? written(entry.address)),
-                        ...(hit.url ? { url: hit.url } : {}),
-                        ...(hit.uuid ? { uuid: hit.uuid } : {}),
-                        ...(hit.address ? { address: hit.address } : {}),
-                    },
-                }
-            :   { label: "Currency", kind: "text", value: written(entry.address) },
-        );
+        if (!hit || (hit.gm && !showGm)) continue;
+        rows.push({
+            label: "Currency",
+            kind: "link",
+            value: {
+                text: String(hit.name ?? written(entry.address)),
+                ...(hit.url ? { url: hit.url } : {}),
+                ...(hit.uuid ? { uuid: hit.uuid } : {}),
+                ...(hit.address ? { address: hit.address } : {}),
+            },
+        });
         const use = resolveCurrencyUse(entry, Array.isArray(hit?.currency) ? hit.currency : []);
         if (use.coins.length)
             rows.push({
