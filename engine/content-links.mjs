@@ -52,6 +52,7 @@ import fs from "node:fs";
 import { cultureRecordProblems, cultureInheritedFields } from "./culture-parents.mjs";
 import { governmentInherited } from "./holdings.mjs";
 import { resolvedCultureSource } from "./index-records.mjs";
+import { statedNoteLanguage } from "./note-language.mjs";
 import path from "node:path";
 
 import { matchAllOutsideCode } from "./code-fences.mjs";
@@ -256,6 +257,7 @@ export function buildLinkIndex(
         // The language the index derived, and the code a language note is the
         // note of, which the glossary and `npc new` read.
         if (typeof record.lang === "string") note.lang = record.lang;
+        note.statedLanguage = statedNoteLanguage(record);
         if (typeof record.languageCode === "string") note.languageCode = record.languageCode;
         // Whether the index derived `name.full`, so a check of the written
         // name reads it without.

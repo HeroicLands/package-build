@@ -296,7 +296,7 @@ instead. Common marks belong to the owner's glossary, and a word may be
 common in one glossary and absent from another. Dictionaries and glossaries
 have no setting-wide pages. Every entry resolves to a language: its own
 `language`, else the note `languages:` names for the language of the note it
-is written on. An entry that resolves to none is a located build error. The `dictionary` relation lists every word under
+is written on. A missing language reference or term produces a located warning. An entry with no language stated or inherited is an error. The `dictionary` relation lists every word under
 each language that has it, inherited words included, and the `terms` relation
 every glossary entry, rank and office with its culture associations; an `sql`
 fence sets a custom view with `layout=dictionary` or `layout=glossary`.

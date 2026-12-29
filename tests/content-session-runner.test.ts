@@ -356,6 +356,96 @@ describe("the complete content build", () => {
         subprocessTimeout(5),
     );
 
+    it.each([
+        ["missing term", { name: "absent" }, "glossary.term-missing"],
+        [
+            "missing language",
+            { name: "absent", language: "skill-absent" },
+            "glossary.language-unresolved",
+        ],
+    ])(
+        "reports a %s through lint and the full build while keeping the note",
+        (_label, entry, rule) => {
+            const input = buildRepo();
+            const file = path.join(input.config.paths.content, "Note3.md");
+            write(
+                file,
+                note(
+                    {
+                        type: "lore",
+                        subType: "culture",
+                        shortcode: "folk",
+                        name: { full: "The Folk" },
+                        data: { lang: "tongue", glossary: [entry] },
+                    },
+                    "The folk keep a record of their language and their customs in this place.",
+                ),
+            );
+            for (const args of [["lint"], ["content", "build", "--calendaria-version", "1.4.2"]]) {
+                const result = run(input, ...args);
+                expect(result.status, result.output).toBe(0);
+                const warnings = located(result.output).filter((line) =>
+                    line.includes(`[${rule}]`),
+                );
+                expect(warnings).toHaveLength(1);
+                expect(warnings[0]).toMatch(/Note3\.md:\d+:\d+: warning:/);
+                expect(result.output).not.toContain(
+                    rule === "glossary.language-unresolved" ? "[glossary.term-missing]" : (
+                        "[glossary.language-unresolved]"
+                    ),
+                );
+            }
+            expect(fs.existsSync(ready(input))).toBe(true);
+            expect(JSON.stringify(outputBytes(input.config.paths.packJson))).not.toEqual("{}");
+            const output = Object.values(outputBytes(input.config.paths.packJson))
+                .map((value) => Buffer.from(value, "base64").toString())
+                .join("\n");
+            expect(output).toContain("The Folk");
+            expect(output).toContain("absent");
+        },
+        subprocessTimeout(3),
+    );
+
+    it(
+        "keeps a glossary entry when its default language note is absent",
+        () => {
+            const input = buildRepo();
+            fs.unlinkSync(path.join(input.config.paths.content, "Note2.md"));
+            input.files.delete(path.join(input.config.paths.content, "Note2.md"));
+            const file = path.join(input.config.paths.content, "Note3.md");
+            write(
+                file,
+                note(
+                    {
+                        type: "lore",
+                        subType: "culture",
+                        shortcode: "folk",
+                        name: { full: "The Folk" },
+                        data: { lang: "tongue", glossary: [{ name: "absent" }] },
+                    },
+                    "The folk keep a record of their language and their customs in this place.",
+                ),
+            );
+            for (const args of [["lint"], ["content", "build", "--calendaria-version", "1.4.2"]]) {
+                const result = run(input, ...args);
+                expect(result.status, result.output).toBe(0);
+                const warnings = located(result.output).filter((line) =>
+                    line.includes("[glossary.language-default-unresolved]"),
+                );
+                expect(warnings).toHaveLength(1);
+                expect(warnings[0]).toMatch(/Note3\.md:\d+:\d+: warning:/);
+                expect(result.output).not.toContain("[glossary.term-missing]");
+            }
+            expect(fs.existsSync(ready(input))).toBe(true);
+            const output = Object.values(outputBytes(input.config.paths.packJson))
+                .map((value) => Buffer.from(value, "base64").toString())
+                .join("\n");
+            expect(output).toContain("The Folk");
+            expect(output).toContain("absent");
+        },
+        subprocessTimeout(3),
+    );
+
     it(
         "clears stale publication readiness on preparation failure and still reports independent findings",
         () => {

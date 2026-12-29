@@ -17,6 +17,10 @@ export const GLOSSARY_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A glossary language resolves to a note.",
     },
     { code: "glossary.language-type", description: "A glossary language names a language skill." },
+    {
+        code: "glossary.language-default-unresolved",
+        description: "A glossary default language resolves to a note.",
+    },
     { code: "glossary.language-missing", description: "A glossary term resolves to a language." },
     {
         code: "glossary.term-missing",

@@ -75,7 +75,9 @@ author to review.
 - `frontmatter.address-unresolved`
 - `frontmatter.field-shortcode-unresolved`
 - `frontmatter.social-tie-target-unresolved`
+- `glossary.language-default-unresolved`
 - `glossary.language-unresolved`
+- `glossary.term-missing`
 - `image-recipe.input-missing`
 - `image-recipe.master-path-unknown`
 - `item.model-not-item-note`
@@ -1153,6 +1155,7 @@ author to review.
 | `glossary.definition-redundant`                  | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glossary definition adds to the sense it replaces.                                                                              |
 | `glossary.duplicate-name`                        | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glossary states each term once.                                                                                                 |
 | `glossary.language-address`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glossary language uses an address.                                                                                              |
+| `glossary.language-default-unresolved`           | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glossary default language resolves to a note.                                                                                   |
 | `glossary.language-missing`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glossary term resolves to a language.                                                                                           |
 | `glossary.language-type`                         | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glossary language names a language skill.                                                                                       |
 | `glossary.language-unresolved`                   | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glossary language resolves to a note.                                                                                           |

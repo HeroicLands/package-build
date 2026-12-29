@@ -9137,13 +9137,12 @@ Each finding is located at the entry's key:
   On any type but `lore` and `affiliation` it is an unknown key.
 - Two entries of one name in one glossary are an error at the second. Names are
   compared after NFC normalisation, with case kept.
-- An entry that resolves to no language is an error at the entry: state its
-  `language`, or a `data.lang` on the note whose language has a `note` in
-  `languages:`.
-- An entry's `language` that names no language skill is an error at the value.
+- An entry with no stated or inherited language is an error at the entry.
+- An unresolved language reference is a warning at the value or entry. An invalid
+  address or an address naming a note that is not a language skill is an error.
 - An entry with no `definition` naming neither a word of its resolved
   language, including inherited words, nor a rank or office that reaches its
-  owner is an error at its `name`. State the word's `language`, or give the
+  owner is a warning at its `name`. State the word's `language`, or give the
   term its own `definition`.
 - A pronunciation that is not a respelling is an error at the value.
 - A `definition` that only repeats the one sense it replaces is a warning at the
