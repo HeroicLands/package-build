@@ -1367,9 +1367,10 @@ The coin is silver.
                     { cwd: root, env, encoding: "utf8" },
                 );
                 expect(compiled.status).toBe(0);
-                expect(compiled.stdout, `${compiled.stdout ?? ""}${compiled.stderr ?? ""}`).toContain(
-                    "ERRORS=0",
-                );
+                expect(
+                    compiled.stdout,
+                    `${compiled.stdout ?? ""}${compiled.stderr ?? ""}`,
+                ).toContain("ERRORS=0");
                 const combined = spawnSync(
                     process.execPath,
                     [CLI, "content", "run", "lint", "compile"],
@@ -1397,6 +1398,9 @@ The coin is silver.
                     .join("\n");
                 expect(documents).toContain("The realm has a harbor.");
                 expect(documents).toContain("The coin is silver.");
+                if (rule === "currency.reference-unknown") {
+                    expect(documents).not.toContain(address);
+                }
                 if (rule === "currency.par-coin-unknown") {
                     expect(documents).toContain("Ardin");
                     expect(documents).not.toContain("Crown");
