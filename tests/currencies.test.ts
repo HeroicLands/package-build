@@ -1373,6 +1373,21 @@ The coin is silver.
                     .filter((line) => line.includes(`[${rule}]`));
                 expect(compileFindings).toHaveLength(1);
                 expect(compileFindings[0]).toMatch(/Realm\.md:\d+:\d+: warning:/);
+                const combined = spawnSync(
+                    process.execPath,
+                    [CLI, "content", "run", "lint", "compile"],
+                    {
+                        cwd: root,
+                        env,
+                        encoding: "utf8",
+                    },
+                );
+                expect(combined.status, `${combined.stdout ?? ""}${combined.stderr ?? ""}`).toBe(0);
+                const combinedFindings = `${combined.stdout ?? ""}${combined.stderr ?? ""}`
+                    .split("\n")
+                    .filter((line) => line.includes(`[${rule}]`));
+                expect(combinedFindings).toHaveLength(1);
+                expect(combinedFindings[0]).toMatch(/Realm\.md:\d+:\d+: warning:/);
                 const output = path.join(root, "build", "packs-json", "journals");
                 const documents = fs
                     .readdirSync(output)

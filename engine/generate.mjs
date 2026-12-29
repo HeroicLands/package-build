@@ -783,6 +783,7 @@ async function stageGeneratedDrawings(records, config) {
  *   directory.
  * @param {import("./content-session.mjs").ContentSession} [opts.session] - Same configuration, root and scope as this generation.
  * @param {import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] - Shared compilation participant.
+ * @param {boolean} [opts.reportCurrencyWarnings=true] - Emit currency warnings unless lint already reported them.
  * @param {boolean} [opts.reportPreparation=true] - Emit shared preparation findings; false when already reported by the caller.
  * @returns {Promise<number>} Total error count across the generated packs.
  * @throws {Error} If the configured Foundry package id has drifted from the
@@ -794,6 +795,7 @@ export async function generatePacksJson({
     session,
     exceptionTracker = session?.exceptionStage,
     reportPreparation = true,
+    reportCurrencyWarnings = true,
 } = {}) {
     assertPrivateArtRoots(privateArtRoots(config), [
         ...(!fs.existsSync(config.paths.packJson) ? [config.paths.packJson] : []),
@@ -877,7 +879,7 @@ export async function generatePacksJson({
         for (const finding of checkPolityCurrency(note, { index: currencyIndex })) {
             if (finding.severity !== "warning") continue;
             if (address && exceptionTracker?.suppress({ rule: finding.rule, address })) continue;
-            emitDiagnostic(finding);
+            if (reportCurrencyWarnings) emitDiagnostic(finding);
         }
     }
     populationJournalPlan(corpus.records, {
