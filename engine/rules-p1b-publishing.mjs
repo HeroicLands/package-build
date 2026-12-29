@@ -61,7 +61,10 @@ export const PUBLISHING_RULES = ownedBy(PIPELINE_STAGES, [
         code: "asset.provenance-uncovered",
         description: "Every asset file is covered by a provenance record.",
     },
-    { code: "asset.provenance-unreadable", description: "A provenance file can be read." },
+    {
+        code: "asset.provenance-unreadable",
+        description: "A provenance file or a picture's embedded metadata can be read.",
+    },
     {
         code: "asset.provenance-value-invalid",
         description: "A provenance key states one of its allowed values.",

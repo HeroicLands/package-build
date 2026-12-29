@@ -2972,7 +2972,14 @@ One address resolves its record in this order:
 2. Otherwise the nearest `provenance.yaml`, searching the file's own directory
    and then its ancestors, **stopping at the type root**. A record above the root
    would speak for trees it says nothing about.
-3. Otherwise nothing, and that is a **finding at the file**: every asset is
+3. Otherwise, for a PNG, WebP, JPEG or SVG under the image and icon roots, the
+   credit the file carries in its own embedded XMP, read with the reader masters
+   use: `dc:creator` is `attribution`, `hl:license` is `license`, `hl:ai` is
+   `ai`, `hl:subject` is `subject`, and `hl:description`, `hl:kind` and
+   `dc:source` are `description`, `kind` and `source`. It is held to the same
+   required keys as a record, with the same rule codes and messages, reported at
+   the picture. The stage copies the picture with its metadata unchanged.
+4. Otherwise nothing, and that is a **finding at the file**: every asset is
    covered by a record, because the stage decides from the record whether the
    file ships.
 

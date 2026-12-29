@@ -1,9 +1,9 @@
 ---
 shortcode: authoringassets
-name: { full: "Images, icons, audio, and provenance" }
+name: {full: "Images, icons, audio, and provenance"}
 type: doc
 subType: howto
-texinfo: { parent: homepage-root, after: [authoringlinksandmarkup] }
+texinfo: {parent: homepage-root, after: [authoringlinksandmarkup]}
 ---
 
 # Images, icons, audio, and provenance
@@ -27,7 +27,7 @@ The embed's label is alternative text. `![[icon-harbor|]]` is decorative. `size=
 
 ## Ownership and source records
 
-Every asset is covered by a provenance record. Put `provenance.yaml` in an asset directory to describe files there and below, or put a YAML sidecar named for the whole filename — `anvil.svg.yaml` — beside one asset to give that file its own record. A sidecar replaces the directory record for that asset; otherwise the nearest `provenance.yaml` in the file's directory or one above it, up to the type root, answers. Each file resolves on its own, so a directory may hold files its `provenance.yaml` covers beside files a sidecar answers for. A file no record covers is a warning at the file, and the build leaves the file out, so a reference to it reports as unresolved. Keep attribution with the authored asset so movement through the tree does not lose its source or license. See the [asset record reference](../reference/format-details.md#the-asset-record) for the accepted keys, inheritance, and examples.
+Every asset is covered by a provenance record. Put `provenance.yaml` in an asset directory to describe files there and below, or put a YAML sidecar named for the whole filename — `anvil.svg.yaml` — beside one asset to give that file its own record. A sidecar replaces the directory record for that asset; otherwise the nearest `provenance.yaml` in the file's directory or one above it, up to the type root, answers. Each file resolves on its own, so a directory may hold files its `provenance.yaml` covers beside files a sidecar answers for. A file no record covers is a warning at the file, and the build leaves the file out, so a reference to it reports as unresolved. A picture under `assets/images/` or `assets/icons/` that has neither record may carry its credit in its own embedded metadata instead, as a master does. See [embedded credit](#embedded-credit). Keep attribution with the authored asset so movement through the tree does not lose its source or license. See the [asset record reference](../reference/format-details.md#the-asset-record) for the accepted keys, inheritance, and examples.
 
 Write sidecar `attribution` as a single text string, even when it credits several contributors. The indexed attribution is a list containing that complete text as one entry. Every record states `attribution`, `license` and `ai` — whether a machine made the file, as the YAML boolean `true` or `false`. Images and icons also state `subject`. A record that leaves `ai` out is an error at the record.
 
@@ -47,6 +47,49 @@ ai: false
 subject: person-figure
 role: portrait
 ```
+
+### Embedded credit
+
+A PNG, WebP, JPEG or SVG under `assets/images/` or `assets/icons/` can state its own credit in an XMP packet, so the package needs no `provenance.yaml` or sidecar for it. The build reads the packet with the reader it uses for masters. Audio files and other picture formats have no embedded credit and need a record.
+
+A record always wins. A sidecar, or the nearest `provenance.yaml`, answers for a file that has one. The embedded credit answers only for a file that no record covers. A file with neither is a warning, as before.
+
+The packet states the same keys a record states:
+
+| XMP property                  | Record key    | Required                  |
+| ----------------------------- | ------------- | ------------------------- |
+| `dc:creator`, an ordered list | `attribution` | yes                       |
+| `hl:license`                  | `license`     | yes                       |
+| `hl:ai`, `True` or `False`    | `ai`          | yes                       |
+| `hl:subject`                  | `subject`     | yes                       |
+| `hl:description`              | `description` | when `subject` is `other` |
+| `hl:kind`                     | `kind`        | no                        |
+| `dc:source`                   | `source`      | no                        |
+
+A packet that states some of these but leaves out a required one is an error at the picture, with the same rule codes and messages as a record: `asset.provenance-key-missing`, `asset.provenance-value-invalid` and `asset.provenance-subject-invalid`. Metadata that cannot be parsed is `asset.provenance-unreadable`. The build stages the picture with its metadata unchanged.
+
+To write the packet with `exiftool`, save it as `credit.xmp` and copy it into the picture:
+
+```xml
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:hl="https://heroiclands.org/ns/1.0/">
+   <dc:creator><rdf:Seq><rdf:li>Ada Smith</rdf:li></rdf:Seq></dc:creator>
+   <hl:license>CC-BY-4.0</hl:license>
+   <hl:ai>False</hl:ai>
+   <hl:subject>scenery</hl:subject>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+```
+
+```sh
+exiftool -overwrite_original "-xmp<=credit.xmp" assets/images/harbor.webp
+```
+
+`exiftool` writes this to PNG, WebP and JPEG. For an SVG, put the same `x:xmpmeta` element inside `<metadata id="hl-provenance">` at the root of the file, or write it with the provenance API's `writeSvgProvenance`.
 
 ## Master generation status
 
