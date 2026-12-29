@@ -2933,7 +2933,7 @@ Pack JSON generation — in-repo Markdown → per-entry JSON (build-only). Reads
 | `orderPassesByDependency`     | `function orderPassesByDependency(packs)`                                                                              | `object[]` A new list, in compile order.                                                                                                                             | The passes to run, ordered so that each one follows the output it reads.                                            |
 | `unsatisfiedPassDependencies` | `function unsatisfiedPassDependencies(running, config)`                                                                | `string[]` One message per unsatisfiable dependency.                                                                                                                 | The dependencies this run cannot satisfy by ordering, because the pass that would produce them is not in it.        |
 | `emptyPassErrors`             | `function emptyPassErrors(passes)`                                                                                     | `string[]` One message per pass that must not have been empty.                                                                                                       | The passes that compiled nothing when they were expected to compile something — a build failure, not a quiet no-op. |
-| `generatePacksJson`           | `async generatePacksJson({ only, config, session, exceptionTracker, reportPreparation, reportCurrencyWarnings } = {})` | `{Promise<number>}` Total error count across the generated packs.                                                                                                    | Generate the build-only JSON for every pack (or one, when `only` is given).                                         |
+| `generatePacksJson`           | `async generatePacksJson({ only, config, session, exceptionTracker, reportPreparation } = {})`                         | `{Promise<number>}` Total error count across the generated packs.                                                                                                    | Generate the build-only JSON for every pack (or one, when `only` is given).                                         |
 
 ### `engine.compendiums`
 
@@ -2941,7 +2941,7 @@ Compendium pack library — compile / unpack / clean LevelDB packs. Wraps `@foun
 
 | Export         | Signature                                                                                                                   | Returns | Use it when                                                                                                                          |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `compilePacks` | `async compilePacks({ config, sourcePacks, stageDest, packName, session, reportPreparation, reportCurrencyWarnings } = {})` | —       | Generates each pack's per-entry JSON from `assets/content/` into `build/packs-json/<name>/`, then builds the LevelDB output from it. |
+| `compilePacks` | `async compilePacks({ config, sourcePacks, stageDest, packName, session, reportPreparation } = {})`                         | —       | Generates each pack's per-entry JSON from `assets/content/` into `build/packs-json/<name>/`, then builds the LevelDB output from it. |
 | `cleanPacks`   | `async cleanPacks({ config, packDest, packName, entryName } = {})`                                                          | —       | Cleans and formats source JSON files, removing unnecessary permissions and flags and adding the proper spacing.                      |
 | `unpackPacks`  | `async unpackPacks({ packs, config, stageDest, packDest, packName, entryName })`                                            | —       | Extracts compiled LevelDB packs back to per-entry JSON, rebuilding the folder hierarchy as directories.                              |
 
@@ -4246,9 +4246,7 @@ alongside `records`. `locateFrontmatterKey` and `assertNoDeclaredPackage` accept
 `prepareContentIndex` also accepts it. Without a session, the existing entry
 points derive their own inputs. Generation and pack compilation accept
 `reportPreparation` (default true); a coordinating caller may set it false
-only after reporting the shared source findings itself. Both also accept
-`reportCurrencyWarnings` (default true); set it false only after lint reports
-currency reference warnings for the same source tree.
+only after reporting the shared source findings itself.
 
 `engine/content-scripts` exposes `runContext(config, records?, {referenceName}?)`.
 It returns the language, encoding and metre context used by run scanning.
