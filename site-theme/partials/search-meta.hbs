@@ -1,4 +1,9 @@
-{{!-- SPDX-License-Identifier: GPL-3.0-or-later --}}
+{{!--
+This file is part of HeroicLands.
+Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+SPDX-License-Identifier: GPL-3.0-or-later
+--}}
+
 {{#if title}}<span data-pagefind-meta="title" hidden>{{title}}</span>{{/if}}
 {{#each filters}}{{#each values}}<span data-pagefind-filter="{{../name}}" hidden>{{this}}</span>{{/each}}{{/each}}
 {{#if aliases}}<span data-pagefind-meta="aliases" hidden>{{aliases}}</span>{{/if}}

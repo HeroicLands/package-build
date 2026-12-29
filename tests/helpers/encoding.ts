@@ -1,4 +1,7 @@
+// This file is part of HeroicLands.
+// Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
 // SPDX-License-Identifier: GPL-3.0-or-later
+
 /** Unit-test encodings with explicit identity rows for letters the test does not replace. */
 import { compileRows } from "../../engine/encoding.mjs";
 import { runContext } from "../../engine/content-scripts.mjs";

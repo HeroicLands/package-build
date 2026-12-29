@@ -1,5 +1,9 @@
-/* Copyright (c) 2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- * SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * This file is part of HeroicLands.
+ * Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 import { subprocessTimeout } from "./subprocess-timeout.js";
 import { it, expect } from "vitest";
 import { spawnSync } from "node:child_process";

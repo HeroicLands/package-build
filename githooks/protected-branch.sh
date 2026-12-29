@@ -1,4 +1,8 @@
 #!/usr/bin/env sh
+# This file is part of HeroicLands.
+# Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # Shared guard: refuse to create a commit while HEAD is on a protected branch.
 #

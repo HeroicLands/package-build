@@ -1,5 +1,9 @@
-/* Copyright (c) 2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- * SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * This file is part of HeroicLands.
+ * Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 import { describe, expect, it } from "vitest";
 import { compileEncoding, encodeText, decodeText } from "./helpers/encoding-row-note.js";
 const compile = (mappings: object, codes: Record<string, string> = { A: "0", B: "1" }) =>
