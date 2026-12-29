@@ -43,6 +43,8 @@ import {
 import { daysInYear, monthStarts } from "../engine/calendars.mjs";
 import { checkDataKeys } from "../engine/data-keys.mjs";
 import { dataFields } from "../engine/note-vocabulary.mjs";
+import { decodeNoteAddresses } from "../engine/note-addresses.mjs";
+import { publishAddresses } from "../engine/address-values.mjs";
 
 /**
  * The core fields a calendar definition must carry.
@@ -526,6 +528,41 @@ describe("the definition core reads", () => {
             { name: "Oneday", abbreviation: "On", ordinal: 1 },
             { name: "Twoday", ordinal: 2 },
         ]);
+    });
+
+    it("validates and carries optional weekday favor", () => {
+        const note = calendarNote({
+            weekdays: [
+                { name: "Oneday", favor: { ascendant: ["sun"], diminished: ["moon"] } },
+                { name: "Twoday" },
+            ],
+        });
+        expect(checkDataKeys(note, dataFields("lore"))).toEqual([]);
+        expect(compileCalendar({ note, invariants }).days.values).toEqual([
+            { name: "Oneday", ordinal: 1, favor: { ascendant: ["sun"], diminished: ["moon"] } },
+            { name: "Twoday", ordinal: 2 },
+        ]);
+        const invalid = calendarNote({
+            weekdays: [{ name: "Oneday", favor: { ascendant: "sun", other: [] } }],
+        });
+        const messages = checkDataKeys(invalid, dataFields("lore")).map((f) => f.message);
+        expect(messages.some((message) => message.includes("ascendant"))).toBe(true);
+        expect(messages.some((message) => message.includes('"other"'))).toBe(true);
+    });
+
+    it("publishes weekday favor as Addresses and emits their canonical strings", () => {
+        const note = calendarNote({
+            weekdays: [{ name: "Oneday", favor: { ascendant: ["world-note-being-sun"] } }],
+        });
+        decodeNoteAddresses(note.fm, { package: "world", system: "note" });
+        expect(publishAddresses(note.fm).data.weekdays[0].favor.ascendant[0]).toMatchObject({
+            address: "world-note-being-sun",
+            anchor: null,
+            anchorKind: null,
+        });
+        expect(compileCalendar({ note, invariants }).days.values[0].favor).toEqual({
+            ascendant: ["world-note-being-sun"],
+        });
     });
 
     it("anchors calendar year one at the canonical epoch", () => {

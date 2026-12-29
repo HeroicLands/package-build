@@ -3766,6 +3766,7 @@ one of them a status:
 | `engine/calendar-format`                  | internal  |
 | `engine/calendar-human`                   | internal  |
 | `engine/calendar-notes`                   | supported |
+| `engine/calendar-terms`                   | supported |
 | `engine/calendars`                        | supported |
 | `engine/cdn-publish`                      | internal  |
 | `engine/changelog-group`                  | internal  |

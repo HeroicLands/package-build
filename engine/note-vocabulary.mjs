@@ -98,12 +98,8 @@ import { FEATURES_FIELD } from "./place-feature-terms.mjs";
 import { checkFeatures } from "./place-features.mjs";
 import { placeCoordinateCheck } from "./geo-coordinates.mjs";
 import { BORDER_FIELDS, ROUTE_FIELDS } from "./place-relation-terms.mjs";
-import {
-    CALENDAR_FIELDS,
-    INVARIANT_FIELDS,
-    checkCalendarNote,
-    checkWorldFacts,
-} from "./calendar-notes.mjs";
+import { CALENDAR_FIELDS, INVARIANT_FIELDS } from "./calendar-terms.mjs";
+import { checkCalendarNote, checkWorldFacts } from "./calendar-notes.mjs";
 // Whether a being's authored `age` disagrees with what `born` and the
 // configured current date compute — the closed `data:` container's own
 // question, asked the way `checkPlace` and `checkCalendarNote` are.
