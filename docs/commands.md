@@ -1596,7 +1596,11 @@ package-build cdn publish [--dest internal|cloudflare] --zip <file> --set <file>
 **DESCRIPTION**
 
 Publication is manual and separate from site building and deployment. No build
-or release runs it. It publishes the contents of the website image ZIP that
+or release runs it. The shared `publish-package-cdn.yml` workflow in
+`HeroicLands/.github` runs it with `--dest cloudflare` from a release tag and
+the SHA-256 in the release's `.sha256` file, and refuses a release tree that
+carries `package-build.config.mjs`, `.env` or `.env.local`; see
+[Release and deploy](guides/release-and-deploy.md#the-shared-release-and-publish-workflows). It publishes the contents of the website image ZIP that
 `package-build website-images` writes and a release attaches; it builds no
 pictures of its own. The `.sha256` file must sit beside the ZIP, and the ZIP
 must match it and belong to the package. `--dest internal` is the default: pictures go to
