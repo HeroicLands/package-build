@@ -54,6 +54,7 @@ import { createContentSession } from "../engine/content-session.mjs";
 import { privateArtRoots } from "../engine/art-inputs.mjs";
 import { assertPrivateArtRoots, shippingAssetRecords } from "../engine/art-masters.mjs";
 import { artPackageNames } from "../engine/art-packages.mjs";
+import { checkRecipeEnvironment } from "../engine/recipe-environment.mjs";
 import { hasImageRecipes, recipesFor, renderRecipeSet } from "../engine/image-recipe-build.mjs";
 import { renderArtMasters } from "../engine/art-master-render.mjs";
 import {
@@ -1570,12 +1571,43 @@ function websiteImagesCommand() {
         command: "website-images",
         describe: "Build the website image set into a ZIP with a .sha256 file",
         builder: (y) =>
-            y.option("out", {
-                type: "string",
-                default: "build/dist",
-                describe: "The directory the ZIP and its checksum are written to",
-            }),
+            y
+                .option("out", {
+                    type: "string",
+                    default: "build/dist",
+                    describe: "The directory the ZIP and its checksum are written to",
+                })
+                .option("check-environment", {
+                    type: "boolean",
+                    default: false,
+                    describe:
+                        "Check that python3, its venv module and pip work for drawn image recipes, then exit without building",
+                })
+                .option("check-network", {
+                    type: "boolean",
+                    default: false,
+                    describe: "With --check-environment, also download one small package from PyPI",
+                })
+                // `implies` treats the default `false` of --check-environment as
+                // present, so the parsed value is tested instead.
+                .check((argv) => {
+                    if (argv.checkNetwork && !argv.checkEnvironment)
+                        throw new Error("--check-network needs --check-environment");
+                    return true;
+                }),
         handler: handler(async (argv) => {
+            if (argv.checkEnvironment) {
+                const { problems } = await checkRecipeEnvironment({ network: argv.checkNetwork });
+                if (problems.length) {
+                    for (const problem of problems) console.error(`package-build: ${problem}`);
+                    process.exitCode = 1;
+                } else {
+                    console.log(
+                        `✅ Recipe environment: python3, venv and pip work${argv.checkNetwork ? ", and PyPI is reachable" : ""}.`,
+                    );
+                }
+                return;
+            }
             const config = loadPackageBuildConfig();
             const packConfig = loadPackConfig();
             await loadEnvironment(config);

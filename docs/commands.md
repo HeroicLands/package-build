@@ -1,9 +1,9 @@
 ---
 shortcode: commands
-name: { full: "Command reference" }
+name: {full: "Command reference"}
 type: doc
 subType: reference
-texinfo: { parent: homepage-root, after: [sourcepreview] }
+texinfo: {parent: homepage-root, after: [sourcepreview]}
 ---
 
 # Command reference
@@ -1519,6 +1519,7 @@ Build the website image set into a ZIP with a SHA-256 file.
 
 ```
 package-build website-images [--out <dir>]
+package-build website-images --check-environment [--check-network]
 ```
 
 **DESCRIPTION**
@@ -1558,15 +1559,19 @@ writes no ZIP.
 
 **OPTIONS**
 
-| Option  | Type   | Default      | Description                                            |
-| ------- | ------ | ------------ | ------------------------------------------------------ |
-| `--out` | string | `build/dist` | The directory the ZIP and its checksum are written to. |
+| Option                | Type    | Default      | Description                                                                                                        |
+| --------------------- | ------- | ------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `--out`               | string  | `build/dist` | The directory the ZIP and its checksum are written to.                                                             |
+| `--check-environment` | boolean | `false`      | Check that `python3`, its `venv` module and pip work for drawn image recipes, then exit. Nothing is built.         |
+| `--check-network`     | boolean | `false`      | With `--check-environment`, also download the `pip` package into a temporary directory to prove PyPI is reachable. |
 
 **EXIT STATUS**
 
 1 when a picture's file has no address, a provenance record cannot be read, an
 image recipe raises a finding, or the output directory lies inside a private art
-root. Otherwise 0.
+root. With `--check-environment`, 1 when `python3`, its `venv` module, pip or
+(with `--check-network`) PyPI is missing, and a message names the missing piece.
+Otherwise 0.
 
 **EXAMPLES**
 

@@ -1,10 +1,9 @@
 ---
 shortcode: referenceimagerecipes
-name: { full: "Image recipes" }
+name: {full: "Image recipes"}
 type: doc
 subType: reference
-texinfo:
-  parent: homepage-root
+texinfo: {parent: homepage-root}
 ---
 
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
@@ -447,6 +446,12 @@ For each render of the recipe, the build does this:
 6. It removes the temporary directory, whether the render succeeds or not.
 
 The build runs three preparation commands: `python3 -m venv`, the pip install and the version listing. Each command may run for 600 seconds before the build stops it. The limit applies to each command separately, not to the three together. pip's download cache under `HOME` speeds up later renders.
+
+#### Checking the machine
+
+`package-build website-images --check-environment` checks that the machine can build the environment, and builds nothing. It runs `python3 --version`, `python3 -m venv --help` and `python3 -m ensurepip --version`. The last command shows the pip that a new environment receives. The command prints one plain message and exits 1 when `python3`, the `venv` module or pip is missing. It installs nothing.
+
+`--check-network` adds one more step: `python3 -m pip download --no-deps pip` into a temporary directory, which the command removes afterwards. It exits 1 with a message that names PyPI when the download fails. The step uses the machine's `python3 -m pip`, with no pip configuration and the proxy variables the build passes.
 
 #### pip configuration
 
