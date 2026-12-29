@@ -31,6 +31,8 @@
  * The HeroicLands vault is not a build input for SoHL content.
  */
 
+import { buildLinkIndex } from "./content-links.mjs";
+import { checkPolityCurrency } from "./currencies.mjs";
 import { populationJournalPlan, resolvePopulationReference } from "./population-journals.mjs";
 import { noteAddressContext, decodeNoteAddresses } from "./note-addresses.mjs";
 import { GENERATED_DRAWING_DIR } from "./generated-sections.mjs";
@@ -861,6 +863,16 @@ export async function generatePacksJson({
         warnings: corpusWarnings,
         session,
     });
+    const currencyIndex = buildLinkIndex(contentBase, {
+        config,
+        skipDirectories,
+        records: corpus.records,
+        parsed: corpus.parsed,
+        foreign: corpus.foreign,
+    });
+    for (const note of currencyIndex.notes)
+        for (const finding of checkPolityCurrency(note, { index: currencyIndex }))
+            if (finding.severity === "warning") emitDiagnostic(finding);
     populationJournalPlan(corpus.records, {
         router,
         config,

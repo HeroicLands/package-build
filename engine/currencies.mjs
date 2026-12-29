@@ -723,7 +723,7 @@ export function currencyRows(fm, raw, resolve, { showGm = false } = {}) {
         }
         if (entry.address === undefined || entry.address === null || entry.address === "") continue;
         const hit = resolve?.(entry.address, { type: "lore" });
-        if (!hit || (hit.gm && !showGm)) continue;
+        if (!coinsAt(hit).length || (hit.gm && !showGm)) continue;
         rows.push({
             label: "Currency",
             kind: "link",

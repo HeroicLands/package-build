@@ -319,6 +319,9 @@ describe("a currency in the infobox", () => {
     it("omits an unresolved currency and preserves known coins in infobox rows", () => {
         const missing = polityNote([{ address: "lore-missing", code: "VL", par: { Crown: 2 } }]).fm;
         expect(currencyRows(missing, missing.data.currency, () => undefined)).toBeNull();
+        expect(
+            currencyRows(missing, missing.data.currency, () => ({ name: "Plain lore" })),
+        ).toBeNull();
         const unknownCoin = polityNote([{ address: "coin", par: { Crown: 2 } }]).fm;
         expect(currencyRows(unknownCoin, unknownCoin.data.currency, resolve)).toContainEqual({
             label: "Par",
@@ -1365,6 +1368,11 @@ The coin is silver.
                 );
                 expect(compiled.status).toBe(0);
                 expect(compiled.stdout).toContain("ERRORS=0");
+                const compileFindings = `${compiled.stdout ?? ""}${compiled.stderr ?? ""}`
+                    .split("\n")
+                    .filter((line) => line.includes(`[${rule}]`));
+                expect(compileFindings).toHaveLength(1);
+                expect(compileFindings[0]).toMatch(/Realm\.md:\d+:\d+: warning:/);
                 const output = path.join(root, "build", "packs-json", "journals");
                 const documents = fs
                     .readdirSync(output)
