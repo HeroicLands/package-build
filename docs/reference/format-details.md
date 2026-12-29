@@ -7095,10 +7095,10 @@ leaves that entry out, rows and all.
 published index carries each `lore` record's `data.currency`, so a polity's
 reference to it resolves, its infobox shows the pars, and the table lists the
 polity under that currency note. A dependency record that states no
-`data.currency` defines no coins, and a reference to it is refused as
-`currency.reference-unknown`.
+`data.currency` defines no coins. A reference to it produces a
+`currency.reference-unknown` warning. An unresolved currency is omitted from the infobox and table. An override for an undefined coin produces a warning and leaves the defined coins unchanged.
 
-Every problem is an **error** at the key that states it:
+Each finding is located at the key that states it. Missing currency and coin references are **warnings**; the other findings are **errors**:
 
 | Rule                             | When                                                                                                                                                             |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
