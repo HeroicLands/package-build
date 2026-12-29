@@ -1847,7 +1847,8 @@ keep candidate settings and differences in the comparison receipt.
 Sources must be canonical PNG or SVG
 images whose embedded identity matches the complete Address. References are
 unique and cannot name the composite itself or a source with another recipe.
-Missing and duplicate sources produce located findings. The recipe accepts no
+A missing source produces a located warning; public builds retain the master.
+Duplicate sources produce errors. The recipe accepts no
 filesystem path, executable code or command.
 
 The `@heroiclands/package-build/engine/art-composition` entry exports:

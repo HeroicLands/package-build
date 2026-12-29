@@ -53,6 +53,7 @@ author to review.
 - `affiliation.standing-rank-invalid`
 - `affiliation.standing-rank-no-ladder`
 - `affiliation.standing-rank-unconferred`
+- `art.composition-component-missing`
 - `art.primary-note-missing`
 - `art.referenced-master-missing`
 - `asset.binding-unresolved`

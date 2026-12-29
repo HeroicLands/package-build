@@ -6,6 +6,7 @@
 
 import { readCanonicalKey } from "./address.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
+import { referenceSeverity } from "./reference-warnings.mjs";
 
 /**
  * Ordered, private image sources with an optional rendering recipe. All layers use source-over blending on a
@@ -110,7 +111,8 @@ export function validateComposition(value) {
  */
 export function checkCompositionSources(sources) {
     const findings = [];
-    const add = (file, rule, message) => findings.push({ file, severity: "error", rule, message });
+    const add = (file, rule, message) =>
+        findings.push({ file, severity: referenceSeverity(rule), rule, message });
     for (const [address, entries] of sources)
         for (const { file, record } of entries) {
             if (record.composition === undefined) continue;

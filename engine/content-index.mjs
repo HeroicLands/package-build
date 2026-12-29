@@ -2187,8 +2187,12 @@ export function indexRecordsFor({
             assetsBase: assetsBase ?? resolved.paths.assets,
             skipDirectories: skipDirectories ?? resolved.skipDirectories,
         });
-        if (problems) problems.push(...collected.findings);
-        else publicationProblems(collected.findings);
+        const errors = collected.findings.filter(isErrorFinding);
+        const artWarnings = collected.findings.filter((finding) => !isErrorFinding(finding));
+        if (problems) problems.push(...errors);
+        else publicationProblems(errors);
+        if (warnings) warnings.push(...artWarnings);
+        else publicationProblems(artWarnings);
         masterRecords = masterAssetRecords(collected.masters);
         identifiedMasters ??= collected.identified;
     }

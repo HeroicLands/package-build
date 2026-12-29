@@ -22,6 +22,7 @@ import path from "node:path";
 
 import { canonicalKey, readCanonicalKey, renderAddress } from "./address.mjs";
 import { collectArtMasters } from "./art-masters.mjs";
+import { isErrorFinding } from "./reference-warnings.mjs";
 import { pictureReferences } from "./art-naming.mjs";
 import { provenanceAi } from "./art-provenance-core.mjs";
 import { isAiMaster } from "./image-profiles.mjs";
@@ -352,7 +353,7 @@ export function collectPackageArtMasters(
     });
     collected.findings.push(...bindDependencyMasters(collected, config));
     // A broken archive can prevent collection of a listed icon. Report the archive error first.
-    if (!collected.findings.length) {
+    if (!collected.findings.some(isErrorFinding)) {
         if (roots.length || componentRoots.length)
             assertIncludedIcons(config, collected.masters, "icons");
         if (gameIcons) assertIncludedIcons(config, collected.masters, "gameIcons");

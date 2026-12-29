@@ -229,7 +229,8 @@ async function createContentSessionInternal(
     const parsed = new Map();
     const problems = [];
     const warnings = [];
-    problems.push(...art.findings);
+    problems.push(...art.findings.filter(isErrorFinding));
+    warnings.push(...art.findings.filter((finding) => !isErrorFinding(finding)));
     const foreign = timings.sync("dependency indexes", () =>
         loadForeignIndexes(config, [config.contentPackage]),
     );

@@ -5,7 +5,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
+import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { afterEach, expect, it } from "vitest";
+import { subprocessTimeout } from "./subprocess-timeout.js";
 import {
     writeProvenance,
     readProvenance,
@@ -17,7 +20,7 @@ import {
 import { collectArtMasters, masterAssetRecords } from "../engine/art-masters.mjs";
 import { renderArtMasters } from "../engine/art-master-render.mjs";
 import { configFromData } from "../engine/pack-config.mjs";
-import { renderComposition } from "../engine/art-composition.mjs";
+import { checkCompositionSources, renderComposition } from "../engine/art-composition.mjs";
 
 const root = path.resolve("build/art-components-test");
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -148,6 +151,7 @@ it("reports missing and duplicate component identities at their source", async (
         expect.objectContaining({
             file,
             rule: "art.composition-component-missing",
+            severity: "warning",
             message: expect.stringMatching(/missing.*component/),
         }),
     );
@@ -160,6 +164,129 @@ it("reports missing and duplicate component identities at their source", async (
     } as any);
     expect(result.findings.filter((f) => f.message === "duplicate master address").length).toBe(2);
 });
+it(
+    "compiles notes and the retained master when a component is missing",
+    async () => {
+        const { file } = await fixture();
+        fs.unlinkSync(path.join(root, "components", "blue.png"));
+        const content = path.join(root, "assets", "content");
+        fs.mkdirSync(content, { recursive: true });
+        fs.writeFileSync(
+            path.join(root, "package.json"),
+            JSON.stringify({ name: "sample", version: "1.0.0" }),
+        );
+        fs.writeFileSync(
+            path.join(root, "package-build.config.yaml"),
+            `contentPackage: sample
+packageKind: modules
+compatibility: { minimum: "14", verified: "14.367" }
+stats: { lastModifiedBy: sampletest000000 }
+systems:
+  sohl:
+    compatibility: { verified: "0.9.0" }
+itemBuilders: [sohl]
+art:
+  masterRoots: [masters]
+  componentRoots: [components]
+packs:
+  - { name: journals, label: Journals, type: JournalEntry, default: true }
+`,
+        );
+        fs.writeFileSync(
+            path.join(content, "Note.md"),
+            `---
+shortcode: example
+name: { full: Example }
+type: lore
+subType: custom
+description: An example.
+data: { id: example000000000 }
+---
+
+The note remains.
+`,
+        );
+        const generator = pathToFileURL(path.resolve("engine/generate.mjs")).href;
+        const script = `const { generatePacksJson } = await import(${JSON.stringify(generator)}); console.log("ERRORS=" + await generatePacksJson());`;
+        const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+            cwd: root,
+            env: {
+                ...process.env,
+                PACKAGE_BUILD_CONFIG: path.join(root, "package-build.config.yaml"),
+            },
+            encoding: "utf8",
+        });
+        const output = run.stdout + run.stderr;
+        expect(run.status).toBe(0);
+        expect(output).toContain("ERRORS=0");
+        const lines = output
+            .split("\n")
+            .filter((line) => line.includes("art.composition-component-missing"));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain("warning:");
+        expect(lines[0]).toContain(path.basename(file));
+        expect(lines[0]).toContain(blue);
+        const docs = fs.readdirSync(path.join(root, "build", "packs-json", "journals"));
+        expect(docs.length).toBeGreaterThan(0);
+        expect(
+            JSON.stringify(
+                docs.map((name) =>
+                    fs.readFileSync(
+                        path.join(root, "build", "packs-json", "journals", name),
+                        "utf8",
+                    ),
+                ),
+            ),
+        ).toContain("The note remains");
+        const collected = collectArtMasters([path.join(root, "masters")], "sample", {
+            componentRoots: [path.join(root, "components")],
+        } as any);
+        const rendered = await renderArtMasters(
+            collected.masters,
+            [],
+            path.join(root, "public"),
+            path.join(root, "cache"),
+        );
+        expect(fs.existsSync(rendered.get(address)!)).toBe(true);
+        expect(fs.readFileSync(rendered.get(address)!).includes(Buffer.from(blue))).toBe(false);
+    },
+    subprocessTimeout(1),
+);
+it("keeps self references, duplicate sources and nested compositions as errors", () => {
+    const source = {
+        file: "master.png",
+        record: { composition: { layers: [{ address: red }, { address: blue }, { address }] } },
+    };
+    const results = checkCompositionSources(
+        new Map([
+            [address, [source]],
+            [
+                red,
+                [
+                    { file: "one.png", record: {} },
+                    { file: "two.png", record: {} },
+                ],
+            ],
+            [
+                blue,
+                [{ file: "nested.png", record: { composition: { layers: [{ address: red }] } } }],
+            ],
+        ]) as any,
+    );
+    expect(results.filter((finding) => finding.file === source.file)).toEqual(
+        expect.arrayContaining([
+            expect.objectContaining({ rule: "art.composition-self-reference", severity: "error" }),
+            expect.objectContaining({
+                rule: "art.composition-component-duplicate",
+                severity: "error",
+            }),
+            expect.objectContaining({
+                rule: "art.composition-component-nested",
+                severity: "error",
+            }),
+        ]),
+    );
+});
 it("checks relationship completeness in provenance audits", async () => {
     const { file } = await fixture();
     const entries = [{ file, bytes: fs.readFileSync(file) }];
@@ -167,6 +294,7 @@ it("checks relationship completeness in provenance audits", async () => {
         expect.objectContaining({
             file,
             rule: "art.composition-component-missing",
+            severity: "warning",
             message: expect.stringMatching(/missing.*component/),
         }),
     );

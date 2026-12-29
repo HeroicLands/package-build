@@ -60,7 +60,8 @@ import { collectAssetRecords } from "./asset-index.mjs";
 import { privateArtRoots } from "./art-inputs.mjs";
 import { assertPrivateArtRoots, masterAssetRecords } from "./art-masters.mjs";
 import { collectPackageArtMasters } from "./art-packages.mjs";
-import { formatDiagnostic } from "./diagnostics.mjs";
+import { emitDiagnostic, formatDiagnostic } from "./diagnostics.mjs";
+import { isErrorFinding } from "./reference-warnings.mjs";
 import { PUBLIC_CULTURE } from "./index-records.mjs";
 import { walkMarkdownFiles, parseMarkdownFile } from "./helpers.mjs";
 import { cachedMetadataFiles, loadForeignIndexes } from "./metadata-index.mjs";
@@ -886,8 +887,25 @@ export async function noteTree(
     } = {},
 ) {
     for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
-        const read = await readTree(config, { cache, toolchain, loadForeign, prepareTables });
-        if (read) return read;
+        const warnings = [];
+        const read = await readTree(config, {
+            cache,
+            toolchain,
+            loadForeign,
+            prepareTables,
+            warnings,
+        });
+        if (read) {
+            const reported = new Set();
+            for (const finding of warnings) {
+                const warning = { ...finding, severity: "warning" };
+                const key = formatDiagnostic(warning);
+                if (reported.has(key)) continue;
+                reported.add(key);
+                emitDiagnostic(warning);
+            }
+            return read;
+        }
     }
     throw new NoteInputsChanged(
         `the configuration, fonts or dependency indexes of ${config.rootDir} changed ` +
@@ -954,10 +972,11 @@ function readForeign(config, loadForeign) {
  *
  * @param {object} config - The resolved configuration.
  * @param {{cache: boolean, toolchain: string, loadForeign: typeof loadForeignIndexes,
- *   prepareTables?: typeof import("./sql-tables.mjs").prepareTreeSqlTables}} options
+ *   prepareTables?: typeof import("./sql-tables.mjs").prepareTreeSqlTables,
+ *   warnings: object[]}} options
  * @returns {Promise<NoteTree|undefined>} The reading.
  */
-async function readTree(config, { cache, toolchain, loadForeign, prepareTables }) {
+async function readTree(config, { cache, toolchain, loadForeign, prepareTables, warnings }) {
     assertPrivateArtRoots(privateArtRoots(config), [config.paths.assets], { role: "input" });
     const { indexRecordsFor } = await import("./content-index.mjs");
     const prepareTreeSqlTables =
@@ -970,6 +989,7 @@ async function readTree(config, { cache, toolchain, loadForeign, prepareTables }
         try {
             if (session.problems.length)
                 throw new Error(session.problems.map(formatDiagnostic).join("\n"));
+            warnings.push(...session.warnings.filter((finding) => !isErrorFinding(finding)));
             installedRecords = session.records.filter(
                 (record) => record.asset && ["image", "icon"].includes(record.type),
             );
@@ -987,7 +1007,9 @@ async function readTree(config, { cache, toolchain, loadForeign, prepareTables }
         contentBase,
         skipDirectories,
     });
-    if (art.findings.length) throw new Error(art.findings.map(formatDiagnostic).join("\n"));
+    warnings.push(...art.findings.filter((finding) => !isErrorFinding(finding)));
+    const artErrors = art.findings.filter(isErrorFinding);
+    if (artErrors.length) throw new Error(artErrors.map(formatDiagnostic).join("\n"));
     const masterRecords = masterAssetRecords(art.masters);
     const prepare = (records, parsed, files) =>
         prepareTreeSqlTables(contentBase, {
