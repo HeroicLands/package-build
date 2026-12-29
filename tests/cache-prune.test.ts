@@ -1,18 +1,24 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, expect, it, vi } from "vitest";
 import { resolvePackageBuildConfig } from "../config.mjs";
 import { hostId, leaseCacheKey } from "../engine/cache-lock.mjs";
 import {
     DEFAULT_CACHE_DAYS,
+    cacheDiscardLines,
     cachePruneDays,
     cachePrunePlanLines,
     pruneCache,
+    discardCacheDirectories,
     pruneCacheAfterBuild,
     removeTree,
 } from "../engine/cache-prune.mjs";
+import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 25, 12);
@@ -312,3 +318,107 @@ it("never prunes at the end of a build with a bad window, and leaves an absent c
     );
     await expect(fs.stat(absent)).rejects.toMatchObject({ code: "ENOENT" });
 });
+
+it("discards a named read-only directory and leaves the others", async () => {
+    const cacheDir = await cache();
+    const named = await expanded(cacheDir, "artsample-originals-1.0.0", "a", 0);
+    const other = await expanded(cacheDir, "artsample-originals-1.0.1", "b", 0);
+    const absent = `artsample-originals-2.0.0-${"c".repeat(64)}`;
+    const result = await discardCacheDirectories({ cacheDir, names: [named, absent, named] });
+    expect(result).toEqual({
+        cacheDir,
+        discarded: [named],
+        absent: [absent],
+        inUse: [],
+        leftover: [],
+        foreign: [],
+    });
+    expect(cacheDiscardLines(result)).toEqual([
+        `Shared download cache: ${cacheDir}`,
+        `removed ${named}`,
+        `absent  ${absent} (not in the cache)`,
+    ]);
+    expect((await fs.readdir(cacheDir)).sort()).toEqual([".locks", other]);
+    expect(await fs.readdir(path.join(cacheDir, ".locks"))).toEqual([]);
+});
+
+it("refuses a name that is not an expanded directory's before removing anything", async () => {
+    const cacheDir = await cache();
+    const named = await expanded(cacheDir, "artsample-originals-1.0.0", "a", 0);
+    for (const bad of ["../escape", `sub/${named}`, ".locks", "artsample-originals-1.0.0"])
+        await expect(discardCacheDirectories({ cacheDir, names: [named, bad] })).rejects.toThrow(
+            "is not the name of an expanded archive directory, which is <zip name>-<sha256>",
+        );
+    await expect(discardCacheDirectories({ cacheDir, names: [] })).rejects.toThrow(
+        "name at least one expanded archive directory to discard",
+    );
+    expect((await fs.readdir(cacheDir)).sort()).toEqual([named]);
+});
+
+it("treats every name as absent in an absent cache and creates nothing", async () => {
+    const root = await cache();
+    const cacheDir = path.join(root, "absent");
+    const name = `artsample-originals-1.0.0-${"a".repeat(64)}`;
+    expect((await discardCacheDirectories({ cacheDir, names: [name] })).absent).toEqual([name]);
+    await expect(fs.stat(cacheDir)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+it("keeps a directory a build is reading and one a lock from another host holds", async () => {
+    const cacheDir = await cache();
+    const leased = await expanded(cacheDir, "artsample-originals-1.0.0", "a", 0);
+    const locked = await expanded(cacheDir, "artsample-originals-1.0.1", "b", 0);
+    const foreignLeased = await expanded(cacheDir, "artsample-originals-1.0.2", "c", 0);
+    const lease = await leaseCacheKey(cacheDir, leased);
+    const foreignLock = await claim(cacheDir, locked, "lock", 4242, "f".repeat(16));
+    const foreignLease = await claim(cacheDir, foreignLeased, "lease", 4242, "f".repeat(16));
+    const result = await discardCacheDirectories({
+        cacheDir,
+        names: [leased, locked, foreignLeased],
+    });
+    expect(result.discarded).toEqual([]);
+    expect(result.inUse).toEqual([leased, locked, foreignLeased]);
+    expect(result.foreign).toEqual([foreignLock, foreignLease]);
+    expect(cacheDiscardLines(result)).toContain(`kept    ${leased} (in use)`);
+    expect(cacheDiscardLines(result)).toContain(
+        `warning: ${foreignLock} belongs to another host. The shared download cache serves one host and must not be shared across hosts. When no build runs on that host, remove the file by hand.`,
+    );
+    expect((await fs.readdir(cacheDir)).sort()).toEqual(
+        [".locks", leased, locked, foreignLeased].sort(),
+    );
+    await lease.release();
+    expect((await discardCacheDirectories({ cacheDir, names: [leased] })).discarded).toEqual([
+        leased,
+    ]);
+});
+
+it(
+    "discards from the command line outside a repository, and fails while the directory is in use",
+    async () => {
+        const cacheDir = await cache();
+        const cwd = await cache();
+        const named = await expanded(cacheDir, "artsample-originals-1.0.0", "a", 0);
+        const leased = await expanded(cacheDir, "artsample-originals-1.0.1", "b", 0);
+        const lease = await leaseCacheKey(cacheDir, leased);
+        const bin = fileURLToPath(new URL("../bin/package-build.mjs", import.meta.url));
+        const env = { ...process.env, PACKAGE_BUILD_CACHE_DIR: cacheDir };
+        delete env.PACKAGE_BUILD_CONFIG;
+        const run = promisify(execFile);
+        const { stdout } = await run(process.execPath, [bin, "cache", "discard", named], {
+            cwd,
+            env,
+        });
+        expect(stdout).toBe(`Shared download cache: ${cacheDir}\nremoved ${named}\n`);
+        await expect(
+            run(process.execPath, [bin, "cache", "discard", leased], { cwd, env }),
+        ).rejects.toMatchObject({ code: 1, stdout: expect.stringContaining(`kept    ${leased}`) });
+        await expect(
+            run(process.execPath, [bin, "cache", "prune", leased], { cwd, env }),
+        ).rejects.toMatchObject({
+            code: 1,
+            stderr: expect.stringContaining("cache prune takes no directory names"),
+        });
+        await lease.release();
+        expect((await fs.readdir(cacheDir)).sort()).toEqual([".locks", leased]);
+    },
+    SUBPROCESS_TEST_TIMEOUT,
+);

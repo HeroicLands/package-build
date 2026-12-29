@@ -347,7 +347,9 @@ package-build cache prune [--yes]
 
 **DESCRIPTION**
 
-The only action is `prune`. A build expands each archive declared in [`art.archives`](configuration.md#artarchives)
+The `prune` action removes expanded archives by last use. The `discard`
+action removes named ones; see [`package-build cache discard`](#package-build-cache-discard).
+A build expands each archive declared in [`art.archives`](configuration.md#artarchives)
 into the shared download cache. Each archive gets a directory named
 `<zip name>-<sha256>`. Each build that uses the directory updates the
 modification time of its completion marker. This command lists every such
@@ -407,7 +409,64 @@ $ package-build cache prune --yes
 **SEE ALSO**
 
 [Artwork archives](authoring/assets.md#artwork-archives),
-[`packageBuild.cache`](configuration.md#packagebuildcache).
+[`packageBuild.cache`](configuration.md#packagebuildcache),
+[`package-build cache discard`](#package-build-cache-discard).
+
+### `package-build cache discard`
+
+**NAME**
+
+Remove named expanded artwork archives from the shared download cache.
+
+**SYNOPSIS**
+
+```
+package-build cache discard [names..]
+```
+
+**DESCRIPTION**
+
+Each name is the name of an expanded archive directory, `<zip name>-<sha256>`,
+as the `prune` action lists it. At least one name is required. A name
+of any other shape is an error, and then nothing is removed.
+
+A build checks an archive's SHA-256 once, on the downloaded ZIP. After that
+the build trusts the directory's name and its completion marker. To check an
+archive again, discard its directory. The next build that needs the archive
+downloads it, verifies its digest and expands it again.
+
+The command takes each directory's lock and renames the directory aside before
+deleting it, so no build ever sees a partly deleted tree. A directory that a
+running build has open is kept and listed as in use. A lock or lease file from
+another host keeps its directory too, and the command prints a warning that
+names the file. A name with no directory in the cache is listed as absent.
+Nothing else in the cache is touched.
+
+The command runs outside a repository as well. The cache is the one described
+in [the artwork guide](authoring/assets.md#artwork-archives).
+
+**OPTIONS**
+
+None.
+
+**EXIT STATUS**
+
+1 when a name is not an expanded archive directory's, a named directory is in
+use, or a directory cannot be removed. Otherwise 0, including when a named
+directory is absent.
+
+**EXAMPLES**
+
+```
+$ package-build cache discard artthalorna-originals-0.1.7-d4b74ed2…e940c1
+Shared download cache: /home/me/.cache/heroiclands/downloads
+removed artthalorna-originals-0.1.7-d4b74ed2…e940c1
+```
+
+**SEE ALSO**
+
+[Artwork archives](authoring/assets.md#artwork-archives),
+[`package-build cache prune`](#package-build-cache-prune).
 
 ### `package-build stage reset`
 

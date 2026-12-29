@@ -498,8 +498,10 @@ the other host, remove the file by hand.
 
 The digest is checked once, on the downloaded ZIP. After that, the directory's
 name and its marker are what a build trusts; the marker's manifest hash
-records what the expansion wrote. To check a directory again, remove it and
-let the next build download the archive again.
+records what the expansion wrote. To check an archive again, remove its
+directory with [`package-build cache discard`](../commands.md#package-build-cache-discard).
+The next build that needs the archive downloads, verifies and expands it
+again.
 
 The summary of `package-build content build` says, for each archive, whether
 the build reused its directory or created it.

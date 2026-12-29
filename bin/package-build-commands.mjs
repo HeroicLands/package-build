@@ -443,37 +443,59 @@ function cleanCommand() {
 
 /**
  * `cache prune` — remove the expanded artwork archives no build has used for
- * the prune window.
+ * the prune window. `cache discard <names..>` — remove the named expanded
+ * archives, so the next build downloads and verifies them again.
  *
- * It runs outside a repository as well; inside one, the repository's
- * `packageBuild.cache.pruneDays` sets the window unless
+ * Both run outside a repository as well; inside one, the repository's
+ * `packageBuild.cache.pruneDays` sets the prune window unless
  * `PACKAGE_BUILD_CACHE_DAYS` does.
  *
  * @returns {object} The yargs command module.
  */
 function cacheCommand() {
     return {
-        command: "cache <action>",
+        command: "cache <action> [names..]",
         describe: "Manage the shared download cache",
         builder: (y) =>
             y
                 .positional("action", {
-                    choices: ["prune"],
-                    describe: "Remove expanded artwork archives unused for the prune window",
+                    choices: ["prune", "discard"],
+                    describe:
+                        "prune: remove expanded artwork archives unused for the prune window; " +
+                        "discard: remove the named expanded artwork archives",
+                })
+                .positional("names", {
+                    type: "string",
+                    array: true,
+                    describe: "The expanded archive directories to discard, <zip name>-<sha256>",
                 })
                 .option("yes", {
                     type: "boolean",
                     default: false,
                     describe:
-                        "Remove what the plan lists; without it the command only prints the plan",
+                        "Remove what the prune plan lists; without it prune only prints the plan",
                 })
                 .epilog(
                     "PACKAGE_BUILD_CACHE_DAYS sets the prune window in days, over the repository's " +
                         "packageBuild.cache.pruneDays; the default is 3.",
                 ),
         handler: handler(async (args) => {
-            const { cachePruneDays, cachePrunePlanLines, pruneCache } =
-                await import("../engine/cache-prune.mjs");
+            const {
+                cacheDiscardLines,
+                cachePruneDays,
+                cachePrunePlanLines,
+                discardCacheDirectories,
+                pruneCache,
+            } = await import("../engine/cache-prune.mjs");
+            const names = args.names ?? [];
+            if (args.action === "discard") {
+                if (args.yes) throw new Error("cache discard takes no --yes");
+                const result = await discardCacheDirectories({ names });
+                for (const line of cacheDiscardLines(result)) console.log(line);
+                if (result.inUse.length || result.leftover.length) process.exitCode = 1;
+                return;
+            }
+            if (names.length) throw new Error("cache prune takes no directory names");
             const configured = process.env.PACKAGE_BUILD_CONFIG || findConfigFile(process.cwd());
             const setting = configured ? loadPackageBuildConfig().cachePruneDays : null;
             const plan = await pruneCache({ days: cachePruneDays({ setting }), yes: args.yes });
