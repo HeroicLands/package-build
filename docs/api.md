@@ -3778,6 +3778,7 @@ one of them a status:
 | `engine/calendar-terms`                   | supported |
 | `engine/calendars`                        | supported |
 | `engine/cdn-publish`                      | internal  |
+| `engine/cdn-receiver`                     | internal  |
 | `engine/changelog-group`                  | internal  |
 | `engine/changelog-labels`                 | internal  |
 | `engine/changelog-lint`                   | internal  |

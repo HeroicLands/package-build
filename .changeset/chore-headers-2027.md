@@ -2,4 +2,6 @@
 "@heroiclands/package-build": patch
 ---
 
-Update the file headers to 2027.
+**Builds and commands**
+
+- File headers use 2027.

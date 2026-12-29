@@ -85,6 +85,7 @@ accepts a stage the repository declares under `packageBuild.container.stages`).
 | `PACKAGE_BUILD_CACHE_DIR`                                                                               | The absolute directory of the host's shared download cache; see [The shared download cache](authoring/assets.md#the-shared-download-cache).                                                | every download                  |
 | `XDG_CACHE_HOME`, `LOCALAPPDATA`                                                                        | Locate the download cache when `PACKAGE_BUILD_CACHE_DIR` is unset; see [Artwork archives](authoring/assets.md#artwork-archives). `XDG_CACHE_HOME` also locates the pinned browser's cache. | every download, `e2e`           |
 | `SOURCE_DATE_EPOCH`                                                                                     | The timestamp written into archives, in seconds; unset or invalid uses a fixed epoch.                                                                                                      | `release`, `pdf`                |
+| `CDN_INTERNAL_RECEIVER`                                                                                 | The SSH alias for the internal CDN receiver.                                                                                                                                               | `cdn publish`                   |
 | `CDN_INTERNAL_DESTINATION`                                                                              | The SSH alias and path of the internal CDN.                                                                                                                                                | `cdn publish`                   |
 | `CDN_ENDPOINT`, `CDN_BUCKET`, `CDN_ACCESS_KEY_ID`, `CDN_SECRET_ACCESS_KEY`                              | The R2 store, all four or none.                                                                                                                                                            | `cdn publish --dest cloudflare` |
 | `FOUNDRYVTT_<STAGE>_DATA`                                                                               | The stage's Foundry data root: a local path, or `[user@]host:/path` over SFTP.                                                                                                             | `deploy`, `container`, `e2e`    |
@@ -1705,17 +1706,17 @@ each `source` the file's absolute CDN address:
 ```
 
 Several sets may sit side by side under one package, each with its own file
-name. `default.json` is refused: it is the shipped set's name.
+name. `default.json` is refused: it is the shipped set's name. Internal receiver pruning removes other sets; Cloudflare pruning refuses when another set exists.
 
-Internal publication skips a picture when its bytes match. Cloudflare skips a picture at the same size, or compares its bytes when pruning. The set file is skipped when its bytes match.
+Internal publication without a configured receiver skips a picture when its bytes match. Cloudflare skips a picture at the same size, or compares its bytes when pruning. The set file is skipped when its bytes match.
 Cloudflare uploads report each failed picture and continue with the rest.
-Internal publication stages the planned pictures together and sends them in
+Internal publication without a configured receiver stages the planned pictures together and sends them in
 one rsync call, then publishes the set file in a separate call. A failed
 picture transfer marks the whole staged batch failed and withholds the set
 file, even if rsync copied some pictures before failing. The set file is
 published only when all its pictures are confirmed on the CDN.
 
-For Cloudflare, `--prune` removes objects under this package prefix that are absent from the ZIP and the named set. It refuses to prune when another top-level set JSON file exists. Pruning requires at least one picture and verifies every picture and the set before deleting. A failed verification prevents deletion. A dry run lists R2 objects to delete. Internal pruning is unavailable because its receiver cannot verify and delete within one locked transaction. R2 dry runs with `--prune` require credentials with list access. Retry a failed prune to finish deleting remaining stale objects.
+For Cloudflare, `--prune` removes objects under this package prefix that are absent from the ZIP and the named set. It refuses to prune when another top-level set JSON file exists. Pruning requires at least one picture and verifies every picture and the set before deleting. A failed verification prevents deletion. A dry run lists R2 objects to delete. R2 dry runs with `--prune` require credentials with list access. Retry a failed prune to finish deleting remaining stale objects.
 
 **Refusals and reports.** A ZIP with no checksum file, a checksum that does not
 match, no `website-images.json`, another package's pictures, a member the
@@ -1732,7 +1733,7 @@ The default uses your ordinary `atlas` SSH account, which must have write access
 to `/srv/preview/cdn`. Keys come from your SSH configuration or agent; the command
 uses batch mode and requires an already verified host key with
 `StrictHostKeyChecking=yes`. It uses only rsync's receiver protocol, keeps keys out
-of arguments and logs. Internal pruning is unavailable. Transfer failures
+of arguments and logs. Pruning requires a configured receiver. Transfer failures
 report the exit code and a bounded, sanitized receiver diagnostic; local staging
 failures name the operation and filesystem error code. Commands, key material and
 full child-process errors are omitted.
@@ -1746,10 +1747,20 @@ only an SSH host alias followed by `:cdn` or `:/srv/preview/cdn`. It changes the
 connection, not the public origin. This command neither installs credentials nor
 changes server permissions.
 
-Internal skip checks and set comparisons read the selected internal CDN over
-HTTPS. An internal dry run uses only those reads: no SSH connection, temporary
-staging or R2 credentials. The dry run compares picture bytes and ignores the SSH
-destination override. The CDN must be reachable from the LAN or VPN.
+Set `CDN_INTERNAL_RECEIVER` to the dedicated receiver's SSH alias to publish the
+complete picture inventory and set in one verified transaction. The alias uses
+batch SSH and a verified host key. The receiver must authorize the package and
+support the transaction protocol. A failed receiver command stops publication.
+Use `--prune` with the configured receiver to replace the package inventory with
+the ZIP's pictures and named set. Other set files and stale pictures in that
+package are removed. Pruning requires at least one picture. `--prune --dry-run`
+reports the intended transaction without connecting to the receiver or counting
+stale files. An internal dry run makes no SSH connection.
+
+Without `CDN_INTERNAL_RECEIVER`, internal skip checks and set comparisons read
+the CDN over HTTPS and compare picture bytes. An internal dry run without a configured receiver uses those reads, so the CDN must
+be reachable from the LAN or VPN. A receiver dry run reports the complete
+inventory without network access.
 
 Cloudflare publication holds `.cdn-locks/<package>.json` during writes. If a run leaves the lock held, first confirm no publisher is running for that package. Then delete that exact lock object from the R2 bucket and retry. A failed upload prevents pruning. Run `--prune --dry-run` first to inspect the deletion list.
 
@@ -1770,13 +1781,14 @@ upload is refused. Internal publication ignores all four R2 settings.
 
 **OPTIONS**
 
-| Option      | Type    | Default    | Description                                                                    |
-| ----------- | ------- | ---------- | ------------------------------------------------------------------------------ |
-| `--dest`    | string  | `internal` | `internal` for atlas; `cloudflare` for the configured R2 bucket.               |
-| `--zip`     | string  | —          | Required. The website image ZIP to publish; its `.sha256` file sits beside it. |
-| `--set`     | string  | —          | Required. The set file's name under the package's CDN root, a `.json` file.    |
-| `--name`    | string  | —          | Required. The set's display name.                                              |
-| `--dry-run` | boolean | `false`    | List what would upload and what is skipped; write nothing.                     |
+| Option      | Type    | Default    | Description                                                                        |
+| ----------- | ------- | ---------- | ---------------------------------------------------------------------------------- |
+| `--dest`    | string  | `internal` | `internal` for atlas; `cloudflare` for the configured R2 bucket.                   |
+| `--zip`     | string  | —          | Required. The website image ZIP to publish; its `.sha256` file sits beside it.     |
+| `--set`     | string  | —          | Required. The set file's name under the package's CDN root, a `.json` file.        |
+| `--name`    | string  | —          | Required. The set's display name.                                                  |
+| `--prune`   | boolean | `false`    | Remove stale package files through Cloudflare or the configured internal receiver. |
+| `--dry-run` | boolean | `false`    | Show the intended publication; write nothing.                                      |
 
 **EXIT STATUS**
 

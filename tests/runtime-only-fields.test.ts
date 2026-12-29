@@ -266,8 +266,8 @@ describe("the generated author-facing reference says they are never authored", (
 
     it("names each one, with the reason its declaration gives", () => {
         expect(page).toContain("**Never authored.**");
-        expect(page).toContain("`onsetDate` — the world time onset fired at");
-        expect(page).toContain("`contractDate` — the world time the injury was taken");
+        expect(page).toContain("`onsetDate`: the world time onset fired at");
+        expect(page).toContain("`contractDate`: the world time the injury was taken");
     });
 
     it("does not list them as fields in a type's table", () => {

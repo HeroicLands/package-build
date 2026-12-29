@@ -488,7 +488,7 @@ describe("event dates without a calendar", () => {
 
     it("prints a year and day as a plain year and day", () => {
         const date = dateOf("709.120", bare);
-        expect(printEventDateIn("709.120", date, bare, "commoncal")).toBe("day 120 of 709");
+        expect(printEventDateIn("709.120", date, bare, "commoncal")).toBe("709.120");
         expect(printEventDateIn("709.120", date, bare, undefined)).toBe("day 120 of 709");
         expect(printEventDate("709.120", date, bare)).toBe("709.120");
         expect(printEventDate("709.120", date, bare, { plain: true })).toBe("day 120 of 709");

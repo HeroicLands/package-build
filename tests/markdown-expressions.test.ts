@@ -205,7 +205,7 @@ describe("Markdown expressions", () => {
         ]);
     });
 
-    it("preserves code and shortcodes and locates invalid expressions", () => {
+    it("preserves code and shortcodes and locates missing calendar warnings", () => {
         const source =
             '`{{name.full}}` {{< glyph slug="bes" >}}\n{{dateformat "missing" "300.25"}}';
         const result = renderMarkdownExpressions(source, {
@@ -214,14 +214,15 @@ describe("Markdown expressions", () => {
             file: "Aran.md",
             bodyLine: 10,
         });
-        expect(result.markdown).toBe(source);
+        expect(result.markdown).toBe('`{{name.full}}` {{< glyph slug="bes" >}}\n300.25');
         expect(result.findings).toEqual([
             expect.objectContaining({
                 file: "Aran.md",
                 line: 11,
                 column: 1,
-                severity: "error",
-                message: expect.stringContaining("does not resolve"),
+                severity: "warning",
+                rule: "calendar.reference-missing",
+                message: expect.stringContaining("missing"),
             }),
         ]);
     });
