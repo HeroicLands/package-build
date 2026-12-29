@@ -562,6 +562,38 @@ describe("the Address rule", () => {
         expect(findings({ ...skill, shortcode: "swim" })).toHaveLength(1);
     });
 
+    it("checks local Item addresses against the implicit pack's compiler system", () => {
+        const catalogueConfig = {
+            ...config,
+            contentPackage: "sohl",
+            packs: [...config.packs, { name: "items", type: "Item" }],
+        };
+        const findings = (system: string, source: object, cfg = catalogueConfig) =>
+            itemFindings(
+                lint(
+                    {
+                        "skill.md": source,
+                        "actor.md": {
+                            ...being([]),
+                            [system]: { items: [{ model: `sohl-${system}-skill-climb` }] },
+                        },
+                    },
+                    cfg,
+                ),
+            ).filter((line) => line.startsWith("actor.md:") && line.includes("model"));
+        const skill = { ...item("skill", "climb", {}), sohl: {}, hm3: {} };
+        expect(findings("sohl", skill)).toEqual([]);
+        expect(findings("hm3", skill)).toHaveLength(1);
+        const foreignPackConfig = {
+            ...catalogueConfig,
+            packs: [...config.packs, { name: "items", type: "Item", system: "hm3" }],
+        };
+        expect(findings("sohl", skill, foreignPackConfig)).toHaveLength(1);
+        expect(findings("hm3", skill, foreignPackConfig)).toEqual([]);
+        expect(findings("sohl", { ...skill, shortcode: "swim" })).toHaveLength(1);
+        expect(findings("sohl", { ...skill, sohl: undefined })).toHaveLength(1);
+    });
+
     it("refuses a value that is no Address", () => {
         const lines = model("not an address");
         expect(lines).toHaveLength(1);
