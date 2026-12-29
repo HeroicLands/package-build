@@ -33,6 +33,7 @@
 
 import { buildLinkIndex } from "./content-links.mjs";
 import { checkPolityCurrency } from "./currencies.mjs";
+import { settlementNoteAddress } from "./settlement-tables.mjs";
 import { populationJournalPlan, resolvePopulationReference } from "./population-journals.mjs";
 import { noteAddressContext, decodeNoteAddresses } from "./note-addresses.mjs";
 import { GENERATED_DRAWING_DIR } from "./generated-sections.mjs";
@@ -865,14 +866,20 @@ export async function generatePacksJson({
     });
     const currencyIndex = buildLinkIndex(contentBase, {
         config,
-        skipDirectories,
+        skipDirectories: config.skipDirectories,
         records: corpus.records,
         parsed: corpus.parsed,
         foreign: corpus.foreign,
     });
-    for (const note of currencyIndex.notes)
-        for (const finding of checkPolityCurrency(note, { index: currencyIndex }))
-            if (finding.severity === "warning") emitDiagnostic(finding);
+    for (const note of currencyIndex.notes) {
+        const address =
+            note.address == null ? null : settlementNoteAddress(note, config.contentPackage);
+        for (const finding of checkPolityCurrency(note, { index: currencyIndex })) {
+            if (finding.severity !== "warning") continue;
+            if (address && exceptionTracker?.suppress({ rule: finding.rule, address })) continue;
+            emitDiagnostic(finding);
+        }
+    }
     populationJournalPlan(corpus.records, {
         router,
         config,
