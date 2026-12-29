@@ -1576,7 +1576,11 @@ export class BasePackCompiler {
         // Parsed source and body coordinates belong to the shared corpus.
         // A directly supplied corpus can fill missing entries on first use.
         this.corpus.parsed ??= new Map();
-        const dates = reckoningContext({ notes: this.corpus.records });
+        const dates = reckoningContext({
+            notes: this.corpus.records,
+            config: this.linkIndex?.config,
+            contentPackage: this.linkIndex?.contentPackage,
+        });
         /** The note first filed under each document id in this pass. @type {Map<string, string>} */
         const idOwners = new Map();
         for (const record of mergeSitePopulations(this.corpus.records, this.corpus.foreign)) {

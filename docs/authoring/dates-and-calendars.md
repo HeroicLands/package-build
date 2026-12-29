@@ -85,6 +85,8 @@ package-build dateto commoncal 326.114
 package-build dateto commoncal 326.114 --format long
 ```
 
+A missing calendar reference in a note produces a warning naming the note and reference. The date prints as written, without conversion or date arithmetic. An ambiguous calendar reference uses the package's default calendar when that calendar is among the matches. Otherwise, it uses the first matching full Address in alphabetical order. The warning names the selected calendar. The CLI conversion commands require a unique calendar; malformed dates remain errors.
+
 The CLI `datefrom` command requires a day and reads the default (`std`, or first) pattern. `dateto` prints the era covering the canonical day. A clock time makes a date exact; a year or day without one spans the stated interval. `data.epoch` and `data.moon.newOn` require a day. The [detailed date rules](../reference/format-details.md#dates-and-calendars) describe precision and bounds.
 
 In prose, `{{dateformat "commoncal" data.born}}` prints a date in the chosen calendar, and `{{dateformat data.born}}` prints it in the note's own calendar. A last argument chooses another named pattern: `{{dateformat "commoncal" data.born "long"}}`, or `{{dateformat data.born "long"}}`.

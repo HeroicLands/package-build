@@ -9,7 +9,8 @@ import {
     occurrencesOf,
     parseNoteDate,
 } from "../engine/note-dates.mjs";
-import { resolveReckoningMarkers } from "../engine/reckoning-markers.mjs";
+import { renderMarkdownExpressions } from "../engine/markdown-expressions.mjs";
+import { reckoningContext, resolveReckoningMarkers } from "../engine/reckoning-markers.mjs";
 import { buildIndexRecord } from "../engine/content-index.mjs";
 import { normalizeCurrentDate } from "../engine/current-date.mjs";
 import { noteInfobox } from "../engine/infobox.mjs";
@@ -79,6 +80,115 @@ describe("printable reckoning dates", () => {
     const context = { ...resolveReckoningMarkers(index, 365), daysPerYear: 365 };
     const vr = context.markers.get("VR");
     const lr = context.markers.get("LR");
+
+    it("keeps a missing calendar date readable with one located warning", () => {
+        const authored = "datefrom missing 23 Taranis 326 VR";
+        const fm = { type: "being", name: { full: "Aran" }, data: { born: authored } };
+        const parsed = parseNoteDate(authored, {
+            ...context,
+            file: "Aran.md",
+            field: "data.born",
+            raw: `---\ndata:\n  born: ${authored}\n---\n`,
+            keyPath: ["data", "born"],
+        });
+        expect(parsed.date).toBeNull();
+        expect(parsed.findings).toEqual([
+            expect.objectContaining({
+                file: "Aran.md",
+                line: 3,
+                severity: "warning",
+                rule: "calendar.reference-missing",
+                message: expect.stringContaining("missing"),
+            }),
+        ]);
+        expect(noteInfobox(fm, { dates: context }).sections[0].rows).toContainEqual({
+            label: "Born",
+            kind: "text",
+            value: authored,
+        });
+        for (const [expression, expected] of [
+            ["{{dateformat data.born}}", authored],
+            ['{{dateformat "missing" "326.114"}}', "326.114"],
+        ]) {
+            const rendered = renderMarkdownExpressions(expression, {
+                fm,
+                dates: context,
+                file: "Aran.md",
+                bodyLine: 8,
+            });
+            expect(rendered.markdown).toBe(expected);
+            expect(rendered.findings).toEqual([
+                expect.objectContaining({
+                    file: "Aran.md",
+                    line: 8,
+                    severity: "warning",
+                    rule: "calendar.reference-missing",
+                }),
+            ]);
+        }
+        expect(() => dateFromCalendar("missing", "23 Taranis 326 VR", context)).toThrow();
+        expect(() => dateToCalendar("missing", "326.114", context)).toThrow();
+    });
+
+    it("chooses the package default or a stable calendar and names it in one warning", () => {
+        const calendar = (pkg: string, epoch: string) => ({
+            package: pkg,
+            type: "lore",
+            subType: "calendar",
+            shortcode: "shared",
+            data: { epoch, months, eras: [{ shortcode: "era", abbreviation: "CE", start: 1 }] },
+        });
+        const world = { type: "place", data: { year: { days: 365 } } };
+        const authored = "datefrom shared 23 Taranis 2 CE";
+        for (const reversed of [false, true]) {
+            const calendars = [calendar("alpha", "1.1"), calendar("zeta", "101.1")];
+            if (reversed) calendars.reverse();
+            for (const defaultCalendar of [undefined, "shared", "other"]) {
+                const dates = reckoningContext({
+                    notes: [world, ...calendars],
+                    contentPackage: "zeta",
+                    config: { defaultCalendar },
+                });
+                const usesDefault = defaultCalendar === "shared";
+                const selected = usesDefault ? "zeta" : "alpha";
+                const parsed = parseNoteDate(authored, {
+                    ...dates,
+                    file: "Aran.md",
+                    field: "data.born",
+                });
+                expect(parsed.date).toMatchObject({
+                    canonicalYear: usesDefault ? 102 : 2,
+                    qualifier: `${selected}-note-lore-shared.era`,
+                });
+                expect(parsed.findings).toEqual([
+                    expect.objectContaining({
+                        file: "Aran.md",
+                        severity: "warning",
+                        rule: "calendar.reference-ambiguous",
+                        message: expect.stringContaining(`${selected}-note-lore-shared`),
+                    }),
+                ]);
+                const rendered = renderMarkdownExpressions("{{dateformat data.born}}", {
+                    fm: { data: { born: authored } },
+                    dates,
+                    file: "Aran.md",
+                });
+                expect(rendered.markdown).toBe("23 Taranis 2 CE");
+                expect(rendered.findings).toHaveLength(1);
+                expect(rendered.findings[0]).toMatchObject({
+                    severity: "warning",
+                    rule: "calendar.reference-ambiguous",
+                    file: "Aran.md",
+                });
+                expect(() => dateFromCalendar("shared", "23 Taranis 2 CE", dates)).toThrow();
+                expect(() => dateToCalendar("shared", "2.114", dates)).toThrow();
+                const invalid = parseNoteDate("datefrom shared 40 Taranis 2 CE", dates);
+                expect(invalid.findings).toContainEqual(
+                    expect.objectContaining({ severity: "error", rule: "date.day-range" }),
+                );
+            }
+        }
+    });
 
     it("converts exact days in both directions and keeps the era in the output", () => {
         expect(dateFromCalendar("vrcal", "23 Taranis 326 VR", context)).toBe("326.114");

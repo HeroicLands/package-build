@@ -214,6 +214,8 @@ export function printEventDateIn(written, date, dates, calendar) {
         try {
             const printable = formatDateInCalendar(date, calendar, dates, undefined, {
                 display: true,
+                // Note checks report references; printing uses the same fallback.
+                onFinding: () => {},
             });
             const text = printable?.prose ?? printable?.text;
             if (text) return text;
@@ -235,7 +237,11 @@ export function printEventDateIn(written, date, dates, calendar) {
 function declaresDisplay(dates, calendar) {
     if (!calendar) return false;
     try {
-        return displayCalendarPattern(calendarEras(calendar, dates)[0]?.calendar) !== undefined;
+        return (
+            displayCalendarPattern(
+                calendarEras(calendar, dates, { onFinding: () => {} })[0]?.calendar,
+            ) !== undefined
+        );
     } catch {
         return false;
     }

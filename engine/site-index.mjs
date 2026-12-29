@@ -323,7 +323,7 @@ export function buildSiteIndex(
         // Carried on the same context `resolvedDateFields` reads: a recurring
         // event's `next` is computed against this present.
         dateContext: {
-            ...reckoningContext({ notes: records }),
+            ...reckoningContext({ notes: records, config, contentPackage: ownPackage }),
             present: normalizeCurrentDate(currentDate),
         },
         referenceTargets: buildReferenceTargets(

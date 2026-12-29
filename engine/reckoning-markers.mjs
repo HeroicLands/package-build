@@ -298,6 +298,18 @@ export function reckoningContext(index) {
         ...resolveReckoningMarkers(index, daysPerYear),
         daysPerYear,
         noteCalendars: noteCalendarMap(index.notes),
+        defaultCalendar:
+            (
+                index.config?.defaultCalendar &&
+                (index.contentPackage ?? index.config?.contentPackage)
+            ) ?
+                renderAddress({
+                    package: index.contentPackage ?? index.config.contentPackage,
+                    system: "note",
+                    type: "lore",
+                    shortcode: index.config.defaultCalendar,
+                })
+            :   undefined,
     };
     contexts.set(index, context);
     return context;

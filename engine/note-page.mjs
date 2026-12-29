@@ -378,7 +378,7 @@ function renderNote(
             Object.entries(config.site?.sections ?? {}).map(([name, address]) => [address, name]),
         ),
         present: normalizeCurrentDate(config.currentDate),
-        dates: reckoningContext({ notes: records }),
+        dates: reckoningContext({ notes: records, config }),
         config,
     });
     if (!made) {

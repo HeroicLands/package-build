@@ -200,7 +200,11 @@ export function collectContentPages(contentBase, ctx) {
             .map((record) => [noteFile(contentBase, record), record]),
     );
     const present = normalizeCurrentDate(ctx.config?.currentDate);
-    const dates = reckoningContext({ notes: records });
+    const dates = reckoningContext({
+        notes: records,
+        config: ctx.config,
+        contentPackage: ctx.contentPackage,
+    });
 
     for (const file of siteCorpusFiles(contentBase, ctx)) {
         if (ctx.only && file !== ctx.only) continue;

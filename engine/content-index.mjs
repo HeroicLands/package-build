@@ -1434,7 +1434,11 @@ export function collectContentIndex(
     // event's `next` is computed against this present exactly as a being's
     // `age` already is, above.
     const dates = {
-        ...reckoningContext({ notes: parsedNotes.map((n) => n.frontmatter) }),
+        ...reckoningContext({
+            notes: parsedNotes.map((n) => n.frontmatter),
+            contentPackage,
+            config: { defaultCalendar },
+        }),
         present,
     };
 

@@ -222,7 +222,7 @@ const HELPERS = Object.freeze([
             "output pattern; left out, the calendar's `display` format prints the date when it " +
             "declares one, else its `std` format.",
         make:
-            ({ dates, fm }) =>
+            ({ dates, fm, onFinding }) =>
             (...args) => {
                 const { calendar, authored, format } = dateformatArguments(
                     args.slice(0, -1),
@@ -243,7 +243,10 @@ const HELPERS = Object.freeze([
                         "dateformat needs a date, and takes a calendar Address",
                     );
                 const parsed = parseNoteDate(authored, { ...dates, allowUnknown: false });
+                for (const finding of parsed.findings)
+                    if (finding.severity === "warning") onFinding(finding);
                 const error = parsed.findings.find((item) => item.severity === "error");
+                if (!parsed.date && !error && parsed.findings.length) return String(authored);
                 if (error || !parsed.date)
                     throw expressionError(
                         RangeError,
@@ -258,6 +261,7 @@ const HELPERS = Object.freeze([
                     return printEventDate(authored, parsed.date, dates, { plain: true });
                 const printable = formatDateInCalendar(parsed.date, reference, dates, format, {
                     display: true,
+                    onFinding,
                 });
                 if (!printable)
                     throw expressionError(
@@ -772,8 +776,19 @@ export function renderMarkdownExpressions(
     fm = projectPopulationFrontmatter(fm, audience);
     const findings = [];
     const engine = Handlebars.create();
+    let expressionLocation = {};
+    const onFinding = (finding) =>
+        findings.push({
+            ...finding,
+            ...(file ? { file } : {}),
+            ...(typeof address === "string" ? { address } : {}),
+            ...expressionLocation,
+        });
     for (const helper of HELPERS)
-        engine.registerHelper(helper.name, helper.make({ sqlResults, dates, figures, events, fm }));
+        engine.registerHelper(
+            helper.name,
+            helper.make({ sqlResults, dates, figures, events, fm, onFinding }),
+        );
     const staticFaults = new Map();
     for (const fault of refFaults(body, figures, { events, fm, dates })) {
         const atOffset = staticFaults.get(fault.offset) ?? [];
@@ -816,6 +831,7 @@ export function renderMarkdownExpressions(
             return source;
         }
         try {
+            expressionLocation = positionAt(body, offset, bodyLine);
             const rendered = engine.compile(source, { strict: true })(fm ?? {});
             onExpansion?.({ offset, source, rendered });
             return rendered;
