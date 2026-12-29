@@ -1,11 +1,9 @@
 ---
 shortcode: referenceformatdetails
-name: { full: "Content format details" }
+name: {full: "Content format details"}
 type: doc
 subType: reference
-texinfo:
-  parent: homepage-root
-  after: [referencenotetypes]
+texinfo: {parent: homepage-root, after: [referencenotetypes]}
 ---
 
 ## Private governments and seats
@@ -9428,6 +9426,12 @@ A subtype says what kind of map the note is. Every subtype carries an exported S
 
 `data.scene` must be an object, and that is the only check made of it: its keys
 are Foundry's Scene schema. A map note declares nothing under its system block.
+
+The Scene is filed in the folder that `data.packFolder` names, the way a
+JournalEntry is. The build replaces the exported `folder`, an id from the
+world that exported the Scene, with the id of the folder compiled from that
+folder note, in the pack the Scene goes to. A map note without `packFolder`
+leaves its Scene at the root of the pack.
 
 #### Exporting the Scene
 
