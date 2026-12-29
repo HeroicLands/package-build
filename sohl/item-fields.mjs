@@ -524,7 +524,7 @@ export const ITEM_FIELDS = Object.freeze({
             to: "subType",
             ...SUB_TYPE,
             required: true,
-            describe: "Which kind of affiliation this is — the society's character.",
+            describe: "Which kind of affiliation this is: the society's character.",
         },
         {
             name: "society",
@@ -860,7 +860,7 @@ export const ITEM_FIELDS = Object.freeze({
             ...BLANK_IS_NULL,
             default: null,
             describe:
-                "The set an article's encumbrance is charged to instead of carrying its own — the arm harness.",
+                "The set an article's encumbrance is charged to instead of carrying its own, such as the arm harness.",
         },
         {
             name: "perceptionPenaltyBase",
@@ -964,7 +964,7 @@ export const ITEM_FIELDS = Object.freeze({
             ...BLANK_IS_NULL,
             default: null,
             describe:
-                "Shortcode of the affiliation whose standing confers the mystery — a religion, school, or ancestor/totem/spirit.",
+                "Shortcode of the affiliation whose standing confers the mystery: a religion, school, or ancestor/totem/spirit.",
         },
         {
             name: "levelBase",
@@ -1013,7 +1013,7 @@ export const ITEM_FIELDS = Object.freeze({
             ...BLANK_IS_NULL,
             default: null,
             describe:
-                "Shortcode of the affiliation whose standing confers the ability — a religion, school, or ancestor/totem/spirit.",
+                "Shortcode of the affiliation whose standing confers the ability: a religion, school, or ancestor/totem/spirit.",
         },
         {
             name: "masteryLevelBase",
@@ -1117,7 +1117,7 @@ export const ITEM_FIELDS = Object.freeze({
             ...NULLABLE_NUMBER,
             default: null,
             describe:
-                "Opened mastery level. Unset means _not yet opened_ — an embedded copy opens on its actor at Skill Base × `initSkillMult`.",
+                "Opened mastery level. Unset means _not yet opened_. An embedded copy opens on its actor at Skill Base × `initSkillMult`.",
         },
         {
             name: "improveFlag",
@@ -1285,7 +1285,7 @@ export const ITEM_FIELDS = Object.freeze({
             ...DURATION_FORMULA,
             omitWhenAbsent: true,
             describe:
-                "Interval between course tests, for a condition that runs one — shock, coma, infection. Omitted when unset.",
+                "Interval between course tests, for a condition that runs one, such as shock, coma, or infection. Omitted when unset.",
         },
         {
             name: "data.courseDurationBase",
