@@ -1846,8 +1846,7 @@ function cdnPublishCommand() {
                 .option("prune", {
                     type: "boolean",
                     default: false,
-                    describe:
-                        "Delete stale Cloudflare objects under this package after verification",
+                    describe: "Remove stale package files after verification",
                 })
                 .option("dry-run", {
                     type: "boolean",
@@ -1855,7 +1854,7 @@ function cdnPublishCommand() {
                     describe: "List what would upload and what is skipped; write nothing",
                 })
                 .epilog(
-                    "Environment: CDN_INTERNAL_DESTINATION selects the internal SSH destination; CDN_ENDPOINT, CDN_BUCKET, CDN_ACCESS_KEY_ID and CDN_SECRET_ACCESS_KEY configure Cloudflare R2.",
+                    "Environment: CDN_INTERNAL_RECEIVER selects the receiver SSH alias; CDN_INTERNAL_DESTINATION selects the internal SSH destination; CDN_ENDPOINT, CDN_BUCKET, CDN_ACCESS_KEY_ID and CDN_SECRET_ACCESS_KEY configure Cloudflare R2.",
                 ),
         handler: handler(async (args) => {
             const config = loadPackageBuildConfig();
@@ -1876,6 +1875,12 @@ function cdnPublishCommand() {
                         "is published under",
                 );
             }
+            if (
+                args.prune &&
+                args.dest === "internal" &&
+                process.env.CDN_INTERNAL_RECEIVER === undefined
+            )
+                die("pruning requires a configured internal CDN receiver");
             const credentials = args.dest === "cloudflare" ? cdnCredentials(process.env) : null;
             if (args.dest === "cloudflare" && !credentials && !args.dryRun) {
                 die(
@@ -1924,6 +1929,12 @@ function cdnPublishCommand() {
                 records: plan.records,
             });
 
+            const receiverAlias =
+                args.dest === "internal" ? process.env.CDN_INTERNAL_RECEIVER : undefined;
+            const receiver =
+                receiverAlias === undefined ? null : (
+                    (await import("../engine/cdn-receiver.mjs")).receiverClient(receiverAlias)
+                );
             const store =
                 args.dest === "internal" ?
                     args.dryRun ?
@@ -1933,14 +1944,42 @@ function cdnPublishCommand() {
                 : publicStore(host);
             console.log(
                 `${args.dryRun ? "Dry run: comparing" : "Publishing"} ${plan.uploads.length} ` +
-                    `pictures from ${zipName} against ${store.describe}.`,
+                    `pictures from ${zipName} against ${receiver ? `receiver ${receiverAlias}` : store.describe}.`,
             );
-            const result = await publishToCdn(plan, {
-                store,
-                dryRun: args.dryRun,
-                prune: args.prune,
-                log: (line) => console.log(`  ${line}`),
-            });
+            let result;
+            if (receiver) {
+                const { publishReceiverPlan } = await import("../engine/cdn-receiver.mjs");
+                const receipt = await publishReceiverPlan({
+                    receiver,
+                    packageName: packConfig.contentPackage,
+                    plan,
+                    prune: args.prune,
+                    dryRun: args.dryRun,
+                });
+                if (args.dryRun) {
+                    console.log(
+                        args.prune ?
+                            "  Would publish the complete inventory and prune stale package files; deletion count is unknown."
+                        :   "  Would publish the complete inventory.",
+                    );
+                } else if (args.prune) {
+                    console.log(`  Pruned ${receipt.pruned} stale package files.`);
+                }
+                result = {
+                    uploaded: plan.uploads,
+                    skipped: [],
+                    failed: [],
+                    set: "uploaded",
+                    published: new Set(plan.uploads.map((upload) => upload.address)),
+                };
+            } else {
+                result = await publishToCdn(plan, {
+                    store,
+                    dryRun: args.dryRun,
+                    prune: args.prune,
+                    log: (line) => console.log(`  ${line}`),
+                });
+            }
             const failures = result.failed.map(({ upload, message }) => ({
                 file: path.relative(process.cwd(), zipPath),
                 severity: "error",
