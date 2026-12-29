@@ -14,12 +14,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <article class="single">
   <div class="single-content">
     <div class="single-body">
-      <p>
-        The page may have been moved to another part of the
-        {{noun}}, or withdrawn along with the concept it described. Links
-        from older discussions, issues, and search results can outlive the
-        pages they point at.
-      </p>
+      <p>{{message}}</p>
+      <p>The page may have moved to another part of the {{noun}}.</p>
+      <p><a href="{{homeUrl}}">Go to the home page</a>{{#if hasSearch}} or use the search above{{/if}}.</p>
+      {{#if reportUrl}}
+      <p>If you think this is a bug, please <a id="report-broken-link" href="{{reportUrl}}" rel="noreferrer">report it here</a>. Thanks!</p>
+      <p>Reporting requires {{#if reportOnGitHub}}a free GitHub account{{else}}an account on the issue site{{/if}}. You may change the draft before sending it or close the page at any time.</p>
+      <noscript><p>Please paste the address you followed into the report.</p></noscript>
+      {{/if}}
       {{#if links}}
       <p>Start again from one of these:</p>
       {{> page-list links}}
@@ -32,5 +34,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
   (function () {
     var el = document.getElementById("missing-path");
     if (el) el.textContent = window.location.pathname;
+    var report = document.getElementById("report-broken-link");
+    if (!report) return;
+    function clean(value) {
+      try {
+        var url = new URL(value);
+        if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+        url.username = "";
+        url.password = "";
+        url.search = "";
+        url.hash = "";
+        return url.href;
+      } catch (_) { return ""; }
+    }
+    var target = new URL(report.href);
+    var address = clean(window.location.href);
+    var referrer = clean(document.referrer);
+    target.searchParams.set("title", "Broken link: " + window.location.pathname);
+    target.searchParams.set("body", "Address followed: " + address + (referrer ? "\nPage followed from: " + referrer : "") + "\n\nAdditional notes (optional):\n");
+    report.href = target.href;
   })();
 </script>

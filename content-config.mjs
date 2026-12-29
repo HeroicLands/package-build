@@ -955,7 +955,7 @@ const SITE_KEYS = [
     "inputs",
     "texinfo",
 ];
-const SITE_NOTFOUND_KEYS = ["tagline", "sitenoun", "heroimage", "links"];
+const SITE_NOTFOUND_KEYS = ["tagline", "sitenoun", "heroimage", "links", "message", "report"];
 const SITE_NOTFOUND_LINK_KEYS = ["title", "url", "text"];
 const PDF_KEYS = [
     "books",
@@ -2337,9 +2337,7 @@ function normalizeSiteDescription(value) {
  *
  * The theme renders the page for every site; what a repository supplies is
  * the tagline, the noun the body prose calls the site, and the routes back.
- * `tagline` and `sitenoun` are required once the block is present: a block
- * declaring only links would render the theme's generic wording above a list
- * of this site's routes, which reads as two sites.
+ * `tagline` and `sitenoun` are declared together.
  *
  * @param {unknown} value - The block, or `undefined`.
  * @returns {Readonly<object>|null} It, frozen; `null` when absent.
@@ -2349,10 +2347,17 @@ function normalizeSiteNotfound(value) {
     if (!isPlainObject(value)) fail("site.notfound", "must be a mapping", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value);
     rejectUnknownKeys(input, SITE_NOTFOUND_KEYS, "site.notfound.");
-    const out = {
-        tagline: requireNonEmptyString(input.tagline, "site.notfound.tagline"),
-        sitenoun: requireNonEmptyString(input.sitenoun, "site.notfound.sitenoun"),
-    };
+    const out = {};
+    if (input.tagline !== undefined || input.sitenoun !== undefined) {
+        out.tagline = requireNonEmptyString(input.tagline, "site.notfound.tagline");
+        out.sitenoun = requireNonEmptyString(input.sitenoun, "site.notfound.sitenoun");
+    }
+    if (input.message !== undefined) {
+        out.message = requireNonEmptyString(input.message, "site.notfound.message");
+    }
+    if (input.report !== undefined) {
+        out.report = optionalBoolean(input.report, "site.notfound.report", true);
+    }
     if (input.heroimage !== undefined) {
         out.heroimage = requireNonEmptyString(input.heroimage, "site.notfound.heroimage");
     }

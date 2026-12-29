@@ -113,6 +113,36 @@ function settings(site: Record<string, unknown> = {}, overrides: Record<string, 
     return siteSettings({ config: configFor(overrides, site) });
 }
 
+describe("broken link reports", () => {
+    it("derives a form from package metadata and respects the report setting", () => {
+        const manifest = path.join(root, "package.json");
+        const original = fs.readFileSync(manifest, "utf8");
+        try {
+            fs.writeFileSync(
+                manifest,
+                JSON.stringify({ bugs: { url: "https://example.org/team/repo/issues/?x=1#top" } }),
+            );
+            expect((settings().params.notfound as any).reportUrl).toBe(
+                "https://example.org/team/repo/issues/new",
+            );
+            expect(
+                (settings({ notfound: { report: false } }).params.notfound as any).reportUrl,
+            ).toBeUndefined();
+            fs.writeFileSync(
+                manifest,
+                JSON.stringify({ repository: { url: "git+https://example.org/team/repo.git" } }),
+            );
+            expect((settings().params.notfound as any).reportUrl).toBe(
+                "https://example.org/team/repo/issues/new",
+            );
+            fs.writeFileSync(manifest, JSON.stringify({ bugs: "javascript:alert(1)" }));
+            expect(settings().params.notfound).toBeUndefined();
+        } finally {
+            fs.writeFileSync(manifest, original);
+        }
+    });
+});
+
 describe("the site settings", () => {
     it("derive every value from a source the repository already states", () => {
         const out = settings();

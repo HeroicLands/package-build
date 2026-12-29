@@ -1745,23 +1745,23 @@ names a registry):
 `site.passOptions` has no further shape of its own — it is passed to the
 resolved `site.pass` bundle unchanged.
 
-`site.notfound` is the wording of the "page not found" page, carried in the
-site settings as `params.notfound`. The theme renders
-the page for every site; what a repository supplies is the tagline, the
-noun the body prose calls the site, and the routes back. `tagline` and
-`sitenoun` are required once the block is present — a block declaring only
-links would render the theme's generic wording above this site's routes,
-which reads as two sites:
+`site.notfound` controls the page shown for a missing address. The page keeps the site header, navigation and search, and links to the home page. `tagline` and `sitenoun` are declared together when either is present.
 
-| Key                           | Type   | Required | Default                                                                 |
-| ----------------------------- | ------ | -------- | ----------------------------------------------------------------------- |
-| `site.notfound.tagline`       | string | yes      | —                                                                       |
-| `site.notfound.sitenoun`      | string | yes      | —                                                                       |
-| `site.notfound.heroimage`     | string | no       | none — the theme's default banner, resolved against `params.cdnBaseURL` |
-| `site.notfound.links`         | array  | no       | none — no list of routes back                                           |
-| `site.notfound.links[].title` | string | yes      | —                                                                       |
-| `site.notfound.links[].url`   | string | yes      | — site-relative (`/`, `/polity/`) or absolute                           |
-| `site.notfound.links[].text`  | string | yes      | —                                                                       |
+The report link opens an issue draft at the package's `package.json` `bugs` URL, or at its `repository` URL when `bugs` is absent. The address must use HTTP or HTTPS and contain no credentials. A repository URL gains `/issues/new`; a bugs URL gains `/new`. If neither address is usable, the page omits the link. Set `report: false` to omit it explicitly.
+
+The draft contains the followed address and, when available, the referring address. Both omit credentials, query strings and fragments. Readers may edit the draft or close it without sending. The site does not submit a report. Without JavaScript the link opens an empty form, and the page asks the reader to paste the address.
+
+| Key                           | Type    | Required | Default                                                                 |
+| ----------------------------- | ------- | -------- | ----------------------------------------------------------------------- |
+| `site.notfound.tagline`       | string  | no       | theme default                                                           |
+| `site.notfound.sitenoun`      | string  | no       | site                                                                    |
+| `site.notfound.message`       | string  | no       | friendly missing-page message                                           |
+| `site.notfound.report`        | boolean | no       | true                                                                    |
+| `site.notfound.heroimage`     | string  | no       | none — the theme's default banner, resolved against `params.cdnBaseURL` |
+| `site.notfound.links`         | array   | no       | none — no list of routes back                                           |
+| `site.notfound.links[].title` | string  | yes      | —                                                                       |
+| `site.notfound.links[].url`   | string  | yes      | — site-relative (`/`, `/polity/`) or absolute                           |
+| `site.notfound.links[].text`  | string  | yes      | —                                                                       |
 
 ```yaml
 site:
@@ -1783,7 +1783,7 @@ site:
 
 > ``package-build config: `site.notfound.links[<index>].url` must be a non-empty string.``
 
-> ``package-build config: `site.notfound.<key>` is not a recognized option (expected one of: tagline, sitenoun, heroimage, links).``
+> ``package-build config: `site.notfound.<key>` is not a recognized option (expected one of: tagline, sitenoun, heroimage, links, message, report).``
 
 > ``package-build config: `site.notfound.links[<index>].<key>` is not a recognized option (expected one of: title, url, text).``
 

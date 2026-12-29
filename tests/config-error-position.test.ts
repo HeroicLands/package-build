@@ -232,7 +232,7 @@ describe("a configuration error carries the position of its key", () => {
         expect(err.message).toBe(
             `${file}:11:42: error: package-build config: ` +
                 "`site.notfound.sitenown` is not a recognized option " +
-                "(expected one of: tagline, sitenoun, heroimage, links). [config.unknown-key]",
+                "(expected one of: tagline, sitenoun, heroimage, links, message, report). [config.unknown-key]",
         );
         const { line, column } = locatorOf(err.message);
         expect(textAt(text, line, column)).toMatch(/^sitenown/);
