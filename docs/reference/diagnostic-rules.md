@@ -1,9 +1,10 @@
 ---
 shortcode: referencediagnosticrules
-name: {full: "Diagnostic rules"}
+name: { full: "Diagnostic rules" }
 type: doc
 subType: reference
-texinfo: {parent: homepage-root}
+texinfo:
+  parent: homepage-root
 ---
 
 # Diagnostic rules

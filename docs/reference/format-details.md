@@ -1,9 +1,9 @@
 ---
 shortcode: referenceformatdetails
-name: {full: "Content format details"}
+name: { full: "Content format details" }
 type: doc
 subType: reference
-texinfo: {parent: homepage-root, after: [referencenotetypes]}
+texinfo: { parent: homepage-root, after: [referencenotetypes] }
 ---
 
 ## Private governments and seats

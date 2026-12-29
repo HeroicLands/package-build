@@ -2,4 +2,6 @@
 "@heroiclands/package-build": patch
 ---
 
-A Scene compiled from a map note is now filed in the folder its `packFolder` names, and stays at the pack root without one.
+**Rendering and sites**
+
+- A Scene compiled from a map note is filed in the folder named by `packFolder`. Without `packFolder`, the Scene stays at the pack root.

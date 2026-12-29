@@ -2,4 +2,6 @@
 "@heroiclands/package-build": patch
 ---
 
-A picture under the image and icon roots now takes its credit from its own embedded metadata when no sidecar or provenance.yaml covers it.
+**Content and notes**
+
+- A picture under the image or icon roots takes its credit from its embedded metadata when no sidecar or `provenance.yaml` covers it.

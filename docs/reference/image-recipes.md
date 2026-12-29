@@ -1,9 +1,9 @@
 ---
 shortcode: referenceimagerecipes
-name: {full: "Image recipes"}
+name: { full: "Image recipes" }
 type: doc
 subType: reference
-texinfo: {parent: homepage-root}
+texinfo: { parent: homepage-root }
 ---
 
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
