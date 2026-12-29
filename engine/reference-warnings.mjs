@@ -79,6 +79,7 @@ export const REFERENCE_WARNING_RULES = Object.freeze(
         "map.place-parent-unresolved",
         "map.route-unresolved",
         "name.ref-unresolved",
+        "page-list.empty",
         "place.relation-route-days-mismatch",
         "place.relation-target-unresolved",
         "portrait.items-unresolved",

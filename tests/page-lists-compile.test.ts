@@ -195,8 +195,9 @@ describe("a page list, compiled", () => {
     });
 });
 
-describe("a tag that selects nothing fails the compile", () => {
+describe("a tag that selects nothing", () => {
     let missing: { errors: number; output: string };
+    let missingPage: string;
 
     beforeAll(() => {
         const tree = repo({
@@ -205,11 +206,19 @@ describe("a tag that selects nothing fails the compile", () => {
         });
         roots.push(tree);
         missing = compile(tree);
+        const journal = packDocs(tree, "journals")["Key Concepts"];
+        missingPage = (journal?.pages ?? []).map((p: any) => p?.text?.content ?? "").join("\n");
     }, 120_000);
 
     it("names the tag it could not find", () => {
-        expect(missing.errors, missing.output).toBeGreaterThan(0);
+        expect(missing.errors, missing.output).toBe(0);
         expect(missing.output).toContain("key-concpet");
+        expect(missing.output.match(/warning:.*\[page-list\.empty\]/g)).toHaveLength(1);
+    });
+
+    it("keeps the surrounding prose in the output", () => {
+        expect(missingPage).toContain("The ideas the setting turns on.");
+        expect(missingPage).toContain("Everything else follows from those.");
     });
 
     it("locates the directive by file and line", () => {
@@ -311,7 +320,7 @@ it.each(["session", "standalone"])(
             broken,
             note(
                 { type: "doc", shortcode: "broken", name: { full: "Broken" } },
-                'Before.\n\n```pagelist {tag="missing-tag"}\n```\n\nAfter.',
+                'Before.\n\n```pagelist {tag="missing-tag"}\nPrivate body\n```\n\nAfter.',
             ),
         );
         write(
@@ -337,14 +346,16 @@ it.each(["session", "standalone"])(
             const output = packDocs(tree.root, "journals");
             expect(output.Broken).toBeUndefined();
             expect(JSON.stringify(output.Valid)).toContain("Valid sibling prose.");
-            const located = messages.filter((message) => message.includes("missing-tag"));
+            const located = messages.filter((message) =>
+                message.includes("a pagelist fence takes no body"),
+            );
             expect(located).toHaveLength(1);
             expect(located[0]).toMatch(/Broken\.md:\d+:\d+: error:/);
             await expect(session.publication()).rejects.toThrow(
-                /Broken\.md:\d+:1: error:.*missing-tag/,
+                /Broken\.md:\d+:1: error:.*a pagelist fence takes no body/,
             );
             await expect(prepareContentIndex({ config: tree.config })).rejects.toThrow(
-                /Broken\.md:\d+:1: error:.*missing-tag/,
+                /Broken\.md:\d+:1: error:.*a pagelist fence takes no body/,
             );
             expect(fs.existsSync(tree.config.paths.contentIndex)).toBe(false);
             expect({ records: session.records, parsed: [...session.parsed] }).toEqual(before);
@@ -364,13 +375,13 @@ it.each(["session", "standalone"])(
             path.join(tree.config.paths.content, "Broken.md"),
             note(
                 { type: "doc", shortcode: "broken", name: { full: "Broken" } },
-                '```pagelist {tag="missing-tag"}\n```\n\n```sql\nSELECT missing_column FROM notes\n```',
+                '```pagelist {tag="missing-tag"}\nPrivate body\n```\n\n```sql\nSELECT missing_column FROM notes\n```',
             ),
         );
         const session = await createContentSession({ config: tree.config });
         const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
         try {
-            // The empty page list is an error and declines the note; the
+            // The page-list body is an error and declines the note; the
             // failed query is a warning.
             await expect(
                 generatePacksJson({

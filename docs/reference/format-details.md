@@ -4344,10 +4344,9 @@ sat, so the list reaches a reader as compendium journal links in Foundry and
 page links on the website and in the book — the same resolution an authored
 `[[…]]` gets, including the cue on a link into a `draft` note.
 
-**A tag no page carries is an error at the fence's line and column**, naming
-the tag and, where the directive restricts one, the type. An empty list under
-an authored heading is how a misspelled tag survives a build, so the
-directive's silence is what is refused rather than its output.
+**A tag no page carries produces a warning at the fence's line and column**,
+naming the tag and, where the directive restricts one, the type. The rest of
+the note remains in the output.
 
 ##### Book page breaks
 
