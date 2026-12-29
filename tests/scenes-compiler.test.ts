@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,6 +12,8 @@ import path from "node:path";
 // Build-time pack compiler (plain ESM, no Foundry). Imported by relative path
 // because the pack-build scripts live outside the `@src` alias tree.
 import { Scenes } from "../engine/scenes.mjs";
+import { loadPackConfig } from "../engine/pack-config.mjs";
+import { resolvePathname } from "../engine/pathnames.mjs";
 
 /** Two exported Scenes of one place, with one pin bound to Markdown. */
 const GROUND = `---
@@ -248,4 +250,113 @@ The keep.
         const { scene } = await compileOne(null);
         expect(scene.folder).toBeNull();
     });
+});
+
+describe("asset replacement findings in Scene and Adventure output", () => {
+    it.each(["stand-in", "alternative"])(
+        "keeps the documents when the %s is unavailable",
+        async (kind) => {
+            const dir = fs.mkdtempSync(path.join(os.tmpdir(), "scene-assets-"));
+            const config = loadPackConfig();
+            const pkg = config.contentPackage;
+            const saved = {
+                packageKind: config.packageKind,
+                foundryPackage: config.foundryPackage,
+                assetRoot: config.assetRoot,
+            };
+            Object.assign(config, {
+                packageKind: "modules",
+                foundryPackage: pkg,
+                assetRoot: `modules/${pkg}/assets`,
+            });
+            const address = `${pkg}-none-image-excluded`;
+            const url = resolvePathname(`${pkg}/assets/images/excluded.webp`, config)!.foundry;
+            const record = {
+                package: pkg,
+                type: "image",
+                shortcode: "excluded",
+                address: { canonical: address },
+                asset: {
+                    path: "images/excluded.webp",
+                    license: "CC0-1.0",
+                    ai: true,
+                    ...(kind === "alternative" ?
+                        { nonAiAlternative: `${pkg}-none-image-absent` }
+                    :   {}),
+                },
+            };
+            class AssetScenes extends Scenes {
+                override async prepare() {
+                    await super.prepare();
+                    this.linkIndex = { ...this.linkIndex, assets: new Map([[address, record]]) };
+                }
+            }
+            const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+            try {
+                const content = path.join(dir, "content");
+                const scenes = path.join(dir, "scenes");
+                const adventures = path.join(dir, "adventures");
+                for (const folder of [content, scenes, adventures]) fs.mkdirSync(folder);
+                fs.writeFileSync(
+                    path.join(content, "Ground.md"),
+                    GROUND.replace(
+                        "    width: 512",
+                        `    background: { src: ${url}, offsetX: 7 }\n    foreground: { src: ${url} }\n    tokens: [{ _id: TTTTTTTTTTTTTTTT, name: Kept Token, texture: { src: ${url}, scaleX: 2 } }]\n    tiles: [{ _id: IIIIIIIIIIIIIIII, texture: { src: ${url} } }]\n    width: 512`,
+                    )
+                        .replace("maps/parchment.webp", url)
+                        .replace(
+                            "text: '#common-room', x: 256",
+                            `text: '#common-room', texture: { src: ${url}, scaleX: 3 }, x: 256`,
+                        )
+                        .replace("A room.", `A room. <img src="${url}">`),
+                );
+                fs.writeFileSync(path.join(content, "ZLoft.md"), LOFT);
+                const pack = new AssetScenes({
+                    skipDirectories: [],
+                    contentBase: content,
+                    assetsBase: path.join(dir, "assets"),
+                    dest: scenes,
+                    companionDests: { adventures },
+                });
+                await pack.compile();
+                expect(pack.errorCount).toBe(0);
+                const scene = read(scenes)["Test Ground Floor"];
+                const adventure = read(adventures)["Test Ground Floor"];
+                expect(scene).toBeDefined();
+                expect(adventure).toBeDefined();
+                expect(JSON.stringify(scene)).not.toContain(url);
+                expect(JSON.stringify(adventure)).not.toContain(url);
+                for (const emitted of [scene, adventure.scenes[0]]) {
+                    expect(emitted.background.offsetX).toBe(7);
+                    expect(emitted.background.src).toBeUndefined();
+                    expect(emitted.foreground.src).toBeUndefined();
+                    expect(emitted.levels[0].background.src).toBeUndefined();
+                    expect(emitted.tokens[0].name).toBe("Kept Token");
+                    expect(emitted.tokens[0].texture.scaleX).toBe(2);
+                    expect(emitted.tokens[0].texture.src).toBeUndefined();
+                    expect(emitted.tiles[0].texture.src).toBeUndefined();
+                    expect(emitted.notes[0].texture.src).toBeUndefined();
+                    expect(emitted.notes[0].texture.scaleX).toBe(3);
+                    expect(emitted.notes[0].x).toBe(256);
+                    expect(emitted.notes[0].entryId).toBeTruthy();
+                }
+                expect(JSON.stringify(adventure.journal)).toContain("A room.");
+                expect(adventure.scenes[0].notes).toHaveLength(1);
+                const rule =
+                    kind === "alternative" ?
+                        "compile.asset-alternative-unshipped"
+                    :   "compile.asset-stand-in-missing";
+                const findings = spy.mock.calls
+                    .map((call) => String(call[0]))
+                    .filter((line) => line.includes(rule));
+                expect(findings).toHaveLength(1);
+                expect(findings[0]).toContain("Ground.md: warning:");
+                expect(findings[0]).toContain(address);
+            } finally {
+                spy.mockRestore();
+                Object.assign(config, saved);
+                fs.rmSync(dir, { recursive: true, force: true });
+            }
+        },
+    );
 });

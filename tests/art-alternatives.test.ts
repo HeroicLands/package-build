@@ -491,7 +491,7 @@ it("never guesses a generic stand-in for a master whose declared target is unava
     });
     expect(findings).toHaveLength(1);
     expect(findings[0]).toContain("does not resolve");
-    expect(doc.img).toBe("modules/sample/images/original.svg");
+    expect(doc.img).toBeUndefined();
 });
 
 it("refuses invalid alternatives before the package stage writes output", async () => {

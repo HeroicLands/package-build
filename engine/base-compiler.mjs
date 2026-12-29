@@ -448,6 +448,8 @@ export class BasePackCompiler {
 
     /** Every picture a document can name, built once per pass. */
     #assetLookup;
+    /** @type {Set<string>} */
+    #reportedAssets = new Set();
 
     /**
      * Whether this pass's pack is the one a claimed note belongs in.
@@ -1385,30 +1387,40 @@ export class BasePackCompiler {
     }
 
     /**
-     * Write one document into a directory, named for its name and id.
+     * Annotate and sanitize the assets in a document.
      *
-     * Every asset the document references states its address on the way out,
-     * and an asset its package does not ship is drawn by that package's
-     * stand-in — see {@link module:engine/asset-references}.
-     *
-     * @param {string} dir - The destination directory.
      * @param {object} doc - The document.
-     * @param {string} [documentType] - Its Foundry document type; this pass's
-     *   own by default.
+     * @param {string} documentType - Its Foundry document type.
+     * @param {string} [file] - The source note.
+     * @returns {void}
      */
-    writeTo(dir, doc, documentType = this.docType) {
+    annotateAssets(doc, documentType, file = this.currentNote?.absPath) {
         this.#assetLookup ??= assetReferenceLookup(this.linkIndex, loadPackConfig());
-        const reported = new Set();
         annotateAssetReferences(doc, documentType, {
             lookup: this.#assetLookup,
             system: doc?._stats?.systemId ?? this.stats?.systemId,
-            report: (message, rule) => {
-                if (reported.has(message)) return;
-                reported.add(message);
-                this.errorCount++;
-                this.noteError(message, { rule });
+            report: (message, rule, address) => {
+                const key = JSON.stringify([file, address]);
+                if (this.#reportedAssets.has(key)) return;
+                this.#reportedAssets.add(key);
+                this.exceptionTracker?.registerNotes([address]);
+                if (this.exceptionTracker?.suppress({ rule, address })) return;
+                this.noteWarn(message, { file, rule });
             },
         });
+    }
+
+    /**
+     * Write one document into a directory, named for its name and id.
+     *
+     * @param {string} dir - The destination directory.
+     * @param {object} doc - The document.
+     * @param {string} [documentType] - Its Foundry document type.
+     * @param {string} [file] - The source note.
+     * @returns {void}
+     */
+    writeTo(dir, doc, documentType = this.docType, file = this.currentNote?.absPath) {
+        this.annotateAssets(doc, documentType, file);
         fs.writeFileSync(
             path.join(dir, makeFilename(doc.name, doc._id)),
             JSON.stringify(doc, null, 2),
@@ -1524,6 +1536,7 @@ export class BasePackCompiler {
      * @returns {Promise<void>}
      */
     async compile() {
+        this.#reportedAssets.clear();
         /** @type {PassStats} */
         const stats = {
             compiled: 0,

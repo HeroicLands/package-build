@@ -3129,8 +3129,8 @@ excluded by its license, or an ordinary sidecar asset, uses its package's stand-
 `<package>-none-icon-missing` or `<package>-none-image-missing` — a picture
 under `icons/` or `images/` named `missing`, human-made and licensed to ship —
 and keeps the excluded picture's address in its flag or `data-asset`. A
-package that leaves out a picture a note references and ships no stand-in of
-that type fails the build with an error at the referencing note.
+picture without a shipped stand-in or eligible declared alternative is omitted,
+and the referencing note receives a warning.
 
 #### A font is not an asset
 

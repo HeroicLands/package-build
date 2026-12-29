@@ -89,8 +89,19 @@ export class Scenes extends BasePackCompiler {
         folderResolver = () => null,
         packName,
         corpus,
+        exceptionTracker,
     }) {
-        super({ contentBase, assetsBase, dest, folderResolver, skipDirectories, packName, corpus });
+        super({
+            contentBase,
+            assetsBase,
+            dest,
+            folderResolver,
+            skipDirectories,
+            packName,
+            corpus,
+            exceptionTracker,
+            docType: "Scene",
+        });
         if (!companionDests.adventures) {
             throw new Error("Scenes compiler requires an `adventures` companion destination");
         }
@@ -204,6 +215,7 @@ export class Scenes extends BasePackCompiler {
                 key: placeKey,
                 // Named after the first map of the place to compile.
                 name,
+                file: this.currentNote?.absPath,
                 pinned: false,
                 scenes: [],
                 journal: [],
@@ -211,7 +223,11 @@ export class Scenes extends BasePackCompiler {
         }
         const entry = this.places.get(placeKey);
         entry.scenes.push(stripAdventureKeys(scene));
-        if (journal) entry.journal.push(stripAdventureKeys(journal));
+        if (journal)
+            entry.journal.push({
+                doc: stripAdventureKeys(journal),
+                file: this.currentNote?.absPath,
+            });
         if (Array.isArray(scene.notes) && scene.notes.length) entry.pinned = true;
         return scene;
     }
@@ -228,7 +244,10 @@ export class Scenes extends BasePackCompiler {
             // A scene that references nothing ships fine as a plain `scenes`
             // entry; only pins need the id-preserving import an Adventure gives.
             if (!place.pinned) continue;
-            this.writeTo(this.adventureDir, this.#buildAdventure(place), "Adventure");
+            for (const journal of place.journal) {
+                this.annotateAssets(journal.doc, "JournalEntry", journal.file);
+            }
+            this.writeTo(this.adventureDir, this.#buildAdventure(place), "Adventure", place.file);
             this.adventureCount++;
         }
     }
@@ -254,7 +273,7 @@ export class Scenes extends BasePackCompiler {
             actors: [],
             combats: [],
             items: [],
-            journal: place.journal,
+            journal: place.journal.map(({ doc }) => doc),
             scenes: place.scenes,
             tables: [],
             macros: [],

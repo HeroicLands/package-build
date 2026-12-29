@@ -1985,7 +1985,7 @@ The CLI owns environment loading and
 
 ### `engine.assetReferences`
 
-Every asset reference in a compiled document states the asset's address: an `<img>` carries `data-asset`, and a path field's address sits in `flags.<system>.assets` on the document holding it, nested to mirror the field's path. An excluded known-AI master uses its declared eligible non-AI alternative; an invalid declaration is a finding. Other exclusions use the package's stand-in. Both keep the original asset address.
+Every asset reference in a compiled document states the asset's address: an `<img>` carries `data-asset`, and a path field's address sits in `flags.<system>.assets` on the document holding it, nested to mirror the field's path. An excluded known-AI master uses its declared eligible non-AI alternative; an invalid declaration is a finding. Other exclusions use the package's stand-in. Both keep the original asset address. An unavailable replacement produces a warning and the picture is omitted.
 
 | Export                    | Signature                                                                | Returns                                   | Use it when                                                                                            |
 | ------------------------- | ------------------------------------------------------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------ |

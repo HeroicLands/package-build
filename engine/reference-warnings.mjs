@@ -49,6 +49,8 @@ export const REFERENCE_WARNING_RULES = Object.freeze(
         "asset.provenance-uncovered",
         "chargen.unresolved",
         "compile.address-field-uuid-missing",
+        "compile.asset-alternative-unshipped",
+        "compile.asset-stand-in-missing",
         "content.footnote-undefined",
         "content.footnote-unused",
         "content.run-language-unknown",

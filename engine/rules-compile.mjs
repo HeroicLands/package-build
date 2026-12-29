@@ -123,12 +123,11 @@ export const COMPILE_RULES = ownedBy(
         },
         {
             code: "compile.asset-alternative-unshipped",
-            description: "An excluded picture's human-made alternative has a shipped Foundry path.",
+            description: "An excluded picture without a shipped human-made alternative is omitted.",
         },
         {
             code: "compile.asset-stand-in-missing",
-            description:
-                "A package that leaves out a picture ships a stand-in to draw in its place.",
+            description: "An excluded picture without a shipped stand-in is omitted.",
         },
         {
             code: "compile.pack-routing-incomplete",

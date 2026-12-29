@@ -60,6 +60,8 @@ author to review.
 - `asset.provenance-uncovered`
 - `chargen.unresolved`
 - `compile.address-field-uuid-missing`
+- `compile.asset-alternative-unshipped`
+- `compile.asset-stand-in-missing`
 - `content.footnote-undefined`
 - `content.footnote-unused`
 - `content.run-language-unknown`
@@ -480,8 +482,8 @@ author to review.
 | `compile.address-field-unreadable`               | `compile`                                  | yes      | note             | An address field holds a readable address.                                                                                        |
 | `compile.address-field-uuid-missing`             | `compile`                                  | yes      | note             | An address field that emits a UUID names an item with a published Item UUID.                                                      |
 | `compile.art-type-unaccepted`                    | `compile`                                  | yes      | note             | An art field names a picture of a type the field accepts.                                                                         |
-| `compile.asset-alternative-unshipped`            | `compile`                                  | yes      | note             | An excluded picture's human-made alternative has a shipped Foundry path.                                                          |
-| `compile.asset-stand-in-missing`                 | `compile`                                  | yes      | note             | A package that leaves out a picture ships a stand-in to draw in its place.                                                        |
+| `compile.asset-alternative-unshipped`            | `compile`                                  | yes      | note             | An excluded picture without a shipped human-made alternative is omitted.                                                          |
+| `compile.asset-stand-in-missing`                 | `compile`                                  | yes      | note             | An excluded picture without a shipped stand-in is omitted.                                                                        |
 | `compile.corpus-problem`                         | `compile`                                  | yes      | note             | The corpus is free of problems that stop a note compiling.                                                                        |
 | `compile.derived-field-authored`                 | `compile`                                  | yes      | note             | A note writes no system field the build derives.                                                                                  |
 | `compile.document-id-duplicate`                  | `compile`                                  | yes      | note             | Each note compiles under its own document id.                                                                                     |
