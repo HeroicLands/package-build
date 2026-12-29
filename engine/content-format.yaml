@@ -459,6 +459,7 @@ types:
             - yield
             - borders
             - routes
+            - features
             - world.equatorialCircumferenceKm
             - world.surfaceGravityG
             - world.axialTiltDegrees

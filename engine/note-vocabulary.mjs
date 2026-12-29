@@ -94,6 +94,7 @@ import { packForType } from "./ids.mjs";
 // What a place is next to and reachable from — the two relation lists and
 // the checks that hold them to their closed sets and to each other.
 import { checkBorders, checkRoutes } from "./place-relations.mjs";
+import { FEATURES_FIELD, checkFeatures } from "./place-features.mjs";
 import { placeCoordinateCheck } from "./geo-coordinates.mjs";
 import { BORDER_FIELDS, ROUTE_FIELDS } from "./place-relation-terms.mjs";
 import {
@@ -3630,6 +3631,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                     "Journeys from this place's center — where the destination lies, how " +
                     "it is traveled, and about how many days it takes.",
             },
+            { ...FEATURES_FIELD, check: checkFeatures },
             // What a body states about itself: its size, its year, its moon.
             // Legal on a `world` or a `celestial` and nowhere else, which the
             // type's own check is what enforces.

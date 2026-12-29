@@ -191,6 +191,16 @@ export const STRUCTURED_ADDRESSES = Object.freeze([
         type: "place",
         accepts: ["place"],
     },
+    // A feature's place note, read leniently: a value that names no place stays
+    // as written, for the features check to warn about at its own key.
+    {
+        noteType: "place",
+        path: ["data", "features", "*", "shortcode"],
+        shape: "value",
+        type: "place",
+        accepts: ["place"],
+        lenient: true,
+    },
     ...["words", "register"].map((list) => ({
         noteType: "skill",
         path: ["data", list, "*", "built", "*", "language"],

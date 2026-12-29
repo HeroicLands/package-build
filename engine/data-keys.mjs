@@ -78,6 +78,8 @@ import { nearest } from "./near-miss.mjs";
  * @property {string} [label] - The infobox row label, where humanising the key
  *   reads wrongly.
  * @property {string} describe - One line, for the author-facing reference.
+ * @property {boolean} [advisory] - On a top-level field: every finding about
+ *   the field's value, at any depth, is a warning rather than an error.
  * @property {readonly InnerKeySpec[]} [fields] - Its own keys, where it is a map.
  * @property {object} [entries] - One entry, where it is a list of maps.
  * @property {object} [values] - One value, where it is a map keyed by data.
@@ -269,10 +271,13 @@ export function checkDataKeys(note, fields, { includePath = false } = {}) {
     if (!isPlainMap(data)) return [];
     const findings = [];
     const raw = note.raw ?? "";
+    // The severity of the top-level field being walked: an `advisory` field's
+    // findings are warnings.
+    let severity = "error";
     const finding = (rule, path, message, key = false, fieldPath = path) => ({
         file: note.file,
         ...positionOfFrontmatterPath(raw, path, { key }),
-        severity: "error",
+        severity,
         rule,
         ...(includePath ? { fieldPath: [...fieldPath] } : {}),
         message,
@@ -396,6 +401,7 @@ export function checkDataKeys(note, fields, { includePath = false } = {}) {
         const value = data[spec.name];
         if (value === undefined || value === null) continue;
         const path = ["data", spec.name];
+        severity = spec.advisory ? "warning" : "error";
         // A dotted group's own shape is checked here: the container check
         // reads its members' leaves and has nothing to say about the group.
         if (spec.grouped) visit(spec, value, path);

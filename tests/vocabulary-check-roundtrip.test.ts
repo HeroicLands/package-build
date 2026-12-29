@@ -198,13 +198,17 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
         }),
     },
     "place:region": {
-        covers: ["yield"],
+        covers: ["yield", "features"],
         fm: () => ({
             type: "place",
             subType: "region",
             shortcode: "vylarplain",
             data: {
                 culture: "cultureone",
+                features: [
+                    { kind: "volcano", name: { en: "Shouleth" }, shortcode: "korrath" },
+                    { kind: "salt-lake", name: { en: ["The Brine"] }, description: "A pan." },
+                ],
                 yield: [
                     { crop: "wheat", value: 12, unit: "dan", per: "mu" },
                     { crop: "grain", value: 4, unit: "sack", per: "acre", units: "cultureone" },

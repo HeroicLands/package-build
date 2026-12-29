@@ -503,6 +503,22 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
         code: "place.relation-terrain-mode",
         description: "A route crosses only terrain that its mode of travel can cross.",
     },
+    {
+        code: "place.feature-scope",
+        description: "Only a region note lists features.",
+    },
+    {
+        code: "place.feature-kind",
+        description: "A feature's kind is a lowercase slug of one or two words.",
+    },
+    {
+        code: "place.feature-name",
+        description: "A feature's name maps declared language codes to names or lists of names.",
+    },
+    {
+        code: "place.feature-shortcode",
+        description: "A feature's shortcode names a place note.",
+    },
 
     // Populations.
     {

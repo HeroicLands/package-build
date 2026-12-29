@@ -532,7 +532,7 @@ function checkDataContainer(
                 {
                     file: note.file,
                     ...positionOfFrontmatterPath(raw, ["data", ...segments]),
-                    severity: "error",
+                    severity: field.advisory ? "warning" : "error",
                     fieldPath: ["data", ...segments],
                     ...ruleFields("frontmatter.data-field-shape"),
                     message:
@@ -2131,7 +2131,9 @@ export function lintNote(
             if (note.inheritedCultureFields?.has(field.name)) continue;
             if (typeof field.check !== "function") continue;
             findings.push(
-                ...ownedFindings(field.check(note, { index, addressContext: referenceContext })),
+                ...ownedFindings(
+                    field.check(note, { index, addressContext: referenceContext, languages }),
+                ),
             );
         }
         // A check the type declares of the whole note, with the same index.
