@@ -486,7 +486,7 @@ A recipe that sets text or stamps seals, or whose script is given a font, needs 
 
 ## Findings
 
-Every problem is a finding with a rule code. A finding stops that recipe and profile only. The other recipes still render. Rule codes are listed in the [diagnostic rules](diagnostic-rules.md). None can be waived.
+Every problem is a finding with a rule code. A finding stops that recipe and profile only. The other recipes still render. A missing input or master path is a warning; the build skips that picture and keeps the other output. Rule codes are listed in the [diagnostic rules](diagnostic-rules.md). None can be waived.
 
 | Rule                                      | Raised when                                                                                       |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------- |

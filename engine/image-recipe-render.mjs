@@ -46,6 +46,7 @@ import { encodeText } from "./encoding.mjs";
 import { glyphJitter, inkInputs, sealPaste, WARP_OVERSAMPLE } from "./image-recipe-effects.mjs";
 import { cachedPinnedFontsDir } from "./fonts-pin.mjs";
 import { masterChecksum } from "./art-master-identity.mjs";
+import { referenceSeverity } from "./reference-warnings.mjs";
 import { provenanceAi } from "./art-provenance-core.mjs";
 import { fontOutlines } from "./font-outlines.mjs";
 import { imageProfile, profileAdmits } from "./image-profiles.mjs";
@@ -112,7 +113,7 @@ const SCRIPT_MAX_BUFFER = 8 * 1024 * 1024;
 function finding(recipe, profile, rule, message) {
     return {
         file: recipe.file,
-        severity: "error",
+        severity: referenceSeverity(rule),
         rule,
         message: `${recipe.address} (${profile}): ${message}`,
         address: recipe.address,

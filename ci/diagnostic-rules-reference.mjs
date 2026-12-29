@@ -60,6 +60,7 @@ export function renderDiagnosticRules(registry) {
         "and the output leaves out only the part that needs the missing target. A",
         "whole-corpus run, such as a nightly build, reports these warnings for an",
         "author to review.",
+        "`settlement.tribute-to` warns when a target is unresolved and errors when its value is invalid.",
         "",
         ...[...REFERENCE_WARNING_RULES].sort().map((code) => `- \`${code}\``),
         "",

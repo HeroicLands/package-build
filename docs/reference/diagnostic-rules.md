@@ -35,6 +35,7 @@ up, or a content table whose query fails. A warning never fails a build,
 and the output leaves out only the part that needs the missing target. A
 whole-corpus run, such as a nightly build, reports these warnings for an
 author to review.
+`settlement.tribute-to` warns when a target is unresolved and errors when its value is invalid.
 
 - `actor.item-model-documentation-unpublished`
 - `actor.item-model-unresolved`
@@ -72,6 +73,8 @@ author to review.
 - `frontmatter.field-shortcode-unresolved`
 - `frontmatter.social-tie-target-unresolved`
 - `glossary.language-unresolved`
+- `image-recipe.input-missing`
+- `image-recipe.master-path-unknown`
 - `item.model-not-item-note`
 - `item.model-unresolved`
 - `item.unique-link`
@@ -92,12 +95,14 @@ author to review.
 - `portrait.items-unresolved`
 - `see-also.address-unresolved`
 - `settlement.complete-population`
+- `settlement.duplicate-entry`
 - `settlement.reference-government`
 - `settlement.reference-holder`
 - `settlement.reference-location`
 - `settlement.reference-parents`
 - `settlement.reference-polity`
 - `settlement.territorial-ceiling`
+- `settlement.territorial-required`
 - `settlement.urban-share`
 - `table.sql-query-failed`
 - `yield.term-unresolved`

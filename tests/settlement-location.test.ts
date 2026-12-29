@@ -257,7 +257,11 @@ describe("settlement tribute links", () => {
             located("B", "fb", { tributeTo: "vale" }),
             located("C", "fc", { tributeTo: 7 }),
         ]);
-        expect(rule(findings, "settlement.tribute-to")).toHaveLength(3);
+        expect(rule(findings, "settlement.tribute-to").map((finding) => finding.severity)).toEqual([
+            "warning",
+            "warning",
+            "error",
+        ]);
     });
     it("refuses a row in another polity's list", () => {
         const other = {

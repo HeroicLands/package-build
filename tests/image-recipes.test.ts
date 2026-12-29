@@ -358,9 +358,33 @@ describe("a drawn recipe", () => {
         );
         const absent = { interpreter: "node", file: "utils/none.mjs" };
         expect(rules(drawn({ script: absent }), root)).toEqual(["image-recipe.input-missing"]);
+        const missing = validateImageRecipe(drawn({ script: absent }), {
+            file: "recipe.yaml",
+            rootDir: root,
+        });
+        expect(missing.recipe).toBeNull();
+        expect(missing.findings).toEqual([
+            expect.objectContaining({ rule: "image-recipe.input-missing", severity: "warning" }),
+        ]);
         const python = { ...drawn().script, interpreter: "python3", file: "utils/draw.py" };
         expect(rules(drawn({ script: python, requirements: "utils/none.txt" }), root)).toEqual([
             "image-recipe.input-missing",
+        ]);
+    });
+
+    it("warns once when a declared input used by the script is missing", () => {
+        const root = packageRoot();
+        const script = { interpreter: "node", file: "utils/draw.mjs", args: ["{input:seed}"] };
+        const result = validateImageRecipe(
+            drawn({ script, inputs: { seed: "utils/missing.dat" } }),
+            {
+                file: "recipe.yaml",
+                rootDir: root,
+            },
+        );
+        expect(result.recipe).toBeNull();
+        expect(result.findings).toEqual([
+            expect.objectContaining({ rule: "image-recipe.input-missing", severity: "warning" }),
         ]);
     });
 

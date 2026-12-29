@@ -957,6 +957,7 @@ export function checkSettlementTables(
                     "settlement field",
                     [...at, "tributeTo"],
                     `tributeTo ${target} names no other row of this list and no settlement note`,
+                    "warning",
                 );
             return;
         }
@@ -1274,7 +1275,7 @@ export function checkSettlementTables(
 /**
  * Fail publishing before invalid settlement facts become output.
  * @param {object[]} records - Indexed notes.
- * @param {{fileOf?: Function, foreignIndex?: Map<string, object>, foreignStubs?: Map<string, object>, rawOf?: Function, config?: object, exceptionTracker?: import("./diagnostic-rules.mjs").ExceptionTracker}} [options] - Source, configuration, dependency and exception access.
+ * @param {{fileOf?: Function, foreignIndex?: Map<string, object>, foreignStubs?: Map<string, object>, rawOf?: Function, config?: object, exceptionTracker?: import("./diagnostic-rules.mjs").ExceptionTracker, settlementWarnings?: Set<string>}} [options] - Source, configuration, dependency and exception access.
  * @returns {void}
  */
 export function assertSettlementRecords(
@@ -1286,6 +1287,7 @@ export function assertSettlementRecords(
         rawOf,
         config,
         exceptionTracker,
+        settlementWarnings,
     } = {},
 ) {
     assertSiteRecords(records, {
@@ -1433,7 +1435,24 @@ export function assertSettlementRecords(
             ),
         ];
     });
-    for (const finding of findings) if (finding.severity === "warning") emitDiagnostic(finding);
+    for (const finding of findings) {
+        if (finding.severity !== "warning") continue;
+        if (
+            settlementWarnings &&
+            ["settlement.duplicate-entry", "settlement.territorial-required"].includes(finding.rule)
+        ) {
+            const key = JSON.stringify([
+                finding.file,
+                finding.line,
+                finding.column,
+                finding.rule,
+                finding.message,
+            ]);
+            if (settlementWarnings.has(key)) continue;
+            settlementWarnings.add(key);
+        }
+        emitDiagnostic(finding);
+    }
     const errors = findings.filter((finding) => finding.severity === "error");
     if (errors.length)
         throw Object.assign(new Error(errors.map(formatDiagnostic).join("\n")), {

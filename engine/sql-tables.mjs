@@ -2123,6 +2123,7 @@ export async function prepareInlineSqlExpressions(db, sources) {
  * @param {object[]} [opts.all=records] - Complete records for lexical lineage
  *   traversal through providers outside the surface's audience.
  * @param {import("./diagnostic-rules.mjs").ExceptionTracker | import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] - Shared run-scoped exception participant for the derived sections' findings.
+ * @param {Set<string>} [opts.settlementWarnings] - Warnings already emitted in this session.
  * @returns {Promise<{sections: Map<string, string>, views: Set<string>,
  *   derived: Map<string, Map<string, string>>,
  *   lexical: Map<string, import("./lexical-sections.mjs").LexicalSection[]>,
@@ -2147,6 +2148,7 @@ export async function generatedSectionsFor(
         audience = "public",
         includeGm = false,
         exceptionTracker,
+        settlementWarnings,
     } = {},
 ) {
     const notes = records.filter((record) => isNoteRecord(record));
@@ -2166,6 +2168,7 @@ export async function generatedSectionsFor(
             audience,
             includeGm,
             exceptionTracker,
+            settlementWarnings,
         });
     const answers = new Map();
     const views =
@@ -2474,6 +2477,7 @@ export function assertSqlMode(sqlMode) {
  *   other note's. The queries still read the whole corpus.
  * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [opts.sqlTimings] - Per-query SQL accounting.
  * @param {import("./diagnostic-rules.mjs").ExceptionTracker | import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] - Shared run-scoped exception participant for the generated sections' findings.
+ * @param {Set<string>} [opts.settlementWarnings] - Warnings already emitted in this session.
  * @param {SqlMode} [opts.sqlMode="answer"] - `answer` runs every query.
  *   `skip` without `sqlNotes` is a check build's preparation: no database is opened, no fence or
  *   inline query is answered and no event view is generated. Each fence that
@@ -2502,6 +2506,7 @@ export async function prepareTreeSqlTables(
         only,
         sqlTimings,
         exceptionTracker,
+        settlementWarnings,
         sqlMode = "answer",
         sqlNotes,
     } = {},
@@ -2585,6 +2590,7 @@ export async function prepareTreeSqlTables(
         includeGm: audience === "all" && populationAudience === "public",
         only,
         exceptionTracker,
+        settlementWarnings,
     });
     if (
         !sources.length &&

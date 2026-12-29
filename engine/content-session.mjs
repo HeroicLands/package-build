@@ -51,6 +51,7 @@ import { encodeAddresses } from "./address-values.mjs";
  * @property {ReturnType<typeof loadForeignIndexes>} foreign
  * @property {ContentSyntax} syntax
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} exceptionStage
+ * @property {Set<string>} settlementWarnings - Warnings already emitted in this session.
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} indexExceptionStage
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} sqlExceptionStage
  * @property {import("./sql-tables.mjs").SqlMode} sqlMode - `skip` in a check build, whose preparations answer only explicitly selected notes.
@@ -320,7 +321,9 @@ async function createContentSessionInternal(
         else timings.hit(key);
         return prepared.get(key);
     };
+    const settlementWarnings = new Set();
     const session = {
+        settlementWarnings,
         timings,
         config,
         contentBase: tree,
@@ -385,6 +388,7 @@ async function createContentSessionInternal(
                         exceptionTracker:
                             sqlExceptionStage ?? indexExceptionStage ?? exceptionStage,
                         sqlTimings,
+                        settlementWarnings,
                         sqlMode,
                         sqlNotes,
                         database: async () => {
@@ -455,6 +459,7 @@ async function createContentSessionInternal(
                     sqlMode,
                     sqlNotes,
                     exceptionTracker: indexExceptionStage,
+                    settlementWarnings,
                     deferReferences: true,
                     deferPageLists: true,
                 }),
@@ -475,6 +480,7 @@ async function createContentSessionInternal(
                     foreignStubs: foreign.stubs,
                     config,
                     exceptionTracker: exceptionStage,
+                    settlementWarnings,
                 });
                 const tables = {};
                 for (const audience of ["public", "all"])

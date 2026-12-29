@@ -2482,6 +2482,7 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
     }
     session?.assertContext({ config: resolved, contentBase: tree });
     const parsed = session?.parsed ?? new Map();
+    const settlementWarnings = session?.settlementWarnings ?? new Set();
     const records =
         session?.records ??
         publicationIndexRecordsFor({ contentBase: tree, config: resolved, parsed });
@@ -2496,6 +2497,7 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
                 records,
                 parsed,
                 foreign,
+                settlementWarnings,
             });
     publicationProblems([...bodies.referenceFindings, ...bodies.pageListFindings]);
     const { expandedBodies, foundryBodies } = bodies;
@@ -2508,6 +2510,7 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
         foundryBodies,
         syntax: session?.syntax,
         exceptionTracker: session?.indexExceptionStage,
+        settlementWarnings,
         sqlMode: session?.sqlMode ?? "answer",
     };
     preparedPublications.add(publication);
@@ -2528,6 +2531,7 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
  * @param {Function} [options.prepareAudience] - Cached SQL preparation by audience.
  * @param {import("./sql-tables.mjs").SqlMode} [options.sqlMode="answer"] - The SQL mode of every pass, including the one `prepareAudience` does not cover; `skip` answers SQL only for `sqlNotes`.
  * @param {readonly string[]} [options.sqlNotes] - Note files whose SQL is answered in a check build, including the mixed-audience pass.
+ * @param {Set<string>} [options.settlementWarnings] - Warnings already emitted in this session.
  * @param {boolean} [options.deferReferences=false] - Return note-local reference findings for the compiler to report; SQL and other failures remain fatal.
  * @param {boolean} [options.deferPageLists=false] - Return page-list findings for native per-note reporting; SQL and other table failures remain fatal.
  * @param {import("./exception-run.mjs").ExceptionStage} [options.exceptionTracker] - Shared index exception participant.
@@ -2545,6 +2549,7 @@ export async function preparePublicationBodies({
     sqlMode = "answer",
     sqlNotes,
     exceptionTracker,
+    settlementWarnings,
     deferReferences = false,
     deferPageLists = false,
 }) {
@@ -2575,6 +2580,7 @@ export async function preparePublicationBodies({
         foreignStubs: foreign.stubs,
         config: resolved,
         exceptionTracker,
+        settlementWarnings,
     });
     // Dynamic import keeps SQL preparation out of the synchronous reader's import cycle.
     const { prepareTreeSqlTables } = await import("./sql-tables.mjs");
@@ -2613,6 +2619,7 @@ export async function preparePublicationBodies({
                     foreignStubs: foreign.stubs,
                     syntax,
                     exceptionTracker,
+                    settlementWarnings,
                     sqlMode,
                     sqlNotes,
                 });
@@ -2867,6 +2874,7 @@ export async function preparePublicationBodies({
  * A captured source context, consumed without mutation by the synchronous emitter.
  * @typedef {object} PreparedContentIndex
  * @property {import("./exception-run.mjs").ExceptionStage} [exceptionTracker] - Shared index exception participant.
+ * @property {Set<string>} settlementWarnings - Warnings already emitted in this session.
  * @property {object} config - The exact resolved configuration for preparation.
  * @property {string} contentBase - The absolute captured source root.
  * @property {object[]} records - Complete index records, including hidden providers.
@@ -3046,6 +3054,7 @@ export function emitContentIndex({ contentBase, outDir, config, publication, che
         foreignStubs: loadForeignIndexes(resolved, [contentPackage]).stubs,
         config: resolved,
         exceptionTracker: publication?.exceptionTracker,
+        settlementWarnings: publication?.settlementWarnings,
     });
     const notes = records.filter(isNoteRecord);
     const needsPreparation =

@@ -349,7 +349,21 @@ describe("the records that stand for recipes", () => {
             recipes.filter((recipe: any) => recipe.kind === "composed"),
             { identified: new Map(), assetsBase: config.paths.assets },
         );
-        expect(unknown.findings[0]).toMatchObject({ rule: "image-recipe.master-path-unknown" });
+        expect(unknown.findings[0]).toMatchObject({
+            rule: "image-recipe.master-path-unknown",
+            severity: "warning",
+        });
+        const available = recipesFor(config, { identified: new Map() });
+        expect(available.recipes.every((recipe: any) => recipe.kind !== "composed")).toBe(true);
+        expect(available.records.some((record: any) => record.shortcode === "door")).toBe(false);
+        const rendered = await renderRecipeSet("foundry", {
+            config,
+            recipes: available.recipes,
+            identified: new Map(),
+            outDir: path.join(root, "out"),
+        });
+        expect(rendered.findings).toEqual([]);
+        expect([...rendered.files.keys()]).toEqual(["sample-none-image-mark"]);
         const changed = new Map(
             [...found.identified].map(([key, entry]: [string, any]) => [
                 key,
@@ -362,6 +376,7 @@ describe("the records that stand for recipes", () => {
         );
         expect(mismatch.findings[0]).toMatchObject({
             rule: "image-recipe.master-checksum-mismatch",
+            severity: "error",
         });
         expect(reference).toContain("#sha256:");
     });

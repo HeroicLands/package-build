@@ -36,6 +36,7 @@ import { readCanonicalKey } from "./address.mjs";
 import { parseMasterReference } from "./art-master-identity.mjs";
 import { IMAGE_PROFILE_NAMES } from "./image-profiles.mjs";
 import { MAX_LONG_EDGE, MIN_LONG_EDGE } from "./image-sizes.mjs";
+import { referenceSeverity } from "./reference-warnings.mjs";
 
 /** The extensions a recipe file may have. */
 const RECIPE_EXTENSIONS = new Set([".yaml", ".yml", ".json"]);
@@ -138,7 +139,7 @@ const PLAIN_PLACEHOLDERS = Object.freeze(["output", "width", "height", "profile"
  *
  * @typedef {object} RecipeFinding
  * @property {string} file - The recipe file, or the directory read.
- * @property {"error"} severity - Always `error`.
+ * @property {"error"|"warning"} severity - The finding severity.
  * @property {string} rule - The `image-recipe.*` rule code.
  * @property {string} message - What is wrong, with the recipe's address when known.
  * @property {string} [address] - The recipe's address, when it has one.
@@ -359,7 +360,7 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
     const add = (rule, message) =>
         findings.push({
             file,
-            severity: "error",
+            severity: referenceSeverity(rule),
             rule,
             message: address ? `${address}: ${message}` : message,
             ...(address ? { address } : {}),
@@ -552,6 +553,7 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
     } else {
         const script = value.script === undefined ? undefined : mapping(value.script, "script");
         const inputs = {};
+        const inputNames = new Set();
         const fonts = [];
         if (value.inputs !== undefined) {
             const declared = mapping(value.inputs, "inputs");
@@ -563,6 +565,7 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
                     );
                     continue;
                 }
+                inputNames.add(inputName);
                 const checked = insidePath(file_, `inputs.${inputName}`);
                 if (checked !== undefined) inputs[inputName] = checked;
             }
@@ -599,7 +602,7 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
                     for (const [, kindName, argument] of arg.matchAll(PLACEHOLDER)) {
                         const known =
                             argument === undefined ? PLAIN_PLACEHOLDERS.includes(kindName)
-                            : kindName === "input" ? Object.hasOwn(inputs, argument)
+                            : kindName === "input" ? inputNames.has(argument)
                             : kindName === "font" ? fonts.includes(argument)
                             : false;
                         if (!known)

@@ -364,6 +364,7 @@ describe("a composed recipe", () => {
         expect(result.findings).toEqual([
             expect.objectContaining({
                 rule: "image-recipe.master-path-unknown",
+                severity: "warning",
                 address: "demo-none-image-door",
             }),
         ]);

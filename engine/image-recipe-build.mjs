@@ -46,6 +46,7 @@ import { encodingsFromRecords } from "./encoding-notes.mjs";
 import { renderImageRecipes } from "./image-recipe-render.mjs";
 import { loadConfiguredImageRecipes } from "./image-recipes.mjs";
 import { renderedSize } from "./image-sizes.mjs";
+import { referenceSeverity } from "./reference-warnings.mjs";
 import { resolveScriptFonts } from "./script-fonts.mjs";
 
 /** The subject of a picture a drawn recipe makes. */
@@ -190,7 +191,7 @@ export function recipeAssetRecords(recipes, { identified, assetsBase, config = {
         const stop = (rule, message) =>
             findings.push({
                 file: recipe.file,
-                severity: "error",
+                severity: referenceSeverity(rule),
                 rule,
                 message: `${recipe.address}: ${message}`,
                 address: recipe.address,
@@ -288,7 +289,14 @@ export function recipesFor(config, { identified, assetsBase } = {}) {
         config,
     });
     return {
-        recipes: loaded.recipes,
+        recipes: loaded.recipes.filter(
+            (recipe) =>
+                !made.findings.some(
+                    (finding) =>
+                        finding.rule === "image-recipe.master-path-unknown" &&
+                        finding.address === recipe.address,
+                ),
+        ),
         records: made.records,
         findings: [...loaded.findings, ...made.findings],
     };
