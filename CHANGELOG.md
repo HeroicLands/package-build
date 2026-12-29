@@ -1,5 +1,9 @@
 # @heroiclands/package-build
 
+## 25.13.35
+
+A region note may list its named features in `data.features`, and every problem with that list is a warning.
+
 ## 25.13.34
 
 **Content and notes**
