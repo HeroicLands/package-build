@@ -294,7 +294,6 @@ function finishExceptionStages(run, stages) {
 }
 const CONTENT_CONFIG = Symbol("content configuration");
 const PREPARATION_REPORTED = Symbol("preparation reported");
-const CURRENCY_WARNINGS_REPORTED = Symbol("currency warnings reported");
 const REPORTED_FAILURES = Symbol("reported preparation failures");
 
 /**
@@ -1733,7 +1732,6 @@ function lintCommand() {
                 if (localRun && argv.root === undefined && argv.references !== false)
                     finishExceptionStages(localRun, ["sql", "lint"]);
                 const errors = reportFindings(findings, {});
-                if (argv.references === true) argv[CURRENCY_WARNINGS_REPORTED] = true;
                 if (errors) {
                     log.error(`${findings.length} finding(s) across ${addresses.notes} note(s).`);
                     process.exitCode = 1;
@@ -4326,7 +4324,6 @@ function packageCommand() {
                             config,
                             session: argv[CONTENT_SESSION],
                             reportPreparation: !argv[PREPARATION_REPORTED],
-                            reportCurrencyWarnings: !argv[CURRENCY_WARNINGS_REPORTED],
                         });
                     case "clean":
                         return await cleanPacks({

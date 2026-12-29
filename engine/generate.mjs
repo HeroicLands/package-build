@@ -31,9 +31,6 @@
  * The HeroicLands vault is not a build input for SoHL content.
  */
 
-import { buildLinkIndex } from "./content-links.mjs";
-import { checkPolityCurrency } from "./currencies.mjs";
-import { settlementNoteAddress } from "./settlement-tables.mjs";
 import { populationJournalPlan, resolvePopulationReference } from "./population-journals.mjs";
 import { noteAddressContext, decodeNoteAddresses } from "./note-addresses.mjs";
 import { GENERATED_DRAWING_DIR } from "./generated-sections.mjs";
@@ -783,7 +780,6 @@ async function stageGeneratedDrawings(records, config) {
  *   directory.
  * @param {import("./content-session.mjs").ContentSession} [opts.session] - Same configuration, root and scope as this generation.
  * @param {import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] - Shared compilation participant.
- * @param {boolean} [opts.reportCurrencyWarnings=true] - Emit currency warnings unless lint already reported them.
  * @param {boolean} [opts.reportPreparation=true] - Emit shared preparation findings; false when already reported by the caller.
  * @returns {Promise<number>} Total error count across the generated packs.
  * @throws {Error} If the configured Foundry package id has drifted from the
@@ -795,7 +791,6 @@ export async function generatePacksJson({
     session,
     exceptionTracker = session?.exceptionStage,
     reportPreparation = true,
-    reportCurrencyWarnings = true,
 } = {}) {
     assertPrivateArtRoots(privateArtRoots(config), [
         ...(!fs.existsSync(config.paths.packJson) ? [config.paths.packJson] : []),
@@ -866,22 +861,6 @@ export async function generatePacksJson({
         warnings: corpusWarnings,
         session,
     });
-    const currencyIndex = buildLinkIndex(contentBase, {
-        config,
-        skipDirectories: config.skipDirectories,
-        records: corpus.records,
-        parsed: corpus.parsed,
-        foreign: corpus.foreign,
-    });
-    for (const note of currencyIndex.notes) {
-        const address =
-            note.address == null ? null : settlementNoteAddress(note, config.contentPackage);
-        for (const finding of checkPolityCurrency(note, { index: currencyIndex })) {
-            if (finding.severity !== "warning") continue;
-            if (address && exceptionTracker?.suppress({ rule: finding.rule, address })) continue;
-            if (reportCurrencyWarnings) emitDiagnostic(finding);
-        }
-    }
     populationJournalPlan(corpus.records, {
         router,
         config,

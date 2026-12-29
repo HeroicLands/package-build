@@ -66,7 +66,6 @@ import { loadPackConfig } from "./pack-config.mjs";
  *     into, one subdirectory per pack. Defaults to the configured stage.
  * @param {string} [opts.packName]       Restrict the run to a single pack.
  * @param {import("./content-session.mjs").ContentSession} [opts.session] - Captured context shared with other operations.
- * @param {boolean} [opts.reportCurrencyWarnings=true] - Emit currency warnings unless lint already reported them.
  * @param {boolean} [opts.reportPreparation=true] - Emit shared preparation findings unless the caller already reported them.
  * @throws {Error} If pack JSON generation reported any error. Packs compiled
  *     from incomplete or empty JSON ship blank or short compendiums, and the
@@ -86,7 +85,6 @@ export async function compilePacks({
     packName,
     session,
     reportPreparation = true,
-    reportCurrencyWarnings = true,
 } = {}) {
     session?.assertContext({
         config,
@@ -122,7 +120,6 @@ export async function compilePacks({
                 config,
                 session,
                 reportPreparation,
-                reportCurrencyWarnings,
             }),
         );
         if (errors > 0) {
