@@ -108,6 +108,7 @@ import {
 import { findHardcodedText, findTemplateSyntaxErrors } from "../templates.mjs";
 import { checkBundleLoading } from "../bundle.mjs";
 import { packRelease } from "../release.mjs";
+import { assertNotCheckBuild } from "../engine/check-build.mjs";
 import { writeManifest } from "../manifest.mjs";
 import { deployStage, resolveStage } from "../deploy.mjs";
 import {
@@ -1711,6 +1712,10 @@ function deployCommand() {
                 ),
         handler: handler(async (args) => {
             const config = loadPackageBuildConfig();
+            assertNotCheckBuild("deploy", [
+                path.join(config.rootDir, "build"),
+                path.dirname(path.resolve(config.rootDir, config.stageDir)),
+            ]);
 
             await loadEnvironment(config);
 

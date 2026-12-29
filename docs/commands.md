@@ -1378,6 +1378,10 @@ Reads the staged package and (for the book) the content tree; writes
 `<artifact>.zip` and, unless skipped, the website image ZIP with its checksum
 and the book, all under `build/dist`.
 
+The command refuses output from a check build. When `build/CHECK-BUILD` or
+`<paths.contentIndex>/CHECK-BUILD` exists, it fails before it reads the stage
+(see [`package-build content check`](#package-build-content-check)).
+
 **OPTIONS**
 
 | Option             | Type    | Default | Description                                                                                       |
@@ -1388,7 +1392,7 @@ and the book, all under `build/dist`.
 **EXIT STATUS**
 
 1 on any thrown error (an unstaged package, a manifest that advertises a
-metadata file the content index never wrote). Otherwise 0 — book findings
+metadata file the content index never wrote, output stamped as a check build). Otherwise 0 — book findings
 are reported on stderr but do not fail the release.
 
 **EXAMPLES**
@@ -1427,6 +1431,10 @@ deploy is staged and swapped rather than written in place, because a running
 Foundry holds its LevelDB packs open and a replacement written underneath it
 corrupts them. `.env.local` and `.env` are loaded first. Reads
 `packageBuild.stageDir`; writes into the stage's data directory.
+
+The command refuses a stage from a check build. When `build/CHECK-BUILD` or a
+`CHECK-BUILD` file beside the stage exists, it fails before it copies anything
+(see [`package-build content check`](#package-build-content-check)).
 
 Once the new tree is in place, the previous one — renamed aside to
 `<id>.old-<pid>` — is removed, along with any `<id>.old-<pid>` an earlier
@@ -2005,6 +2013,10 @@ before a surrounding workflow starts as well,
 so failures before the command starts cannot expose an earlier run's index.
 Never restore the marker or resolved indexes from a cache.
 
+The command removes `build/CHECK-BUILD`, the stamp a
+[check build](#package-build-content-check) leaves, once it has cleared its
+outputs.
+
 Preparation failure blocks publication and compilation but preserves useful
 independent lint and link findings. Calendar or asset failure blocks compilation;
 ordinary lint or link findings do not block an otherwise valid compile. Pack
@@ -2165,6 +2177,94 @@ package-build content build --calendaria-version 1.4.2
 
 `package-build content run`, `package-build content-index`, `package-build calendars`,
 `package-build assets`, `package-build package compile`.
+
+### `package-build content check`
+
+**NAME**
+
+Run the complete content build without answering SQL tables, and mark the
+output as a check build.
+
+**SYNOPSIS**
+
+```text
+package-build content check --calendaria-version <version>
+```
+
+**DESCRIPTION**
+
+The check build runs the operations of
+[`package-build content build`](#package-build-content-build) in the same
+order: publication, calendars, asset staging, lint, link checks and pack
+compilation. It answers no SQL query. It does not take `--guard`,
+`--sql-timings` or `--sql-timings-file`, and it does not run under a
+coordinated exception run. It is meant for a pull request, which needs the
+content index and every consistency check but no releasable output.
+
+- **No database is loaded.** Neither audience's SQL database is opened, so no
+  `sql` fence, inline SQL expression or event view is answered, and no fence
+  is asked again over the relation that includes stubs.
+- **Each fence becomes a placeholder.** Where a fence's table would be, the
+  expanded body holds the line `*Table skipped in a check build.*`. A fence
+  with a problem of its own, such as an unknown attribute or a file reference,
+  still reports it.
+- **An inline SQL expression reads as the number 0**, so the sentence around
+  it still renders. An expression that expects text from the query sees a
+  number instead.
+- **Generated sections still run.** The derived lists, such as the places a
+  note governs, read the records rather than the database. The dictionary and
+  terms sections and page lists are prepared too. Event views are left out,
+  because finding their rows needs the database.
+
+A check build therefore cannot report `table.sql-empty`, a query the database
+refuses, or any other finding that needs a fence's rows. The headings that an
+answered `_section` fence or an event view would add are absent, so their
+anchors are missing from the index. A note whose body is only an
+`allow-empty` fence is a stub in `content build` but not in a check build,
+because the placeholder line gives it a body. Every other finding is reported
+as `content build` reports it, including those of the pack compile.
+
+The `sql` exception stage does not finish, so the command audits no exception
+entry whose rule `sql` owns. Nearly every rule is owned by all five stages, so
+most exception entries are not audited in a check build. Only entries for rules
+that `links` or `compile` owns alone are audited. The other four stages finish
+as they do in `content build`.
+
+**The check stamp**
+
+The command writes `build/CHECK-BUILD` before it clears any output, and
+`<paths.contentIndex>/CHECK-BUILD` beside the index. Each file says that the
+output is a check build and is not valid for release. These commands refuse to
+run while a stamp is present:
+
+- `package-build release`
+- `package-build deploy <stage>`
+
+A complete `content build` removes both stamps. `package-build content-index`
+removes the one beside the index. `.publication-ready` is written as in
+`content build`, so a later index consumer can read the check build's index.
+
+**OPTIONS**
+
+| Option                 | Type   | Default  | Description                            |
+| ---------------------- | ------ | -------- | -------------------------------------- |
+| `--calendaria-version` | string | required | Calendaria import version, e.g. 1.4.2. |
+
+**EXIT STATUS**
+
+0 when every operation succeeds. 1 when arguments, preparation or any build
+operation fails. A check build that passes is still not valid for release.
+
+**EXAMPLES**
+
+```bash
+package-build deps fetch
+package-build content check --calendaria-version 1.4.2
+```
+
+**SEE ALSO**
+
+`package-build content build`, `package-build release`.
 
 ### `package-build content run <targets..>`
 

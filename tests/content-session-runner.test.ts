@@ -460,6 +460,43 @@ describe("the complete content build", () => {
     );
 
     it(
+        "runs a check build that compiles, stamps its output and is refused by release and deploy",
+        async () => {
+            const input = buildRepo();
+            const stamp = path.join(input.root, "build", "CHECK-BUILD");
+            const indexStamp = path.join(input.config.paths.contentIndex, "CHECK-BUILD");
+            const check = run(input, "content", "check", "--calendaria-version", "1.4.2");
+            expect(check.status, check.output).toBe(0);
+            expect(check.output).toContain("Check build: SQL tables were not answered");
+            expect(fs.readFileSync(stamp, "utf8")).toMatch(/not valid for release/);
+            expect(fs.existsSync(indexStamp)).toBe(true);
+            expect(fs.existsSync(input.config.paths.packJson)).toBe(true);
+            const pages = JSON.stringify(await nativeContents(input));
+            expect(pages).toContain("Table skipped in a check build.");
+            expect(check.reads).toEqual(
+                Object.fromEntries([...input.files.keys()].map((file) => [file, 1])),
+            );
+            for (const args of [
+                ["release", "--no-pdf", "--no-website-images"],
+                ["deploy", "dev"],
+            ]) {
+                const refused = run(input, ...args);
+                expect(refused.status, refused.output).toBe(1);
+                expect(refused.output).toContain("refused");
+                expect(refused.output).toContain("check build");
+            }
+            const build = run(input, "content", "build", "--calendaria-version", "1.4.2");
+            expect(build.status, build.output).toBe(0);
+            expect(fs.existsSync(stamp)).toBe(false);
+            expect(fs.existsSync(indexStamp)).toBe(false);
+            expect(JSON.stringify(await nativeContents(input))).not.toContain(
+                "Table skipped in a check build.",
+            );
+        },
+        subprocessTimeout(4),
+    );
+
+    it(
         "validates the build grammar before reading sources",
         () => {
             const input = buildRepo();
@@ -467,6 +504,8 @@ describe("the complete content build", () => {
                 ["content", "build"],
                 ["content", "build", "index", "--calendaria-version", "1.4.2"],
                 ["content", "build", "--calendaria-version", "wrong"],
+                ["content", "check"],
+                ["content", "check", "--calendaria-version", "wrong"],
             ]) {
                 const result = run(input, ...args);
                 expect(result.status, result.output).toBe(1);

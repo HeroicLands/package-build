@@ -18,6 +18,26 @@ import { insertDeclaredSections } from "./declared-sections.mjs";
 import { insertLexicalSections } from "./lexical-sections.mjs";
 
 /**
+ * The key a check build's SQL preparation sets on the result of a fence it did
+ * not run. A symbol keeps the state out of every result a query or a serialized
+ * value can produce, so only a preparation in the `skip` SQL mode reaches it.
+ * @type {unique symbol}
+ */
+export const SKIPPED_SQL = Symbol("SQL fence skipped in a check build");
+
+/** The line a check build writes where a skipped SQL fence's table would be. */
+export const SKIPPED_SQL_PLACEHOLDER = "*Table skipped in a check build.*";
+
+/**
+ * The result a check build's SQL preparation records for a fence it does not run.
+ * @param {{allowEmpty?: boolean}} block - The fence, from `findSqlBlocks`.
+ * @returns {{[SKIPPED_SQL]: true, allowEmpty: boolean}} The skipped result.
+ */
+export function skippedSqlResult(block) {
+    return { [SKIPPED_SQL]: true, allowEmpty: Boolean(block?.allowEmpty) };
+}
+
+/**
  * Replace prepared SQL fences and page lists with Markdown while retaining
  * source lines.
  *
@@ -31,6 +51,9 @@ import { insertLexicalSections } from "./lexical-sections.mjs";
  *   Prepared results. `keepUnprepared` keeps a directive without prepared
  *   output as its source, where a surface shows the author their own text, in
  *   place of withholding it.
+ * A fence whose result carries {@link SKIPPED_SQL} was not run, because the
+ * preparation belongs to a check build. It becomes the one line
+ * {@link SKIPPED_SQL_PLACEHOLDER} and reports nothing.
  * A note's generated sections — see {@link module:engine/generated-sections} —
  * are appended to the body first, from the `generated` text the preparation
  * set on its results, and expanded with it. Automatic lexical lists, carried
@@ -165,6 +188,13 @@ export function expandContentTables(
             continue;
         }
         const prepared = sqlTables?.[sqlOrdinal++];
+        if (close < lines.length && prepared?.[SKIPPED_SQL] === true) {
+            if (out.length && out.at(-1).trim()) emit("", i, true);
+            emit(`${indent}${SKIPPED_SQL_PLACEHOLDER}`, i, true);
+            if (close + 1 < lines.length && lines[close + 1].trim()) emit("", i, true);
+            i = close;
+            continue;
+        }
         // A query the database refused is a warning, and the table is left
         // out: nothing half-built reaches the page.
         if (close < lines.length && prepared?.rule === "table.sql-query-failed") {

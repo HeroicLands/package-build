@@ -60,6 +60,7 @@ import { encodeAddresses } from "./address-values.mjs";
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} exceptionStage
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} indexExceptionStage
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} sqlExceptionStage
+ * @property {import("./sql-tables.mjs").SqlMode} sqlMode - `skip` in a check build, whose preparations open no database and answer no query.
  * @property {(options?: ContentSessionContext) => void} assertContext
  * @property {(audience?: "all"|"public") => ReturnType<typeof sql.prepareTreeSqlTables>} sqlTables
  * @property {() => ReturnType<typeof sql.prepareLinkSqlTables>} linkTables
@@ -111,6 +112,7 @@ export function registerExceptionNotes(stage, records) {
  * @param {import("./exception-run.mjs").ExceptionStage} [options.indexExceptionStage] - Shared index exception participant.
  * @param {import("./exception-run.mjs").ExceptionStage} [options.sqlExceptionStage] - Shared `sql` table exception participant; the index participant, then the compilation participant, when absent.
  * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [options.sqlTimings] - Per-query SQL accounting; absent, queries are not timed.
+ * @param {import("./sql-tables.mjs").SqlMode} [options.sqlMode="answer"] - `skip` makes every preparation a check build's: no database is loaded, no fence or inline query is answered, no event view is generated and no stub comparison runs.
  * @param {{root: string, scratch: string}[]} [archives] The read-only roots of the expanded archives, each with a private directory for derived inputs.
  * @returns {Promise<ContentSession>} Captured sources and lazy prepared views; dispose after use.
  */
@@ -127,9 +129,11 @@ async function createContentSessionInternal(
         exceptionStage,
         indexExceptionStage,
         sqlExceptionStage,
+        sqlMode = "answer",
     } = {},
     archives,
 ) {
+    sql.assertSqlMode(sqlMode);
     if (config.art?.archives?.length && !archives) {
         const { openArtArchive } = await import("./art-archive.mjs");
         const opened = [];
@@ -160,6 +164,7 @@ async function createContentSessionInternal(
                     exceptionStage,
                     indexExceptionStage,
                     sqlExceptionStage,
+                    sqlMode,
                 },
                 opened.map(({ root, scratch }) => ({ root, scratch })),
             );
@@ -334,6 +339,7 @@ async function createContentSessionInternal(
         exceptionStage,
         indexExceptionStage,
         sqlExceptionStage,
+        sqlMode,
         /** Refuse a stale capture after any build phase changes an input. */
         assertUnchanged() {
             active();
@@ -377,6 +383,7 @@ async function createContentSessionInternal(
                         exceptionTracker:
                             sqlExceptionStage ?? indexExceptionStage ?? exceptionStage,
                         sqlTimings,
+                        sqlMode,
                         database: async () => {
                             active();
                             if (!sqlScope) {
@@ -442,6 +449,7 @@ async function createContentSessionInternal(
                     router,
                     syntax,
                     prepareAudience: (audience) => session.sqlTables(audience),
+                    sqlMode,
                     exceptionTracker: indexExceptionStage,
                     deferReferences: true,
                     deferPageLists: true,

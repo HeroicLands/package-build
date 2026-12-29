@@ -18,6 +18,8 @@ The generated project includes a homepage, website and book targets, npm scripts
 
 Build indexes, calendars, staged assets and packs together with `package-build content build --calendaria-version 1.4.2`. The [complete content build](docs/commands.md#package-build-content-build) shares one source capture across publication, lint, links and compilation and reports each build stage's time.
 
+`package-build content check --calendaria-version 1.4.2` runs the same build without answering SQL tables, for a pull request. The [check build](docs/commands.md#package-build-content-check) stamps its output, and `release` and `deploy` refuse it.
+
 Run selected content operations together with `package-build content run index lint links compile`. The [shared content command](docs/commands.md#package-build-content-run-targets) captures one source tree for the selected checks and outputs; standalone commands remain available.
 
 Render one note to the body HTML its site page carries with

@@ -149,6 +149,7 @@ import { assetAddressIndex } from "./art-fields.mjs";
 import { namedImages } from "./art-naming.mjs";
 import { embedRole } from "./content-embeds.mjs";
 import { expandContentTables } from "./content-tables.mjs";
+import { clearCheckBuildMarker, writeCheckBuildMarker } from "./check-build.mjs";
 import {
     codeRegions,
     FENCE_LINE,
@@ -2510,6 +2511,7 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
         foundryBodies,
         syntax: session?.syntax,
         exceptionTracker: session?.indexExceptionStage,
+        sqlMode: session?.sqlMode ?? "answer",
     };
     preparedPublications.add(publication);
     return publication;
@@ -2527,6 +2529,7 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
  * @param {object} [options.router] - Destination router.
  * @param {Function} [options.syntax] - Captured syntax scanner.
  * @param {Function} [options.prepareAudience] - Cached SQL preparation by audience.
+ * @param {import("./sql-tables.mjs").SqlMode} [options.sqlMode="answer"] - The SQL mode of every pass, including the one `prepareAudience` does not cover; `skip` answers no query.
  * @param {boolean} [options.deferReferences=false] - Return note-local reference findings for the compiler to report; SQL and other failures remain fatal.
  * @param {boolean} [options.deferPageLists=false] - Return page-list findings for native per-note reporting; SQL and other table failures remain fatal.
  * @param {import("./exception-run.mjs").ExceptionStage} [options.exceptionTracker] - Shared index exception participant.
@@ -2541,6 +2544,7 @@ export async function preparePublicationBodies({
     router,
     syntax,
     prepareAudience,
+    sqlMode = "answer",
     exceptionTracker,
     deferReferences = false,
     deferPageLists = false,
@@ -2610,6 +2614,7 @@ export async function preparePublicationBodies({
                     foreignStubs: foreign.stubs,
                     syntax,
                     exceptionTracker,
+                    sqlMode,
                 });
         const usesProjection = (record) =>
             (audience === "all" && populationAudience === "public") ||
@@ -2869,6 +2874,7 @@ export async function preparePublicationBodies({
  * @property {Map<string, {markdown: string, lineMap: Array<{line: number, generated: boolean}>, generatedFrom?: number}>} expandedBodies - Public-population bodies with static declarations for private expression headings.
  * @property {Map<string, {markdown: string, source: string, lineMap: Array<{line: number, generated: boolean}>, generatedFrom?: number, file: string, bodyLine?: number, referenceName?: (target:string)=>string|undefined, publicAnchors?: Map<string,number>, publicBody?: object}>} foundryBodies - Native bodies and captured source provenance in the destination audience, used only for target identity.
  * @property {import("./content-session.mjs").ContentSyntax} [syntax] - Session-local exact-text scanner projections.
+ * @property {import("./sql-tables.mjs").SqlMode} [sqlMode] - `skip` when the bodies come from a check build, which answers no SQL query.
  */
 
 /** Update owned copies from an actual output body, retaining authored locations and events. */
@@ -2968,6 +2974,11 @@ function projectPublicationBody(
  *   `paths.contentIndex`.
  * @param {object} [options.config] - A resolved configuration; loaded when omitted.
  * @param {PreparedContentIndex} [options.publication] - Complete preparation for this tree and configuration.
+ * @param {boolean} [options.check=false] - Emit a check build's index: the
+ *   publication was prepared in the `skip` SQL mode, and the output directory
+ *   is stamped with {@link module:engine/check-build.CHECK_BUILD_MARKER} so no
+ *   release step accepts it. Without it, a publication prepared in the `skip`
+ *   mode is refused and any earlier stamp in the directory is removed.
  * @returns {{file: string, notes: number, assets: number, records: number,
  *   bytes: number, full: number, draft: number, stub: number,
  *   dictionary: {file: string, rows: number}, terms: {file: string, rows: number}}}
@@ -2981,7 +2992,7 @@ function projectPublicationBody(
  *   reader would take it as the authoritative statement that this package has
  *   no content.
  */
-export function emitContentIndex({ contentBase, outDir, config, publication } = {}) {
+export function emitContentIndex({ contentBase, outDir, config, publication, check = false } = {}) {
     const resolved = config ?? publication?.config ?? loadPackConfig();
     const tree = path.resolve(contentBase ?? publication?.contentBase ?? resolved.paths.content);
     const dir = outDir ?? resolved.paths.contentIndex;
@@ -3019,6 +3030,10 @@ export function emitContentIndex({ contentBase, outDir, config, publication } = 
     )
         throw new Error(
             "Use await prepareContentIndex({ config, contentBase }) for this publication's source tree and configuration",
+        );
+    if (publication?.sqlMode === "skip" && !check)
+        throw new Error(
+            "This publication answered no SQL table; emit it with emitContentIndex({ check: true }), which marks the output as a check build",
         );
     const records = cloneAddressState(
         publication?.records ??
@@ -3148,6 +3163,8 @@ export function emitContentIndex({ contentBase, outDir, config, publication } = 
         ["dictionary", "terms"].map((relation) => [relation, serializeRows(derived[relation])]),
     );
     fs.mkdirSync(dir, { recursive: true });
+    if (check) writeCheckBuildMarker(dir, contentPackage);
+    else clearCheckBuildMarker(dir);
     fs.writeFileSync(file, text);
     const datafiles = {};
     for (const relation of ["dictionary", "terms"]) {

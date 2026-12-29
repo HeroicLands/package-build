@@ -2858,6 +2858,7 @@ owners audits it.
 | -------------------------------------- | -------------------------------------------------------- |
 | `content run index lint links compile` | `index`, `sql`, `lint`, `links`, `compile`               |
 | `content build`                        | `index`, `sql`, `lint`, `links`, `compile`               |
+| `content check`                        | `index`, `lint`, `links`, `compile`                      |
 | `content run` with fewer targets       | each target given, and `sql` with any target but `index` |
 | `lint`                                 | `sql`, `lint`                                            |
 | `links`                                | `sql`, `links`                                           |

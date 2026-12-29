@@ -1005,7 +1005,9 @@ from `@heroiclands/package-build/engine`, or import the functions directly from
 | `registerExceptionNotes` | `registerExceptionNotes(stage, records)` | `void`                     | Registering the authored notes of captured records with an exception stage. |
 
 Options are the resolved `config`, `contentBase`, `assetsBase`,
-`skipDirectories` and compile `router`. Paths and scope default from that
+`skipDirectories` and compile `router`. `sqlMode: "skip"` makes the session a
+check build's: no SQL database is loaded and no query is answered, and
+`session.sqlMode` reports the mode. Paths and scope default from that
 configuration. The session binds its exact configuration object, canonical
 roots, directory scope and router. `assertContext(options?)` refuses reuse
 with a different bound value. A new invocation, an input edit, a changed
@@ -1303,9 +1305,9 @@ wins, independent of registry insertion order.
 | `indexRecordsFor`            | `indexRecordsFor({ contentBase, assetsBase, config, skipDirectories, problems, parsed, sources, syntax, nameTypes, foreignIndex, foreignReferences, timings, cache, masterRecords, identifiedMasters, assetRecords, warnings } = {})`                                                                                                                                         | `object[]` One record per note, plus one per documentation entry.                                                                                                                                                        | The index records for a content tree, without writing anything.                                                                                                                                                                                                                     |
 | `publicationIndexRecordsFor` | `publicationIndexRecordsFor(options)`                                                                                                                                                                                                                                                                                                                                         | `object[]`                                                                                                                                                                                                               | Internal publishing adapter for `indexRecordsFor` options; collect and refuse findings before returning records.                                                                                                                                                                    |
 | `indexRecordsForNote`        | `indexRecordsForNote({ frontmatter, body, bodyLine, bodyColumn, nameTypes, relPath, absPath, raw, contentPackage, manifest, addressContext, dateContext, resolveRole, syntax, runContext, assetRecords })`                                                                                                                                                                    | `object[]`                                                                                                                                                                                                               | Derive the note's own record and its documentation record from parsed text.                                                                                                                                                                                                         |
-| `preparePublicationBodies`   | `async preparePublicationBodies({ contentBase, config, records, parsed, foreign, router, syntax, prepareAudience, exceptionTracker, deferReferences, deferPageLists })`                                                                                                                                                                                                       | `Promise<{expandedBodies: Map, foundryBodies: Map}>` — public declarations and destination-native bodies with source provenance                                                                                          | Prepare publication bodies without writing files.                                                                                                                                                                                                                                   |
+| `preparePublicationBodies`   | `async preparePublicationBodies({ contentBase, config, records, parsed, foreign, router, syntax, prepareAudience, sqlMode, exceptionTracker, deferReferences, deferPageLists })`                                                                                                                                                                                              | `Promise<{expandedBodies: Map, foundryBodies: Map}>` — public declarations and destination-native bodies with source provenance                                                                                          | Prepare publication bodies without writing files.                                                                                                                                                                                                                                   |
 | `prepareContentIndex`        | `async prepareContentIndex({ contentBase, config, session } = {})`                                                                                                                                                                                                                                                                                                            | `Promise<PreparedContentIndex>` — the captured source context and complete expanded bodies, described below                                                                                                              | Prepare dynamic publication without writing files.                                                                                                                                                                                                                                  |
-| `emitContentIndex`           | `emitContentIndex({ contentBase, outDir, config, publication } = {})`                                                                                                                                                                                                                                                                                                         | `{file: string, notes: number, assets: number, records: number, bytes: number, full: number, draft: number, stub: number, dictionary: {file: string, rows: number}, terms: {file: string, rows: number}}`                | Synchronously publish public metadata, dictionary and terms datafiles, omitting foreign picture rows (`publishedIndexRecords`); dynamic content requires a complete `publication`.                                                                                                  |
+| `emitContentIndex`           | `emitContentIndex({ contentBase, outDir, config, publication, check } = {})`                                                                                                                                                                                                                                                                                                  | `{file: string, notes: number, assets: number, records: number, bytes: number, full: number, draft: number, stub: number, dictionary: {file: string, rows: number}, terms: {file: string, rows: number}}`                | Synchronously publish public metadata, dictionary and terms datafiles, omitting foreign picture rows (`publishedIndexRecords`); dynamic content requires a complete `publication`.                                                                                                  |
 | `publishedIndexRecords`      | `publishedIndexRecords(records, contentPackage)`                                                                                                                                                                                                                                                                                                                              | `object[]`                                                                                                                                                                                                               | The records a package publishes: source notes and their companions, excluding foreign picture rows.                                                                                                                                                                                 |
 | `buildIndexRecord`           | `buildIndexRecord({ frontmatter, relPath, absPath, raw, contentPackage, body, bodyLine, bodyColumn, nameTypes, manifest, addressContext, dateContext, resolveRole, syntax, runContext, assetRecords })`                                                                                                                                                                       | `Record<string, any>` — the record, with derived fields sorted deep                                                                                                                                                      | building one note's content-index record; refuses a note that authors a key the index derives itself (`package` among them) before building anything                                                                                                                                |
 | `collectContentIndex`        | `collectContentIndex(contentBase, { contentPackage, currentDate, defaultCalendar, configFile, rootDir, fonts, metadataCache, languages, skipDirectories, assetsBase, manifest, problems, addressContext, foreignRecord, parsed, sources, syntax, nameTypes, timings, cache, requiredModules, masterRecords, assetRecords: suppliedAssetRecords, warnings, itemFieldTables })` | `Array<Record<string, any>>`                                                                                                                                                                                             | reading a whole content tree into index records, in a total order independent of directory-read order; an item note yields two records (its own and its documentation journal's), and each asset root yields one per file; each note carries its resolved culture as `data.culture` |
@@ -1325,12 +1327,19 @@ reconstructed object does not carry the checked preparation. Its
 | `expandedBodies` | A `Map` keyed by absolute note file, holding `markdown`, its body-relative `lineMap` of `{line, generated}` entries, and optional `generatedFrom`. |
 | `foundryBodies`  | A `Map` with the same body shape, prepared against the complete native compendium corpus.                                                          |
 | `syntax`         | Optional session-local scanner projection function; read-only and valid for that session's lifetime.                                               |
+| `sqlMode`        | `answer`, or `skip` when the session belongs to a check build and answered no SQL query.                                                           |
 
 Preparation expands SQL tables, page lists, automatic sections and scalar
 expressions. Prose declarations in `expandedBodies` use each source's audience:
 public notes use public providers and usage; GM notes use the complete corpus.
 Automatic lexical sections keep that source audience on every surface.
 Explicit native SQL uses the complete corpus in `foundryBodies`.
+
+A `skip` publication holds a placeholder line for each SQL fence.
+`emitContentIndex` refuses it unless `check: true` is passed. With `check`, it
+writes `CHECK-BUILD` into the output directory, and the `release` and
+`deploy` commands refuse that output. Without `check`, it removes an earlier
+`CHECK-BUILD` from the directory.
 
 Native own and documentation target maps derive their actual page identities
 from `foundryBodies`. Each map contains only prose slugs declared in the
@@ -2377,9 +2386,17 @@ Prepared SQL content tables are expanded into Markdown before link resolution.
 A query selecting no rows reports an error unless its fence states
 `{allow-empty=true}`.
 
-| Export                | Signature                                                                                                                           | Returns                                                                                         | Use it when                                                                                                                                                                                      |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `expandContentTables` | `expandContentTables(markdown, { source, sqlTables, pageLists, keepUnprepared, declaredHeadingMarker, lexicalHeadingMarker } = {})` | `{markdown: string, errors: object[], unsafe: object[], lineMap: object[], warnings: object[]}` | Replace prepared SQL fences and page lists, and preserve source locations; a directive without prepared output is withheld and listed in `unsafe`, or kept as its source under `keepUnprepared`. |
+| Export                    | Signature                                                                                                                           | Returns                                                                                         | Use it when                                                                                                                                                                                      |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `expandContentTables`     | `expandContentTables(markdown, { source, sqlTables, pageLists, keepUnprepared, declaredHeadingMarker, lexicalHeadingMarker } = {})` | `{markdown: string, errors: object[], unsafe: object[], lineMap: object[], warnings: object[]}` | Replace prepared SQL fences and page lists, and preserve source locations; a directive without prepared output is withheld and listed in `unsafe`, or kept as its source under `keepUnprepared`. |
+| `SKIPPED_SQL`             | `unique symbol`                                                                                                                     | the key a skipped result carries                                                                | Recognizing the result a check build's SQL preparation records for a fence it did not run.                                                                                                       |
+| `SKIPPED_SQL_PLACEHOLDER` | `string`                                                                                                                            | `*Table skipped in a check build.*`                                                             | Recognizing the line a check build writes in place of a skipped fence's table.                                                                                                                   |
+| `skippedSqlResult`        | `skippedSqlResult(block)`                                                                                                           | `{[SKIPPED_SQL]: true, allowEmpty: boolean}`                                                    | Recording a fence as skipped in a check build's preparation.                                                                                                                                     |
+
+A fence whose prepared result carries `SKIPPED_SQL` expands to the line
+`SKIPPED_SQL_PLACEHOLDER` and reports nothing. Only a preparation in the `skip`
+SQL mode records that result, and `emitContentIndex` refuses its publication
+unless `check` is true.
 
 The optional `declaredHeadingMarker` and `lexicalHeadingMarker` strings are
 inserted before generated declared and lexical section headings, respectively.
@@ -3752,6 +3769,7 @@ one of them a status:
 | `engine/changelog-group`                  | internal  |
 | `engine/changelog-labels`                 | internal  |
 | `engine/changelog-lint`                   | internal  |
+| `engine/check-build`                      | internal  |
 | `engine/chargen`                          | internal  |
 | `engine/code-fences`                      | supported |
 | `engine/cohort-data`                      | internal  |
@@ -4244,6 +4262,19 @@ compares only a fence that selects no rows without `allow-empty`, and records
 `stubsExcluded: 0` for every other fence. `prepareTreeSqlTables` passes
 `"empty"` for the `public` audience and `"every"` for `all`.
 
+`prepareSqlTables` also accepts `skip`, default `false`. With `skip: true` it
+runs no query. Each fence that passes its own checks records
+`skippedSqlResult(block)`, and a fence with its own problem still reports it.
+A database passed with `skip: true` is refused with an error.
+`prepareTreeSqlTables` accepts `sqlMode`, one of `SQL_MODES`, default
+`"answer"`. In `"answer"` mode it runs every query. In `"skip"` mode it is a
+check build's preparation: it opens no database, answers no fence or inline
+query, and generates no event view. It passes `skip: true` to
+`prepareSqlTables`, reads each inline query as 0 through
+`skippedInlineSqlExpressions`, and still prepares the generated sections and
+page lists. Its result then carries `sqlMode: "skip"`. Any other `sqlMode` is
+refused by `assertSqlMode`.
+
 `prepareTreeSqlTables` retains the complete record membership when opening a
 public database, so derived citations can distinguish hidden notes from
 unknown addresses. Only public records contribute rendered sources and links.
@@ -4252,9 +4283,12 @@ that note's directives and generated sections and no other note's; its queries
 still read the whole corpus, so its results equal that note's in a preparation
 of the whole tree.
 
-| Export                 | Contract                                                                                                                     |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `prepareLinkSqlTables` | Prepare SQL, page-list and automatic lexical sections for link checking, using one preparation per required source audience. |
+| Export                        | Contract                                                                                                                                       |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prepareLinkSqlTables`        | Prepare SQL, page-list and automatic lexical sections for link checking, using one preparation per required source audience.                   |
+| `skippedInlineSqlExpressions` | Given `sources`, returns a map from note to query to `{value: 0, skipped: true}` for every inline SQL query in `sources`, without running one. |
+| `SQL_MODES`                   | The frozen list of SQL modes, `["answer", "skip"]`.                                                                                            |
+| `assertSqlMode`               | Returns nothing for a member of `SQL_MODES` and throws `Unknown SQL mode` for any other value.                                                 |
 
 `engine/sql-tables.mjs` exports `prepareLinkSqlTables(contentBase, options)`.
 Its options are `config`, `skipDirectories`, complete `records`, the shared

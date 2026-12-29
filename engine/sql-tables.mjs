@@ -34,7 +34,7 @@ import { publicContentRecords } from "./publication-records.mjs";
 import { parseAddress, readCanonicalKey, renderAddress, isAddressTuple } from "./address.mjs";
 import { collectAnchors } from "./anchors.mjs";
 import { keyCaseCollisionDiagnostics } from "./key-case-collisions.mjs";
-import { expandContentTables } from "./content-tables.mjs";
+import { expandContentTables, skippedSqlResult } from "./content-tables.mjs";
 import { NOTE_VOCABULARY, isGmNote, isDraftNote } from "./note-vocabulary.mjs";
 import { encodeAddresses, flattenPublishedAddresses } from "./address-values.mjs";
 import { EVENT_COLUMNS, EVENT_SORT_COLUMNS, eventCalendars, eventRows } from "./event-rows.mjs";
@@ -1799,6 +1799,10 @@ export function renderSqlTable(
  *   stubs each one leaves out. `empty` asks only a fence that selects no
  *   rows and does not allow that, the one case whose finding names the count;
  *   every other fence records `stubsExcluded: 0`.
+ * @param {boolean} [opts.skip=false] - Run no query: a check build's
+ *   preparation. Each fence that passes its own checks records the skipped
+ *   result {@link module:engine/content-tables.skippedSqlResult}, and `db` may
+ *   be absent.
  * **Keyed by note, then by the directive's ordinal within it** — not by its
  * line. The passes do not agree on what a body is: `walkMarkdownTree` trims it,
  * while the link checker strips the frontmatter fence and leaves the newlines
@@ -1813,7 +1817,7 @@ export function renderSqlTable(
 export async function prepareSqlTables(
     db,
     sources,
-    { linkable, records, pageLanguage, answered, stubCheck = "every" } = {},
+    { linkable, records, pageLanguage, answered, stubCheck = "every", skip = false } = {},
 ) {
     const prepared = new Map();
     if (records) prepared.pageLists = preparePageLists(records, sources);
@@ -1840,6 +1844,7 @@ export async function prepareSqlTables(
     const labelOf = (address) => labels.get(address);
     const languageOf =
         pageLanguage ?? ((_source, frontmatter) => frontmatterLanguage(frontmatter, db));
+    if (skip && db) throw new Error("A skipped SQL preparation runs no query; pass no database");
     for (const { source, markdown, frontmatter, authoredSqlBlocks = Infinity } of sources) {
         const blocks = findSqlBlocks(markdown);
         if (!blocks.length) continue;
@@ -1864,6 +1869,10 @@ export async function prepareSqlTables(
                         column: reference.column,
                         allowEmpty: block.allowEmpty,
                     });
+                    continue;
+                }
+                if (skip) {
+                    forNote.push(skippedSqlResult(block));
                     continue;
                 }
                 db.locate?.(
@@ -2022,6 +2031,27 @@ function frontmatterLanguage(frontmatter, db) {
         });
     const code = frontmatter.lang ?? frontmatter.data?.lang;
     return typeof code === "string" ? db.languageNotes?.get(code) : undefined;
+}
+
+/**
+ * The inline scalar SQL a check build leaves unanswered. Each query reads as
+ * the value 0, so the expression around it still renders and arithmetic over
+ * it still succeeds, and no query runs.
+ *
+ * @param {Array<{source: string, markdown: string, frontmatter?: object}>} sources - The bodies to scan.
+ * @returns {Map<string, Map<string, {value: number, skipped: true}>>} Note to query to value.
+ */
+export function skippedInlineSqlExpressions(sources) {
+    const byNote = new Map();
+    for (const { source, markdown, frontmatter } of sources) {
+        const queries = sqlQueriesInMarkdown(markdown, frontmatter);
+        if (queries.length)
+            byNote.set(
+                source,
+                new Map(queries.map((query) => [query, { value: 0, skipped: true }])),
+            );
+    }
+    return byNote;
 }
 
 /** Evaluate scalar SQL calls before synchronous Markdown renderers run. */
@@ -2387,6 +2417,24 @@ export async function cachedDependencies(config) {
 }
 
 /**
+ * How a preparation treats SQL: `answer` runs every query, `skip` runs none.
+ * @typedef {"answer"|"skip"} SqlMode
+ */
+
+/** The SQL modes a preparation accepts. */
+export const SQL_MODES = Object.freeze(["answer", "skip"]);
+
+/**
+ * Refuse an SQL mode other than {@link SQL_MODES}.
+ * @param {unknown} sqlMode - The requested mode.
+ * @returns {void}
+ */
+export function assertSqlMode(sqlMode) {
+    if (!SQL_MODES.includes(/** @type {any} */ (sqlMode)))
+        throw new Error(`Unknown SQL mode: ${String(sqlMode)}; use answer or skip`);
+}
+
+/**
  * Answer every `sql` directive in a content tree.
  *
  * The one entry point each pass uses, so the compiler, the link checker and the
@@ -2431,6 +2479,12 @@ export async function cachedDependencies(config) {
  *   other note's. The queries still read the whole corpus.
  * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [opts.sqlTimings] - Per-query SQL accounting.
  * @param {import("./diagnostic-rules.mjs").ExceptionTracker | import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] - Shared run-scoped exception participant for the generated sections' findings.
+ * @param {SqlMode} [opts.sqlMode="answer"] - `answer` runs every query.
+ *   `skip` is a check build's preparation: no database is opened, no fence or
+ *   inline query is answered and no event view is generated. Each fence that
+ *   passes its own checks records the skipped result, each inline query reads
+ *   as 0, and the generated sections and page lists are prepared as usual.
+ *   The result carries `sqlMode: "skip"`.
  * @returns {Promise<Map<string, object[]>|undefined>} Results by note path,
  *   carrying `inline` and `pageLists` beside them, or nothing when the tree
  *   holds no such directive and no note is given a generated section. Private generated
@@ -2452,8 +2506,10 @@ export async function prepareTreeSqlTables(
         only,
         sqlTimings,
         exceptionTracker,
+        sqlMode = "answer",
     } = {},
 ) {
+    assertSqlMode(sqlMode);
     // Imported here rather than at module scope: the index reaches the pack
     // compilers through `manifest-emit` → `journals`, so a static import from a
     // module they load would close a cycle and leave `BasePackCompiler`
@@ -2548,19 +2604,24 @@ export async function prepareTreeSqlTables(
                 findSqlBlocks(markdown).length ||
                 sqlQueriesInMarkdown(markdown, frontmatter).length,
         );
-    if (!needsDatabase) {
-        const pageOnly = new Map();
+    // A check build takes the same path: the derived lists and page lists are
+    // prepared, and every query is left unanswered.
+    if (!needsDatabase || sqlMode === "skip") {
         joinGeneratedSections(derivedOnly, sources, notes);
         for (const source of sources)
             source.frontmatter = projectPopulationFrontmatter(
                 source.frontmatter,
                 populationAudience,
             );
-        pageOnly.inline = new Map();
-        pageOnly.pageLists = preparePageLists(
-            indexRecords.map((record) => projectPopulationRecord(record, populationAudience)),
-            sources,
+        const visibleRecords = indexRecords.map((record) =>
+            projectPopulationRecord(record, populationAudience),
         );
+        const pageOnly =
+            sqlMode === "skip" ?
+                await prepareSqlTables(undefined, sources, { records: visibleRecords, skip: true })
+            :   Object.assign(new Map(), { pageLists: preparePageLists(visibleRecords, sources) });
+        pageOnly.inline = sqlMode === "skip" ? skippedInlineSqlExpressions(sources) : new Map();
+        if (sqlMode === "skip") pageOnly.sqlMode = "skip";
         attachGeneratedSections(pageOnly, derivedOnly);
         await attachPreparedAnchors(pageOnly, indexRecords, contentBase, notes, config, syntax);
         return pageOnly;

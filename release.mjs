@@ -54,6 +54,7 @@ import { formatDiagnostic } from "./engine/diagnostics.mjs";
 import { SCHEMA_ARTIFACT_FILE } from "./engine/foreign-catalog.mjs";
 import { DEPLOYED_ASSET_TYPES, SHIPPED_SET_FILE } from "./engine/asset-shipping.mjs";
 import { archiveDate } from "./engine/archive-date.mjs";
+import { assertNotCheckBuild, checkBuildDirectories } from "./engine/check-build.mjs";
 
 /**
  * Append a directory tree to an archive in path order, with a fixed date and
@@ -184,7 +185,8 @@ function checkManualStage(stage, config) {
  *   `null` when the book builder could not be loaded or a book failed, which
  *   is reported through `pdfFindings`.
  * @throws {Error} When the stage has no manifest — there is nothing to release,
- *   and an archive without one installs as nothing.
+ *   and an archive without one installs as nothing — or when the build output
+ *   is stamped as a check build, which answered no SQL table.
  */
 export async function packRelease({
     stageDir = "build/stage",
@@ -196,6 +198,11 @@ export async function packRelease({
 } = {}) {
     const stage = path.resolve(stageDir);
     const out = path.resolve(outDir);
+    assertNotCheckBuild("release", [
+        path.dirname(stage),
+        path.resolve(metadataDir),
+        ...checkBuildDirectories(config),
+    ]);
     const manifestName = `${artifact}.json`;
     const stagedManifest = path.join(stage, manifestName);
 
