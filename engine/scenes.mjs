@@ -165,12 +165,19 @@ export class Scenes extends BasePackCompiler {
             },
         });
         if (isGmNote(fm)) scene.ownership = { default: 0 };
+
+        // The Scene is filed in the folder `packFolder` names, as the journal
+        // is. The exported `folder` is an id from the world that exported the
+        // Scene, so it is replaced; a map note without `packFolder` leaves the
+        // Scene at the root of the pack. An address resolves in the pack that
+        // emits it, which is what makes the folder materialise there.
+        const { value: authoredFolder } = folderField(fm);
+        scene.folder = this.folderResolver(authoredFolder, { isAddress: true });
         this.writeEntry(scene);
 
         // The journal the pins point at, derived here exactly as the journals
         // pass derives it, so the Adventure bundles the same document that
         // pack ships.
-        const { value: authoredFolder } = folderField(fm);
         const journal =
             hasBody ?
                 buildJournalEntry({

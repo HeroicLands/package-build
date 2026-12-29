@@ -3982,6 +3982,7 @@ one of them a status:
 | `engine/pdf-render`                       | supported |
 | `engine/pdf-toc`                          | supported |
 | `engine/phonetic-fonts`                   | supported |
+| `engine/place-feature-terms`              | internal  |
 | `engine/place-features`                   | internal  |
 | `engine/place-kinds`                      | internal  |
 | `engine/place-relation-terms`             | supported |

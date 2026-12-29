@@ -1,10 +1,9 @@
 ---
 shortcode: referencediagnosticrules
-name: { full: "Diagnostic rules" }
+name: {full: "Diagnostic rules"}
 type: doc
 subType: reference
-texinfo:
-  parent: homepage-root
+texinfo: {parent: homepage-root}
 ---
 
 # Diagnostic rules
@@ -105,6 +104,7 @@ author to review.
 | Rule                                             | Owner stages                               | Waivable | Address          | Meaning                                                                                                                           |
 | ------------------------------------------------ | ------------------------------------------ | -------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `actor.anchor-section-misplaced`                 | `compile`                                  | yes      | note             | An anchor that feeds an actor field sits on a top-level heading.                                                                  |
+| `actor.hm3-vehicle-block-missing`                | `compile`                                  | yes      | note             | A vehicle note carries an `hm3:` block, or it compiles into no HM3 document.                                                      |
 | `actor.item-entry-invalid`                       | `compile`                                  | yes      | note             | An embedded item entry is an object.                                                                                              |
 | `actor.item-identity-duplicate`                  | `compile`                                  | yes      | note             | Each embedded item on an actor has its own type and shortcode.                                                                    |
 | `actor.item-json-unparseable`                    | `compile`                                  | yes      | note             | An actor's embedded item file parses as JSON.                                                                                     |
@@ -335,7 +335,7 @@ author to review.
 | `asset.provenance-subject-invalid`               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A provenance record states a valid subject and describes it when the subject is other.                                            |
 | `asset.provenance-text-invalid`                  | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A text provenance key is a single string.                                                                                         |
 | `asset.provenance-uncovered`                     | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Every asset file is covered by a provenance record.                                                                               |
-| `asset.provenance-unreadable`                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A provenance file can be read.                                                                                                    |
+| `asset.provenance-unreadable`                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A provenance file or a picture's embedded metadata can be read.                                                                   |
 | `asset.provenance-value-invalid`                 | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A provenance key states one of its allowed values.                                                                                |
 | `asset.provenance-yaml-invalid`                  | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A provenance file is valid YAML.                                                                                                  |
 | `asset.public-superseded-by-master`              | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A public asset has no private master that supersedes it.                                                                          |

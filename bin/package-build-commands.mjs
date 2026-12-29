@@ -54,6 +54,7 @@ import { createContentSession } from "../engine/content-session.mjs";
 import { privateArtRoots } from "../engine/art-inputs.mjs";
 import { assertPrivateArtRoots, shippingAssetRecords } from "../engine/art-masters.mjs";
 import { artPackageNames } from "../engine/art-packages.mjs";
+import { checkRecipeEnvironment } from "../engine/recipe-environment.mjs";
 import { hasImageRecipes, recipesFor, renderRecipeSet } from "../engine/image-recipe-build.mjs";
 import { renderArtMasters } from "../engine/art-master-render.mjs";
 import {
@@ -442,37 +443,59 @@ function cleanCommand() {
 
 /**
  * `cache prune` — remove the expanded artwork archives no build has used for
- * the prune window.
+ * the prune window. `cache discard <names..>` — remove the named expanded
+ * archives, so the next build downloads and verifies them again.
  *
- * It runs outside a repository as well; inside one, the repository's
- * `packageBuild.cache.pruneDays` sets the window unless
+ * Both run outside a repository as well; inside one, the repository's
+ * `packageBuild.cache.pruneDays` sets the prune window unless
  * `PACKAGE_BUILD_CACHE_DAYS` does.
  *
  * @returns {object} The yargs command module.
  */
 function cacheCommand() {
     return {
-        command: "cache <action>",
+        command: "cache <action> [names..]",
         describe: "Manage the shared download cache",
         builder: (y) =>
             y
                 .positional("action", {
-                    choices: ["prune"],
-                    describe: "Remove expanded artwork archives unused for the prune window",
+                    choices: ["prune", "discard"],
+                    describe:
+                        "prune: remove expanded artwork archives unused for the prune window; " +
+                        "discard: remove the named expanded artwork archives",
+                })
+                .positional("names", {
+                    type: "string",
+                    array: true,
+                    describe: "The expanded archive directories to discard, <zip name>-<sha256>",
                 })
                 .option("yes", {
                     type: "boolean",
                     default: false,
                     describe:
-                        "Remove what the plan lists; without it the command only prints the plan",
+                        "Remove what the prune plan lists; without it prune only prints the plan",
                 })
                 .epilog(
                     "PACKAGE_BUILD_CACHE_DAYS sets the prune window in days, over the repository's " +
                         "packageBuild.cache.pruneDays; the default is 3.",
                 ),
         handler: handler(async (args) => {
-            const { cachePruneDays, cachePrunePlanLines, pruneCache } =
-                await import("../engine/cache-prune.mjs");
+            const {
+                cacheDiscardLines,
+                cachePruneDays,
+                cachePrunePlanLines,
+                discardCacheDirectories,
+                pruneCache,
+            } = await import("../engine/cache-prune.mjs");
+            const names = args.names ?? [];
+            if (args.action === "discard") {
+                if (args.yes) throw new Error("cache discard takes no --yes");
+                const result = await discardCacheDirectories({ names });
+                for (const line of cacheDiscardLines(result)) console.log(line);
+                if (result.inUse.length || result.leftover.length) process.exitCode = 1;
+                return;
+            }
+            if (names.length) throw new Error("cache prune takes no directory names");
             const configured = process.env.PACKAGE_BUILD_CONFIG || findConfigFile(process.cwd());
             const setting = configured ? loadPackageBuildConfig().cachePruneDays : null;
             const plan = await pruneCache({ days: cachePruneDays({ setting }), yes: args.yes });
@@ -1570,12 +1593,43 @@ function websiteImagesCommand() {
         command: "website-images",
         describe: "Build the website image set into a ZIP with a .sha256 file",
         builder: (y) =>
-            y.option("out", {
-                type: "string",
-                default: "build/dist",
-                describe: "The directory the ZIP and its checksum are written to",
-            }),
+            y
+                .option("out", {
+                    type: "string",
+                    default: "build/dist",
+                    describe: "The directory the ZIP and its checksum are written to",
+                })
+                .option("check-environment", {
+                    type: "boolean",
+                    default: false,
+                    describe:
+                        "Check that python3, its venv module and pip work for drawn image recipes, then exit without building",
+                })
+                .option("check-network", {
+                    type: "boolean",
+                    default: false,
+                    describe: "With --check-environment, also download one small package from PyPI",
+                })
+                // `implies` treats the default `false` of --check-environment as
+                // present, so the parsed value is tested instead.
+                .check((argv) => {
+                    if (argv.checkNetwork && !argv.checkEnvironment)
+                        throw new Error("--check-network needs --check-environment");
+                    return true;
+                }),
         handler: handler(async (argv) => {
+            if (argv.checkEnvironment) {
+                const { problems } = await checkRecipeEnvironment({ network: argv.checkNetwork });
+                if (problems.length) {
+                    for (const problem of problems) console.error(`package-build: ${problem}`);
+                    process.exitCode = 1;
+                } else {
+                    console.log(
+                        `✅ Recipe environment: python3, venv and pip work${argv.checkNetwork ? ", and PyPI is reachable" : ""}.`,
+                    );
+                }
+                return;
+            }
             const config = loadPackageBuildConfig();
             const packConfig = loadPackConfig();
             await loadEnvironment(config);

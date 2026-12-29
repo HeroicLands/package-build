@@ -204,7 +204,35 @@ A release writes the website image set beside the release archive unless `--no-w
 website-images` writes the same two files without a release. The set holds
 every picture, AI images included, and is attached to the release.
 
-Run `package-build cdn publish --zip <file>` manually after a release. It
+### The shared release and publish workflows
+
+The shared release job in `HeroicLands/.github`
+(`.gitea/workflows/release-foundry-package.yml`) takes the input
+`website-images`. When it is `true`, a separate `website` job runs
+`package-build website-images` without publication credentials. The release
+job checks the ZIP and its `.sha256` file and attaches both to the release.
+
+The shared workflow `publish-package-cdn.yml` publishes those pictures to the
+public CDN. Someone starts it by hand; no build or release runs it. The operator
+gives it:
+
+- the release tag, such as `v1.4.2`;
+- the SHA-256 from the `.sha256` file attached to that release;
+- the set file name and display name, and optionally `dry-run`, which lists
+  what would upload and writes nothing.
+
+The job checks out the release tag as data and installs and runs nothing from
+it. It refuses a release tree that carries `package-build.config.mjs`, `.env`
+or `.env.local`. It downloads `<package>-website-<version>.zip` from the
+release in the repository's GitHub mirror and checks the ZIP against the
+pasted checksum. Only then does the package-build version pinned in
+`actions/cdn-publisher` receive the CDN credentials and run `package-build cdn
+publish --dest cloudflare`. The pinned helper comes from the `.github` tag
+`helper-v2`.
+
+### Publish from your own machine
+
+`package-build cdn publish --zip <file>` also runs by hand. It
 checks the ZIP against its checksum file, uploads the ZIP's members, skips
 pictures already present at the same size, and writes a named set listing the
 pictures the Foundry package leaves out. It builds no pictures. Site builds and

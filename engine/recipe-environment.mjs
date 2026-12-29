@@ -243,6 +243,98 @@ function tail(failure) {
 }
 
 /**
+ * Check that the machine can build a recipe environment, installing nothing
+ * large.
+ *
+ * Each check is one small command: `python3 --version`, `python3 -m venv
+ * --help`, `python3 -m ensurepip --version` (the pip a new environment gets)
+ * and, only when `network` is set, `python3 -m pip download --no-deps pip` into
+ * a temporary directory. The checks stop at the first problem.
+ *
+ * @param {object} [options] - The options.
+ * @param {boolean} [options.network] - Also download one small package from the default index.
+ * @param {Record<string, string>} [options.env] - The environment the commands start from.
+ * @param {CommandRunner} [options.run] - The command runner.
+ * @param {string} [options.tmpDir] - The directory the download is made in.
+ * @returns {Promise<{problems: string[]}>} One plain message per missing piece.
+ */
+export async function checkRecipeEnvironment({
+    network = false,
+    env = /** @type {Record<string, string>} */ (process.env),
+    run = execute,
+    tmpDir = os.tmpdir(),
+} = {}) {
+    const options = {
+        env: pipEnvironment(env),
+        timeout: ENVIRONMENT_TIMEOUT_MS,
+        maxBuffer: ENVIRONMENT_MAX_BUFFER,
+    };
+    /**
+     * @param {string[]} args - The arguments to `python3`.
+     * @returns {Promise<string|undefined>} The problem, or `undefined` when the command worked.
+     */
+    const attempt = async (args) => {
+        try {
+            await run(BASE_PYTHON, args, options);
+            return undefined;
+        } catch (error) {
+            const failure = /** @type {any} */ (error);
+            if (failure.code === "ENOENT") return "ENOENT";
+            if (failure.killed) return `ran past ${ENVIRONMENT_TIMEOUT_MS / 1000} seconds`;
+            return tail(failure);
+        }
+    };
+    const missing = await attempt(["--version"]);
+    if (missing === "ENOENT") return { problems: [`\`${BASE_PYTHON}\` is not on the search path`] };
+    if (missing !== undefined)
+        return { problems: [`\`${BASE_PYTHON} --version\` failed: ${missing}`] };
+    const venv = await attempt(["-m", "venv", "--help"]);
+    if (venv !== undefined)
+        return { problems: [`the \`venv\` module of \`${BASE_PYTHON}\` is missing: ${venv}`] };
+    const pip = await attempt(["-m", "ensurepip", "--version"]);
+    if (pip !== undefined)
+        return {
+            problems: [
+                `pip is missing: \`${BASE_PYTHON} -m ensurepip\`, which gives a new environment its pip, does not work: ${pip}`,
+            ],
+        };
+    if (!network) return { problems: [] };
+    let directory;
+    try {
+        directory = fs.mkdtempSync(path.join(tmpDir, "package-build-recipe-check-"));
+    } catch (error) {
+        return {
+            problems: [
+                `the temporary directory for the download cannot be created: ${/** @type {Error} */ (error).message}`,
+            ],
+        };
+    }
+    try {
+        const download = await attempt([
+            "-m",
+            "pip",
+            "download",
+            "--isolated",
+            "--no-input",
+            "--disable-pip-version-check",
+            "--no-deps",
+            "--only-binary=:all:",
+            "--dest",
+            directory,
+            "pip",
+        ]);
+        return {
+            problems:
+                download === undefined ?
+                    []
+                :   [`PyPI cannot be reached with \`${BASE_PYTHON} -m pip download\`: ${download}`],
+        };
+    } finally {
+        fs.rmSync(directory, { recursive: true, force: true });
+    }
+}
+
+/**
  * Create a fresh environment from a requirements file, install its pins and
  * check the installed versions.
  *

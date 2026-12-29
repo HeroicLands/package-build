@@ -94,7 +94,8 @@ import { packForType } from "./ids.mjs";
 // What a place is next to and reachable from — the two relation lists and
 // the checks that hold them to their closed sets and to each other.
 import { checkBorders, checkRoutes } from "./place-relations.mjs";
-import { FEATURES_FIELD, checkFeatures } from "./place-features.mjs";
+import { FEATURES_FIELD } from "./place-feature-terms.mjs";
+import { checkFeatures } from "./place-features.mjs";
 import { placeCoordinateCheck } from "./geo-coordinates.mjs";
 import { BORDER_FIELDS, ROUTE_FIELDS } from "./place-relation-terms.mjs";
 import {

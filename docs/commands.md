@@ -1,9 +1,9 @@
 ---
 shortcode: commands
-name: { full: "Command reference" }
+name: {full: "Command reference"}
 type: doc
 subType: reference
-texinfo: { parent: homepage-root, after: [sourcepreview] }
+texinfo: {parent: homepage-root, after: [sourcepreview]}
 ---
 
 # Command reference
@@ -347,7 +347,9 @@ package-build cache prune [--yes]
 
 **DESCRIPTION**
 
-The only action is `prune`. A build expands each archive declared in [`art.archives`](configuration.md#artarchives)
+The `prune` action removes expanded archives by last use. The `discard`
+action removes named ones; see [`package-build cache discard`](#package-build-cache-discard).
+A build expands each archive declared in [`art.archives`](configuration.md#artarchives)
 into the shared download cache. Each archive gets a directory named
 `<zip name>-<sha256>`. Each build that uses the directory updates the
 modification time of its completion marker. This command lists every such
@@ -407,7 +409,64 @@ $ package-build cache prune --yes
 **SEE ALSO**
 
 [Artwork archives](authoring/assets.md#artwork-archives),
-[`packageBuild.cache`](configuration.md#packagebuildcache).
+[`packageBuild.cache`](configuration.md#packagebuildcache),
+[`package-build cache discard`](#package-build-cache-discard).
+
+### `package-build cache discard`
+
+**NAME**
+
+Remove named expanded artwork archives from the shared download cache.
+
+**SYNOPSIS**
+
+```
+package-build cache discard [names..]
+```
+
+**DESCRIPTION**
+
+Each name is the name of an expanded archive directory, `<zip name>-<sha256>`,
+as the `prune` action lists it. At least one name is required. A name
+of any other shape is an error, and then nothing is removed.
+
+A build checks an archive's SHA-256 once, on the downloaded ZIP. After that
+the build trusts the directory's name and its completion marker. To check an
+archive again, discard its directory. The next build that needs the archive
+downloads it, verifies its digest and expands it again.
+
+The command takes each directory's lock and renames the directory aside before
+deleting it, so no build ever sees a partly deleted tree. A directory that a
+running build has open is kept and listed as in use. A lock or lease file from
+another host keeps its directory too, and the command prints a warning that
+names the file. A name with no directory in the cache is listed as absent.
+Nothing else in the cache is touched.
+
+The command runs outside a repository as well. The cache is the one described
+in [the artwork guide](authoring/assets.md#artwork-archives).
+
+**OPTIONS**
+
+None.
+
+**EXIT STATUS**
+
+1 when a name is not an expanded archive directory's, a named directory is in
+use, or a directory cannot be removed. Otherwise 0, including when a named
+directory is absent.
+
+**EXAMPLES**
+
+```
+$ package-build cache discard artthalorna-originals-0.1.7-d4b74ed2…e940c1
+Shared download cache: /home/me/.cache/heroiclands/downloads
+removed artthalorna-originals-0.1.7-d4b74ed2…e940c1
+```
+
+**SEE ALSO**
+
+[Artwork archives](authoring/assets.md#artwork-archives),
+[`package-build cache prune`](#package-build-cache-prune).
 
 ### `package-build stage reset`
 
@@ -1519,6 +1578,7 @@ Build the website image set into a ZIP with a SHA-256 file.
 
 ```
 package-build website-images [--out <dir>]
+package-build website-images --check-environment [--check-network]
 ```
 
 **DESCRIPTION**
@@ -1558,15 +1618,19 @@ writes no ZIP.
 
 **OPTIONS**
 
-| Option  | Type   | Default      | Description                                            |
-| ------- | ------ | ------------ | ------------------------------------------------------ |
-| `--out` | string | `build/dist` | The directory the ZIP and its checksum are written to. |
+| Option                | Type    | Default      | Description                                                                                                        |
+| --------------------- | ------- | ------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `--out`               | string  | `build/dist` | The directory the ZIP and its checksum are written to.                                                             |
+| `--check-environment` | boolean | `false`      | Check that `python3`, its `venv` module and pip work for drawn image recipes, then exit. Nothing is built.         |
+| `--check-network`     | boolean | `false`      | With `--check-environment`, also download the `pip` package into a temporary directory to prove PyPI is reachable. |
 
 **EXIT STATUS**
 
 1 when a picture's file has no address, a provenance record cannot be read, an
 image recipe raises a finding, or the output directory lies inside a private art
-root. Otherwise 0.
+root. With `--check-environment`, 1 when `python3`, its `venv` module, pip or
+(with `--check-network`) PyPI is missing, and a message names the missing piece.
+Otherwise 0.
 
 **EXAMPLES**
 
@@ -1596,7 +1660,11 @@ package-build cdn publish [--dest internal|cloudflare] --zip <file> --set <file>
 **DESCRIPTION**
 
 Publication is manual and separate from site building and deployment. No build
-or release runs it. It publishes the contents of the website image ZIP that
+or release runs it. The shared `publish-package-cdn.yml` workflow in
+`HeroicLands/.github` runs it with `--dest cloudflare` from a release tag and
+the SHA-256 in the release's `.sha256` file, and refuses a release tree that
+carries `package-build.config.mjs`, `.env` or `.env.local`; see
+[Release and deploy](guides/release-and-deploy.md#the-shared-release-and-publish-workflows). It publishes the contents of the website image ZIP that
 `package-build website-images` writes and a release attaches; it builds no
 pictures of its own. The `.sha256` file must sit beside the ZIP, and the ZIP
 must match it and belong to the package. `--dest internal` is the default: pictures go to

@@ -46,7 +46,10 @@
  *    sidecar exists precisely because that answer is wrong for this one file.
  * 2. Otherwise the nearest `provenance.yaml`, searching the file's own directory
  *    and then its ancestors, stopping at the type root.
- * 3. Otherwise nothing — and a file no record covers is a **finding** at the
+ * 3. Otherwise the credit the file carries in its own embedded metadata — the
+ *    XMP packet a master carries, in a PNG, WebP, JPEG or SVG — read with the
+ *    master reader and held to the same keys.
+ * 4. Otherwise nothing — and a file no record covers is a **finding** at the
  *    file. Every asset states who holds its rights, the terms it is used under
  *    and whether it is machine-generated, because the stage decides from those
  *    three answers whether the file ships.
@@ -80,6 +83,14 @@ import { ART_SUBJECTS } from "./art-subjects.mjs";
 import { emitDiagnostic, formatDiagnostic, positionOfYamlPath } from "./diagnostics.mjs";
 import { isErrorFinding, referenceSeverity } from "./reference-warnings.mjs";
 import { ASSET_SYSTEM, ASSET_TYPES, imageDimensions, isAssetShortcode } from "./asset-types.mjs";
+import {
+    readJpegProvenance,
+    readProvenance,
+    readSvgProvenance,
+    readWebpProvenance,
+    sniffFormat,
+    tolerateInvalidAi,
+} from "./art-provenance-core.mjs";
 
 /**
  * The closed set of roles a picture may declare.
@@ -441,17 +452,134 @@ function readProvenanceFile(file, findings) {
                 Object.hasOwn(parsed, key)
             :   Boolean(out[key]);
         if (stated) continue;
+        findings.push(missingKeyFinding(file, key, "this one does not"));
+    }
+    return out;
+}
+
+/**
+ * The finding for a required key a record leaves out.
+ *
+ * @param {string} file - The file the fault is reported at.
+ * @param {string} key - The missing provenance key.
+ * @param {string} tail - How the message closes its first sentence.
+ * @returns {object} The diagnostic.
+ */
+function missingKeyFinding(file, key, tail) {
+    return {
+        rule: "asset.provenance-key-missing",
+        file,
+        severity: "error",
+        message:
+            `a provenance record states \`${key}\`, and ${tail}. ` +
+            "A record replaces rather than extends the one above it, so every " +
+            `file it covers would carry ${MISSING_KEY_CONSEQUENCE[key] ?? `no ${key}`}`,
+    };
+}
+
+/**
+ * The picture formats whose embedded metadata supplies a credit, by extension.
+ *
+ * @type {Readonly<Record<string, "png"|"webp"|"jpeg"|"svg">>}
+ */
+const EMBEDDED_FORMATS = Object.freeze({
+    ".png": "png",
+    ".webp": "webp",
+    ".jpg": "jpeg",
+    ".jpeg": "jpeg",
+    ".svg": "svg",
+});
+
+/**
+ * Read the credit a picture carries in its own embedded metadata.
+ *
+ * The packet is read by the readers masters use, and its fields become the
+ * keys a provenance record states: `dc:creator` is `attribution`, `hl:license`
+ * is `license`, `hl:ai` is `ai`, and `hl:subject`, `hl:kind`, `hl:description`
+ * and `source` carry over. A file whose bytes are not the format its extension
+ * names, or that states none of these, has no embedded credit.
+ *
+ * @param {string} file - The picture.
+ * @param {object[]} findings - Collects a diagnostic when the metadata cannot be read.
+ * @returns {Record<string, string|string[]|boolean>|null} The recognised keys, or
+ *   null when the file carries no credit of its own.
+ */
+function embeddedProvenance(file, findings) {
+    const format = EMBEDDED_FORMATS[path.extname(file).toLowerCase()];
+    if (!format) return null;
+    let record;
+    try {
+        const bytes = fs.readFileSync(file);
+        if (sniffFormat(bytes) !== format) return null;
+        const read =
+            format === "png" ? readProvenance
+            : format === "webp" ? readWebpProvenance
+            : format === "jpeg" ? readJpegProvenance
+            : readSvgProvenance;
+        record = tolerateInvalidAi(() => read(bytes)).record;
+    } catch (err) {
         findings.push({
-            rule: "asset.provenance-key-missing",
+            rule: "asset.provenance-unreadable",
+            file,
+            severity: "error",
+            message: `embedded metadata cannot be read: ${err.message}`,
+        });
+        return {};
+    }
+    const out = {};
+    const aiInvalid = record.aiInvalid === true;
+    if (aiInvalid) {
+        findings.push({
+            rule: "asset.provenance-boolean-invalid",
+            file,
+            severity: "error",
+            message: "`ai` must be the boolean `true` or `false`",
+        });
+    }
+    const creators =
+        Array.isArray(record.creator) ?
+            record.creator.filter((entry) => typeof entry === "string" && entry.trim())
+        :   [];
+    if (creators.length) out.attribution = creators;
+    if (typeof record.license === "string" && record.license.trim()) out.license = record.license;
+    if (typeof record.ai === "boolean") out.ai = record.ai;
+    for (const key of ["subject", "kind", "description", "source"]) {
+        if (typeof record[key] === "string" && record[key].trim()) out[key] = record[key];
+    }
+    if (aiInvalid) Object.defineProperty(out, "aiInvalid", { value: true });
+    return aiInvalid || Object.keys(out).length ? out : null;
+}
+
+/**
+ * Hold an embedded record to the keys a provenance file must state.
+ *
+ * @param {string} file - The picture, where each finding is reported.
+ * @param {Record<string, string|string[]|boolean>} embedded - The recognised keys.
+ * @param {object[]} findings - Collects a diagnostic per fault.
+ * @returns {Record<string, string|string[]|boolean>} The record without a
+ *   `subject` that is not one of the allowed values.
+ */
+function checkEmbeddedProvenance(file, embedded, findings) {
+    for (const key of REQUIRED_PROVENANCE_KEYS) {
+        if (Object.hasOwn(embedded, key)) continue;
+        // An invalid `ai` is already reported as its own field error.
+        if (key === "ai" && embedded.aiInvalid) continue;
+        findings.push(missingKeyFinding(file, key, "this file's embedded metadata does not"));
+    }
+    const subject = PROVENANCE_FIELD_BY_KEY.get("subject");
+    if (embedded.subject !== undefined && !subject?.values?.includes(embedded.subject)) {
+        findings.push({
+            rule: "asset.provenance-value-invalid",
             file,
             severity: "error",
             message:
-                `a provenance record states \`${key}\`, and this one does not. ` +
-                "A record replaces rather than extends the one above it, so every " +
-                `file it covers would carry ${MISSING_KEY_CONSEQUENCE[key] ?? `no ${key}`}`,
+                `\`subject\` must be one of ${subject?.values?.join(", ")}, ` +
+                `not ${JSON.stringify(embedded.subject)}`,
         });
+        const { subject: _dropped, ...rest } = embedded;
+        return rest;
     }
-    return out;
+    return embedded;
 }
 
 /**
@@ -517,7 +645,10 @@ function assetBlock(walkValues, provenance, type) {
         }
         const value = field.from === "walk" ? walkValues[field.name] : provenance?.[field.name];
         if (field.type === "strings") {
-            block[field.name] = typeof value === "string" && value ? [value] : [];
+            block[field.name] =
+                Array.isArray(value) ? value.filter((entry) => typeof entry === "string")
+                : typeof value === "string" && value ? [value]
+                : [];
         } else if (field.type === "boolean") {
             block[field.name] = typeof value === "boolean" ? value : false;
         } else if (field.type === "integer") {
@@ -651,12 +782,23 @@ export function collectAssetRecords(
             claimed.set(shortcode, relPath);
 
             const sidecar = `${absPath}${PROVENANCE_SIDECAR_SUFFIX}`;
-            const provenance =
+            let provenance =
                 fs.existsSync(sidecar) ?
                     readProvenanceFile(sidecar, findings)
                     // A sidecar replaces an inherited record wholesale, so the
                     // ancestor walk is not consulted when one is present.
                 :   inheritedProvenance(path.dirname(absPath), rootDir, cache, findings);
+
+            // A file with no record of either kind states its credit in its own
+            // metadata, as a master does. A record, when present, always wins.
+            let embedded = false;
+            if (provenance === null && ["image", "icon"].includes(type)) {
+                const own = embeddedProvenance(absPath, findings);
+                if (own !== null) {
+                    provenance = checkEmbeddedProvenance(absPath, own, findings);
+                    embedded = true;
+                }
+            }
 
             // A file no provenance record covers is a warning, and the index
             // leaves it out: the stage ships a file only on its attribution
@@ -667,7 +809,11 @@ export function collectAssetRecords(
                     absPath,
                     `no provenance record covers this file, so the build leaves it out — add \`${path.basename(absPath)}` +
                         `${PROVENANCE_SIDECAR_SUFFIX}\` beside it, or a \`${PROVENANCE_FILE}\` ` +
-                        `in its directory or one above it up to ${root}/. Every asset states ` +
+                        `in its directory or one above it up to ${root}/` +
+                        (["image", "icon"].includes(type) ?
+                            ", or embed the credit in the file's own metadata"
+                        :   "") +
+                        ". Every asset states " +
                         "its attribution, its license and whether it is machine-generated, " +
                         "and the stage ships a file only on those answers",
                 );
@@ -675,8 +821,8 @@ export function collectAssetRecords(
             }
 
             if (["image", "icon"].includes(type) && provenance !== null) {
-                let source = sidecar;
-                if (!fs.existsSync(source)) {
+                let source = embedded ? absPath : sidecar;
+                if (!embedded && !fs.existsSync(source)) {
                     let dir = path.dirname(absPath);
                     while (true) {
                         const candidate = path.join(dir, PROVENANCE_FILE);
@@ -698,7 +844,7 @@ export function collectAssetRecords(
                 if (message && !subjectReports.has(key)) {
                     subjectReports.add(key);
                     const location =
-                        provenance.subject ?
+                        provenance.subject && !embedded ?
                             positionOfYamlPath(fs.readFileSync(source, "utf8"), ["subject"], {
                                 key: true,
                             })

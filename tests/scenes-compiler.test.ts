@@ -188,3 +188,65 @@ describe("the scenes pass", () => {
         );
     });
 });
+
+describe("a Scene's folder", () => {
+    /** Compile one map note whose exported Scene carries an old-world folder id. */
+    async function compileOne(packFolder: string | null) {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sohl-scene-folder-"));
+        try {
+            const content = path.join(dir, "content");
+            fs.mkdirSync(content, { recursive: true });
+            const folderLine = packFolder ? `  packFolder: ${packFolder}\n` : "";
+            fs.writeFileSync(
+                path.join(content, "Keep.md"),
+                `---
+name:
+  full: Keep Scene
+id: CCCCCCCCCCCCCCCC
+shortcode: keepscene
+type: map
+subType: battlemap
+data:
+${folderLine}  scene:
+    name: Keep Scene
+    folder: OLDWORLDFOLDER00
+    width: 512
+    height: 512
+    grid: { type: 1, size: 64, distance: 5, units: ft }
+---
+
+The keep.
+`,
+            );
+            const out = path.join(dir, "scenes");
+            const adventures = path.join(dir, "adventures");
+            fs.mkdirSync(out);
+            fs.mkdirSync(adventures);
+            const pack = new Scenes({
+                skipDirectories: [],
+                contentBase: content,
+                assetsBase: path.join(dir, "assets"),
+                dest: out,
+                companionDests: { adventures },
+                folderResolver: (address: string | null) => {
+                    return address ? "FOLDERID00000000" : null;
+                },
+            });
+            await pack.compile();
+            expect(pack.errorCount).toBe(0);
+            return { scene: read(out)["Keep Scene"] };
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }
+
+    it("is the id of the folder the note's packFolder names", async () => {
+        const { scene } = await compileOne("folder-keepscenes");
+        expect(scene.folder).toBe("FOLDERID00000000");
+    });
+
+    it("is the pack root, not the exported id, when the note has no packFolder", async () => {
+        const { scene } = await compileOne(null);
+        expect(scene.folder).toBeNull();
+    });
+});

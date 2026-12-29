@@ -22,6 +22,11 @@ export const COMPILE_RULES = ownedBy(
             description: "An anchor that feeds an actor field sits on a top-level heading.",
         },
         {
+            code: "actor.hm3-vehicle-block-missing",
+            description:
+                "A vehicle note carries an `hm3:` block, or it compiles into no HM3 document.",
+        },
+        {
             code: "actor.item-model-unresolved",
             description: "An embedded item's model resolves to an item the build can read.",
         },
