@@ -3764,9 +3764,9 @@ A written settlement renders as a link and a stub renders as plain text, from
 one query with no branch in it: `_ref` is the stub's absent address, and the
 renderer already prints a bare cell where it is null.
 
-A fence selecting `FROM notes` that **would** gain rows from `FROM entries` is
-warned about at the fence, with the count — so adopting stubs in a given table
-stays a decision somebody makes rather than one they forget.
+An empty fence selecting `FROM notes` that would gain rows from `FROM entries`
+gets a warning with the count. The complete audience includes fences that allow
+an empty result.
 
 The ladder is what makes "how finished is this?" a query:
 

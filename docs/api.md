@@ -4270,8 +4270,9 @@ stub-inclusion comparison. Query answers and comparisons are cached for one
 preparation and kept separate. Its `stubCheck` option chooses which authored
 fences are compared: `"every"`, the default, compares each one; `"empty"`
 compares only a fence that selects no rows without `allow-empty`, and records
-`stubsExcluded: 0` for every other fence. `prepareTreeSqlTables` passes
-`"empty"` for the `public` audience and `"every"` for `all`.
+`stubsExcluded: 0` for every other fence. `"empty-including-allowed"` also
+compares empty fences that allow an empty result. `prepareTreeSqlTables` passes
+`"empty"` for the `public` audience and `"empty-including-allowed"` for `all`.
 
 `prepareSqlTables` also accepts `skip`, default `false`. With `skip: true` it
 runs no query. Each fence that passes its own checks records

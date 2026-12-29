@@ -1047,7 +1047,7 @@ function withNameSort(record) {
  * every table selecting over it with nobody deciding, and a build that exits 0
  * and produces the wrong output is the costly kind of failure. Adopting stubs
  * in a given table is a one-word edit an author makes on purpose; the fences
- * that would gain rows are warned about rather than changed.
+ * that are empty and would gain rows are warned about rather than changed.
  *
  * **The columns are asked for rather than assumed.** `union_by_name` infers the
  * union of what the rows carry, so a corpus in which no note carries a tag has
@@ -1787,11 +1787,11 @@ export function renderSqlTable(
  * @param {Map<string, {columnNames: string[], rows: object[]}>} [opts.answered] -
  *   Results already read from `db`, by query text, each exactly what that
  *   query returns; a fence with one of these texts runs no SQL of its own.
- * @param {"every"|"empty"} [opts.stubCheck="every"] - Which authored fences
+ * @param {"every"|"empty"|"empty-including-allowed"} [opts.stubCheck="every"] - Which authored fences
  *   are asked again over the stub-inclusive relation. `every` counts the
  *   stubs each one leaves out. `empty` asks only a fence that selects no
- *   rows and does not allow that, the one case whose finding names the count;
- *   every other fence records `stubsExcluded: 0`.
+ *   rows and does not allow that. `empty-including-allowed` also asks empty
+ *   fences that allow empty results. Other fences record `stubsExcluded: 0`.
  * @param {boolean} [opts.skip=false] - Run no query: a check build's
  *   preparation. Each fence that passes its own checks records the skipped
  *   result {@link module:engine/content-tables.skippedSqlResult}, and `db` may
@@ -1912,15 +1912,15 @@ export async function prepareSqlTables(
                             entryAnchors: false,
                         })
                     :   renderSqlTable(result, options);
-                // How many rows this table would gain from the wider relation,
-                // so a fence that has not adopted stubs says so rather than
-                // quietly listing fewer settlements than the region has.
+                // Count rows gained from stubs when an empty table needs a finding.
                 // Generated event views read entries and events, whose meaning
                 // is identical in both stub contexts.
                 let stubsExcluded = 0;
                 if (
                     ordinal < authoredSqlBlocks &&
-                    (stubCheck === "every" || (result.rows.length === 0 && !block.allowEmpty))
+                    (stubCheck === "every" ||
+                        (result.rows.length === 0 &&
+                            (stubCheck === "empty-including-allowed" || !block.allowEmpty)))
                 ) {
                     db.locate?.(
                         "stubs-excluded",
@@ -2712,11 +2712,8 @@ export async function prepareTreeSqlTables(
             ),
             pageLanguage: pageLanguages(indexRecords, contentBase),
             answered: generated.answers,
-            // The stub count reaches a reader only through the finding on a
-            // fence that selects no rows, so the public preparation asks it
-            // for those fences alone; the complete one counts it for every
-            // fence.
-            stubCheck: audience === "public" ? "empty" : "every",
+            // The complete audience also warns on allowed empty tables.
+            stubCheck: audience === "public" ? "empty" : "empty-including-allowed",
         });
         prepared.inline = await prepareInlineSqlExpressions(db, answeredSources);
         if (sqlMode === "skip") {

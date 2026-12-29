@@ -112,6 +112,33 @@ it("asks only a fence that fails as empty again when the stub check covers empty
     }
 });
 
+it("checks empty fences that allow empty results for the complete audience", async () => {
+    const db = await withStub();
+    try {
+        const compare = vi.spyOn(db, "stubsExcluded");
+        const prepared = await prepareSqlTables(db, [{ source: "n.md", markdown: STUB_FENCES }], {
+            stubCheck: "empty-including-allowed",
+        });
+        expect(
+            prepared.get("n.md")?.map(({ rows, stubsExcluded }: any) => ({ rows, stubsExcluded })),
+        ).toEqual([
+            { rows: 1, stubsExcluded: 0 },
+            { rows: 0, stubsExcluded: 1 },
+            { rows: 0, stubsExcluded: 1 },
+            { rows: 0, stubsExcluded: 0 },
+        ]);
+        expect(compare).toHaveBeenCalledTimes(2);
+        const { errors, warnings } = expandContentTables(STUB_FENCES, {
+            source: "n.md",
+            sqlTables: prepared.get("n.md"),
+        });
+        expect(errors).toHaveLength(2);
+        expect(warnings).toHaveLength(2);
+    } finally {
+        await db.close();
+    }
+});
+
 it("gives every fence the same table and the same error under either stub check", async () => {
     const db = await withStub();
     try {
