@@ -39,11 +39,11 @@ export const CURRENCY_RULES = ownedBy(PIPELINE_STAGES, [
     },
     {
         code: "currency.reference-unknown",
-        description: "A polity's currency entry names a currency note that defines coins.",
+        description: "A missing currency note produces a warning.",
     },
     {
         code: "currency.par-coin-unknown",
-        description: "A polity states its own par only for a coin its currency note defines.",
+        description: "A par for an undefined coin produces a warning.",
     },
     {
         code: "currency.polity-missing",

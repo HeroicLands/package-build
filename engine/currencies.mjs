@@ -53,11 +53,11 @@ export {
 } from "./currency-terms.mjs";
 
 /** The finding a check reports, located at a key path below the frontmatter. */
-function finding(note, rule, path, message, key = false) {
+function finding(note, rule, path, message, key = false, severity = "error") {
     return {
         file: note.file,
         ...positionOfFrontmatterPath(note.raw ?? "", path, { key }),
-        severity: "error",
+        severity,
         rule,
         message,
     };
@@ -409,6 +409,8 @@ export function checkPolityCurrency(note, { index } = {}) {
                     "currency.reference-unknown",
                     [...at, "address"],
                     `\`${label([...at, "address"])}\` names ${written(entry.address)}, which is no currency note in this package or its declared dependencies — a currency note is a lore note stating \`data.currency\``,
+                    false,
+                    "warning",
                 ),
             );
             return;
@@ -423,6 +425,7 @@ export function checkPolityCurrency(note, { index } = {}) {
                         [...at, "par", coin],
                         `\`${label([...at, "par"])}\` gives a par for ${JSON.stringify(coin)}, which ${written(entry.address)} does not define; it defines ${coins.map((one) => one.name).join(", ")}`,
                         true,
+                        "warning",
                     ),
                 );
     });

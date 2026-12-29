@@ -151,11 +151,13 @@ describe("the currencies a polity uses", () => {
         expect(checkPolityCurrency(polityNote([{ none: "kin credit" }]), { index })).toEqual([]);
     });
 
-    it("refuses an unknown reference, and a lore note that defines no coins", () => {
-        for (const address of ["lore-missing", "plain", "place-coin"])
-            expect(rules(checkPolityCurrency(polityNote([{ address }]), { index }))).toEqual([
-                "currency.reference-unknown",
-            ]);
+    it("warns about an unknown reference, and a lore note that defines no coins", () => {
+        for (const address of ["lore-missing", "plain", "place-coin"]) {
+            const findings = checkPolityCurrency(polityNote([{ address }]), { index });
+            expect(rules(findings)).toEqual(["currency.reference-unknown"]);
+            expect(findings[0]).toMatchObject({ severity: "warning", file: "polity.md" });
+            expect(findings[0].message).toContain(address);
+        }
     });
 
     it("accepts a code of two capital letters and refuses any other", () => {
@@ -189,11 +191,13 @@ describe("the currencies a polity uses", () => {
         }
     });
 
-    it("refuses an override of a coin the currency does not define", () => {
+    it("warns about an override of a coin the currency does not define", () => {
         const findings = checkPolityCurrency(polityNote([{ address: "coin", par: { Crown: 2 } }]), {
             index,
         });
         expect(rules(findings)).toEqual(["currency.par-coin-unknown"]);
+        expect(findings[0]).toMatchObject({ severity: "warning" });
+        expect(findings[0].message).toContain("Crown");
         expect(findings[0].message).toContain("Solden, Ardin, Bit");
     });
 
@@ -310,6 +314,20 @@ describe("a currency in the infobox", () => {
             },
             { label: "Code", kind: "text", value: "VL" },
         ]);
+    });
+
+    it("preserves an unresolved address and known coins in infobox rows", () => {
+        const missing = polityNote([{ address: "lore-missing", code: "VL", par: { Crown: 2 } }]).fm;
+        expect(currencyRows(missing, missing.data.currency, () => undefined)).toEqual([
+            { label: "Currency", kind: "text", value: "lore-missing" },
+            { label: "Code", kind: "text", value: "VL" },
+        ]);
+        const unknownCoin = polityNote([{ address: "coin", par: { Crown: 2 } }]).fm;
+        expect(currencyRows(unknownCoin, unknownCoin.data.currency, resolve)).toContainEqual({
+            label: "Par",
+            kind: "list",
+            value: ["Solden $ 160", "Ardin α 1", "Bit β 0.125"],
+        });
     });
 
     it("says what a polity uses in place of coin", () => {
@@ -562,6 +580,28 @@ describe("the frontmatter lint", () => {
         }
     });
 
+    it("locates a missing currency at its authored address", () => {
+        const f = tree();
+        try {
+            const file = f.file("valthari");
+            const source = fs.readFileSync(file, "utf8").replace("lore-coin", "lore-missing");
+            fs.writeFileSync(file, source);
+            const [finding, ...rest] = currencyFindings(f.root);
+            expect(rest).toEqual([]);
+            expect(finding).toMatchObject({
+                rule: "currency.reference-unknown",
+                severity: "warning",
+                file,
+                line: lineOf(file, /lore-missing/),
+                column: expect.any(Number),
+            });
+            expect(finding.message).toContain("lore-missing");
+            expect(fs.readFileSync(file, "utf8")).toBe(source);
+        } finally {
+            f.dispose();
+        }
+    });
+
     it("locates an override of an undefined coin at its key", () => {
         const f = tree({ requireBroken: true });
         try {
@@ -569,6 +609,7 @@ describe("the frontmatter lint", () => {
             expect(rest).toEqual([]);
             expect(finding).toMatchObject({
                 rule: "currency.par-coin-unknown",
+                severity: "warning",
                 file: f.file("valthari"),
                 line: expect.any(Number),
             });
@@ -1081,7 +1122,7 @@ describe("a currency note in a declared dependency", () => {
         }
     });
 
-    it("resolves the reference, and refuses one to a dependency note without coins", () => {
+    it("resolves the reference, and warns about a dependency note without coins", () => {
         const d = dependency(DEPENDENCY);
         const good = consumer("kethira-note-lore-dcoin");
         const bad = consumer("kethira-note-lore-plain");
