@@ -2230,18 +2230,25 @@ function contentBuildCommand() {
     };
 }
 
-/** Run the complete content build without answering SQL, and stamp its output. */
+/** Run the complete content build with selected SQL, and stamp its output. */
 function contentCheckCommand() {
     return {
         command: "check",
         describe:
-            "Run the complete content build without answering SQL tables, and mark the output as a check build",
+            "Run the complete content build with SQL limited to selected notes, and mark the output as a check build",
         builder: (yargs) =>
             yargs
                 .option("calendaria-version", {
                     type: "string",
                     demandOption: true,
                     describe: "Calendaria import format version",
+                })
+                .option("notes", {
+                    type: "string",
+                    array: true,
+                    requiresArg: true,
+                    describe:
+                        "Answer SQL fences, inline queries and event views for these note files; all notes are checked and compiled",
                 })
                 .check((argv) => {
                     if (!/^\d+\.\d+\.\d+$/.test(argv.calendariaVersion))
@@ -2258,9 +2265,9 @@ const CHECK_BUILD_STAGES = Object.freeze(PIPELINE_STAGES.filter((stage) => stage
 /**
  * Run the complete content build in one live session.
  *
- * A check build is the same build in the `skip` SQL mode. It loads no SQL
- * database and answers no fence, inline query or event view, and every
- * skipped fence becomes a placeholder line. It stamps the package's `build/`
+ * A check build is the same build in the `skip` SQL mode. Only the files
+ * named by `--notes` have their SQL answered. Every skipped fence becomes
+ * a placeholder line. It stamps the package's `build/`
  * directory and the content index directory with `CHECK-BUILD`, which
  * `release` and `deploy` refuse. A complete build removes the stamp.
  *
@@ -2328,6 +2335,7 @@ async function runContentBuild(argv, { check }) {
             indexExceptionStage,
             sqlExceptionStage,
             sqlMode: check ? "skip" : "answer",
+            sqlNotes: check ? argv.notes : undefined,
         });
         if (config.art?.archives?.length && session.problems.length)
             throw Object.assign(new Error("Content preparation failed"), {
@@ -2404,10 +2412,15 @@ async function runContentBuild(argv, { check }) {
             await timings.measure("compile", () =>
                 packageCommand().handler({ ...shared, action: "compile" }),
             );
-        if (check)
+        if (check) {
+            const sqlSummary =
+                argv.notes?.length ?
+                    "SQL is answered only for explicitly selected notes."
+                :   "SQL tables were not answered.";
             log.info(
-                `Check build: SQL tables were not answered. ${path.relative(process.cwd(), path.join(config.rootDir, "build", CHECK_BUILD_MARKER))} marks the output as not valid for release.`,
+                `Check build: ${sqlSummary} ${path.relative(process.cwd(), path.join(config.rootDir, "build", CHECK_BUILD_MARKER))} marks the output as not valid for release.`,
             );
+        }
         if (exceptionRun) {
             const complete = staged && !shared[EXCEPTION_ABORTS].size;
             if (complete)

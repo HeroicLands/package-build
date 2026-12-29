@@ -2250,13 +2250,13 @@ package-build content build --calendaria-version 1.4.2
 
 **NAME**
 
-Run the complete content build without answering SQL tables, and mark the
-output as a check build.
+Run the complete content build with SQL limited to selected notes, and mark
+the output as a check build.
 
 **SYNOPSIS**
 
 ```text
-package-build content check --calendaria-version <version>
+package-build content check --calendaria-version <version> [--notes <files...>]
 ```
 
 **DESCRIPTION**
@@ -2264,10 +2264,12 @@ package-build content check --calendaria-version <version>
 The check build runs the operations of
 [`package-build content build`](#package-build-content-build) in the same
 order: publication, calendars, asset staging, lint, link checks and pack
-compilation. It answers no SQL query. It does not take `--guard`,
+compilation. By default, it answers no SQL query. It does not take `--guard`,
 `--sql-timings` or `--sql-timings-file`, and it does not run under a
 coordinated exception run. It is meant for a pull request, which needs the
 content index and every consistency check but no releasable output.
+
+Without `--notes`, SQL is skipped as follows:
 
 - **No database is loaded.** Neither audience's SQL database is opened, so no
   `sql` fence, inline SQL expression or event view is answered, and no fence
@@ -2284,13 +2286,26 @@ content index and every consistency check but no releasable output.
   terms sections and page lists are prepared too. Event views are left out,
   because finding their rows needs the database.
 
-A check build therefore cannot report `table.sql-empty`, a query the database
+An unselected note cannot report `table.sql-empty`, a query the database
 refuses, or any other finding that needs a fence's rows. The headings that an
 answered `_section` fence or an event view would add are absent, so their
-anchors are missing from the index. A note whose body is only an
+anchors are missing from the index. An unselected note whose body is only an
 `allow-empty` fence is a stub in `content build` but not in a check build,
 because the placeholder line gives it a body. Every other finding is reported
 as `content build` reports it, including those of the pack compile.
+
+Pass `--notes` followed by one or more note file paths to answer their SQL
+fences, inline queries and event views. Paths are relative to the working
+directory, or absolute; quote paths containing spaces. Repeat `--notes` to
+add files. Paths outside the captured content scope, including deleted files,
+select no note. The command does not expand globs or find changed files itself.
+
+Selected queries read the whole corpus with the same audience filtering as a
+full build. The selection applies to all publication passes. Unselected notes
+keep their placeholders and non-SQL generated sections. Every note remains in
+the index, consistency checks and compile, including item and actor conversion.
+A selected query can report empty results, query failures and rendering errors.
+Even when every note is selected, the output carries the check stamp.
 
 The `sql` exception stage does not finish, so the command audits no exception
 entry whose rule `sql` owns. Nearly every rule is owned by all five stages, so
@@ -2314,9 +2329,10 @@ removes the one beside the index. `.publication-ready` is written as in
 
 **OPTIONS**
 
-| Option                 | Type   | Default  | Description                            |
-| ---------------------- | ------ | -------- | -------------------------------------- |
-| `--calendaria-version` | string | required | Calendaria import version, e.g. 1.4.2. |
+| Option                 | Type     | Default  | Description                                  |
+| ---------------------- | -------- | -------- | -------------------------------------------- |
+| `--calendaria-version` | string   | required | Calendaria import version, e.g. 1.4.2.       |
+| `--notes`              | string[] | none     | Answer SQL for these note files; repeatable. |
 
 **EXIT STATUS**
 
@@ -2328,6 +2344,7 @@ operation fails. A check build that passes is still not valid for release.
 ```bash
 package-build deps fetch
 package-build content check --calendaria-version 1.4.2
+package-build content check --calendaria-version 1.4.2 --notes "assets/content/Old Town.md" assets/content/Council.md
 ```
 
 **SEE ALSO**

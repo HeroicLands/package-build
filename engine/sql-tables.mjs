@@ -63,7 +63,7 @@ import { renderDictionary, renderGlossary } from "./dictionary-layout.mjs";
 import { glossaryLanguage } from "./glossary-language.mjs";
 import { languageNotesByCode } from "./note-language.mjs";
 import { lexicalSectionsFor } from "./lexical-sections.mjs";
-import { eventViewSections } from "./event-views.mjs";
+import { EVENT_VIEWS, eventViewSections } from "./event-views.mjs";
 import { appendGeneratedSections, joinSections } from "./generated-sections.mjs";
 import { CURRENCY_TABLE_HEADING, CURRENCY_TABLE_SLUG } from "./currency-terms.mjs";
 import { DEFAULT_SQL_MEMORY_LIMIT } from "./sql-memory-limit.mjs";
@@ -2116,6 +2116,7 @@ export async function prepareInlineSqlExpressions(db, sources) {
  * @param {object} [opts]
  * @param {string|Set<string>} [opts.only] - The note file, or files, to give
  *   sections to; absent, every note.
+ * @param {string|Set<string>} [opts.eventOnly=opts.only] - Restrict event views while retaining the other generated sections.
  * @param {Map<string, object>} [opts.foreignStubs] - Unaddressable dependency records.
  * @param {Map<string, object>} [opts.foreignIndex] - The fetched indexes, whose
  *   places, affiliations and works the lists take in.
@@ -2143,6 +2144,7 @@ export async function generatedSectionsFor(
     contentBase,
     {
         only,
+        eventOnly = only,
         foreignIndex,
         foreignStubs,
         config,
@@ -2174,7 +2176,7 @@ export async function generatedSectionsFor(
         });
     const answers = new Map();
     const views =
-        db ? await eventViewSections(db, notes, fileOf, only, answers, config) : new Map();
+        db ? await eventViewSections(db, notes, fileOf, eventOnly, answers, config) : new Map();
     const sections = new Map();
     const declared = new Map();
     for (const file of new Set([...derived.keys(), ...views.keys()])) {
@@ -2417,7 +2419,7 @@ export async function cachedDependencies(config) {
 }
 
 /**
- * How a preparation treats SQL: `answer` runs every query, `skip` runs none.
+ * How a preparation treats SQL: `answer` runs every query; `skip` runs only explicitly selected notes.
  * @typedef {"answer"|"skip"} SqlMode
  */
 
@@ -2480,11 +2482,12 @@ export function assertSqlMode(sqlMode) {
  * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [opts.sqlTimings] - Per-query SQL accounting.
  * @param {import("./diagnostic-rules.mjs").ExceptionTracker | import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] - Shared run-scoped exception participant for the generated sections' findings.
  * @param {SqlMode} [opts.sqlMode="answer"] - `answer` runs every query.
- *   `skip` is a check build's preparation: no database is opened, no fence or
+ *   `skip` without `sqlNotes` is a check build's preparation: no database is opened, no fence or
  *   inline query is answered and no event view is generated. Each fence that
  *   passes its own checks records the skipped result, each inline query reads
  *   as 0, and the generated sections and page lists are prepared as usual.
  *   The result carries `sqlMode: "skip"`.
+ * @param {readonly string[]} [opts.sqlNotes] - In `skip` mode, answer SQL for these note files, resolved against the working directory. Other notes retain skipped results and their non-SQL sections. Queries read the complete audience corpus.
  * @returns {Promise<Map<string, object[]>|undefined>} Results by note path,
  *   carrying `inline` and `pageLists` beside them, or nothing when the tree
  *   holds no such directive and no note is given a generated section. Private generated
@@ -2507,9 +2510,17 @@ export async function prepareTreeSqlTables(
         sqlTimings,
         exceptionTracker,
         sqlMode = "answer",
+        sqlNotes,
     } = {},
 ) {
     assertSqlMode(sqlMode);
+    if (sqlNotes !== undefined && sqlMode !== "skip")
+        throw new Error("sqlNotes requires sqlMode: skip");
+    const selected =
+        sqlMode === "skip" ?
+            new Set((sqlNotes ?? []).map((file) => path.resolve(file)))
+        :   undefined;
+    const answersNote = (file) => !outsideOnly(selected, file);
     // Imported here rather than at module scope: the index reaches the pack
     // compilers through `manifest-emit` → `journals`, so a static import from a
     // module they load would close a cycle and leave `BasePackCompiler`
@@ -2598,15 +2609,23 @@ export async function prepareTreeSqlTables(
     for (const source of sources)
         source.frontmatter = projectPopulationFrontmatter(source.frontmatter, populationAudience);
     const needsDatabase =
-        hasEvents ||
+        (hasEvents &&
+            (selected === undefined ||
+                indexRecords.some(
+                    (record) =>
+                        isNoteRecord(record) &&
+                        !outsideOnly(only, noteFile(contentBase, record)) &&
+                        answersNote(noteFile(contentBase, record)) &&
+                        EVENT_VIEWS.some((view) => view.applies(record)),
+                ))) ||
         sources.some(
-            ({ markdown, frontmatter }) =>
-                findSqlBlocks(markdown).length ||
-                sqlQueriesInMarkdown(markdown, frontmatter).length,
+            ({ source, markdown, frontmatter }) =>
+                answersNote(source) &&
+                (findSqlBlocks(markdown).length ||
+                    sqlQueriesInMarkdown(markdown, frontmatter).length),
         );
-    // A check build takes the same path: the derived lists and page lists are
-    // prepared, and every query is left unanswered.
-    if (!needsDatabase || sqlMode === "skip") {
+    // Unselected queries retain placeholders without opening a database.
+    if (!needsDatabase) {
         joinGeneratedSections(derivedOnly, sources, notes);
         for (const source of sources)
             source.frontmatter = projectPopulationFrontmatter(
@@ -2680,6 +2699,10 @@ export async function prepareTreeSqlTables(
             audience: populationAudience,
             includeGm: audience === "all" && populationAudience === "public",
             only,
+            eventOnly:
+                selected === undefined ? only : (
+                    new Set([...selected].filter((file) => !outsideOnly(only, file)))
+                ),
         });
         joinGeneratedSections(generated, sources, notes);
         for (const source of sources)
@@ -2687,7 +2710,9 @@ export async function prepareTreeSqlTables(
                 source.frontmatter,
                 populationAudience,
             );
-        const prepared = await prepareSqlTables(db, sources, {
+        const answeredSources = sources.filter(({ source }) => answersNote(source));
+        const skippedSources = sources.filter(({ source }) => !answersNote(source));
+        const prepared = await prepareSqlTables(db, answeredSources, {
             linkable: (ref) => addresses.has(renderAddress(ref)),
             records: indexRecords.map((record) =>
                 projectPopulationRecord(record, populationAudience),
@@ -2700,7 +2725,20 @@ export async function prepareTreeSqlTables(
             // fence.
             stubCheck: audience === "public" ? "empty" : "every",
         });
-        prepared.inline = await prepareInlineSqlExpressions(db, sources);
+        prepared.inline = await prepareInlineSqlExpressions(db, answeredSources);
+        if (sqlMode === "skip") {
+            const skipped = await prepareSqlTables(undefined, skippedSources, {
+                records: indexRecords.map((record) =>
+                    projectPopulationRecord(record, populationAudience),
+                ),
+                skip: true,
+            });
+            for (const [file, results] of skipped) prepared.set(file, results);
+            for (const [file, results] of skipped.pageLists) prepared.pageLists.set(file, results);
+            for (const [file, results] of skippedInlineSqlExpressions(skippedSources))
+                prepared.inline.set(file, results);
+            prepared.sqlMode = "skip";
+        }
         attachGeneratedSections(prepared, generated);
         await attachPreparedAnchors(prepared, indexRecords, contentBase, notes, config, syntax);
         return prepared;

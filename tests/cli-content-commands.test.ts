@@ -84,6 +84,14 @@ function run(...args: string[]): string {
 }
 
 describe("a content command reaches the content", () => {
+    it("documents the selected-note SQL option on content check", () => {
+        expect(run("content", "check", "--help")).toContain("--notes");
+        expect(run("content", "build", "--help")).not.toContain("--notes");
+        expect(run("content", "check", "--calendaria-version", "1.4.2", "--notes")).toMatch(
+            /Not enough arguments following: notes/,
+        );
+    });
+
     it("documents the mirror token file in dependency help", () => {
         expect(run("deps", "--help")).toContain("PACKAGE_BUILD_FORGE_TOKEN_FILE");
     });

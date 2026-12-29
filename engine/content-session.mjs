@@ -60,7 +60,8 @@ import { encodeAddresses } from "./address-values.mjs";
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} exceptionStage
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} indexExceptionStage
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} sqlExceptionStage
- * @property {import("./sql-tables.mjs").SqlMode} sqlMode - `skip` in a check build, whose preparations open no database and answer no query.
+ * @property {import("./sql-tables.mjs").SqlMode} sqlMode - `skip` in a check build, whose preparations answer only explicitly selected notes.
+ * @property {readonly string[]|undefined} sqlNotes - Captured absolute note paths whose SQL is answered in a check build.
  * @property {(options?: ContentSessionContext) => void} assertContext
  * @property {(audience?: "all"|"public") => ReturnType<typeof sql.prepareTreeSqlTables>} sqlTables
  * @property {() => ReturnType<typeof sql.prepareLinkSqlTables>} linkTables
@@ -112,7 +113,8 @@ export function registerExceptionNotes(stage, records) {
  * @param {import("./exception-run.mjs").ExceptionStage} [options.indexExceptionStage] - Shared index exception participant.
  * @param {import("./exception-run.mjs").ExceptionStage} [options.sqlExceptionStage] - Shared `sql` table exception participant; the index participant, then the compilation participant, when absent.
  * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [options.sqlTimings] - Per-query SQL accounting; absent, queries are not timed.
- * @param {import("./sql-tables.mjs").SqlMode} [options.sqlMode="answer"] - `skip` makes every preparation a check build's: no database is loaded, no fence or inline query is answered, no event view is generated and no stub comparison runs.
+ * @param {import("./sql-tables.mjs").SqlMode} [options.sqlMode="answer"] - `skip` makes every preparation a check build's. Without `sqlNotes`, no database is loaded and no query runs.
+ * @param {readonly string[]} [options.sqlNotes] - Note files whose SQL is answered in `skip` mode, resolved against the working directory. Other notes keep skipped SQL; every note still participates in index, checks and compile.
  * @param {{root: string, scratch: string}[]} [archives] The read-only roots of the expanded archives, each with a private directory for derived inputs.
  * @returns {Promise<ContentSession>} Captured sources and lazy prepared views; dispose after use.
  */
@@ -130,10 +132,15 @@ async function createContentSessionInternal(
         indexExceptionStage,
         sqlExceptionStage,
         sqlMode = "answer",
+        sqlNotes,
     } = {},
     archives,
 ) {
     sql.assertSqlMode(sqlMode);
+    if (sqlNotes !== undefined && sqlMode !== "skip")
+        throw new Error("sqlNotes requires sqlMode: skip");
+    if (sqlNotes !== undefined)
+        sqlNotes = Object.freeze([...new Set(sqlNotes.map((file) => path.resolve(file)))]);
     if (config.art?.archives?.length && !archives) {
         const { openArtArchive } = await import("./art-archive.mjs");
         const opened = [];
@@ -165,6 +172,7 @@ async function createContentSessionInternal(
                     indexExceptionStage,
                     sqlExceptionStage,
                     sqlMode,
+                    sqlNotes,
                 },
                 opened.map(({ root, scratch }) => ({ root, scratch })),
             );
@@ -340,6 +348,7 @@ async function createContentSessionInternal(
         indexExceptionStage,
         sqlExceptionStage,
         sqlMode,
+        sqlNotes,
         /** Refuse a stale capture after any build phase changes an input. */
         assertUnchanged() {
             active();
@@ -384,6 +393,7 @@ async function createContentSessionInternal(
                             sqlExceptionStage ?? indexExceptionStage ?? exceptionStage,
                         sqlTimings,
                         sqlMode,
+                        sqlNotes,
                         database: async () => {
                             active();
                             if (!sqlScope) {
@@ -450,6 +460,7 @@ async function createContentSessionInternal(
                     syntax,
                     prepareAudience: (audience) => session.sqlTables(audience),
                     sqlMode,
+                    sqlNotes,
                     exceptionTracker: indexExceptionStage,
                     deferReferences: true,
                     deferPageLists: true,

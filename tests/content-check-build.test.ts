@@ -24,6 +24,7 @@ import {
 import * as sql from "../engine/sql-tables.mjs";
 import { createContentSession } from "../engine/content-session.mjs";
 import { emitContentIndex } from "../engine/content-index.mjs";
+import { generatePacksJson } from "../engine/generate.mjs";
 import {
     CHECK_BUILD_MARKER,
     assertNotCheckBuild,
@@ -31,7 +32,7 @@ import {
     writeCheckBuildMarker,
 } from "../engine/check-build.mjs";
 import { packRelease } from "../release.mjs";
-import { fixture } from "./content-session-fixture.js";
+import { fixture, note, write } from "./content-session-fixture.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -187,6 +188,182 @@ describe("the skip SQL mode", () => {
         } finally {
             await session.dispose();
         }
+    });
+});
+
+describe("selected SQL in a check build", () => {
+    it("answers selected notes in each audience and keeps every note in the compile", async () => {
+        const input = repo();
+        const selected = path.join(input.config.paths.content, "Note0.md");
+        const skipped = path.join(input.config.paths.content, "Note1.md");
+        fs.appendFileSync(skipped, "\n```sql\nSELECT broken FROM absent\n```\n");
+        const selectedFiles = [path.relative(process.cwd(), selected), selected];
+        const session = await createContentSession({
+            config: input.config,
+            sqlMode: "skip",
+            sqlNotes: selectedFiles,
+        });
+        selectedFiles.length = 0;
+        expect(session.sqlNotes).toEqual([selected]);
+        try {
+            const all = await session.sqlTables("all");
+            const publicTables = await session.sqlTables("public");
+            expect(all?.get(selected)?.[0].markdown).toContain("Private");
+            expect(publicTables?.get(selected)?.[0].markdown).toContain("Public");
+            expect(all?.get(skipped)?.[0]?.[SKIPPED_SQL]).toBe(true);
+            expect(publicTables?.get(skipped)?.[0]?.[SKIPPED_SQL]).toBe(true);
+            expect(await session.sqlTables("all")).toBe(all);
+            await session.prepare(["index", "lint", "links", "compile"]);
+            const publication = await session.publication();
+            expect(publication.expandedBodies.size).toBe(input.size);
+            expect(publication.expandedBodies.get(selected)!.markdown).toContain("Private");
+            expect(publication.foundryBodies.get(selected)!.markdown).toContain("Public");
+            expect(await generatePacksJson({ config: input.config, session })).toBe(0);
+            expect(publication.expandedBodies.get(skipped)!.markdown).toContain(
+                SKIPPED_SQL_PLACEHOLDER,
+            );
+            expect(() => emitContentIndex({ config: input.config, publication })).toThrow(
+                /check: true/,
+            );
+            emitContentIndex({ config: input.config, publication, check: true });
+            expect(() => assertNotCheckBuild("deploy", [input.config.paths.contentIndex])).toThrow(
+                /check build/,
+            );
+        } finally {
+            await session.dispose();
+        }
+        const skippedSession = await createContentSession({
+            config: input.config,
+            sqlMode: "skip",
+        });
+        try {
+            expect((await skippedSession.sqlTables())?.get(selected)?.[0]?.[SKIPPED_SQL]).toBe(
+                true,
+            );
+        } finally {
+            await skippedSession.dispose();
+        }
+    });
+
+    it("reports selected query failures and empty tables while skipping other queries", async () => {
+        const input = repo();
+        const selected = path.join(input.config.paths.content, "Note0.md");
+        const parsed = new Map([
+            [
+                selected,
+                {
+                    body: "```sql\nSELECT missing FROM absent\n```\n\n```sql\nSELECT 1 AS One WHERE false\n```",
+                    frontmatter: {},
+                },
+            ],
+        ]);
+        const session = await createContentSession({ config: input.config, sqlMode: "skip" });
+        try {
+            const prepared = await sql.prepareTreeSqlTables(input.config.paths.content, {
+                config: input.config,
+                records: session.records,
+                parsed,
+                sqlMode: "skip",
+                sqlNotes: [selected],
+            });
+            const expanded = expandContentTables(parsed.get(selected)!.body, {
+                source: selected,
+                sqlTables: prepared?.get(selected),
+            });
+            expect(expanded.errors.map((finding) => finding.rule)).toContain(
+                "table.sql-query-failed",
+            );
+            expect(expanded.errors.map((finding) => finding.rule)).toContain("table.sql-empty");
+        } finally {
+            await session.dispose();
+        }
+    });
+
+    it("answers only the selected event views and scalar expressions", async () => {
+        const input = repo();
+        const selected = path.join(input.config.paths.content, "Note0.md");
+        const skipped = path.join(input.config.paths.content, "Note1.md");
+        for (const [file, code] of [
+            [selected, "n0"],
+            [skipped, "n1"],
+        ])
+            write(
+                file,
+                note(
+                    {
+                        type: "lore",
+                        subType: "history",
+                        shortcode: code,
+                        name: { full: code },
+                        data: {
+                            events: [
+                                { when: 100, kind: "founding", summary: "The city is founded." },
+                            ],
+                        },
+                    },
+                    '{{sql "SELECT 42"}}',
+                ),
+            );
+        const session = await createContentSession({
+            config: input.config,
+            sqlMode: "skip",
+            sqlNotes: [selected],
+        });
+        try {
+            const prepared = await session.sqlTables();
+            expect(prepared?.get(selected)?.generated).toContain("Dated events");
+            expect(prepared?.get(skipped)?.generated ?? "").not.toContain("Dated events");
+            expect(prepared?.inline.get(selected).get("SELECT 42").value).toBe(42);
+            expect(prepared?.inline.get(skipped).get("SELECT 42").skipped).toBe(true);
+            const publication = await session.publication();
+            expect(publication.expandedBodies.get(selected)!.markdown).toContain("Dated events");
+            expect(publication.expandedBodies.get(skipped)!.markdown).not.toContain("Dated events");
+        } finally {
+            await session.dispose();
+        }
+    });
+
+    it("keeps selected private notes out of the public SQL preparation", async () => {
+        const input = repo();
+        const selected = path.join(input.config.paths.content, `Note${input.size - 1}.md`);
+        fs.appendFileSync(selected, "\n```sql\nSELECT broken FROM absent\n```\n");
+        const database = vi.fn();
+        const prepared = await sql.prepareTreeSqlTables(input.config.paths.content, {
+            config: input.config,
+            sqlMode: "skip",
+            sqlNotes: [selected],
+            audience: "public",
+            database,
+        });
+        expect(database).not.toHaveBeenCalled();
+        expect(prepared?.has(selected)).toBe(false);
+        expect(
+            prepared?.get(path.join(input.config.paths.content, "Note0.md"))?.[0]?.[SKIPPED_SQL],
+        ).toBe(true);
+    });
+
+    it("opens no database for an empty selection and refuses selection in a full build", async () => {
+        const input = repo();
+        const database = vi.fn();
+        const prepared = await sql.prepareTreeSqlTables(input.config.paths.content, {
+            config: input.config,
+            sqlMode: "skip",
+            sqlNotes: [],
+            database,
+        });
+        expect(database).not.toHaveBeenCalled();
+        expect(
+            prepared?.get(path.join(input.config.paths.content, "Note0.md"))?.[0]?.[SKIPPED_SQL],
+        ).toBe(true);
+        await expect(createContentSession({ config: input.config, sqlNotes: [] })).rejects.toThrow(
+            /sqlNotes requires sqlMode: skip/,
+        );
+        await expect(
+            sql.prepareTreeSqlTables(input.config.paths.content, {
+                config: input.config,
+                sqlNotes: [],
+            }),
+        ).rejects.toThrow(/sqlNotes requires sqlMode: skip/);
     });
 });
 

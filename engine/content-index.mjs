@@ -2533,7 +2533,8 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
  * @param {object} [options.router] - Destination router.
  * @param {Function} [options.syntax] - Captured syntax scanner.
  * @param {Function} [options.prepareAudience] - Cached SQL preparation by audience.
- * @param {import("./sql-tables.mjs").SqlMode} [options.sqlMode="answer"] - The SQL mode of every pass, including the one `prepareAudience` does not cover; `skip` answers no query.
+ * @param {import("./sql-tables.mjs").SqlMode} [options.sqlMode="answer"] - The SQL mode of every pass, including the one `prepareAudience` does not cover; `skip` answers SQL only for `sqlNotes`.
+ * @param {readonly string[]} [options.sqlNotes] - Note files whose SQL is answered in a check build, including the mixed-audience pass.
  * @param {boolean} [options.deferReferences=false] - Return note-local reference findings for the compiler to report; SQL and other failures remain fatal.
  * @param {boolean} [options.deferPageLists=false] - Return page-list findings for native per-note reporting; SQL and other table failures remain fatal.
  * @param {import("./exception-run.mjs").ExceptionStage} [options.exceptionTracker] - Shared index exception participant.
@@ -2549,6 +2550,7 @@ export async function preparePublicationBodies({
     syntax,
     prepareAudience,
     sqlMode = "answer",
+    sqlNotes,
     exceptionTracker,
     deferReferences = false,
     deferPageLists = false,
@@ -2619,6 +2621,7 @@ export async function preparePublicationBodies({
                     syntax,
                     exceptionTracker,
                     sqlMode,
+                    sqlNotes,
                 });
         const usesProjection = (record) =>
             (audience === "all" && populationAudience === "public") ||
@@ -2878,7 +2881,7 @@ export async function preparePublicationBodies({
  * @property {Map<string, {markdown: string, lineMap: Array<{line: number, generated: boolean}>, generatedFrom?: number}>} expandedBodies - Public-population bodies with static declarations for private expression headings.
  * @property {Map<string, {markdown: string, source: string, lineMap: Array<{line: number, generated: boolean}>, generatedFrom?: number, file: string, bodyLine?: number, referenceName?: (target:string)=>string|undefined, publicAnchors?: Map<string,number>, publicBody?: object}>} foundryBodies - Native bodies and captured source provenance in the destination audience, used only for target identity.
  * @property {import("./content-session.mjs").ContentSyntax} [syntax] - Session-local exact-text scanner projections.
- * @property {import("./sql-tables.mjs").SqlMode} [sqlMode] - `skip` when the bodies come from a check build, which answers no SQL query.
+ * @property {import("./sql-tables.mjs").SqlMode} [sqlMode] - `skip` when the bodies come from a check build, which answers only selected notes' SQL.
  */
 
 /** Update owned copies from an actual output body, retaining authored locations and events. */
@@ -3037,7 +3040,7 @@ export function emitContentIndex({ contentBase, outDir, config, publication, che
         );
     if (publication?.sqlMode === "skip" && !check)
         throw new Error(
-            "This publication answered no SQL table; emit it with emitContentIndex({ check: true }), which marks the output as a check build",
+            "This publication belongs to a check build; emit it with emitContentIndex({ check: true }), which marks the output as a check build",
         );
     const records = cloneAddressState(
         publication?.records ??

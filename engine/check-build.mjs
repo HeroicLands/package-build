@@ -14,9 +14,9 @@
 /**
  * The stamp a check build leaves on its output.
  *
- * `package-build content check` runs the whole content build without answering
- * any SQL query, so its index and packs hold a placeholder where each table
- * would be. It writes {@link CHECK_BUILD_MARKER} into the package's `build/`
+ * `package-build content check` runs the whole content build with SQL answered
+ * only for explicitly selected notes. Its index and packs hold placeholders
+ * for unanswered tables. It writes {@link CHECK_BUILD_MARKER} into the package's `build/`
  * directory and into the content index directory. `release` and `deploy` read
  * that output, so each calls {@link assertNotCheckBuild} first and refuses a
  * stamped tree. A complete `content build` removes both stamps.
@@ -37,7 +37,7 @@ export const CHECK_BUILD_MARKER = "CHECK-BUILD";
  */
 export function checkBuildMarkerText(contentPackage) {
     return (
-        `${contentPackage}: check build. SQL tables were not answered, so this ` +
+        `${contentPackage}: check build. SQL coverage is limited to selected notes, so this ` +
         `output is not valid for release.\n`
     );
 }
@@ -115,7 +115,7 @@ export function assertNotCheckBuild(action, dirs) {
     if (!found.length) return;
     throw new Error(
         `${action} refused: ${found.map((file) => path.relative(process.cwd(), file) || file).join(", ")} ` +
-            `marks this output as a check build, which answers no SQL table and is not valid ` +
+            `marks this output as a check build, which has limited SQL coverage and is not valid ` +
             `for release. Run \`package-build content build\` first.`,
     );
 }

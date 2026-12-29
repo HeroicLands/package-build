@@ -1007,9 +1007,15 @@ from `@heroiclands/package-build/engine`, or import the functions directly from
 | `registerExceptionNotes` | `registerExceptionNotes(stage, records)` | `void`                     | Registering the authored notes of captured records with an exception stage. |
 
 Options are the resolved `config`, `contentBase`, `assetsBase`,
-`skipDirectories` and compile `router`. `sqlMode: "skip"` makes the session a
-check build's: no SQL database is loaded and no query is answered, and
-`session.sqlMode` reports the mode. Paths and scope default from that
+`skipDirectories` and compile `router`. Without `sqlNotes`, `sqlMode: "skip"`
+makes the session a check build's: no SQL database is loaded and no query is answered, and
+`session.sqlMode` reports the mode. Pass `sqlNotes: [file, ...]` with `sqlMode: "skip"`
+to answer only those notes' fences, inline queries and event views. File paths
+resolve against the working directory. `session.sqlNotes` holds a frozen copy
+of the absolute paths. Every note remains in index, lint, links and compile.
+An empty selection answers no SQL; files outside the captured scope select
+no note. A selection with `sqlMode: "answer"` is refused.
+Paths and scope default from that
 configuration. The session binds its exact configuration object, canonical
 roots, directory scope and router. `assertContext(options?)` refuses reuse
 with a different bound value. A new invocation, an input edit, a changed
@@ -1307,7 +1313,7 @@ wins, independent of registry insertion order.
 | `indexRecordsFor`            | `indexRecordsFor({ contentBase, assetsBase, config, skipDirectories, problems, parsed, sources, syntax, nameTypes, foreignIndex, foreignReferences, timings, cache, masterRecords, identifiedMasters, assetRecords, warnings } = {})`                                                                                                                                         | `object[]` One record per note, plus one per documentation entry.                                                                                                                                                        | The index records for a content tree, without writing anything.                                                                                                                                                                                                                     |
 | `publicationIndexRecordsFor` | `publicationIndexRecordsFor(options)`                                                                                                                                                                                                                                                                                                                                         | `object[]`                                                                                                                                                                                                               | Internal publishing adapter for `indexRecordsFor` options; collect and refuse findings before returning records.                                                                                                                                                                    |
 | `indexRecordsForNote`        | `indexRecordsForNote({ frontmatter, body, bodyLine, bodyColumn, nameTypes, relPath, absPath, raw, contentPackage, manifest, addressContext, dateContext, resolveRole, syntax, runContext, assetRecords })`                                                                                                                                                                    | `object[]`                                                                                                                                                                                                               | Derive the note's own record and its documentation record from parsed text.                                                                                                                                                                                                         |
-| `preparePublicationBodies`   | `async preparePublicationBodies({ contentBase, config, records, parsed, foreign, router, syntax, prepareAudience, sqlMode, exceptionTracker, deferReferences, deferPageLists })`                                                                                                                                                                                              | `Promise<{expandedBodies: Map, foundryBodies: Map}>` — public declarations and destination-native bodies with source provenance                                                                                          | Prepare publication bodies without writing files.                                                                                                                                                                                                                                   |
+| `preparePublicationBodies`   | `async preparePublicationBodies({ contentBase, config, records, parsed, foreign, router, syntax, prepareAudience, sqlMode, sqlNotes, exceptionTracker, deferReferences, deferPageLists })`                                                                                                                                                                                    | `Promise<{expandedBodies: Map, foundryBodies: Map}>` — public declarations and destination-native bodies with source provenance                                                                                          | Prepare publication bodies without writing files.                                                                                                                                                                                                                                   |
 | `prepareContentIndex`        | `async prepareContentIndex({ contentBase, config, session } = {})`                                                                                                                                                                                                                                                                                                            | `Promise<PreparedContentIndex>` — the captured source context and complete expanded bodies, described below                                                                                                              | Prepare dynamic publication without writing files.                                                                                                                                                                                                                                  |
 | `emitContentIndex`           | `emitContentIndex({ contentBase, outDir, config, publication, check } = {})`                                                                                                                                                                                                                                                                                                  | `{file: string, notes: number, assets: number, records: number, bytes: number, full: number, draft: number, stub: number, dictionary: {file: string, rows: number}, terms: {file: string, rows: number}}`                | Synchronously publish public metadata, dictionary and terms datafiles, omitting foreign picture rows (`publishedIndexRecords`); dynamic content requires a complete `publication`.                                                                                                  |
 | `publishedIndexRecords`      | `publishedIndexRecords(records, contentPackage)`                                                                                                                                                                                                                                                                                                                              | `object[]`                                                                                                                                                                                                               | The records a package publishes: source notes and their companions, excluding foreign picture rows.                                                                                                                                                                                 |
@@ -1329,7 +1335,7 @@ reconstructed object does not carry the checked preparation. Its
 | `expandedBodies` | A `Map` keyed by absolute note file, holding `markdown`, its body-relative `lineMap` of `{line, generated}` entries, and optional `generatedFrom`. |
 | `foundryBodies`  | A `Map` with the same body shape, prepared against the complete native compendium corpus.                                                          |
 | `syntax`         | Optional session-local scanner projection function; read-only and valid for that session's lifetime.                                               |
-| `sqlMode`        | `answer`, or `skip` when the session belongs to a check build and answered no SQL query.                                                           |
+| `sqlMode`        | `answer`, or `skip` when the session belongs to a check build with SQL limited to selected notes.                                                  |
 
 Preparation expands SQL tables, page lists, automatic sections and scalar
 expressions. Prose declarations in `expandedBodies` use each source's audience:
@@ -1337,7 +1343,7 @@ public notes use public providers and usage; GM notes use the complete corpus.
 Automatic lexical sections keep that source audience on every surface.
 Explicit native SQL uses the complete corpus in `foundryBodies`.
 
-A `skip` publication holds a placeholder line for each SQL fence.
+A `skip` publication holds a placeholder line for each unselected SQL fence.
 `emitContentIndex` refuses it unless `check: true` is passed. With `check`, it
 writes `CHECK-BUILD` into the output directory, and the `release` and
 `deploy` commands refuse that output. Without `check`, it removes an earlier
@@ -4272,13 +4278,23 @@ runs no query. Each fence that passes its own checks records
 `skippedSqlResult(block)`, and a fence with its own problem still reports it.
 A database passed with `skip: true` is refused with an error.
 `prepareTreeSqlTables` accepts `sqlMode`, one of `SQL_MODES`, default
-`"answer"`. In `"answer"` mode it runs every query. In `"skip"` mode it is a
+`"answer"`. In `"answer"` mode it runs every query. In `"skip"` mode without `sqlNotes`, it is a
 check build's preparation: it opens no database, answers no fence or inline
 query, and generates no event view. It passes `skip: true` to
 `prepareSqlTables`, reads each inline query as 0 through
 `skippedInlineSqlExpressions`, and still prepares the generated sections and
 page lists. Its result then carries `sqlMode: "skip"`. Any other `sqlMode` is
 refused by `assertSqlMode`.
+
+With `sqlMode: "skip"`, `sqlNotes: [file, ...]` selects note files whose fences,
+inline queries and event views are answered. Paths resolve against the working
+directory. Unselected notes keep skipped SQL, page lists and non-SQL generated
+sections. The returned preparation still carries `sqlMode: "skip"`; it is not
+releasable output. A selection with `sqlMode: "answer"` is refused.
+`preparePublicationBodies` accepts the same `sqlNotes` option for every audience
+pass. A supplied `prepareAudience` callback must use that same selection.
+`generatedSectionsFor` accepts `eventOnly`, defaulting to `only`, to restrict
+event views while retaining the other generated sections.
 
 `prepareTreeSqlTables` retains the complete record membership when opening a
 public database, so derived citations can distinguish hidden notes from
