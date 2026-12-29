@@ -1654,7 +1654,7 @@ package leaves out as a named asset set.
 **SYNOPSIS**
 
 ```
-package-build cdn publish [--dest internal|cloudflare] --zip <file> --set <file> --name <display name> [--dry-run]
+package-build cdn publish [--dest internal|cloudflare] --zip <file> --set <file> --name <display name> [--prune] [--dry-run]
 ```
 
 **DESCRIPTION**
@@ -1707,14 +1707,15 @@ each `source` the file's absolute CDN address:
 Several sets may sit side by side under one package, each with its own file
 name. `default.json` is refused: it is the shipped set's name.
 
-A picture whose object already exists at the same size is skipped, and the set
-file is skipped when its bytes are unchanged, so a second run uploads nothing.
+Internal publication skips a picture when its bytes match. Cloudflare skips a picture at the same size, or compares its bytes when pruning. The set file is skipped when its bytes match.
 Cloudflare uploads report each failed picture and continue with the rest.
 Internal publication stages the planned pictures together and sends them in
 one rsync call, then publishes the set file in a separate call. A failed
 picture transfer marks the whole staged batch failed and withholds the set
 file, even if rsync copied some pictures before failing. The set file is
 published only when all its pictures are confirmed on the CDN.
+
+For Cloudflare, `--prune` removes objects under this package prefix that are absent from the ZIP and the named set. It refuses to prune when another top-level set JSON file exists. Pruning requires at least one picture and verifies every picture and the set before deleting. A failed verification prevents deletion. A dry run lists R2 objects to delete. Internal pruning is unavailable because its receiver cannot verify and delete within one locked transaction. R2 dry runs with `--prune` require credentials with list access. Retry a failed prune to finish deleting remaining stale objects.
 
 **Refusals and reports.** A ZIP with no checksum file, a checksum that does not
 match, no `website-images.json`, another package's pictures, a member the
@@ -1731,7 +1732,7 @@ The default uses your ordinary `atlas` SSH account, which must have write access
 to `/srv/preview/cdn`. Keys come from your SSH configuration or agent; the command
 uses batch mode and requires an already verified host key with
 `StrictHostKeyChecking=yes`. It uses only rsync's receiver protocol, keeps keys out
-of arguments and logs, and never deletes existing CDN objects. Transfer failures
+of arguments and logs. Internal pruning is unavailable. Transfer failures
 report the exit code and a bounded, sanitized receiver diagnostic; local staging
 failures name the operation and filesystem error code. Commands, key material and
 full child-process errors are omitted.
@@ -1747,7 +1748,10 @@ changes server permissions.
 
 Internal skip checks and set comparisons read the selected internal CDN over
 HTTPS. An internal dry run uses only those reads: no SSH connection, temporary
-staging or R2 credentials. The CDN must be reachable from the LAN or VPN.
+staging or R2 credentials. The dry run compares picture bytes and ignores the SSH
+destination override. The CDN must be reachable from the LAN or VPN.
+
+Cloudflare publication holds `.cdn-locks/<package>.json` during writes. If a run leaves the lock held, first confirm no publisher is running for that package. Then delete that exact lock object from the R2 bucket and retry. A failed upload prevents pruning. Run `--prune --dry-run` first to inspect the deletion list.
 
 **Cloudflare credentials.** With `--dest cloudflare`, the store is the existing
 S3-compatible bucket, signed with AWS Signature Version 4. Its settings are read

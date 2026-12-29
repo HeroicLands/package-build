@@ -234,7 +234,7 @@ publish --dest cloudflare`. The pinned helper comes from the `.github` tag
 
 `package-build cdn publish --zip <file>` also runs by hand. It
 checks the ZIP against its checksum file, uploads the ZIP's members, skips
-pictures already present at the same size, and writes a named set listing the
+internal pictures whose bytes match, and writes a named set listing the
 pictures the Foundry package leaves out. It builds no pictures. Site builds and
 releases do not publish pictures.
 

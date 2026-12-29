@@ -1843,6 +1843,12 @@ function cdnPublishCommand() {
                     demandOption: true,
                     describe: "The set's display name",
                 })
+                .option("prune", {
+                    type: "boolean",
+                    default: false,
+                    describe:
+                        "Delete stale Cloudflare objects under this package after verification",
+                })
                 .option("dry-run", {
                     type: "boolean",
                     default: false,
@@ -1921,7 +1927,7 @@ function cdnPublishCommand() {
             const store =
                 args.dest === "internal" ?
                     args.dryRun ?
-                        publicStore(host)
+                        { ...publicStore(host), compareContent: true, unsafePrune: true }
                     :   internalStore({ destination: process.env.CDN_INTERNAL_DESTINATION })
                 : credentials ? s3Store(credentials)
                 : publicStore(host);
@@ -1932,6 +1938,7 @@ function cdnPublishCommand() {
             const result = await publishToCdn(plan, {
                 store,
                 dryRun: args.dryRun,
+                prune: args.prune,
                 log: (line) => console.log(`  ${line}`),
             });
             const failures = result.failed.map(({ upload, message }) => ({

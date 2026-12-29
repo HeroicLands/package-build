@@ -1951,17 +1951,20 @@ uses private readers bound to those entries. Copying or serializing an entry
 cannot carry its reader and publication refuses it. Keep the artwork session
 open through publication so its captured files remain available.
 
-`publishToCdn(plan, { store, dryRun, log })` accepts a destination-independent
+`publishToCdn(plan, { store, dryRun, prune, log })` accepts a destination-independent
 store with async `size(key)`, `read(key)`, optional `write(key, body, contentType)`
 and a safe `describe` string. It validates every planned relative key before
-reading or writing, skips pictures by size, compares set bytes, and withholds the
-set after a picture failure. `dryRun` never calls `write`.
+reading or writing, compares internal picture bytes and set bytes, and withholds the
+set after a picture failure. Cloudflare compares picture sizes unless pruning.
+`prune` verifies the package objects before deleting stale objects in the package
+prefix. `dryRun` never calls `write` or deletes objects.
 
 `internalStore({ destination, fetch, transfer })` combines public HTTPS reads at
 `INTERNAL_CDN_HOST` with rsync writes, defaulting to `INTERNAL_CDN_DESTINATION`
 (`atlas:/srv/preview/cdn`). An explicit SSH alias may target `alias:cdn` for the
 forced-rrsync receiver. Writes stage only the supplied bytes in temporary regular
-files, invoke rsync without deletion, and clean up after success or failure.
+files, invoke rsync, and clean up after success or failure. The store exposes no
+deletion method. Internal pruning is unavailable without a receiver that verifies and deletes within one locked transaction.
 `fetch` and `transfer(args)` can be supplied for isolated tests; the default
 transfer executes rsync with batch SSH and strict host-key checking.
 

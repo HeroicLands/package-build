@@ -38,9 +38,8 @@
  * a file it already has. `default.json` is refused: it is the shipped set's
  * name.
  *
- * **A second run uploads nothing.** A picture whose object already exists at
- * the same size is skipped. The set file is compared byte for byte, since a
- * changed set can keep its length.
+ * **A second run uploads nothing.** An internal picture and the set file are compared byte for byte. Cloudflare
+ * pictures are compared by size, or by content when pruning.
  *
  * **A file is refused; a document is reported.** A file under a picture root
  * whose name is no address stops the run before anything is uploaded: the
@@ -56,13 +55,14 @@
  */
 
 import fs from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify, stripVTControlCharacters } from "node:util";
 
 import { AwsClient } from "aws4fetch";
+import { DOMParser } from "@xmldom/xmldom";
 
 import { artTarget, ART_SLOTS } from "./art-fields.mjs";
 import { collectAssetRecords } from "./asset-index.mjs";
@@ -197,6 +197,13 @@ export function cdnCredentials(env) {
  *   Write pictures as a batch; a rejected batch marks every picture in it failed.
  * @property {((key: string, body: Buffer, contentType: string) => Promise<void>)|undefined} write -
  *   Store an object; absent on a read-only store.
+ * @property {boolean} [compareContent] - Compare picture bytes instead of size.
+ * @property {boolean} [unsafePrune] - Pruning cannot be safely serialized.
+ * @property {(prefix: string) => Promise<() => Promise<void>>} [lock] - Acquire
+ *   exclusive package publication and return an ownership-checked release.
+ * @property {(prefix: string, keep: Set<string>, dryRun: boolean,
+ *   objects: Pick<CdnUpload, "key"|"body">[]) => Promise<string[]|null>} [prune] -
+ *   Delete stale package objects while the publication lock is held.
  * @property {string} describe - What the store is, for the log. Never a
  *   secret.
  */
@@ -250,8 +257,8 @@ export function s3Store({ endpoint, bucket, accessKeyId, secretAccessKey, fetch:
     const client = new AwsClient({ accessKeyId, secretAccessKey, service: "s3", region: "auto" });
     const base = `${endpoint.replace(/\/+$/, "")}/${encodeURIComponent(bucket)}`;
     const url = (key) => `${base}/${key.split("/").map(encodeURIComponent).join("/")}`;
-    const send = async (key, init) => {
-        const request = await client.sign(url(key), init);
+    const send = async (key, init, query = "") => {
+        const request = await client.sign(`${url(key)}${query}`, init);
         return (fetchImpl ?? fetch)(request);
     };
     return {
@@ -267,6 +274,86 @@ export function s3Store({ endpoint, bucket, accessKeyId, secretAccessKey, fetch:
             if (response.status === 404) return undefined;
             if (!response.ok) refused(`GET ${key}`, response);
             return Buffer.from(await response.arrayBuffer());
+        },
+        async lock(prefix) {
+            const key = `.cdn-locks/${prefix.slice(0, -1)}.json`;
+            const current = await send(key, { method: "GET" });
+            let condition;
+            if (current.status === 404) condition = { "if-none-match": "*" };
+            else {
+                if (!current.ok) refused("GET lock", current);
+                const etag = current.headers.get("etag");
+                let record;
+                try {
+                    record = JSON.parse(await current.text());
+                } catch {
+                    throw new Error("invalid CDN lock record");
+                }
+                if (!etag || record.state !== "unlocked")
+                    throw new Error(`CDN package is locked: ${key}`);
+                condition = { "if-match": etag };
+            }
+            const body = JSON.stringify({ state: "held", owner: randomUUID() });
+            const acquired = await send(key, { method: "PUT", body, headers: condition });
+            if (!acquired.ok) refused("acquire CDN lock", acquired);
+            const etag = acquired.headers.get("etag");
+            if (!etag) throw new Error("CDN lock acquisition returned no ETag");
+            return async () => {
+                const released = await send(key, {
+                    method: "PUT",
+                    body: JSON.stringify({ state: "unlocked", owner: randomUUID() }),
+                    headers: { "if-match": etag },
+                });
+                if (!released.ok) refused("release CDN lock", released);
+            };
+        },
+        async prune(prefix, keep, dryRun) {
+            validatePruneScope(prefix, keep);
+            const keys = [];
+            let token;
+            const seen = new Set();
+            do {
+                const query = new URLSearchParams({ "list-type": "2", prefix });
+                if (token) query.set("continuation-token", token);
+                const response = await send("", { method: "GET" }, `?${query}`);
+                if (!response.ok) refused("LIST", response);
+                const errors = [];
+                const doc = new DOMParser({
+                    onError: (level, message) => errors.push(message),
+                }).parseFromString(await response.text(), "application/xml");
+                if (errors.length || doc.documentElement?.localName !== "ListBucketResult")
+                    throw new Error("invalid CDN listing");
+                for (const entry of Array.from(doc.getElementsByTagName("Contents"))) {
+                    const nodes = entry.getElementsByTagName("Key");
+                    if (nodes.length !== 1 || !nodes[0].textContent)
+                        throw new Error("invalid CDN listing key");
+                    const key = nodes[0].textContent;
+                    validateCdnKey(key);
+                    if (!key.startsWith(prefix))
+                        throw new Error("CDN listing escaped package prefix");
+                    if (!keep.has(key)) keys.push(key);
+                }
+                const truncated = doc.getElementsByTagName("IsTruncated");
+                if (truncated.length !== 1 || !["true", "false"].includes(truncated[0].textContent))
+                    throw new Error("invalid CDN listing pagination");
+                if (truncated[0].textContent === "false") break;
+                const next = doc.getElementsByTagName("NextContinuationToken");
+                token = next.length === 1 ? next[0].textContent : "";
+                if (!token || seen.has(token))
+                    throw new Error("invalid CDN listing continuation token");
+                seen.add(token);
+            } while (true);
+            const otherSet = keys.find((key) => {
+                const suffix = key.slice(prefix.length);
+                return !suffix.includes("/") && suffix.endsWith(".json");
+            });
+            if (otherSet) throw new Error(`cannot prune while another set exists: ${otherSet}`);
+            if (!dryRun)
+                for (const key of keys) {
+                    const response = await send(key, { method: "DELETE" });
+                    if (!response.ok) refused(`DELETE ${key}`, response);
+                }
+            return keys;
         },
         async write(key, body, contentType) {
             const response = await send(key, {
@@ -332,6 +419,17 @@ function validateCdnKey(key) {
         key.split("/").some((part) => !part || part === "." || part === "..")
     ) {
         throw new Error("unsafe CDN key: expected a printable relative path without traversal");
+    }
+}
+
+/** Validate the complete package boundary before a deletion. */
+function validatePruneScope(prefix, keep) {
+    if (!/^[a-z0-9][a-z0-9-]*\/$/.test(prefix) || !(keep instanceof Set) || !keep.size) {
+        throw new Error("invalid CDN prune scope");
+    }
+    for (const key of keep) {
+        validateCdnKey(key);
+        if (!key.startsWith(prefix)) throw new Error("CDN prune key escaped package prefix");
     }
 }
 
@@ -465,6 +563,8 @@ export function internalStore({
         ...reader,
         describe: `${destination} (${INTERNAL_CDN_HOST})`,
         writeMany,
+        compareContent: true,
+        unsafePrune: true,
         async write(key, body) {
             await writeMany([{ key, body }]);
         },
@@ -675,10 +775,11 @@ async function pooled(items, limit, work) {
  * a picture fails.
  *
  * @param {CdnPlan} plan - From {@link planCdnPublish}, with no findings.
- * @param {object} opts
- * @param {CdnStore} opts.store - Where the objects go.
- * @param {boolean} [opts.dryRun] - Compare only; write nothing.
- * @param {(line: string) => void} [opts.log] - One line per object.
+ * @param {object} options
+ * @param {CdnStore} options.store - Where the objects go.
+ * @param {boolean} [options.dryRun] - Compare only; write nothing.
+ * @param {boolean} [options.prune] - Remove stale objects under a locked package prefix.
+ * @param {(line: string) => void} [options.log] - One line per object.
  * @returns {Promise<{uploaded: CdnUpload[], skipped: CdnUpload[],
  *   failed: {upload: CdnUpload, message: string}[],
  *   set: "uploaded"|"skipped"|"withheld", published: Set<string>}>} What was
@@ -686,9 +787,58 @@ async function pooled(items, limit, work) {
  *   the set file; and every address confirmed at its planned size or successfully
  *   uploaded — or that would be uploaded, in a dry run.
  */
-export async function publishToCdn(plan, { store, dryRun = false, log = () => {} }) {
+export async function publishToCdn(plan, options) {
+    const { store, dryRun = false, prune = false } = options;
+    validateCdnKey(plan.set?.key);
+    const prefix = `${plan.set.key.split("/")[0]}/`;
+    if (
+        (store.lock || prune) &&
+        (!/^[a-z0-9]+\/$/.test(prefix) || plan.set.set?.package !== prefix.slice(0, -1))
+    ) {
+        throw new Error("invalid CDN package scope");
+    }
+    if (store.lock || prune) {
+        if (plan.set.key.split("/").length !== 2) throw new Error("invalid CDN package scope");
+        for (const upload of plan.uploads) {
+            validateCdnKey(upload.key);
+            if (!upload.key.startsWith(prefix))
+                throw new Error("CDN upload escaped package prefix");
+        }
+    }
+    if (prune && store.unsafePrune)
+        throw new Error(
+            "internal pruning requires a receiver that verifies the complete package and deletes stale objects within one locked transaction",
+        );
+    if (prune && !store.lock) throw new Error("CDN pruning requires a package lock");
+    const release = !dryRun && store.lock ? await store.lock(prefix) : null;
+    try {
+        return await publishToCdnUnlocked(plan, options);
+    } finally {
+        if (release) await release();
+    }
+}
+
+async function publishToCdnUnlocked(
+    plan,
+    { store, dryRun = false, prune = false, log = () => {} },
+) {
     for (const upload of plan.uploads) validateCdnKey(upload.key);
     validateCdnKey(plan.set?.key);
+    const prefix = `${plan.set.key.split("/")[0]}/`;
+    if (prune) {
+        if (
+            !/^[a-z0-9][a-z0-9-]*\/$/.test(prefix) ||
+            !plan.uploads.length ||
+            !store.prune ||
+            plan.set.key !== `${prefix}${plan.set.key.split("/")[1]}` ||
+            plan.uploads.some(({ key }) => !key.startsWith(prefix)) ||
+            plan.set.set?.package !== prefix.slice(0, -1) ||
+            new Set([plan.set.key, ...plan.uploads.map(({ key }) => key)]).size !==
+                plan.uploads.length + 1
+        ) {
+            throw new Error("cannot prune: invalid or empty package plan or unsupported store");
+        }
+    }
     if (!dryRun && !store.write) {
         throw new Error(`the store (${store.describe}) is read-only, so it can only be dry-run`);
     }
@@ -709,7 +859,10 @@ export async function publishToCdn(plan, { store, dryRun = false, log = () => {}
             if (body.length !== expectedSize)
                 throw new Error(`CDN upload byte length changed for ${upload.address}`);
             const size = await store.size(upload.key);
-            if (size === expectedSize) {
+            const same =
+                size === expectedSize &&
+                (!(store.compareContent || prune) || (await store.read(upload.key))?.equals(body));
+            if (same) {
                 skipped.push(upload);
                 published.add(upload.address);
             } else if (dryRun) {
@@ -745,7 +898,10 @@ export async function publishToCdn(plan, { store, dryRun = false, log = () => {}
     failed.sort((a, b) => byKey(a.upload, b.upload));
     for (const upload of uploaded)
         log(`${verb} ${upload.key} (${upload.size ?? upload.body.length} bytes)`);
-    for (const upload of skipped) log(`skipped ${upload.key}, already present at that size`);
+    for (const upload of skipped)
+        log(
+            `skipped ${upload.key}, already present${store.compareContent ? " with matching content" : " at that size"}`,
+        );
 
     const setPlan = /** @type {NonNullable<CdnPlan["set"]>} */ (plan.set);
     if (failed.length) {
@@ -753,13 +909,35 @@ export async function publishToCdn(plan, { store, dryRun = false, log = () => {}
         return { uploaded, skipped, failed, set: "withheld", published };
     }
     const current = await store.read(setPlan.key);
-    if (current && current.equals(setPlan.body)) {
-        log(`skipped ${setPlan.key}, unchanged`);
-        return { uploaded, skipped, failed, set: "skipped", published };
+    const set = current && current.equals(setPlan.body) ? "skipped" : "uploaded";
+    if (set === "skipped") log(`skipped ${setPlan.key}, unchanged`);
+    else {
+        if (!dryRun) await write(setPlan.key, setPlan.body, contentTypeOf(setPlan.key));
+        log(`${verb} ${setPlan.key} (${setPlan.set.assets.length} assets)`);
     }
-    if (!dryRun) await write(setPlan.key, setPlan.body, contentTypeOf(setPlan.key));
-    log(`${verb} ${setPlan.key} (${setPlan.set.assets.length} assets)`);
-    return { uploaded, skipped, failed, set: "uploaded", published };
+    if (prune) {
+        const objects = plan.uploads.map((upload) => ({
+            key: upload.key,
+            body: artworkReaders.get(upload)?.() ?? upload.body,
+        }));
+        objects.push({ key: setPlan.key, body: setPlan.body });
+        if (!dryRun)
+            for (const object of objects) {
+                const actual = await store.read(object.key);
+                if (!actual?.equals(object.body))
+                    throw new Error(`cannot prune: ${object.key} failed verification`);
+            }
+        const removed = await store.prune(
+            prefix,
+            new Set(objects.map(({ key }) => key)),
+            dryRun,
+            objects,
+        );
+        if (removed === null)
+            log(`${dryRun ? "would prune" : "pruned"} stale objects under ${prefix}`);
+        else for (const key of removed) log(`${dryRun ? "would delete" : "deleted"} ${key}`);
+    }
+    return { uploaded, skipped, failed, set, published };
 }
 
 /**
