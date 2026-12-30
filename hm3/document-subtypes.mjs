@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -26,7 +19,7 @@
  *
  * SoHL's map would be the identity in every row but for three renames,
  * which was a fact about SoHL rather than a rule — and while it stayed
- * true nothing proved the map was doing any work. HM3's was never close. Four
+ * true nothing proved the map was doing any work. HM3's was never close. Five
  * of its rows are one-to-many, one renames outright (`projectile` →
  * `missilegear`), and five of its type names are SoHL's own with a *different
  * data model* behind them. A build that inferred a subtype from a note's `type`
@@ -42,9 +35,10 @@
  * built by *its own system's* registry, and the schema check reads that
  * system's published `schema.json`.
  *
- * **The four one-to-many rows use `hm3.type` to choose a subtype.** A
+ * **The five one-to-many rows use `hm3.type` to choose a subtype.** A
  * `weapongear` note defaults to `weapongear`, which its row permits. The other
- * item rows require a choice; a being also states its subtype. Nothing is
+ * item rows require a choice; a being also states its subtype, and a vehicle
+ * states `container`, the one Actor type HM3 has for a conveyance. Nothing is
  * inferred from the note's `subType`.
  *
  * `hm3.type` is not a new spelling. `type` is already one of the properties a
@@ -64,7 +58,7 @@ import { defineDocumentSubtypes } from "../engine/document-subtypes.mjs";
 /**
  * The frontmatter key inside the `hm3:` block that resolves a one-to-many row.
  *
- * One key for all four rows, deliberately: an author who has learned it on a
+ * One key for all five rows, deliberately: an author who has learned it on a
  * weapon has learned it on a trauma. It is the block's `type` property — the
  * document type this system compiles the note into — which is what the content
  * format has always called it.
@@ -76,8 +70,11 @@ export const HM3_TYPE_KEY = "type";
 /**
  * Every content type HM3 compiles into a Foundry document, and what it becomes.
  *
- * The Item rows are the nine types `item-builders.mjs` declares; the one Actor
- * row is `being`, which HM3 splits into `character` and `creature`. Types this
+ * The Item rows are the nine types `item-builders.mjs` declares. The two Actor
+ * rows are `being`, which HM3 splits into `character` and `creature`, and
+ * `vehicle`, which becomes HM3's `container` Actor, the closest HM3 has to a
+ * ship or a wagon. A vehicle is always an Actor, so its row permits no Item
+ * type. Types this
  * map does not name include `affiliation`, `affliction`, `attribute`,
  * `concoctiongear` and `mystery`. An unmapped standard item note with an
  * HM3 block must name a native Item type in that block. Other unmapped types
@@ -99,7 +96,7 @@ export const HM3_DOCUMENT_SUBTYPES = defineDocumentSubtypes({
         projectilegear: { document: "Item", subType: "missilegear" },
         skill: { document: "Item", subType: "skill" },
 
-        // ── the four one-to-many rows ───────────────────────────────────────
+        // ── the five one-to-many rows ───────────────────────────────────────
         // SoHL keeps one `mysticalability` with a `system.subType`; HM3 has
         // three separate documents, and nothing in the note's own subType
         // vocabulary partitions cleanly onto them.
@@ -128,6 +125,16 @@ export const HM3_DOCUMENT_SUBTYPES = defineDocumentSubtypes({
             document: "Actor",
             discriminator: HM3_TYPE_KEY,
             subTypes: ["character", "creature"],
+        },
+
+        // HM3 has no vehicle. Its `container` Actor holds items against a
+        // cargo capacity, which is what a ship or a wagon is for. The row
+        // permits that one subtype, so a vehicle that names an Item type is an
+        // error rather than a document of the wrong class.
+        vehicle: {
+            document: "Actor",
+            discriminator: HM3_TYPE_KEY,
+            subTypes: ["container"],
         },
     },
 });

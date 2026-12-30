@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -66,7 +59,11 @@ export const NOTE_FIELD_RULES = ownedBy(PIPELINE_STAGES, [
     },
     {
         code: "concept.core-flag-subtype",
-        description: "Only a language skill note states `data.core`.",
+        description: "On a skill, only a language note states `data.core`.",
+    },
+    {
+        code: "concept.core-flag-list",
+        description: "A `doc` note states `data.core` only beside `data.concepts`.",
     },
     {
         code: "script.emphasis-subtype",
@@ -222,10 +219,6 @@ export const NOTE_FIELD_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "art.master-address-invalid",
         description: "A private master's address names an image or icon in the package.",
-    },
-    {
-        code: "art.master-package-undeclared",
-        description: "A private master's address names this package or a declared picture package.",
     },
     {
         code: "art.component-creator-missing",

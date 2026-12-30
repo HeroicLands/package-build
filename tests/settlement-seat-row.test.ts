@@ -1,7 +1,9 @@
 /*
- * Copyright (c) 2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * This file is part of HeroicLands.
+ * Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -184,6 +186,17 @@ describe("a polity seat that is a settlement row", () => {
                 }),
             ),
         ).toHaveLength(1));
+
+    it("requires explicit null for a migrated seat with no recorded target", () =>
+        checked(
+            (n) => {
+                delete n[1].data.settlements[1].tributeTo;
+            },
+            (f) =>
+                expect(f.findings.filter((x) => x.rule === "settlement.seat-tribute")).toHaveLength(
+                    1,
+                ),
+        ));
 
     it("rejects a row that is a seat and pays tribute", () =>
         checked(

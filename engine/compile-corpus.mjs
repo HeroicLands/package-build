@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -104,7 +97,7 @@ export function rejectedCorpusNotes({ config, parsed, problems }) {
  *   compile loop reported it when the loop was the first to see it.
  * @param {object[]} [opts.warnings] - Collects index warnings.
  * @param {import("./content-session.mjs").ContentSession} [opts.session] - Captured context shared with other operations.
- * @returns {Promise<{config: object, audiences: Record<"public"|"all", {linkIndex: object, sqlTables: Map<string, object[]>|undefined}>, currentDate: string, runs: import("./content-scripts.mjs").RunContext, records: object[], parsed: Map<string, object>, pageSources: Map<string, object>, rejectedNotes: ReturnType<typeof rejectedCorpusNotes>, linkIndex: object, sqlTables: Map<string, object[]>|undefined, problems: object[], syntax?: import("./content-session.mjs").ContentSyntax}>} The corpus,
+ * @returns {Promise<{config: object, audiences: Record<"public"|"all", {linkIndex: object, sqlTables: Map<string, object[]>|undefined}>, currentDate: string, runs: import("./content-scripts.mjs").RunContext, records: object[], parsed: Map<string, object>, pageSources: Map<string, object>, eventWarnings: Set<string>, rejectedNotes: ReturnType<typeof rejectedCorpusNotes>, linkIndex: object, sqlTables: Map<string, object[]>|undefined, problems: object[], syntax?: import("./content-session.mjs").ContentSyntax}>} The corpus,
  *   its indexes, and the notes it could not record.
  */
 export async function buildCompileCorpus({
@@ -173,7 +166,9 @@ export async function buildCompileCorpus({
         parsed,
     });
     const foreign = loadForeignIndexes(resolved, [resolved.contentPackage]);
+    const settlementWarnings = new Set();
     assertSettlementRecords(records, {
+        settlementWarnings,
         fileOf: (record) => noteFile(contentBase, record),
         rawOf: (file) => parsed.get(file)?.raw,
         foreignIndex: foreign.index,
@@ -183,6 +178,7 @@ export async function buildCompileCorpus({
     const corpusOptions = { config: resolved, records };
     const sqlOptions = {
         ...corpusOptions,
+        settlementWarnings,
         skipDirectories,
         parsed,
         foreignIndex: foreign.index,
@@ -192,6 +188,7 @@ export async function buildCompileCorpus({
     for (const audience of ["public", "all"])
         tables[audience] = await prepareTreeSqlTables(contentBase, { ...sqlOptions, audience });
     const bodies = await preparePublicationBodies({
+        settlementWarnings,
         contentBase,
         config: resolved,
         records,
@@ -220,6 +217,7 @@ export async function buildCompileCorpus({
         foreign,
         parsed,
         pageSources: bodies.foundryBodies,
+        eventWarnings: new Set(),
         problems: collected,
         rejectedNotes: rejectedCorpusNotes({ config: resolved, parsed, problems: collected }),
         linkIndex,

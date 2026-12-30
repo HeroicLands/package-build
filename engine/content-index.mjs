@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -85,7 +78,7 @@
  * @module
  */
 
-import { isErrorFinding } from "./reference-warnings.mjs";
+import { isErrorFinding, retainEventWarning } from "./reference-warnings.mjs";
 import { hasPrivateMarker, isSecretReference, referenceValue } from "./secret-references.mjs";
 import { sourceReferenceNames, splitPages } from "./journals.mjs";
 import { separateFootnotes } from "./content-footnotes.mjs";
@@ -134,7 +127,7 @@ import { collectAssetRecords } from "./asset-index.mjs";
 import { privateArtRoots } from "./art-inputs.mjs";
 import { checkArtAlternatives } from "./art-alternatives.mjs";
 import { assertPrivateArtRoots, masterAssetRecords } from "./art-masters.mjs";
-import { checkUnmasteredPictures, collectPackageArtMasters } from "./art-packages.mjs";
+import { collectPackageArtMasters } from "./art-collection.mjs";
 import { recipesFor } from "./image-recipe-build.mjs";
 import { copyArtSource } from "./art-source.mjs";
 import { checkForeignAssetBindings } from "./asset-bindings.mjs";
@@ -149,6 +142,7 @@ import { assetAddressIndex } from "./art-fields.mjs";
 import { namedImages } from "./art-naming.mjs";
 import { embedRole } from "./content-embeds.mjs";
 import { expandContentTables } from "./content-tables.mjs";
+import { clearCheckBuildMarker, writeCheckBuildMarker } from "./check-build.mjs";
 import {
     codeRegions,
     FENCE_LINE,
@@ -896,8 +890,8 @@ export function indexRecordsForNote({
 /** The `lore` subType that is a culture, and so is its own. */
 const CULTURE_SUBTYPE = "culture";
 
-/** The `doc` subType whose culture is its own value. */
-const SETTING_GUIDE_SUBTYPE = "settingguide";
+/** The `doc` subTypes whose culture is their own value. */
+const OWN_CULTURE_DOC_SUBTYPES = new Set(["settingguide", "racialguide", "chargen"]);
 
 /** The `affiliation` subType that also takes the culture of the places it holds. */
 const POLITY_SUBTYPE = "polity";
@@ -947,8 +941,9 @@ function cultureTuple(value) {
  * - for a `polity` affiliation, else the resolved cultures of its places: its
  *   `data.seat` pooled with every place whose `data.government` names it, as
  *   one set;
- * - else nothing. Beings, setting guides, chargen companions and other lore
- *   notes have only their own value; other types and doc subtypes have none.
+ * - else nothing. Beings, setting guides, racial guides, chargen companions
+ *   and other lore notes have only their own value; other types and doc
+ *   subtypes have none.
  *
  * A parent's culture is its own resolved culture, found recursively; a parent
  * resolving to nothing is ignored, as is one in another package that its index
@@ -1160,8 +1155,7 @@ function resolveCulturePass(
         if (type === "lore" && subType === CULTURE_SUBTYPE)
             return { culture: readCanonicalKey(pageKey.get(record)), errored: false };
         if (!OWN_CULTURE_TYPES.has(type) && !INHERITING_TYPES.has(type)) return NO_CULTURE;
-        if (type === "doc" && subType !== SETTING_GUIDE_SUBTYPE && subType !== "chargen")
-            return NO_CULTURE;
+        if (type === "doc" && !OWN_CULTURE_DOC_SUBTYPES.has(subType)) return NO_CULTURE;
         const own = cultureTuple(record.data?.culture);
         if (own) return { culture: own, errored: false, source: resolvedCultureSource(record) };
         if (!INHERITING_TYPES.has(type)) return NO_CULTURE;
@@ -1433,7 +1427,11 @@ export function collectContentIndex(
     // event's `next` is computed against this present exactly as a being's
     // `age` already is, above.
     const dates = {
-        ...reckoningContext({ notes: parsedNotes.map((n) => n.frontmatter) }),
+        ...reckoningContext({
+            notes: parsedNotes.map((n) => n.frontmatter),
+            contentPackage,
+            config: { defaultCalendar },
+        }),
         present,
     };
 
@@ -1733,7 +1731,10 @@ export function collectContentIndex(
         notes: cultureNotes,
         addressHit: (key) => cultureByKey.get(key) ?? foreignRecord?.(key),
     });
-    reportCultureParents(inheritance.findings, problems);
+    const cultureWarnings = inheritance.findings.filter((finding) => !isErrorFinding(finding));
+    reportCultureParents(inheritance.findings.filter(isErrorFinding), problems);
+    if (warnings) warnings.push(...cultureWarnings);
+    else reportCultureParents(cultureWarnings);
     for (const [note, inherited] of inheritance.values)
         if (Object.keys(inherited).length) note.fm.data = { ...note.fm.data, ...inherited };
 
@@ -1871,7 +1872,7 @@ export function collectContentIndex(
         const source = chargenSource(record);
         const result = normalize(source, { index: chargenIndex });
         chargenFindings.push(...result.findings);
-        if (!result.findings.length) {
+        if (!result.findings.some(isErrorFinding)) {
             const { findings, hidden, ...data } = result;
             record.chargen = data;
         }
@@ -1880,18 +1881,25 @@ export function collectContentIndex(
             isPublic: (source) =>
                 !isGmNote(source.fm ?? source) && !isDraftNote(source.fm ?? source),
         });
-        if (!publicResult.hidden && !publicResult.findings.length) {
+        if (!publicResult.hidden && !publicResult.findings.some(isErrorFinding)) {
             const { findings, hidden, ...data } = publicResult;
             record.publicChargen = data;
         }
-        if (!result.findings.length && !publicResult.hidden && publicResult.findings.length)
-            chargenFindings.push(...publicResult.findings);
+        if (!publicResult.hidden) chargenFindings.push(...publicResult.findings);
     }
-    if (problems) problems.push(...chargenFindings);
-    else if (chargenFindings.length)
-        throw Object.assign(new Error(chargenFindings.map(formatDiagnostic).join("\n")), {
-            located: true,
-        });
+    const seenChargenFindings = new Set();
+    const uniqueChargenFindings = chargenFindings.filter((finding) => {
+        const key = JSON.stringify([finding.file, finding.keyPath, finding.rule, finding.message]);
+        if (seenChargenFindings.has(key)) return false;
+        seenChargenFindings.add(key);
+        return true;
+    });
+    const chargenErrors = uniqueChargenFindings.filter(isErrorFinding);
+    const chargenWarnings = uniqueChargenFindings.filter((finding) => !isErrorFinding(finding));
+    if (problems) problems.push(...chargenErrors);
+    else publicationProblems(chargenErrors);
+    if (warnings) warnings.push(...chargenWarnings);
+    else publicationProblems(chargenWarnings);
     phaseEnd?.();
     return decoded;
 }
@@ -2022,10 +2030,8 @@ export function serializeContentIndex(records, foreign) {
 /**
  * The records a package publishes in its own content index.
  *
- * Picture records from packages
- * declared under `art.packages` are excluded: each picture package's index is the publisher
- * of its addresses, so a package downstream resolves them through that index
- * and never through this one.
+ * Picture records of another package are excluded: the package that owns a
+ * picture publishes its address in its own index.
  *
  * @param {readonly Record<string, any>[]} records - The package's index records.
  * @param {string} contentPackage - The package being published.
@@ -2189,8 +2195,12 @@ export function indexRecordsFor({
             assetsBase: assetsBase ?? resolved.paths.assets,
             skipDirectories: skipDirectories ?? resolved.skipDirectories,
         });
-        if (problems) problems.push(...collected.findings);
-        else publicationProblems(collected.findings);
+        const errors = collected.findings.filter(isErrorFinding);
+        const artWarnings = collected.findings.filter((finding) => !isErrorFinding(finding));
+        if (problems) problems.push(...errors);
+        else publicationProblems(errors);
+        if (warnings) warnings.push(...artWarnings);
+        else publicationProblems(artWarnings);
         masterRecords = masterAssetRecords(collected.masters);
         identifiedMasters ??= collected.identified;
     }
@@ -2256,22 +2266,11 @@ export function indexRecordsFor({
         assetRecords,
         warnings,
     });
-    const unmastered = checkUnmasteredPictures(records, {
-        parsed: notes,
+    const alternativeFindings = checkArtAlternatives(records, {
         config: resolved,
-        indexed: foreignRecord,
+        foreignIndex: () => (foreign ??= foreignIndex ?? dependencies().index),
+        assetsBase: assetsBase ?? resolved.paths.assets,
     });
-    for (const finding of unmastered) {
-        if (finding.severity === "warning") warnings?.push(finding);
-    }
-    const alternativeFindings = [
-        ...unmastered.filter((finding) => finding.severity === "error"),
-        ...checkArtAlternatives(records, {
-            config: resolved,
-            foreignIndex: () => (foreign ??= foreignIndex ?? dependencies().index),
-            assetsBase: assetsBase ?? resolved.paths.assets,
-        }),
-    ];
     if (problems) {
         const key = ({ file, message }) => JSON.stringify([file, message]);
         const seen = new Set(problems.map(key));
@@ -2382,11 +2381,11 @@ function publicHeadingDeclarations(expanded) {
 function publicationExpressions(
     expanded,
     context,
-    { privateMetadata = false, privateHeadings = false, referenceFindings, validate = true } = {},
+    { privateMetadata = false, privateHeadings = false, retainReference, validate = true } = {},
 ) {
     if (privateHeadings) {
         if (!privateMetadata)
-            publicationExpressions(expanded, context, { referenceFindings, validate });
+            publicationExpressions(expanded, context, { retainReference, validate });
         expanded = publicHeadingDeclarations(expanded);
     }
     const source = expanded.markdown;
@@ -2411,7 +2410,11 @@ function publicationExpressions(
             ...context,
             bodyLine: (context.bodyLine ?? 1) + location.line,
         });
-        const column = offset - source.lastIndexOf("\n", offset - 1) - 1;
+        const column =
+            offset -
+            source.lastIndexOf("\n", offset - 1) -
+            1 +
+            (location.line === 0 ? (context.bodyColumn ?? 1) - 1 : 0);
         findings.push(
             ...result.findings.map((finding) => {
                 const located = { ...finding, column: finding.column + column };
@@ -2425,13 +2428,9 @@ function publicationExpressions(
         return result.markdown;
     });
     publicationProblems(
-        (validate ? findings : []).filter((finding) => {
-            if (referenceFindings && finding.code === "reference") {
-                referenceFindings.push(finding);
-                return false;
-            }
-            return true;
-        }),
+        (validate ? findings : []).filter(
+            (finding) => finding.code !== "reference" || retainReference(finding),
+        ),
     );
     const lineMap = expanded.lineMap.map((location) => ({ ...location }));
     let generatedFrom = expanded.generatedFrom;
@@ -2484,6 +2483,7 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
     }
     session?.assertContext({ config: resolved, contentBase: tree });
     const parsed = session?.parsed ?? new Map();
+    const settlementWarnings = session?.settlementWarnings ?? new Set();
     const records =
         session?.records ??
         publicationIndexRecordsFor({ contentBase: tree, config: resolved, parsed });
@@ -2498,8 +2498,15 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
                 records,
                 parsed,
                 foreign,
+                settlementWarnings,
             });
-    publicationProblems([...bodies.referenceFindings, ...bodies.pageListFindings]);
+    const eventWarnings = session?.eventWarnings ?? new Set();
+    publicationProblems([
+        ...bodies.referenceFindings.filter((finding) =>
+            retainEventWarning(finding, eventWarnings, session?.indexExceptionStage),
+        ),
+        ...bodies.pageListFindings,
+    ]);
     const { expandedBodies, foundryBodies } = bodies;
     const publication = {
         config: resolved,
@@ -2510,6 +2517,8 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
         foundryBodies,
         syntax: session?.syntax,
         exceptionTracker: session?.indexExceptionStage,
+        settlementWarnings,
+        sqlMode: session?.sqlMode ?? "answer",
     };
     preparedPublications.add(publication);
     return publication;
@@ -2527,6 +2536,9 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
  * @param {object} [options.router] - Destination router.
  * @param {Function} [options.syntax] - Captured syntax scanner.
  * @param {Function} [options.prepareAudience] - Cached SQL preparation by audience.
+ * @param {import("./sql-tables.mjs").SqlMode} [options.sqlMode="answer"] - The SQL mode of every pass, including the one `prepareAudience` does not cover; `skip` answers SQL only for `sqlNotes`.
+ * @param {readonly string[]} [options.sqlNotes] - Note files whose SQL is answered in a check build, including the mixed-audience pass.
+ * @param {Set<string>} [options.settlementWarnings] - Warnings already emitted in this session.
  * @param {boolean} [options.deferReferences=false] - Return note-local reference findings for the compiler to report; SQL and other failures remain fatal.
  * @param {boolean} [options.deferPageLists=false] - Return page-list findings for native per-note reporting; SQL and other table failures remain fatal.
  * @param {import("./exception-run.mjs").ExceptionStage} [options.exceptionTracker] - Shared index exception participant.
@@ -2541,13 +2553,17 @@ export async function preparePublicationBodies({
     router,
     syntax,
     prepareAudience,
+    sqlMode = "answer",
+    sqlNotes,
     exceptionTracker,
+    settlementWarnings,
     deferReferences = false,
     deferPageLists = false,
 }) {
     const referenceFindings = [];
     const pageListFindings = [];
     const tableVerdicts = new Map();
+    const eventWarnings = new Set();
     const expandedBodies = new Map();
     const foundryBodies = new Map();
     const restrictedBodies = new Map();
@@ -2572,6 +2588,7 @@ export async function preparePublicationBodies({
         foreignStubs: foreign.stubs,
         config: resolved,
         exceptionTracker,
+        settlementWarnings,
     });
     // Dynamic import keeps SQL preparation out of the synchronous reader's import cycle.
     const { prepareTreeSqlTables } = await import("./sql-tables.mjs");
@@ -2610,6 +2627,9 @@ export async function preparePublicationBodies({
                     foreignStubs: foreign.stubs,
                     syntax,
                     exceptionTracker,
+                    settlementWarnings,
+                    sqlMode,
+                    sqlNotes,
                 });
         const usesProjection = (record) =>
             (audience === "all" && populationAudience === "public") ||
@@ -2699,7 +2719,7 @@ export async function preparePublicationBodies({
                     ),
                 reportedWarnings,
             );
-            bodies.set(file, expanded);
+            bodies.set(file, { expanded, owner });
             const byId = new Map(
                 scanFigures(expanded.markdown, { resolveRole })
                     .figures.filter((figure) => figure.id)
@@ -2757,7 +2777,7 @@ export async function preparePublicationBodies({
             const file = noteFile(tree, record);
             const authored = parsed.get(file);
             const figures = figuresByFile.get(file);
-            const body = bodies.get(file);
+            const { expanded: body, owner } = bodies.get(file);
             const privateMetadata =
                 audience === "all" && populationAudience === "public" && isGmNote(record);
             const privateHeadings =
@@ -2775,6 +2795,7 @@ export async function preparePublicationBodies({
                     events,
                     file,
                     bodyLine: authored.bodyLine,
+                    bodyColumn: authored.bodyColumn,
                     sqlResults: prepared?.inline?.get(file),
                     figures: {
                         get: (id) => figures?.get(id),
@@ -2794,7 +2815,14 @@ export async function preparePublicationBodies({
                     privateMetadata,
                     privateHeadings,
                     validate: usesProjection(record),
-                    referenceFindings: deferReferences ? referenceFindings : undefined,
+                    retainReference(finding) {
+                        if (finding.severity === "warning" && owner) finding.address = owner;
+                        if (!deferReferences)
+                            return retainEventWarning(finding, eventWarnings, exceptionTracker);
+                        if (retainEventWarning(finding, eventWarnings))
+                            referenceFindings.push(finding);
+                        return false;
+                    },
                 },
             );
             if (
@@ -2862,6 +2890,7 @@ export async function preparePublicationBodies({
  * A captured source context, consumed without mutation by the synchronous emitter.
  * @typedef {object} PreparedContentIndex
  * @property {import("./exception-run.mjs").ExceptionStage} [exceptionTracker] - Shared index exception participant.
+ * @property {Set<string>} settlementWarnings - Warnings already emitted in this session.
  * @property {object} config - The exact resolved configuration for preparation.
  * @property {string} contentBase - The absolute captured source root.
  * @property {object[]} records - Complete index records, including hidden providers.
@@ -2869,6 +2898,7 @@ export async function preparePublicationBodies({
  * @property {Map<string, {markdown: string, lineMap: Array<{line: number, generated: boolean}>, generatedFrom?: number}>} expandedBodies - Public-population bodies with static declarations for private expression headings.
  * @property {Map<string, {markdown: string, source: string, lineMap: Array<{line: number, generated: boolean}>, generatedFrom?: number, file: string, bodyLine?: number, referenceName?: (target:string)=>string|undefined, publicAnchors?: Map<string,number>, publicBody?: object}>} foundryBodies - Native bodies and captured source provenance in the destination audience, used only for target identity.
  * @property {import("./content-session.mjs").ContentSyntax} [syntax] - Session-local exact-text scanner projections.
+ * @property {import("./sql-tables.mjs").SqlMode} [sqlMode] - `skip` when the bodies come from a check build, which answers only selected notes' SQL.
  */
 
 /** Update owned copies from an actual output body, retaining authored locations and events. */
@@ -2968,6 +2998,11 @@ function projectPublicationBody(
  *   `paths.contentIndex`.
  * @param {object} [options.config] - A resolved configuration; loaded when omitted.
  * @param {PreparedContentIndex} [options.publication] - Complete preparation for this tree and configuration.
+ * @param {boolean} [options.check=false] - Emit a check build's index: the
+ *   publication was prepared in the `skip` SQL mode, and the output directory
+ *   is stamped with {@link module:engine/check-build.CHECK_BUILD_MARKER} so no
+ *   release step accepts it. Without it, a publication prepared in the `skip`
+ *   mode is refused and any earlier stamp in the directory is removed.
  * @returns {{file: string, notes: number, assets: number, records: number,
  *   bytes: number, full: number, draft: number, stub: number,
  *   dictionary: {file: string, rows: number}, terms: {file: string, rows: number}}}
@@ -2981,7 +3016,7 @@ function projectPublicationBody(
  *   reader would take it as the authoritative statement that this package has
  *   no content.
  */
-export function emitContentIndex({ contentBase, outDir, config, publication } = {}) {
+export function emitContentIndex({ contentBase, outDir, config, publication, check = false } = {}) {
     const resolved = config ?? publication?.config ?? loadPackConfig();
     const tree = path.resolve(contentBase ?? publication?.contentBase ?? resolved.paths.content);
     const dir = outDir ?? resolved.paths.contentIndex;
@@ -3020,6 +3055,10 @@ export function emitContentIndex({ contentBase, outDir, config, publication } = 
         throw new Error(
             "Use await prepareContentIndex({ config, contentBase }) for this publication's source tree and configuration",
         );
+    if (publication?.sqlMode === "skip" && !check)
+        throw new Error(
+            "This publication belongs to a check build; emit it with emitContentIndex({ check: true }), which marks the output as a check build",
+        );
     const records = cloneAddressState(
         publication?.records ??
             publicationIndexRecordsFor({ contentBase: tree, config: resolved, parsed }),
@@ -3031,6 +3070,7 @@ export function emitContentIndex({ contentBase, outDir, config, publication } = 
         foreignStubs: loadForeignIndexes(resolved, [contentPackage]).stubs,
         config: resolved,
         exceptionTracker: publication?.exceptionTracker,
+        settlementWarnings: publication?.settlementWarnings,
     });
     const notes = records.filter(isNoteRecord);
     const needsPreparation =
@@ -3148,6 +3188,8 @@ export function emitContentIndex({ contentBase, outDir, config, publication } = 
         ["dictionary", "terms"].map((relation) => [relation, serializeRows(derived[relation])]),
     );
     fs.mkdirSync(dir, { recursive: true });
+    if (check) writeCheckBuildMarker(dir, contentPackage);
+    else clearCheckBuildMarker(dir);
     fs.writeFileSync(file, text);
     const datafiles = {};
     for (const relation of ["dictionary", "terms"]) {

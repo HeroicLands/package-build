@@ -1,3 +1,5 @@
+// This file is part of HeroicLands.
+// Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { loadPackConfig } from "../engine/pack-config.mjs";
@@ -415,6 +417,20 @@ describe("the resolution order, type by type", () => {
                     "data: {culture: lore-osket}",
                 ),
             shortcode: "guide",
+            expected: OSKET,
+        },
+        {
+            name: "doc: a racial guide's own value",
+            type: "doc",
+            build: () =>
+                note(
+                    "Guides/People.md",
+                    "type: doc",
+                    "subType: racialguide",
+                    "shortcode: people",
+                    "data: {culture: lore-osket}",
+                ),
+            shortcode: "people",
             expected: OSKET,
         },
         {

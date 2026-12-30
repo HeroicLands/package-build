@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -113,6 +112,36 @@ function configFor(overrides: Record<string, unknown> = {}, site: Record<string,
 function settings(site: Record<string, unknown> = {}, overrides: Record<string, unknown> = {}) {
     return siteSettings({ config: configFor(overrides, site) });
 }
+
+describe("broken link reports", () => {
+    it("derives a form from package metadata and respects the report setting", () => {
+        const manifest = path.join(root, "package.json");
+        const original = fs.readFileSync(manifest, "utf8");
+        try {
+            fs.writeFileSync(
+                manifest,
+                JSON.stringify({ bugs: { url: "https://example.org/team/repo/issues/?x=1#top" } }),
+            );
+            expect((settings().params.notfound as any).reportUrl).toBe(
+                "https://example.org/team/repo/issues/new",
+            );
+            expect(
+                (settings({ notfound: { report: false } }).params.notfound as any).reportUrl,
+            ).toBeUndefined();
+            fs.writeFileSync(
+                manifest,
+                JSON.stringify({ repository: { url: "git+https://example.org/team/repo.git" } }),
+            );
+            expect((settings().params.notfound as any).reportUrl).toBe(
+                "https://example.org/team/repo/issues/new",
+            );
+            fs.writeFileSync(manifest, JSON.stringify({ bugs: "javascript:alert(1)" }));
+            expect(settings().params.notfound).toBeUndefined();
+        } finally {
+            fs.writeFileSync(manifest, original);
+        }
+    });
+});
 
 describe("the site settings", () => {
     it("derive every value from a source the repository already states", () => {

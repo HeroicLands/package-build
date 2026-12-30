@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -12,12 +11,21 @@ import path from "node:path";
 
 // Build-time pack compilers (plain ESM, no Foundry). Imported by relative path
 // because the pack-build scripts live outside the `@src` alias tree.
+import { createExceptionTracker } from "../engine/diagnostic-rules.mjs";
+import { createPackageDiagnosticRuleRegistry } from "../engine/rule-registry.mjs";
 import { createPackRouter } from "../engine/pack-router.mjs";
 import { BasePackCompiler } from "../engine/base-compiler.mjs";
 import { createContentSession } from "../engine/content-session.mjs";
 import { buildCompileCorpus } from "../engine/compile-corpus.mjs";
 import { prepareContentIndex } from "../engine/content-index.mjs";
+import * as packConfig from "../engine/pack-config.mjs";
 import { loadPackConfig } from "../engine/pack-config.mjs";
+import { resolvePathname } from "../engine/pathnames.mjs";
+
+vi.mock("../engine/pack-config.mjs", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../engine/pack-config.mjs")>();
+    return { ...original, loadPackConfig: vi.fn(original.loadPackConfig) };
+});
 import { documentId } from "../engine/content-address.mjs";
 import { contentPackage } from "../engine/content-package.mjs";
 import { Items } from "../sohl/items.mjs";
@@ -647,5 +655,100 @@ describe("private documentation source context", () => {
         );
         expect(pass.unresolvedLinks).toBe(2);
         conversion.mockRestore();
+    });
+});
+
+describe("asset replacement findings during compilation", () => {
+    it.each(
+        ["stand-in", "alternative"].flatMap((kind) =>
+            [false, true].map((waived) => [kind, waived] as const),
+        ),
+    )("writes the note when its %s is unavailable (waived: %s)", async (kind, waived) => {
+        const source = dest(`asset-source-${kind}-${waived}`);
+        const out = dest(`asset-output-${kind}-${waived}`);
+        const file = path.join(source, "Picture.md");
+        fs.writeFileSync(
+            file,
+            note("Kept text.", {
+                name: { full: "Picture" },
+                id: "PICTURE000000001",
+                shortcode: "picture",
+                type: "probe",
+            }),
+        );
+        const original = loadPackConfig();
+        const pkg = original.contentPackage;
+        const config = {
+            ...original,
+            packageKind: "modules",
+            foundryPackage: pkg,
+            assetRoot: `modules/${pkg}/assets`,
+        };
+        const configSpy = vi.spyOn(packConfig, "loadPackConfig").mockReturnValue(config);
+        const address = `${pkg}-none-image-excluded`;
+        const url = resolvePathname(`${pkg}/assets/images/excluded.webp`, config)!.foundry;
+        const record = {
+            package: pkg,
+            type: "image",
+            shortcode: "excluded",
+            address: { canonical: address },
+            asset: {
+                path: "images/excluded.webp",
+                license: "CC0-1.0",
+                ai: true,
+                ...(kind === "alternative" ? { nonAiAlternative: `${pkg}-none-image-absent` } : {}),
+            },
+        };
+        class AssetProbe extends Probe {
+            override async prepare() {
+                await super.prepare();
+                this.linkIndex = { ...this.linkIndex, assets: new Map([[address, record]]) };
+            }
+            override buildEntry(fm: any, markdown: string) {
+                return {
+                    ...super.buildEntry(fm, markdown),
+                    img: url,
+                    body: `${markdown}<img src="${url}">`,
+                };
+            }
+        }
+        const rule =
+            kind === "alternative" ?
+                "compile.asset-alternative-unshipped"
+            :   "compile.asset-stand-in-missing";
+        const tracker = createExceptionTracker({
+            rules: createPackageDiagnosticRuleRegistry(),
+            entries: waived ? [{ rule, address, reason: "Accepted omission" }] : [],
+            contentPackage: pkg,
+        });
+        const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+        try {
+            const pack = new AssetProbe({
+                skipDirectories: [],
+                contentBase: source,
+                dest: out,
+                docType: "Item",
+                exceptionTracker: tracker,
+            });
+            await pack.compile();
+            const findings = spy.mock.calls
+                .map((call) => String(call[0]))
+                .filter((line) => line.includes(rule));
+            expect(findings).toHaveLength(waived ? 0 : 1);
+            if (!waived) {
+                expect(findings[0]).toContain("Picture.md: warning:");
+                expect(findings[0]).toContain(address);
+            }
+            expect(tracker.audit()).toEqual([]);
+            expect(tracker.counts()).toEqual(waived ? [1] : []);
+            expect(pack.errorCount).toBe(0);
+            expect(pack.compiledCount).toBe(1);
+            const doc = read(out).Picture;
+            expect(doc.body).toContain("Kept text.");
+            expect(JSON.stringify(doc)).not.toContain(url);
+        } finally {
+            spy.mockRestore();
+            configSpy.mockRestore();
+        }
     });
 });

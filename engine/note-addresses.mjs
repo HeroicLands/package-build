@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -45,6 +38,11 @@ export {
 
 /** Structured positions whose Address is nested inside a declared container. */
 export const STRUCTURED_ADDRESSES = Object.freeze([
+    ...["ascendant", "diminished"].map((name) => ({
+        noteType: "lore",
+        path: ["data", "weekdays", "*", "favor", name],
+        shape: "list",
+    })),
     ...[
         ["lore", ["data", "occupations", "*", "occupationNote"], "being", "value"],
         ["lore", ["data", "occupations", "*", "skills"], "skill", "list"],
@@ -191,6 +189,16 @@ export const STRUCTURED_ADDRESSES = Object.freeze([
         type: "place",
         accepts: ["place"],
     },
+    // A feature's place note, read leniently: a value that names no place stays
+    // as written, for the features check to warn about at its own key.
+    {
+        noteType: "place",
+        path: ["data", "features", "*", "shortcode"],
+        shape: "value",
+        type: "place",
+        accepts: ["place"],
+        lenient: true,
+    },
     ...["words", "register"].map((list) => ({
         noteType: "skill",
         path: ["data", list, "*", "built", "*", "language"],
@@ -281,7 +289,10 @@ export function addressPositions(fm, context = {}) {
                 path: ["data", ...field.name.split(".")],
                 shape,
                 type: field.ref,
-                accepts: field.accepts,
+                accepts:
+                    fm.type === "lore" && fm.subType === "culture" && field.name === "parents" ?
+                        undefined
+                    :   field.accepts,
                 ...(field.noteOnly ?
                     { system: NOTE_SYSTEM, noteOnly: true, noteOnlyLabel: field.ref }
                 :   {}),

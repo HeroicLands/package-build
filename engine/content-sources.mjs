@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -16,6 +9,11 @@ import fs from "node:fs";
 import path from "node:path";
 import log from "loglevel";
 import { DEPLOYED_ASSET_TYPES } from "./asset-types.mjs";
+
+/** Whether a content file is a note or a data file. */
+export function isContentSource(file, text) {
+    return !/\.(?:md|markdown)$/i.test(file) || /^\uFEFF?(?:[ \t]*\r?\n)*---\r?\n/u.test(text);
+}
 
 const TEXT_EXTENSIONS = new Set([".md", ".markdown", ".yaml", ".yml", ".json"]);
 

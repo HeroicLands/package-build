@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -19,6 +12,13 @@
  * document-subtype translation each embedded reference goes through, the
  * merge and the stable embedded ids. This module states HM3's data model and
  * nothing else.
+ *
+ * **A vehicle note becomes HM3's `container` Actor.** HM3 has no vehicle, and
+ * its `container` holds items against a cargo capacity, which is what a ship or
+ * a wagon does. The note writes `hm3.type: container`; a note with no `hm3:`
+ * block gets a warning rather than a document, so the author decides per
+ * vehicle. The note's `capacity` in seams becomes `capacity.max` in pounds, and
+ * the `{#appearance}` section becomes `description`.
  *
  * **A being note is one Actor per system, and the subtype is authored.** HM3
  * splits what a note calls a `being` into a `character` and a `creature`, and
@@ -46,12 +46,13 @@
  */
 
 import { resolveName } from "../engine/helpers.mjs";
-import { buildFromFields, STRING } from "../engine/field-spec.mjs";
+import { buildFromFields, NUMBER, STRING } from "../engine/field-spec.mjs";
 import { SystemActorCompiler } from "../engine/actor-compiler.mjs";
 import { Hm3Items } from "./items.mjs";
 import { renderSection } from "../engine/anchored-sections.mjs";
 import { withDraftNotice } from "../engine/draft-notice.mjs";
 import { documentSubtype } from "../engine/document-subtypes.mjs";
+import { carriesSystemBlock } from "../engine/system-block.mjs";
 import { HM3_DOCUMENT_SUBTYPES } from "./document-subtypes.mjs";
 import { templateFlags } from "./template-priority.mjs";
 // The note-level `hm3:` block: `hm3.system` onto the document's `system`
@@ -108,6 +109,34 @@ export const CHARACTER_FIELDS = Object.freeze([
 ]);
 
 /**
+ * Pounds in one seam, the unit a vehicle note states its capacity in.
+ *
+ * One seam is 280 pounds. HM3 states a container's capacity in pounds.
+ *
+ * @type {number}
+ */
+const POUNDS_PER_SEAM = 280;
+
+/**
+ * The one `data:` fact HM3's `container` Actor takes from a vehicle note.
+ *
+ * The note states `capacity` in seams and HM3 counts pounds, so the value is
+ * converted on the way in.
+ *
+ * @type {readonly import("../engine/field-spec.mjs").FieldSpec[]}
+ */
+const CONTAINER_FIELDS = Object.freeze([
+    {
+        name: "data.capacity",
+        to: "capacity.max",
+        ...NUMBER,
+        read: (raw) => (Number(raw) || 0) * POUNDS_PER_SEAM,
+        default: 0,
+        describe: "How much the vehicle carries, in pounds, from the note's capacity in seams.",
+    },
+]);
+
+/**
  * Default art per HM3 actor **subtype**, applied when the note supplies no
  * `img` / `portrait`.
  *
@@ -119,6 +148,8 @@ export const CHARACTER_FIELDS = Object.freeze([
 const DEFAULT_IMG = Object.freeze({
     character: "systems/hm3/images/knightsilhouette.svg",
     creature: "systems/hm3/images/monstersilhouette.svg",
+    // The icon HM3 gives a container Actor it creates in the client.
+    container: "systems/hm3/icons/chest.svg",
 });
 
 /**
@@ -207,6 +238,27 @@ export class Hm3Actors extends SystemActorCompiler {
     /**
      * @inheritdoc
      *
+     * A `vehicle` note with no `hm3:` block compiles into no HM3 document, and
+     * the build says so, because HM3 has no vehicle and the author decides per
+     * vehicle whether it becomes a `container` Actor.
+     */
+    eligibleFor(fm) {
+        const eligible = super.eligibleFor(fm);
+        if (!eligible && fm.type === "vehicle" && !carriesSystemBlock(fm, this.system)) {
+            this.noteWarn(
+                `${this.noteLabel(fm)}: this vehicle has no \`${this.system}:\` block, so it ` +
+                    `compiles into no ${this.documentSubtypes.system} document. HM3 has no ` +
+                    `vehicle; write \`${this.system}.type: container\` to make it a ` +
+                    `container Actor with a cargo capacity.`,
+                { rule: "actor.hm3-vehicle-block-missing" },
+            );
+        }
+        return eligible;
+    }
+
+    /**
+     * @inheritdoc
+     *
      * Answers for `spell`, `invocation` and `psionic` too — see
      * {@link EMBEDDED_ITEM_ART} — falling back to the engine's note-type
      * table for every other reference, `weapongear` and `missilegear`
@@ -273,20 +325,10 @@ export class Hm3Actors extends SystemActorCompiler {
         this.checkAnchoredSection(body || "", "appearance", ctx);
         this.checkAnchoredSection(body || "", "dossier", ctx);
 
-        const system = {
-            // `system.bioImage` is **not** written here, for the reason SoHL's
-            // `system.portrait` is not: a being's portrait is the lead image of
-            // its `{#appearance}` section, which is the markup below.
-            description: renderSection(body || "", "appearance"),
-            // `biography` is this system's dossier: the two are paired by the
-            // authored section each reads, not by their names, so the notice
-            // lands on the same prose here as it does under SoHL.
-            biography: withDraftNotice(fm, renderSection(body || "", "dossier")),
-            ...buildFromFields(ACTOR_FIELDS, reports)(fm),
-            // Declared on `character` alone, so written there alone — see the
-            // module note.
-            ...(subType === "character" ? buildFromFields(CHARACTER_FIELDS, reports)(fm) : {}),
-        };
+        const system =
+            subType === "container" ?
+                this.containerSystem(fm, body, reports)
+            :   this.beingSystem(fm, body, subType, reports);
 
         // Whatever the note authors under `hm3.system`, at the DataModel's own
         // paths. This pass has no field declaration, so it claims
@@ -333,6 +375,50 @@ export class Hm3Actors extends SystemActorCompiler {
             flags: this.actorFlags(fm, block),
             _stats: this.stats,
             _key: `!actors!${id}`,
+        };
+    }
+
+    /**
+     * The `system` of a `character` or `creature`.
+     *
+     * @param {object} fm - The note's frontmatter.
+     * @param {string} body - The note body, converted.
+     * @param {string} subType - `character` or `creature`.
+     * @param {object} reports - Where the field reader reports.
+     * @returns {object} The system data before the `hm3.system` passthrough.
+     */
+    beingSystem(fm, body, subType, reports) {
+        return {
+            // `system.bioImage` is **not** written here, for the reason SoHL's
+            // `system.portrait` is not: a being's portrait is the lead image of
+            // its `{#appearance}` section, which is the markup below.
+            description: renderSection(body || "", "appearance"),
+            // `biography` is this system's dossier: the two are paired by the
+            // authored section each reads, not by their names, so the notice
+            // lands on the same prose here as it does under SoHL.
+            biography: withDraftNotice(fm, renderSection(body || "", "dossier")),
+            ...buildFromFields(ACTOR_FIELDS, reports)(fm),
+            // Declared on `character` alone, so written there alone — see the
+            // module note.
+            ...(subType === "character" ? buildFromFields(CHARACTER_FIELDS, reports)(fm) : {}),
+        };
+    }
+
+    /**
+     * The `system` of a `container` Actor built from a `vehicle` note.
+     *
+     * HM3's container declares a description, a bio image, macros and a
+     * capacity, and nothing else, so nothing a being carries is written here.
+     *
+     * @param {object} fm - The note's frontmatter.
+     * @param {string} body - The note body, converted.
+     * @param {object} reports - Where the field reader reports.
+     * @returns {object} The system data before the `hm3.system` passthrough.
+     */
+    containerSystem(fm, body, reports) {
+        return {
+            description: renderSection(body || "", "appearance"),
+            ...buildFromFields(CONTAINER_FIELDS, reports)(fm),
         };
     }
 

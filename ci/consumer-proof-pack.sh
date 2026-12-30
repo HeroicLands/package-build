@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
+# This file is part of HeroicLands.
+# Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
 # SPDX-License-Identifier: GPL-3.0-or-later
+
 set -euo pipefail
 
 [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]

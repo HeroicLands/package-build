@@ -35,46 +35,99 @@ up, or a content table whose query fails. A warning never fails a build,
 and the output leaves out only the part that needs the missing target. A
 whole-corpus run, such as a nightly build, reports these warnings for an
 author to review.
+`settlement.tribute-to` warns when a target is unresolved and errors when its value is invalid.
 
 - `actor.item-model-documentation-unpublished`
 - `actor.item-model-unresolved`
 - `actor.item-predefined-missing`
+- `affiliation.office-holder-address`
+- `affiliation.office-holder-date-unresolved`
+- `affiliation.office-holder-deceased`
+- `affiliation.office-holder-overlap`
+- `affiliation.office-holder-unresolved`
+- `affiliation.standing-body-type`
+- `affiliation.standing-body-unresolved`
+- `affiliation.standing-office-blank`
+- `affiliation.standing-office-no-roster`
+- `affiliation.standing-office-unlisted`
+- `affiliation.standing-rank-invalid`
+- `affiliation.standing-rank-no-ladder`
+- `affiliation.standing-rank-unconferred`
+- `art.composition-component-missing`
 - `art.primary-note-missing`
-- `art.referenced-master-missing`
+- `asset.binding-unresolved`
 - `asset.provenance-uncovered`
+- `chargen.unresolved`
 - `compile.address-field-uuid-missing`
+- `compile.asset-alternative-unshipped`
+- `compile.asset-stand-in-missing`
 - `content.footnote-undefined`
 - `content.footnote-unused`
 - `content.run-language-unknown`
 - `content.run-word-unknown`
+- `coverage.affiliation-location-unresolved`
+- `culture.affiliation-reach`
+- `culture.language-unresolved`
+- `culture.parents-field-conflict`
+- `culture.parents-target-subtype`
+- `culture.parents-target-type`
+- `culture.parents-unresolved`
+- `encoding.language-note-unresolved`
+- `event.reference-unresolved`
+- `expression.event-absent`
+- `expression.event-ambiguous`
+- `expression.event-anchor-missing`
+- `expression.event-field-missing`
+- `expression.event-target-note`
 - `frontmatter.address-unresolved`
 - `frontmatter.field-shortcode-unresolved`
 - `frontmatter.social-tie-target-unresolved`
+- `glossary.language-default-unresolved`
+- `glossary.language-unresolved`
+- `glossary.term-missing`
+- `image-recipe.encoding-unknown`
+- `image-recipe.font-unknown`
+- `image-recipe.font-unreadable`
+- `image-recipe.input-missing`
+- `image-recipe.master-path-unknown`
 - `item.model-not-item-note`
 - `item.model-unresolved`
 - `item.unique-link`
+- `language.reference-unresolved`
 - `link.ambiguous`
 - `link.stub`
 - `link.system-unresolved`
 - `link.unknown-anchor`
 - `link.unlabelled`
 - `link.unresolved`
+- `map.border-unresolved`
+- `map.chart-border-unresolved`
+- `map.place-parent-unresolved`
+- `map.route-unresolved`
+- `name.ref-unresolved`
+- `page-list.empty`
 - `place.relation-route-days-mismatch`
 - `place.relation-target-unresolved`
+- `portrait.items-unresolved`
 - `see-also.address-unresolved`
 - `settlement.complete-population`
+- `settlement.designation-unresolved`
+- `settlement.duplicate-entry`
 - `settlement.reference-government`
 - `settlement.reference-holder`
 - `settlement.reference-location`
 - `settlement.reference-parents`
 - `settlement.reference-polity`
 - `settlement.territorial-ceiling`
+- `settlement.territorial-required`
 - `settlement.urban-share`
 - `table.sql-query-failed`
+- `yield.term-unresolved`
 
 | Rule                                             | Owner stages                               | Waivable | Address          | Meaning                                                                                                                           |
 | ------------------------------------------------ | ------------------------------------------ | -------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `actor.anchor-section-misplaced`                 | `compile`                                  | yes      | note             | An anchor that feeds an actor field sits on a top-level heading.                                                                  |
+| `actor.hm3-vehicle-block-missing`                | `compile`                                  | yes      | note             | A vehicle note carries an `hm3:` block, or it compiles into no HM3 document.                                                      |
 | `actor.item-entry-invalid`                       | `compile`                                  | yes      | note             | An embedded item entry is an object.                                                                                              |
 | `actor.item-identity-duplicate`                  | `compile`                                  | yes      | note             | Each embedded item on an actor has its own type and shortcode.                                                                    |
 | `actor.item-json-unparseable`                    | `compile`                                  | yes      | note             | An actor's embedded item file parses as JSON.                                                                                     |
@@ -189,8 +242,6 @@ author to review.
 | `art.creator-credit-unpreservable`               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | The creator credit can be retained without losing details.                                                                        |
 | `art.creator-invalid`                            | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | The creator field is a nonempty list of nonempty strings.                                                                         |
 | `art.creator-public-ambiguous`                   | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | The creator field of a public credit is one unambiguous list of text entries.                                                     |
-| `art.dependency-master-mismatch`                 | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A dependency master's metadata matches its pinned artwork index.                                                                  |
-| `art.dependency-master-unindexed`                | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A dependency master appears in its pinned artwork index.                                                                          |
 | `art.derivative-alternative-forbidden`           | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A derivative does not repeat its master alternative.                                                                              |
 | `art.derivative-composition-private`             | `index`, `sql`, `lint`, `links`, `compile` | no       |                  | A derivative does not disclose the private composition.                                                                           |
 | `art.derivative-field-absent-on-master`          | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Repeated derivative metadata is carried by its master.                                                                            |
@@ -235,7 +286,6 @@ author to review.
 | `art.master-derived-marker`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A private master carries no `hl:derived` marker.                                                                                  |
 | `art.master-directory-unreadable`                | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A private master directory can be read.                                                                                           |
 | `art.master-format-mismatch`                     | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A private master's file extension matches its format.                                                                             |
-| `art.master-package-undeclared`                  | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A private master's address names this package or a declared picture package.                                                      |
 | `art.master-role-unselected`                     | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Master dimensions select a supported role.                                                                                        |
 | `art.master-symbolic-link`                       | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A private master root holds no symbolic link.                                                                                     |
 | `art.master-unreadable`                          | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A private master file can be read and its provenance parsed.                                                                      |
@@ -254,7 +304,6 @@ author to review.
 | `art.primary-note-selection-mismatch`            | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | The primary note agrees with the note naming the picture.                                                                         |
 | `art.processing-value-invalid`                   | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | The processing field is a non-empty string.                                                                                       |
 | `art.prompt-value-invalid`                       | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | The prompt field is a non-empty string.                                                                                           |
-| `art.referenced-master-missing`                  | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A referenced indexed picture has its original available.                                                                          |
 | `art.rights-credit-duplicate`                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | The rights credit occurs at most once when retained.                                                                              |
 | `art.rights-credit-unpreservable`                | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | The rights credit can be retained without losing details.                                                                         |
 | `art.rights-value-invalid`                       | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | The rights field is a non-empty string.                                                                                           |
@@ -305,7 +354,7 @@ author to review.
 | `asset.provenance-subject-invalid`               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A provenance record states a valid subject and describes it when the subject is other.                                            |
 | `asset.provenance-text-invalid`                  | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A text provenance key is a single string.                                                                                         |
 | `asset.provenance-uncovered`                     | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Every asset file is covered by a provenance record.                                                                               |
-| `asset.provenance-unreadable`                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A provenance file can be read.                                                                                                    |
+| `asset.provenance-unreadable`                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A provenance file or a picture's embedded metadata can be read.                                                                   |
 | `asset.provenance-value-invalid`                 | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A provenance key states one of its allowed values.                                                                                |
 | `asset.provenance-yaml-invalid`                  | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A provenance file is valid YAML.                                                                                                  |
 | `asset.public-superseded-by-master`              | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A public asset has no private master that supersedes it.                                                                          |
@@ -400,7 +449,7 @@ author to review.
 | `chargen.culture`                                | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A character creation companion names its culture.                                                                                 |
 | `chargen.die`                                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A weighted table's die size is a positive safe integer.                                                                           |
 | `chargen.duplicate-key`                          | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Local keys are unique within their catalog, origin list or table list.                                                            |
-| `chargen.guide-culture`                          | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A companion and its setting guide name the same culture.                                                                          |
+| `chargen.guide-culture`                          | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A companion and its setting guide or racial guide name the same culture.                                                          |
 | `chargen.identity`                               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Normalized character creation data has a canonical source Address.                                                                |
 | `chargen.index`                                  | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Normalizing referenced character creation data uses an Address resolver.                                                          |
 | `chargen.key`                                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A catalog, origin or table entry has a nonempty local key without surrounding whitespace.                                         |
@@ -442,8 +491,8 @@ author to review.
 | `compile.address-field-unreadable`               | `compile`                                  | yes      | note             | An address field holds a readable address.                                                                                        |
 | `compile.address-field-uuid-missing`             | `compile`                                  | yes      | note             | An address field that emits a UUID names an item with a published Item UUID.                                                      |
 | `compile.art-type-unaccepted`                    | `compile`                                  | yes      | note             | An art field names a picture of a type the field accepts.                                                                         |
-| `compile.asset-alternative-unshipped`            | `compile`                                  | yes      | note             | An excluded picture's human-made alternative has a shipped Foundry path.                                                          |
-| `compile.asset-stand-in-missing`                 | `compile`                                  | yes      | note             | A package that leaves out a picture ships a stand-in to draw in its place.                                                        |
+| `compile.asset-alternative-unshipped`            | `compile`                                  | yes      | note             | An excluded picture without a shipped human-made alternative is omitted.                                                          |
+| `compile.asset-stand-in-missing`                 | `compile`                                  | yes      | note             | An excluded picture without a shipped stand-in is omitted.                                                                        |
 | `compile.corpus-problem`                         | `compile`                                  | yes      | note             | The corpus is free of problems that stop a note compiling.                                                                        |
 | `compile.derived-field-authored`                 | `compile`                                  | yes      | note             | A note writes no system field the build derives.                                                                                  |
 | `compile.document-id-duplicate`                  | `compile`                                  | yes      | note             | Each note compiles under its own document id.                                                                                     |
@@ -455,7 +504,8 @@ author to review.
 | `compile.pack-routing-invalid`                   | `compile`                                  | yes      | note             | A note routes to exactly one declared pack.                                                                                       |
 | `compile.runtime-only-field-authored`            | `compile`                                  | yes      | note             | A note writes no system field the system computes at run time.                                                                    |
 | `compile.system-key-undeclared`                  | `compile`                                  | yes      | note             | Authored system data writes only fields the document subtype declares.                                                            |
-| `concept.core-flag-subtype`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Only a language skill note states `data.core`.                                                                                    |
+| `concept.core-flag-list`                         | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A `doc` note states `data.core` only beside `data.concepts`.                                                                      |
+| `concept.core-flag-subtype`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | On a skill, only a language note states `data.core`.                                                                              |
 | `concept.field-blank`                            | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A core concept's gloss and group are not blank.                                                                                   |
 | `concept.id-charset`                             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A core concept's id is lowercase letters, digits and hyphens.                                                                     |
 | `concept.id-duplicate`                           | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A core concept's id is stated once across the package.                                                                            |
@@ -470,6 +520,7 @@ author to review.
 | `config.art-game-icons-ship`                     | `configuration`                            | no       |                  | The Game-Icons shipping option is `named` or `all`.                                                                               |
 | `config.art-icons-include`                       | `configuration`                            | no       |                  | Each extra icon names a unique icon master of the artwork inputs and requires named shipping.                                     |
 | `config.art-icons-ship`                          | `configuration`                            | no       |                  | The icon master shipping option is `named` or `all`.                                                                              |
+| `config.art-packages-removed`                    | `configuration`                            | no       |                  | A configuration pins artwork under `art.archives`, not `art.packages`.                                                            |
 | `config.art-roots-overlap`                       | `configuration`                            | no       |                  | Artwork roots do not overlap.                                                                                                     |
 | `config.asset-row-picture-root`                  | `configuration`                            | no       |                  | A `packageBuild.assets` row copies nothing from the icon or image roots, which the stage copies itself.                           |
 | `config.author-entry`                            | `configuration`                            | no       |                  | An author is a mapping with at least a name.                                                                                      |
@@ -573,12 +624,6 @@ author to review.
 | `config.pdf-coverage`                            | `configuration`                            | no       |                  | The PDF coverage option is one of the accepted values.                                                                            |
 | `config.pdf-icon-fonts`                          | `configuration`                            | no       |                  | The PDF icon fonts map each icon family to a font file.                                                                           |
 | `config.pdf-index-heads`                         | `configuration`                            | no       |                  | The PDF index heads are a list of strings.                                                                                        |
-| `config.picture-package-duplicate`               | `configuration`                            | no       |                  | A picture package is declared once.                                                                                               |
-| `config.picture-package-name`                    | `configuration`                            | no       |                  | A picture package is named by a content package name.                                                                             |
-| `config.picture-package-relationship`            | `configuration`                            | no       |                  | A picture package is not also declared as a relationship.                                                                         |
-| `config.picture-package-reserved`                | `configuration`                            | no       |                  | A picture package is not a reserved package name.                                                                                 |
-| `config.picture-package-self`                    | `configuration`                            | no       |                  | A picture package is not the package itself.                                                                                      |
-| `config.picture-package-system`                  | `configuration`                            | no       |                  | A picture package is not a system the package compiles for.                                                                       |
 | `config.positive-integer`                        | `configuration`                            | no       |                  | A configured positive integer is at least one.                                                                                    |
 | `config.prose-rules`                             | `configuration`                            | no       |                  | The prose lint rule selection is recognized.                                                                                      |
 | `config.prose-threshold`                         | `configuration`                            | no       |                  | The prose lint threshold is within its allowed range.                                                                             |
@@ -882,8 +927,8 @@ author to review.
 | `culture.affiliation-reach`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An affiliation reaches a culture, its own or one inherited from its parents.                                                      |
 | `culture.choice-names-another-note`              | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A culture note's culture names the note itself.                                                                                   |
 | `culture.choice-not-culture`                     | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A note's culture names a lore note of the culture subtype.                                                                        |
-| `culture.choice-setting-guide-missing`           | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A setting guide or character creation companion states its culture.                                                               |
-| `culture.choice-setting-guide-only`              | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Only setting guides and character creation companions state a culture on a doc note.                                              |
+| `culture.choice-setting-guide-missing`           | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A setting guide, racial guide or character creation companion states its culture.                                                 |
+| `culture.choice-setting-guide-only`              | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Only setting guides, racial guides and character creation companions state a culture on a doc note.                               |
 | `culture.household-size-positive`                | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A culture's household size is a positive number.                                                                                  |
 | `culture.household-size-scope`                   | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Only a culture note states a household size.                                                                                      |
 | `culture.language-unresolved`                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A culture resolves to a language through itself or its parent cultures.                                                           |
@@ -893,14 +938,15 @@ author to review.
 | `culture.parents-target-subtype`                 | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Each parent of a culture is itself a culture.                                                                                     |
 | `culture.parents-target-type`                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Each parent of a culture is a lore note.                                                                                          |
 | `culture.parents-unresolved`                     | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Each parent of a culture resolves in the package or its dependencies.                                                             |
+| `culture.stereotype-scope`                       | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Only a culture note states a stereotype.                                                                                          |
 | `currency.code-letters`                          | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A polity's currency code is two capital letters, A to Z.                                                                          |
 | `currency.coin-duplicate`                        | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A currency note names each of its coins once.                                                                                     |
 | `currency.entry-form`                            | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A polity's currency entry names a currency note, or states alone what the polity uses in place of coin.                           |
-| `currency.par-coin-unknown`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A polity states its own par only for a coin its currency note defines.                                                            |
+| `currency.par-coin-unknown`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A par for an undefined coin produces a warning.                                                                                   |
 | `currency.par-positive`                          | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A coin's par, and a polity's own par for a coin, is a positive number.                                                            |
 | `currency.polity-missing`                        | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A polity states its currency where `requirePolityCurrency` requires it.                                                           |
 | `currency.polity-only`                           | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Only a polity states the currencies it uses.                                                                                      |
-| `currency.reference-unknown`                     | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A polity's currency entry names a currency note that defines coins.                                                               |
+| `currency.reference-unknown`                     | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A missing currency note produces a warning.                                                                                       |
 | `currency.symbol-character`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A coin's symbol, where stated, is one character.                                                                                  |
 | `currency.text-marker-character`                 | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A coin's textMarker, where stated, is one character.                                                                              |
 | `data-key.allowed`                               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A nested data value belongs to its declared vocabulary.                                                                           |
@@ -996,7 +1042,7 @@ author to review.
 | `expression.event-ambiguous`                     | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An event reference selects one event.                                                                                             |
 | `expression.event-anchor-kind`                   | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An event reference names an event anchor.                                                                                         |
 | `expression.event-anchor-missing`                | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An event reference names an existing anchor.                                                                                      |
-| `expression.event-field`                         | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An event reference uses an accepted field.                                                                                        |
+| `expression.event-field`                         | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An event reference uses an accepted field with a printable value when supplied.                                                   |
 | `expression.event-field-missing`                 | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | The referenced event states the requested field.                                                                                  |
 | `expression.event-own-note`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An event reference resolves its own note.                                                                                         |
 | `expression.event-resolution`                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An event reference has an event resolver.                                                                                         |
@@ -1112,6 +1158,7 @@ author to review.
 | `glossary.definition-redundant`                  | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glossary definition adds to the sense it replaces.                                                                              |
 | `glossary.duplicate-name`                        | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glossary states each term once.                                                                                                 |
 | `glossary.language-address`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glossary language uses an address.                                                                                              |
+| `glossary.language-default-unresolved`           | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glossary default language resolves to a note.                                                                                   |
 | `glossary.language-missing`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glossary term resolves to a language.                                                                                           |
 | `glossary.language-type`                         | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glossary language names a language skill.                                                                                       |
 | `glossary.language-unresolved`                   | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A glossary language resolves to a note.                                                                                           |
@@ -1132,7 +1179,8 @@ author to review.
 | `image-recipe.environment-failed`                | `tooling`                                  | no       |                  | A drawn recipe's output and scratch directories and its environment are created, and its pinned wheels install from pip's index.  |
 | `image-recipe.environment-mismatch`              | `tooling`                                  | no       |                  | Each package a drawn recipe pins is installed in its environment at exactly the pinned version.                                   |
 | `image-recipe.file-unreadable`                   | `tooling`                                  | no       |                  | An image recipe file is readable YAML or JSON holding one mapping.                                                                |
-| `image-recipe.font-unknown`                      | `tooling`                                  | no       |                  | A recipe names a face the pinned fonts zip lists, with a TrueType file.                                                           |
+| `image-recipe.font-unknown`                      | `tooling`                                  | no       |                  | A recipe names a face the pinned fonts zip lists.                                                                                 |
+| `image-recipe.font-unreadable`                   | `tooling`                                  | no       |                  | A listed face has a readable TrueType file.                                                                                       |
 | `image-recipe.fonts-pin-missing`                 | `tooling`                                  | no       |                  | A recipe that sets text or seals, or runs a script with a font, builds with a pinned fonts zip.                                   |
 | `image-recipe.fonts-unfetched`                   | `tooling`                                  | no       |                  | The pinned fonts zip a recipe needs has been fetched.                                                                             |
 | `image-recipe.glyph-missing`                     | `tooling`                                  | no       |                  | The face draws every character of a text layer or seal.                                                                           |
@@ -1307,6 +1355,10 @@ author to review.
 | `pdf.wikilink-unresolved`                        | `pdf`                                      | yes      | note             | A wikilink is resolved to an address before a book is set.                                                                        |
 | `place.district-parent-kind`                     | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A district's parent is a settlement or a region.                                                                                  |
 | `place.district-parent-missing`                  | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A district names the settlement or region it stands within.                                                                       |
+| `place.feature-kind`                             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A feature's kind is a lowercase slug of one or two words.                                                                         |
+| `place.feature-name`                             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A feature's name maps declared language codes to names or lists of names.                                                         |
+| `place.feature-scope`                            | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Only a region note lists features.                                                                                                |
+| `place.feature-shortcode`                        | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A feature's shortcode names a place note.                                                                                         |
 | `place.government-missing`                       | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A populated place states its government, or null for complete anarchy.                                                            |
 | `place.location-coordinate`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A place's location.lat and location.long are null or numbers in range with at most five decimals.                                 |
 | `place.market-class`                             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A place's market is one of the declared market classes.                                                                           |
@@ -1383,13 +1435,15 @@ author to review.
 | `see-also.address-self`                          | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A `data.seeAlso` address names a note other than the note itself.                                                                 |
 | `see-also.address-unresolved`                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A `data.seeAlso` address resolves in the package or its declared dependencies.                                                    |
 | `see-also.entry-shape`                           | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Each `data.seeAlso` entry is a map with an address.                                                                               |
+| `settingguide.opening-scope`                     | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | Only a setting guide states a theme, a prologue or a topothesia.                                                                  |
 | `settlement.accounted-share`                     | `index`, `sql`, `lint`, `compile`          | yes      | note             | A full polity accounts for 90 to 110 percent of its territorial population.                                                       |
 | `settlement.authoring-problem`                   | `tooling`                                  | no       |                  | The proposed settlement names and rows pass the setting checks.                                                                   |
 | `settlement.body-table`                          | `index`, `sql`, `lint`, `compile`          | yes      | note             | Settlement facts are declared in frontmatter.                                                                                     |
 | `settlement.checks-module-missing`               | `tooling`                                  | no       |                  | A settlement run is given a trusted local setting-check module.                                                                   |
 | `settlement.complete-population`                 | `index`, `sql`, `lint`, `compile`          | yes      | note             | Settlements account for the territorial population in complete mode.                                                              |
 | `settlement.declaration-shape`                   | `index`, `sql`, `lint`, `compile`          | yes      | note             | Only a polity declares a settlement list.                                                                                         |
-| `settlement.designation`                         | `index`, `sql`, `lint`, `compile`          | yes      | note             | A polity's designation is a nonempty term that is a headword in its own or its culture's glossary.                                |
+| `settlement.designation`                         | `index`, `sql`, `lint`, `compile`          | yes      | note             | A polity's designation is nonempty text.                                                                                          |
+| `settlement.designation-unresolved`              | `index`, `sql`, `lint`, `compile`          | yes      | note             | A polity's designation is a headword in its own or its culture's glossary.                                                        |
 | `settlement.district`                            | `index`, `sql`, `lint`, `compile`          | yes      | note             | A settlement row's district is nonempty text.                                                                                     |
 | `settlement.duplicate-entry`                     | `index`, `sql`, `lint`, `compile`          | yes      | note             | A settlement has one source within its territory.                                                                                 |
 | `settlement.economic-focus`                      | `index`, `sql`, `lint`, `compile`          | yes      | note             | Economic focus is nonempty text.                                                                                                  |
@@ -1424,7 +1478,7 @@ author to review.
 | `settlement.reference-polity`                    | `index`, `sql`, `lint`, `compile`          | yes      | note             | A listed settlement polity resolves to a polity or is written as a name.                                                          |
 | `settlement.row-coordinate`                      | `index`, `sql`, `lint`, `compile`          | yes      | note             | A settlement row's lat and long are null or numbers in range with at most five decimals.                                          |
 | `settlement.row-keys`                            | `index`, `sql`, `lint`, `compile`          | yes      | note             | A settlement entry contains only declared fields.                                                                                 |
-| `settlement.row-location-keys`                   | `index`, `sql`, `lint`, `compile`          | yes      | note             | A settlement row states lat, long, shortcode and tributeTo once its list carries any of them.                                     |
+| `settlement.row-location-keys`                   | `index`, `sql`, `lint`, `compile`          | yes      | note             | A settlement row states lat, long and shortcode once its list carries any location or tribute field.                              |
 | `settlement.row-shape`                           | `index`, `sql`, `lint`, `compile`          | yes      | note             | Each settlement list entry is a mapping.                                                                                          |
 | `settlement.row-shortcode`                       | `index`, `sql`, `lint`, `compile`          | yes      | note             | A settlement row's shortcode is lowercase ASCII text.                                                                             |
 | `settlement.row-shortcode-duplicate`             | `index`, `sql`, `lint`, `compile`          | yes      | note             | A settlement row's shortcode is used by no other row or note.                                                                     |

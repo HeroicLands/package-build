@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -190,8 +183,13 @@ export function populationField(name) {
  */
 export const SETTLEMENT_LOCATION_KEYS_UNMIGRATED = "off";
 
-/** The row keys that locate a settlement and tie it to its overlord. */
-export const SETTLEMENT_LOCATION_KEYS = Object.freeze(["lat", "long", "shortcode", "tributeTo"]);
+/** The row keys required when a settlement list is located. */
+export const SETTLEMENT_REQUIRED_LOCATION_KEYS = Object.freeze(["lat", "long", "shortcode"]);
+/** The row keys that mark a settlement list as located or tribute-linked. */
+export const SETTLEMENT_LOCATION_KEYS = Object.freeze([
+    ...SETTLEMENT_REQUIRED_LOCATION_KEYS,
+    "tributeTo",
+]);
 
 /** Fields declared by each settlement row. */
 export const SETTLEMENT_ROW_FIELDS = Object.freeze(
@@ -286,7 +284,7 @@ export const SETTLEMENT_ROW_FIELDS = Object.freeze(
             table: false,
             shape: "the shortcode of another row in this list or of a settlement note, or null",
             describe:
-                "The shortcode of the castle or settlement this row pays tribute to; null for the polity's own seat.",
+                "The shortcode of the castle or settlement this row pays tribute to; omit when unrecorded, or use null for the polity's own seat. Omission does not mean no tribute is paid; existing non-seat null values remain valid.",
         },
     ].map(Object.freeze),
 );

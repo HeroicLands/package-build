@@ -1,0 +1,165 @@
+/*
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/**
+ * A region's named features: `data.features`, a list of the volcanoes, lakes,
+ * passes and other landmarks inside a region, most of which have no note.
+ *
+ * A row is `{ kind, name, description?, shortcode? }`. `kind` is a slug from
+ * an open set: any lowercase word, or two joined by a hyphen, is accepted, and
+ * the check holds no list of kinds. `name` is a map from language code to the
+ * feature's name in that language, a string or a list of strings. `shortcode`
+ * names the place note that describes the feature, where one exists.
+ *
+ * Every finding about the list is a warning. The field is declared
+ * `advisory`, so the container check and the inner-key check report a wrong
+ * shape as a warning too, and a feature list never stops a build.
+ *
+ * @module
+ */
+
+import { acceptsType, parseAddress, renderAddress } from "./address.mjs";
+import { encodeAddresses } from "./address-values.mjs";
+import { fitsKind, isPlainMap } from "./data-keys.mjs";
+import { positionOfFrontmatterPath } from "./diagnostics.mjs";
+import { FALLBACK_LANGUAGE } from "./name-forms.mjs";
+import { NOTE_SYSTEM } from "./systems.mjs";
+
+import { FEATURE_KIND_PATTERN } from "./place-feature-terms.mjs";
+export { FEATURE_KIND_PATTERN, FEATURE_FIELDS, FEATURES_FIELD } from "./place-feature-terms.mjs";
+
+/** Whether a value is a nonempty string. */
+const nonempty = (value) => typeof value === "string" && value.trim() !== "";
+
+/**
+ * Check a place note's `data.features`.
+ *
+ * The container and inner-key checks report a value of the wrong kind, an
+ * undeclared key and a missing key. This check adds what those cannot say: a
+ * list on a place that is not a region, a kind that is not a slug, a name map
+ * that is empty, keyed by an undeclared language or holding a form that is not
+ * text, and a shortcode that names no place.
+ *
+ * @param {object} note - The note: `file`, `raw` and parsed `fm`.
+ * @param {object} [opts]
+ * @param {object} [opts.index] - The link index, for resolving `shortcode`.
+ *   Absent, the shortcode is not resolved.
+ * @param {Iterable<string>} [opts.languages] - The configured language codes.
+ *   A name key is one of them, or `en`.
+ * @returns {object[]} Findings, each a warning.
+ */
+export function checkFeatures(note, { index, languages } = {}) {
+    const list = note.fm?.data?.features;
+    if (list === undefined || list === null) return [];
+    const raw = note.raw ?? "";
+    const warn = (path, rule, message) => ({
+        file: note.file,
+        ...positionOfFrontmatterPath(raw, ["data", "features", ...path]),
+        severity: "warning",
+        rule,
+        message,
+    });
+    if (
+        String(note.fm?.type ?? "").toLowerCase() !== "place" ||
+        String(note.fm?.subType ?? "").toLowerCase() !== "region"
+    )
+        return [warn([], "place.feature-scope", "`data.features` is for region notes only")];
+    if (!Array.isArray(list)) return [];
+
+    const codes = new Set([FALLBACK_LANGUAGE, ...(languages ?? [])]);
+    const here = {
+        types: index?.types ?? new Set(["place"]),
+        packages: index?.packages,
+        package: index?.contentPackage,
+        system: NOTE_SYSTEM,
+        type: "place",
+    };
+    const findings = [];
+    list.forEach((row, i) => {
+        if (!isPlainMap(row)) return;
+        const label = (key) => `\`data.features[${i}].${key}\``;
+
+        if (typeof row.kind === "string" && !FEATURE_KIND_PATTERN.test(row.kind))
+            findings.push(
+                warn(
+                    [i, "kind"],
+                    "place.feature-kind",
+                    `${label("kind")} should be a slug, one lowercase word or two joined by a ` +
+                        `hyphen, but reads ${JSON.stringify(row.kind)}`,
+                ),
+            );
+
+        const name = row.name;
+        if (isPlainMap(name) || (Array.isArray(name) && name.length === 0)) {
+            const entries = isPlainMap(name) ? Object.entries(name) : [];
+            if (!entries.length)
+                findings.push(
+                    warn(
+                        [i, "name"],
+                        "place.feature-name",
+                        `${label("name")} should name the feature in at least one language`,
+                    ),
+                );
+            for (const [code, forms] of entries) {
+                if (!codes.has(code))
+                    findings.push(
+                        warn(
+                            [i, "name", code],
+                            "place.feature-name",
+                            `${label(`name.${code}`)} is not a language code \`languages:\` ` +
+                                `declares, or \`${FALLBACK_LANGUAGE}\``,
+                        ),
+                    );
+                // A map in place of a name, and a list entry that is not text,
+                // are the inner-key check's findings.
+                if (isPlainMap(forms)) continue;
+                const text =
+                    nonempty(forms) ||
+                    (Array.isArray(forms) &&
+                        forms.length > 0 &&
+                        forms.every((form) => typeof form !== "string" || nonempty(form)));
+                if (!text)
+                    findings.push(
+                        warn(
+                            [i, "name", code],
+                            "place.feature-name",
+                            `${label(`name.${code}`)} should be a name or a list of names, ` +
+                                `but reads ${JSON.stringify(forms)}`,
+                        ),
+                    );
+            }
+        }
+
+        const shortcode = row.shortcode;
+        // Absent, or not one value: the inner-key check reports the shape.
+        if (shortcode === undefined || shortcode === null || shortcode === "") return;
+        if (!fitsKind(shortcode, "address")) return;
+        const read = parseAddress(shortcode, here);
+        if (read.reason || !acceptsType(read, ["place"])) {
+            findings.push(
+                warn(
+                    [i, "shortcode"],
+                    "place.feature-shortcode",
+                    `${label("shortcode")} should name a place, by its shortcode or its ` +
+                        `Address, but reads ${JSON.stringify(encodeAddresses(shortcode))}`,
+                ),
+            );
+            return;
+        }
+        if (!index?.addressHit) return;
+        const address = renderAddress(read);
+        if (!index.addressHit(address))
+            findings.push(
+                warn(
+                    [i, "shortcode"],
+                    "place.feature-shortcode",
+                    `${label("shortcode")} names "${encodeAddresses(shortcode)}", and no place ` +
+                        `at ${address} is declared by this package or by a fetched index`,
+                ),
+            );
+    });
+    return findings;
+}

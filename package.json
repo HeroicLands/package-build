@@ -1,6 +1,6 @@
 {
     "name": "@heroiclands/package-build",
-    "version": "25.13.31",
+    "version": "25.13.36",
     "description": "Shared toolchain for building and shipping a HeroicLands Foundry VTT package \u2014 content compilation, manifest, localization, staging, bundle, release and deployment.",
     "license": "GPL-3.0-or-later AND CC-BY-SA-4.0",
     "author": "Tom Rodriguez",
@@ -264,7 +264,7 @@
     "homepage": "https://github.com/HeroicLands/package-build#documentation",
     "overrides": {
         "minimatch": "$minimatch",
-        "katex": "0.19.1",
-        "re2js": "2.11.0"
+        "katex": "0.19.4",
+        "re2js": "2.13.1"
     }
 }

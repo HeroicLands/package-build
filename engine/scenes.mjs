@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -96,8 +89,19 @@ export class Scenes extends BasePackCompiler {
         folderResolver = () => null,
         packName,
         corpus,
+        exceptionTracker,
     }) {
-        super({ contentBase, assetsBase, dest, folderResolver, skipDirectories, packName, corpus });
+        super({
+            contentBase,
+            assetsBase,
+            dest,
+            folderResolver,
+            skipDirectories,
+            packName,
+            corpus,
+            exceptionTracker,
+            docType: "Scene",
+        });
         if (!companionDests.adventures) {
             throw new Error("Scenes compiler requires an `adventures` companion destination");
         }
@@ -165,12 +169,19 @@ export class Scenes extends BasePackCompiler {
             },
         });
         if (isGmNote(fm)) scene.ownership = { default: 0 };
+
+        // The Scene is filed in the folder `packFolder` names, as the journal
+        // is. The exported `folder` is an id from the world that exported the
+        // Scene, so it is replaced; a map note without `packFolder` leaves the
+        // Scene at the root of the pack. An address resolves in the pack that
+        // emits it, which is what makes the folder materialise there.
+        const { value: authoredFolder } = folderField(fm);
+        scene.folder = this.folderResolver(authoredFolder, { isAddress: true });
         this.writeEntry(scene);
 
         // The journal the pins point at, derived here exactly as the journals
         // pass derives it, so the Adventure bundles the same document that
         // pack ships.
-        const { value: authoredFolder } = folderField(fm);
         const journal =
             hasBody ?
                 buildJournalEntry({
@@ -204,6 +215,7 @@ export class Scenes extends BasePackCompiler {
                 key: placeKey,
                 // Named after the first map of the place to compile.
                 name,
+                file: this.currentNote?.absPath,
                 pinned: false,
                 scenes: [],
                 journal: [],
@@ -211,7 +223,11 @@ export class Scenes extends BasePackCompiler {
         }
         const entry = this.places.get(placeKey);
         entry.scenes.push(stripAdventureKeys(scene));
-        if (journal) entry.journal.push(stripAdventureKeys(journal));
+        if (journal)
+            entry.journal.push({
+                doc: stripAdventureKeys(journal),
+                file: this.currentNote?.absPath,
+            });
         if (Array.isArray(scene.notes) && scene.notes.length) entry.pinned = true;
         return scene;
     }
@@ -228,7 +244,10 @@ export class Scenes extends BasePackCompiler {
             // A scene that references nothing ships fine as a plain `scenes`
             // entry; only pins need the id-preserving import an Adventure gives.
             if (!place.pinned) continue;
-            this.writeTo(this.adventureDir, this.#buildAdventure(place), "Adventure");
+            for (const journal of place.journal) {
+                this.annotateAssets(journal.doc, "JournalEntry", journal.file);
+            }
+            this.writeTo(this.adventureDir, this.#buildAdventure(place), "Adventure", place.file);
             this.adventureCount++;
         }
     }
@@ -254,7 +273,7 @@ export class Scenes extends BasePackCompiler {
             actors: [],
             combats: [],
             items: [],
-            journal: place.journal,
+            journal: place.journal.map(({ doc }) => doc),
             scenes: place.scenes,
             tables: [],
             macros: [],

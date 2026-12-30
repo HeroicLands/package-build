@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -62,8 +61,8 @@ describe("HM3_DOCUMENT_SUBTYPES — the second declaration", () => {
         expect(KNOWN_DOCUMENT_SUBTYPE_MAPS).toContain(SOHL_DOCUMENT_SUBTYPES);
     });
 
-    it("declares `being` as its one Actor row", () => {
-        expect(noteTypesFor(HM3_DOCUMENT_SUBTYPES, "Actor")).toEqual(["being"]);
+    it("declares `being` and `vehicle` as its Actor rows", () => {
+        expect(noteTypesFor(HM3_DOCUMENT_SUBTYPES, "Actor").sort()).toEqual(["being", "vehicle"]);
     });
 
     it("maps a note type SoHL sends nowhere — `armorlocation` is HM3-only", () => {
@@ -86,7 +85,7 @@ describe("HM3_DOCUMENT_SUBTYPES — the second declaration", () => {
 
     it("declares one row per item type it builds, plus the Actor row", () => {
         expect(Object.keys(HM3_DOCUMENT_SUBTYPES.types).sort()).toEqual(
-            [...Object.keys(HM3_ITEM_BUILDERS), "being"].sort(),
+            [...Object.keys(HM3_ITEM_BUILDERS), "being", "vehicle"].sort(),
         );
     });
 
@@ -99,15 +98,16 @@ describe("HM3_DOCUMENT_SUBTYPES — the second declaration", () => {
 /*  The four one-to-many rows                                              */
 /* ---------------------------------------------------------------------- */
 
-describe("the four one-to-many rows are authored, never inferred", () => {
+describe("the five one-to-many rows are authored, never inferred", () => {
     const ROWS: Record<string, string[]> = {
         mysticalability: ["psionic", "spell", "invocation"],
         trauma: ["injury", "trait"],
         weapongear: ["weapongear", "missilegear"],
         being: ["character", "creature"],
+        vehicle: ["container"],
     };
 
-    it("declares exactly these four, and no more", () => {
+    it("declares exactly these five, and no more", () => {
         const oneToMany = Object.entries(HM3_DOCUMENT_SUBTYPES.types)
             .filter(([, row]) => (row as any).discriminator)
             .map(([type]) => type);
@@ -1347,6 +1347,69 @@ describe.each([
         });
     },
 );
+
+describe("a vehicle note becomes HM3's container Actor", () => {
+    const VEHICLE_FM = {
+        name: { full: "River Barge" },
+        id: "VVVVVVVVVVVVVVVV",
+        shortcode: "riverbarge",
+        type: "vehicle",
+        data: { capacity: 2 },
+    };
+
+    function actors() {
+        return new Hm3Actors({ contentBase: ".", dest: ".", skipDirectories: [] });
+    }
+
+    it("builds an Actor of subtype container when hm3.type is container", () => {
+        const doc = actors().buildActor(
+            new Map(),
+            { ...VEHICLE_FM, hm3: { type: "container" } },
+            "# Hull {#appearance}\n\nBroad and flat.\n",
+        );
+        expect(doc.type).toBe("container");
+        expect(doc._key).toBe("!actors!VVVVVVVVVVVVVVVV");
+        expect(doc.img).toBe("systems/hm3/icons/chest.svg");
+        expect(doc.system.capacity).toEqual({ max: 560 });
+        expect(doc.system.description).toContain("Broad and flat.");
+        expect(Object.keys(doc.system).sort()).toEqual(["capacity", "description"]);
+    });
+
+    it("selects the vehicle note type as an Actor", () => {
+        expect(actors().selects({ type: "vehicle" })).toBe(true);
+        expect(
+            new Hm3Items({ contentBase: ".", dest: ".", skipDirectories: [] }).selects({
+                type: "vehicle",
+            }),
+        ).toBe(false);
+    });
+
+    it("refuses an Item type, naming the system, the type and the allowed types", () => {
+        expect(() =>
+            actors().buildActor(new Map(), { ...VEHICLE_FM, hm3: { type: "miscgear" } }, ""),
+        ).toThrow(
+            /`hm3\.type: miscgear` is not a hm3 Actor subtype a "vehicle" note may compile into.*container/,
+        );
+    });
+
+    it("warns when the vehicle has no hm3 block, and builds no document", () => {
+        const compiler = actors();
+        const warn = vi.spyOn(compiler, "noteWarn").mockImplementation(() => {});
+        expect(compiler.eligibleFor(VEHICLE_FM)).toBe(false);
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining("hm3.type: container"),
+            expect.objectContaining({ rule: "actor.hm3-vehicle-block-missing" }),
+        );
+    });
+
+    it("stays quiet for a vehicle with an hm3 block and for other notes without one", () => {
+        const compiler = actors();
+        const warn = vi.spyOn(compiler, "noteWarn").mockImplementation(() => {});
+        expect(compiler.eligibleFor({ ...VEHICLE_FM, hm3: { type: "container" } })).toBe(true);
+        expect(compiler.eligibleFor({ type: "being" })).toBe(false);
+        expect(warn).not.toHaveBeenCalled();
+    });
+});
 
 describe("native species is independent of shared species lore", () => {
     it.each(["human", "lore-human", "sohl-none-lore-human"])(

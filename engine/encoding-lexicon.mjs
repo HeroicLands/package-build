@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -28,6 +21,7 @@ import { writingsOf } from "./language-writings.mjs";
 import { encodeText, validateSource, EncodingError } from "./encoding.mjs";
 import { lexicalDerivedForms } from "./lexical-selection.mjs";
 import { encodeWithLanguage } from "./encoding-language.mjs";
+import { referenceSeverity } from "./reference-warnings.mjs";
 /** The configuration file a language is declared in. */
 const CONFIG = "package-build.config.yaml";
 
@@ -333,7 +327,7 @@ export function languageNoteFindings(config, records) {
             rule: "encoding.language-note-unresolved",
             file: configFile ?? CONFIG,
             ...(text ? positionOfYamlPath(text, ["languages", name, "note"], { key: true }) : {}),
-            severity: "error",
+            severity: referenceSeverity("encoding.language-note-unresolved"),
             message:
                 `\`languages.${name}.note\` is \`${String(languages[name].note)}\`, which names no ` +
                 `language note in ${contentPackage}; it names a skill note whose subType is language`,

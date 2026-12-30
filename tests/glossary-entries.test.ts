@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -486,6 +485,56 @@ describe("data.glossary", () => {
             expect(lint(text).map((finding: any) => finding.rule)).toContain(rule);
         }
     });
+    it("reports one warning when an entry's language does not resolve", () => {
+        const text = culture(["    - {name: absent, language: skill-missing}"]);
+        const findings = lint(text).filter((finding: any) => finding.rule?.startsWith("glossary."));
+        expect(findings).toHaveLength(1);
+        expect(findings[0]).toMatchObject({
+            rule: "glossary.language-unresolved",
+            severity: "warning",
+        });
+        expect(at(text, findings[0]).startsWith("skill-missing")).toBe(true);
+    });
+
+    it("distinguishes an absent language from a missing default language note", () => {
+        const entry = ["    - {name: absent}"];
+        const absent = culture(entry).replace("  lang: sinale\n", "");
+        const missing = culture(entry);
+        const withoutLanguage = lint(absent).filter((finding: any) =>
+            finding.rule?.startsWith("glossary."),
+        );
+        expect(withoutLanguage).toHaveLength(1);
+        expect(withoutLanguage[0]).toMatchObject({
+            rule: "glossary.language-missing",
+            severity: "error",
+        });
+        const support = { ...SUPPORT };
+        delete support["Skills/Sinale.md"];
+        const unresolved = lint(missing, "Lore/Sinale.md", support).filter((finding: any) =>
+            finding.rule?.startsWith("glossary."),
+        );
+        expect(unresolved).toHaveLength(1);
+        expect(unresolved[0]).toMatchObject({
+            rule: "glossary.language-default-unresolved",
+            severity: "warning",
+        });
+    });
+
+    it("applies an exception to an unresolved glossary term", () => {
+        const text = culture(["    - {name: absent}"]);
+        const tracker = createExceptionTracker({
+            rules: createDiagnosticRuleRegistry(GLOSSARY_RULES),
+            contentPackage: "sohl",
+            entries: [
+                { rule: "glossary.term-missing", address: "lore-sinaleclt", reason: "Example." },
+            ],
+        });
+        expect(lint(text, "Lore/Sinale.md", SUPPORT, true, { exceptionTracker: tracker })).toEqual(
+            [],
+        );
+        expect(tracker.counts()).toEqual([1]);
+    });
+
     it("is a lore field of the entry keys the format names", () => {
         const field = dataFields("lore").find((f: { name: string }) => f.name === "glossary");
         expect(field).toMatchObject({ kind: "list" });
@@ -510,7 +559,7 @@ describe("data.glossary", () => {
         expect(lint(culture(ENTRIES))).toEqual([]);
     });
 
-    it("refuses an entry that names nothing and gives no definition, at its name", () => {
+    it("warns when an entry names nothing and gives no definition, at its name", () => {
         expect(lint(culture(["    - {name: nothing, common: true}"]))[0].rule).toBe(
             "glossary.term-missing",
         );
@@ -518,6 +567,7 @@ describe("data.glossary", () => {
             culture([...ENTRIES, "    - {name: nothing, common: true}"]),
             /`nothing`.*names nothing/,
             "nothing",
+            "warning",
         );
     });
 
@@ -531,14 +581,19 @@ describe("data.glossary", () => {
 
     it("inherits a word only from the entry's resolved language", () => {
         const text = culture(["    - {name: zarq, common: true}"]);
-        one(text, /`zarq`.*names nothing/, "zarq");
+        one(text, /`zarq`.*names nothing/, "zarq", "warning");
         expect(
             lint(culture(["    - {name: zarq, language: skill-tradelng, common: true}"])),
         ).toEqual([]);
     });
 
     it("does not count a stem as a term", () => {
-        one(culture([...ENTRIES, "    - {name: wulf-}"]), /`wulf-`.*names nothing/, "wulf-");
+        one(
+            culture([...ENTRIES, "    - {name: wulf-}"]),
+            /`wulf-`.*names nothing/,
+            "wulf-",
+            "warning",
+        );
     });
 
     it("refuses two entries of one name, at the second", () => {
@@ -635,12 +690,12 @@ describe("data.glossary on an affiliation", () => {
         expect(lint(text, WARDENS)).toEqual([]);
     });
 
-    it("refuses an entry that names nothing it holds, at its name", () => {
+    it("warns when an entry names nothing it holds, at its name", () => {
         one(
             wardens(["    - {name: síladòr, common: true}"]),
             /`síladòr`.*names nothing/,
             "síladòr",
-            "error",
+            "warning",
             WARDENS,
         );
     });

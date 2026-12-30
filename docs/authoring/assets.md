@@ -27,7 +27,7 @@ The embed's label is alternative text. `![[icon-harbor|]]` is decorative. `size=
 
 ## Ownership and source records
 
-Every asset is covered by a provenance record. Put `provenance.yaml` in an asset directory to describe files there and below, or put a YAML sidecar named for the whole filename — `anvil.svg.yaml` — beside one asset to give that file its own record. A sidecar replaces the directory record for that asset; otherwise the nearest `provenance.yaml` in the file's directory or one above it, up to the type root, answers. Each file resolves on its own, so a directory may hold files its `provenance.yaml` covers beside files a sidecar answers for. A file no record covers is a warning at the file, and the build leaves the file out, so a reference to it reports as unresolved. Keep attribution with the authored asset so movement through the tree does not lose its source or license. See the [asset record reference](../reference/format-details.md#the-asset-record) for the accepted keys, inheritance, and examples.
+Every asset is covered by a provenance record. Put `provenance.yaml` in an asset directory to describe files there and below, or put a YAML sidecar named for the whole filename — `anvil.svg.yaml` — beside one asset to give that file its own record. A sidecar replaces the directory record for that asset; otherwise the nearest `provenance.yaml` in the file's directory or one above it, up to the type root, answers. Each file resolves on its own, so a directory may hold files its `provenance.yaml` covers beside files a sidecar answers for. A file no record covers is a warning at the file, and the build leaves the file out, so a reference to it reports as unresolved. A picture under `assets/images/` or `assets/icons/` that has neither record may carry its credit in its own embedded metadata instead, as a master does. See [embedded credit](#embedded-credit). Keep attribution with the authored asset so movement through the tree does not lose its source or license. See the [asset record reference](../reference/format-details.md#the-asset-record) for the accepted keys, inheritance, and examples.
 
 Write sidecar `attribution` as a single text string, even when it credits several contributors. The indexed attribution is a list containing that complete text as one entry. Every record states `attribution`, `license` and `ai` — whether a machine made the file, as the YAML boolean `true` or `false`. Images and icons also state `subject`. A record that leaves `ai` out is an error at the record.
 
@@ -47,6 +47,49 @@ ai: false
 subject: person-figure
 role: portrait
 ```
+
+### Embedded credit
+
+A PNG, WebP, JPEG or SVG under `assets/images/` or `assets/icons/` can state its own credit in an XMP packet, so the package needs no `provenance.yaml` or sidecar for it. The build reads the packet with the reader it uses for masters. Audio files and other picture formats have no embedded credit and need a record.
+
+A record always wins. A sidecar, or the nearest `provenance.yaml`, answers for a file that has one. The embedded credit answers only for a file that no record covers. A file with neither is a warning, as before.
+
+The packet states the same keys a record states:
+
+| XMP property                  | Record key    | Required                  |
+| ----------------------------- | ------------- | ------------------------- |
+| `dc:creator`, an ordered list | `attribution` | yes                       |
+| `hl:license`                  | `license`     | yes                       |
+| `hl:ai`, `True` or `False`    | `ai`          | yes                       |
+| `hl:subject`                  | `subject`     | yes                       |
+| `hl:description`              | `description` | when `subject` is `other` |
+| `hl:kind`                     | `kind`        | no                        |
+| `dc:source`                   | `source`      | no                        |
+
+A packet that states some of these but leaves out a required one is an error at the picture, with the same rule codes and messages as a record: `asset.provenance-key-missing`, `asset.provenance-value-invalid` and `asset.provenance-subject-invalid`. Metadata that cannot be parsed is `asset.provenance-unreadable`. The build stages the picture with its metadata unchanged.
+
+To write the packet with `exiftool`, save it as `credit.xmp` and copy it into the picture:
+
+```xml
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:hl="https://heroiclands.org/ns/1.0/">
+   <dc:creator><rdf:Seq><rdf:li>Ada Smith</rdf:li></rdf:Seq></dc:creator>
+   <hl:license>CC-BY-4.0</hl:license>
+   <hl:ai>False</hl:ai>
+   <hl:subject>scenery</hl:subject>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>
+```
+
+```sh
+exiftool -overwrite_original "-xmp<=credit.xmp" assets/images/harbor.webp
+```
+
+`exiftool` writes this to PNG, WebP and JPEG. For an SVG, put the same `x:xmpmeta` element inside `<metadata id="hl-provenance">` at the root of the file, or write it with the provenance API's `writeSvgProvenance`.
 
 ## Master generation status
 
@@ -128,7 +171,7 @@ An icon master or a vendored Game-Icons icon from an artwork archive ships only 
 
 Each entry of the asset set credits its picture under `credit`: the creators its provenance names, its license, and its source. The source is the provenance's own source, such as a Game-Icons contributor's page, or the picture's master reference when the provenance names none. A picture whose terms require a licence text, such as a Game-Icons icon, also names that text's path in the package, and the package carries the text there. The release's `icons.zip` and `images.zip` hold the same asset set, and `icons.zip` holds each licence text its icons name.
 
-A note may still name a picture the package does not ship. For known-AI masters, its compiled document draws the declared non-AI alternative. Other exclusions, such as a human-made picture whose license does not permit shipping, use the package's stand-in — `icons/missing.<ext>` or `images/missing.<ext>`, which you provide as an ordinary human-made picture licensed to ship, addressed `<package>-none-icon-missing` and `<package>-none-image-missing` — and keeps the real picture's address, so a world that holds the real file can point back at it. A picture requiring a stand-in fails the build at the note when its package ships no stand-in of that type. See [what a package ships](../reference/format-details.md#what-a-package-ships).
+A note may still name a picture the package does not ship. For known-AI masters, its compiled document draws the declared non-AI alternative. Other exclusions, such as a human-made picture whose license does not permit shipping, use the package's stand-in — `icons/missing.<ext>` or `images/missing.<ext>`, which you provide as an ordinary human-made picture licensed to ship, addressed `<package>-none-icon-missing` and `<package>-none-image-missing` — and keeps the real picture's address, so a world that holds the real file can point back at it. A picture without a shipped stand-in or eligible declared alternative is omitted, and the referencing note receives a warning. See [what a package ships](../reference/format-details.md#what-a-package-ships).
 
 **A hero image is 1792×768.** `data.banner` fills one fixed strip wherever it is drawn, so every banner is cut to that size and a picture of any other size is a finding naming both sizes — resize the picture to match. That is the one size any art field requires.
 
@@ -167,118 +210,6 @@ the matching entry. An unreadable or corrupt entry is regenerated. The cache is
 disposable: deleting it changes rendering time, not the generated bytes. Keep
 private master directories separate from this cache and every other build output.
 
-## Pictures from a picture package
-
-A package can take its pictures from a **picture package**: another content
-package that holds only pictures and publishes their index. The consuming
-package declares the picture package under
-[`art.packages`](../configuration.md#artpackages), pinning the published index
-by URL and SHA-256, and receives the originals through
-[`art.archives`](#artwork-archives) or `art.masterRoots` as usual.
-
-```yaml
-art:
-  archives:
-    - url: https://github.com/example/art-sample/releases/download/v1.0.0/originals.zip
-      sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-  packages:
-    - package: artsample
-      url: https://github.com/example/art-sample/releases/download/v1.0.0/artsample-metadata.jsonl
-      sha256: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
-```
-
-Run `package-build deps fetch` after changing the pin. It downloads the index,
-refuses it when its bytes do not match the digest, and caches it; every build
-reads that cached copy. A build whose pinned index has not been fetched, or
-whose cached copy does not match the digest, stops with an error at the
-entry:
-
-```
-package-build.config.yaml:14:7: error: art.packages[0]: the index of `artsample` pinned at https://github.com/example/art-sample/releases/download/v1.0.0/artsample-metadata.jsonl has not been fetched. Run `package-build deps fetch` first.
-```
-
-**Addresses.** Each master carries its picture package's address,
-`artsample-none-image-harbor`, and a note names it by that address, in an art
-field or an embed:
-
-```markdown
-![[artsample-none-image-harbor|The harbor at dusk]]
-```
-
-A master whose address names this package or a declared picture package is
-accepted; any other package is an error at the master that names the address
-and the packages declared:
-
-```
-originals/stray.png: error: master address other-none-image-stray names package `other`, which is neither this package nor a picture package declared under `art.packages` (declared: artsample)
-```
-
-**Metadata.** The pinned index is authoritative for each picture's creator,
-license, AI status, non-AI alternative and dimensions; the master supplies only
-the pixels the build renders. A master the index does not list, or one whose
-creator, license, AI status or dimensions differ from its indexed row, is an
-error at the master naming each difference. The master's own non-AI
-alternative is not compared: the indexed one is used, and it is checked like
-any other [alternative](#non-ai-alternatives).
-
-```
-originals/harbor.png: error: master artsample-none-image-harbor differs from the index of `artsample` pinned under `art.packages`: license is "CC-BY-4.0" in the master and "CC-BY-SA-4.0" in the index
-```
-
-Correct the master or move the pin to the index release that matches it.
-
-**Where the pictures land.** A picture package's pictures ship in the consuming
-package, one level below its own, in a directory named for the picture
-package. The package's own pictures keep their flat paths, so two pictures with
-the same shortcode never collide:
-
-| Address                       | Foundry install                               | Website and CDN                                     |
-| ----------------------------- | --------------------------------------------- | --------------------------------------------------- |
-| `sample-none-image-harbor`    | `modules/sample/images/harbor.webp`           | `<site.assets>/sample/images/harbor.webp`           |
-| `artsample-none-image-harbor` | `modules/sample/images/artsample/harbor.webp` | `<site.assets>/sample/images/artsample/harbor.webp` |
-
-Compendium images, art fields, embeds, body images and the website draw from
-those paths, and the package's asset set lists them. The book draws each
-picture from its master and stages it under `assets/images/artsample/`. A note
-may name the picture by the picture package's own pathname,
-`artsample/assets/images/harbor.webp`, or by the path this package ships it at,
-`artsample/assets/images/artsample/harbor.webp`; both resolve to the same file.
-Shipping follows the [same rules](#what-the-foundry-package-ships) as the
-package's own pictures, including `packageBuild.shippingLicenses` and the
-package's own `missing` stand-ins.
-
-**A picture without a master.** A picture the pinned index lists but whose
-master this build does not hold does not ship: compendium documents draw the
-package's `missing` stand-in, and the book prints the caption in its place. Its
-website address, `<site.assets>/sample/images/artsample/<file>`, names a file
-`package-build cdn publish` never uploads, so the page shows no picture there.
-Each note naming such a picture gets a finding at the reference — an error when
-`art.archives` or `art.masterRoots` is configured, since the originals then
-disagree with the pinned index, and a warning otherwise:
-
-```
-content/places/harbor.md:7:4: error: `artsample-none-image-harbor` names artsample-none-image-harbor, a picture of `artsample` whose master this build does not hold, so this package does not ship it; supply its original in the artwork archives or master roots, or name another picture
-```
-
-**The package's own index.** A picture package's rows are not republished in
-the consuming package's content index. The picture package's pinned index is
-the one publisher of those addresses.
-
-**A trustworthy index.** The pinned index is refused, with an error at the
-`art.packages` entry naming the cached file's line, when any of these holds:
-
-- a record, the package record included, has a `package` field naming another
-  package, or no `package` field and no Address;
-- a record's Address names another package;
-- the package record lists required modules, since a picture package requires
-  no other package;
-- an image or icon row's `asset.path` is not `images/…/<shortcode>.<ext>` or
-  `icons/…/<shortcode>.<ext>`, relative, with no empty, `.` or `..` segment and
-  no backslash.
-
-A refused index is not read. An accepted one is filed under the package it is
-pinned as and is not attached as a SQL schema.
-
 ## Artwork archives
 
 Declare original PNG and SVG archives in [`art.archives`](../configuration.md#artarchives).
@@ -295,8 +226,9 @@ beside it. The reader extracts the collection's SVG icons and its `license.txt`,
 and checks and discards its other files. Other non-image files are refused.
 
 An archive may also carry exactly one root-level `<name>-metadata.jsonl`, where
-`<name>` is lowercase letters and digits, as the package's metadata index. The
-archive reader keeps it beside the extracted pictures, never among them. The entry is
+`<name>` is lowercase letters and digits. The archive reader keeps it beside the
+extracted pictures, never among them. The build does not read it: each master's
+creator, license and AI status come from the master's own embedded metadata. The entry is
 limited to 64 MiB, and its path is checked like every other entry: a second
 index, a differently named file, a path under `artwork/` or a case-variant name
 is refused, and a bad checksum or a size that differs from the entry header
@@ -310,14 +242,14 @@ carries the index, the release has an index asset of that name with its
 the release asset's size and SHA-256. A release whose parts disagree with the
 asset, carry the index in only some parts, or carry an index the release does
 not publish fails the proof. To publish an index, write the file, add it to every
-archive part, and attach the same file to the release. For a package `artthalorna`
+archive part, and attach the same file to the release. For a package `thalorna`
 with two parts:
 
 ```text
-thalorna-originals-1.0.0-part1.zip     README.md, CHANGELOG.md, artthalorna-metadata.jsonl, artwork/a.png
-thalorna-originals-1.0.0-part2.zip     README.md, CHANGELOG.md, artthalorna-metadata.jsonl, artwork/b.svg
-artthalorna-metadata.jsonl                the same bytes as both members
-artthalorna-metadata.jsonl.sha256         <sha256>  artthalorna-metadata.jsonl
+thalorna-originals-1.0.0-part1.zip     README.md, CHANGELOG.md, thalorna-metadata.jsonl, artwork/a.png
+thalorna-originals-1.0.0-part2.zip     README.md, CHANGELOG.md, thalorna-metadata.jsonl, artwork/b.svg
+thalorna-metadata.jsonl                the same bytes as both members
+thalorna-metadata.jsonl.sha256         <sha256>  thalorna-metadata.jsonl
 ```
 
 Archive inputs and local master or component roots are separate modes.
@@ -385,7 +317,7 @@ uses this directory:
 ```text
 downloads/artthalorna-originals-0.1.7-<sha256>/
   complete.json                 the completion marker
-  artthalorna-metadata.jsonl    the metadata index, when the archive carries one
+  artthalorna-metadata.jsonl    the archive's index file, when it carries one
   files/                        the extracted masters, icons and license.txt
 ```
 
@@ -455,8 +387,10 @@ the other host, remove the file by hand.
 
 The digest is checked once, on the downloaded ZIP. After that, the directory's
 name and its marker are what a build trusts; the marker's manifest hash
-records what the expansion wrote. To check a directory again, remove it and
-let the next build download the archive again.
+records what the expansion wrote. To check an archive again, remove its
+directory with [`package-build cache discard`](../commands.md#package-build-cache-discard).
+The next build that needs the archive downloads, verifies and expands it
+again.
 
 The summary of `package-build content build` says, for each archive, whether
 the build reused its directory or created it.

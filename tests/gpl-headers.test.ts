@@ -1,4 +1,8 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * This file is part of HeroicLands.
+ * Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
@@ -7,9 +11,9 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const HEADER_LINES = 12;
+const HEADER_LINES = 5;
 
-/** The first twelve lines, after a leading shebang line when there is one. */
+/** The first five lines, after a leading shebang line when there is one. */
 const headerOf = (text: string): string =>
     text
         .replace(/^#!.*\n/, "")

@@ -85,6 +85,7 @@ accepts a stage the repository declares under `packageBuild.container.stages`).
 | `PACKAGE_BUILD_CACHE_DIR`                                                                               | The absolute directory of the host's shared download cache; see [The shared download cache](authoring/assets.md#the-shared-download-cache).                                                | every download                  |
 | `XDG_CACHE_HOME`, `LOCALAPPDATA`                                                                        | Locate the download cache when `PACKAGE_BUILD_CACHE_DIR` is unset; see [Artwork archives](authoring/assets.md#artwork-archives). `XDG_CACHE_HOME` also locates the pinned browser's cache. | every download, `e2e`           |
 | `SOURCE_DATE_EPOCH`                                                                                     | The timestamp written into archives, in seconds; unset or invalid uses a fixed epoch.                                                                                                      | `release`, `pdf`                |
+| `CDN_INTERNAL_RECEIVER`                                                                                 | The SSH alias for the internal CDN receiver.                                                                                                                                               | `cdn publish`                   |
 | `CDN_INTERNAL_DESTINATION`                                                                              | The SSH alias and path of the internal CDN.                                                                                                                                                | `cdn publish`                   |
 | `CDN_ENDPOINT`, `CDN_BUCKET`, `CDN_ACCESS_KEY_ID`, `CDN_SECRET_ACCESS_KEY`                              | The R2 store, all four or none.                                                                                                                                                            | `cdn publish --dest cloudflare` |
 | `FOUNDRYVTT_<STAGE>_DATA`                                                                               | The stage's Foundry data root: a local path, or `[user@]host:/path` over SFTP.                                                                                                             | `deploy`, `container`, `e2e`    |
@@ -347,7 +348,9 @@ package-build cache prune [--yes]
 
 **DESCRIPTION**
 
-The only action is `prune`. A build expands each archive declared in [`art.archives`](configuration.md#artarchives)
+The `prune` action removes expanded archives by last use. The `discard`
+action removes named ones; see [`package-build cache discard`](#package-build-cache-discard).
+A build expands each archive declared in [`art.archives`](configuration.md#artarchives)
 into the shared download cache. Each archive gets a directory named
 `<zip name>-<sha256>`. Each build that uses the directory updates the
 modification time of its completion marker. This command lists every such
@@ -407,7 +410,64 @@ $ package-build cache prune --yes
 **SEE ALSO**
 
 [Artwork archives](authoring/assets.md#artwork-archives),
-[`packageBuild.cache`](configuration.md#packagebuildcache).
+[`packageBuild.cache`](configuration.md#packagebuildcache),
+[`package-build cache discard`](#package-build-cache-discard).
+
+### `package-build cache discard`
+
+**NAME**
+
+Remove named expanded artwork archives from the shared download cache.
+
+**SYNOPSIS**
+
+```
+package-build cache discard [names..]
+```
+
+**DESCRIPTION**
+
+Each name is the name of an expanded archive directory, `<zip name>-<sha256>`,
+as the `prune` action lists it. At least one name is required. A name
+of any other shape is an error, and then nothing is removed.
+
+A build checks an archive's SHA-256 once, on the downloaded ZIP. After that
+the build trusts the directory's name and its completion marker. To check an
+archive again, discard its directory. The next build that needs the archive
+downloads it, verifies its digest and expands it again.
+
+The command takes each directory's lock and renames the directory aside before
+deleting it, so no build ever sees a partly deleted tree. A directory that a
+running build has open is kept and listed as in use. A lock or lease file from
+another host keeps its directory too, and the command prints a warning that
+names the file. A name with no directory in the cache is listed as absent.
+Nothing else in the cache is touched.
+
+The command runs outside a repository as well. The cache is the one described
+in [the artwork guide](authoring/assets.md#artwork-archives).
+
+**OPTIONS**
+
+None.
+
+**EXIT STATUS**
+
+1 when a name is not an expanded archive directory's, a named directory is in
+use, or a directory cannot be removed. Otherwise 0, including when a named
+directory is absent.
+
+**EXAMPLES**
+
+```
+$ package-build cache discard artthalorna-originals-0.1.7-d4b74ed2…e940c1
+Shared download cache: /home/me/.cache/heroiclands/downloads
+removed artthalorna-originals-0.1.7-d4b74ed2…e940c1
+```
+
+**SEE ALSO**
+
+[Artwork archives](authoring/assets.md#artwork-archives),
+[`package-build cache prune`](#package-build-cache-prune).
 
 ### `package-build stage reset`
 
@@ -1378,6 +1438,10 @@ Reads the staged package and (for the book) the content tree; writes
 `<artifact>.zip` and, unless skipped, the website image ZIP with its checksum
 and the book, all under `build/dist`.
 
+The command refuses output from a check build. When `build/CHECK-BUILD` or
+`<paths.contentIndex>/CHECK-BUILD` exists, it fails before it reads the stage
+(see [`package-build content check`](#package-build-content-check)).
+
 **OPTIONS**
 
 | Option             | Type    | Default | Description                                                                                       |
@@ -1388,7 +1452,7 @@ and the book, all under `build/dist`.
 **EXIT STATUS**
 
 1 on any thrown error (an unstaged package, a manifest that advertises a
-metadata file the content index never wrote). Otherwise 0 — book findings
+metadata file the content index never wrote, output stamped as a check build). Otherwise 0 — book findings
 are reported on stderr but do not fail the release.
 
 **EXAMPLES**
@@ -1427,6 +1491,10 @@ deploy is staged and swapped rather than written in place, because a running
 Foundry holds its LevelDB packs open and a replacement written underneath it
 corrupts them. `.env.local` and `.env` are loaded first. Reads
 `packageBuild.stageDir`; writes into the stage's data directory.
+
+The command refuses a stage from a check build. When `build/CHECK-BUILD` or a
+`CHECK-BUILD` file beside the stage exists, it fails before it copies anything
+(see [`package-build content check`](#package-build-content-check)).
 
 Once the new tree is in place, the previous one — renamed aside to
 `<id>.old-<pid>` — is removed, along with any `<id>.old-<pid>` an earlier
@@ -1511,6 +1579,7 @@ Build the website image set into a ZIP with a SHA-256 file.
 
 ```
 package-build website-images [--out <dir>]
+package-build website-images --check-environment [--check-network]
 ```
 
 **DESCRIPTION**
@@ -1550,15 +1619,19 @@ writes no ZIP.
 
 **OPTIONS**
 
-| Option  | Type   | Default      | Description                                            |
-| ------- | ------ | ------------ | ------------------------------------------------------ |
-| `--out` | string | `build/dist` | The directory the ZIP and its checksum are written to. |
+| Option                | Type    | Default      | Description                                                                                                        |
+| --------------------- | ------- | ------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `--out`               | string  | `build/dist` | The directory the ZIP and its checksum are written to.                                                             |
+| `--check-environment` | boolean | `false`      | Check that `python3`, its `venv` module and pip work for drawn image recipes, then exit. Nothing is built.         |
+| `--check-network`     | boolean | `false`      | With `--check-environment`, also download the `pip` package into a temporary directory to prove PyPI is reachable. |
 
 **EXIT STATUS**
 
 1 when a picture's file has no address, a provenance record cannot be read, an
 image recipe raises a finding, or the output directory lies inside a private art
-root. Otherwise 0.
+root. With `--check-environment`, 1 when `python3`, its `venv` module, pip or
+(with `--check-network`) PyPI is missing, and a message names the missing piece.
+Otherwise 0.
 
 **EXAMPLES**
 
@@ -1582,13 +1655,17 @@ package leaves out as a named asset set.
 **SYNOPSIS**
 
 ```
-package-build cdn publish [--dest internal|cloudflare] --zip <file> --set <file> --name <display name> [--dry-run]
+package-build cdn publish [--dest internal|cloudflare] --zip <file> --set <file> --name <display name> [--prune] [--dry-run]
 ```
 
 **DESCRIPTION**
 
 Publication is manual and separate from site building and deployment. No build
-or release runs it. It publishes the contents of the website image ZIP that
+or release runs it. The shared `publish-package-cdn.yml` workflow in
+`HeroicLands/.github` runs it with `--dest cloudflare` from a release tag and
+the SHA-256 in the release's `.sha256` file, and refuses a release tree that
+carries `package-build.config.mjs`, `.env` or `.env.local`; see
+[Release and deploy](guides/release-and-deploy.md#the-shared-release-and-publish-workflows). It publishes the contents of the website image ZIP that
 `package-build website-images` writes and a release attaches; it builds no
 pictures of its own. The `.sha256` file must sit beside the ZIP, and the ZIP
 must match it and belong to the package. `--dest internal` is the default: pictures go to
@@ -1629,16 +1706,17 @@ each `source` the file's absolute CDN address:
 ```
 
 Several sets may sit side by side under one package, each with its own file
-name. `default.json` is refused: it is the shipped set's name.
+name. `default.json` is refused: it is the shipped set's name. Internal receiver pruning removes other sets; Cloudflare pruning refuses when another set exists.
 
-A picture whose object already exists at the same size is skipped, and the set
-file is skipped when its bytes are unchanged, so a second run uploads nothing.
+Internal publication without a configured receiver skips a picture when its bytes match. Cloudflare skips a picture at the same size, or compares its bytes when pruning. The set file is skipped when its bytes match.
 Cloudflare uploads report each failed picture and continue with the rest.
-Internal publication stages the planned pictures together and sends them in
+Internal publication without a configured receiver stages the planned pictures together and sends them in
 one rsync call, then publishes the set file in a separate call. A failed
 picture transfer marks the whole staged batch failed and withholds the set
 file, even if rsync copied some pictures before failing. The set file is
 published only when all its pictures are confirmed on the CDN.
+
+For Cloudflare, `--prune` removes objects under this package prefix that are absent from the ZIP and the named set. It refuses to prune when another top-level set JSON file exists. Pruning requires at least one picture and verifies every picture and the set before deleting. A failed verification prevents deletion. A dry run lists R2 objects to delete. R2 dry runs with `--prune` require credentials with list access. Retry a failed prune to finish deleting remaining stale objects.
 
 **Refusals and reports.** A ZIP with no checksum file, a checksum that does not
 match, no `website-images.json`, another package's pictures, a member the
@@ -1655,7 +1733,7 @@ The default uses your ordinary `atlas` SSH account, which must have write access
 to `/srv/preview/cdn`. Keys come from your SSH configuration or agent; the command
 uses batch mode and requires an already verified host key with
 `StrictHostKeyChecking=yes`. It uses only rsync's receiver protocol, keeps keys out
-of arguments and logs, and never deletes existing CDN objects. Transfer failures
+of arguments and logs. Pruning requires a configured receiver. Transfer failures
 report the exit code and a bounded, sanitized receiver diagnostic; local staging
 failures name the operation and filesystem error code. Commands, key material and
 full child-process errors are omitted.
@@ -1669,9 +1747,22 @@ only an SSH host alias followed by `:cdn` or `:/srv/preview/cdn`. It changes the
 connection, not the public origin. This command neither installs credentials nor
 changes server permissions.
 
-Internal skip checks and set comparisons read the selected internal CDN over
-HTTPS. An internal dry run uses only those reads: no SSH connection, temporary
-staging or R2 credentials. The CDN must be reachable from the LAN or VPN.
+Set `CDN_INTERNAL_RECEIVER` to the dedicated receiver's SSH alias to publish the
+complete picture inventory and set in one verified transaction. The alias uses
+batch SSH and a verified host key. The receiver must authorize the package and
+support the transaction protocol. A failed receiver command stops publication.
+Use `--prune` with the configured receiver to replace the package inventory with
+the ZIP's pictures and named set. Other set files and stale pictures in that
+package are removed. Pruning requires at least one picture. `--prune --dry-run`
+reports the intended transaction without connecting to the receiver or counting
+stale files. An internal dry run makes no SSH connection.
+
+Without `CDN_INTERNAL_RECEIVER`, internal skip checks and set comparisons read
+the CDN over HTTPS and compare picture bytes. An internal dry run without a configured receiver uses those reads, so the CDN must
+be reachable from the LAN or VPN. A receiver dry run reports the complete
+inventory without network access.
+
+Cloudflare publication holds `.cdn-locks/<package>.json` during writes. If a run leaves the lock held, first confirm no publisher is running for that package. Then delete that exact lock object from the R2 bucket and retry. A failed upload prevents pruning. Run `--prune --dry-run` first to inspect the deletion list.
 
 **Cloudflare credentials.** With `--dest cloudflare`, the store is the existing
 S3-compatible bucket, signed with AWS Signature Version 4. Its settings are read
@@ -1690,13 +1781,14 @@ upload is refused. Internal publication ignores all four R2 settings.
 
 **OPTIONS**
 
-| Option      | Type    | Default    | Description                                                                    |
-| ----------- | ------- | ---------- | ------------------------------------------------------------------------------ |
-| `--dest`    | string  | `internal` | `internal` for atlas; `cloudflare` for the configured R2 bucket.               |
-| `--zip`     | string  | —          | Required. The website image ZIP to publish; its `.sha256` file sits beside it. |
-| `--set`     | string  | —          | Required. The set file's name under the package's CDN root, a `.json` file.    |
-| `--name`    | string  | —          | Required. The set's display name.                                              |
-| `--dry-run` | boolean | `false`    | List what would upload and what is skipped; write nothing.                     |
+| Option      | Type    | Default    | Description                                                                        |
+| ----------- | ------- | ---------- | ---------------------------------------------------------------------------------- |
+| `--dest`    | string  | `internal` | `internal` for atlas; `cloudflare` for the configured R2 bucket.                   |
+| `--zip`     | string  | —          | Required. The website image ZIP to publish; its `.sha256` file sits beside it.     |
+| `--set`     | string  | —          | Required. The set file's name under the package's CDN root, a `.json` file.        |
+| `--name`    | string  | —          | Required. The set's display name.                                                  |
+| `--prune`   | boolean | `false`    | Remove stale package files through Cloudflare or the configured internal receiver. |
+| `--dry-run` | boolean | `false`    | Show the intended publication; write nothing.                                      |
 
 **EXIT STATUS**
 
@@ -2005,6 +2097,10 @@ before a surrounding workflow starts as well,
 so failures before the command starts cannot expose an earlier run's index.
 Never restore the marker or resolved indexes from a cache.
 
+The command removes `build/CHECK-BUILD`, the stamp a
+[check build](#package-build-content-check) leaves, once it has cleared its
+outputs.
+
 Preparation failure blocks publication and compilation but preserves useful
 independent lint and link findings. Calendar or asset failure blocks compilation;
 ordinary lint or link findings do not block an otherwise valid compile. Pack
@@ -2050,10 +2146,11 @@ The report keeps four measures apart:
 - **Loads** are the openings of an audience's database, each of which loads
   every relation at once. A load is not a query.
 - **Stub checks** are the requests to ask an authored fence again over the
-  relation that includes stubs. The `all` audience requests one for every
-  authored fence. The `public` audience requests one only for a fence that
-  selects no rows and does not allow that, because the stub count reaches a
-  reader only through that fence's error. A check runs SQL only when the corpus holds a
+  relation that includes stubs. The `all` audience requests one for each
+  authored fence that selects no rows, including fences that allow empty results.
+  The `public` audience requests one only for a fence that selects no rows and
+  does not allow that, because the stub count reaches a reader only through
+  that fence's error. A check runs SQL only when the corpus holds a
   stub and the fence may read `notes`. A fence whose text holds `notes` nowhere,
   in any case, builds no relation name at run time (no `query_table`, `query`,
   file or catalog function, string concatenation or formatting, variable,
@@ -2165,6 +2262,111 @@ package-build content build --calendaria-version 1.4.2
 
 `package-build content run`, `package-build content-index`, `package-build calendars`,
 `package-build assets`, `package-build package compile`.
+
+### `package-build content check`
+
+**NAME**
+
+Run the complete content build with SQL limited to selected notes, and mark
+the output as a check build.
+
+**SYNOPSIS**
+
+```text
+package-build content check --calendaria-version <version> [--notes <files...>]
+```
+
+**DESCRIPTION**
+
+The check build runs the operations of
+[`package-build content build`](#package-build-content-build) in the same
+order: publication, calendars, asset staging, lint, link checks and pack
+compilation. By default, it answers no SQL query. It does not take `--guard`,
+`--sql-timings` or `--sql-timings-file`, and it does not run under a
+coordinated exception run. It is meant for a pull request, which needs the
+content index and every consistency check but no releasable output.
+
+Without `--notes`, SQL is skipped as follows:
+
+- **No database is loaded.** Neither audience's SQL database is opened, so no
+  `sql` fence, inline SQL expression or event view is answered, and no fence
+  is asked again over the relation that includes stubs.
+- **Each fence becomes a placeholder.** Where a fence's table would be, the
+  expanded body holds the line `*Table skipped in a check build.*`. A fence
+  with a problem of its own, such as an unknown attribute or a file reference,
+  still reports it.
+- **An inline SQL expression reads as the number 0**, so the sentence around
+  it still renders. An expression that expects text from the query sees a
+  number instead.
+- **Generated sections still run.** The derived lists, such as the places a
+  note governs, read the records rather than the database. The dictionary and
+  terms sections and page lists are prepared too. Event views are left out,
+  because finding their rows needs the database.
+
+An unselected note cannot report `table.sql-empty`, a query the database
+refuses, or any other finding that needs a fence's rows. The headings that an
+answered `_section` fence or an event view would add are absent, so their
+anchors are missing from the index. An unselected note whose body is only an
+`allow-empty` fence is a stub in `content build` but not in a check build,
+because the placeholder line gives it a body. Every other finding is reported
+as `content build` reports it, including those of the pack compile.
+
+Pass `--notes` followed by one or more note file paths to answer their SQL
+fences, inline queries and event views. Paths are relative to the working
+directory, or absolute; quote paths containing spaces. Repeat `--notes` to
+add files. Paths outside the captured content scope, including deleted files,
+select no note. The command does not expand globs or find changed files itself.
+
+Selected queries read the whole corpus with the same audience filtering as a
+full build. The selection applies to all publication passes. Unselected notes
+keep their placeholders and non-SQL generated sections. Every note remains in
+the index, consistency checks and compile, including item and actor conversion.
+A selected query can report empty results, query failures and rendering errors.
+Even when every note is selected, the output carries the check stamp.
+
+The `sql` exception stage does not finish, so the command audits no exception
+entry whose rule `sql` owns. Nearly every rule is owned by all five stages, so
+most exception entries are not audited in a check build. Only entries for rules
+that `links` or `compile` owns alone are audited. The other four stages finish
+as they do in `content build`.
+
+**The check stamp**
+
+The command writes `build/CHECK-BUILD` before it clears any output, and
+`<paths.contentIndex>/CHECK-BUILD` beside the index. Each file says that the
+output is a check build and is not valid for release. These commands refuse to
+run while a stamp is present:
+
+- `package-build release`
+- `package-build deploy <stage>`
+
+A complete `content build` removes both stamps. `package-build content-index`
+removes the one beside the index. `.publication-ready` is written as in
+`content build`, so a later index consumer can read the check build's index.
+
+**OPTIONS**
+
+| Option                 | Type     | Default  | Description                                  |
+| ---------------------- | -------- | -------- | -------------------------------------------- |
+| `--calendaria-version` | string   | required | Calendaria import version, e.g. 1.4.2.       |
+| `--notes`              | string[] | none     | Answer SQL for these note files; repeatable. |
+
+**EXIT STATUS**
+
+0 when every operation succeeds. 1 when arguments, preparation or any build
+operation fails. A check build that passes is still not valid for release.
+
+**EXAMPLES**
+
+```bash
+package-build deps fetch
+package-build content check --calendaria-version 1.4.2
+package-build content check --calendaria-version 1.4.2 --notes "assets/content/Old Town.md" assets/content/Council.md
+```
+
+**SEE ALSO**
+
+`package-build content build`, `package-build release`.
 
 ### `package-build content run <targets..>`
 
@@ -2343,8 +2545,6 @@ the content index of every module those packages require, followed
 transitively through each package's own published requirements (a game system
 is never followed, and a cycle ends at the first module fetched twice),
 the **item catalogue** of those that additionally declare `itemCatalog: true`,
-the pinned **index of every picture package** declared under
-[`art.packages`](configuration.md#artpackages),
 the pinned **fonts zip** declared under [`fonts`](configuration.md#fonts),
 and the **site navigation** —
 `https://www.heroiclands.org/nav.json`, the header menu every package site
@@ -2354,15 +2554,6 @@ Its own command rather than a step of `package compile` or
 not reproducible and hides a dependency's version change behind a passing
 run. Each cache is stamped complete only once its fetch finishes, so a
 half-finished one reads as cold.
-
-A picture package's index is pinned by its URL and SHA-256 in the
-configuration. It is downloaded through the shared download cache, kept when
-the cached copy still has the pinned digest, and refused when the downloaded
-bytes do not, with the error located at the entry:
-
-```
-package-build.config.yaml:14:7: error: art.packages[0]: download SHA-256 does not match: https://github.com/example/art-sample/releases/download/v1.0.0/artsample-metadata.jsonl
-```
 
 Each artwork archive under [`art.archives`](configuration.md#artarchives) is
 expanded into the shared download cache, as a build expands it, and no ZIP is
@@ -2386,7 +2577,7 @@ For a pinned release, dependency fetch makes no network request for a dependency
 
 The pin guards against later changes, not against altered bytes at the first download. `package-build clean`, removing `build/` and a fresh checkout delete every pin receipt, and the next fetch is then a first use; a CI job that does not restore the metadata cache never has a pin. A dependency id, `compatibility.verified`, the version a manifest reports, each Item pack name, the `_id` of each document in an Item pack and a local index file name each become part of a cache path and must be one plain token (letters, digits, `.`, `+`, `_`, `-`, starting with a letter or digit, no `..`); anything else is refused naming the dependency and the manifest or local artifact it came from, on GitHub as on a Gitea forge. A version written as an unquoted number in the configuration is refused with a note to quote it. A manifest pack path that resolves outside the unpacked archive, symbolic links included, is refused.
 
-**Choosing the forge.** The `PACKAGE_BUILD_FORGE_URL` environment variable names the forge the release lookup and downloads use. Unset or empty, it is GitHub, so a CI line that forwards an organization variable defaults to GitHub where the variable is absent. It is read only from the environment, never from `package-build.config.yaml`, so the committed configuration builds the same way for every contributor: set it in the shell profile, or as a CI organization variable, never in a committed file. The value is one HTTPS origin with no credentials, path, query or fragment; `github.com` and `api.github.com` name GitHub, and any other host must answer Gitea's unauthenticated `GET /api/v1/version` (one request per process, no token, no redirects) or the fetch stops with an error naming the variable; a host whose name contains `github` other than those two is refused without a request. A Gitea forge receives the declared GitHub release URLs as the same `/<owner>/<repo>/releases/download/<tag>/<file>` path on its own origin and is queried at `/api/v1/repos/<owner>/<repo>/releases/tags/<tag>`. A bad value stops the fetch with an error naming the variable. The picture indexes under [`art.packages`](configuration.md#artpackages) and the fonts zip under [`fonts`](configuration.md#fonts) are read from their configured `url` as written, whatever `PACKAGE_BUILD_FORGE_URL` says; they are never moved to the forge.
+**Choosing the forge.** The `PACKAGE_BUILD_FORGE_URL` environment variable names the forge the release lookup and downloads use. Unset or empty, it is GitHub, so a CI line that forwards an organization variable defaults to GitHub where the variable is absent. It is read only from the environment, never from `package-build.config.yaml`, so the committed configuration builds the same way for every contributor: set it in the shell profile, or as a CI organization variable, never in a committed file. The value is one HTTPS origin with no credentials, path, query or fragment; `github.com` and `api.github.com` name GitHub, and any other host must answer Gitea's unauthenticated `GET /api/v1/version` (one request per process, no token, no redirects) or the fetch stops with an error naming the variable; a host whose name contains `github` other than those two is refused without a request. A Gitea forge receives the declared GitHub release URLs as the same `/<owner>/<repo>/releases/download/<tag>/<file>` path on its own origin and is queried at `/api/v1/repos/<owner>/<repo>/releases/tags/<tag>`. A bad value stops the fetch with an error naming the variable. The fonts zip under [`fonts`](configuration.md#fonts) is read from its configured `url` as written, whatever `PACKAGE_BUILD_FORGE_URL` says; it is never moved to the forge.
 
 The token variable depends on the forge: `PACKAGE_BUILD_GITHUB_API_TOKEN` for GitHub (a GitHub-issued read-only token) and `PACKAGE_BUILD_FORGE_TOKEN` for a Gitea forge (sent as `Authorization: token <token>`, and refused when empty). The GitHub token goes only to `https://api.github.com`. The Gitea token goes to the forge's API and to the manifest, archive and index downloads whose URL is on the forge's own origin, with redirects held to that origin; a URL on any other host is read without it. `PACKAGE_BUILD_FORGE_TOKEN_FILE` is a different variable: it supplies the token of a private build mirror, a mirror download uses it instead of `PACKAGE_BUILD_FORGE_TOKEN`, and the forge API never receives it. Neither is logged. A rate-limit error names the forge and the variable to set. See [dependency configuration](configuration.md#relationships).
 
@@ -2430,18 +2621,17 @@ cannot be read stops the run with the navigation already cached.
 the directory it was built from — instead of a release, which is what makes
 testing a dependency change against its consumers possible before any of it
 ships; `--id` names which declared dependency `--from` supplies, needed only
-when the repository declares more than one, and picture packages under
-`art.packages` do not count. `--from` fills that one dependency's caches and
-fetches the pinned picture indexes and the pinned fonts zip, which are
-downloaded from their pinned URLs whatever artifact `--from` names. The navigation is not an artifact of
+when the repository declares more than one. `--from` fills that one
+dependency's caches and fetches the artwork archives and the pinned fonts zip,
+which are downloaded from their pinned URLs whatever artifact `--from` names. The navigation is not an artifact of
 any dependency, and is fetched by a plain `deps fetch`.
 
 **OPTIONS**
 
-| Option   | Type   | Default | Description                                                                                                             |
-| -------- | ------ | ------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `--from` | string | —       | Fill the cache from a locally built artifact instead of a release.                                                      |
-| `--id`   | string | —       | Which declared dependency `--from` supplies. Only needed when more than one is declared; picture packages do not count. |
+| Option   | Type   | Default | Description                                                                              |
+| -------- | ------ | ------- | ---------------------------------------------------------------------------------------- |
+| `--from` | string | —       | Fill the cache from a locally built artifact instead of a release.                       |
+| `--id`   | string | —       | Which declared dependency `--from` supplies. Only needed when more than one is declared. |
 
 **EXIT STATUS**
 
@@ -2921,6 +3111,7 @@ package-build lint [root] [--no-references]
 
 Declared Markdown manuals are checked for valid metadata and reachability.
 This check writes no output and does not require Texinfo tools.
+Markdown files without frontmatter are guides, and content lint skips them.
 
 Checks a content tree's addresses and frontmatter without compiling anything
 — no LevelDB is opened and no Foundry manifest is needed. Beyond address
@@ -4272,8 +4463,8 @@ not change the exit status.
 
 **EXIT STATUS**
 
-1 if the content index could not be built for any note, no note states
-`data.concepts`, or `--language` names no language note, each reported as a
+1 if the content index could not be built for any note, no note states core
+concepts in `data.concepts`, or `--language` names no language note, each reported as a
 finding. Otherwise 0.
 
 **EXAMPLES**
@@ -4419,9 +4610,8 @@ The content index resolves a culture's language and its
 `data.appearanceProfile` before this command reads them. A child culture
 takes an omitted `data.lang` or profile from its `data.parents`, while a stated
 value keeps precedence. The command consumes the resolved values and keeps the
-selected child culture on the generated note. A parent cycle or conflicting
-inherited profiles are errors; complete fields on the selected culture do not excuse a
-cycle. See [culture parents](reference/format-details.md#culture-parents-and-inherited-fields).
+selected child culture on the generated note. A parent cycle is an error; complete fields on the selected culture do not excuse a
+cycle. Conflicting inherited profiles produce a warning and withhold the profile. See [culture parents](reference/format-details.md#culture-parents-and-inherited-fields).
 
 A profile or name lists with problems are refused with a finding at each.
 

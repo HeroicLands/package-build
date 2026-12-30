@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -17,18 +10,27 @@ import { pathToFileURL } from "node:url";
 import { loadPackageBuildConfig } from "../config.mjs";
 import { loadPackConfig, packConfigPath } from "./pack-config.mjs";
 import { checkForeignAssetBindings } from "./asset-bindings.mjs";
-import { formatDiagnostic, positionOfYamlPath } from "./diagnostics.mjs";
+import { emitDiagnostic, formatDiagnostic, positionOfYamlPath } from "./diagnostics.mjs";
 import { stageAssets } from "../stage.mjs";
-import { rowsStagingPictureRoots, stagePackageAssets } from "./asset-shipping.mjs";
+import {
+    DEPLOYED_ASSET_TYPES,
+    deployedAssetPath,
+    rowsStagingPictureRoots,
+    stagePackageAssets,
+} from "./asset-shipping.mjs";
 import { baseStyleStageEntry } from "./base-styles.mjs";
 import { phoneticAssetEntries } from "./phonetic-fonts.mjs";
 import { checkScriptFonts, copyScriptFonts, STAGED_FONTS_DIR } from "./script-font-delivery.mjs";
 import { createContentSession } from "./content-session.mjs";
 import { privateArtRoots } from "./art-inputs.mjs";
-import { assertPrivateArtRoots, shippingAssetRecords } from "./art-masters.mjs";
+import {
+    assertPrivateArtRoots,
+    assertSeparateArtRoots,
+    shippingAssetRecords,
+} from "./art-masters.mjs";
 import { masterReference } from "./art-master-identity.mjs";
 import { renderArtMasters } from "./art-master-render.mjs";
-import { artPackageNames } from "./art-packages.mjs";
+import { isErrorFinding } from "./reference-warnings.mjs";
 import { hasImageRecipes, recipesFor, renderRecipeSet } from "./image-recipe-build.mjs";
 
 /**
@@ -111,6 +113,47 @@ export function masterCredits(masters) {
     return credits;
 }
 
+/** True for a path under a directory, including the directory itself. */
+function containsPath(parent, target) {
+    const relative = path.relative(parent, target);
+    return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+}
+
+/** A file's identity is independent of the spelling of its path. */
+function fileId(stat) {
+    return stat && `${stat.dev}:${stat.ino}`;
+}
+
+/** Include picture directories reached through links below the asset root. */
+function sourceIdentities(sources, assetsBase) {
+    const inputs = [
+        ...sources,
+        ...DEPLOYED_ASSET_TYPES.map(({ root }) => path.join(assetsBase, root)),
+    ];
+    return new Set(
+        inputs
+            .map((file) => fileId(fs.statSync(file, { bigint: true, throwIfNoEntry: false })))
+            .filter(Boolean),
+    );
+}
+
+/** Only walk the output tree under the project, stopping before any link. */
+function assertRecipeOutput(root, target, inputs = new Set()) {
+    const relative = path.relative(root, target);
+    if (!relative || !containsPath(root, target))
+        throw new Error(`Recipe stage must be inside ${root}: ${target}`);
+    let current = root;
+    for (const segment of relative.split(path.sep)) {
+        current = path.join(current, segment);
+        const stat = fs.lstatSync(current, { bigint: true, throwIfNoEntry: false });
+        if (!stat) return undefined;
+        if (stat.isSymbolicLink()) throw new Error(`Recipe stage refuses a symlink at ${current}`);
+        if (inputs.has(fileId(stat)))
+            throw new Error(`Recipe stage overlaps an asset source: ${current}`);
+        if (current === target) return stat;
+    }
+}
+
 /**
  * Stage static files, provenance-filtered pictures, base styles and fonts.
  * @param {object} [options]
@@ -124,12 +167,29 @@ export async function stagePackageBuildAssets({
     session,
 } = {}) {
     const assetsBase = packConfig.paths.assets;
+    const hasRecipes = hasImageRecipes(packConfig);
+    const stageDir = path.resolve(config.rootDir, config.stageDir);
+    const outDir = path.join(config.rootDir, "build", "recipes", "foundry");
     const roots = privateArtRoots(packConfig);
-    assertPrivateArtRoots(
-        roots,
-        [assetsBase, ...config.assets.map(({ from }) => path.resolve(config.rootDir, from))],
-        { role: "input" },
-    );
+    const sources = [
+        assetsBase,
+        ...config.assets.map(({ from }) => path.resolve(config.rootDir, from)),
+    ];
+    const images = path.join(stageDir, "images");
+    const checkOutputs = (cleanup = "") => {
+        const inputs = sourceIdentities(sources, assetsBase);
+        assertRecipeOutput(config.rootDir, stageDir, inputs);
+        assertRecipeOutput(config.rootDir, images, inputs);
+        assertRecipeOutput(config.rootDir, outDir, inputs);
+        assertSeparateArtRoots([stageDir, outDir], sources, "Recipe stage", {
+            role: "input",
+            inspectChildren: Boolean(cleanup && fs.existsSync(cleanup)),
+        });
+        if (cleanup) assertRecipeOutput(config.rootDir, cleanup, inputs);
+        return inputs;
+    };
+    if (hasRecipes) checkOutputs();
+    assertPrivateArtRoots(roots, sources, { role: "input" });
     assertPrivateArtRoots(roots, [
         path.join(config.rootDir, "build", "art"),
         path.join(config.rootDir, "build", ".cache", "art"),
@@ -155,7 +215,6 @@ export async function stagePackageBuildAssets({
     let artSession = session;
     let preparedMasters;
     try {
-        const hasRecipes = hasImageRecipes(packConfig);
         const hasMasters = Boolean(
             packConfig.art?.masterRoots?.length || packConfig.art?.archives?.length,
         );
@@ -179,13 +238,15 @@ export async function stagePackageBuildAssets({
         // The pictures the image recipes derive, under the Foundry profile,
         // join the masters' derivatives in the prepared set.
         let recipeAddresses = new Set();
+        const reserved = new Set();
+        let destinationKey = (file) => file;
         if (hasRecipes) {
             const recipeSet = recipesFor(packConfig, {
                 identified: artSession.identified,
                 assetsBase,
             });
-            const outDir = path.join(config.rootDir, "build", "recipes", "foundry");
             assertPrivateArtRoots(roots, [outDir]);
+            checkOutputs(outDir);
             fs.rmSync(outDir, { recursive: true, force: true });
             const rendered = await renderRecipeSet("foundry", {
                 config: packConfig,
@@ -194,13 +255,53 @@ export async function stagePackageBuildAssets({
                 records: artSession.records,
                 outDir,
             });
-            if (rendered.findings.length) {
-                const error = new Error(rendered.findings.map(formatDiagnostic).join("\n"));
+            const errors = rendered.findings.filter(isErrorFinding);
+            for (const warning of rendered.findings.filter((finding) => !isErrorFinding(finding)))
+                emitDiagnostic(warning);
+            if (errors.length) {
+                const error = new Error(errors.map(formatDiagnostic).join("\n"));
                 error.located = true;
                 throw error;
             }
             preparedMasters = new Map([...(preparedMasters ?? []), ...rendered.files]);
             recipeAddresses = new Set(recipeSet.recipes.map((recipe) => recipe.address));
+            const unavailable = new Set(rendered.findings.map((finding) => finding.address));
+            // An unavailable recipe owns its destination even if a static row
+            // copies a directory that contains another file by the same name.
+            if (unavailable.size) {
+                const inputs = checkOutputs(images);
+                // Look up both spellings on this volume. A distinct file on a
+                // case-sensitive volume remains available to the copy rows.
+                fs.mkdirSync(images, { recursive: true });
+                const upper = fs.lstatSync(path.join(stageDir, "IMAGES"), {
+                    bigint: true,
+                    throwIfNoEntry: false,
+                });
+                if (fileId(upper) === fileId(fs.lstatSync(images, { bigint: true })))
+                    destinationKey = (file) => file.toLowerCase();
+                for (const record of recipeSet.records) {
+                    if (!unavailable.has(record.address?.canonical)) continue;
+                    const relative = deployedAssetPath(record);
+                    if (!relative) continue;
+                    const target = path.resolve(stageDir, relative);
+                    if (!containsPath(images, target) || images === target)
+                        throw new Error(`Recipe output leaves the stage: ${target}`);
+                    reserved.add(destinationKey(target));
+                    const authored = fs.statSync(path.join(assetsBase, record.asset.path), {
+                        bigint: true,
+                        throwIfNoEntry: false,
+                    });
+                    const existing = assertRecipeOutput(config.rootDir, target, inputs);
+                    if (!existing) continue;
+                    if (fileId(existing) === fileId(authored))
+                        throw new Error(`Recipe stage overlaps an asset source: ${target}`);
+                    if (!existing.isFile() || existing.nlink !== 1n)
+                        throw new Error(
+                            `Recipe stage refuses a linked or irregular file at ${target}`,
+                        );
+                    fs.unlinkSync(target);
+                }
+            }
         }
 
         // `to:` is relative to the staged package root, so a
@@ -209,15 +310,33 @@ export async function stagePackageBuildAssets({
         let { entries: count, files } = stageAssets(entries, {
             cwd: config.rootDir,
             transform,
+            includeDestination:
+                reserved.size ?
+                    (destination) => {
+                        if (!containsPath(stageDir, destination))
+                            throw new Error(
+                                `Asset destination leaves the recipe stage: ${destination}`,
+                            );
+                        assertRecipeOutput(config.rootDir, destination);
+                        return !reserved.has(destinationKey(destination));
+                    }
+                :   undefined,
         });
 
         // The picture roots, staged by the toolchain rather than by a row:
         // flat, filtered by each file's provenance, and listed in the
         // package's asset set.
+        const includePicture = (record) => {
+            const address = record.address.canonical;
+            if (recipeAddresses.has(address) && !preparedMasters.has(address)) return false;
+            if (!reserved.size) return true;
+            const relative = deployedAssetPath(record);
+            return !relative || !reserved.has(destinationKey(path.resolve(stageDir, relative)));
+        };
         const pictures = stagePackageAssets({
             assetsBase,
             contentPackage: packConfig.contentPackage,
-            stageDir: path.resolve(config.rootDir, config.stageDir),
+            stageDir,
             // The manifest's title names the set; a package with none is
             // named by its content package.
             title:
@@ -229,13 +348,8 @@ export async function stagePackageBuildAssets({
             preparedMasters,
             records:
                 preparedMasters && artSession ?
-                    shippingAssetRecords(artSession.records).filter(
-                        (record) =>
-                            !recipeAddresses.has(record.address.canonical) ||
-                            preparedMasters.has(record.address.canonical),
-                    )
+                    shippingAssetRecords(artSession.records).filter(includePicture)
                 :   undefined,
-            picturePackages: artPackageNames(packConfig),
             credits: artSession && masterCredits(artSession.masters),
         });
         if (pictures.findings.length) {

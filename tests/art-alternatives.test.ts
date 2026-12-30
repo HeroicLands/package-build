@@ -1,4 +1,8 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * This file is part of HeroicLands.
+ * Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -487,7 +491,7 @@ it("never guesses a generic stand-in for a master whose declared target is unava
     });
     expect(findings).toHaveLength(1);
     expect(findings[0]).toContain("does not resolve");
-    expect(doc.img).toBe("modules/sample/images/original.svg");
+    expect(doc.img).toBeUndefined();
 });
 
 it("refuses invalid alternatives before the package stage writes output", async () => {

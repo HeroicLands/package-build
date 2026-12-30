@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -157,28 +150,8 @@ export const CLI_DIAGNOSTIC_RULES = ownedBy(
             description: "An artwork archive is declared once.",
         },
         {
-            code: "config.picture-package-name",
-            description: "A picture package is named by a content package name.",
-        },
-        {
-            code: "config.picture-package-self",
-            description: "A picture package is not the package itself.",
-        },
-        {
-            code: "config.picture-package-reserved",
-            description: "A picture package is not a reserved package name.",
-        },
-        {
-            code: "config.picture-package-system",
-            description: "A picture package is not a system the package compiles for.",
-        },
-        {
-            code: "config.picture-package-relationship",
-            description: "A picture package is not also declared as a relationship.",
-        },
-        {
-            code: "config.picture-package-duplicate",
-            description: "A picture package is declared once.",
+            code: "config.art-packages-removed",
+            description: "A configuration pins artwork under `art.archives`, not `art.packages`.",
         },
         {
             code: "config.art-directories",

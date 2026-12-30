@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -53,7 +46,7 @@ import { encodingsFromRecords } from "./encoding-notes.mjs";
 import { renderImageRecipes } from "./image-recipe-render.mjs";
 import { loadConfiguredImageRecipes } from "./image-recipes.mjs";
 import { renderedSize } from "./image-sizes.mjs";
-import { resolveScriptFonts } from "./script-fonts.mjs";
+import { referenceSeverity } from "./reference-warnings.mjs";
 
 /** The subject of a picture a drawn recipe makes. */
 const DRAWN_SUBJECT = "graphic";
@@ -197,7 +190,7 @@ export function recipeAssetRecords(recipes, { identified, assetsBase, config = {
         const stop = (rule, message) =>
             findings.push({
                 file: recipe.file,
-                severity: "error",
+                severity: referenceSeverity(rule),
                 rule,
                 message: `${recipe.address}: ${message}`,
                 address: recipe.address,
@@ -295,28 +288,17 @@ export function recipesFor(config, { identified, assetsBase } = {}) {
         config,
     });
     return {
-        recipes: loaded.recipes,
+        recipes: loaded.recipes.filter(
+            (recipe) =>
+                !made.findings.some(
+                    (finding) =>
+                        finding.rule === "image-recipe.master-path-unknown" &&
+                        finding.address === recipe.address,
+                ),
+        ),
         records: made.records,
         findings: [...loaded.findings, ...made.findings],
     };
-}
-
-/**
- * The compiled encodings a recipe set needs, or none when the fonts are not
- * available. A recipe that needs a face reports the missing fonts itself.
- *
- * @param {readonly Record<string, any>[]} records - The index records.
- * @param {object} config - The resolved configuration.
- * @returns {Map<string, any>} The encodings by address.
- */
-function compiledEncodings(records, config) {
-    try {
-        const fonts = resolveScriptFonts(config.rootDir, config);
-        if (!fonts) return new Map();
-        return encodingsFromRecords(records, config, fonts).encodings;
-    } catch {
-        return new Map();
-    }
 }
 
 /**
@@ -337,11 +319,13 @@ export async function renderRecipeSet(
     { config, recipes, identified, records = [], outDir },
 ) {
     if (!recipes.length) return { files: new Map(), outputs: [], findings: [] };
+    // Only a recipe with text needs the compiler. The renderer checks the pin first.
+    let compiled;
     const result = await renderImageRecipes(recipes, profile, {
         rootDir: config.rootDir,
         config,
         masters: identified,
-        encodings: compiledEncodings(records, config),
+        compileEncodings: (fonts) => (compiled ??= encodingsFromRecords(records, config, fonts)),
         outDir,
     });
     const files = new Map(result.outputs.map((output) => [output.address, output.file]));

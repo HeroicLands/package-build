@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -184,6 +177,8 @@ function dayCouldHaveLostAZero(value, daysPerYear) {
  *   the corpus, each carrying its calendar and canonical start.
  * @param {Map<string, object>} [options.eras] - Resolved calendar eras, keyed
  *   by their addressed qualifier.
+ * @param {string} [options.defaultCalendar] - Full Address of the package's
+ *   default calendar, preferred among ambiguous calendar matches.
  * @param {boolean} [options.ignoreEraBounds=false] - Parse a calendar row's
  *   own boundary in a referenced era without applying that era's note span.
  * @param {number} [options.daysPerYear] - The world's year length, required for
@@ -198,7 +193,8 @@ function dayCouldHaveLostAZero(value, daysPerYear) {
  * @param {ReadonlyArray<string|number>} [options.keyPath] - Path to the key
  *   within the frontmatter, for the same.
  * @returns {{date: object|null, findings: object[]}} The record, or `null` when
- *   the value is absent or refused, and every finding the value earned.
+ *   the value is absent, refused, or names a missing calendar, and its findings.
+ *   A missing calendar leaves the authored value available for display.
  */
 export function parseNoteDate(value, options) {
     const {
@@ -338,10 +334,16 @@ export function parseNoteDate(value, options) {
     if (conversion) {
         try {
             const [, reference, human] = conversion;
-            const addressed = addressedCalendarDate(
-                human.trim(),
-                calendarEras(reference, { eras }),
-            );
+            const selected = calendarEras(reference, options, {
+                onFinding: (finding) =>
+                    findings.push({
+                        ...at(),
+                        ...finding,
+                        message: `${subject}: ${finding.message}`,
+                    }),
+            });
+            if (!selected.length) return { date: null, findings };
+            const addressed = addressedCalendarDate(human.trim(), selected);
             if (!addressed)
                 return refuse(`${subject} needs a named calendar date`, "date.named-required");
             const parsed = parseNoteDate(`${approximateInput ? "~" : ""}${addressed}`, {
@@ -354,9 +356,10 @@ export function parseNoteDate(value, options) {
                 raw,
                 keyPath,
             });
+            findings.push(...parsed.findings);
             if (!parsed.date || parsed.findings.some((item) => item.severity === "error"))
-                return parsed;
-            return { date: { ...parsed.date, text }, findings: parsed.findings };
+                return { date: null, findings };
+            return { date: { ...parsed.date, text }, findings };
         } catch (err) {
             return refuse(`${subject} cannot resolve its calendar date: ${err.message}`, err.rule);
         }
@@ -641,8 +644,18 @@ export function eraCovering(date, eraRows, daysPerYear) {
     return matches[0] ?? null;
 }
 
-/** Resolve a calendar or one of its eras from an Address or shortcode. */
-export function calendarEras(reference, context) {
+/**
+ * Resolve a calendar or era from an Address or shortcode.
+ * An advisory caller supplies `onFinding`; missing references return no eras,
+ * and ambiguous calendars select the matching package default or first Address.
+ *
+ * @param {string} reference - A calendar Address, shortcode, or era qualifier.
+ * @param {object} context - Resolved eras and the package's default calendar.
+ * @param {object} [options]
+ * @param {(finding: {severity: string, rule: string, message: string}) => void} [options.onFinding]
+ *   Receives advisory reference findings and enables fallback selection.
+ */
+export function calendarEras(reference, context, { onFinding } = {}) {
     const name = String(reference ?? "");
     const rows = [...new Set(context?.eras?.values() ?? [])].filter(
         (era) => era && !era.ambiguous && era.era,
@@ -663,20 +676,41 @@ export function calendarEras(reference, context) {
             calendars.set(full, list);
         }
     }
-    if (calendars.size === 0)
-        throw Object.assign(new RangeError(`calendar ${name} does not resolve`), {
-            rule: "calendar.reference-missing",
+    if (calendars.size === 0) {
+        const message = `calendar ${name} does not resolve`;
+        const rule = "calendar.reference-missing";
+        if (!onFinding) throw Object.assign(new RangeError(message), { rule });
+        onFinding({
+            severity: "warning",
+            rule,
+            message: `${message}; showing the authored date without conversion`,
         });
-    if (calendars.size > 1)
-        throw Object.assign(new RangeError(`calendar ${name} is ambiguous; use its full Address`), {
-            rule: "calendar.reference-ambiguous",
+        return [];
+    }
+    if (calendars.size > 1) {
+        const rule = "calendar.reference-ambiguous";
+        if (!onFinding)
+            throw Object.assign(
+                new RangeError(`calendar ${name} is ambiguous; use its full Address`),
+                { rule },
+            );
+        const keys = [...calendars.keys()].sort();
+        const selected =
+            calendars.has(context?.defaultCalendar) ? context.defaultCalendar : keys[0];
+        onFinding({
+            severity: "warning",
+            rule,
+            message: `calendar ${name} is ambiguous; using ${selected}`,
         });
+        return calendars.get(selected);
+    }
     return [...calendars.values()][0];
 }
 
 /** Print a resolved date using the era active in one addressed calendar. */
 export function formatDateInCalendar(date, reference, context, formatName, options) {
-    const eras = calendarEras(reference, context);
+    const eras = calendarEras(reference, context, options);
+    if (!eras.length) return { text: date?.text, prose: null };
     const chosen = eraCovering(date, eras, context?.daysPerYear);
     const name = String(reference ?? "");
     if (context?.eras?.get(name)?.era && chosen === null)
@@ -927,7 +961,11 @@ function withSweptEraProse(date, context, { generated = false } = {}) {
     let era = null;
     if (anchorEra?.calendarShortcode) {
         try {
-            const calendarRows = calendarEras(anchorEra.calendarShortcode, context);
+            const calendarAddress = anchorEra.qualifier.slice(
+                0,
+                anchorEra.qualifier.lastIndexOf("."),
+            );
+            const calendarRows = calendarEras(calendarAddress, context);
             era = eraCovering(date, calendarRows, context?.daysPerYear);
         } catch {
             // Ambiguous or overlapping eras are a corpus defect reported

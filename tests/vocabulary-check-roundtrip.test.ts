@@ -1,4 +1,8 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * This file is part of HeroicLands.
+ * Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
 import { describe, expect, it } from "vitest";
 import { NOTE_VOCABULARY, dataFields } from "../engine/note-vocabulary.mjs";
@@ -198,13 +202,17 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
         }),
     },
     "place:region": {
-        covers: ["yield"],
+        covers: ["yield", "features"],
         fm: () => ({
             type: "place",
             subType: "region",
             shortcode: "vylarplain",
             data: {
                 culture: "cultureone",
+                features: [
+                    { kind: "volcano", name: { en: "Shouleth" }, shortcode: "korrath" },
+                    { kind: "salt-lake", name: { en: ["The Brine"] }, description: "A pan." },
+                ],
                 yield: [
                     { crop: "wheat", value: 12, unit: "dan", per: "mu" },
                     { crop: "grain", value: 4, unit: "sack", per: "acre", units: "cultureone" },
@@ -296,6 +304,7 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             "householdSize",
             "english",
             "units",
+            "stereotype",
         ],
         fm: () => ({
             type: "lore",
@@ -303,6 +312,7 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
             shortcode: "cultureone",
             data: {
                 parents: [],
+                stereotype: "Outsiders picture them as stubborn river traders.",
                 householdSize: 4.5,
                 units: [
                     { term: "sack", kind: "weight", metric: 50 },
@@ -385,21 +395,39 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
         }),
     },
     doc: {
-        covers: ["culture"],
+        covers: ["culture", "theme", "prologue", "topothesia"],
         fm: () => ({
             type: "doc",
             subType: "settingguide",
             shortcode: "someguide",
-            data: { culture: "cultureone" },
+            data: {
+                culture: "cultureone",
+                theme: "A people who measure worth by the river.",
+                prologue: {
+                    type: "bargain",
+                    synopsis: "Two traders settle a price at the ford.",
+                    question: "Will the deal hold?",
+                },
+                topothesia: {
+                    synopsis: "The town rises above the river mist.",
+                    viewpoint: "arrival",
+                    timeOfDay: "dawn",
+                    vantage: "water",
+                    primarySense: "smell",
+                },
+            },
         }),
     },
     "doc:concepts": {
-        covers: ["concepts"],
+        covers: ["concepts", "core"],
         fm: () => ({
             type: "doc",
             subType: "reference",
             shortcode: "coreconcepts",
-            data: { concepts: [{ id: "see-verb", gloss: "to see", group: "senses" }] },
+            data: {
+                concepts: [{ id: "see-verb", gloss: "to see", group: "senses" }],
+                core: false,
+            },
         }),
     },
     "doc:script": {

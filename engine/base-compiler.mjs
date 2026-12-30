@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -64,7 +57,7 @@
 const exceptionOccurrences = new WeakMap();
 const refusalExceptionOccurrences = new WeakMap();
 
-import { isErrorFinding } from "./reference-warnings.mjs";
+import { isErrorFinding, retainEventWarning } from "./reference-warnings.mjs";
 import { resolveReference } from "./wikilinks.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
@@ -455,6 +448,8 @@ export class BasePackCompiler {
 
     /** Every picture a document can name, built once per pass. */
     #assetLookup;
+    /** @type {Set<string>} */
+    #reportedAssets = new Set();
 
     /**
      * Whether this pass's pack is the one a claimed note belongs in.
@@ -992,6 +987,11 @@ export class BasePackCompiler {
             });
         }
         for (const finding of expanded.findings.expressions) {
+            if (
+                this.corpus?.eventWarnings &&
+                !retainEventWarning(finding, this.corpus.eventWarnings)
+            )
+                continue;
             findings.push({ ...finding });
         }
         if (Array.isArray(expanded.linkError?.findings)) {
@@ -1095,7 +1095,7 @@ export class BasePackCompiler {
      * dependency indexes, the same inputs the website and the book build it
      * from, so a reference prints the same text on all three.
      *
-     * @returns {{note: (written: string) => object|undefined}} The lookup.
+     * @returns {{note: (written: string) => object|null|undefined}} The lookup.
      */
     eventNotes() {
         this.eventNoteLookup ??= eventNoteIndex(this.corpus?.records ?? [], {
@@ -1392,30 +1392,40 @@ export class BasePackCompiler {
     }
 
     /**
-     * Write one document into a directory, named for its name and id.
+     * Annotate and sanitize the assets in a document.
      *
-     * Every asset the document references states its address on the way out,
-     * and an asset its package does not ship is drawn by that package's
-     * stand-in — see {@link module:engine/asset-references}.
-     *
-     * @param {string} dir - The destination directory.
      * @param {object} doc - The document.
-     * @param {string} [documentType] - Its Foundry document type; this pass's
-     *   own by default.
+     * @param {string} documentType - Its Foundry document type.
+     * @param {string} [file] - The source note.
+     * @returns {void}
      */
-    writeTo(dir, doc, documentType = this.docType) {
+    annotateAssets(doc, documentType, file = this.currentNote?.absPath) {
         this.#assetLookup ??= assetReferenceLookup(this.linkIndex, loadPackConfig());
-        const reported = new Set();
         annotateAssetReferences(doc, documentType, {
             lookup: this.#assetLookup,
             system: doc?._stats?.systemId ?? this.stats?.systemId,
-            report: (message, rule) => {
-                if (reported.has(message)) return;
-                reported.add(message);
-                this.errorCount++;
-                this.noteError(message, { rule });
+            report: (message, rule, address) => {
+                const key = JSON.stringify([file, address]);
+                if (this.#reportedAssets.has(key)) return;
+                this.#reportedAssets.add(key);
+                this.exceptionTracker?.registerNotes([address]);
+                if (this.exceptionTracker?.suppress({ rule, address })) return;
+                this.noteWarn(message, { file, rule });
             },
         });
+    }
+
+    /**
+     * Write one document into a directory, named for its name and id.
+     *
+     * @param {string} dir - The destination directory.
+     * @param {object} doc - The document.
+     * @param {string} [documentType] - Its Foundry document type.
+     * @param {string} [file] - The source note.
+     * @returns {void}
+     */
+    writeTo(dir, doc, documentType = this.docType, file = this.currentNote?.absPath) {
+        this.annotateAssets(doc, documentType, file);
         fs.writeFileSync(
             path.join(dir, makeFilename(doc.name, doc._id)),
             JSON.stringify(doc, null, 2),
@@ -1531,6 +1541,7 @@ export class BasePackCompiler {
      * @returns {Promise<void>}
      */
     async compile() {
+        this.#reportedAssets.clear();
         /** @type {PassStats} */
         const stats = {
             compiled: 0,
@@ -1576,7 +1587,11 @@ export class BasePackCompiler {
         // Parsed source and body coordinates belong to the shared corpus.
         // A directly supplied corpus can fill missing entries on first use.
         this.corpus.parsed ??= new Map();
-        const dates = reckoningContext({ notes: this.corpus.records });
+        const dates = reckoningContext({
+            notes: this.corpus.records,
+            config: this.linkIndex?.config,
+            contentPackage: this.linkIndex?.contentPackage,
+        });
         /** The note first filed under each document id in this pass. @type {Map<string, string>} */
         const idOwners = new Map();
         for (const record of mergeSitePopulations(this.corpus.records, this.corpus.foreign)) {

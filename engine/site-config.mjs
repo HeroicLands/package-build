@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -237,6 +230,27 @@ export async function fetchNavigation(
     return file;
 }
 
+/** Derive an issue form from the package's report or repository URL. */
+export function reportIssueURL(pkg) {
+    const bugs = typeof pkg.bugs === "string" ? pkg.bugs : pkg.bugs?.url;
+    const repository = typeof pkg.repository === "string" ? pkg.repository : pkg.repository?.url;
+    const raw = bugs ?? repository;
+    if (typeof raw !== "string") return undefined;
+    try {
+        const url = new URL(raw.replace(/^git\+/, ""));
+        if (!["https:", "http:"].includes(url.protocol) || url.username || url.password)
+            return undefined;
+        url.search = "";
+        url.hash = "";
+        url.pathname = url.pathname.replace(/\/+$/, "").replace(/\.git$/, "");
+        if (!bugs) url.pathname += "/issues";
+        if (!url.pathname.endsWith("/new")) url.pathname += "/new";
+        return url.href;
+    } catch {
+        return undefined;
+    }
+}
+
 /**
  * What a site is, read from the configuration: its address, its title and the
  * parameters its layouts read.
@@ -285,16 +299,19 @@ export function siteSettings({ config }) {
     if (config.author?.name) params.author = config.author.name;
     if (config.site.assets) params.cdnBaseURL = config.site.assets;
     params.brand = { ...BRAND, licenseURL: chromeURL(BRAND.licenseURL, config) };
-    if (config.site.notfound) {
-        const notfound = structuredClone(config.site.notfound);
-        if (notfound.links) {
-            notfound.links = notfound.links.map((link) => ({
-                ...link,
-                url: chromeURL(link.url, config),
-            }));
-        }
-        params.notfound = notfound;
+    const notfound = structuredClone(config.site.notfound ?? {});
+    if (notfound.links) {
+        notfound.links = notfound.links.map((link) => ({
+            ...link,
+            url: chromeURL(link.url, config),
+        }));
     }
+    const manifest = path.join(config.rootDir, "package.json");
+    if (notfound.report !== false && fs.existsSync(manifest)) {
+        const reportUrl = reportIssueURL(JSON.parse(fs.readFileSync(manifest, "utf8")));
+        if (reportUrl) notfound.reportUrl = reportUrl;
+    }
+    if (Object.keys(notfound).length) params.notfound = notfound;
     // Named only when the build copies the fonts, so the theme links nothing
     // it does not ship.
     const scriptFonts = siteFontsParam(config);

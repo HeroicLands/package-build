@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -121,25 +114,17 @@ export const STAND_IN_SHORTCODE = "missing";
  * The deployed path of one asset record, or `undefined` for a record of a type
  * that does not deploy.
  *
- * A record of one of `picturePackages`, the picture packages the serving
- * package declares under `art.packages`, deploys under a directory named for
- * its package. Every other record deploys flat.
+ * Every picture deploys flat under its picture root.
  *
- * @param {{type?: string, package?: string, asset?: {path?: string}}} record - An asset record.
- * @param {Iterable<string>} [picturePackages] - The declared picture packages.
- * @returns {string|undefined} `<icons|images>/<basename>`, or
- *   `<icons|images>/<package>/<basename>` for a picture-package picture.
+ * @param {{type?: string, asset?: {path?: string}}} record - An asset record.
+ * @returns {string|undefined} `<icons|images>/<basename>`.
  */
-export function deployedAssetPath(record, picturePackages = []) {
+export function deployedAssetPath(record) {
     const source = record?.asset?.path;
     if (!source) return undefined;
     const type = DEPLOYED_ASSET_TYPES.find((entry) => entry.type === record.type);
     if (!type) return undefined;
-    const dependency =
-        record.package && [...picturePackages].includes(record.package) ?
-            record.package
-        :   undefined;
-    const deployed = deployedSuffix(source, dependency);
+    const deployed = deployedSuffix(source);
     return deployed.startsWith(`${type.root}/`) ? deployed : undefined;
 }
 
@@ -282,17 +267,14 @@ export function shippedSetName(title) {
  * @param {readonly object[]} staged - The records staged.
  * @param {string} stageDir - The staged package root, where each file's size
  *   is measured — after any transform, since that is the file a location holds.
- * @param {Iterable<string>} [picturePackages] - The picture packages the
- *   staged package declares, whose pictures sit under their package's
- *   directory.
  * @param {ReadonlyMap<string, MasterCredit>} [credits] - What each master adds
  *   to its record's credit, by address.
  * @returns {AssetsManifestEntry[]} In target order.
  */
-export function assetsManifest(staged, stageDir, picturePackages = [], credits) {
+export function assetsManifest(staged, stageDir, credits) {
     return staged
         .map((record) => {
-            const target = /** @type {string} */ (deployedAssetPath(record, picturePackages));
+            const target = /** @type {string} */ (deployedAssetPath(record));
             const extra = credits?.get(record.address.canonical);
             return {
                 address: record.address.canonical,
@@ -337,11 +319,9 @@ export function transformedPicture(record, { from, prepared, captured, transform
 
 /**
  * Stage a package's shipped pictures flat at the package root, and write the
- * package's own asset set, `asset-sets/default.json`. A picture of a picture
- * package declared under `art.packages` is staged one level down, under
- * `<icons|images>/<package>/`. Each entry of the set credits its picture's
- * creator, licence and source, and a licence text a staged picture's
- * {@link MasterCredit} names is written at its path once.
+ * package's own asset set, `asset-sets/default.json`. Each entry of the set
+ * credits its picture's creator, licence and source, and a licence text a
+ * staged picture's {@link MasterCredit} names is written at its path once.
  *
  * The records are read by {@link module:engine/asset-index.collectAssetRecords},
  * so provenance resolves exactly as the content index resolves it — per file,
@@ -371,8 +351,6 @@ export function transformedPicture(record, { from, prepared, captured, transform
  * @param {Map<string, string>} [opts.preparedMasters] - Rendered private inputs by address.
  * @param {Map<string, () => Buffer>} [opts.artSources] - Captured verified artwork by address.
  * @param {object[]} [opts.records] - Asset records for this build.
- * @param {readonly string[]} [opts.picturePackages] - The picture packages the
- *   package declares under `art.packages`.
  * @param {ReadonlyMap<string, MasterCredit>} [opts.credits] - What each master
  *   adds to its record's credit, by address.
  * @returns {{staged: object[], excluded: {record: object, reason: string}[],
@@ -391,7 +369,6 @@ export function stagePackageAssets({
     preparedMasters,
     artSources,
     records: suppliedRecords,
-    picturePackages = [],
     credits,
 }) {
     const findings = [];
@@ -423,7 +400,7 @@ export function stagePackageAssets({
             }),
             to: path.join(
                 stageDir,
-                .../** @type {string} */ (deployedAssetPath(record, picturePackages)).split("/"),
+                .../** @type {string} */ (deployedAssetPath(record)).split("/"),
             ),
         };
     });
@@ -456,7 +433,7 @@ export function stagePackageAssets({
             file: to,
             severity: "error",
             message:
-                `\`${deployedAssetPath(record, picturePackages)}\` is already in the stage, copied by a ` +
+                `\`${deployedAssetPath(record)}\` is already in the stage, copied by a ` +
                 `\`packageBuild.assets\` row; the picture \`${path.relative(process.cwd(), from)}\` ` +
                 "was not staged over it",
         });
@@ -477,7 +454,7 @@ export function stagePackageAssets({
     const manifest = {
         name: shippedSetName(title),
         package: contentPackage,
-        assets: assetsManifest(staged, stageDir, picturePackages, credits),
+        assets: assetsManifest(staged, stageDir, credits),
     };
     const setFile = path.join(stageDir, ...SHIPPED_SET_FILE.split("/"));
     fs.mkdirSync(path.dirname(setFile), { recursive: true });

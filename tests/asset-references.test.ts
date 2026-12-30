@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -110,9 +109,14 @@ describe("path fields state their address in `flags.<system>.assets`", () => {
                 "Actor",
                 "Item",
                 "JournalEntryPage",
+                "Level",
                 "Macro",
+                "Note",
                 "RollTable",
+                "Scene",
                 "TableResult",
+                "Tile",
+                "Token",
             ].sort(),
         );
     });
@@ -266,5 +270,30 @@ describe("an excluded asset is drawn by its package's stand-in", () => {
         expect(findings[0]).toMatch(/thalorna-none-icon-thornhead/);
         expect(findings[0]).toMatch(/thalorna-none-icon-missing/);
         expect(doc.flags.sohl.assets.img).toBe("thalorna-none-icon-thornhead");
+        expect(doc.img).toBeUndefined();
+        expect(
+            annotateHtml(
+                'Before <img src="modules/thalorna/icons/thornhead.webp" data-asset="x"> after',
+                lookup,
+                () => {},
+            ),
+        ).toBe("Before  after");
     });
+});
+
+it("omits excluded Scene assets, including embedded scenes and unquoted uppercase HTML", () => {
+    const url = "modules/thalorna/icons/thornhead.webp";
+    const scene: any = {
+        thumb: url,
+        background: { src: url },
+        tokens: [{ texture: { src: url } }],
+        tiles: [{ texture: { src: url } }],
+        levels: [{ background: { src: url } }],
+        text: `<IMG SRC=${url}>`,
+    };
+    const adventure = { scenes: [structuredClone(scene)] };
+    annotate(scene, "Scene");
+    annotate(adventure, "Adventure");
+    expect(JSON.stringify(scene)).not.toContain(url);
+    expect(JSON.stringify(adventure)).not.toContain(url);
 });

@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -131,12 +130,25 @@ class FakeS3 {
                 return;
             }
             if (req.method === "PUT") {
+                const existing = this.objects.get(key);
+                const etag =
+                    existing && `"${createHash("md5").update(existing.body).digest("hex")}"`;
+                if (
+                    (req.headers["if-none-match"] === "*" && existing) ||
+                    (req.headers["if-match"] && req.headers["if-match"] !== etag)
+                ) {
+                    res.writeHead(412).end();
+                    return;
+                }
+                const body = Buffer.concat(chunks);
                 this.objects.set(key, {
-                    body: Buffer.concat(chunks),
+                    body,
                     contentType: String(req.headers["content-type"] ?? ""),
                 });
-                this.puts.push(key);
-                res.writeHead(200).end();
+                if (!key.startsWith(".cdn-locks/")) this.puts.push(key);
+                res.writeHead(200, {
+                    etag: `"${createHash("md5").update(body).digest("hex")}"`,
+                }).end();
                 return;
             }
             const object = this.objects.get(key);
@@ -145,6 +157,7 @@ class FakeS3 {
                 return;
             }
             res.writeHead(200, {
+                etag: `"${createHash("md5").update(object.body).digest("hex")}"`,
                 "content-length": String(object.body.length),
                 "content-type": object.contentType,
             });
@@ -308,7 +321,12 @@ describe("cdn publish", () => {
         expect(first.stderr).toBe("");
         expect(first.status).toBe(0);
         expect(s3.unsigned).toBe(0);
-        const pictures = [...s3.objects.keys()].filter((key) => key !== `${PKG}/alt-art.json`);
+        const pictures = [...s3.objects.keys()].filter(
+            (key) => key.startsWith(`${PKG}/`) && key !== `${PKG}/alt-art.json`,
+        );
+        expect(JSON.parse(s3.objects.get(`.cdn-locks/${PKG}.json`)!.body.toString()).state).toBe(
+            "unlocked",
+        );
         expect(pictures.sort()).toEqual(ALL_KEYS);
     });
 
@@ -457,9 +475,12 @@ describe(
                     /^assets\/content\/bolt-being\.md:11:1: warning: `tpkg-none-image-hero` is left out of the package and is not on the CDN/m,
                 );
                 expect(out.stderr).not.toContain("tpkg-none-icon-bolt");
-                expect([...empty.objects.keys()].sort()).toEqual(
-                    ALL_KEYS.filter((key) => key !== `${PKG}/images/hero.png`),
-                );
+                expect(
+                    [...empty.objects.keys()].filter((key) => key.startsWith(`${PKG}/`)).sort(),
+                ).toEqual(ALL_KEYS.filter((key) => key !== `${PKG}/images/hero.png`));
+                expect(
+                    JSON.parse(empty.objects.get(`.cdn-locks/${PKG}.json`)!.body.toString()).state,
+                ).toBe("unlocked");
                 expect(out.stdout).toContain("failed 1");
             } finally {
                 await empty.stop();
@@ -661,7 +682,194 @@ describe("captured artwork publication", () => {
     });
 });
 
+describe("CDN pruning", () => {
+    it("withholds pruning after a failed upload", async () => {
+        let pruned = false;
+        const plan = {
+            uploads: [
+                {
+                    key: "tpkg/images/a.png",
+                    body: Buffer.from("a"),
+                    address: "a",
+                    contentType: "image/png",
+                },
+            ],
+            set: {
+                key: "tpkg/art.json",
+                body: Buffer.from("{}"),
+                set: { package: "tpkg", assets: [] },
+            },
+        };
+        const store = {
+            describe: "test",
+            size: async () => undefined,
+            read: async () => undefined,
+            write: async () => {
+                throw new Error("failed");
+            },
+            lock: async () => async () => {},
+            prune: async () => {
+                pruned = true;
+                return [];
+            },
+        };
+        const result = await publishToCdn(plan as any, { store: store as any, prune: true });
+        expect(result.failed).toHaveLength(1);
+        expect(pruned).toBe(false);
+    });
+
+    it("refuses a held lock and names its key", async () => {
+        const store = s3Store({
+            endpoint: "https://store.example",
+            bucket: "bucket",
+            accessKeyId: "key",
+            secretAccessKey: "secret",
+            fetch: (async () =>
+                new Response(JSON.stringify({ state: "held" }), {
+                    headers: { etag: '"held"' },
+                })) as typeof fetch,
+        });
+        await expect((store as any).lock("tpkg/")).rejects.toThrow(".cdn-locks/tpkg.json");
+    });
+
+    it.each([false, true])("refuses another set before deleting (dry run %s)", async (dryRun) => {
+        let deletes = 0;
+        const store = s3Store({
+            endpoint: "https://store.example",
+            bucket: "bucket",
+            accessKeyId: "key",
+            secretAccessKey: "secret",
+            fetch: (async (request: Request) => {
+                if (request.method === "DELETE") deletes++;
+                return new Response(
+                    "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>tpkg/other.json</Key></Contents><Contents><Key>tpkg/images/old.png</Key></Contents></ListBucketResult>",
+                );
+            }) as typeof fetch,
+        });
+        await expect(
+            (store as any).prune("tpkg/", new Set(["tpkg/art.json"]), dryRun),
+        ).rejects.toThrow(/another set/);
+        expect(deletes).toBe(0);
+    });
+
+    it("lists stale objects in a dry run without deleting them", async () => {
+        let deletes = 0;
+        const store = s3Store({
+            endpoint: "https://store.example",
+            bucket: "bucket",
+            accessKeyId: "key",
+            secretAccessKey: "secret",
+            fetch: (async (request: Request) => {
+                if (request.method === "DELETE") deletes++;
+                return new Response(
+                    "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>tpkg/images/old.png</Key></Contents></ListBucketResult>",
+                );
+            }) as typeof fetch,
+        });
+        expect(await (store as any).prune("tpkg/", new Set(["tpkg/art.json"]), true)).toEqual([
+            "tpkg/images/old.png",
+        ]);
+        expect(deletes).toBe(0);
+    });
+
+    it("rejects an upload outside the package before acquiring its lock", async () => {
+        let locked = false;
+        const store = {
+            lock: async () => {
+                locked = true;
+                return async () => {};
+            },
+        };
+        const plan = {
+            uploads: [{ key: "other/images/a.png" }],
+            set: { key: "tpkg/art.json", set: { package: "tpkg" } },
+        };
+        await expect(publishToCdn(plan as any, { store: store as any })).rejects.toThrow(
+            /package prefix/,
+        );
+        expect(locked).toBe(false);
+    });
+
+    it("rejects pruning without a package lock", async () => {
+        const plan = {
+            uploads: [{ key: "tpkg/images/a.png" }],
+            set: { key: "tpkg/art.json", set: { package: "tpkg" } },
+        };
+        await expect(
+            publishToCdn(plan as any, { store: { prune: async () => [] } as any, prune: true }),
+        ).rejects.toThrow(/package lock/);
+    });
+
+    it("lists every R2 page and deletes only stale keys in the package", async () => {
+        const deleted: string[] = [];
+        const store = s3Store({
+            endpoint: "https://store.example",
+            bucket: "bucket",
+            accessKeyId: "key",
+            secretAccessKey: "secret",
+            fetch: (async (request: Request) => {
+                const url = new URL(request.url);
+                if (request.method === "DELETE") {
+                    deleted.push(decodeURIComponent(url.pathname));
+                    return new Response(null, { status: 204 });
+                }
+                const second = url.searchParams.has("continuation-token");
+                const xml =
+                    second ?
+                        "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>tpkg/images/old.png</Key></Contents></ListBucketResult>"
+                    :   "<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>next</NextContinuationToken><Contents><Key>tpkg/images/new.png</Key></Contents></ListBucketResult>";
+                return new Response(xml);
+            }) as typeof fetch,
+        });
+        const removed = await (store as any).prune(
+            "tpkg/",
+            new Set(["tpkg/images/new.png"]),
+            false,
+        );
+        expect(removed).toEqual(["tpkg/images/old.png"]);
+        expect(deleted).toEqual(["/bucket/tpkg/images/old.png"]);
+    });
+
+    it("refuses a listing that escapes the package prefix", async () => {
+        let deletes = 0;
+        const store = s3Store({
+            endpoint: "https://store.example",
+            bucket: "bucket",
+            accessKeyId: "key",
+            secretAccessKey: "secret",
+            fetch: (async (request: Request) => {
+                if (request.method === "DELETE") deletes++;
+                return new Response(
+                    "<ListBucketResult><IsTruncated>false</IsTruncated><Contents><Key>tpkg-other/file</Key></Contents></ListBucketResult>",
+                );
+            }) as typeof fetch,
+        });
+        await expect(
+            (store as any).prune("tpkg/", new Set(["tpkg/images/new.png"]), false),
+        ).rejects.toThrow(/prefix/);
+        expect(deletes).toBe(0);
+    });
+});
+
 describe("internal CDN transport", () => {
+    it("exposes no deletion method and refuses pruning before any store access", async () => {
+        const fetch = vi.fn();
+        const transfer = vi.fn();
+        const store = internalStore({ fetch, transfer });
+        expect(store.prune).toBeUndefined();
+        const plan = {
+            uploads: [{ key: "tpkg/images/a.png", body: Buffer.from("a") }],
+            set: { key: "tpkg/art.json", body: Buffer.from("{}"), set: { package: "tpkg" } },
+        };
+        for (const dryRun of [false, true]) {
+            await expect(publishToCdn(plan as any, { store, prune: true, dryRun })).rejects.toThrow(
+                /internal pruning requires a receiver/,
+            );
+        }
+        expect(fetch).not.toHaveBeenCalled();
+        expect(transfer).not.toHaveBeenCalled();
+    });
+
     it("uploads the same transformed plan through rsync and skips an unchanged second run", async () => {
         const repo = makeRepo("package-build-internal-", "https://unused.test");
         const plan = planCdnPublish({
@@ -733,6 +941,79 @@ describe("internal CDN transport", () => {
         expect(transfers).toHaveLength(2);
     });
 
+    it("uploads a picture whose bytes changed without changing its size", async () => {
+        const objects = new Map<string, Buffer>([["tpkg/images/a.png", Buffer.from("old")]]);
+        const store = internalStore({
+            fetch: (async (url: string, init: RequestInit) => {
+                const body = objects.get(new URL(url).pathname.slice(1));
+                return body ?
+                        new Response(init.method === "HEAD" ? null : body, {
+                            headers: { "content-length": String(body.length) },
+                        })
+                    :   new Response(null, { status: 404 });
+            }) as typeof fetch,
+            transfer: async (args: string[]) => {
+                for (const source of args.slice(args.indexOf("--") + 1, -1)) {
+                    const root = source.split("/./")[0];
+                    const collect = (file: string) => {
+                        if (fs.statSync(file).isDirectory()) {
+                            for (const name of fs.readdirSync(file)) collect(path.join(file, name));
+                        } else objects.set(path.relative(root, file), fs.readFileSync(file));
+                    };
+                    collect(source.replace("/./", "/"));
+                }
+            },
+        });
+        const plan = {
+            uploads: [
+                {
+                    key: "tpkg/images/a.png",
+                    body: Buffer.from("new"),
+                    address: "a",
+                    contentType: "image/png",
+                },
+            ],
+            set: { key: "tpkg/art.json", body: Buffer.from("{}"), set: { assets: [] } },
+        };
+        const result = await publishToCdn(plan as any, { store });
+        expect(result.uploaded).toHaveLength(1);
+        expect(objects.get("tpkg/images/a.png")?.toString()).toBe("new");
+    });
+
+    it("withholds pruning until every uploaded object is verified", async () => {
+        let pruned = false;
+        const plan = {
+            uploads: [
+                {
+                    key: "tpkg/images/a.png",
+                    body: Buffer.from("new"),
+                    address: "a",
+                    contentType: "image/png",
+                },
+            ],
+            set: {
+                key: "tpkg/art.json",
+                body: Buffer.from("{}"),
+                set: { package: "tpkg", assets: [] },
+            },
+        };
+        const store = {
+            describe: "test",
+            size: async () => undefined,
+            read: async () => undefined,
+            write: async () => {},
+            lock: async () => async () => {},
+            prune: async () => {
+                pruned = true;
+                return [];
+            },
+        };
+        await expect(
+            publishToCdn(plan as any, { store: store as any, prune: true }),
+        ).rejects.toThrow(/verification/);
+        expect(pruned).toBe(false);
+    });
+
     it("rejects unsafe destinations and keys before a transfer", async () => {
         let calls = 0;
         const transfer = async () => {
@@ -802,8 +1083,13 @@ describe("CDN destination CLI", () => {
             const preload = path.join(repo, "fetch.mjs");
             fs.writeFileSync(
                 preload,
-                `globalThis.fetch = async (input) => {
-            if (new URL(input).origin !== "https://cdn.internal.heroiclands.org") throw new Error("unexpected destination");
+                `globalThis.fetch = async (input, init) => {
+            const url = new URL(input);
+            if (url.origin !== "https://cdn.internal.heroiclands.org") throw new Error("unexpected destination");
+            if (!["HEAD", "GET"].includes(init.method)) throw new Error("unexpected write");
+            if (url.pathname === "/tpkg/images/gate.png") {
+                return new Response(init.method === "HEAD" ? null : "xxxx", {headers: {"content-length": "4"}});
+            }
             return new Response(null, {status: 404});
         };`,
             );
@@ -831,8 +1117,32 @@ describe("CDN destination CLI", () => {
             expect(out.stdout).toContain("against https://cdn.internal.heroiclands.org, read-only");
             expect(out.stdout).toContain("Would upload 6, skipped 0, failed 0");
             expect(fs.existsSync(marker)).toBe(false);
+            const prune = await spawnCli(
+                repo,
+                [
+                    "cdn",
+                    "publish",
+                    "--zip",
+                    WEBSITE_ZIP,
+                    "--set",
+                    "art.json",
+                    "--name",
+                    "Internal",
+                    "--dry-run",
+                    "--prune",
+                ],
+                {
+                    NODE_OPTIONS: `--import=${pathToFileURL(preload).href}`,
+                    PATH: `${fakeBin}${path.delimiter}${process.env.PATH}`,
+                    CDN_TEST_MARKER: marker,
+                    CDN_INTERNAL_DESTINATION: "unsafe:path",
+                },
+            );
+            expect(prune.status).not.toBe(0);
+            expect(prune.stderr).toContain("pruning requires a configured internal CDN receiver");
+            expect(fs.existsSync(marker)).toBe(false);
         },
-        subprocessTimeout(1),
+        subprocessTimeout(2),
     );
     it(
         "defaults to internal and rejects an unknown destination before publication",

@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -217,7 +210,7 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
     },
     {
         code: "chargen.guide-culture",
-        description: "A companion and its setting guide name the same culture.",
+        description: "A companion and its setting guide or racial guide name the same culture.",
     },
     {
         code: "chargen.visibility",
@@ -272,11 +265,12 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "culture.choice-setting-guide-only",
         description:
-            "Only setting guides and character creation companions state a culture on a doc note.",
+            "Only setting guides, racial guides and character creation companions state a culture on a doc note.",
     },
     {
         code: "culture.choice-setting-guide-missing",
-        description: "A setting guide or character creation companion states its culture.",
+        description:
+            "A setting guide, racial guide or character creation companion states its culture.",
     },
     {
         code: "culture.choice-names-another-note",
@@ -297,6 +291,14 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "culture.household-size-scope",
         description: "Only a culture note states a household size.",
+    },
+    {
+        code: "culture.stereotype-scope",
+        description: "Only a culture note states a stereotype.",
+    },
+    {
+        code: "settingguide.opening-scope",
+        description: "Only a setting guide states a theme, a prologue or a topothesia.",
     },
     {
         code: "units.scope",
@@ -493,6 +495,22 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "place.relation-terrain-mode",
         description: "A route crosses only terrain that its mode of travel can cross.",
+    },
+    {
+        code: "place.feature-scope",
+        description: "Only a region note lists features.",
+    },
+    {
+        code: "place.feature-kind",
+        description: "A feature's kind is a lowercase slug of one or two words.",
+    },
+    {
+        code: "place.feature-name",
+        description: "A feature's name maps declared language codes to names or lists of names.",
+    },
+    {
+        code: "place.feature-shortcode",
+        description: "A feature's shortcode names a place note.",
     },
 
     // Populations.

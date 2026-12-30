@@ -1,15 +1,9 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -120,7 +114,7 @@ export function artworkMembers(name, inventory) {
 }
 
 /**
- * The picture package a release carries, read from an archive name of the form
+ * The package a release carries, read from an archive name of the form
  * `<package>-originals-<version>[-part<n>].zip`. The package is lowercase
  * letters and digits.
  * @param {string} archive An archive asset name.
@@ -258,33 +252,23 @@ function releaseAssets(release, assets, tag) {
 
 /**
  * The `art` configuration the proof gives the consumer: the release's archive
- * pins and, when the released package is not the consumer's own, the release's
- * metadata index pinned under `art.packages`.
- * @param {{archives: {url: string, sha256: string}[], index: {url: string, sha256: string}|null, packageName: string}} release The release pins and its package.
+ * pins. The released archives are named for the consumer's own package, whose
+ * addresses the masters carry.
+ * @param {{archives: {url: string, sha256: string}[], packageName: string}} release The release pins and its package.
  * @param {string} consumerPackage The consuming content package.
  * @param {(url: string) => string} [transport] Maps a release URL to the URL fetched.
- * @returns {{archives: {url: string, sha256: string}[], packages?: {package: string, url: string, sha256: string}[]}} The configuration.
+ * @returns {{archives: {url: string, sha256: string}[]}} The configuration.
  */
-export function releaseArt(
-    { archives, index, packageName },
-    consumerPackage,
-    transport = (url) => url,
-) {
-    const art = {
-        archives: archives.map(({ url, sha256 }) => ({ url: transport(url), sha256 })),
-    };
-    if (packageName === consumerPackage) return art;
-    assert.ok(
-        index,
-        `${packageName}-originals: the release is a picture package of \`${packageName}\`, which \`${consumerPackage}\` accepts through \`art.packages\`, and it has no \`${packageName}-metadata.jsonl\` asset to pin`,
+export function releaseArt({ archives, packageName }, consumerPackage, transport = (url) => url) {
+    assert.equal(
+        packageName,
+        consumerPackage,
+        `${packageName}-originals: the release's archives are named for \`${packageName}\`, not for the consumer \`${consumerPackage}\``,
     );
-    return {
-        ...art,
-        packages: [{ package: packageName, url: transport(index.url), sha256: index.sha256 }],
-    };
+    return { archives: archives.map(({ url, sha256 }) => ({ url: transport(url), sha256 })) };
 }
 
-/** Select the picture package the release's archives are named for. */
+/** Select the package the release's archives are named for. */
 export function releasePackage(release, assets, tag) {
     return releaseAssets(release, assets, tag).packageName;
 }
@@ -363,22 +347,6 @@ async function fileHash(file) {
     const digest = createHash("sha256");
     for await (const chunk of fs.createReadStream(file)) digest.update(chunk);
     return digest.digest("hex");
-}
-
-/**
- * The cached released index, after its bytes are hashed again: the file is read
- * after both builds, so a changed cache entry cannot supply the rows.
- * @param {string} file The cached index file.
- * @param {{name: string, sha256: string}} index The released index asset.
- * @returns {Promise<string>} The file.
- */
-export async function verifiedIndexFile(file, index) {
-    assert.equal(
-        await fileHash(file),
-        index.sha256,
-        `${index.name}: cached released metadata index differs from its native digest`,
-    );
-    return file;
 }
 
 function files(directory) {
@@ -494,7 +462,7 @@ export async function proveRelease({ fixture } = {}) {
     const config = YAML.parse(originalConfig.toString("utf8"));
     assert.equal(config.contentPackage, "thalorna");
     const consumerPackage = config.contentPackage;
-    const art = releaseArt({ archives, index, packageName }, consumerPackage, upstream.transport);
+    const art = releaseArt({ archives, packageName }, consumerPackage, upstream.transport);
     const configMode = config.art === undefined ? "overlaid" : "declared";
     if (configMode === "declared")
         assert.deepEqual(
@@ -576,26 +544,6 @@ export async function proveRelease({ fixture } = {}) {
             });
         });
     };
-    // Fills the consumer's picture-package index cache from the verified download
-    // cache, the step `package-build deps fetch` performs for `art.packages`.
-    const seedPictureIndexes = async () => {
-        const seedEnv = { ...env, NODE_OPTIONS: process.env.NODE_OPTIONS ?? "" };
-        delete seedEnv.ART_RELEASE_PROOF_NETWORK;
-        const seed = `import { loadPackConfig } from ${JSON.stringify(pathToFileURL(path.join(installed, "engine/pack-config.mjs")).href)}; import { fetchArtPackageIndexes } from ${JSON.stringify(pathToFileURL(path.join(installed, "engine/art-packages.mjs")).href)}; await fetchArtPackageIndexes(loadPackConfig());`;
-        await new Promise((resolve, reject) => {
-            const seeding = spawn(process.execPath, ["--input-type=module", "-e", seed], {
-                cwd: consumer,
-                env: seedEnv,
-                stdio: "inherit",
-            });
-            seeding.once("error", reject);
-            seeding.once("close", (code) =>
-                code === 0 ? resolve() : (
-                    reject(new Error(`picture package index fetch failed: exit=${code}`))
-                ),
-            );
-        });
-    };
     const requests = () =>
         fs.readFileSync(requestsFile, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse);
     const assertSources = async (overlay = true) => {
@@ -633,7 +581,6 @@ export async function proveRelease({ fixture } = {}) {
     const inventoryFiles = new Map();
     const inventoryDirectory = path.join(scratch, "inventory");
     fs.mkdirSync(inventoryDirectory);
-    const pictureOnly = packageName !== consumerPackage;
     let originals;
     let expected;
     let rightsByAddress;
@@ -646,8 +593,6 @@ export async function proveRelease({ fixture } = {}) {
             fs.statSync(indexFile).size <= 512 * 1024 * 1024,
             "consumer index exceeds proof limit",
         );
-        // Pictures of a picture package are indexed by the picture package alone, so
-        // the released index holds their rows and the consumer's own index holds none.
         const readRows = async (file, context) => {
             const rows = new Map();
             const lines = createInterface({
@@ -665,29 +610,14 @@ export async function proveRelease({ fixture } = {}) {
             }
             return rows;
         };
-        const ownRows = await readRows(indexFile, consumerPackage);
-        const byAddress =
-            pictureOnly ?
-                await readRows(
-                    await verifiedIndexFile(path.join(cache, index.sha256), index),
-                    packageName,
-                )
-            :   ownRows;
-        if (pictureOnly)
-            for (const address of byAddress.keys())
-                assert.ok(
-                    !ownRows.has(address),
-                    `${address}: a picture package's picture is indexed in the consumer's own index`,
-                );
+        const byAddress = await readRows(indexFile, consumerPackage);
         const staged = new Map();
         const outputs = [];
         for (const original of expected) {
             const address = original.address.canonical;
             const indexed = byAddress.get(address);
             assert.ok(indexed, `released artwork is absent from the index: ${address}`);
-            for (const key of pictureOnly ?
-                ["attribution", "ai", "license"]
-            :   ["path", "attribution", "ai", "license"])
+            for (const key of ["path", "attribution", "ai", "license"])
                 assert.deepEqual(
                     indexed.asset[key],
                     original.asset[key],
@@ -838,7 +768,6 @@ export async function proveRelease({ fixture } = {}) {
         }
         fs.writeFileSync(configFile, overlaidConfig);
         clearOutputs(consumer);
-        if (art.packages) await seedPictureIndexes();
         await runBuild("cold");
         for (const archive of archives)
             assert.equal(
@@ -907,17 +836,10 @@ export async function proveRelease({ fixture } = {}) {
                 });
             }
             assertArchiveIndexes(parts, index);
-            const collected =
-                pictureOnly ?
-                    collectArtMasters(
-                        sessions.map((session) => session.root),
-                        consumerPackage,
-                        { dependencyPackages: [packageName] },
-                    )
-                :   collectArtMasters(
-                        sessions.map((session) => session.root),
-                        packageName,
-                    );
+            const collected = collectArtMasters(
+                sessions.map((session) => session.root),
+                packageName,
+            );
             assert.equal(
                 collected.findings.length,
                 0,

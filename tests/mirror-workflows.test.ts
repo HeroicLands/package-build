@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -105,20 +104,26 @@ describe("the GitHub mirror's workflows", () => {
 describe("release.yml on GitHub", () => {
     const { source, parsed } = github.get("release.yml")!;
     const jobs = parsed.jobs!;
+    const test = jobs.test;
     const publish = jobs.publish;
     const steps = publish.steps ?? [];
 
-    it("has the publish job alone, with publishing credentials", () => {
-        expect(Object.keys(jobs)).toEqual(["publish"]);
-        expect(jobs).not.toHaveProperty("test");
+    it("tests the release commit without publishing credentials before publishing it", () => {
+        expect(Object.keys(jobs)).toEqual(["test", "publish"]);
         expect(parsed.permissions).toEqual({ contents: "read" });
+        expect(test.permissions).toEqual({ contents: "read" });
         expect(publish.permissions).toEqual({ contents: "write", "id-token": "write" });
-        expect(publish.needs).toBeUndefined();
+        expect(publish.needs).toEqual(["test"]);
+        expect(test.if).toBeUndefined();
         expect(publish.if).toBeUndefined();
-        const checkout = publish.steps?.find((step) =>
-            String(step.uses).startsWith("actions/checkout@"),
-        );
-        expect(checkout?.with).toMatchObject({ ref: "${{ github.sha }}" });
+        const checkout = (job: typeof test) =>
+            job.steps?.find((step) => String(step.uses).startsWith("actions/checkout@"));
+        expect(checkout(test)?.with).toMatchObject({
+            ref: "${{ github.sha }}",
+            "persist-credentials": false,
+        });
+        expect(checkout(publish)?.with).toMatchObject({ ref: "${{ github.sha }}" });
+        expect(test.steps).toContainEqual({ name: "Full test suite", run: "npm test" });
         // The trusted publisher on npm names no environment; one here would
         // stop the OIDC token matching it.
         expect(publish).not.toHaveProperty("environment");

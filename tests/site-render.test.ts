@@ -1,4 +1,8 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * This file is part of HeroicLands.
+ * Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
 /**
  * A site is written as HTML with no other renderer: every page through the
@@ -10,6 +14,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { runInNewContext } from "node:vm";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -29,6 +34,9 @@ function rootSite(extra: object = {}) {
             description: "The root.",
             author: "Ann Author",
             notfound: {
+                reportUrl: "https://example.org/team/repo/issues/new",
+                sitenoun: "collection",
+                message: "Please try another address.",
                 links: [
                     { title: "Home", url: "/", text: "From the top." },
                     { title: "Nowhere", url: "/nowhere/", text: "Not published." },
@@ -208,6 +216,8 @@ describe("writing a site", () => {
 
     it("leaves out a page-not-found link to a page the site does not publish, and says where it is set", () => {
         const notFound = read(out, "404.html");
+        expect(notFound).toContain("Please try another address.");
+        expect(notFound).toContain("another part of the collection");
         expect(notFound).toContain('href="/"');
         expect(notFound).not.toContain("/nowhere/");
         expect(result.findings.filter((f: any) => f.param)).toEqual([
@@ -217,6 +227,36 @@ describe("writing a site", () => {
                 message: expect.stringContaining("/nowhere/"),
             }),
         ]);
+    });
+
+    it("offers a report draft with cleaned addresses", () => {
+        const page = read(out, "404.html");
+        expect(page).toContain('href="https://example.org/team/repo/issues/new"');
+        expect(page).toContain("Please paste the address you followed");
+        const script = page.match(
+            /<script>\s*(\(function \(\) \{[\s\S]*?missing-path[\s\S]*?\}\)\(\);)\s*<\/script>/,
+        )?.[1];
+        expect(script).toBeDefined();
+        const link = { href: "https://example.org/team/repo/issues/new" };
+        const label = { textContent: "" };
+        runInNewContext(script!, {
+            URL,
+            window: {
+                location: {
+                    href: "https://user:secret@example.org/missing?token=secret#private",
+                    pathname: "/missing",
+                },
+            },
+            document: {
+                referrer: "https://other:secret@example.org/from?token=secret#private",
+                getElementById: (id: string) => (id === "missing-path" ? label : link),
+            },
+        });
+        const draft = new URL(link.href);
+        expect(draft.searchParams.get("title")).toBe("Broken link: /missing");
+        expect(draft.searchParams.get("body")).toContain("https://example.org/missing");
+        expect(draft.searchParams.get("body")).toContain("https://example.org/from");
+        expect(draft.searchParams.get("body")).not.toContain("secret");
     });
 
     it("minifies each page and keeps preformatted text as written", () => {

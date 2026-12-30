@@ -1,4 +1,7 @@
+// This file is part of HeroicLands.
+// Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
 // SPDX-License-Identifier: GPL-3.0-or-later
+
 /** Generic spelling-program conformance, independent of the shared sound contract. */
 import { compileRows, EncodingError } from "../../engine/encoding.mjs";
 import { templateProgram } from "../../engine/encoding-template.mjs";

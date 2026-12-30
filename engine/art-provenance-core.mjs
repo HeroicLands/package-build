@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -1733,6 +1726,27 @@ function managedPropertyValues(
     return values;
 }
 
+/** Whether an invalid `hl:ai` value is recorded instead of refused; see {@link tolerateInvalidAi}. */
+let invalidAiTolerated = false;
+
+/**
+ * Run a reader so that an `hl:ai` value that is not a boolean is recorded as
+ * `aiInvalid` on the record instead of refusing the whole packet.
+ *
+ * @template T
+ * @param {() => T} read - The synchronous read to run.
+ * @returns {T} What `read` returns.
+ */
+export function tolerateInvalidAi(read) {
+    const before = invalidAiTolerated;
+    invalidAiTolerated = true;
+    try {
+        return read();
+    } finally {
+        invalidAiTolerated = before;
+    }
+}
+
 /** Read generation facts by expanded XMP property name. */
 function readGeneration(packet, includeSource = false) {
     if (!hasGenerationDeclaration(packet, includeSource)) return undefined;
@@ -1782,10 +1796,12 @@ function readGeneration(packet, includeSource = false) {
         throw Object.assign(new Error("digitalSourceType: duplicate XMP properties"), {
             rule: "art.source-type-xmp-duplicate",
         });
-    if (values.length && !["True", "False", "true", "false"].includes(values[0]))
+    if (values.length && !["True", "False", "true", "false"].includes(values[0])) {
+        if (invalidAiTolerated) return { ai: undefined, source: sources[0], invalidAi: true };
         throw Object.assign(new Error("ai: expected a boolean XMP value"), {
             rule: "art.ai-xmp-boolean",
         });
+    }
     if (sources.length && !/^[A-Za-z][A-Za-z0-9+.-]*:\S+$/.test(sources[0]))
         throw Object.assign(new Error("digitalSourceType: expected a URI"), {
             rule: "art.source-type-xmp-uri",
@@ -1954,6 +1970,7 @@ export function readXmpRecord(packet) {
     const subject = readSubject(packet);
     if (subject !== undefined) record.subject = subject;
     const ai = readGeneration(packet);
+    if (ai?.invalidAi) record.aiInvalid = true;
     if (ai !== undefined) {
         if (ai.ai !== undefined) {
             record.ai = ai.ai;

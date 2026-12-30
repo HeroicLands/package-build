@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -94,14 +87,12 @@ import { packForType } from "./ids.mjs";
 // What a place is next to and reachable from — the two relation lists and
 // the checks that hold them to their closed sets and to each other.
 import { checkBorders, checkRoutes } from "./place-relations.mjs";
+import { FEATURES_FIELD } from "./place-feature-terms.mjs";
+import { checkFeatures } from "./place-features.mjs";
 import { placeCoordinateCheck } from "./geo-coordinates.mjs";
 import { BORDER_FIELDS, ROUTE_FIELDS } from "./place-relation-terms.mjs";
-import {
-    CALENDAR_FIELDS,
-    INVARIANT_FIELDS,
-    checkCalendarNote,
-    checkWorldFacts,
-} from "./calendar-notes.mjs";
+import { CALENDAR_FIELDS, INVARIANT_FIELDS } from "./calendar-terms.mjs";
+import { checkCalendarNote, checkWorldFacts } from "./calendar-notes.mjs";
 // Whether a being's authored `age` disagrees with what `born` and the
 // configured current date compute — the closed `data:` container's own
 // question, asked the way `checkPlace` and `checkCalendarNote` are.
@@ -202,7 +193,7 @@ import {
 } from "./settlement-terms.mjs";
 import { SITES_FIELD, SITE_TYPES, SITE_CONDITIONS } from "./site-terms.mjs";
 import { checkSiteTables } from "./site-tables.mjs";
-import { checkConceptList, checkCoreFlag } from "./core-vocabulary.mjs";
+import { checkConceptList, checkConceptListCore, checkCoreFlag } from "./core-vocabulary.mjs";
 import { METRE_KINDS, checkMetresField } from "./metre-declaration.mjs";
 import { checkLanguageEmphasis, checkScriptField } from "./script-emphasis.mjs";
 import {
@@ -908,6 +899,24 @@ const CONCEPTS_FIELD = Object.freeze({
     }),
     describe:
         "The concepts of a core vocabulary, in the order the report lists them. See " +
+        "[the core vocabulary](format-details.md#the-core-vocabulary).",
+});
+
+/**
+ * A `doc` note's `data.core`: whether its concept list is core vocabulary.
+ * {@link checkConceptListCore} checks where it sits.
+ *
+ * @type {DataFieldSpec}
+ */
+const CONCEPTS_CORE_FIELD = Object.freeze({
+    name: "core",
+    kind: "boolean",
+    shape: "`true` or `false`",
+    check: checkConceptListCore,
+    describe:
+        "Whether the note's `data.concepts` list is core vocabulary: `false` leaves it out of " +
+        "the `package-build core` report, and a word may still name its ids. A list is core " +
+        "where unstated. Only beside `data.concepts`. See " +
         "[the core vocabulary](format-details.md#the-core-vocabulary).",
 });
 
@@ -1900,6 +1909,85 @@ export const BEING_ARCHETYPES = Object.freeze({
 const CULTURE_FIELD = cultureField(checkCultureChoice);
 const ITEMS_FIELD = itemsField(checkItems);
 
+/** The recommended words for a setting guide's `data.prologue.type`, which is open. */
+const PROLOGUE_TYPES = Object.freeze([
+    "bargain",
+    "battle",
+    "celebration",
+    "contest",
+    "crime",
+    "death",
+    "disaster",
+    "discovery",
+    "journey",
+    "judgment",
+    "rescue",
+    "reunion",
+    "rite",
+    "work",
+]);
+
+/** The recommended words for `data.topothesia.viewpoint`, which is open. */
+const TOPOTHESIA_VIEWPOINTS = Object.freeze(["arrival", "omniscient"]);
+
+/** The closed words of `data.topothesia.timeOfDay`. */
+const TOPOTHESIA_TIMES = Object.freeze([
+    "predawn",
+    "dawn",
+    "morning",
+    "midday",
+    "afternoon",
+    "dusk",
+    "twilight",
+    "night",
+    "unstated",
+]);
+
+/** The recommended words for `data.topothesia.vantage`, which is open. */
+const TOPOTHESIA_VANTAGES = Object.freeze([
+    "aerial",
+    "water",
+    "shore",
+    "road",
+    "gate",
+    "street",
+    "market",
+    "field",
+    "interior",
+]);
+
+/** The closed words of `data.topothesia.primarySense`. */
+const TOPOTHESIA_SENSES = Object.freeze(["sight", "sound", "smell", "touch", "taste"]);
+
+/**
+ * A field check that refuses `data.<key>` on a note whose `subType` is not
+ * `subType`. A note that leaves the key out passes.
+ *
+ * @param {string} key - The `data` key.
+ * @param {string} subType - The one subType that states it.
+ * @param {string} rule - The rule code of the finding.
+ * @returns {(note: object) => object[]} The check.
+ */
+function onlyOnSubType(key, subType, rule) {
+    return (note) => {
+        const value = note.fm?.data?.[key];
+        if (value === undefined || value === null) return [];
+        if (String(note.fm?.subType ?? "").toLowerCase() === subType) return [];
+        return [
+            {
+                file: note.file,
+                ...positionOfFrontmatterPath(note.raw ?? "", ["data", key], { key: true }),
+                severity: "error",
+                rule,
+                message: `\`data.${key}\` is for ${subType} notes only`,
+            },
+        ];
+    };
+}
+
+/** Scope a setting guide's opening field to `settingguide`. */
+const settingGuideOnly = (key) => onlyOnSubType(key, "settingguide", "settingguide.opening-scope");
+
 /**
  * Every note type this toolchain compiles, and the closed vocabulary it
  * declares.
@@ -2807,10 +2895,12 @@ export const NOTE_VOCABULARY = Object.freeze({
             "howto",
             "concept",
             "settingguide",
+            "racialguide",
             "chargen",
             POST_SUBTYPE,
         ]),
-        // Setting guides and character creation companions name their culture.
+        // Setting guides, racial guides and character creation companions name
+        // their culture.
         // Posts state the publication day and author.
         check: (note, context) => {
             const cultureFindings = checkCultureSubType(note, context);
@@ -2832,7 +2922,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ...LINK,
                 ref: "doc",
                 accepts: ["doc"],
-                describe: "The setting guide for this culture.",
+                describe: "The setting guide or racial guide for this culture.",
             },
             {
                 name: "origins",
@@ -2948,13 +3038,95 @@ export const NOTE_VOCABULARY = Object.freeze({
                 },
             },
             CONCEPTS_FIELD,
+            CONCEPTS_CORE_FIELD,
             POST_DATE_FIELD,
             POST_AUTHOR_FIELD,
             {
                 ...CULTURE_FIELD,
                 describe:
-                    "The culture a setting guide introduces or a character creation companion serves, as a culture lore note. " +
-                    "Required on `settingguide` and `chargen`.",
+                    "The culture a setting guide or racial guide introduces or a character creation companion serves, " +
+                    "as a culture lore note. Required on `settingguide`, `racialguide` and `chargen`.",
+            },
+            {
+                name: "theme",
+                ...TEXT,
+                check: settingGuideOnly("theme"),
+                describe:
+                    "Setting guide only: the single concept a setting guide is told through, in one plain " +
+                    "sentence. It frames the guide and does not sum up the people.",
+            },
+            {
+                name: "prologue",
+                kind: "map",
+                check: settingGuideOnly("prologue"),
+                shape: "a map — `{ type?, synopsis?, question? }`",
+                fields: Object.freeze([
+                    {
+                        name: "type",
+                        ...TEXT,
+                        describe:
+                            "What kind of thing happens in the scene. Any word is accepted. " +
+                            "Use one of these where it applies: " +
+                            `${PROLOGUE_TYPES.join(", ")}.`,
+                    },
+                    {
+                        name: "synopsis",
+                        ...TEXT,
+                        describe: "Who does what in the scene, without explanation.",
+                    },
+                    {
+                        name: "question",
+                        ...TEXT,
+                        describe: "What the reader most wants to know when the scene ends.",
+                    },
+                ]),
+                describe:
+                    "Setting guide only: the short scene that opens a setting guide, described so that guides " +
+                    "can be compared.",
+            },
+            {
+                name: "topothesia",
+                kind: "map",
+                check: settingGuideOnly("topothesia"),
+                shape: "a map — `{ synopsis?, viewpoint?, timeOfDay?, vantage?, primarySense? }`",
+                fields: Object.freeze([
+                    {
+                        name: "synopsis",
+                        ...TEXT,
+                        describe: "What the description shows, in a sentence or two.",
+                    },
+                    {
+                        name: "viewpoint",
+                        ...TEXT,
+                        describe:
+                            "Who sees the place. Any word is accepted. Use one of these where " +
+                            `it applies: ${TOPOTHESIA_VIEWPOINTS.join(", ")}.`,
+                    },
+                    {
+                        name: "timeOfDay",
+                        kind: "string",
+                        allowed: TOPOTHESIA_TIMES,
+                        shape: `one of ${TOPOTHESIA_TIMES.join(", ")}`,
+                        describe: "The time of day when the description begins.",
+                    },
+                    {
+                        name: "vantage",
+                        ...TEXT,
+                        describe:
+                            "Where the place is seen from. Any word is accepted. Use one of " +
+                            `these where it applies: ${TOPOTHESIA_VANTAGES.join(", ")}.`,
+                    },
+                    {
+                        name: "primarySense",
+                        kind: "string",
+                        allowed: TOPOTHESIA_SENSES,
+                        shape: `one of ${TOPOTHESIA_SENSES.join(", ")}`,
+                        describe: "The sense that leads the description.",
+                    },
+                ]),
+                describe:
+                    "Setting guide only: the sensory description of the place that opens a setting guide's " +
+                    "overview, described so that guides can be compared.",
             },
             {
                 name: "sounds",
@@ -3108,6 +3280,14 @@ export const NOTE_VOCABULARY = Object.freeze({
         ],
         data: Object.freeze([
             ...CALENDAR_FIELDS,
+            {
+                name: "stereotype",
+                ...TEXT,
+                check: onlyOnSubType("stereotype", "culture", "culture.stereotype-scope"),
+                describe:
+                    "Culture only: the picture of its people that an outsider is likely to " +
+                    "hold, in a sentence or two. It is an outside view and not a statement of fact.",
+            },
             {
                 name: "occupations",
                 ...LIST,
@@ -3460,6 +3640,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                     "Journeys from this place's center — where the destination lies, how " +
                     "it is traveled, and about how many days it takes.",
             },
+            { ...FEATURES_FIELD, check: checkFeatures },
             // What a body states about itself: its size, its year, its moon.
             // Legal on a `world` or a `celestial` and nowhere else, which the
             // type's own check is what enforces.

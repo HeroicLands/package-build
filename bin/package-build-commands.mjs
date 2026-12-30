@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -53,7 +46,8 @@ import { loadAssetTransform, stagePackageBuildAssets } from "../engine/build-ass
 import { createContentSession } from "../engine/content-session.mjs";
 import { privateArtRoots } from "../engine/art-inputs.mjs";
 import { assertPrivateArtRoots, shippingAssetRecords } from "../engine/art-masters.mjs";
-import { artPackageNames } from "../engine/art-packages.mjs";
+import { isErrorFinding } from "../engine/reference-warnings.mjs";
+import { checkRecipeEnvironment } from "../engine/recipe-environment.mjs";
 import { hasImageRecipes, recipesFor, renderRecipeSet } from "../engine/image-recipe-build.mjs";
 import { renderArtMasters } from "../engine/art-master-render.mjs";
 import {
@@ -108,6 +102,7 @@ import {
 import { findHardcodedText, findTemplateSyntaxErrors } from "../templates.mjs";
 import { checkBundleLoading } from "../bundle.mjs";
 import { packRelease } from "../release.mjs";
+import { assertNotCheckBuild } from "../engine/check-build.mjs";
 import { writeManifest } from "../manifest.mjs";
 import { deployStage, resolveStage } from "../deploy.mjs";
 import {
@@ -441,37 +436,59 @@ function cleanCommand() {
 
 /**
  * `cache prune` — remove the expanded artwork archives no build has used for
- * the prune window.
+ * the prune window. `cache discard <names..>` — remove the named expanded
+ * archives, so the next build downloads and verifies them again.
  *
- * It runs outside a repository as well; inside one, the repository's
- * `packageBuild.cache.pruneDays` sets the window unless
+ * Both run outside a repository as well; inside one, the repository's
+ * `packageBuild.cache.pruneDays` sets the prune window unless
  * `PACKAGE_BUILD_CACHE_DAYS` does.
  *
  * @returns {object} The yargs command module.
  */
 function cacheCommand() {
     return {
-        command: "cache <action>",
+        command: "cache <action> [names..]",
         describe: "Manage the shared download cache",
         builder: (y) =>
             y
                 .positional("action", {
-                    choices: ["prune"],
-                    describe: "Remove expanded artwork archives unused for the prune window",
+                    choices: ["prune", "discard"],
+                    describe:
+                        "prune: remove expanded artwork archives unused for the prune window; " +
+                        "discard: remove the named expanded artwork archives",
+                })
+                .positional("names", {
+                    type: "string",
+                    array: true,
+                    describe: "The expanded archive directories to discard, <zip name>-<sha256>",
                 })
                 .option("yes", {
                     type: "boolean",
                     default: false,
                     describe:
-                        "Remove what the plan lists; without it the command only prints the plan",
+                        "Remove what the prune plan lists; without it prune only prints the plan",
                 })
                 .epilog(
                     "PACKAGE_BUILD_CACHE_DAYS sets the prune window in days, over the repository's " +
                         "packageBuild.cache.pruneDays; the default is 3.",
                 ),
         handler: handler(async (args) => {
-            const { cachePruneDays, cachePrunePlanLines, pruneCache } =
-                await import("../engine/cache-prune.mjs");
+            const {
+                cacheDiscardLines,
+                cachePruneDays,
+                cachePrunePlanLines,
+                discardCacheDirectories,
+                pruneCache,
+            } = await import("../engine/cache-prune.mjs");
+            const names = args.names ?? [];
+            if (args.action === "discard") {
+                if (args.yes) throw new Error("cache discard takes no --yes");
+                const result = await discardCacheDirectories({ names });
+                for (const line of cacheDiscardLines(result)) console.log(line);
+                if (result.inUse.length || result.leftover.length) process.exitCode = 1;
+                return;
+            }
+            if (names.length) throw new Error("cache prune takes no directory names");
             const configured = process.env.PACKAGE_BUILD_CONFIG || findConfigFile(process.cwd());
             const setting = configured ? loadPackageBuildConfig().cachePruneDays : null;
             const plan = await pruneCache({ days: cachePruneDays({ setting }), yes: args.yes });
@@ -1438,7 +1455,7 @@ function bundleCommand() {
  *   count: number}|null>} What was written, or `null` when the package has no
  *   pictures or a finding stopped the build.
  */
-async function buildWebsiteImageSet({ config, packConfig, outDir, version }) {
+async function buildWebsiteImageSet({ config, packConfig, outDir, version, reported = [] }) {
     if (!packConfig.contentPackage) return null;
     const roots = privateArtRoots(packConfig);
     assertPrivateArtRoots(roots, [packConfig.paths.assets], { role: "input" });
@@ -1489,9 +1506,28 @@ async function buildWebsiteImageSet({ config, packConfig, outDir, version }) {
                     outDir,
                 });
                 if (rendered.findings.length) {
-                    reportFindings(rendered.findings, {});
-                    process.exitCode = 1;
-                    return null;
+                    const duplicate = (finding) =>
+                        reported.some(
+                            (other) =>
+                                finding.address &&
+                                finding.address === other.address &&
+                                finding.rule === other.rule &&
+                                [
+                                    "image-recipe.font-unknown",
+                                    "image-recipe.font-unreadable",
+                                    "image-recipe.encoding-unknown",
+                                ].includes(finding.rule) &&
+                                finding.message.replace(" (website):", " (profile):") ===
+                                    other.message.replace(" (book):", " (profile):"),
+                        );
+                    reportFindings(
+                        rendered.findings.filter((finding) => !duplicate(finding)),
+                        {},
+                    );
+                    if (rendered.findings.some(isErrorFinding)) {
+                        process.exitCode = 1;
+                        return null;
+                    }
                 }
                 preparedMasters = new Map([...(preparedMasters ?? []), ...rendered.files]);
             }
@@ -1503,7 +1539,6 @@ async function buildWebsiteImageSet({ config, packConfig, outDir, version }) {
             shippingLicenses: config.shippingLicenses,
             records: artRecords,
             preparedMasters,
-            picturePackages: artPackageNames(packConfig),
             recipes,
         });
         if (plan.findings.length) {
@@ -1569,12 +1604,43 @@ function websiteImagesCommand() {
         command: "website-images",
         describe: "Build the website image set into a ZIP with a .sha256 file",
         builder: (y) =>
-            y.option("out", {
-                type: "string",
-                default: "build/dist",
-                describe: "The directory the ZIP and its checksum are written to",
-            }),
+            y
+                .option("out", {
+                    type: "string",
+                    default: "build/dist",
+                    describe: "The directory the ZIP and its checksum are written to",
+                })
+                .option("check-environment", {
+                    type: "boolean",
+                    default: false,
+                    describe:
+                        "Check that python3, its venv module and pip work for drawn image recipes, then exit without building",
+                })
+                .option("check-network", {
+                    type: "boolean",
+                    default: false,
+                    describe: "With --check-environment, also download one small package from PyPI",
+                })
+                // `implies` treats the default `false` of --check-environment as
+                // present, so the parsed value is tested instead.
+                .check((argv) => {
+                    if (argv.checkNetwork && !argv.checkEnvironment)
+                        throw new Error("--check-network needs --check-environment");
+                    return true;
+                }),
         handler: handler(async (argv) => {
+            if (argv.checkEnvironment) {
+                const { problems } = await checkRecipeEnvironment({ network: argv.checkNetwork });
+                if (problems.length) {
+                    for (const problem of problems) console.error(`package-build: ${problem}`);
+                    process.exitCode = 1;
+                } else {
+                    console.log(
+                        `✅ Recipe environment: python3, venv and pip work${argv.checkNetwork ? ", and PyPI is reachable" : ""}.`,
+                    );
+                }
+                return;
+            }
             const config = loadPackageBuildConfig();
             const packConfig = loadPackConfig();
             await loadEnvironment(config);
@@ -1644,6 +1710,7 @@ function releaseCommand() {
                     packConfig: loadPackConfig(),
                     outDir: path.dirname(zip),
                     version,
+                    reported: result.pdfFindings ?? [],
                 });
                 if (website) reportWebsiteSet(config, website);
             }
@@ -1711,6 +1778,10 @@ function deployCommand() {
                 ),
         handler: handler(async (args) => {
             const config = loadPackageBuildConfig();
+            assertNotCheckBuild("deploy", [
+                path.join(config.rootDir, "build"),
+                path.dirname(path.resolve(config.rootDir, config.stageDir)),
+            ]);
 
             await loadEnvironment(config);
 
@@ -1791,13 +1862,18 @@ function cdnPublishCommand() {
                     demandOption: true,
                     describe: "The set's display name",
                 })
+                .option("prune", {
+                    type: "boolean",
+                    default: false,
+                    describe: "Remove stale package files after verification",
+                })
                 .option("dry-run", {
                     type: "boolean",
                     default: false,
                     describe: "List what would upload and what is skipped; write nothing",
                 })
                 .epilog(
-                    "Environment: CDN_INTERNAL_DESTINATION selects the internal SSH destination; CDN_ENDPOINT, CDN_BUCKET, CDN_ACCESS_KEY_ID and CDN_SECRET_ACCESS_KEY configure Cloudflare R2.",
+                    "Environment: CDN_INTERNAL_RECEIVER selects the receiver SSH alias; CDN_INTERNAL_DESTINATION selects the internal SSH destination; CDN_ENDPOINT, CDN_BUCKET, CDN_ACCESS_KEY_ID and CDN_SECRET_ACCESS_KEY configure Cloudflare R2.",
                 ),
         handler: handler(async (args) => {
             const config = loadPackageBuildConfig();
@@ -1818,6 +1894,12 @@ function cdnPublishCommand() {
                         "is published under",
                 );
             }
+            if (
+                args.prune &&
+                args.dest === "internal" &&
+                process.env.CDN_INTERNAL_RECEIVER === undefined
+            )
+                die("pruning requires a configured internal CDN receiver");
             const credentials = args.dest === "cloudflare" ? cdnCredentials(process.env) : null;
             if (args.dest === "cloudflare" && !credentials && !args.dryRun) {
                 die(
@@ -1866,22 +1948,57 @@ function cdnPublishCommand() {
                 records: plan.records,
             });
 
+            const receiverAlias =
+                args.dest === "internal" ? process.env.CDN_INTERNAL_RECEIVER : undefined;
+            const receiver =
+                receiverAlias === undefined ? null : (
+                    (await import("../engine/cdn-receiver.mjs")).receiverClient(receiverAlias)
+                );
             const store =
                 args.dest === "internal" ?
                     args.dryRun ?
-                        publicStore(host)
+                        { ...publicStore(host), compareContent: true, unsafePrune: true }
                     :   internalStore({ destination: process.env.CDN_INTERNAL_DESTINATION })
                 : credentials ? s3Store(credentials)
                 : publicStore(host);
             console.log(
                 `${args.dryRun ? "Dry run: comparing" : "Publishing"} ${plan.uploads.length} ` +
-                    `pictures from ${zipName} against ${store.describe}.`,
+                    `pictures from ${zipName} against ${receiver ? `receiver ${receiverAlias}` : store.describe}.`,
             );
-            const result = await publishToCdn(plan, {
-                store,
-                dryRun: args.dryRun,
-                log: (line) => console.log(`  ${line}`),
-            });
+            let result;
+            if (receiver) {
+                const { publishReceiverPlan } = await import("../engine/cdn-receiver.mjs");
+                const receipt = await publishReceiverPlan({
+                    receiver,
+                    packageName: packConfig.contentPackage,
+                    plan,
+                    prune: args.prune,
+                    dryRun: args.dryRun,
+                });
+                if (args.dryRun) {
+                    console.log(
+                        args.prune ?
+                            "  Would publish the complete inventory and prune stale package files; deletion count is unknown."
+                        :   "  Would publish the complete inventory.",
+                    );
+                } else if (args.prune) {
+                    console.log(`  Pruned ${receipt.pruned} stale package files.`);
+                }
+                result = {
+                    uploaded: plan.uploads,
+                    skipped: [],
+                    failed: [],
+                    set: "uploaded",
+                    published: new Set(plan.uploads.map((upload) => upload.address)),
+                };
+            } else {
+                result = await publishToCdn(plan, {
+                    store,
+                    dryRun: args.dryRun,
+                    prune: args.prune,
+                    log: (line) => console.log(`  ${line}`),
+                });
+            }
             const failures = result.failed.map(({ upload, message }) => ({
                 file: path.relative(process.cwd(), zipPath),
                 severity: "error",

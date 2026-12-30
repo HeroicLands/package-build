@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -304,6 +297,7 @@ export function drawMapsFrom(records, { outDir, foreignIndex = new Map(), config
  * @param {string|Set<string>} [opts.only] - The note file, or files, to give
  *   sections to; absent, every note.
  * @param {import("./diagnostic-rules.mjs").ExceptionTracker} [opts.exceptionTracker] - Shared run-scoped exception participant for the settlement findings.
+ * @param {Set<string>} [opts.settlementWarnings] - Warnings already emitted in this session.
  * @returns {Map<string, Map<string, string>>} Note file to its sections, each
  *   keyed by its slug, for every note given at least one.
  */
@@ -320,6 +314,7 @@ export function derivedSections(
         audience = "public",
         includeGm = false,
         exceptionTracker,
+        settlementWarnings,
     },
 ) {
     assertSettlementRecords(all, {
@@ -329,6 +324,7 @@ export function derivedSections(
         rawOf,
         config,
         exceptionTracker,
+        settlementWarnings,
     });
     const effectiveRecords = mergeSitePopulations(records, {
         index: foreignIndex,

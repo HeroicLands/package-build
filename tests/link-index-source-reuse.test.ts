@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -395,7 +394,7 @@ describe("the audit link index reuses the caller's captured raw sources", () => 
         expect(source.sources.has(crlf)).toBe(true);
         expect(source.parsed.get(crlf).frontmatter?.type).toBe("lore");
         expect(source.parsed.get(crlf).raw).toContain("\r\n");
-        for (const rel of ["Malformed.md", "Untyped.md", "Bad.yaml", "Bad.json"]) {
+        for (const rel of ["Malformed.md", "Bad.yaml", "Bad.json"]) {
             expect(
                 charset.findings.some(
                     (finding) => path.resolve(finding.file) === path.join(source.contentBase, rel),

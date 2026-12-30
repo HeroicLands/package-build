@@ -1,20 +1,14 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 /**
  * A setting's core vocabulary: the concept list a `doc` note states in
  * `data.concepts`, the `data.core` flag that says a language must cover it, and
- * the `concept` a word of a language serves.
+ * the `concept` a word of a language serves. A `doc` note's `data.core: false`
+ * keeps its list out of the core vocabulary, while a word may still name its ids.
  *
  * This check owns what the values mean, each finding located at the key at
  * fault:
@@ -22,7 +16,8 @@
  * - a concept's `id` is lowercase letters, digits and `-`;
  * - an `id` is stated once in a list, and by one note in the package;
  * - a concept's `gloss` and `group` are not blank;
- * - `data.core` is stated on a language only;
+ * - `data.core` is stated on a language, or on a `doc` note that states
+ *   `data.concepts`;
  * - a word's `concept` names entries of the concept list, each once.
  *
  * @module
@@ -75,7 +70,8 @@ function listsIn(index) {
 }
 
 /**
- * Every concept id the index's notes state.
+ * Every concept id the index's notes state, those of a list that is not core
+ * vocabulary included.
  *
  * @param {{notes?: Iterable<object>}|undefined} index - The lint index.
  * @returns {Set<string>|undefined} The ids, or `undefined` without an index.
@@ -172,6 +168,29 @@ export function checkCoreFlag(note) {
             message:
                 "`data.core` says a language must cover the core vocabulary, and this note's " +
                 `\`subType\` is not \`${LANGUAGE_SUBTYPE}\``,
+        },
+    ];
+}
+
+/**
+ * Check a `doc` note's `data.core`: stated beside `data.concepts` only.
+ *
+ * @param {{file: string, raw?: string, fm?: Record<string, any>}} note - A `doc` note.
+ * @returns {object[]} The findings.
+ */
+export function checkConceptListCore(note) {
+    const fm = note?.fm ?? {};
+    if (!isMap(fm.data) || fm.data.core === undefined || fm.data.core === null) return [];
+    if (Array.isArray(fm.data.concepts)) return [];
+    return [
+        {
+            file: note.file,
+            ...positionOfFrontmatterPath(note.raw ?? "", ["data", "core"], { key: true }),
+            severity: "error",
+            rule: "concept.core-flag-list",
+            message:
+                "`data.core` on a `doc` note says whether its concept list is core vocabulary, " +
+                "and this note states no `data.concepts`",
         },
     ];
 }

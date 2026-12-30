@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -26,6 +25,7 @@ import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { encodingsFromRecords } from "../engine/encoding-notes.mjs";
+import { renderRecipeSet } from "../engine/image-recipe-build.mjs";
 import { pinnedFontsDir } from "../engine/fonts-pin.mjs";
 import { renderImageRecipe, renderImageRecipes } from "../engine/image-recipe-render.mjs";
 import { validateImageRecipe } from "../engine/image-recipes.mjs";
@@ -365,6 +365,7 @@ describe("a composed recipe", () => {
         expect(result.findings).toEqual([
             expect.objectContaining({
                 rule: "image-recipe.master-path-unknown",
+                severity: "warning",
                 address: "demo-none-image-door",
             }),
         ]);
@@ -428,18 +429,6 @@ describe("a composed recipe", () => {
         expect(result.findings).toEqual([]);
     });
 
-    it("reads an AI status the index states over the master's own record", async () => {
-        const { master, reference } = await writeMaster("oak-door", false);
-        const indexed = { ...master, indexed: { ai: true } };
-        const result = await renderImageRecipe(recipeOf(base(reference)), "foundry", {
-            rootDir: root,
-            config: unpinned(),
-            masters: [indexed],
-            outDir: path.join(root, "o"),
-        });
-        expect(result.findings[0]).toMatchObject({ rule: "image-recipe.master-ai-refused" });
-    });
-
     it("skips a profile the recipe leaves out", async () => {
         const { master, reference } = await writeMaster("oak-door", false);
         const result = await renderImageRecipe(
@@ -483,7 +472,28 @@ describe("text findings", () => {
     it("finds a face the zip does not list", async () => {
         const config = pinFonts();
         const result = await render(lettering({ font: "no-such-face" }), config);
-        expect(result.findings[0]).toMatchObject({ rule: "image-recipe.font-unknown" });
+        expect(result.findings[0]).toMatchObject({
+            rule: "image-recipe.font-unknown",
+            severity: "warning",
+        });
+    });
+
+    it("refuses a listed face whose TrueType file is missing or invalid", async () => {
+        const config = pinFonts();
+        const fonts = resolveScriptFonts(root, config as never)!;
+        const fontFile = fonts.faces.get("teng-chou")!.file!;
+        fs.unlinkSync(fontFile);
+        const missing = await render(lettering(), config);
+        expect(missing.findings[0]).toMatchObject({
+            rule: "image-recipe.font-unreadable",
+            severity: "warning",
+        });
+        fs.writeFileSync(fontFile, "not a font");
+        const invalid = await render(lettering(), config);
+        expect(invalid.findings[0]).toMatchObject({
+            rule: "image-recipe.font-unreadable",
+            severity: "warning",
+        });
     });
 
     it("finds an encoding the build has not compiled", async () => {
@@ -496,9 +506,85 @@ describe("text findings", () => {
         expect(result.findings).toEqual([
             expect.objectContaining({
                 rule: "image-recipe.encoding-unknown",
+                severity: "warning",
                 message: expect.stringContaining("demo-note-doc-absent"),
             }),
         ]);
+    });
+
+    it.each(["tengenc", "doc-tengenc", "note-doc-tengenc", "doc/tengenc"])(
+        "renders an encoding named by %s",
+        async (encoding) => {
+            const config = pinFonts();
+            const result = await render(lettering({ encoding }), config, compileEncodings(config));
+            expect(result.findings).toEqual([]);
+            expect(result.output).toBeDefined();
+        },
+    );
+
+    it.each(["tengenc", "doc-tengenc", "note-doc-tengenc", "demo-note-doc-tengenc"])(
+        "keeps the definition error for %s",
+        async (encoding) => {
+            const config = { ...pinFonts(), languages: { test: { tag: "art-x-test" } } };
+            const { master, reference } = await writeMaster("oak-door", false);
+            const recipe = recipeOf(base(reference, { text: [lettering({ encoding })] }));
+            const result = await renderRecipeSet("foundry", {
+                config,
+                recipes: [recipe],
+                identified: [master],
+                outDir: path.join(root, "o"),
+                records: [
+                    {
+                        type: "doc",
+                        shortcode: "tengenc",
+                        package: "demo",
+                        file: "spelling.md",
+                        data: {
+                            language: "test",
+                            font: "teng-chou",
+                            mappings: { a: "NO_SUCH_CODE" },
+                            rules: {
+                                normalization: "NFC",
+                                matching: "longest-first",
+                                roundTrip: "none",
+                            },
+                        },
+                    },
+                ],
+            });
+            expect(result.files.size).toBe(0);
+            expect(result.findings).toEqual([
+                expect.objectContaining({
+                    severity: "error",
+                    rule: "encoding.definition-invalid",
+                    file: "spelling.md",
+                }),
+            ]);
+        },
+    );
+
+    it("propagates an unexpected error while reading the encoding records", async () => {
+        const config = pinFonts();
+        const { master, reference } = await writeMaster("oak-door", false);
+        const recipe = recipeOf(base(reference, { text: [lettering()] }));
+        const broken = {
+            type: "doc",
+            shortcode: "tengenc",
+            package: "demo",
+            data: { mappings: {} },
+            get file() {
+                throw new Error("encoding file lookup failed");
+            },
+        };
+        await expect(
+            renderRecipeSet("foundry", {
+                config,
+                recipes: [recipe],
+                identified: [master],
+                records: [broken],
+                outDir: path.join(root, "o"),
+            }),
+        ).rejects.toThrow("encoding file lookup failed");
     });
 
     it("finds text the encoding does not accept", async () => {
@@ -1326,6 +1412,24 @@ describe("ink texture and seals", () => {
         expect(
             fs.readFileSync(first.output!.file).equals(fs.readFileSync(second.output!.file)),
         ).toBe(true);
+    });
+
+    it("reports one unresolved encoding across text layers and seals", async () => {
+        const result = await render(
+            {
+                text: [lettering({ encoding: "absent" }), lettering({ encoding: "doc-absent" })],
+                seals: [seal({ codes: undefined, text: "ab", encoding: "demo-note-doc-absent" })],
+            },
+            "missing",
+        );
+        expect(result.output).toBeUndefined();
+        expect(result.findings).toEqual([
+            expect.objectContaining({
+                rule: "image-recipe.encoding-unknown",
+                severity: "warning",
+                message: expect.stringContaining("absent"),
+            }),
+        ]);
     });
 
     it("finds a seal with no fonts pin, an unknown face, an unknown encoding and a missing glyph", async () => {

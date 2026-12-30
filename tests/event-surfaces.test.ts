@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -17,7 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { readMatter } from "../engine/note-matter.mjs";
 import { builtPages } from "./helpers/built-pages";
@@ -25,6 +24,10 @@ import { builtPages } from "./helpers/built-pages";
 import { defineConfig } from "../index.mjs";
 import { buildSite, gatesFailed } from "../engine/site-build.mjs";
 import { prepareTreeSqlTables } from "../engine/sql-tables.mjs";
+import { createContentSession } from "../engine/content-session.mjs";
+import { createExceptionRun, createExceptionRunId } from "../engine/exception-run.mjs";
+import { generatePacksJson } from "../engine/generate.mjs";
+import { fixture, note, write } from "./content-session-fixture.js";
 
 const PKG_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
@@ -69,6 +72,8 @@ name:
 ---
 
 The sack began in {{ref "place-ironfells#sack" field="when"}} and is remembered as {{ref "place-ironfells#sack" field="name"}}; it was a {{ref "place-ironfells#sack" field="kind"}}.
+
+The date is {{ref "place-nowhere#arrival" field="when"}}. The account continues.
 `;
 
 /** The rendered names of every Foundry journal's pages, by journal name. */
@@ -232,6 +237,167 @@ describe("an inline reference to an event's field, on every surface", () => {
         expect(foundry.output).toMatch(/ERRORS=0/);
         expect(foundry.journals["The Chronicle"]).toContain(PRINTED);
     });
+
+    it("compiles the surrounding prose and reports one located warning", () => {
+        expect(foundry.status, foundry.output).toBe(0);
+        expect(foundry.output).toContain("ERRORS=0");
+        const lines = foundry.output.split("\n").filter((line) => line.includes("place-nowhere"));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toMatch(
+            /Chronicle\.md:11:13: warning: .*place-nowhere#arrival.*\[expression\.event-target-note\]/,
+        );
+        for (const text of [
+            site["lore-chronicle.md"],
+            foundry.journals["The Chronicle"],
+            book.source.replace(/\\(.)/g, "$1"),
+        ]) {
+            expect(text).toContain("The date is unknown. The account continues.");
+            expect(text).not.toContain("place-nowhere");
+        }
+    });
+
+    it("reports each authored call once across publication and compilation", async () => {
+        const tree = fixture(0, "eventproof");
+        const ref = '{{ref "place-nowhere#arrival" field="when"}}';
+        const end = '{{ref "lore-record#first" field="until"}}';
+        write(
+            path.join(tree.config.paths.content, "record.md"),
+            note({
+                type: "lore",
+                subType: "history",
+                shortcode: "record",
+                name: { full: "Record" },
+                data: { events: [{ id: "first", when: 100, summary: "Work begins." }] },
+            }),
+        );
+        for (const shortcode of ["guide", "waived"]) {
+            write(
+                path.join(tree.config.paths.content, `${shortcode}.md`),
+                note(
+                    { type: "doc", shortcode, name: { full: shortcode } },
+                    (shortcode === "guide" ? `Before ${ref}. After ${ref}.` : `Date: ${ref}.`) +
+                        `\n\nEnd: ${end}. The account continues.`,
+                ),
+            );
+        }
+        const rule = "expression.event-target-note";
+        const fieldRule = "expression.event-field-missing";
+        const exceptions = createExceptionRun({
+            runId: createExceptionRunId(),
+            contentPackage: "eventproof",
+            stages: ["index", "compile"],
+            entries: [rule, fieldRule].map((code) => ({
+                rule: code,
+                address: "doc-waived",
+                reason: "The date is unknown.",
+            })),
+        });
+        const index = exceptions.stage("index");
+        const compile = exceptions.stage("compile");
+        const session = await createContentSession({
+            config: tree.config,
+            indexExceptionStage: index,
+            exceptionStage: compile,
+        });
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        try {
+            await session.prepare(["index", "compile"]);
+            expect(await generatePacksJson({ config: tree.config, session })).toBe(0);
+            const output = journals(tree.root);
+            expect(output.guide).toContain("Before unknown. After unknown.");
+            expect(output.waived).toContain("Date: unknown.");
+            for (const text of [output.guide, output.waived]) {
+                expect(text).toContain("End: unknown. The account continues.");
+                expect(text).not.toContain("lore-record#first");
+            }
+            expect(warn.mock.calls.map(String).filter((line) => line.includes(fieldRule))).toEqual([
+                expect.stringMatching(
+                    /guide\.md:\d+:6: warning: .*lore-record#first.*field="until"/,
+                ),
+            ]);
+            const warnings = warn.mock.calls.map(String).filter((line) => line.includes(rule));
+            expect(warnings).toHaveLength(2);
+            expect(warnings[0]).toMatch(/guide\.md:\d+:8: warning: .*place-nowhere#arrival/);
+            expect(warnings[1]).toContain(`:${8 + ref.length + 8}: warning:`);
+            index.finish();
+            compile.finish();
+            expect(exceptions.finalize().counts).toEqual([1, 1]);
+        } finally {
+            warn.mockRestore();
+            await session.dispose();
+            fs.rmSync(tree.root, { recursive: true, force: true });
+        }
+    }, 30_000);
+
+    it("reports a private journal call once when each audience sees a different fault", async () => {
+        const tree = fixture(0, "eventproof");
+        const config = defineConfig({
+            rootDir: tree.root,
+            contentPackage: "eventproof",
+            foundryPackage: "eventproof",
+            packageKind: "modules",
+            compatibility: { minimum: "14.359" },
+            stats: { lastModifiedBy: "sessionproof0000" },
+            skipDirectories: ["Templates"],
+            packs: [
+                { name: "journals", type: "JournalEntry", default: true },
+                { name: "private", type: "JournalEntry", private: true },
+            ],
+        });
+        const file = path.join(config.paths.content, "Guide.md");
+        const ref = '{{ref "lore-hidden#absent" field="summary"}}';
+        write(
+            file,
+            note(
+                {
+                    type: "doc",
+                    shortcode: "guide",
+                    name: { full: "Guide" },
+                    data: { pack: "private" },
+                },
+                `Before ${ref}. After ${ref}.`,
+            ),
+        );
+        write(
+            path.join(config.paths.content, "Hidden.md"),
+            note({
+                type: "lore",
+                subType: "history",
+                shortcode: "hidden",
+                name: { full: "Hidden" },
+                tags: ["gm"],
+                data: {
+                    events: [
+                        { id: "first", when: 100, kind: "founding", summary: "Private account." },
+                    ],
+                },
+            }),
+        );
+        const session = await createContentSession({ config });
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        try {
+            const bodies = await session.publicationBodies();
+            expect(bodies.referenceFindings).toHaveLength(2);
+            const publication = await session.publication();
+            expect(publication.expandedBodies.get(file)?.markdown).toBe(
+                "Before unknown. After unknown.",
+            );
+            expect(publication.foundryBodies.get(file)?.markdown).toBe(
+                "Before unknown. After unknown.",
+            );
+            const warnings = warn.mock.calls
+                .map(String)
+                .filter((line) => line.includes("lore-hidden#absent"));
+            expect(warnings).toHaveLength(2);
+            expect(warnings[0]).toMatch(/Guide\.md:\d+:8: warning:/);
+            expect(warnings[1]).toContain(`:${8 + ref.length + 8}: warning:`);
+            expect(warnings.join("\n")).not.toMatch(/Private account|event-anchor-missing/);
+        } finally {
+            warn.mockRestore();
+            await session.dispose();
+            fs.rmSync(tree.root, { recursive: true, force: true });
+        }
+    }, 30_000);
 
     it("prints in the book", () => {
         expect(book.status, book.output).toBe(0);

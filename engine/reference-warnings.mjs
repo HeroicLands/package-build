@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -36,38 +29,89 @@ export const REFERENCE_WARNING_RULES = Object.freeze(
         "actor.item-model-documentation-unpublished",
         "actor.item-model-unresolved",
         "actor.item-predefined-missing",
+        "affiliation.office-holder-address",
+        "affiliation.office-holder-date-unresolved",
+        "affiliation.office-holder-deceased",
+        "affiliation.office-holder-overlap",
+        "affiliation.office-holder-unresolved",
+        "affiliation.standing-body-type",
+        "affiliation.standing-body-unresolved",
+        "affiliation.standing-office-blank",
+        "affiliation.standing-office-no-roster",
+        "affiliation.standing-office-unlisted",
+        "affiliation.standing-rank-invalid",
+        "affiliation.standing-rank-no-ladder",
+        "affiliation.standing-rank-unconferred",
+        "art.composition-component-missing",
         "art.primary-note-missing",
-        "art.referenced-master-missing",
+        "asset.binding-unresolved",
         "asset.provenance-uncovered",
+        "chargen.unresolved",
         "compile.address-field-uuid-missing",
+        "compile.asset-alternative-unshipped",
+        "compile.asset-stand-in-missing",
         "content.footnote-undefined",
         "content.footnote-unused",
         "content.run-language-unknown",
         "content.run-word-unknown",
+        "coverage.affiliation-location-unresolved",
+        "culture.affiliation-reach",
+        "culture.language-unresolved",
+        "culture.parents-field-conflict",
+        "culture.parents-target-subtype",
+        "culture.parents-target-type",
+        "culture.parents-unresolved",
+        "encoding.language-note-unresolved",
+        "event.reference-unresolved",
+        "expression.event-absent",
+        "expression.event-ambiguous",
+        "expression.event-anchor-missing",
+        "expression.event-field-missing",
+        "expression.event-target-note",
         "frontmatter.address-unresolved",
         "frontmatter.field-shortcode-unresolved",
         "frontmatter.social-tie-target-unresolved",
+        "glossary.language-default-unresolved",
+        "glossary.language-unresolved",
+        "glossary.term-missing",
+        "image-recipe.encoding-unknown",
+        "image-recipe.font-unknown",
+        "image-recipe.font-unreadable",
+        "image-recipe.input-missing",
+        "image-recipe.master-path-unknown",
         "item.model-not-item-note",
         "item.model-unresolved",
         "item.unique-link",
+        "language.reference-unresolved",
         "link.ambiguous",
         "link.stub",
         "link.system-unresolved",
         "link.unknown-anchor",
         "link.unlabelled",
         "link.unresolved",
+        "map.border-unresolved",
+        "map.chart-border-unresolved",
+        "map.place-parent-unresolved",
+        "map.route-unresolved",
+        "name.ref-unresolved",
+        "page-list.empty",
         "place.relation-route-days-mismatch",
         "place.relation-target-unresolved",
+        "portrait.items-unresolved",
         "see-also.address-unresolved",
         "settlement.complete-population",
+        "settlement.designation-unresolved",
+        "settlement.duplicate-entry",
         "settlement.reference-government",
         "settlement.reference-holder",
         "settlement.reference-location",
         "settlement.reference-parents",
         "settlement.reference-polity",
         "settlement.territorial-ceiling",
+        "settlement.territorial-required",
         "settlement.urban-share",
         "table.sql-query-failed",
+        "yield.term-unresolved",
     ]),
 );
 
@@ -93,4 +137,18 @@ export function referenceSeverity(rule) {
  */
 export function isErrorFinding(finding) {
     return finding?.severity !== "warning" && !REFERENCE_WARNING_RULES.has(finding?.rule);
+}
+
+/**
+ * Index publication and native rendering can visit the same event call.
+ * Count an exception or report the warning once per authored location.
+ */
+export function retainEventWarning(finding, reported, exceptionTracker) {
+    if (!finding.rule?.startsWith("expression.event-") || isErrorFinding(finding)) return true;
+    // A hidden note can look absent in one audience and lack an anchor in another.
+    const { file, line, column, rule, address } = finding;
+    const key = JSON.stringify([file, line, column]);
+    if (reported.has(key)) return false;
+    reported.add(key);
+    return !(address && exceptionTracker?.suppress({ rule, address }));
 }

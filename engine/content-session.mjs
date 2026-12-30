@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -58,8 +51,12 @@ import { encodeAddresses } from "./address-values.mjs";
  * @property {ReturnType<typeof loadForeignIndexes>} foreign
  * @property {ContentSyntax} syntax
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} exceptionStage
+ * @property {Set<string>} eventWarnings - Event references reported during publication or compilation.
+ * @property {Set<string>} settlementWarnings - Warnings already emitted in this session.
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} indexExceptionStage
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} sqlExceptionStage
+ * @property {import("./sql-tables.mjs").SqlMode} sqlMode - `skip` in a check build, whose preparations answer only explicitly selected notes.
+ * @property {readonly string[]|undefined} sqlNotes - Captured absolute note paths whose SQL is answered in a check build.
  * @property {(options?: ContentSessionContext) => void} assertContext
  * @property {(audience?: "all"|"public") => ReturnType<typeof sql.prepareTreeSqlTables>} sqlTables
  * @property {() => ReturnType<typeof sql.prepareLinkSqlTables>} linkTables
@@ -111,6 +108,8 @@ export function registerExceptionNotes(stage, records) {
  * @param {import("./exception-run.mjs").ExceptionStage} [options.indexExceptionStage] - Shared index exception participant.
  * @param {import("./exception-run.mjs").ExceptionStage} [options.sqlExceptionStage] - Shared `sql` table exception participant; the index participant, then the compilation participant, when absent.
  * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [options.sqlTimings] - Per-query SQL accounting; absent, queries are not timed.
+ * @param {import("./sql-tables.mjs").SqlMode} [options.sqlMode="answer"] - `skip` makes every preparation a check build's. Without `sqlNotes`, no database is loaded and no query runs.
+ * @param {readonly string[]} [options.sqlNotes] - Note files whose SQL is answered in `skip` mode, resolved against the working directory. Other notes keep skipped SQL; every note still participates in index, checks and compile.
  * @param {{root: string, scratch: string}[]} [archives] The read-only roots of the expanded archives, each with a private directory for derived inputs.
  * @returns {Promise<ContentSession>} Captured sources and lazy prepared views; dispose after use.
  */
@@ -127,9 +126,16 @@ async function createContentSessionInternal(
         exceptionStage,
         indexExceptionStage,
         sqlExceptionStage,
+        sqlMode = "answer",
+        sqlNotes,
     } = {},
     archives,
 ) {
+    sql.assertSqlMode(sqlMode);
+    if (sqlNotes !== undefined && sqlMode !== "skip")
+        throw new Error("sqlNotes requires sqlMode: skip");
+    if (sqlNotes !== undefined)
+        sqlNotes = Object.freeze([...new Set(sqlNotes.map((file) => path.resolve(file)))]);
     if (config.art?.archives?.length && !archives) {
         const { openArtArchive } = await import("./art-archive.mjs");
         const opened = [];
@@ -160,6 +166,8 @@ async function createContentSessionInternal(
                     exceptionStage,
                     indexExceptionStage,
                     sqlExceptionStage,
+                    sqlMode,
+                    sqlNotes,
                 },
                 opened.map(({ root, scratch }) => ({ root, scratch })),
             );
@@ -194,7 +202,7 @@ async function createContentSessionInternal(
     assertPrivateArtRoots(privateArtRoots(config), [assets], { role: "input" });
     const art =
         artModule ?
-            (await import("./art-packages.mjs")).collectPackageArtMasters(roots, config, {
+            (await import("./art-collection.mjs")).collectPackageArtMasters(roots, config, {
                 componentRoots,
                 sources: inventory.sources,
                 gameIcons: archives && {
@@ -222,7 +230,8 @@ async function createContentSessionInternal(
     const parsed = new Map();
     const problems = [];
     const warnings = [];
-    problems.push(...art.findings);
+    problems.push(...art.findings.filter(isErrorFinding));
+    warnings.push(...art.findings.filter((finding) => !isErrorFinding(finding)));
     const foreign = timings.sync("dependency indexes", () =>
         loadForeignIndexes(config, [config.contentPackage]),
     );
@@ -314,7 +323,10 @@ async function createContentSessionInternal(
         else timings.hit(key);
         return prepared.get(key);
     };
+    const settlementWarnings = new Set();
     const session = {
+        eventWarnings: new Set(),
+        settlementWarnings,
         timings,
         config,
         contentBase: tree,
@@ -334,6 +346,8 @@ async function createContentSessionInternal(
         exceptionStage,
         indexExceptionStage,
         sqlExceptionStage,
+        sqlMode,
+        sqlNotes,
         /** Refuse a stale capture after any build phase changes an input. */
         assertUnchanged() {
             active();
@@ -377,6 +391,9 @@ async function createContentSessionInternal(
                         exceptionTracker:
                             sqlExceptionStage ?? indexExceptionStage ?? exceptionStage,
                         sqlTimings,
+                        settlementWarnings,
+                        sqlMode,
+                        sqlNotes,
                         database: async () => {
                             active();
                             if (!sqlScope) {
@@ -442,7 +459,10 @@ async function createContentSessionInternal(
                     router,
                     syntax,
                     prepareAudience: (audience) => session.sqlTables(audience),
+                    sqlMode,
+                    sqlNotes,
                     exceptionTracker: indexExceptionStage,
+                    settlementWarnings,
                     deferReferences: true,
                     deferPageLists: true,
                 }),
@@ -463,6 +483,7 @@ async function createContentSessionInternal(
                     foreignStubs: foreign.stubs,
                     config,
                     exceptionTracker: exceptionStage,
+                    settlementWarnings,
                 });
                 const tables = {};
                 for (const audience of ["public", "all"])
@@ -488,6 +509,7 @@ async function createContentSessionInternal(
                     foreign,
                     parsed,
                     pageSources: bodies.foundryBodies,
+                    eventWarnings: session.eventWarnings,
                     problems,
                     rejectedNotes: rejectedCorpusNotes({ config, parsed, problems }),
                     sqlTables,

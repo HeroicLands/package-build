@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -20,6 +13,11 @@ export const COMPILE_RULES = ownedBy(
         {
             code: "actor.anchor-section-misplaced",
             description: "An anchor that feeds an actor field sits on a top-level heading.",
+        },
+        {
+            code: "actor.hm3-vehicle-block-missing",
+            description:
+                "A vehicle note carries an `hm3:` block, or it compiles into no HM3 document.",
         },
         {
             code: "actor.item-model-unresolved",
@@ -125,12 +123,11 @@ export const COMPILE_RULES = ownedBy(
         },
         {
             code: "compile.asset-alternative-unshipped",
-            description: "An excluded picture's human-made alternative has a shipped Foundry path.",
+            description: "An excluded picture without a shipped human-made alternative is omitted.",
         },
         {
             code: "compile.asset-stand-in-missing",
-            description:
-                "A package that leaves out a picture ships a stand-in to draw in its place.",
+            description: "An excluded picture without a shipped stand-in is omitted.",
         },
         {
             code: "compile.pack-routing-incomplete",

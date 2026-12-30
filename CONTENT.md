@@ -18,10 +18,6 @@ master carries its image Address and can state creator, rights, an exact
 `hl:license` ID, optional `hl:ai` status and IPTC digital source type. Public
 derivatives use the Address for their target;
 see [masters and derivatives](docs/reference/format-details.md#masters-and-derivatives).
-A package can also take masters addressed in a picture package it pins under
-`art.packages`, by the URL and SHA-256 of that package's published index; the
-index supplies their metadata and they ship under `<icons|images>/<package>/`.
-See [pictures from a picture package](docs/authoring/assets.md#pictures-from-a-picture-package).
 Unpublished source components belong in separate `art.componentRoots`. Their
 embedded Addresses can appear in a master’s private ordered composition recipe;
 components never enter public asset records or renders.
@@ -296,7 +292,7 @@ instead. Common marks belong to the owner's glossary, and a word may be
 common in one glossary and absent from another. Dictionaries and glossaries
 have no setting-wide pages. Every entry resolves to a language: its own
 `language`, else the note `languages:` names for the language of the note it
-is written on. An entry that resolves to none is a located build error. The `dictionary` relation lists every word under
+is written on. A missing language reference or term produces a located warning. An entry with no language stated or inherited is an error. The `dictionary` relation lists every word under
 each language that has it, inherited words included, and the `terms` relation
 every glossary entry, rank and office with its culture associations; an `sql`
 fence sets a custom view with `layout=dictionary` or `layout=glossary`.

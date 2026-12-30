@@ -1,7 +1,9 @@
 /*
- * Copyright (c) 2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * This file is part of HeroicLands.
+ * Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 import { describe, it, expect, vi } from "vitest";
 import {
     createDiagnosticRuleRegistry,
@@ -2454,6 +2456,16 @@ describe("metropolis population policy", () => {
                 ).toBe(false);
             },
         ));
+});
+
+it("renders unresolved settlement locations as text", () => {
+    const nodes = subjects().map((subject) => ({ ...subject, package: "demo" }));
+    const crown = nodes.find((subject) => subject.shortcode === "crown");
+    crown.data.settlements[0].location = "Vale";
+    const table = settlementMarkdown(crown, nodes);
+    const row = table.split("\n").find((line) => line.includes("East Farm"));
+    expect(row).toContain("Vale");
+    expect(row).not.toContain("[[Vale");
 });
 
 it("renders a private settlement location only to the full audience", () => {

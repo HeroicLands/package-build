@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -11,6 +10,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { collectContentIndex, serializeContentIndex } from "../engine/content-index.mjs";
 import { openNotesDatabase, renderSqlTable, runSqlQuery } from "../engine/sql-tables.mjs";
+import { createContentSession } from "../engine/content-session.mjs";
+import { createPackRouter } from "../engine/pack-router.mjs";
+import { Journals } from "../engine/journals.mjs";
+import { fixture as sessionFixture } from "./content-session-fixture.js";
 
 function fixture() {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "chargen-index-"));
@@ -324,6 +327,162 @@ describe("character creation index and SQL", () => {
             }
         },
     );
+
+    it.each([
+        ["culture.md", "skills: [lifting]", "skills: [missing]", "culture"],
+        ["chargen.md", "guide: guide", "guide: missing", "guide"],
+        ["chargen.md", "place: town", "place: missing", "origin"],
+        ["chargen.md", "culture: folk", "culture: missing", "culture source"],
+    ])(
+        "retains safe indexed choices with an unresolved %s reference",
+        (file, before, after, kind) => {
+            const root = fixture();
+            try {
+                const source = path.join(root, file);
+                fs.writeFileSync(source, fs.readFileSync(source, "utf8").replace(before, after));
+                const problems: any[] = [];
+                const warnings: any[] = [];
+                const records = collectContentIndex(root, {
+                    contentPackage: "test",
+                    skipDirectories: [],
+                    problems,
+                    warnings,
+                });
+                const chargenWarnings = warnings.filter(
+                    (finding) => finding.rule === "chargen.unresolved",
+                );
+                expect(problems).toEqual([]);
+                expect(chargenWarnings).toHaveLength(1);
+                expect(chargenWarnings[0]).toMatchObject({ file: source, severity: "warning" });
+                expect(chargenWarnings[0].line).toBeGreaterThan(1);
+                const page = records.find((record: any) => record.shortcode === "creating");
+                expect(page.chargen).toBeDefined();
+                expect(page.publicChargen).toEqual(page.chargen);
+                if (kind === "culture") {
+                    expect(
+                        page.chargen.rows.find((row: any) => row.ref === "porter").skills,
+                    ).toEqual([]);
+                    expect(page.chargen.rows).toHaveLength(3);
+                } else if (kind === "guide") {
+                    expect(page.chargen.guideAddress).toBeNull();
+                    expect(page.chargen.rows).toHaveLength(3);
+                } else if (kind === "origin") {
+                    expect(page.chargen.origins).toEqual([]);
+                    expect(page.chargen.tables.map((table: any) => table.key)).toEqual(["trade"]);
+                    expect(page.chargen.rows.map((row: any) => row.ref)).toEqual([
+                        "porter",
+                        "clerk",
+                    ]);
+                } else {
+                    expect(page.chargen.cultureAddress).toBeNull();
+                    expect(page.chargen.tables.map((table: any) => table.key)).toEqual(["home"]);
+                    expect(page.chargen.rows.map((row: any) => row.ref)).toEqual(["town"]);
+                }
+                const published = serializeContentIndex(records)
+                    .trim()
+                    .split("\n")
+                    .map((line: string) => JSON.parse(line));
+                expect(
+                    published.find((record: any) => record.shortcode === "creating").chargen,
+                ).toBeDefined();
+                expect(() =>
+                    collectContentIndex(root, { contentPackage: "test", skipDirectories: [] }),
+                ).not.toThrow();
+            } finally {
+                fs.rmSync(root, { recursive: true, force: true });
+            }
+        },
+    );
+
+    it.each([
+        ["culture.md", "skills: [lifting]", "skills: [missing]", ["Grain porter", "Tally clerk"]],
+        ["chargen.md", "guide: guide", "guide: missing", ["Grain porter", "Tally clerk"]],
+        ["chargen.md", "place: town", "place: missing", ["Grain porter", "Tally clerk"]],
+        ["chargen.md", "culture: folk", "culture: missing", ["Town"]],
+    ])(
+        "compiles public choices with an unresolved reference in %s",
+        async (file, before, after, expected) => {
+            const sourceRoot = fixture();
+            const tree = sessionFixture(0, "test");
+            let session;
+            try {
+                for (const name of fs.readdirSync(sourceRoot)) {
+                    let text = fs.readFileSync(path.join(sourceRoot, name), "utf8");
+                    if (name === file) text = text.replace(before, after);
+                    if (name === "chargen.md")
+                        text += `\n\`\`\`sql\nSELECT name AS Choice FROM chargen_rows WHERE chargenAddress = 'test-note-doc-creating' ORDER BY ordinal\n\`\`\`\n`;
+                    fs.writeFileSync(path.join(tree.config.paths.content, name), text);
+                }
+                session = await createContentSession({ config: tree.config });
+                const corpus = await session.compileCorpus();
+                const warnings = session.warnings.filter(
+                    (finding) => finding.rule === "chargen.unresolved",
+                );
+                expect(warnings).toHaveLength(1);
+                expect(warnings[0]).toMatchObject({
+                    file: path.join(tree.config.paths.content, file),
+                    severity: "warning",
+                });
+                expect(warnings[0].line).toBeGreaterThan(1);
+                expect(
+                    fs.readFileSync(warnings[0].file, "utf8").split("\n")[warnings[0].line - 1],
+                ).toContain(after);
+                const dest = path.join(tree.config.paths.packJson, "journals");
+                fs.mkdirSync(dest, { recursive: true });
+                const pass = new Journals({
+                    contentBase: tree.config.paths.content,
+                    skipDirectories: tree.config.skipDirectories,
+                    dest,
+                    packName: "journals",
+                    docType: "JournalEntry",
+                    router: createPackRouter(tree.config.packs),
+                    corpus,
+                });
+                await pass.compile();
+                expect(pass.errorCount).toBe(0);
+                const docs = fs
+                    .readdirSync(dest)
+                    .filter((name) => name.endsWith(".json"))
+                    .map((name) => JSON.parse(fs.readFileSync(path.join(dest, name), "utf8")));
+                const page = docs.find((doc) => doc.name === "Creating");
+                expect(page).toBeDefined();
+                const content = page.pages.map((entry) => entry.text?.content ?? "").join("\n");
+                for (const choice of expected) expect(content).toContain(choice);
+            } finally {
+                if (session) await session.dispose();
+                fs.rmSync(sourceRoot, { recursive: true, force: true });
+                fs.rmSync(tree.root, { recursive: true, force: true });
+            }
+        },
+    );
+
+    it("still withholds public choices when a separate reference is private", () => {
+        const root = fixture();
+        try {
+            const file = path.join(root, "chargen.md");
+            fs.writeFileSync(
+                file,
+                fs.readFileSync(file, "utf8").replace("guide: guide", "guide: missing"),
+            );
+            const place = path.join(root, "place.md");
+            fs.writeFileSync(
+                place,
+                fs.readFileSync(place, "utf8").replace("type: place", "tags: [draft]\ntype: place"),
+            );
+            const problems: any[] = [];
+            const records = collectContentIndex(root, {
+                contentPackage: "test",
+                skipDirectories: [],
+                problems,
+            });
+            const page = records.find((record: any) => record.shortcode === "creating");
+            expect(page.chargen).toBeDefined();
+            expect(page.publicChargen).toBeUndefined();
+            expect(problems.map((finding) => finding.rule)).toContain("chargen.visibility");
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
 
     it("locates invalid table fields and throws when findings have no collector", () => {
         const root = fixture();

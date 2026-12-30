@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -80,7 +73,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { capturedSources } from "./content-sources.mjs";
+import { capturedSources, isContentSource } from "./content-sources.mjs";
 
 import { matchAllOutsideCode } from "./code-fences.mjs";
 import { parseExtensionAttributes } from "./extension-attributes.mjs";
@@ -620,7 +613,7 @@ export function checkImages(
  *   arguments {@link checkImages} takes.
  */
 function bodyOf(content, file) {
-    const match = splitFrontmatter(content);
+    const match = splitFrontmatter(content.replace(/^\uFEFF?(?:[ \t]*\r?\n)*/u, ""));
     if (!match) return [content, file, { bodyLine: 1, bodyColumn: 1 }];
 
     const raw = match.body;
@@ -670,6 +663,7 @@ export function lintContentImages(contentBase, { skipDirectories = [], config, s
             skipDirectories,
             new Set([".md", ".markdown"]),
         )) {
+            if (!isContentSource(full, content)) continue;
             files++;
             const [body, rel, at] = bodyOf(content, path.relative(process.cwd(), full));
             findings.push(...checkImages(body, rel, { ...at, config }));
@@ -700,6 +694,7 @@ export function lintContentImages(contentBase, { skipDirectories = [], config, s
             } catch {
                 continue;
             }
+            if (!isContentSource(full, content)) continue;
             files += 1;
             const [body, rel, at] = bodyOf(content, path.relative(process.cwd(), full));
             findings.push(...checkImages(body, rel, { ...at, config }));

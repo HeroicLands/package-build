@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -191,14 +190,13 @@ describe("lintContentTaskLists", () => {
         expect(files).toBe(3);
     });
 
-    it("scans a file with no frontmatter whole", () => {
+    it("skips a file with no frontmatter", () => {
         const bare = path.join(root, "Bare.md");
         fs.writeFileSync(bare, "- [ ] loose\n");
         try {
             const { findings } = lintContentTaskLists(root);
             const found = findings.filter((f) => f.file === path.relative(process.cwd(), bare));
-            expect(found).toHaveLength(1);
-            expect(found[0].line).toBe(1);
+            expect(found).toEqual([]);
         } finally {
             fs.rmSync(bare, { force: true });
         }

@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -59,6 +52,7 @@ import fs from "node:fs";
 import { cultureRecordProblems, cultureInheritedFields } from "./culture-parents.mjs";
 import { governmentInherited } from "./holdings.mjs";
 import { resolvedCultureSource } from "./index-records.mjs";
+import { statedNoteLanguage } from "./note-language.mjs";
 import path from "node:path";
 
 import { matchAllOutsideCode } from "./code-fences.mjs";
@@ -263,6 +257,7 @@ export function buildLinkIndex(
         // The language the index derived, and the code a language note is the
         // note of, which the glossary and `npc new` read.
         if (typeof record.lang === "string") note.lang = record.lang;
+        note.statedLanguage = statedNoteLanguage(record);
         if (typeof record.languageCode === "string") note.languageCode = record.languageCode;
         // Whether the index derived `name.full`, so a check of the written
         // name reads it without.

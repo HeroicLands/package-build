@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -116,7 +109,7 @@ import { collectContentPages, siteGates, gatesFailed, resolveSitePass } from "./
 import { figureIndexKeys, resolveInfoboxRef } from "./site-index.mjs";
 import { expandContent, expandTables } from "./content-expand.mjs";
 import { linkFindingMessage } from "./wikilink-syntax.mjs";
-import { referenceSeverity } from "./reference-warnings.mjs";
+import { isErrorFinding, referenceSeverity } from "./reference-warnings.mjs";
 import {
     positionOfFrontmatterPath,
     positionOfLiteral,
@@ -174,18 +167,14 @@ import { deliveredRomandonFace, typstScriptFontPath } from "./script-font-delive
  * makes source from `--no-compile` compilable by hand with no flags, and what keeps
  * a build from touching a path outside its own output.
  *
- * A file **this** package ships stages directly. A picture of a picture
- * package it declares under `art.packages` has no file in this tree: it is
- * marked `served`, `from` names where its render is written under
- * `build/art`, and the book draws it from its master only — without one the
- * caller treats it as a picture the book does not carry. A pathname naming
+ * A file **this** package ships stages directly. A pathname naming
  * another package's file, or a URL, names something no build here can open — a
  * build reaches no network — and the caller reports it as a picture the book
  * will not carry.
  *
  * @param {string} src - The pathname, as authored.
  * @param {object} config - The resolved configuration.
- * @returns {{from: string, to: string, served?: true}|null} The file, and where
+ * @returns {{from: string, to: string}|null} The file, and where
  *   under the output directory it is staged.
  */
 export function stagedImagePath(src, config) {
@@ -195,13 +184,6 @@ export function stagedImagePath(src, config) {
         return {
             from: path.resolve(config.rootDir, forms.local),
             to: forms.pdf,
-        };
-    }
-    if (forms.served) {
-        return {
-            from: path.resolve(config.rootDir, "build", "art", forms.pdf.slice("assets/".length)),
-            to: forms.pdf,
-            served: true,
         };
     }
     return null;
@@ -292,6 +274,7 @@ export function stageBanners(
     treeText = "",
     masterByPath = new Map(),
     recipeByPath = new Map(),
+    unavailableRecipes = new Set(),
 ) {
     const staged = new Map();
     const seen = new Set();
@@ -321,6 +304,7 @@ export function stageBanners(
         }
         const master = masterByPath.get(bookAssetKey(from, config));
         const screen = recipeByPath.get(bookAssetKey(from, config));
+        if (unavailableRecipes.has(bookAssetKey(from, config))) continue;
         const relative = within.split(path.sep).join("/");
         const to = `${STAGED_PLATES}/${master ? `${relative.replace(/\.[^.]+$/, "")}.jpg` : relative}`;
         const dest = path.join(outDir, to);
@@ -629,6 +613,7 @@ export async function buildPdf({
         contentBase,
         contentPackage: resolved.contentPackage,
         exceptionTracker,
+        eventWarnings: session?.eventWarnings,
     });
 
     const books = [];
@@ -688,7 +673,8 @@ export async function buildPdf({
                     !(
                         field.endsWith(".coverImage") &&
                         (world.masterByPath.has(bookAssetKey(file, resolved)) ||
-                            world.recipeByPath.has(bookAssetKey(file, resolved)))
+                            world.recipeByPath.has(bookAssetKey(file, resolved)) ||
+                            world.unavailableRecipes.has(bookAssetKey(file, resolved)))
                     ),
             );
             for (const [field, file, what] of missing) {
@@ -1306,6 +1292,7 @@ async function prepareWorld(
         };
         const masterByPath = bookMasterPaths(records, masters);
         const recipeByPath = new Map();
+        const unavailableRecipes = new Set();
         dir = fs.mkdtempSync(path.join(os.tmpdir(), "content-pdf-"));
         // The pictures image recipes derive, at book resolution, in the scratch
         // directory this build removes with the rest of `dir`. The book reads
@@ -1321,13 +1308,18 @@ async function prepareWorld(
             records,
             outDir: path.join(dir, "recipes"),
         });
-        if (recipeRender.findings.length) {
-            findings.push(...recipeRender.findings);
+        findings.push(...recipeRender.findings);
+        if (recipeRender.findings.some(isErrorFinding)) {
             fs.rmSync(dir, { recursive: true, force: true });
             if (!suppliedSession) await session?.dispose();
             return null;
         }
+        const unavailableAddresses = new Set(
+            recipeRender.findings.map((finding) => finding.address),
+        );
         for (const record of records) {
+            if (unavailableAddresses.has(addressText(record)) && record.asset?.path)
+                unavailableRecipes.add(`${record.package}/assets/${record.asset.path}`);
             const file = recipeRender.files.get(addressText(record));
             if (file && record.asset?.path)
                 recipeByPath.set(`${record.package}/assets/${record.asset.path}`, () =>
@@ -1470,6 +1462,7 @@ async function prepareWorld(
             glyphs,
             masterByPath,
             recipeByPath,
+            unavailableRecipes,
             session: suppliedSession ? undefined : session,
         };
     } catch (error) {
@@ -1610,15 +1603,24 @@ async function buildBook(book, shared) {
      * {@link stagedImagePath}, with the file placed in this book's directory.
      *
      * @param {string} src - The authored address.
-     * @returns {{from: string, to: string}|null} As {@link stagedImagePath}.
+     * @returns {object|null} The staged paths, an unavailable recipe, or no local image.
      */
     const stage = (src) => {
-        const staged = stagedImagePath(src, resolved);
+        // Resolve the package before normalizing its local file. A foreign
+        // picture with the same suffix has a different owner.
+        const pathname =
+            typeof src === "string" && !src.startsWith("/") && !/^[a-z][a-z0-9+.-]*:/iu.test(src) ?
+                src
+                    .split("/")
+                    .filter((part) => part && part !== ".")
+                    .join("/")
+            :   src;
+        const staged = stagedImagePath(pathname, resolved);
         if (!staged) return null;
-        const master = world.masterByPath.get(assetPathnameKey(src, resolved));
-        const screen = world.recipeByPath.get(assetPathnameKey(src, resolved));
-        // A picture package's picture is drawn from its master or not at all.
-        if (staged.served && !master && !screen) return null;
+        const key = bookAssetKey(staged.from, resolved);
+        if (world.unavailableRecipes.has(key)) return { unavailable: true };
+        const master = world.masterByPath.get(key);
+        const screen = world.recipeByPath.get(key);
         return {
             ...staged,
             ...(master ? { master } : {}),
@@ -1632,6 +1634,7 @@ async function buildBook(book, shared) {
 
     /** @type {Map<string, string>} Authored address → the staged file's path. */
     const images = new Map();
+    const unavailableImages = new Set();
     /** @type {Map<string, {type: string, role?: string, width: number|"", height: number|""}>}
      *  Authored address, exactly as the note wrote it → its asset's role and
      *  pixel size. Keyed the same way {@link images} is rather than by the
@@ -1741,6 +1744,10 @@ async function buildBook(book, shared) {
                     severity: "error",
                     message: err.message,
                 });
+                continue;
+            }
+            if (staged?.unavailable) {
+                unavailableImages.add(src);
                 continue;
             }
             if (!staged) {
@@ -2025,6 +2032,7 @@ async function buildBook(book, shared) {
                 links: plan.links,
                 glyphs,
                 images,
+                unavailableImages,
                 assets: imageAssets,
                 headingOffset,
                 anchorPrefix,
@@ -2133,6 +2141,7 @@ async function buildBook(book, shared) {
                     links: plan.links,
                     glyphs,
                     images,
+                    unavailableImages,
                     assets: imageAssets,
                     headingOffset: entry.depth,
                     anchorPrefix: entry.anchor,
@@ -2170,6 +2179,7 @@ async function buildBook(book, shared) {
                 links: plan.links,
                 glyphs,
                 images,
+                unavailableImages,
                 assets: imageAssets,
                 footnotePrefix: `footnote-front-${position + 1}`,
                 captions: frontFigures.get(file),
@@ -2205,6 +2215,7 @@ async function buildBook(book, shared) {
                 treeText,
                 world.masterByPath,
                 world.recipeByPath,
+                world.unavailableRecipes,
             ),
         ].map(([declared, to]) => [declared, inBook(to)]),
     );
@@ -2256,6 +2267,7 @@ async function buildBook(book, shared) {
             });
             return;
         }
+        if (staged?.unavailable) return;
         if (!staged || (!staged.master && !staged.screen && !fs.existsSync(staged.from))) {
             findings.push({
                 rule: "pdf.map-background-unresolved",
@@ -2340,7 +2352,7 @@ async function buildBook(book, shared) {
     // The cover is staged like a banner and resampled to the larger of the
     // two sizes that fill the page when cropped.
     let cover = "";
-    if (book.coverImage) {
+    if (book.coverImage && !world.unavailableRecipes.has(bookAssetKey(book.coverImage, resolved))) {
         const master = world.masterByPath.get(bookAssetKey(book.coverImage, resolved));
         const screen = world.recipeByPath.get(bookAssetKey(book.coverImage, resolved));
         const basename = path.basename(book.coverImage);

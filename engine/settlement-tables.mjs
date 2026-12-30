@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -49,6 +42,7 @@ import {
     SETTLEMENT_COLUMNS,
     SETTLEMENT_ROW_FIELDS,
     SETTLEMENT_LOCATION_KEYS,
+    SETTLEMENT_REQUIRED_LOCATION_KEYS,
     SETTLEMENT_LOCATION_KEYS_UNMIGRATED,
     GENERATOR_SOURCE_FIELD,
     SETTLEMENT_MODES,
@@ -891,13 +885,13 @@ export function checkSettlementTables(
             (other) =>
                 map(other) && SETTLEMENT_LOCATION_KEYS.some((key) => Object.hasOwn(other, key)),
         );
-        const missing = SETTLEMENT_LOCATION_KEYS.filter((key) => !Object.hasOwn(row, key));
+        const missing = SETTLEMENT_REQUIRED_LOCATION_KEYS.filter((key) => !Object.hasOwn(row, key));
         if (missing.length && (migrated || SETTLEMENT_LOCATION_KEYS_UNMIGRATED !== "off"))
             report(
                 "settlement.row-location-keys",
                 "settlements shape",
                 at,
-                `a row states ${SETTLEMENT_LOCATION_KEYS.join(", ")}; this row lacks ${missing.join(", ")}`,
+                `a row states ${SETTLEMENT_REQUIRED_LOCATION_KEYS.join(", ")}; this row lacks ${missing.join(", ")}`,
                 migrated ? "error" : SETTLEMENT_LOCATION_KEYS_UNMIGRATED,
             );
         for (const axis of ["lat", "long"]) {
@@ -964,6 +958,7 @@ export function checkSettlementTables(
                     "settlement field",
                     [...at, "tributeTo"],
                     `tributeTo ${target} names no other row of this list and no settlement note`,
+                    "warning",
                 );
             return;
         }
@@ -1017,7 +1012,6 @@ export function checkSettlementTables(
                 checkLocationKeys(row, at, i, declaration);
                 if (
                     seatRowOf(fm, fm.package ?? index.contentPackage) === row &&
-                    row.tributeTo !== undefined &&
                     row.tributeTo !== null
                 )
                     report(
@@ -1111,9 +1105,13 @@ export function checkSettlementTables(
                 ["data", "designation"],
                 "designation is nonempty text: the culture's own term for the kind of polity this is",
             );
-        else if (!headwords(fm) && !(culture && headwords(culture.fm)))
+        else if (
+            !headwords(fm) &&
+            (!cultureValue || culture) &&
+            !(culture && headwords(culture.fm))
+        )
             report(
-                "settlement.designation",
+                "settlement.designation-unresolved",
                 "settlement field",
                 ["data", "designation"],
                 `designation \`${text(designation)}\` is a headword in neither this polity's \`data.glossary\` nor its culture's; add an entry for it to ${
@@ -1281,7 +1279,7 @@ export function checkSettlementTables(
 /**
  * Fail publishing before invalid settlement facts become output.
  * @param {object[]} records - Indexed notes.
- * @param {{fileOf?: Function, foreignIndex?: Map<string, object>, foreignStubs?: Map<string, object>, rawOf?: Function, config?: object, exceptionTracker?: import("./diagnostic-rules.mjs").ExceptionTracker}} [options] - Source, configuration, dependency and exception access.
+ * @param {{fileOf?: Function, foreignIndex?: Map<string, object>, foreignStubs?: Map<string, object>, rawOf?: Function, config?: object, exceptionTracker?: import("./diagnostic-rules.mjs").ExceptionTracker, settlementWarnings?: Set<string>}} [options] - Source, configuration, dependency and exception access.
  * @returns {void}
  */
 export function assertSettlementRecords(
@@ -1293,6 +1291,7 @@ export function assertSettlementRecords(
         rawOf,
         config,
         exceptionTracker,
+        settlementWarnings,
     } = {},
 ) {
     assertSiteRecords(records, {
@@ -1440,7 +1439,21 @@ export function assertSettlementRecords(
             ),
         ];
     });
-    for (const finding of findings) if (finding.severity === "warning") emitDiagnostic(finding);
+    for (const finding of findings) {
+        if (finding.severity !== "warning") continue;
+        if (settlementWarnings) {
+            const key = JSON.stringify([
+                finding.file,
+                finding.line,
+                finding.column,
+                finding.rule,
+                finding.message,
+            ]);
+            if (settlementWarnings.has(key)) continue;
+            settlementWarnings.add(key);
+        }
+        emitDiagnostic(finding);
+    }
     const errors = findings.filter((finding) => finding.severity === "error");
     if (errors.length)
         throw Object.assign(new Error(errors.map(formatDiagnostic).join("\n")), {
@@ -1564,6 +1577,10 @@ export function settlementMarkdown(
         !value ? ""
         : corpus.keyOf(value) ? link(value)
         : `[${escape(value)}]{.name}`;
+    const location = (value) => {
+        const target = corpus.resolve(value, "place");
+        return target?.fm.type === "place" ? link(target.key) : escape(ref(value));
+    };
     const label = (value) =>
         value == null ? "None" : String(value).replace(/\b\w/g, (c) => c.toUpperCase());
     const columns = SETTLEMENT_COLUMNS.map((c) => c.name);
@@ -1573,7 +1590,7 @@ export function settlementMarkdown(
             `| ${[
                 row.noted ? link(row.settlement) : `[${escape(row.settlement)}]{.name}`,
                 named(row.polity),
-                row.location ? link(referenceValue(row.location)) : "",
+                row.location ? location(referenceValue(row.location)) : "",
                 row.type ? label(row.type) : "",
                 label(row.fortification),
                 label(row.stronghold),

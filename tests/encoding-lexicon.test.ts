@@ -1,4 +1,7 @@
+// This file is part of HeroicLands.
+// Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
 // SPDX-License-Identifier: GPL-3.0-or-later
+
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -169,6 +172,7 @@ describe("authored native entry validation", () => {
             expect.objectContaining({
                 file: config.configFile,
                 line: 2,
+                severity: "warning",
                 message: expect.stringMatching(/names no language note/),
             }),
         ]);

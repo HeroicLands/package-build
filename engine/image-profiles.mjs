@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -136,10 +129,9 @@ export function selectForProfile(entries, profile, aiOf) {
 /**
  * Select the masters one profile admits.
  *
- * A master bound to a pinned index takes its AI status from the index row; any
- * other master takes it from its own embedded record.
+ * A master takes its AI status from its own embedded record.
  *
- * @param {Map<string, {record: object, indexed?: {ai?: unknown}}>} masters -
+ * @param {Map<string, {record: object}>} masters -
  *   Collected masters, by key.
  * @param {Readonly<ImageProfile>|string} profile - The profile, or its name.
  * @returns {Map<string, object>} The admitted masters, in their given order.
@@ -147,8 +139,6 @@ export function selectForProfile(entries, profile, aiOf) {
 export function selectMastersForProfile(masters, profile) {
     const chosen = typeof profile === "string" ? imageProfile(profile) : profile;
     return new Map(
-        [...masters].filter(([, master]) =>
-            profileAdmits(chosen, master.indexed ? master.indexed.ai : provenanceAi(master.record)),
-        ),
+        [...masters].filter(([, master]) => profileAdmits(chosen, provenanceAi(master.record))),
     );
 }

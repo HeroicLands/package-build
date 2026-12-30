@@ -1,5 +1,6 @@
 /*
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -11,7 +12,7 @@ import { checkCompositionSources } from "../engine/art-composition.mjs";
 describe("artwork diagnostic rules", () => {
     it("declares each rule once and registers separate composition failures", () => {
         const registry = createDiagnosticRuleRegistry(ART_DIAGNOSTIC_RULES);
-        expect(registry.list()).toHaveLength(8);
+        expect(registry.list()).toHaveLength(5);
         expect(registry.has("art.composition-component-missing")).toBe(true);
         expect(registry.has("art.composition-component-duplicate")).toBe(true);
         expect(registry.has("art.composition-self-reference")).toBe(true);

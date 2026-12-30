@@ -1,4 +1,8 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * This file is part of HeroicLands.
+ * Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
 import { describe, expect, it } from "vitest";
 import { stringify } from "yaml";
@@ -365,13 +369,6 @@ describe("chargen catalogs and tables", () => {
             },
             "chargen.target",
         ],
-        [
-            "missing place",
-            (f: any) => {
-                f.chargen.fm.data.origins[0].place = "missing";
-            },
-            "chargen.unresolved",
-        ],
     ])("reports %s without publishing partial tables", (_label, change, rule) => {
         const f = fixture();
         (change as Function)(f);
@@ -379,6 +376,30 @@ describe("chargen catalogs and tables", () => {
         expect(result.findings.map((finding: any) => finding.rule)).toContain(rule);
         expect(result.rows).toEqual([]);
         expect(result.tables).toEqual([]);
+    });
+
+    it("omits weighted and conditional tables that depend on an unavailable origin", () => {
+        const f = fixture();
+        f.chargen.fm.data.origins[0].place = "missing";
+        f.chargen.fm.data.tables[0].die = 20;
+        f.chargen.fm.data.tables[0].purpose = "population";
+        f.chargen.fm.data.tables[0].rows[0].weight = 20;
+        const result = normalizeChargen(f.chargen, f.options);
+        expect(result.findings.map((finding: any) => finding.rule)).toEqual(["chargen.unresolved"]);
+        expect(result.origins).toEqual([]);
+        expect(result.tables).toEqual([]);
+        expect(result.rows).toEqual([]);
+    });
+
+    it("withholds malformed output even when another reference is unavailable", () => {
+        const f = fixture();
+        f.chargen.fm.data.guide = "missing";
+        f.chargen.fm.data.tables[2].rows[0].weight = -1;
+        const result = normalizeChargen(f.chargen, f.options);
+        expect(result.findings.map((finding: any) => finding.rule)).toContain("chargen.unresolved");
+        expect(result.findings.map((finding: any) => finding.rule)).toContain("chargen.weight");
+        expect(result.tables).toEqual([]);
+        expect(result.rows).toEqual([]);
     });
 
     it("locates bad weights at the authored field", () => {
@@ -460,6 +481,20 @@ describe("chargen catalogs and tables", () => {
         expect(
             checkChargen(f.chargen, f.options).some((n: any) => n.rule === "chargen.visibility"),
         ).toBe(true);
+    });
+
+    it("accepts a racial guide as its guide", () => {
+        const f = fixture();
+        f.guide.fm.subType = "racialguide";
+        expect(checkChargen(f.chargen, f.options)).toEqual([]);
+    });
+
+    it("refuses a guide that is neither a setting guide nor a racial guide", () => {
+        const f = fixture();
+        f.guide.fm.subType = "concept";
+        const findings = checkChargen(f.chargen, f.options);
+        expect(findings.map((n: any) => n.rule)).toEqual(["chargen.target"]);
+        expect(findings[0].message).toContain("doc/settingguide or doc/racialguide");
     });
 
     it("requires a resolver before publishing joined data", () => {

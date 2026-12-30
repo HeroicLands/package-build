@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -41,8 +34,10 @@ import YAML from "yaml";
 import { isAddressSegment } from "./address-charset.mjs";
 import { readCanonicalKey } from "./address.mjs";
 import { parseMasterReference } from "./art-master-identity.mjs";
+import { encodingAddress } from "./encoding-notes.mjs";
 import { IMAGE_PROFILE_NAMES } from "./image-profiles.mjs";
 import { MAX_LONG_EDGE, MIN_LONG_EDGE } from "./image-sizes.mjs";
+import { referenceSeverity } from "./reference-warnings.mjs";
 
 /** The extensions a recipe file may have. */
 const RECIPE_EXTENSIONS = new Set([".yaml", ".yml", ".json"]);
@@ -145,7 +140,7 @@ const PLAIN_PLACEHOLDERS = Object.freeze(["output", "width", "height", "profile"
  *
  * @typedef {object} RecipeFinding
  * @property {string} file - The recipe file, or the directory read.
- * @property {"error"} severity - Always `error`.
+ * @property {"error"|"warning"} severity - The finding severity.
  * @property {string} rule - The `image-recipe.*` rule code.
  * @property {string} message - What is wrong, with the recipe's address when known.
  * @property {string} [address] - The recipe's address, when it has one.
@@ -366,7 +361,7 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
     const add = (rule, message) =>
         findings.push({
             file,
-            severity: "error",
+            severity: referenceSeverity(rule),
             rule,
             message: address ? `${address}: ${message}` : message,
             ...(address ? { address } : {}),
@@ -484,6 +479,16 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
             );
     }
 
+    const readEncoding = (input, label) => {
+        const key =
+            input === undefined || typeof input === "string" ?
+                encodingAddress(input, contentPackage ?? readCanonicalKey(address)?.package)
+            :   undefined;
+        if (!key)
+            invalid(`${label}.encoding`, "must be an encoding document's address, or `default`");
+        return key ?? "default";
+    };
+
     const format = value.format ?? "webp";
     if (!RECIPE_FORMATS.includes(format))
         invalid("format", `must be one of: ${RECIPE_FORMATS.join(", ")}`);
@@ -559,6 +564,7 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
     } else {
         const script = value.script === undefined ? undefined : mapping(value.script, "script");
         const inputs = {};
+        const inputNames = new Set();
         const fonts = [];
         if (value.inputs !== undefined) {
             const declared = mapping(value.inputs, "inputs");
@@ -570,6 +576,7 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
                     );
                     continue;
                 }
+                inputNames.add(inputName);
                 const checked = insidePath(file_, `inputs.${inputName}`);
                 if (checked !== undefined) inputs[inputName] = checked;
             }
@@ -606,7 +613,7 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
                     for (const [, kindName, argument] of arg.matchAll(PLACEHOLDER)) {
                         const known =
                             argument === undefined ? PLAIN_PLACEHOLDERS.includes(kindName)
-                            : kindName === "input" ? Object.hasOwn(inputs, argument)
+                            : kindName === "input" ? inputNames.has(argument)
                             : kindName === "font" ? fonts.includes(argument)
                             : false;
                         if (!known)
@@ -647,10 +654,7 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
             if (typeof layer.font === "string" && NAME.test(layer.font)) text.font = layer.font;
             else invalid(`${label}.font`, "must be a face slug");
         }
-        if (layer.encoding !== undefined && (typeof layer.encoding !== "string" || !layer.encoding))
-            invalid(`${label}.encoding`, "must be an encoding document's address, or `default`");
-        text.encoding =
-            typeof layer.encoding === "string" && layer.encoding ? layer.encoding : "default";
+        text.encoding = readEncoding(layer.encoding, label);
         if (layer.lines !== undefined) {
             const lines = [];
             if (!Array.isArray(layer.lines) || layer.lines.length === 0)
@@ -977,9 +981,7 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
             if (typeof box.font === "string" && NAME.test(box.font)) seal.font = box.font;
             else invalid(`${label}.font`, "must be a face slug");
         }
-        if (box.encoding !== undefined && (typeof box.encoding !== "string" || !box.encoding))
-            invalid(`${label}.encoding`, "must be an encoding document's address, or `default`");
-        seal.encoding = typeof box.encoding === "string" && box.encoding ? box.encoding : "default";
+        seal.encoding = readEncoding(box.encoding, label);
         if (box.text !== undefined && box.codes !== undefined)
             invalid(label, "takes `text` or `codes`, not both");
         else if (box.text === undefined && box.codes === undefined)

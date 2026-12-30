@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -52,7 +45,7 @@ import { readCanonicalKey, renderAddress } from "./address.mjs";
 import { hasMasterSource } from "./art-source.mjs";
 import { alternativeProblem } from "./art-alternatives.mjs";
 import { isAssetRecord } from "./index-records.mjs";
-import { ASSETS_SEGMENT, resolvePathname, servedPackages } from "./pathnames.mjs";
+import { ASSETS_SEGMENT, resolvePathname } from "./pathnames.mjs";
 import { deployedAssetPath, exclusionReason, standInAddress } from "./asset-shipping.mjs";
 
 /**
@@ -65,11 +58,13 @@ const EMBEDDED_COLLECTIONS = Object.freeze({
     Item: Object.freeze({ effects: "ActiveEffect" }),
     JournalEntry: Object.freeze({ pages: "JournalEntryPage" }),
     RollTable: Object.freeze({ results: "TableResult" }),
+    Scene: Object.freeze({ tokens: "Token", tiles: "Tile", levels: "Level", notes: "Note" }),
     Adventure: Object.freeze({
         actors: "Actor",
         items: "Item",
         journal: "JournalEntry",
         tables: "RollTable",
+        scenes: "Scene",
         macros: "Macro",
     }),
 });
@@ -97,6 +92,16 @@ export const ASSET_PATH_FIELDS = Object.freeze({
         { holder: ["prototypeToken"], field: ["texture", "src"] },
     ]),
     Item: Object.freeze([{ holder: [], field: ["img"] }]),
+    Scene: Object.freeze([
+        { holder: [], field: ["thumb"] },
+        { holder: [], field: ["src"] },
+        { holder: ["background"], field: ["src"] },
+        { holder: ["foreground"], field: ["src"] },
+    ]),
+    Token: Object.freeze([{ holder: ["texture"], field: ["src"] }]),
+    Tile: Object.freeze([{ holder: ["texture"], field: ["src"] }]),
+    Note: Object.freeze([{ holder: ["texture"], field: ["src"] }]),
+    Level: Object.freeze([{ holder: ["background"], field: ["src"] }]),
     ActiveEffect: Object.freeze([{ holder: [], field: ["img"] }]),
     Macro: Object.freeze([{ holder: [], field: ["img"] }]),
     RollTable: Object.freeze([{ holder: [], field: ["img"] }]),
@@ -112,8 +117,6 @@ export const ASSET_PATH_FIELDS = Object.freeze({
  * @typedef {object} AssetReferenceEntry
  * @property {string} address - The canonical address.
  * @property {string} package - The content package its address names.
- * @property {string} shipper - The package whose install holds it: the package
- *   being built for one of its picture packages, otherwise `package`.
  * @property {string} type - `icon` or `image`.
  * @property {string} foundry - Its path in a Foundry install.
  * @property {boolean} shipped - Whether its package ships it.
@@ -144,8 +147,6 @@ export function assetReferenceLookup(linkIndex, config) {
         ...(linkIndex?.assets?.entries() ?? []),
     ];
     const records = new Map(entries);
-    const served = servedPackages(config);
-    const local = new Set(linkIndex?.assets?.keys() ?? []);
     for (const [key, record] of entries) {
         if (!isAssetRecord(record) || !record.package) continue;
         if (deployedAssetPath(record) === undefined) continue;
@@ -162,7 +163,6 @@ export function assetReferenceLookup(linkIndex, config) {
         const entry = {
             address: key,
             package: record.package,
-            shipper: served.has(record.package) ? config.contentPackage : record.package,
             type: record.type,
             foundry: forms.foundry,
             requiresAlternative:
@@ -179,16 +179,13 @@ export function assetReferenceLookup(linkIndex, config) {
                 ) ?
                     alternativeProblem({ ...record, address: { canonical: key } }, records, config)
                 :   "",
-            // Additions are this package's own, and cover the picture packages
-            // it serves: a dependency's list is its own. A picture-package
-            // picture ships only when this build holds its master.
+            // Additions are this package's own: a dependency's list is its own.
             shipped:
-                (!served.has(record.package) ||
-                    record.package === config.contentPackage ||
-                    local.has(key)) &&
                 exclusionReason(
                     record,
-                    served.has(record.package) ? (config.packageBuild?.shippingLicenses ?? []) : [],
+                    record.package === config.contentPackage ?
+                        (config.packageBuild?.shippingLicenses ?? [])
+                    :   [],
                 ) === "",
         };
         byPath.set(entry.foundry, entry);
@@ -202,9 +199,9 @@ export function assetReferenceLookup(linkIndex, config) {
  *
  * @param {string} value - A compiled path.
  * @param {{byPath: Map<string, AssetReferenceEntry>, byAddress: Map<string, AssetReferenceEntry>}} lookup
- * @param {(message: string, rule: string) => void} report - Called once per excluded asset
+ * @param {(message: string, rule: string, address: string) => void} report - Called once per excluded asset
  *   with no stand-in.
- * @returns {{src: string, address: string}|null} `null` for a path naming no
+ * @returns {{src: string|null, address: string}|null} `null` for a path naming no
  *   asset.
  */
 function resolveReference(value, lookup, report) {
@@ -216,22 +213,25 @@ function resolveReference(value, lookup, report) {
         if (!entry.alternativeProblem && replacement?.shipped)
             return { src: replacement.foundry, address: entry.address };
         report(
-            entry.alternativeProblem ||
-                `nonAiAlternative ${entry.alternative} has no shipped Foundry path; supply its declared package and indexed image or icon`,
+            `\`${entry.address}\`: ` +
+                (entry.alternativeProblem ||
+                    `nonAiAlternative ${entry.alternative} has no shipped Foundry path; supply its declared package and indexed image or icon`),
             "compile.asset-alternative-unshipped",
+            entry.address,
         );
-        return { src: value, address: entry.address };
+        return { src: null, address: entry.address };
     }
-    const standIn = lookup.byAddress.get(standInAddress(entry.shipper, entry.type));
+    const standIn = lookup.byAddress.get(standInAddress(entry.package, entry.type));
     if (standIn?.shipped) return { src: standIn.foundry, address: entry.address };
     report(
-        `\`${entry.address}\` is not shipped in the \`${entry.shipper}\` package, and that ` +
-            `package has no shipped stand-in \`${standInAddress(entry.shipper, entry.type)}\` ` +
+        `\`${entry.address}\` is not shipped in the \`${entry.package}\` package, and that ` +
+            `package has no shipped stand-in \`${standInAddress(entry.package, entry.type)}\` ` +
             "to draw in its place — add a human-made `missing` picture under its " +
             `${entry.type === "icon" ? "icons" : "images"}/ root, licensed to ship`,
         "compile.asset-stand-in-missing",
+        entry.address,
     );
-    return { src: value, address: entry.address };
+    return { src: null, address: entry.address };
 }
 
 /**
@@ -291,25 +291,27 @@ function flagAddress(holder, system, field, address) {
 const IMG_TAG = /<img\b[^>]*>/gi;
 
 /** The `src` attribute inside a tag. */
-const SRC_ATTRIBUTE = /(\ssrc\s*=\s*)(["'])(.*?)\2/i;
+const SRC_ATTRIBUTE = /(\ssrc\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
 
 /**
  * Mark every `<img>` in one HTML string with its asset's address.
  *
  * @param {string} html
  * @param {Parameters<typeof resolveReference>[1]} lookup
- * @param {(message: string, rule: string) => void} report
+ * @param {(message: string, rule: string, address: string) => void} report
  * @returns {string} The HTML, every asset `<img>` carrying `data-asset`.
  */
 export function annotateHtml(html, lookup, report) {
-    if (typeof html !== "string" || !html.includes("<img")) return html;
+    if (typeof html !== "string" || !/<img\b/i.test(html)) return html;
     return html.replace(IMG_TAG, (tag) => {
-        if (/\sdata-asset\s*=/i.test(tag)) return tag;
         const src = tag.match(SRC_ATTRIBUTE);
         if (!src) return tag;
-        const resolved = resolveReference(src[3], lookup, report);
+        const resolved = resolveReference(src[2] ?? src[3] ?? src[4], lookup, report);
         if (!resolved) return tag;
-        const rewritten = tag.replace(SRC_ATTRIBUTE, `$1$2${resolved.src}$2`);
+        if (resolved.src === null) return "";
+        if (/\sdata-asset\s*=/i.test(tag))
+            return tag.replace(SRC_ATTRIBUTE, () => `${src[1]}"${resolved.src}"`);
+        const rewritten = tag.replace(SRC_ATTRIBUTE, () => `${src[1]}"${resolved.src}"`);
         const close = rewritten.endsWith("/>") ? "/>" : ">";
         const body = rewritten.slice(0, -close.length).replace(/\s+$/, "");
         return `${body} data-asset="${resolved.address}"${close === "/>" ? " />" : ">"}`;
@@ -321,7 +323,7 @@ export function annotateHtml(html, lookup, report) {
  *
  * @param {any} value
  * @param {Parameters<typeof resolveReference>[1]} lookup
- * @param {(message: string, rule: string) => void} report
+ * @param {(message: string, rule: string, address: string) => void} report
  */
 function annotateStrings(value, lookup, report) {
     if (Array.isArray(value)) {
@@ -353,7 +355,7 @@ function annotateStrings(value, lookup, report) {
  * @param {string} documentType
  * @param {string|null|undefined} system
  * @param {Parameters<typeof resolveReference>[1]} lookup
- * @param {(message: string, rule: string) => void} report
+ * @param {(message: string, rule: string, address: string) => void} report
  */
 function annotateFields(doc, documentType, system, lookup, report) {
     if (doc == null || typeof doc !== "object") return;
@@ -365,7 +367,10 @@ function annotateFields(doc, documentType, system, lookup, report) {
         if (typeof value !== "string" || !value) continue;
         const resolved = resolveReference(value, lookup, report);
         if (!resolved) continue;
-        setPath(holder, field, resolved.src);
+        if (resolved.src === null) {
+            const parent = getPath(holder, field.slice(0, -1));
+            delete parent[field[field.length - 1]];
+        } else setPath(holder, field, resolved.src);
         if (system) flagAddress(holder, system, field, resolved.address);
     }
     for (const [key, childType] of Object.entries(EMBEDDED_COLLECTIONS[documentType] ?? {})) {
@@ -386,7 +391,7 @@ function annotateFields(doc, documentType, system, lookup, report) {
  *   {@link assetReferenceLookup}.
  * @param {string|null|undefined} opts.system - The flag scope; no flag is
  *   written without one.
- * @param {(message: string, rule: string) => void} opts.report - Receives each finding.
+ * @param {(message: string, rule: string, address: string) => void} opts.report - Receives each finding.
  * @returns {Record<string, any>} `doc`.
  */
 export function annotateAssetReferences(doc, documentType, { lookup, system, report }) {

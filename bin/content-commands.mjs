@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -142,6 +135,11 @@ import {
     isAssetRecord,
 } from "../engine/content-index.mjs";
 import {
+    CHECK_BUILD_MARKER,
+    clearCheckBuildMarker,
+    writeCheckBuildMarker,
+} from "../engine/check-build.mjs";
+import {
     buildSite,
     gatesFailed,
     siteBuildFailed,
@@ -260,6 +258,7 @@ prefix.apply(log, {
 });
 
 const CONTENT_SESSION = Symbol("content session");
+const OWNED_CONTENT_SESSION = Symbol("owned content session");
 const EXCEPTION_LINT_STAGE = Symbol("exception lint stage");
 const EXCEPTION_LINK_STAGE = Symbol("exception link stage");
 const EXCEPTION_ABORTS = Symbol("aborted exception stages");
@@ -679,7 +678,12 @@ function withBodyPreflight(
                         process.exitCode = 1;
                         return;
                     }
-                    if (session) next = { ...argv, [CONTENT_SESSION]: session };
+                    if (session)
+                        next = {
+                            ...argv,
+                            [CONTENT_SESSION]: session,
+                            [OWNED_CONTENT_SESSION]: !!owned,
+                        };
                     if (localRun) next = { ...next, [EXCEPTION_ABORTS]: new Set() };
                 }
                 const result = await handler(next);
@@ -1669,6 +1673,13 @@ function lintCommand() {
                 );
                 const reportedLoaders = new Set();
                 const diagnosticRules = createPackageDiagnosticRuleRegistry();
+                const indexedChargenWarnings = new Set(
+                    (session.warnings ?? [])
+                        .filter((finding) => finding.rule === "chargen.unresolved")
+                        .map((finding) =>
+                            JSON.stringify([finding.file, finding.line, finding.message]),
+                        ),
+                );
                 const frontmatterFindings = new Set(frontmatter.findings);
                 const findings = [
                     ...index.notes.flatMap((note) =>
@@ -1697,7 +1708,13 @@ function lintCommand() {
                             finding.rule !== "content.note-shortcode" ||
                             !reportedShortcodes.has(path.resolve(finding.file)),
                     ),
-                    ...frontmatter.findings,
+                    ...frontmatter.findings.filter(
+                        (finding) =>
+                            finding.rule !== "chargen.unresolved" ||
+                            !indexedChargenWarnings.has(
+                                JSON.stringify([finding.file, finding.line, finding.message]),
+                            ),
+                    ),
                     ...schemaFindings,
                     ...charsetFindings,
                     ...pathCharset.findings,
@@ -1719,6 +1736,17 @@ function lintCommand() {
                         stage.suppress({ rule: one.rule, address: one.address })
                     )
                         return false;
+                    if (one.severity === "warning" && one.rule?.startsWith("settlement.")) {
+                        const settlementKey = JSON.stringify([
+                            one.file,
+                            one.line,
+                            one.column,
+                            one.rule,
+                            one.message,
+                        ]);
+                        if (session.settlementWarnings.has(settlementKey)) return false;
+                        session.settlementWarnings.add(settlementKey);
+                    }
                     const key = JSON.stringify([one.file, one.line, one.column, one.message]);
                     if (!loaderLocations.has(key)) return true;
                     if (reportedLoaders.has(key)) return false;
@@ -1927,7 +1955,8 @@ function contentCommand() {
             yargs
                 .command(withIndexPreflight(contentRunCommand()))
                 .command(contentBuildCommand())
-                .demandCommand(1, "Choose content run or content build."),
+                .command(contentCheckCommand())
+                .demandCommand(1, "Choose content run, content build or content check."),
         handler: () => {},
     };
 }
@@ -2219,192 +2248,255 @@ function contentBuildCommand() {
                         {}
                     :   { sqlTimingsFile: argv.sqlTimingsFile }),
                 });
-            const timings = createContentTimings();
-            const sqlTimings = sqlTimingsRequested(argv) ? createSqlTimings() : undefined;
-            let sqlTimingsDestination;
-            let session;
-            let packaging;
-            const shared = {
-                ...argv,
-                references: true,
-                [PREPARATION_REPORTED]: true,
-                [REPORTED_FAILURES]: new Set(),
-                [EXCEPTION_ABORTS]: new Set(),
-            };
-            const fail = (error) => {
-                reportContentFailure(error, shared);
+            return runContentBuild(argv, { check: false });
+        },
+    };
+}
+
+/** Run the complete content build with selected SQL, and stamp its output. */
+function contentCheckCommand() {
+    return {
+        command: "check",
+        describe:
+            "Run the complete content build with SQL limited to selected notes, and mark the output as a check build",
+        builder: (yargs) =>
+            yargs
+                .option("calendaria-version", {
+                    type: "string",
+                    demandOption: true,
+                    describe: "Calendaria import format version",
+                })
+                .option("notes", {
+                    type: "string",
+                    array: true,
+                    requiresArg: true,
+                    describe:
+                        "Answer SQL fences, inline queries and event views for these note files; all notes are checked and compiled",
+                })
+                .check((argv) => {
+                    if (!/^\d+\.\d+\.\d+$/.test(argv.calendariaVersion))
+                        throw new Error("--calendaria-version requires a version such as 1.4.2");
+                    return true;
+                }),
+        handler: (argv) => runContentBuild(argv, { check: true }),
+    };
+}
+
+/** The exception stages a check build finishes: every stage but `sql`, whose rules need answered tables. */
+const CHECK_BUILD_STAGES = Object.freeze(PIPELINE_STAGES.filter((stage) => stage !== "sql"));
+
+/**
+ * Run the complete content build in one live session.
+ *
+ * A check build is the same build in the `skip` SQL mode. Only the files
+ * named by `--notes` have their SQL answered. Every skipped fence becomes
+ * a placeholder line. It stamps the package's `build/`
+ * directory and the content index directory with `CHECK-BUILD`, which
+ * `release` and `deploy` refuse. A complete build removes the stamp.
+ *
+ * @param {Record<string|symbol, any>} argv - Parsed command arguments.
+ * @param {{check: boolean}} options - Whether this is a check build.
+ * @returns {Promise<void>}
+ */
+async function runContentBuild(argv, { check }) {
+    const timings = createContentTimings();
+    const sqlTimings = !check && sqlTimingsRequested(argv) ? createSqlTimings() : undefined;
+    let sqlTimingsDestination;
+    let session;
+    let packaging;
+    const shared = {
+        ...argv,
+        references: true,
+        [PREPARATION_REPORTED]: true,
+        [REPORTED_FAILURES]: new Set(),
+        [EXCEPTION_ABORTS]: new Set(),
+    };
+    const fail = (error) => {
+        reportContentFailure(error, shared);
+        process.exitCode = 1;
+    };
+    try {
+        const config = loadPackConfig();
+        const coordinated = process.env.PACKAGE_BUILD_EXCEPTION_STAGE === "content";
+        if (coordinated && typeof process.send !== "function")
+            throw new Error("coordinated content requires an IPC channel");
+        if (coordinated && check)
+            throw new Error("content check cannot run inside a coordinated exception run");
+        const exceptionRun =
+            config.exceptions?.length || coordinated ?
+                createExceptionRun({
+                    runId:
+                        coordinated ?
+                            process.env.PACKAGE_BUILD_EXCEPTION_RUN_ID
+                        :   createExceptionRunId(),
+                    contentPackage: config.contentPackage,
+                    entries: config.exceptions ?? [],
+                    stages: [...PIPELINE_STAGES],
+                    externalRules: configuredGuardRules(config),
+                })
+            :   undefined;
+        const lintExceptionStage = exceptionRun?.stage("lint");
+        const compileExceptionStage = exceptionRun?.stage("compile");
+        const indexExceptionStage = exceptionRun?.stage("index");
+        const sqlExceptionStage = exceptionRun?.stage("sql");
+        const linkExceptionStage = exceptionRun?.stage("links");
+        if (lintExceptionStage) shared[EXCEPTION_LINT_STAGE] = lintExceptionStage;
+        if (linkExceptionStage) shared[EXCEPTION_LINK_STAGE] = linkExceptionStage;
+        const marker = path.join(config.paths.contentIndex, ".publication-ready");
+        packaging = loadPackageBuildConfig();
+        const checked = contentBuildOutputs(config, packaging, {
+            sqlTimingsFile: argv.sqlTimingsFile,
+        });
+        const outputs = checked.clear;
+        sqlTimingsDestination = checked.sqlTimingsFile;
+        session = await createContentSession({
+            config,
+            timings,
+            trackChanges: true,
+            sqlTimings,
+            exceptionStage: compileExceptionStage,
+            indexExceptionStage,
+            sqlExceptionStage,
+            sqlMode: check ? "skip" : "answer",
+            sqlNotes: check ? argv.notes : undefined,
+        });
+        if (config.art?.archives?.length && session.problems.length)
+            throw Object.assign(new Error("Content preparation failed"), {
+                findings: session.problems,
+            });
+        fs.rmSync(marker, { force: true });
+        // The stamp goes down before any output is replaced, so a
+        // check build that fails part way still leaves stamped output.
+        const buildDir = path.join(config.rootDir, "build");
+        if (check) writeCheckBuildMarker(buildDir, config.contentPackage);
+        for (const output of outputs) fs.rmSync(output, { recursive: true, force: true });
+        if (!check) clearCheckBuildMarker(buildDir);
+        cachedMetadataIndexes(config);
+        shared[CONTENT_SESSION] = session;
+        for (const warning of session.warnings) emitDiagnostic(warning);
+        let prepared = false;
+        const reportedProblems = new Set();
+        try {
+            assertCompendiumOperation(config, "compile");
+            await session.prepare(["index"]);
+            prepared = true;
+        } catch (error) {
+            if (error.findings) {
+                for (const finding of error.findings) {
+                    emitDiagnostic(finding);
+                    reportedProblems.add(finding);
+                }
+                shared[REPORTED_FAILURES].add(error);
                 process.exitCode = 1;
-            };
+            } else fail(error);
+        }
+        for (const problem of session.problems) {
+            if (!reportedProblems.has(problem)) emitDiagnostic(problem);
+            process.exitCode = 1;
+        }
+        let staged = false;
+        if (
+            prepared &&
+            (await timings.measure("index publication", () =>
+                contentIndexCommand().handler(shared),
+            ))
+        ) {
+            fs.writeFileSync(marker, `${config.contentPackage}\n`);
             try {
-                const config = loadPackConfig();
-                const coordinated = process.env.PACKAGE_BUILD_EXCEPTION_STAGE === "content";
-                if (coordinated && typeof process.send !== "function")
-                    throw new Error("coordinated content requires an IPC channel");
-                const exceptionRun =
-                    config.exceptions?.length || coordinated ?
-                        createExceptionRun({
-                            runId:
-                                coordinated ?
-                                    process.env.PACKAGE_BUILD_EXCEPTION_RUN_ID
-                                :   createExceptionRunId(),
-                            contentPackage: config.contentPackage,
-                            entries: config.exceptions ?? [],
-                            stages: [...PIPELINE_STAGES],
-                            externalRules: configuredGuardRules(config),
-                        })
-                    :   undefined;
-                const lintExceptionStage = exceptionRun?.stage("lint");
-                const compileExceptionStage = exceptionRun?.stage("compile");
-                const indexExceptionStage = exceptionRun?.stage("index");
-                const sqlExceptionStage = exceptionRun?.stage("sql");
-                const linkExceptionStage = exceptionRun?.stage("links");
-                if (lintExceptionStage) shared[EXCEPTION_LINT_STAGE] = lintExceptionStage;
-                if (linkExceptionStage) shared[EXCEPTION_LINK_STAGE] = linkExceptionStage;
-                const marker = path.join(config.paths.contentIndex, ".publication-ready");
-                packaging = loadPackageBuildConfig();
-                const checked = contentBuildOutputs(config, packaging, {
-                    sqlTimingsFile: argv.sqlTimingsFile,
-                });
-                const outputs = checked.clear;
-                sqlTimingsDestination = checked.sqlTimingsFile;
-                session = await createContentSession({
-                    config,
-                    timings,
-                    trackChanges: true,
-                    sqlTimings,
-                    exceptionStage: compileExceptionStage,
-                    indexExceptionStage,
-                    sqlExceptionStage,
-                });
-                if (config.art?.archives?.length && session.problems.length)
-                    throw Object.assign(new Error("Content preparation failed"), {
-                        findings: session.problems,
+                await timings.measure("calendars", () => {
+                    const result = emitCalendarArtifacts({
+                        config,
+                        calendariaVersion: argv.calendariaVersion,
+                        sources: session.sources,
                     });
+                    log.info(`${result.calendars} calendars emitted (${result.files} files).`);
+                });
+                await timings.measure("assets", () =>
+                    stagePackageBuildAssets({
+                        config: packaging,
+                        packConfig: config,
+                        session,
+                    }),
+                );
+                staged = true;
+            } catch (error) {
+                fail(error);
+            }
+            try {
+                session.assertUnchanged();
+            } catch (error) {
                 fs.rmSync(marker, { force: true });
-                for (const output of outputs) fs.rmSync(output, { recursive: true, force: true });
-                cachedMetadataIndexes(config);
-                shared[CONTENT_SESSION] = session;
-                for (const warning of session.warnings) emitDiagnostic(warning);
-                let prepared = false;
-                const reportedProblems = new Set();
-                try {
-                    assertCompendiumOperation(config, "compile");
-                    await session.prepare(["index"]);
-                    prepared = true;
-                } catch (error) {
-                    if (error.findings) {
-                        for (const finding of error.findings) {
-                            emitDiagnostic(finding);
-                            reportedProblems.add(finding);
-                        }
-                        shared[REPORTED_FAILURES].add(error);
-                        process.exitCode = 1;
-                    } else fail(error);
-                }
-                for (const problem of session.problems) {
-                    if (!reportedProblems.has(problem)) emitDiagnostic(problem);
-                    process.exitCode = 1;
-                }
-                let staged = false;
-                if (
-                    prepared &&
-                    (await timings.measure("index publication", () =>
-                        contentIndexCommand().handler(shared),
-                    ))
-                ) {
-                    fs.writeFileSync(marker, `${config.contentPackage}\n`);
-                    try {
-                        await timings.measure("calendars", () => {
-                            const result = emitCalendarArtifacts({
-                                config,
-                                calendariaVersion: argv.calendariaVersion,
-                                sources: session.sources,
-                            });
-                            log.info(
-                                `${result.calendars} calendars emitted (${result.files} files).`,
-                            );
-                        });
-                        await timings.measure("assets", () =>
-                            stagePackageBuildAssets({
-                                config: packaging,
-                                packConfig: config,
-                                session,
-                            }),
-                        );
-                        staged = true;
-                    } catch (error) {
-                        fail(error);
-                    }
-                    try {
-                        session.assertUnchanged();
-                    } catch (error) {
-                        fs.rmSync(marker, { force: true });
-                        throw error;
-                    }
-                }
-                await timings.measure("validation", () => lintCommand().handler(shared));
-                await timings.measure("links", () => linksCommand().handler(shared));
-                if (staged)
-                    await timings.measure("compile", () =>
-                        packageCommand().handler({ ...shared, action: "compile" }),
-                    );
-                if (exceptionRun) {
-                    const complete = staged && !shared[EXCEPTION_ABORTS].size;
-                    if (complete) finishExceptionStages(exceptionRun, PIPELINE_STAGES);
-                    if (!coordinated) reportExceptionRun(exceptionRun, config);
-                    else if (complete)
-                        for (const name of PIPELINE_STAGES)
-                            await sendExceptionSnapshot(exceptionRun.snapshot(name));
-                }
+                throw error;
+            }
+        }
+        await timings.measure("validation", () => lintCommand().handler(shared));
+        await timings.measure("links", () => linksCommand().handler(shared));
+        if (staged)
+            await timings.measure("compile", () =>
+                packageCommand().handler({ ...shared, action: "compile" }),
+            );
+        if (check) {
+            const sqlSummary =
+                argv.notes?.length ?
+                    "SQL is answered only for explicitly selected notes."
+                :   "SQL tables were not answered.";
+            log.info(
+                `Check build: ${sqlSummary} ${path.relative(process.cwd(), path.join(config.rootDir, "build", CHECK_BUILD_MARKER))} marks the output as not valid for release.`,
+            );
+        }
+        if (exceptionRun) {
+            const complete = staged && !shared[EXCEPTION_ABORTS].size;
+            if (complete)
+                finishExceptionStages(exceptionRun, check ? CHECK_BUILD_STAGES : PIPELINE_STAGES);
+            if (!coordinated) reportExceptionRun(exceptionRun, config);
+            else if (complete)
+                for (const name of PIPELINE_STAGES)
+                    await sendExceptionSnapshot(exceptionRun.snapshot(name));
+        }
+    } catch (error) {
+        if (Array.isArray(error.findings) && error.findings.length) {
+            for (const finding of error.findings) emitDiagnostic(finding);
+            process.exitCode = 1;
+        } else fail(error);
+    } finally {
+        const summary = timings.snapshot();
+        log.info(
+            `Content timings (exclusive): ${Object.entries(summary.stages)
+                .map(([name, ms]) => `${name} ${Number(ms).toFixed(1)} ms`)
+                .join("; ")}; total ${summary.totalMs.toFixed(1)} ms.`,
+        );
+        log.info(
+            `Content work: ${session?.sources.size ?? 0} sources; ${session?.parsed.size ?? 0} parsed notes; ${session?.records.length ?? 0} records; reuse ${JSON.stringify(summary.hits)}; peak RSS ${(process.resourceUsage().maxRSS / 1024).toFixed(1)} MiB.`,
+        );
+        for (const archive of session?.artArchives ?? [])
+            log.info(
+                `Artwork archive ${path.basename(archive.directory)}: ${archive.reused ? "reused" : "created"} in the shared download cache.`,
+            );
+        // A requested file is written only once its destination passed
+        // the output checks.
+        if (sqlTimings && (sqlTimingsDestination || !argv.sqlTimingsFile)) {
+            const report = formatSqlTimingsReport(sqlTimings, { stages: summary.stages });
+            try {
+                if (sqlTimingsDestination) writeSqlTimingsReport(sqlTimingsDestination, report);
+                else process.stderr.write(report);
             } catch (error) {
                 if (Array.isArray(error.findings) && error.findings.length) {
                     for (const finding of error.findings) emitDiagnostic(finding);
                     process.exitCode = 1;
                 } else fail(error);
-            } finally {
-                const summary = timings.snapshot();
-                log.info(
-                    `Content timings (exclusive): ${Object.entries(summary.stages)
-                        .map(([name, ms]) => `${name} ${Number(ms).toFixed(1)} ms`)
-                        .join("; ")}; total ${summary.totalMs.toFixed(1)} ms.`,
-                );
-                log.info(
-                    `Content work: ${session?.sources.size ?? 0} sources; ${session?.parsed.size ?? 0} parsed notes; ${session?.records.length ?? 0} records; reuse ${JSON.stringify(summary.hits)}; peak RSS ${(process.resourceUsage().maxRSS / 1024).toFixed(1)} MiB.`,
-                );
-                for (const archive of session?.artArchives ?? [])
-                    log.info(
-                        `Artwork archive ${path.basename(archive.directory)}: ${archive.reused ? "reused" : "created"} in the shared download cache.`,
-                    );
-                // A requested file is written only once its destination passed
-                // the output checks.
-                if (sqlTimings && (sqlTimingsDestination || !argv.sqlTimingsFile)) {
-                    const report = formatSqlTimingsReport(sqlTimings, { stages: summary.stages });
-                    try {
-                        if (sqlTimingsDestination)
-                            writeSqlTimingsReport(sqlTimingsDestination, report);
-                        else process.stderr.write(report);
-                    } catch (error) {
-                        if (Array.isArray(error.findings) && error.findings.length) {
-                            for (const finding of error.findings) emitDiagnostic(finding);
-                            process.exitCode = 1;
-                        } else fail(error);
-                    }
-                }
-                await session?.dispose();
-                // A configuration that did not load names no prune window to trust.
-                if (packaging) {
-                    try {
-                        const { pruneCacheAfterBuild } = await import("../engine/cache-prune.mjs");
-                        await pruneCacheAfterBuild({ setting: packaging.cachePruneDays, log });
-                    } catch (error) {
-                        log.warn(
-                            `The daily prune of the shared download cache failed: ${error.message}`,
-                        );
-                    }
-                }
             }
-        },
-    };
+        }
+        await session?.dispose();
+        // A configuration that did not load names no prune window to trust.
+        if (packaging) {
+            try {
+                const { pruneCacheAfterBuild } = await import("../engine/cache-prune.mjs");
+                await pruneCacheAfterBuild({ setting: packaging.cachePruneDays, log });
+            } catch (error) {
+                log.warn(`The daily prune of the shared download cache failed: ${error.message}`);
+            }
+        }
+    }
 }
 
 function contentRunCommand() {
@@ -2873,11 +2965,14 @@ function contentIndexCommand() {
                     }));
                 session.assertContext({ config, contentBase });
                 const publication = await session.publication();
+                if (!argv[CONTENT_SESSION] || argv[OWNED_CONTENT_SESSION])
+                    for (const warning of session.warnings ?? []) emitDiagnostic(warning);
                 const { file, notes, bytes, full, draft, stub, dictionary, terms } =
                     session.timings.sync("index emission", () =>
                         emitContentIndex({
                             config,
                             publication,
+                            check: session.sqlMode === "skip",
                             ...(argv.root ? { contentBase: argv.root } : {}),
                             ...(argv.out ? { outDir: argv.out } : {}),
                         }),
@@ -3919,8 +4014,7 @@ async function fetchFromLocalArtifact(config, argv) {
 
 /**
  * `deps fetch` — fill the caches this build resolves other packages through:
- * the **content index** of every declared dependency, the pinned index of
- * every picture package declared under `art.packages`, the **item catalogue**
+ * the **content index** of every declared dependency, the **item catalogue**
  * of those additionally declaring `itemCatalog: true`, the **artwork archives**
  * declared under `art.archives`, and the **site navigation** heroiclands.org
  * publishes, which the site build writes its menu from.
@@ -3951,8 +4045,7 @@ function depsCommand() {
         command: "deps <action>",
         describe:
             "Manage build-time dependencies on other packages: their content indexes, " +
-            "item catalogues, the picture indexes pinned under `art.packages`, the " +
-            "artwork archives declared under `art.archives` and the fonts zip pinned " +
+            "item catalogues, the artwork archives declared under `art.archives` and the fonts zip pinned " +
             "under `fonts`",
         builder: (yargs) => {
             // Required, for the reason `package <action>` is: an optional
@@ -3963,8 +4056,8 @@ function depsCommand() {
                 choices: ["fetch"],
             });
             yargs.epilog(
-                "`deps fetch` also downloads every picture index pinned under `art.packages` " +
-                    "and every artwork archive declared under `art.archives` into the shared " +
+                "`deps fetch` also downloads every artwork archive declared under " +
+                    "`art.archives` into the shared " +
                     "download cache, named by its SHA-256, without extracting it, and the " +
                     "fonts zip pinned under `fonts`, which it extracts into the cache; " +
                     "it refuses one whose SHA-256 differs from its pin, and `--from` fetches " +
@@ -3972,8 +4065,8 @@ function depsCommand() {
                     "read from, an HTTPS origin such as https://git.example.org; unset or empty, " +
                     "it is GitHub. PACKAGE_BUILD_GITHUB_API_TOKEN is the token for GitHub and " +
                     "PACKAGE_BUILD_FORGE_TOKEN the token for a Gitea forge, sent only to URLs on " +
-                    "that forge's own origin. The picture indexes under art.packages and the " +
-                    "fonts zip under fonts are read from their configured URLs, whatever " +
+                    "that forge's own origin. The fonts zip under fonts is read from its " +
+                    "configured URL, whatever " +
                     "PACKAGE_BUILD_FORGE_URL says. " +
                     "PACKAGE_BUILD_FORGE_TOKEN_FILE is separate: it names a private token file " +
                     "for authenticated build mirrors, and a mirror download uses it instead of " +
@@ -3990,20 +4083,16 @@ function depsCommand() {
             yargs.option("id", {
                 describe:
                     "Which declared dependency `--from` supplies. Only needed " +
-                    "when a package declares more than one; picture packages " +
-                    "under `art.packages` do not count.",
+                    "when a package declares more than one.",
                 type: "string",
             });
         },
         handler: async (argv) => {
             try {
                 const config = loadPackConfig();
-                const { fetchArtPackageIndexes } = await import("../engine/art-packages.mjs");
                 const { fetchArtArchives } = await import("../engine/art-archive.mjs");
                 if (argv.from) {
                     await fetchFromLocalArtifact(config, argv);
-                    const pinned = await fetchArtPackageIndexes(config);
-                    if (pinned) log.info(`Fetched ${pinned} picture package index(es).`);
                     const archives = await fetchArtArchives(config);
                     if (archives)
                         log.info(
@@ -4022,8 +4111,6 @@ function depsCommand() {
                 );
                 const indexes = await fetchAllMetadata(config);
                 if (indexes) log.info(`Fetched ${indexes} dependency content index(es).`);
-                const pictures = await fetchArtPackageIndexes(config);
-                if (pictures) log.info(`Fetched ${pictures} picture package index(es).`);
                 const archives = await fetchArtArchives(config);
                 if (archives)
                     log.info(`Expanded ${archives} art archive(s) in the shared download cache.`);
@@ -4031,7 +4118,7 @@ function depsCommand() {
                 if (fonts) log.info("Fetched the pinned fonts.");
                 const count = await fetchAllCatalogs(config);
                 if (count) log.info(`Fetched ${count} dependency catalogue(s).`);
-                if (!indexes && !count && !pictures && !archives && !fonts) {
+                if (!indexes && !count && !archives && !fonts) {
                     // Distinguished from a package declaring nothing at all: a
                     // relationship may still be declared, just narrowed to the
                     // Foundry manifest by `contentIndex: false` — reporting

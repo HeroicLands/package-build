@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -16,8 +9,8 @@
  * `subType: culture`.
  *
  * One declaration serves every type that takes the field. Where a type's
- * subtypes differ on it: setting guides and chargen companions require it,
- * other doc genres refuse it, and a culture note names only itself. {@link checkCultureSubType}
+ * subtypes differ on it: setting guides, racial guides and chargen companions
+ * require it, other doc genres refuse it, and a culture note names only itself. {@link checkCultureSubType}
  * scopes it, because
  * `DataFieldSpec` declares the keys a type accepts and not the subType that may
  * write them.
@@ -41,8 +34,8 @@ export const CULTURE_FIELD = cultureField(checkCultureChoice);
 /** The `lore` subType a culture names, and the one whose culture is itself. */
 const CULTURE_SUBTYPE = "culture";
 
-/** The document subtype for a culture's setting guide. */
-const SETTING_GUIDE_SUBTYPE = "settingguide";
+/** The document subtypes that state the culture they belong to. */
+const CULTURE_DOC_SUBTYPES = Object.freeze(["settingguide", "racialguide", "chargen"]);
 
 /**
  * The Address a `data.culture` value names, read against the defaults of the
@@ -166,8 +159,9 @@ export function checkScenarioCultures(note, { index } = {}) {
 /**
  * Scope `data.culture` to the subtypes that take it.
  *
- * Setting guides and chargen companions must name their culture. A missing
- * value is an error at the `subType:` line. Other doc subtypes refuse the field.
+ * Setting guides, racial guides and chargen companions must name their
+ * culture. A missing value is an error at the `subType:` line. Other doc
+ * subtypes refuse the field.
  *
  * A `lore` note of `subType: culture` is itself the culture. It may omit the
  * field or name itself, in any form the Address parser reads; a value naming any
@@ -198,7 +192,7 @@ export function checkCultureSubType(note, { index } = {}) {
     });
 
     if (type === "doc") {
-        if (subType === SETTING_GUIDE_SUBTYPE || subType === "chargen") {
+        if (CULTURE_DOC_SUBTYPES.includes(subType)) {
             if (written) return [];
             return [
                 {
@@ -209,7 +203,7 @@ export function checkCultureSubType(note, { index } = {}) {
                     severity: "error",
                     rule: "culture.choice-setting-guide-missing",
                     message:
-                        "a setting guide or character creation note must state " +
+                        "a setting guide, racial guide or character creation note must state " +
                         "`data.culture`, naming a culture lore note",
                 },
             ];
@@ -217,8 +211,8 @@ export function checkCultureSubType(note, { index } = {}) {
         if (!written) return [];
         return [
             atKey(
-                `\`data.culture\` is stated by a setting guide or character creation note, and this note's \`subType\` ` +
-                    `is neither \`${SETTING_GUIDE_SUBTYPE}\` nor \`chargen\``,
+                "`data.culture` is stated by a setting guide, racial guide or character creation note, " +
+                    "and this note's `subType` is none of `settingguide`, `racialguide` or `chargen`",
             ),
         ];
     }

@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -34,7 +27,7 @@ import { publicContentRecords } from "./publication-records.mjs";
 import { parseAddress, readCanonicalKey, renderAddress, isAddressTuple } from "./address.mjs";
 import { collectAnchors } from "./anchors.mjs";
 import { keyCaseCollisionDiagnostics } from "./key-case-collisions.mjs";
-import { expandContentTables } from "./content-tables.mjs";
+import { expandContentTables, skippedSqlResult } from "./content-tables.mjs";
 import { NOTE_VOCABULARY, isGmNote, isDraftNote } from "./note-vocabulary.mjs";
 import { encodeAddresses, flattenPublishedAddresses } from "./address-values.mjs";
 import { EVENT_COLUMNS, EVENT_SORT_COLUMNS, eventCalendars, eventRows } from "./event-rows.mjs";
@@ -63,7 +56,7 @@ import { renderDictionary, renderGlossary } from "./dictionary-layout.mjs";
 import { glossaryLanguage } from "./glossary-language.mjs";
 import { languageNotesByCode } from "./note-language.mjs";
 import { lexicalSectionsFor } from "./lexical-sections.mjs";
-import { eventViewSections } from "./event-views.mjs";
+import { EVENT_VIEWS, eventViewSections } from "./event-views.mjs";
 import { appendGeneratedSections, joinSections } from "./generated-sections.mjs";
 import { CURRENCY_TABLE_HEADING, CURRENCY_TABLE_SLUG } from "./currency-terms.mjs";
 import { DEFAULT_SQL_MEMORY_LIMIT } from "./sql-memory-limit.mjs";
@@ -1054,7 +1047,7 @@ function withNameSort(record) {
  * every table selecting over it with nobody deciding, and a build that exits 0
  * and produces the wrong output is the costly kind of failure. Adopting stubs
  * in a given table is a one-word edit an author makes on purpose; the fences
- * that would gain rows are warned about rather than changed.
+ * that are empty and would gain rows are warned about rather than changed.
  *
  * **The columns are asked for rather than assumed.** `union_by_name` infers the
  * union of what the rows carry, so a corpus in which no note carries a tag has
@@ -1794,11 +1787,15 @@ export function renderSqlTable(
  * @param {Map<string, {columnNames: string[], rows: object[]}>} [opts.answered] -
  *   Results already read from `db`, by query text, each exactly what that
  *   query returns; a fence with one of these texts runs no SQL of its own.
- * @param {"every"|"empty"} [opts.stubCheck="every"] - Which authored fences
+ * @param {"every"|"empty"|"empty-including-allowed"} [opts.stubCheck="every"] - Which authored fences
  *   are asked again over the stub-inclusive relation. `every` counts the
  *   stubs each one leaves out. `empty` asks only a fence that selects no
- *   rows and does not allow that, the one case whose finding names the count;
- *   every other fence records `stubsExcluded: 0`.
+ *   rows and does not allow that. `empty-including-allowed` also asks empty
+ *   fences that allow empty results. Other fences record `stubsExcluded: 0`.
+ * @param {boolean} [opts.skip=false] - Run no query: a check build's
+ *   preparation. Each fence that passes its own checks records the skipped
+ *   result {@link module:engine/content-tables.skippedSqlResult}, and `db` may
+ *   be absent.
  * **Keyed by note, then by the directive's ordinal within it** — not by its
  * line. The passes do not agree on what a body is: `walkMarkdownTree` trims it,
  * while the link checker strips the frontmatter fence and leaves the newlines
@@ -1813,7 +1810,7 @@ export function renderSqlTable(
 export async function prepareSqlTables(
     db,
     sources,
-    { linkable, records, pageLanguage, answered, stubCheck = "every" } = {},
+    { linkable, records, pageLanguage, answered, stubCheck = "every", skip = false } = {},
 ) {
     const prepared = new Map();
     if (records) prepared.pageLists = preparePageLists(records, sources);
@@ -1840,6 +1837,7 @@ export async function prepareSqlTables(
     const labelOf = (address) => labels.get(address);
     const languageOf =
         pageLanguage ?? ((_source, frontmatter) => frontmatterLanguage(frontmatter, db));
+    if (skip && db) throw new Error("A skipped SQL preparation runs no query; pass no database");
     for (const { source, markdown, frontmatter, authoredSqlBlocks = Infinity } of sources) {
         const blocks = findSqlBlocks(markdown);
         if (!blocks.length) continue;
@@ -1864,6 +1862,10 @@ export async function prepareSqlTables(
                         column: reference.column,
                         allowEmpty: block.allowEmpty,
                     });
+                    continue;
+                }
+                if (skip) {
+                    forNote.push(skippedSqlResult(block));
                     continue;
                 }
                 db.locate?.(
@@ -1910,15 +1912,15 @@ export async function prepareSqlTables(
                             entryAnchors: false,
                         })
                     :   renderSqlTable(result, options);
-                // How many rows this table would gain from the wider relation,
-                // so a fence that has not adopted stubs says so rather than
-                // quietly listing fewer settlements than the region has.
+                // Count rows gained from stubs when an empty table needs a finding.
                 // Generated event views read entries and events, whose meaning
                 // is identical in both stub contexts.
                 let stubsExcluded = 0;
                 if (
                     ordinal < authoredSqlBlocks &&
-                    (stubCheck === "every" || (result.rows.length === 0 && !block.allowEmpty))
+                    (stubCheck === "every" ||
+                        (result.rows.length === 0 &&
+                            (stubCheck === "empty-including-allowed" || !block.allowEmpty)))
                 ) {
                     db.locate?.(
                         "stubs-excluded",
@@ -2024,6 +2026,27 @@ function frontmatterLanguage(frontmatter, db) {
     return typeof code === "string" ? db.languageNotes?.get(code) : undefined;
 }
 
+/**
+ * The inline scalar SQL a check build leaves unanswered. Each query reads as
+ * the value 0, so the expression around it still renders and arithmetic over
+ * it still succeeds, and no query runs.
+ *
+ * @param {Array<{source: string, markdown: string, frontmatter?: object}>} sources - The bodies to scan.
+ * @returns {Map<string, Map<string, {value: number, skipped: true}>>} Note to query to value.
+ */
+export function skippedInlineSqlExpressions(sources) {
+    const byNote = new Map();
+    for (const { source, markdown, frontmatter } of sources) {
+        const queries = sqlQueriesInMarkdown(markdown, frontmatter);
+        if (queries.length)
+            byNote.set(
+                source,
+                new Map(queries.map((query) => [query, { value: 0, skipped: true }])),
+            );
+    }
+    return byNote;
+}
+
 /** Evaluate scalar SQL calls before synchronous Markdown renderers run. */
 export async function prepareInlineSqlExpressions(db, sources) {
     const byNote = new Map();
@@ -2086,6 +2109,7 @@ export async function prepareInlineSqlExpressions(db, sources) {
  * @param {object} [opts]
  * @param {string|Set<string>} [opts.only] - The note file, or files, to give
  *   sections to; absent, every note.
+ * @param {string|Set<string>} [opts.eventOnly=opts.only] - Restrict event views while retaining the other generated sections.
  * @param {Map<string, object>} [opts.foreignStubs] - Unaddressable dependency records.
  * @param {Map<string, object>} [opts.foreignIndex] - The fetched indexes, whose
  *   places, affiliations and works the lists take in.
@@ -2099,6 +2123,7 @@ export async function prepareInlineSqlExpressions(db, sources) {
  * @param {object[]} [opts.all=records] - Complete records for lexical lineage
  *   traversal through providers outside the surface's audience.
  * @param {import("./diagnostic-rules.mjs").ExceptionTracker | import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] - Shared run-scoped exception participant for the derived sections' findings.
+ * @param {Set<string>} [opts.settlementWarnings] - Warnings already emitted in this session.
  * @returns {Promise<{sections: Map<string, string>, views: Set<string>,
  *   derived: Map<string, Map<string, string>>,
  *   lexical: Map<string, import("./lexical-sections.mjs").LexicalSection[]>,
@@ -2113,6 +2138,7 @@ export async function generatedSectionsFor(
     contentBase,
     {
         only,
+        eventOnly = only,
         foreignIndex,
         foreignStubs,
         config,
@@ -2122,6 +2148,7 @@ export async function generatedSectionsFor(
         audience = "public",
         includeGm = false,
         exceptionTracker,
+        settlementWarnings,
     } = {},
 ) {
     const notes = records.filter((record) => isNoteRecord(record));
@@ -2141,10 +2168,11 @@ export async function generatedSectionsFor(
             audience,
             includeGm,
             exceptionTracker,
+            settlementWarnings,
         });
     const answers = new Map();
     const views =
-        db ? await eventViewSections(db, notes, fileOf, only, answers, config) : new Map();
+        db ? await eventViewSections(db, notes, fileOf, eventOnly, answers, config) : new Map();
     const sections = new Map();
     const declared = new Map();
     for (const file of new Set([...derived.keys(), ...views.keys()])) {
@@ -2370,8 +2398,7 @@ function pageLanguages(records, contentBase) {
 
 /**
  * Each declared dependency's cached index, as {@link openNotesDatabase} attaches
- * them. Empty where none has been fetched. A picture package declared under
- * `art.packages` is not a dependency a query reads, and is not attached.
+ * them. Empty where none has been fetched.
  *
  * @param {object} [config] - Resolved configuration, defaulting to ambient.
  * @returns {Promise<Array<{id: string, file: string}>>} The dependencies.
@@ -2380,10 +2407,28 @@ export async function cachedDependencies(config) {
     try {
         const { cachedMetadataIndexes } = await import("./metadata-index.mjs");
         const { loadPackConfig } = await import("./pack-config.mjs");
-        return cachedMetadataIndexes(config ?? loadPackConfig()).filter((entry) => !entry.picture);
+        return cachedMetadataIndexes(config ?? loadPackConfig());
     } catch {
         return [];
     }
+}
+
+/**
+ * How a preparation treats SQL: `answer` runs every query; `skip` runs only explicitly selected notes.
+ * @typedef {"answer"|"skip"} SqlMode
+ */
+
+/** The SQL modes a preparation accepts. */
+export const SQL_MODES = Object.freeze(["answer", "skip"]);
+
+/**
+ * Refuse an SQL mode other than {@link SQL_MODES}.
+ * @param {unknown} sqlMode - The requested mode.
+ * @returns {void}
+ */
+export function assertSqlMode(sqlMode) {
+    if (!SQL_MODES.includes(/** @type {any} */ (sqlMode)))
+        throw new Error(`Unknown SQL mode: ${String(sqlMode)}; use answer or skip`);
 }
 
 /**
@@ -2431,6 +2476,14 @@ export async function cachedDependencies(config) {
  *   other note's. The queries still read the whole corpus.
  * @param {ReturnType<typeof import("./sql-timings.mjs").createSqlTimings>} [opts.sqlTimings] - Per-query SQL accounting.
  * @param {import("./diagnostic-rules.mjs").ExceptionTracker | import("./exception-run.mjs").ExceptionStage} [opts.exceptionTracker] - Shared run-scoped exception participant for the generated sections' findings.
+ * @param {Set<string>} [opts.settlementWarnings] - Warnings already emitted in this session.
+ * @param {SqlMode} [opts.sqlMode="answer"] - `answer` runs every query.
+ *   `skip` without `sqlNotes` is a check build's preparation: no database is opened, no fence or
+ *   inline query is answered and no event view is generated. Each fence that
+ *   passes its own checks records the skipped result, each inline query reads
+ *   as 0, and the generated sections and page lists are prepared as usual.
+ *   The result carries `sqlMode: "skip"`.
+ * @param {readonly string[]} [opts.sqlNotes] - In `skip` mode, answer SQL for these note files, resolved against the working directory. Other notes retain skipped results and their non-SQL sections. Queries read the complete audience corpus.
  * @returns {Promise<Map<string, object[]>|undefined>} Results by note path,
  *   carrying `inline` and `pageLists` beside them, or nothing when the tree
  *   holds no such directive and no note is given a generated section. Private generated
@@ -2452,8 +2505,19 @@ export async function prepareTreeSqlTables(
         only,
         sqlTimings,
         exceptionTracker,
+        settlementWarnings,
+        sqlMode = "answer",
+        sqlNotes,
     } = {},
 ) {
+    assertSqlMode(sqlMode);
+    if (sqlNotes !== undefined && sqlMode !== "skip")
+        throw new Error("sqlNotes requires sqlMode: skip");
+    const selected =
+        sqlMode === "skip" ?
+            new Set((sqlNotes ?? []).map((file) => path.resolve(file)))
+        :   undefined;
+    const answersNote = (file) => !outsideOnly(selected, file);
     // Imported here rather than at module scope: the index reaches the pack
     // compilers through `manifest-emit` → `journals`, so a static import from a
     // module they load would close a cycle and leave `BasePackCompiler`
@@ -2525,6 +2589,7 @@ export async function prepareTreeSqlTables(
         includeGm: audience === "all" && populationAudience === "public",
         only,
         exceptionTracker,
+        settlementWarnings,
     });
     if (
         !sources.length &&
@@ -2542,25 +2607,38 @@ export async function prepareTreeSqlTables(
     for (const source of sources)
         source.frontmatter = projectPopulationFrontmatter(source.frontmatter, populationAudience);
     const needsDatabase =
-        hasEvents ||
+        (hasEvents &&
+            (selected === undefined ||
+                indexRecords.some(
+                    (record) =>
+                        isNoteRecord(record) &&
+                        !outsideOnly(only, noteFile(contentBase, record)) &&
+                        answersNote(noteFile(contentBase, record)) &&
+                        EVENT_VIEWS.some((view) => view.applies(record)),
+                ))) ||
         sources.some(
-            ({ markdown, frontmatter }) =>
-                findSqlBlocks(markdown).length ||
-                sqlQueriesInMarkdown(markdown, frontmatter).length,
+            ({ source, markdown, frontmatter }) =>
+                answersNote(source) &&
+                (findSqlBlocks(markdown).length ||
+                    sqlQueriesInMarkdown(markdown, frontmatter).length),
         );
+    // Unselected queries retain placeholders without opening a database.
     if (!needsDatabase) {
-        const pageOnly = new Map();
         joinGeneratedSections(derivedOnly, sources, notes);
         for (const source of sources)
             source.frontmatter = projectPopulationFrontmatter(
                 source.frontmatter,
                 populationAudience,
             );
-        pageOnly.inline = new Map();
-        pageOnly.pageLists = preparePageLists(
-            indexRecords.map((record) => projectPopulationRecord(record, populationAudience)),
-            sources,
+        const visibleRecords = indexRecords.map((record) =>
+            projectPopulationRecord(record, populationAudience),
         );
+        const pageOnly =
+            sqlMode === "skip" ?
+                await prepareSqlTables(undefined, sources, { records: visibleRecords, skip: true })
+            :   Object.assign(new Map(), { pageLists: preparePageLists(visibleRecords, sources) });
+        pageOnly.inline = sqlMode === "skip" ? skippedInlineSqlExpressions(sources) : new Map();
+        if (sqlMode === "skip") pageOnly.sqlMode = "skip";
         attachGeneratedSections(pageOnly, derivedOnly);
         await attachPreparedAnchors(pageOnly, indexRecords, contentBase, notes, config, syntax);
         return pageOnly;
@@ -2619,6 +2697,10 @@ export async function prepareTreeSqlTables(
             audience: populationAudience,
             includeGm: audience === "all" && populationAudience === "public",
             only,
+            eventOnly:
+                selected === undefined ? only : (
+                    new Set([...selected].filter((file) => !outsideOnly(only, file)))
+                ),
         });
         joinGeneratedSections(generated, sources, notes);
         for (const source of sources)
@@ -2626,20 +2708,32 @@ export async function prepareTreeSqlTables(
                 source.frontmatter,
                 populationAudience,
             );
-        const prepared = await prepareSqlTables(db, sources, {
+        const answeredSources = sources.filter(({ source }) => answersNote(source));
+        const skippedSources = sources.filter(({ source }) => !answersNote(source));
+        const prepared = await prepareSqlTables(db, answeredSources, {
             linkable: (ref) => addresses.has(renderAddress(ref)),
             records: indexRecords.map((record) =>
                 projectPopulationRecord(record, populationAudience),
             ),
             pageLanguage: pageLanguages(indexRecords, contentBase),
             answered: generated.answers,
-            // The stub count reaches a reader only through the finding on a
-            // fence that selects no rows, so the public preparation asks it
-            // for those fences alone; the complete one counts it for every
-            // fence.
-            stubCheck: audience === "public" ? "empty" : "every",
+            // The complete audience also warns on allowed empty tables.
+            stubCheck: audience === "public" ? "empty" : "empty-including-allowed",
         });
-        prepared.inline = await prepareInlineSqlExpressions(db, sources);
+        prepared.inline = await prepareInlineSqlExpressions(db, answeredSources);
+        if (sqlMode === "skip") {
+            const skipped = await prepareSqlTables(undefined, skippedSources, {
+                records: indexRecords.map((record) =>
+                    projectPopulationRecord(record, populationAudience),
+                ),
+                skip: true,
+            });
+            for (const [file, results] of skipped) prepared.set(file, results);
+            for (const [file, results] of skipped.pageLists) prepared.pageLists.set(file, results);
+            for (const [file, results] of skippedInlineSqlExpressions(skippedSources))
+                prepared.inline.set(file, results);
+            prepared.sqlMode = "skip";
+        }
         attachGeneratedSections(prepared, generated);
         await attachPreparedAnchors(prepared, indexRecords, contentBase, notes, config, syntax);
         return prepared;

@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -182,21 +175,14 @@ export function isDeployedSuffix(suffix) {
  * under no deployed root — `audio/…`, `ui/…`, `generated/…` — is returned
  * unchanged, because only the picture roots deploy flat.
  *
- * A picture of a picture package declared under `art.packages` deploys one
- * level down, in a directory named for that package: with `pkg` set to
- * `artsample`, `images/artsample/thorn.webp` stays `images/artsample/thorn.webp`.
- * The package's own pictures pass no `pkg` and deploy flat.
- *
  * @param {string} suffix - A path inside a package's `assets/` directory,
  *   `/`-separated.
- * @param {string} [pkg] - The picture package a dependency picture belongs to.
  * @returns {string} The path the file has in a deployed location.
  */
-export function deployedSuffix(suffix, pkg) {
+export function deployedSuffix(suffix) {
     if (!isDeployedSuffix(suffix)) return suffix;
     const segments = String(suffix).split("/");
-    const basename = segments[segments.length - 1];
-    return pkg ? `${segments[0]}/${pkg}/${basename}` : `${segments[0]}/${basename}`;
+    return `${segments[0]}/${segments[segments.length - 1]}`;
 }
 
 /**

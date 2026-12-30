@@ -1,18 +1,12 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 /**
- * Prune the expanded artwork archives of the shared download cache by last use.
+ * Prune the expanded artwork archives of the shared download cache by last use,
+ * and discard named ones.
  *
  * An expanded archive is a directory named `<zip name>-<sha256>` that holds a
  * completion marker. Every build that uses the directory updates the marker's
@@ -274,6 +268,100 @@ export async function pruneCache({
     }
     plan.remove = removed;
     return plan;
+}
+
+/**
+ * @typedef {object} CacheDiscard
+ * @property {string} cacheDir - The shared download cache.
+ * @property {string[]} discarded - Directories removed.
+ * @property {string[]} absent - Names with no directory in the cache.
+ * @property {string[]} inUse - Directories kept because a build is reading
+ *   them, or because a lock or lease from another host holds them.
+ * @property {string[]} leftover - Directories moved aside that another account
+ *   owns, so this account cannot delete them. A prune run by the owning account
+ *   deletes them.
+ * @property {string[]} foreign - Lock and lease files another host made,
+ *   which keep the directories they hold.
+ */
+
+/**
+ * Discard named expanded archive directories from the shared download cache.
+ *
+ * Each name is a directory name `<zip name>-<sha256>`; any other name refuses
+ * the call before anything is removed. Under the directory's lock, a
+ * directory with a live reader lease is kept, and any other is moved aside.
+ * The tree moved aside is deleted after the lock is released, so no build sees
+ * a partly removed tree. The next build that needs the archive downloads,
+ * verifies and expands it again, which checks its digest afresh. A lock or
+ * lease from another host keeps its directory and is never removed.
+ *
+ * @param {{cacheDir?: string, names: string[]}} options - The cache and the
+ *   directory names.
+ * @returns {Promise<CacheDiscard>} What was removed and what was kept.
+ */
+export async function discardCacheDirectories({ cacheDir = downloadCacheDirectory(), names }) {
+    if (!path.isAbsolute(cacheDir)) throw new Error("download cache directory must be absolute");
+    if (!Array.isArray(names) || !names.length)
+        throw new Error("name at least one expanded archive directory to discard");
+    for (const name of names)
+        if (typeof name !== "string" || !isExpandedArchiveName(name))
+            throw new Error(
+                `${JSON.stringify(String(name).slice(0, 160))} is not the name of an expanded ` +
+                    "archive directory, which is <zip name>-<sha256>",
+            );
+    const result = { cacheDir, discarded: [], absent: [], inUse: [], leftover: [], foreign: [] };
+    const unique = [...new Set(names)];
+    try {
+        if (!(await lstat(cacheDir)).isDirectory())
+            throw new Error(`${cacheDir} is not a directory`);
+    } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        result.absent.push(...unique);
+        return result;
+    }
+    for (const name of unique) {
+        const key = cacheKey(name);
+        let outcome;
+        try {
+            outcome = await withCacheKeyLock(cacheDir, name, undefined, async (lock) => {
+                const leases = await cacheLeases(cacheDir);
+                if (leases.keys.has(key)) {
+                    for (const file of leases.foreign)
+                        if (path.basename(file).startsWith(`${key}.`)) result.foreign.push(file);
+                    return { state: "in-use" };
+                }
+                const aside = await setCacheDirectoryAside(cacheDir, name, lock);
+                return aside === undefined ? { state: "absent" } : { state: "aside", aside };
+            });
+        } catch (error) {
+            if (error.code !== FOREIGN_CLAIM) throw error;
+            result.foreign.push(error.file);
+            result.inUse.push(name);
+            continue;
+        }
+        if (outcome.state === "in-use") result.inUse.push(name);
+        else if (outcome.state === "absent") result.absent.push(name);
+        else if (await removeTreeIfPermitted(outcome.aside)) result.discarded.push(name);
+        else result.leftover.push(path.basename(outcome.aside));
+    }
+    return result;
+}
+
+/**
+ * Describe the result of a discard, one line per directory.
+ *
+ * @param {CacheDiscard} result - What {@link discardCacheDirectories} returned.
+ * @returns {string[]} The lines to print.
+ */
+export function cacheDiscardLines(result) {
+    const lines = [`Shared download cache: ${result.cacheDir}`];
+    for (const name of result.discarded) lines.push(`removed ${name}`);
+    for (const name of result.absent) lines.push(`absent  ${name} (not in the cache)`);
+    for (const name of result.inUse) lines.push(`kept    ${name} (in use)`);
+    for (const name of result.leftover)
+        lines.push(`warning: ${leftoverMessage(result.cacheDir, name)}`);
+    for (const file of result.foreign) lines.push(`warning: ${foreignClaimMessage(file)}`);
+    return lines;
 }
 
 function leftoverMessage(cacheDir, name) {

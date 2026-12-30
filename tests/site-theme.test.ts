@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -547,8 +546,8 @@ describe("a page", () => {
 
     it("prints a number grouped, and a zero as a zero", () => {
         const out = html("a page that has everything");
-        expect(out).toContain("<dd>1,234,567</dd>");
-        expect(out).toContain("<dd>0</dd>");
+        expect(out).toMatch(/<dd>\s*1,234,567\s*<\/dd>/);
+        expect(out).toMatch(/<dd>\s*0\s*<\/dd>/);
     });
 
     it("has a contents list only past three second-level headings, beside the rail when there is one", () => {
@@ -900,7 +899,7 @@ describe("the theme's partials", () => {
 
     it("draws an address a reader copies", () => {
         const theme = createSiteTheme({ site: FULL });
-        expect(theme.partial("exturl", { url: "https://example.org/module.json" })).toBe(
+        expect(theme.partial("exturl", { url: "https://example.org/module.json" }).trim()).toBe(
             '<span data-copy="https://example.org/module.json">https://example.org/module.json</span>',
         );
         const out = theme.render({

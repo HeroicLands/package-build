@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -232,34 +231,6 @@ const EXEMPT: readonly Exemption[] = [
     },
     {
         file: "ci/consumer-art-release-fixture.mjs",
-        snippet: "`${pkg}-${directory}`",
-        count: 1,
-        converts: null,
-        why: "a fixture directory name under a scratch root: it names a folder of the proof's synthetic package, not a note address, and nothing parses it back",
-    },
-    {
-        file: "ci/consumer-art-release-fixture.mjs",
-        snippet: "`${pkg}-assets`",
-        count: 1,
-        converts: null,
-        why: "a fixture directory name under a scratch root: it names a folder of the proof's synthetic package, not a note address, and nothing parses it back",
-    },
-    {
-        file: "ci/consumer-art-release-fixture.mjs",
-        snippet: "`${pkg}-content`",
-        count: 1,
-        converts: null,
-        why: "a fixture directory name under a scratch root: it names a folder of the proof's synthetic package, not a note address, and nothing parses it back",
-    },
-    {
-        file: "ci/consumer-art-release-fixture.mjs",
-        snippet: "`${pkg}-originals`",
-        count: 1,
-        converts: null,
-        why: "a fixture directory name under a scratch root: it names a folder of the proof's synthetic package, not a note address, and nothing parses it back",
-    },
-    {
-        file: "ci/consumer-art-release-fixture.mjs",
         snippet: "`${pkg}-none-image-artificial`",
         count: 1,
         converts: null,
@@ -268,7 +239,7 @@ const EXEMPT: readonly Exemption[] = [
     {
         file: "ci/consumer-art-release-fixture.mjs",
         snippet: "`${pkg}-none-image-portrait`",
-        count: 3,
+        count: 2,
         converts: null,
         why: "a fixed picture address the art-release proof fixture writes into its synthetic master notes and archive, so the proof can assert on a known value; the fixture is test scaffolding that resolves no address",
     },

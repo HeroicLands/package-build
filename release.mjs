@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -54,6 +47,7 @@ import { formatDiagnostic } from "./engine/diagnostics.mjs";
 import { SCHEMA_ARTIFACT_FILE } from "./engine/foreign-catalog.mjs";
 import { DEPLOYED_ASSET_TYPES, SHIPPED_SET_FILE } from "./engine/asset-shipping.mjs";
 import { archiveDate } from "./engine/archive-date.mjs";
+import { assertNotCheckBuild, checkBuildDirectories } from "./engine/check-build.mjs";
 
 /**
  * Append a directory tree to an archive in path order, with a fixed date and
@@ -184,7 +178,8 @@ function checkManualStage(stage, config) {
  *   `null` when the book builder could not be loaded or a book failed, which
  *   is reported through `pdfFindings`.
  * @throws {Error} When the stage has no manifest — there is nothing to release,
- *   and an archive without one installs as nothing.
+ *   and an archive without one installs as nothing — or when the build output
+ *   is stamped as a check build, which answered no SQL table.
  */
 export async function packRelease({
     stageDir = "build/stage",
@@ -196,6 +191,11 @@ export async function packRelease({
 } = {}) {
     const stage = path.resolve(stageDir);
     const out = path.resolve(outDir);
+    assertNotCheckBuild("release", [
+        path.dirname(stage),
+        path.resolve(metadataDir),
+        ...checkBuildDirectories(config),
+    ]);
     const manifestName = `${artifact}.json`;
     const stagedManifest = path.join(stage, manifestName);
 

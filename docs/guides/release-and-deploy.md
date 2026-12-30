@@ -83,9 +83,7 @@ index, the corresponding metadata JSONL and its filename-bound `.sha256` checksu
 manifest that advertises an index the build has not produced fails the
 release. An opted-in staged `schema.json` is published beside it too. A
 package whose stage holds pictures also gets `icons.zip` and `images.zip`:
-each holds one picture root of the stage, flat apart from the
-`<package>/` directories of picture packages declared under `art.packages`,
-with the package's asset set `asset-sets/default.json`, so a GM can place the
+each holds one picture root of the stage, flat, with the package's asset set `asset-sets/default.json`, so a GM can place the
 files by hand.
 
 When the package publishes content and has a book configuration, the release
@@ -204,13 +202,45 @@ A release writes the website image set beside the release archive unless `--no-w
 website-images` writes the same two files without a release. The set holds
 every picture, AI images included, and is attached to the release.
 
-Run `package-build cdn publish --zip <file>` manually after a release. It
+### The shared release and publish workflows
+
+The shared release job in `HeroicLands/.github`
+(`.gitea/workflows/release-foundry-package.yml`) takes the input
+`website-images`. When it is `true`, a separate `website` job runs
+`package-build website-images` without publication credentials. The release
+job checks the ZIP and its `.sha256` file and attaches both to the release.
+
+The shared workflow `publish-package-cdn.yml` publishes those pictures to the
+public CDN. Someone starts it by hand; no build or release runs it. The operator
+gives it:
+
+- the release tag, such as `v1.4.2`;
+- the SHA-256 from the `.sha256` file attached to that release;
+- the set file name and display name, and optionally `dry-run`, which lists
+  what would upload and writes nothing.
+
+The job checks out the release tag as data and installs and runs nothing from
+it. It refuses a release tree that carries `package-build.config.mjs`, `.env`
+or `.env.local`. It downloads `<package>-website-<version>.zip` from the
+release in the repository's GitHub mirror and checks the ZIP against the
+pasted checksum. Only then does the package-build version pinned in
+`actions/cdn-publisher` receive the CDN credentials and run `package-build cdn
+publish --dest cloudflare`. The pinned helper comes from the `.github` tag
+`helper-v2`.
+
+### Publish from your own machine
+
+`package-build cdn publish --zip <file>` also runs by hand. It
 checks the ZIP against its checksum file, uploads the ZIP's members, skips
-pictures already present at the same size, and writes a named set listing the
+internal pictures whose bytes match, and writes a named set listing the
 pictures the Foundry package leaves out. It builds no pictures. Site builds and
 releases do not publish pictures.
 
-The default destination is atlas at `https://cdn.internal.heroiclands.org`:
+The default destination is atlas at `https://cdn.internal.heroiclands.org`.
+The same files are also served at `https://cdn.preview.pupluppy.internal`.
+Pair that host with `https://www.preview.pupluppy.internal`; both use
+certificates from the home root CA. Both CDN hosts serve `/srv/preview/cdn`.
+Publish a release with:
 
 ```bash
 package-build cdn publish --zip build/dist/thalorna-website-1.0.0.zip --set alt-art.json --name "Thalorna — illustrated" --dry-run
@@ -268,12 +298,13 @@ release runs in two halves, one on each:
    Gitea is switched on by the repository variable `HL_RELEASE_ENABLED`.
 2. **Publish, on GitHub.** The push mirror carries the tag to GitHub, where it
    starts the **Publish to npm** workflow, `.github/workflows/release.yml`, the
-   only workflow GitHub runs. Its single job publishes through npm Trusted
+   only workflow GitHub runs. A read-only job runs the full test suite on the
+   tagged commit. After it passes, a separate job publishes through npm Trusted
    Publishing with provenance and creates the GitHub Release from the version's
-   changelog section. The full test suite has already passed on the pull
-   request and on the Version Packages pull request, which carries the same
-   tree, so the tag runs no tests. If the job fails because of a transient or
-   environment problem, rerun the failed GitHub workflow on the same tag.
+   changelog section. If the test job fails because of a transient or environment
+   problem, rerun the failed GitHub workflow on the same tag. For a real test
+   failure, fix `main` and release the next patch; leave the failed version
+   unpublished.
 
 The release stamps its milestone on the pull requests it contains. The manual
 workflow `.gitea/workflows/release-milestones.yml` runs that step by hand: a

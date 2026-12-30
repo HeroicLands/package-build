@@ -2490,4 +2490,6 @@ The address names one event: `"<note>#<id>"` for an event of another note, `"#<i
 
 The value is text and never a link, on the website, in the Foundry journal and in the book alike. `field` is a quoted string, like `form`, and a reference takes one or the other.
 
-Each of these is an error at the reference's own line and column, and the reference's text stays in the page: an address naming no note, an anchor the note does not declare, an anchor that is a heading or another `prose` anchor rather than an event, a note holding several events or none named without an `#id`, a `field` outside the five above, and a field the event does not state — `field="until"` on an event with no `until`, or `field="name"` on one with no `names`.
+If the note, event anchor or requested field is missing, the build warns at the reference and prints `unknown`. For example, `field="until"` prints `unknown` when the event has no end date. The same applies when you omit the anchor and the note has no events or several events. Add `#<id>` to select one event. A public page cannot read a GM-only event.
+
+A malformed address, a prose anchor, an unsupported field or a value of the wrong type is an error. Other helpers in the expression still report their own errors.

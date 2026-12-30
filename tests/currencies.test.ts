@@ -1,11 +1,16 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * This file is part of HeroicLands.
+ * Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import YAML from "yaml";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
     checkCurrencyCoins,
@@ -146,11 +151,13 @@ describe("the currencies a polity uses", () => {
         expect(checkPolityCurrency(polityNote([{ none: "kin credit" }]), { index })).toEqual([]);
     });
 
-    it("refuses an unknown reference, and a lore note that defines no coins", () => {
-        for (const address of ["lore-missing", "plain", "place-coin"])
-            expect(rules(checkPolityCurrency(polityNote([{ address }]), { index }))).toEqual([
-                "currency.reference-unknown",
-            ]);
+    it("warns about an unknown reference, and a lore note that defines no coins", () => {
+        for (const address of ["lore-missing", "plain", "place-coin"]) {
+            const findings = checkPolityCurrency(polityNote([{ address }]), { index });
+            expect(rules(findings)).toEqual(["currency.reference-unknown"]);
+            expect(findings[0]).toMatchObject({ severity: "warning", file: "polity.md" });
+            expect(findings[0].message).toContain(address);
+        }
     });
 
     it("accepts a code of two capital letters and refuses any other", () => {
@@ -184,11 +191,13 @@ describe("the currencies a polity uses", () => {
         }
     });
 
-    it("refuses an override of a coin the currency does not define", () => {
+    it("warns about an override of a coin the currency does not define", () => {
         const findings = checkPolityCurrency(polityNote([{ address: "coin", par: { Crown: 2 } }]), {
             index,
         });
         expect(rules(findings)).toEqual(["currency.par-coin-unknown"]);
+        expect(findings[0]).toMatchObject({ severity: "warning" });
+        expect(findings[0].message).toContain("Crown");
         expect(findings[0].message).toContain("Solden, Ardin, Bit");
     });
 
@@ -305,6 +314,20 @@ describe("a currency in the infobox", () => {
             },
             { label: "Code", kind: "text", value: "VL" },
         ]);
+    });
+
+    it("omits an unresolved currency and preserves known coins in infobox rows", () => {
+        const missing = polityNote([{ address: "lore-missing", code: "VL", par: { Crown: 2 } }]).fm;
+        expect(currencyRows(missing, missing.data.currency, () => undefined)).toBeNull();
+        expect(
+            currencyRows(missing, missing.data.currency, () => ({ name: "Plain lore" })),
+        ).toBeNull();
+        const unknownCoin = polityNote([{ address: "coin", par: { Crown: 2 } }]).fm;
+        expect(currencyRows(unknownCoin, unknownCoin.data.currency, resolve)).toContainEqual({
+            label: "Par",
+            kind: "list",
+            value: ["Solden $ 160", "Ardin α 1", "Bit β 0.125"],
+        });
     });
 
     it("says what a polity uses in place of coin", () => {
@@ -557,6 +580,28 @@ describe("the frontmatter lint", () => {
         }
     });
 
+    it("locates a missing currency at its authored address", () => {
+        const f = tree();
+        try {
+            const file = f.file("valthari");
+            const source = fs.readFileSync(file, "utf8").replace("lore-coin", "lore-missing");
+            fs.writeFileSync(file, source);
+            const [finding, ...rest] = currencyFindings(f.root);
+            expect(rest).toEqual([]);
+            expect(finding).toMatchObject({
+                rule: "currency.reference-unknown",
+                severity: "warning",
+                file,
+                line: lineOf(file, /lore-missing/),
+                column: expect.any(Number),
+            });
+            expect(finding.message).toContain("lore-missing");
+            expect(fs.readFileSync(file, "utf8")).toBe(source);
+        } finally {
+            f.dispose();
+        }
+    });
+
     it("locates an override of an undefined coin at its key", () => {
         const f = tree({ requireBroken: true });
         try {
@@ -564,6 +609,7 @@ describe("the frontmatter lint", () => {
             expect(rest).toEqual([]);
             expect(finding).toMatchObject({
                 rule: "currency.par-coin-unknown",
+                severity: "warning",
                 file: f.file("valthari"),
                 line: expect.any(Number),
             });
@@ -1076,7 +1122,7 @@ describe("a currency note in a declared dependency", () => {
         }
     });
 
-    it("resolves the reference, and refuses one to a dependency note without coins", () => {
+    it("resolves the reference, and warns about a dependency note without coins", () => {
         const d = dependency(DEPENDENCY);
         const good = consumer("kethira-note-lore-dcoin");
         const bad = consumer("kethira-note-lore-plain");
@@ -1238,6 +1284,141 @@ ${require ? "requirePolityCurrency: true\n" : ""}`,
         });
         return `${result.stdout ?? ""}${result.stderr ?? ""}`;
     };
+
+    it.each([
+        ["lore-missing", "Ardin", "currency.reference-unknown"],
+        ["lore-coin", "Crown", "currency.par-coin-unknown"],
+    ])(
+        "writes the surrounding content when %s has an unresolved reference",
+        (address, coin, rule) => {
+            const root = fixture(false);
+            const content = path.join(root, "assets", "content");
+            const config = path.join(root, "package-build.config.yaml");
+            try {
+                fs.writeFileSync(
+                    config,
+                    fs
+                        .readFileSync(config, "utf8")
+                        .replace(
+                            "{ name: items, label: Items, type: Item, system: sohl, default: true }",
+                            "{ name: items, label: Items, type: Item, system: sohl, default: true, mayBeEmpty: true }\n    - { name: journals, label: Journals, type: JournalEntry }",
+                        ),
+                );
+                fs.writeFileSync(
+                    path.join(content, "Realm.md"),
+                    `---
+name: { full: Realm }
+shortcode: realm
+type: affiliation
+subType: polity
+data:
+  id: realmxxxxxxxxxxx
+  governance:
+    ranks:
+      - { level: 0, title: Excluded, description: Excluded }
+      - { level: 1, title: Member, description: Member }
+  currency:
+    - address: ${address}
+      par: { ${coin}: 2 }
+---
+
+The realm has a harbor.
+`,
+                );
+                fs.writeFileSync(
+                    path.join(content, "Coin.md"),
+                    `---
+name: { full: Coin }
+shortcode: coin
+type: lore
+subType: economy
+data:
+  id: coinxxxxxxxxxxxx
+  currency:
+    - { name: Ardin, par: 1 }
+---
+
+The coin is silver.
+`,
+                );
+                fs.writeFileSync(
+                    path.join(content, "Home.md"),
+                    "---\nname: { full: Home }\nshortcode: home\ntype: homepage\n---\n\nWelcome.\n",
+                );
+                const env = { ...process.env, PACKAGE_BUILD_CONFIG: config };
+                const lint = spawnSync(process.execPath, [CLI, "lint"], {
+                    cwd: root,
+                    env,
+                    encoding: "utf8",
+                });
+                const diagnostics = `${lint.stdout ?? ""}${lint.stderr ?? ""}`;
+                const findings = diagnostics
+                    .split("\n")
+                    .filter((line) => line.includes(`[${rule}]`));
+                expect(findings).toHaveLength(1);
+                expect(findings[0]).toMatch(/Realm\.md:\d+:\d+: warning:/);
+                expect(findings[0]).toContain(
+                    rule === "currency.reference-unknown" ? address : coin,
+                );
+
+                const generate = pathToFileURL(
+                    path.join(
+                        path.dirname(path.dirname(fileURLToPath(import.meta.url))),
+                        "engine",
+                        "generate.mjs",
+                    ),
+                ).href;
+                const script = `const { generatePacksJson } = await import(${JSON.stringify(generate)}); console.log("ERRORS=" + await generatePacksJson());`;
+                const compiled = spawnSync(
+                    process.execPath,
+                    ["--input-type=module", "-e", script],
+                    { cwd: root, env, encoding: "utf8" },
+                );
+                expect(compiled.status).toBe(0);
+                expect(
+                    compiled.stdout,
+                    `${compiled.stdout ?? ""}${compiled.stderr ?? ""}`,
+                ).toContain("ERRORS=0");
+                const combined = spawnSync(
+                    process.execPath,
+                    [CLI, "content", "run", "lint", "compile"],
+                    {
+                        cwd: root,
+                        env,
+                        encoding: "utf8",
+                    },
+                );
+                expect(combined.status, `${combined.stdout ?? ""}${combined.stderr ?? ""}`).toBe(0);
+                const combinedFindings = `${combined.stdout ?? ""}${combined.stderr ?? ""}`
+                    .split("\n")
+                    .filter((line) => line.includes(`[${rule}]`));
+                expect(combinedFindings).toHaveLength(1);
+                expect(combinedFindings[0]).toMatch(/Realm\.md:\d+:\d+: warning:/);
+                const output = path.join(root, "build", "packs-json", "journals");
+                const documents = fs
+                    .readdirSync(output)
+                    .flatMap(
+                        (file) =>
+                            JSON.parse(fs.readFileSync(path.join(output, file), "utf8")).pages ??
+                            [],
+                    )
+                    .map((page) => page.text?.content ?? "")
+                    .join("\n");
+                expect(documents).toContain("The realm has a harbor.");
+                expect(documents).toContain("The coin is silver.");
+                if (rule === "currency.reference-unknown") {
+                    expect(documents).not.toContain(address);
+                }
+                if (rule === "currency.par-coin-unknown") {
+                    expect(documents).toContain("Ardin");
+                    expect(documents).not.toContain("Crown");
+                }
+            } finally {
+                fs.rmSync(root, { recursive: true, force: true });
+            }
+        },
+        subprocessTimeout(2),
+    );
 
     it(
         "passes requirePolityCurrency from the configuration to the check",

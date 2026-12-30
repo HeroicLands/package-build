@@ -1,4 +1,8 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * This file is part of HeroicLands.
+ * Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
 import fs from "node:fs";
 import os from "node:os";
@@ -13,6 +17,37 @@ fs.cpSync(new URL("./fixtures/site-search/", import.meta.url), root, { recursive
 cacheNavigation(fixtureConfig(root));
 const cli = new URL("../bin/package-build.mjs", import.meta.url).pathname;
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+it(
+    "builds the site when a culture parent has the wrong type",
+    () => {
+        const tree = fs.realpathSync(
+            fs.mkdtempSync(path.join(os.tmpdir(), "site-culture-parent-")),
+        );
+        try {
+            fs.cpSync(new URL("./fixtures/site-search/", import.meta.url), tree, {
+                recursive: true,
+            });
+            cacheNavigation(fixtureConfig(tree));
+            const config = path.join(tree, "package-build.config.yaml");
+            fs.writeFileSync(
+                path.join(tree, "assets/content/child.md"),
+                "---\ntype: lore\nsubType: culture\nshortcode: child\nname: { full: Child }\ndata: { parents: [place-portlow] }\n---\n\nA culture with enough content to publish.\n",
+            );
+            const result = spawnSync(process.execPath, [cli, "site", "build"], {
+                cwd: tree,
+                encoding: "utf8",
+                timeout: SUBPROCESS_TEST_TIMEOUT,
+                env: { ...process.env, PACKAGE_BUILD_CONFIG: config },
+            });
+            expect(result.status, result.stderr).toBe(0);
+            expect(result.stderr).toContain("[culture.parents-target-type]");
+        } finally {
+            fs.rmSync(tree, { recursive: true, force: true });
+        }
+    },
+    SUBPROCESS_TEST_TIMEOUT,
+);
 
 it(
     "reuses the validated index when a culture conflict is excepted",

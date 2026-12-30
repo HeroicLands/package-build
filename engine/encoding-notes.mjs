@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -120,11 +113,12 @@ export function fontCodes(fonts, font) {
  * @param {Iterable<Record<string, any>>} records - Content index records.
  * @param {{languages?: Record<string, any>, contentPackage?: string, rootDir?: string, paths?: {content?: string}}} [config] - Consumer context.
  * @param {import("./script-fonts.mjs").ScriptFonts} [fonts] - Installed glyph metadata.
- * @returns {{encodings: Map<string, ReturnType<typeof compileEncoding>>, definitions: Map<string,{data:Record<string,any>,codes:Record<string,string>,sounds?:any[]}>, findings:object[]}} Runtime and serializable document inputs.
+ * @returns {{encodings: Map<string, ReturnType<typeof compileEncoding>>, definitions: Map<string,{data:Record<string,any>,codes:Record<string,string>,sounds?:any[]}>, invalid:Map<string,{file:string, rule:string, message:string, severity:"error"}>, findings:object[]}} Runtime and serializable document inputs.
  */
 export function encodingsFromRecords(records, config = {}, fonts) {
     const encodings = new Map(),
         definitions = new Map(),
+        invalid = new Map(),
         findings = [];
     records = [...(records ?? [])];
     const languages = languageRecordsByName(records, config);
@@ -228,7 +222,7 @@ export function encodingsFromRecords(records, config = {}, fonts) {
                 :   (error.key
                         ?.split(".")
                         .map((part) => (/^\d+$/.test(part) ? Number(part) : part)) ?? []);
-            findings.push({
+            const finding = {
                 rule: "encoding.definition-invalid",
                 file: error.file ?? file,
                 ...(own ?
@@ -239,8 +233,10 @@ export function encodingsFromRecords(records, config = {}, fonts) {
                     }),
                 severity: "error",
                 message: error.message,
-            });
+            };
+            findings.push(finding);
+            invalid.set(name, finding);
         }
     }
-    return { encodings, definitions, findings };
+    return { encodings, definitions, invalid, findings };
 }

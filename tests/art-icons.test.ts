@@ -1,4 +1,9 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * This file is part of HeroicLands.
+ * Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -426,7 +431,6 @@ describe("an icon from an artwork archive", () => {
                     file.endsWith(".svg") ? `${fs.readFileSync(file, "utf8")}<!--site-->` : null,
                 records: shippingAssetRecords(session.records),
                 preparedMasters: rendered,
-                picturePackages: [],
             } as any);
             expect(website.findings).toEqual([]);
             const member = website.members.find((entry: any) => entry.target === "icons/anvil.svg");

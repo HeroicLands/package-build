@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -22,15 +15,14 @@ import {
     shipsAsset,
 } from "./asset-shipping.mjs";
 import { METADATA_RELATIONSHIP_KINDS, metadataRelationships } from "./metadata-index.mjs";
-import { packageAddresses, resolvePathname, servedPackages } from "./pathnames.mjs";
+import { packageAddresses, resolvePathname } from "./pathnames.mjs";
 
 const ALTERNATIVE_TYPES = new Set(DEPLOYED_ASSET_TYPES.map((entry) => entry.type));
 
 /**
  * Local and required packages whose asset indexes this build declares as inputs.
  * @param {object} config Resolved build configuration.
- * @returns {Set<string>} Own package, the picture packages it serves and
- *   required content dependencies.
+ * @returns {Set<string>} Own package and required content dependencies.
  */
 export function alternativePackages(config) {
     const ids = new Set(
@@ -39,7 +31,7 @@ export function alternativePackages(config) {
             .map((entry) => entry.id),
     );
     return new Set([
-        ...servedPackages(config),
+        config.contentPackage,
         ...[...packageAddresses(config)]
             .filter(([, entry]) => ids.has(entry.id))
             .map(([name]) => name),
@@ -82,7 +74,7 @@ export function alternativeProblem(record, index, config) {
         return `nonAiAlternative ${key} is not a deployable image or icon; ${remedy}`;
     if (isAiMaster(target.asset.ai)) return `nonAiAlternative ${key} is an AI master; ${remedy}`;
     const additions =
-        servedPackages(config).has(target.package) ?
+        target.package === config.contentPackage ?
             (config.packageBuild?.shippingLicenses ?? [])
         :   [];
     if (!shipsAsset(target, additions))

@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -333,6 +326,24 @@ async function accountRoleOwners(db, selves) {
     return new Set(rows.map((row) => String(row.account_role_owner)));
 }
 
+/** Visible place labels in the current audience, with stubs kept as plain names. */
+function chronologyPlaceNames() {
+    return [
+        "placenames AS (",
+        "    SELECT coalesce(list(place ORDER BY place), []) AS places,",
+        "           coalesce(list(shown ORDER BY place), []) AS names",
+        "    FROM (",
+        "        SELECT place, CASE WHEN published THEN '[[' || place || '|' || replace(name, '|', '/') || ']]' ELSE name END AS shown",
+        "        FROM (",
+        "            SELECT lower(p.package || '-note-place-' || p.shortcode) AS place,",
+        "                   min(p.name.full) AS name, bool_or(p.state <> 'stub') AS published",
+        "            FROM entries p WHERE p.type = 'place' GROUP BY place",
+        "        ) WHERE name IS NOT NULL",
+        "    )",
+        "),",
+    ];
+}
+
 /** The `reach` clauses felt in the places `here` holds. */
 function chronologyFelt() {
     return 'list_filter(e."where".reach, r -> list_contains(here.places, r.place))';
@@ -467,7 +478,7 @@ function chronologyColumns(shape, columns = {}) {
             /** @type {Array<[string, string]>} */ ([
                 [
                     "Felt here",
-                    `array_to_string(list_transform(${chronologyFelt()}, r -> r.how), '; ') AS "Felt here"`,
+                    `array_to_string(list_transform(list_filter(${chronologyFelt()}, r -> coalesce(r.how, '') <> '' AND list_contains(placenames.places, r.place)), r -> placenames.names[list_position(placenames.places, r.place)] || ': ' || r.how), '; ') AS "Felt here"`,
                 ],
             ])
         :   []),
@@ -544,9 +555,10 @@ async function chronologyRows(db, wanted, shape) {
                 result = await db.query(
                     [
                         ...belowEachRoot(batch, shape),
+                        ...chronologyPlaceNames(),
                         "here AS (SELECT root, list(place) AS places FROM below GROUP BY root)",
                         ...selectLines(["here.root AS __root", ...expressions]),
-                        "FROM events e, here",
+                        "FROM events e, here, placenames",
                         `WHERE ${chronologyCondition(shape, { world })}`,
                         BY_CHRONOLOGY,
                     ].join("\n"),
@@ -604,9 +616,10 @@ function chronologyQuery(self, shape, columns = {}) {
         :   [`WITH RECURSIVE below(place) AS (SELECT ${literal(self[0])}),`];
     const head = [
         ...below,
+        ...chronologyPlaceNames(),
         "here AS (SELECT list(place) AS places FROM below)",
         ...selectLines(chronologyColumns(shape, columns).map(([, expression]) => expression)),
-        "FROM events e, here",
+        "FROM events e, here, placenames",
     ];
     return {
         fence: [...head, `WHERE ${chronologyCondition(shape, columns)}`, BY_CHRONOLOGY].join("\n"),

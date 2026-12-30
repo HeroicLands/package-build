@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -914,6 +907,16 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
                 heroUrl: hero,
                 tagline: apostrophes(notfound.tagline) || "This site has no page at",
                 noun: apostrophes(notfound.sitenoun) || "site",
+                message:
+                    notfound.message ||
+                    "Oops, the link you followed does not exist. Sorry for the mixup.",
+                reportUrl: notfound.reportUrl,
+                reportOnGitHub:
+                    notfound.reportUrl ?
+                        new URL(notfound.reportUrl).hostname === "github.com"
+                    :   false,
+                homeUrl: relUrl(site, ""),
+                hasSearch: Boolean(params.search),
                 links: listOf(links),
             };
         },

@@ -406,8 +406,16 @@ The guide can include SQL tables for lists drawn from indexed notes and
 `:::secret` blocks for GM passages. Its address is
 `doc-reedflatsguide`, following the same rule as every `doc` note.
 
+**A racial guide is a `doc` that introduces one people.** Use
+`subType: racialguide` when the guide is about a people rather than a setting.
+A racial guide names the people's culture in `data.culture`, as a setting
+guide does, and a racial guide without one is an error. It renders as the same
+kind of journal page as a setting guide. The opening fields `data.theme`,
+`data.prologue` and `data.topothesia` are for setting guides only.
+
 Use `subType: chargen` for a separate [character creation companion](reference-pages.md#write-a-character-creation-companion).
-It names the same culture and can link to the guide in `data.guide`.
+It names the same culture and can link to the guide in `data.guide`. That guide
+is a setting guide or a racial guide.
 
 An image stands in its own paragraph. Its directive accepts a named size and a
 position together:

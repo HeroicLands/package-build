@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -44,7 +37,7 @@ import { canonicalKey, isAddressTuple, parseAddress, readCanonicalKey } from "./
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
 import { isPlainMap } from "./data-keys.mjs";
 import { itemDocumentSubtype, mapsNoteType } from "./document-subtypes.mjs";
-import { SHIPPED_SYSTEMS, subtypeMapFor } from "./subtype-registry.mjs";
+import { DEFAULT_DOCUMENT_SUBTYPES, SHIPPED_SYSTEMS, subtypeMapFor } from "./subtype-registry.mjs";
 import { hasItemBuilder } from "./item-registry.mjs";
 import { routerFor } from "./pack-router.mjs";
 import { NOTE_SYSTEM } from "./systems.mjs";
@@ -222,7 +215,11 @@ export function checkItemModel(note, model, path, index) {
                 const pack = routerFor(config).resolveOrNull(local, "Item", tuple.system);
                 if (
                     pack &&
-                    config.packs.some((p) => p.name === pack && p.system === tuple.system)
+                    config.packs.some(
+                        (p) =>
+                            p.name === pack &&
+                            (p.system || DEFAULT_DOCUMENT_SUBTYPES.system) === tuple.system,
+                    )
                 ) {
                     try {
                         itemDocumentSubtype(map, local);

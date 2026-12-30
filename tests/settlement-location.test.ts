@@ -1,7 +1,9 @@
 /*
- * Copyright (c) 2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * This file is part of HeroicLands.
+ * Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,13 +12,13 @@ import YAML from "yaml";
 import { buildLinkIndex } from "../engine/content-links.mjs";
 import { checkSettlementTables, assertSettlementRecords } from "../engine/settlement-tables.mjs";
 import {
-    SETTLEMENT_LOCATION_KEYS,
     SETTLEMENT_LOCATION_KEYS_UNMIGRATED,
+    SETTLEMENT_REQUIRED_LOCATION_KEYS,
 } from "../engine/settlement-terms.mjs";
 import { indexRecordsFor } from "../engine/content-index.mjs";
 import { coordinateProblem, writtenNumber } from "../engine/geo-coordinates.mjs";
 import { lintFrontmatter } from "../engine/frontmatter-lint.mjs";
-import { ENGINE_NOTE_SCHEMAS } from "../engine/note-schemas.mjs";
+import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 
 const located = (settlement: string, shortcode: string, extra: object = {}) => ({
@@ -51,6 +53,12 @@ function fixture(rows: any[], extra: any[] = []) {
             shortcode: "council",
             name: { full: "The Council" },
             data: {
+                governance: {
+                    ranks: [
+                        { level: 0, title: "Excluded", description: "Excluded" },
+                        { level: 1, title: "Member", description: "Member" },
+                    ],
+                },
                 population: { actual: 10 },
                 territorial_population: { actual: 1000 },
                 settlements: rows,
@@ -77,7 +85,7 @@ function fixture(rows: any[], extra: any[] = []) {
         published = String(error.message);
     }
     const lint = lintFrontmatter(index, {
-        schemas: ENGINE_NOTE_SCHEMAS as never,
+        schemas: NOTE_SCHEMAS as never,
         vocabulary: NOTE_VOCABULARY,
     }).findings;
     fs.rmSync(root, { recursive: true, force: true });
@@ -171,7 +179,15 @@ describe("settlement row location keys", () => {
         const hits = rule(findings, "settlement.row-location-keys");
         expect(hits).toHaveLength(1);
         expect(hits[0].severity).toBe("error");
-        for (const key of SETTLEMENT_LOCATION_KEYS) expect(hits[0].message).toContain(key);
+        for (const key of SETTLEMENT_REQUIRED_LOCATION_KEYS) expect(hits[0].message).toContain(key);
+    });
+    it("accepts an unrecorded recipient on a located non-seat row", () => {
+        const { tributeTo, ...row } = located("A", "fa");
+        const { findings, lint, published } = fixture([row]);
+        expect(rule(findings, "settlement.row-location-keys")).toEqual([]);
+        expect(rule(findings, "settlement.tribute-to")).toEqual([]);
+        expect(lint.filter((f) => f.severity === "error")).toEqual([]);
+        expect(published).toBe("");
     });
     it("requires the remaining keys on a row that states only some", () => {
         const { lat, long, ...rest } = located("A", "fa");
@@ -255,7 +271,11 @@ describe("settlement tribute links", () => {
             located("B", "fb", { tributeTo: "vale" }),
             located("C", "fc", { tributeTo: 7 }),
         ]);
-        expect(rule(findings, "settlement.tribute-to")).toHaveLength(3);
+        expect(rule(findings, "settlement.tribute-to").map((finding) => finding.severity)).toEqual([
+            "warning",
+            "warning",
+            "error",
+        ]);
     });
     it("refuses a row in another polity's list", () => {
         const other = {

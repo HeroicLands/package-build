@@ -3,8 +3,7 @@ shortcode: referenceimagerecipes
 name: { full: "Image recipes" }
 type: doc
 subType: reference
-texinfo:
-  parent: homepage-root
+texinfo: { parent: homepage-root }
 ---
 
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
@@ -121,6 +120,8 @@ Text is set from the outlines of the face in the pinned fonts zip. The build dra
 | `jitter`      | mapping                    | no             | Seeded variation in each glyph. See [Glyph jitter](#glyph-jitter).                                               |
 | `chip`        | mapping                    | no             | Carved-letter wear. See [Carved letters](#carved-letters).                                                       |
 | `warp`        | mapping                    | no             | Maps the layer onto a quadrilateral. See [Perspective warp](#perspective-warp).                                  |
+
+**Encoding addresses.** A text layer or seal can name a local encoding by its shortcode, such as `tantsou`. The forms `doc-tantsou`, `note-doc-tantsou` and `demo-note-doc-tantsou` name the same document in the `demo` package. Use the full address to name an encoding in another package.
 
 **Lines.** A line given as text is passed through the encoding. The encoding turns the roman text into the face's code points. With `encoding: default` the text is taken as written, so it may hold the face's code points directly. A line given as `{codes: ["F1013", "F1014"]}` lists hexadecimal code points and skips the encoding. A space leaves an empty cell.
 
@@ -448,6 +449,12 @@ For each render of the recipe, the build does this:
 
 The build runs three preparation commands: `python3 -m venv`, the pip install and the version listing. Each command may run for 600 seconds before the build stops it. The limit applies to each command separately, not to the three together. pip's download cache under `HOME` speeds up later renders.
 
+#### Checking the machine
+
+`package-build website-images --check-environment` checks that the machine can build the environment, and builds nothing. It runs `python3 --version`, `python3 -m venv --help` and `python3 -m ensurepip --version`. The last command shows the pip that a new environment receives. The command prints one plain message and exits 1 when `python3`, the `venv` module or pip is missing. It installs nothing.
+
+`--check-network` adds one more step: `python3 -m pip download --no-deps pip` into a temporary directory, which the command removes afterwards. It exits 1 with a message that names PyPI when the download fails. The step uses the machine's `python3 -m pip`, with no pip configuration and the proxy variables the build passes.
+
 #### pip configuration
 
 The preparation commands receive the script's environment and, when they are set, `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` and `SSL_CERT_DIR`. The build removes every `PIP_*` variable from that environment. It then sets `PIP_CONFIG_FILE` to the null device, which makes pip skip all of its configuration files. That covers the global, user and site files and any file a variable names. pip also runs with `--isolated`, which ignores `PIP_*` variables and the user file. A runner's pip configuration therefore cannot change the index or any install option.
@@ -481,7 +488,9 @@ A recipe that sets text or stamps seals, or whose script is given a font, needs 
 
 ## Findings
 
-Every problem is a finding with a rule code. A finding stops that recipe and profile only. The other recipes still render. Rule codes are listed in the [diagnostic rules](diagnostic-rules.md). None can be waived.
+A missing input, master path, font face or encoding document raises a warning. Each recipe reports a missing encoding once, even when several layers or seals use it. The build skips the picture and keeps the other output. A copy of the picture in the source tree or stage cannot stand in for the recipe. The book keeps the caption or, when there is no caption, the image’s alt text.
+
+A malformed address, an invalid encoding definition or an unreadable font file raises an error. A missing or unfetched fonts pin also raises an error when the recipe needs a font. The [diagnostic rules](diagnostic-rules.md) list each rule code. None can be waived.
 
 | Rule                                      | Raised when                                                                                       |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -507,8 +516,9 @@ Every problem is a finding with a rule code. A finding stops that recipe and pro
 | `image-recipe.warp-outside`               | A text layer's warp quad leaves the recipe's `size`.                                              |
 | `image-recipe.fonts-pin-missing`          | A font is needed and the configuration pins no fonts zip.                                         |
 | `image-recipe.fonts-unfetched`            | The pinned zip is not in the cache.                                                               |
-| `image-recipe.font-unknown`               | The face is not listed, or has no TrueType file.                                                  |
-| `image-recipe.encoding-unknown`           | A text layer's or seal's encoding is not among the compiled encodings.                            |
+| `image-recipe.font-unknown`               | The face is not listed.                                                                           |
+| `image-recipe.font-unreadable`            | The listed face has no readable TrueType file.                                                    |
+| `image-recipe.encoding-unknown`           | A text layer or seal names a missing encoding document.                                           |
 | `image-recipe.encoding-failed`            | The encoding does not accept the text.                                                            |
 | `image-recipe.glyph-missing`              | The face draws no glyph for a character.                                                          |
 | `image-recipe.requirements-invalid`       | The requirements file holds a line that is not an exact pin.                                      |

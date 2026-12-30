@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -22,7 +15,7 @@
  * @module
  */
 
-import { isErrorFinding } from "./reference-warnings.mjs";
+import { isErrorFinding, retainEventWarning } from "./reference-warnings.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
 import { createRequire } from "node:module";
 
@@ -351,6 +344,7 @@ export function renderSitePage(
         artIndex,
         figuresByAddress = new Map(),
         events,
+        eventWarnings,
         exceptionTracker,
         drawing = () => undefined,
         runs = runContext(config, undefined, {
@@ -454,7 +448,12 @@ export function renderSitePage(
     });
     const { lineMap } = expanded;
     const tableErrors = expanded.findings.tables;
-    const expressionErrors = expanded.findings.expressions;
+    const expressionErrors =
+        eventWarnings ?
+            expanded.findings.expressions.filter((finding) =>
+                retainEventWarning(finding, eventWarnings),
+            )
+        :   expanded.findings.expressions;
     const owner =
         typeof page.ownerAddress === "string" ?
             settlementNoteAddress({ fm: page.fm, address: page.ownerAddress }, page.pkg)

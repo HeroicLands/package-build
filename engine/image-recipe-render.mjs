@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -53,6 +46,7 @@ import { encodeText } from "./encoding.mjs";
 import { glyphJitter, inkInputs, sealPaste, WARP_OVERSAMPLE } from "./image-recipe-effects.mjs";
 import { cachedPinnedFontsDir } from "./fonts-pin.mjs";
 import { masterChecksum } from "./art-master-identity.mjs";
+import { referenceSeverity } from "./reference-warnings.mjs";
 import { provenanceAi } from "./art-provenance-core.mjs";
 import { fontOutlines } from "./font-outlines.mjs";
 import { imageProfile, profileAdmits } from "./image-profiles.mjs";
@@ -81,6 +75,8 @@ const SCRIPT_MAX_BUFFER = 8 * 1024 * 1024;
  *   `identified` map of `collectArtMasters`, or its masters.
  * @property {Map<string, ReturnType<typeof import("./encoding.mjs").compileEncoding>>} [encodings] -
  *   The compiled encodings by address, as `encodingsFromRecords` returns them.
+ * @property {(fonts: import("./script-fonts.mjs").ScriptFonts) => ReturnType<typeof import("./encoding-notes.mjs").encodingsFromRecords>} [compileEncodings] -
+ *   Compile the index once with the verified pin.
  * @property {string} outDir - The directory the render writes its file into.
  */
 
@@ -119,7 +115,7 @@ const SCRIPT_MAX_BUFFER = 8 * 1024 * 1024;
 function finding(recipe, profile, rule, message) {
     return {
         file: recipe.file,
-        severity: "error",
+        severity: referenceSeverity(rule),
         rule,
         message: `${recipe.address} (${profile}): ${message}`,
         address: recipe.address,
@@ -181,7 +177,7 @@ function pinnedFonts(recipe, profile, context) {
  */
 function faceFile(fonts, slug, recipe, profile, where) {
     const face = fonts.faces.get(slug);
-    if (!face?.file || !fs.existsSync(face.file))
+    if (!face)
         return {
             finding: finding(
                 recipe,
@@ -190,7 +186,20 @@ function faceFile(fonts, slug, recipe, profile, where) {
                 `${where} names the face \`${slug}\`, which ${fonts.source} does not list with a TrueType file`,
             ),
         };
-    return { file: face.file };
+    try {
+        if (!face.file) throw new Error("the face has no font file");
+        fontOutlines(face.file);
+        return { file: face.file };
+    } catch (error) {
+        return {
+            finding: finding(
+                recipe,
+                profile,
+                "image-recipe.font-unreadable",
+                `${where} names the face \`${slug}\`, whose TrueType file cannot be read: ${error.message}`,
+            ),
+        };
+    }
 }
 
 /**
@@ -243,17 +252,7 @@ function textLayerSvg(
         let characters;
         if ("codes" in line) characters = line.codes.map((point) => String.fromCodePoint(point));
         else if (layer.encoding === "default") characters = [...line.text];
-        else if (!encoding) {
-            findings.push(
-                finding(
-                    recipe,
-                    profile,
-                    "image-recipe.encoding-unknown",
-                    `${where} names the encoding \`${layer.encoding}\`, which is not among the encodings this build compiled`,
-                ),
-            );
-            return;
-        } else {
+        else {
             try {
                 characters = [...encodeText(encoding, line.text, { font: layer.font })];
             } catch (error) {
@@ -466,7 +465,7 @@ async function renderComposed(recipe, profile, context) {
         );
         return stop();
     }
-    const ai = record.indexed ? record.indexed.ai : provenanceAi(record.record ?? {});
+    const ai = provenanceAi(record.record ?? {});
     if (!profileAdmits(profile, ai)) {
         findings.push(
             finding(
@@ -507,11 +506,39 @@ async function renderComposed(recipe, profile, context) {
             ...layers.map((layer, index) => [layer.font, `text[${index}].font`]),
             ...seals.map((seal, index) => [seal.font, `seals[${index}].font`]),
         ];
+        const checked = new Set();
         for (const [slug, where] of needed) {
-            if (faces.has(slug)) continue;
+            if (checked.has(slug)) continue;
+            checked.add(slug);
             const face = faceFile(fonts, slug, recipe, profile.name, where);
             if (face.file) faces.set(slug, face.file);
             else findings.push(/** @type {any} */ (face.finding));
+        }
+        const neededEncodings = new Map();
+        for (const [index, layer] of layers.entries()) {
+            if (layer.encoding !== "default" && layer.lines.some((line) => "text" in line))
+                neededEncodings.set(layer.encoding, `text[${index}]`);
+        }
+        for (const [index, seal] of seals.entries()) {
+            if (seal.encoding !== "default" && "text" in seal.line)
+                neededEncodings.set(seal.encoding, `seals[${index}]`);
+        }
+        if (neededEncodings.size) {
+            const compiled = context.compileEncodings?.(fonts);
+            if (compiled) context = { ...context, encodings: compiled.encodings };
+            for (const [key, where] of neededEncodings) {
+                const invalid = compiled?.invalid.get(key);
+                if (invalid) findings.push({ ...invalid, address: recipe.address });
+                else if (!context.encodings?.has(key))
+                    findings.push(
+                        finding(
+                            recipe,
+                            profile.name,
+                            "image-recipe.encoding-unknown",
+                            `${where} names the encoding \`${key}\`, which the build cannot find`,
+                        ),
+                    );
+            }
         }
         if (findings.length) return stop();
     }

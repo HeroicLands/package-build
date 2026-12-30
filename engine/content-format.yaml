@@ -379,6 +379,7 @@ types:
         subTypes: []
     lore:
         data:
+            - stereotype
             - occupations
             - parents
             - epoch
@@ -458,6 +459,7 @@ types:
             - yield
             - borders
             - routes
+            - features
             - world.equatorialCircumferenceKm
             - world.surfaceGravityG
             - world.axialTiltDegrees
@@ -508,10 +510,14 @@ types:
             - mappings
             - rules
             - culture
+            - theme
+            - prologue
+            - topothesia
             - guide
             - origins
             - tables
             - concepts
+            - core
             - date
             - author
             - sounds
@@ -523,6 +529,7 @@ types:
             - howto
             - concept
             - settingguide
+            - racialguide
             - chargen
             - post
     macro:

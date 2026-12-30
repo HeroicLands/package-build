@@ -61,6 +61,8 @@ data:
     - { shortcode: vr, name: Vylarian Reckoning, abbreviation: VR, start: 1 }
 ```
 
+A weekday may state `favor` with `ascendant` and `diminished` lists of god Addresses. Each list is optional and may be empty. The lists describe the day; they do not apply game effects.
+
 The `weekdays` array gives the names in order, starting at index 0. Weeks continue across month and year boundaries. Leave `weekdays` out when the calendar has no week. `seasons[].start` is the one-based day of year on which a season begins. Starts increase in array order. A season continues through the day before the next, and the last wraps through the beginning of the next year when the first season starts after day 1. `namedDays[].day` is also a one-based day of year. Its name appears through `[namedDay]`; `[namedDayAbbr]` prints the abbreviation.
 
 Every calendar has exactly one era with `start: 1`. An optional era with `start: null` covers the years before calendar year 1 and counts them backwards: under `Y GGG`, package-build prints canonical `-50.2` as `50 BVR` when the epoch is `1.1`. Without a null-start era, dates before the epoch fall outside the calendar. This null-start era is an authoring extension and is omitted from the Calendaria definition; Foundry's calendar represents current time. Each other `start` is a distinct, positive **calendar year**, never a day-precise date: `start: 701` begins on day 1 of calendar year 701. `start: 1` begins on the canonical day given by `epoch`, even when that day is `1.91` or another date. Eras end where the next numeric start begins. Array order does not determine chronology. The optional `marker` identifies an era in authored dates and must be unique across the corpus.
@@ -84,6 +86,8 @@ package-build datefrom commoncal '04/23/326 VR'
 package-build dateto commoncal 326.114
 package-build dateto commoncal 326.114 --format long
 ```
+
+A missing calendar reference in a note produces a warning naming the note and reference. The date prints as written, without conversion or date arithmetic. An ambiguous calendar reference uses the package's default calendar when that calendar is among the matches. Otherwise, it uses the first matching full Address in alphabetical order. The warning names the selected calendar. The CLI conversion commands require a unique calendar; malformed dates remain errors.
 
 The CLI `datefrom` command requires a day and reads the default (`std`, or first) pattern. `dateto` prints the era covering the canonical day. A clock time makes a date exact; a year or day without one spans the stated interval. `data.epoch` and `data.moon.newOn` require a day. The [detailed date rules](../reference/format-details.md#dates-and-calendars) describe precision and bounds.
 

@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -29,11 +22,11 @@
  *   culture, at the key;
  * - an error on two entries of one name, compared after NFC normalisation and
  *   case kept, at the second;
- * - an error on an entry's `language` that names a note other than a language
- *   skill, or nothing, at the value;
- * - an error on an entry that resolves to no language
+ * - an error on an invalid language address or a non-language note, at the value;
+ * - a warning on an unresolved language reference, at the value or entry;
+ * - an error on an entry with no stated or inherited language
  *   ({@link module:engine/glossary-language}), at the entry;
- * - an error on an entry with no definition that names no term of the note, at
+ * - a warning on an entry with no definition that names no term of the note, at
  *   its name;
  * - an error on a pronunciation that is not a respelling, at the value;
  * - a warning on a definition that only repeats the one sense it replaces, at
@@ -54,6 +47,7 @@ import { pronunciationProblem } from "./word-terms.mjs";
 import { noteLang } from "./glossary-language.mjs";
 import { canonicalKey, isAddressTuple, ownDocumentSystem } from "./address.mjs";
 import { isAddressSegment } from "./address-charset.mjs";
+import { referenceSeverity } from "./reference-warnings.mjs";
 
 /** Whether a value is a plain map. */
 const isMap = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -110,7 +104,7 @@ export function checkGlossary(note, { index, addressContext } = {}) {
     const at = (path, severity, rule, message, key = false) => ({
         file: note.file,
         ...positionOfFrontmatterPath(raw, ["data", "glossary", ...path], { key }),
-        severity,
+        severity: severity === "error" ? referenceSeverity(rule) : severity,
         rule,
         ...(address ? { address } : {}),
         message,
@@ -163,13 +157,19 @@ export function checkGlossary(note, { index, addressContext } = {}) {
         if (!hasTerms) return;
         const stated = entry.language !== undefined && entry.language !== null;
         const named = stated ? languageProblem(index, entry.language) : undefined;
-        if (named) findings.push(at([i, "language"], "error", named.rule, named.message));
-        else if (!entryLanguage(index, note, entry))
+        if (named) {
+            findings.push(at([i, "language"], "error", named.rule, named.message));
+            return;
+        }
+        const language = entryLanguage(index, note, entry);
+        if (!language) {
             findings.push(
                 at(
                     [i],
                     "error",
-                    "glossary.language-missing",
+                    note.statedLanguage ?
+                        "glossary.language-default-unresolved"
+                    :   "glossary.language-missing",
                     `\`${entry.name}\` resolves to no language: the entry states no ` +
                         "`language`, and the note's language" +
                         (noteLang(note) ? ` ${noteLang(note)}` : "") +
@@ -177,6 +177,8 @@ export function checkGlossary(note, { index, addressContext } = {}) {
                         "`data.lang` on the note naming a language with a note",
                 ),
             );
+            return;
+        }
         const senses = noteTerms(index, note, entry).get(name);
         const defined = typeof entry.definition === "string" && entry.definition.trim() !== "";
         if (!defined && !senses)

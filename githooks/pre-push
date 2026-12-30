@@ -1,4 +1,8 @@
 #!/usr/bin/env sh
+# This file is part of HeroicLands.
+# Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # Before pushing, run exactly what the Build & Test workflow runs — in a
 # container, over a clean export of HEAD — so a red CI check is something

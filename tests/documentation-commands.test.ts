@@ -1,4 +1,9 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * This file is part of HeroicLands.
+ * Copyright (c) 2026-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 import { describe, expect, it, vi } from "vitest";
 import * as diagnostics from "../engine/diagnostics.mjs";
 import { readDocumentationCommands } from "../engine/documentation-commands.mjs";

@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -95,18 +94,17 @@ describe("unknown AI status counts as non-AI", () => {
         expect(ids("book")).toEqual(["a", "b", "c"]);
     });
 
-    it("reads a master's status from its embedded record, or its index binding when bound", () => {
+    it("reads a master's status from its embedded record", () => {
         const masters = new Map<string, any>([
             ["ai", { record: { ai: true } }],
             ["human", { record: { ai: false } }],
             ["unknown", { record: {} }],
-            ["bound", { record: { ai: false }, indexed: { ai: true } }],
         ]);
         expect([...selectMastersForProfile(masters, "foundry").keys()]).toEqual([
             "human",
             "unknown",
         ]);
-        expect([...selectMastersForProfile(masters, "website").keys()]).toHaveLength(4);
+        expect([...selectMastersForProfile(masters, "website").keys()]).toHaveLength(3);
     });
 
     it("reads a record that states no status as non-AI", () => {

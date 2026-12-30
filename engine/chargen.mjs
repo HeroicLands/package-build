@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -23,6 +16,7 @@
 import { isAddressTuple, parseAddress, renderAddress } from "./address.mjs";
 import { locatedFinding } from "./diagnostics.mjs";
 import { checkOccupationChoice } from "./occupation-choice.mjs";
+import { isErrorFinding, referenceSeverity } from "./reference-warnings.mjs";
 
 const isMap = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const isText = (value) => typeof value === "string" && value.trim().length > 0;
@@ -90,7 +84,13 @@ function ownAddress(note, options) {
     return tuple ? renderAddress(tuple) : null;
 }
 
-/** A located semantic check and its resolved sources. */
+/** The `doc` subtypes a companion's `data.guide` may name. */
+const GUIDE_SUBTYPES = Object.freeze(["settingguide", "racialguide"]);
+
+/**
+ * A located semantic check and its resolved sources. Its `resolve` takes the
+ * subType a target must carry, or a list of the subTypes it may carry.
+ */
 function checker(note, options) {
     const findings = [];
     const context = contextFor(note, options);
@@ -98,7 +98,8 @@ function checker(note, options) {
         file: typeof note.file === "string" ? note.file : note.file?.path,
         raw: note.raw,
     };
-    const add = (path, message, rule) => findings.push(locatedFinding(source, path, message, rule));
+    const add = (path, message, rule) =>
+        findings.push(locatedFinding(source, path, message, rule, referenceSeverity(rule)));
     const resolve = (value, type, path, subType, requirePublic = false) => {
         if (!context.package && !context.hit && isText(value))
             return { key: null, tuple: null, note: null };
@@ -115,12 +116,11 @@ function checker(note, options) {
             return null;
         }
         const fm = frontmatter(target);
-        if (fm.type !== type || (subType && fm.subType !== subType)) {
-            add(
-                path,
-                `Address ${key} must name ${type}${subType ? `/${subType}` : ""}`,
-                "chargen.target",
-            );
+        const subTypes = subType === undefined ? [] : [subType].flat();
+        if (fm.type !== type || (subTypes.length > 0 && !subTypes.includes(fm.subType))) {
+            const named =
+                subTypes.length > 0 ? subTypes.map((each) => `${type}/${each}`).join(" or ") : type;
+            add(path, `Address ${key} must name ${named}`, "chargen.target");
             return null;
         }
         if (
@@ -283,7 +283,7 @@ export function normalizeOccupations(note, options = {}) {
         cultureAddress,
         findings: result.findings,
         hidden: false,
-        occupations: result.findings.length ? [] : result.occupations,
+        occupations: result.findings.some(isErrorFinding) ? [] : result.occupations,
     };
 }
 
@@ -344,7 +344,7 @@ function companion(note, options) {
         occupations.push(...entries.occupations);
     }
     if (data.guide !== undefined) {
-        const guide = check.resolve(data.guide, "doc", ["data", "guide"], "settingguide", true);
+        const guide = check.resolve(data.guide, "doc", ["data", "guide"], GUIDE_SUBTYPES, true);
         guideAddress = guide?.key ?? null;
         if (guide?.note && cultureAddress) {
             const guideContext = { ...check.context, package: guide.tuple.package };
@@ -516,8 +516,9 @@ export function checkChargen(note, options = {}) {
 /**
  * Normalize a companion into catalogs, origins, tables and joined rows.
  *
- * Ordinals start at one. Choice rows have null weight and ranges. Invalid input
- * returns findings and empty arrays. A hidden owner returns empty arrays without findings.
+ * Ordinals start at one. Choice rows have null weight and ranges. Errors return
+ * empty arrays. Unresolved sources omit dependent choices. A hidden owner returns
+ * empty arrays without findings.
  * @param {object} note - Source note or content-index record.
  * @param {ChargenOptions} [options] - Address resolution and publication policy.
  * @returns {{chargenAddress: string|null, cultureAddress: string|null, guideAddress: string|null, findings: object[], hidden: boolean, occupations: object[], origins: object[], tables: object[], rows: object[]}} Normalized result.
@@ -550,13 +551,25 @@ export function normalizeChargen(note, options = {}) {
         );
     const { chargenAddress, cultureAddress, guideAddress, findings } = result;
     const base = { ...empty, chargenAddress, cultureAddress, guideAddress, findings };
-    return findings.length ? base : (
-            {
-                ...base,
-                occupations: result.occupations,
-                origins: result.origins,
-                tables: result.tables,
-                rows: result.rows,
-            }
+    if (findings.some(isErrorFinding)) return base;
+    const origins = result.origins.filter((origin) => origin.placeAddress);
+    const availableOrigins = new Set(origins.map((origin) => origin.key));
+    const tables = result.tables.filter((table) => {
+        if (table.originKey && !availableOrigins.has(table.originKey)) return false;
+        if (table.kind !== "origin" && !cultureAddress) return false;
+        return !result.rows.some(
+            (row) =>
+                table.key === row.tableKey &&
+                table.kind === "origin" &&
+                !availableOrigins.has(row.ref),
         );
+    });
+    const availableTables = new Set(tables.map((table) => table.key));
+    return {
+        ...base,
+        occupations: result.occupations,
+        origins,
+        tables,
+        rows: result.rows.filter((row) => availableTables.has(row.tableKey)),
+    };
 }

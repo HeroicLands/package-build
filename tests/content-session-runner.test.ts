@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -357,6 +356,107 @@ describe("the complete content build", () => {
         subprocessTimeout(5),
     );
 
+    it.each([
+        ["missing term", { name: "absent" }, "glossary.term-missing"],
+        [
+            "missing language",
+            { name: "absent", language: "skill-absent" },
+            "glossary.language-unresolved",
+        ],
+    ])(
+        "reports a %s through lint and the full build while keeping the note",
+        (_label, entry, rule) => {
+            const input = buildRepo();
+            const file = path.join(input.config.paths.content, "Note3.md");
+            write(
+                file,
+                note(
+                    {
+                        type: "lore",
+                        subType: "culture",
+                        shortcode: "folk",
+                        name: { full: "The Folk" },
+                        data: { lang: "tongue", glossary: [entry] },
+                    },
+                    "The folk record the absent term alongside their language and customs.",
+                ),
+            );
+            for (const args of [["lint"], ["content", "build", "--calendaria-version", "1.4.2"]]) {
+                const result = run(input, ...args);
+                expect(result.status, result.output).toBe(0);
+                const warnings = located(result.output).filter((line) =>
+                    line.includes(`[${rule}]`),
+                );
+                expect(warnings).toHaveLength(1);
+                expect(warnings[0]).toMatch(/Note3\.md:\d+:\d+: warning:/);
+                expect(result.output).not.toContain(
+                    rule === "glossary.language-unresolved" ? "[glossary.term-missing]" : (
+                        "[glossary.language-unresolved]"
+                    ),
+                );
+            }
+            expect(fs.existsSync(ready(input))).toBe(true);
+            expect(JSON.stringify(outputBytes(input.config.paths.packJson))).not.toEqual("{}");
+            const output = Object.values(outputBytes(input.config.paths.packJson))
+                .map((value) => Buffer.from(value, "base64").toString())
+                .join("\n");
+            expect(output).toContain("The Folk");
+            expect(output).toContain(
+                "The folk record the absent term alongside their language and customs.",
+            );
+        },
+        subprocessTimeout(3),
+    );
+
+    it(
+        "keeps the note when its glossary default language note is absent",
+        () => {
+            const input = buildRepo();
+            fs.unlinkSync(path.join(input.config.paths.content, "Note2.md"));
+            input.files.delete(path.join(input.config.paths.content, "Note2.md"));
+            const file = path.join(input.config.paths.content, "Note3.md");
+            write(
+                file,
+                note(
+                    {
+                        type: "lore",
+                        subType: "culture",
+                        shortcode: "folk",
+                        name: { full: "The Folk" },
+                        data: { lang: "tongue", glossary: [{ name: "absent" }] },
+                    },
+                    "The folk record the absent term alongside their language and customs.",
+                ),
+            );
+            for (const args of [["lint"], ["content", "build", "--calendaria-version", "1.4.2"]]) {
+                const result = run(input, ...args);
+                expect(result.status, result.output).toBe(0);
+                const warnings = located(result.output).filter((line) =>
+                    line.includes("[glossary.language-default-unresolved]"),
+                );
+                expect(warnings).toHaveLength(1);
+                expect(warnings[0]).toMatch(/Note3\.md:\d+:\d+: warning:/);
+                const languageWarnings = located(result.output).filter((line) =>
+                    line.includes("[encoding.language-note-unresolved]"),
+                );
+                expect(languageWarnings).toHaveLength(1);
+                expect(languageWarnings[0]).toMatch(
+                    /package-build\.config\.yaml:\d+:\d+: warning:/,
+                );
+                expect(result.output).not.toContain("[glossary.term-missing]");
+            }
+            expect(fs.existsSync(ready(input))).toBe(true);
+            const output = Object.values(outputBytes(input.config.paths.packJson))
+                .map((value) => Buffer.from(value, "base64").toString())
+                .join("\n");
+            expect(output).toContain("The Folk");
+            expect(output).toContain(
+                "The folk record the absent term alongside their language and customs.",
+            );
+        },
+        subprocessTimeout(3),
+    );
+
     it(
         "clears stale publication readiness on preparation failure and still reports independent findings",
         () => {
@@ -460,6 +560,43 @@ describe("the complete content build", () => {
     );
 
     it(
+        "runs a check build that compiles, stamps its output and is refused by release and deploy",
+        async () => {
+            const input = buildRepo();
+            const stamp = path.join(input.root, "build", "CHECK-BUILD");
+            const indexStamp = path.join(input.config.paths.contentIndex, "CHECK-BUILD");
+            const check = run(input, "content", "check", "--calendaria-version", "1.4.2");
+            expect(check.status, check.output).toBe(0);
+            expect(check.output).toContain("Check build: SQL tables were not answered");
+            expect(fs.readFileSync(stamp, "utf8")).toMatch(/not valid for release/);
+            expect(fs.existsSync(indexStamp)).toBe(true);
+            expect(fs.existsSync(input.config.paths.packJson)).toBe(true);
+            const pages = JSON.stringify(await nativeContents(input));
+            expect(pages).toContain("Table skipped in a check build.");
+            expect(check.reads).toEqual(
+                Object.fromEntries([...input.files.keys()].map((file) => [file, 1])),
+            );
+            for (const args of [
+                ["release", "--no-pdf", "--no-website-images"],
+                ["deploy", "dev"],
+            ]) {
+                const refused = run(input, ...args);
+                expect(refused.status, refused.output).toBe(1);
+                expect(refused.output).toContain("refused");
+                expect(refused.output).toContain("check build");
+            }
+            const build = run(input, "content", "build", "--calendaria-version", "1.4.2");
+            expect(build.status, build.output).toBe(0);
+            expect(fs.existsSync(stamp)).toBe(false);
+            expect(fs.existsSync(indexStamp)).toBe(false);
+            expect(JSON.stringify(await nativeContents(input))).not.toContain(
+                "Table skipped in a check build.",
+            );
+        },
+        subprocessTimeout(4),
+    );
+
+    it(
         "validates the build grammar before reading sources",
         () => {
             const input = buildRepo();
@@ -467,6 +604,8 @@ describe("the complete content build", () => {
                 ["content", "build"],
                 ["content", "build", "index", "--calendaria-version", "1.4.2"],
                 ["content", "build", "--calendaria-version", "wrong"],
+                ["content", "check"],
+                ["content", "check", "--calendaria-version", "wrong"],
             ]) {
                 const result = run(input, ...args);
                 expect(result.status, result.output).toBe(1);
@@ -476,3 +615,64 @@ describe("the complete content build", () => {
         subprocessTimeout(3),
     );
 });
+
+it(
+    "reports settlement warnings once through lint and compile",
+    () => {
+        const input = repo();
+        const file = path.join(input.config.paths.content, "Note3.md");
+        write(
+            file,
+            note(
+                {
+                    type: "affiliation",
+                    subType: "polity",
+                    shortcode: "council",
+                    name: { full: "The Council" },
+                    data: {
+                        designation: "chai",
+                        governance: {
+                            ranks: [
+                                { level: 0, title: "Excluded", description: "Excluded." },
+                                { level: 1, title: "Member", description: "Member." },
+                            ],
+                        },
+                        settlementMode: "index",
+                        territorial_population: { actual: 1000 },
+                        settlements: [
+                            {
+                                settlement: "Farm",
+                                polity: "The Council",
+                                location: "Vale",
+                                type: "village",
+                                fortification: null,
+                                stronghold: null,
+                                holder: "The Council",
+                                population: { actual: 5 },
+                                market: "local",
+                                notes: "A farm.",
+                            },
+                        ],
+                    },
+                },
+                "The council governs the surrounding settlements.",
+            ),
+        );
+        for (const args of [["lint"], ["content", "run", "lint", "compile"]]) {
+            const result = run(input, ...args);
+            expect(result.status, result.output).toBe(0);
+            for (const rule of [
+                "settlement.designation-unresolved",
+                "settlement.index-row",
+                "settlement.reference-location",
+            ]) {
+                const warnings = located(result.output).filter((line) =>
+                    line.includes(`[${rule}]`),
+                );
+                expect(warnings).toHaveLength(1);
+                expect(warnings[0]).toMatch(/Note3\.md:\d+:\d+: warning:/);
+            }
+        }
+    },
+    subprocessTimeout(3),
+);

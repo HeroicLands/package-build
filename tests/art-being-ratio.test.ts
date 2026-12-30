@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -14,18 +13,8 @@ describe("being image identification", () => {
         const masters = new Map<string, any>([
             ["other-none-image-person", { record: { subject: "person-figure", role: "banner" } }],
             ["sample-none-image-animal", { record: { subject: "creature-figure", kind: "other" } }],
-            [
-                "sample-none-image-alternative",
-                {
-                    dependency: true,
-                    indexed: { subject: "person-figure" },
-                    record: { subject: "person-figure", ai: false },
-                },
-            ],
-            [
-                "sample-none-image-dependency",
-                { dependency: true, record: { subject: "creature-figure" } },
-            ],
+            ["sample-none-image-alternative", { record: { subject: "person-figure", ai: false } }],
+            ["sample-none-image-dependency", { record: { subject: "creature-figure" } }],
             ["thalorna-none-image-map", { record: { subject: "scenery", kind: "portrait" } }],
             ["thalorna-none-image-group", { record: { subject: "being-group", kind: "portrait" } }],
             ["thalorna-none-image-unspecified", { record: { kind: "portrait" } }],

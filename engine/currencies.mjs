@@ -1,13 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
- * This work is licensed under the GNU General Public License v3.0 (GPLv3).
- * You may copy, modify, and distribute it under the terms of that license.
- *
- * For full terms, see the LICENSE.md file in the project root or visit:
- * https://www.gnu.org/licenses/gpl-3.0.html
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -60,11 +53,11 @@ export {
 } from "./currency-terms.mjs";
 
 /** The finding a check reports, located at a key path below the frontmatter. */
-function finding(note, rule, path, message, key = false) {
+function finding(note, rule, path, message, key = false, severity = "error") {
     return {
         file: note.file,
         ...positionOfFrontmatterPath(note.raw ?? "", path, { key }),
-        severity: "error",
+        severity,
         rule,
         message,
     };
@@ -416,6 +409,8 @@ export function checkPolityCurrency(note, { index } = {}) {
                     "currency.reference-unknown",
                     [...at, "address"],
                     `\`${label([...at, "address"])}\` names ${written(entry.address)}, which is no currency note in this package or its declared dependencies — a currency note is a lore note stating \`data.currency\``,
+                    false,
+                    "warning",
                 ),
             );
             return;
@@ -430,6 +425,7 @@ export function checkPolityCurrency(note, { index } = {}) {
                         [...at, "par", coin],
                         `\`${label([...at, "par"])}\` gives a par for ${JSON.stringify(coin)}, which ${written(entry.address)} does not define; it defines ${coins.map((one) => one.name).join(", ")}`,
                         true,
+                        "warning",
                     ),
                 );
     });
@@ -727,21 +723,17 @@ export function currencyRows(fm, raw, resolve, { showGm = false } = {}) {
         }
         if (entry.address === undefined || entry.address === null || entry.address === "") continue;
         const hit = resolve?.(entry.address, { type: "lore" });
-        if (hit?.gm && !showGm) continue;
-        rows.push(
-            hit ?
-                {
-                    label: "Currency",
-                    kind: "link",
-                    value: {
-                        text: String(hit.name ?? written(entry.address)),
-                        ...(hit.url ? { url: hit.url } : {}),
-                        ...(hit.uuid ? { uuid: hit.uuid } : {}),
-                        ...(hit.address ? { address: hit.address } : {}),
-                    },
-                }
-            :   { label: "Currency", kind: "text", value: written(entry.address) },
-        );
+        if (!coinsAt(hit).length || (hit.gm && !showGm)) continue;
+        rows.push({
+            label: "Currency",
+            kind: "link",
+            value: {
+                text: String(hit.name ?? written(entry.address)),
+                ...(hit.url ? { url: hit.url } : {}),
+                ...(hit.uuid ? { uuid: hit.uuid } : {}),
+                ...(hit.address ? { address: hit.address } : {}),
+            },
+        });
         const use = resolveCurrencyUse(entry, Array.isArray(hit?.currency) ? hit.currency : []);
         if (use.coins.length)
             rows.push({

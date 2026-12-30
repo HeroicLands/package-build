@@ -1,7 +1,6 @@
 /*
- * This file is part of the Song of Heroic Lands (SoHL) system for Foundry VTT.
- * Copyright (c) 2024-2026 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
- *
+ * This file is part of HeroicLands.
+ * Copyright (c) 2024-2027 Tom Rodriguez ("Toasty") — <toasty@heroiclands.org>
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
@@ -221,6 +220,28 @@ describe("an ink texture", () => {
 });
 
 describe("a seal", () => {
+    it.each(["bad address", "demo-none-image-door", "demo-note-doc-", 123, null])(
+        "rejects malformed encoding %s on seals and text",
+        (encoding) => {
+            const { recipe, findings } = check(
+                composed({ text: [layer({ encoding })], seals: [seal({ encoding })] }),
+            );
+            expect(recipe).toBeNull();
+            expect(findings).toEqual([
+                expect.objectContaining({
+                    rule: "image-recipe.value-invalid",
+                    severity: "error",
+                    message: expect.stringContaining("text[0].encoding"),
+                }),
+                expect.objectContaining({
+                    rule: "image-recipe.value-invalid",
+                    severity: "error",
+                    message: expect.stringContaining("seals[0].encoding"),
+                }),
+            ]);
+        },
+    );
+
     it("is read with its defaults filled in", () => {
         const { recipe, findings } = check(composed({ seals: [seal()] }));
         expect(findings).toEqual([]);
@@ -359,9 +380,33 @@ describe("a drawn recipe", () => {
         );
         const absent = { interpreter: "node", file: "utils/none.mjs" };
         expect(rules(drawn({ script: absent }), root)).toEqual(["image-recipe.input-missing"]);
+        const missing = validateImageRecipe(drawn({ script: absent }), {
+            file: "recipe.yaml",
+            rootDir: root,
+        });
+        expect(missing.recipe).toBeNull();
+        expect(missing.findings).toEqual([
+            expect.objectContaining({ rule: "image-recipe.input-missing", severity: "warning" }),
+        ]);
         const python = { ...drawn().script, interpreter: "python3", file: "utils/draw.py" };
         expect(rules(drawn({ script: python, requirements: "utils/none.txt" }), root)).toEqual([
             "image-recipe.input-missing",
+        ]);
+    });
+
+    it("warns once when a declared input used by the script is missing", () => {
+        const root = packageRoot();
+        const script = { interpreter: "node", file: "utils/draw.mjs", args: ["{input:seed}"] };
+        const result = validateImageRecipe(
+            drawn({ script, inputs: { seed: "utils/missing.dat" } }),
+            {
+                file: "recipe.yaml",
+                rootDir: root,
+            },
+        );
+        expect(result.recipe).toBeNull();
+        expect(result.findings).toEqual([
+            expect.objectContaining({ rule: "image-recipe.input-missing", severity: "warning" }),
         ]);
     });
 
@@ -456,6 +501,7 @@ describe("the rule codes", () => {
             "image-recipe.fonts-pin-missing",
             "image-recipe.fonts-unfetched",
             "image-recipe.font-unknown",
+            "image-recipe.font-unreadable",
             "image-recipe.encoding-unknown",
             "image-recipe.encoding-failed",
             "image-recipe.glyph-missing",
