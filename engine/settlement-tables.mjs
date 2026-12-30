@@ -1577,6 +1577,10 @@ export function settlementMarkdown(
         !value ? ""
         : corpus.keyOf(value) ? link(value)
         : `[${escape(value)}]{.name}`;
+    const location = (value) => {
+        const target = corpus.resolve(value, "place");
+        return target?.fm.type === "place" ? link(target.key) : escape(ref(value));
+    };
     const label = (value) =>
         value == null ? "None" : String(value).replace(/\b\w/g, (c) => c.toUpperCase());
     const columns = SETTLEMENT_COLUMNS.map((c) => c.name);
@@ -1586,7 +1590,7 @@ export function settlementMarkdown(
             `| ${[
                 row.noted ? link(row.settlement) : `[${escape(row.settlement)}]{.name}`,
                 named(row.polity),
-                row.location ? link(referenceValue(row.location)) : "",
+                row.location ? location(referenceValue(row.location)) : "",
                 row.type ? label(row.type) : "",
                 label(row.fortification),
                 label(row.stronghold),

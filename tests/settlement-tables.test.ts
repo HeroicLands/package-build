@@ -2458,6 +2458,16 @@ describe("metropolis population policy", () => {
         ));
 });
 
+it("renders unresolved settlement locations as text", () => {
+    const nodes = subjects().map((subject) => ({ ...subject, package: "demo" }));
+    const crown = nodes.find((subject) => subject.shortcode === "crown");
+    crown.data.settlements[0].location = "Vale";
+    const table = settlementMarkdown(crown, nodes);
+    const row = table.split("\n").find((line) => line.includes("East Farm"));
+    expect(row).toContain("Vale");
+    expect(row).not.toContain("[[Vale");
+});
+
 it("renders a private settlement location only to the full audience", () => {
     const nodes = subjects().map((subject) => ({ ...subject, package: "demo" }));
     const crown = nodes.find((subject) => subject.shortcode === "crown");
