@@ -198,6 +198,34 @@ export function subjectTags(params = {}) {
     return (params.tags ?? []).map(text).filter((tag) => tag.toLowerCase() !== DRAFT_TAG);
 }
 
+/** Remove secret disclosure contents from the public heading scan only. */
+function publicHeadingSource(html) {
+    const tags = /<!--[\s\S]*?(?:-->|$)|<\/?[a-zA-Z][^>"']*(?:"[^"]*"[^>"']*|'[^']*'[^>"']*)*>/g;
+    const stack = [];
+    let hidden = 0;
+    let start = 0;
+    let visible = "";
+    for (const match of html.matchAll(tags)) {
+        const tag = match[0];
+        if (!/^<\/?details\b/i.test(tag)) continue;
+        if (/^<\/details\b/i.test(tag)) {
+            if (!stack.length) continue;
+            const wasHidden = hidden > 0;
+            if (stack.pop()) hidden--;
+            if (wasHidden && !hidden) start = match.index + tag.length;
+        } else {
+            const attr = /\sclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
+            const secret = (attr?.[1] ?? attr?.[2] ?? attr?.[3] ?? "")
+                .split(/\s+/)
+                .includes("secret");
+            if (!hidden && secret) visible += html.slice(start, match.index);
+            stack.push(secret);
+            if (secret) hidden++;
+        }
+    }
+    return visible + (hidden ? "" : html.slice(start));
+}
+
 /**
  * The headings of rendered HTML that a contents list names.
  *
@@ -680,7 +708,9 @@ export function createSiteTheme({ site, dir = SITE_THEME_DIR, bannerData, report
         const frontmatter = page.params ?? {};
         const content = groupDictionaryLists(page.content);
         const boxes = infoboxesOf(page);
-        const headings = pageHeadings(content);
+        const headings = pageHeadings(
+            isGmNote(frontmatter) ? content : publicHeadingSource(content),
+        );
         const hasToc = headings.filter((heading) => heading.level === 2).length > TOC_THRESHOLD;
         const hasSidebar = boxes.length > 0;
         const draft = isDraft(frontmatter);

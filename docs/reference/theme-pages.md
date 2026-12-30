@@ -111,9 +111,11 @@ one entry per membership, because a line already holds commas.
   prepended before the prose: when the grid collapses, the boxes land above
   the text they summarise.
 - A page carrying boxes takes the `.single-with-sidebar` grid, and its
-  contents list — where it has more than three `<h2>`s — joins the foot of the
-  same rail. A page with a contents list and no boxes takes `.single-with-toc`
-  and its narrower column, exactly as before.
+  contents list — where it has more than three `<h2>`s outside secret blocks —
+  joins the foot of the same rail. A page with a contents list and no boxes takes
+  `.single-with-toc` and its narrower column, exactly as before. On a page that
+  is not a GM note, a heading inside a secret block is left out of the contents
+  list and its count, and stays in the block itself.
 - **A box carries no image.** A picture is authored in the page body, where
   its position in the prose governs what follows it.
 - A system box with nothing to show carries a `statement`, drawn in place of

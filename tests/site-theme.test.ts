@@ -574,6 +574,25 @@ describe("a page", () => {
         );
     });
 
+    it("excludes secret disclosure headings from the public contents threshold", () => {
+        const page = {
+            ...(PAGES["a page that has everything"] as any),
+            params: {},
+            content:
+                '<h2>A</h2><h2>B</h2><h2>C</h2><details class="secret" data-pagefind-ignore><summary>GM</summary><details><summary>nested</summary><h2>Hidden</h2></details></details>',
+        };
+        const out = createSiteTheme({ site: FULL }).render(page);
+        expect(out).not.toContain('class="toc"');
+        expect(out).toContain("<h2>Hidden</h2>");
+        const more = createSiteTheme({ site: FULL }).render({
+            ...page,
+            content: page.content + "<details><summary>Public</summary><h2>Fourth</h2></details>",
+        });
+        expect(more).toContain('class="toc"');
+        expect(more).toContain("Fourth");
+        expect(more).not.toContain("<li>Hidden");
+    });
+
     it("names the page before and after it among its siblings", () => {
         const out = html("a page that has everything");
         expect(out).toContain('class="nav-prev">&larr; A</a>');
