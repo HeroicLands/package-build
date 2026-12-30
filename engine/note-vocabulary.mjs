@@ -2470,10 +2470,10 @@ export const NOTE_VOCABULARY = Object.freeze({
             {
                 name: "currency",
                 ...LIST,
-                shape: "list of `{ address, code?, par?, comments? }`, or one `{ none }`",
+                shape: "list of `{ address, code?, par?, denominations?, comments? }`, or one `{ none }`",
                 entries: Object.freeze({
                     kind: "map",
-                    shape: "a currency used — `{ address, code?, par?, comments? }` or `{ none }`",
+                    shape: "a currency used — `{ address, code?, par?, denominations?, comments? }` or `{ none }`",
                     fields: POLITY_CURRENCY_FIELDS,
                 }),
                 // Called through a closure: the checks reach this module

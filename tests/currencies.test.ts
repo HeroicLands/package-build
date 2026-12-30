@@ -151,6 +151,38 @@ describe("the currencies a polity uses", () => {
         expect(checkPolityCurrency(polityNote([{ none: "kin credit" }]), { index })).toEqual([]);
     });
 
+    it("validates selected denominations and preserves unknown references as warnings", () => {
+        expect(
+            checkPolityCurrency(polityNote([{ address: "coin", denominations: [" ardin "] }]), {
+                index,
+            }),
+        ).toEqual([]);
+        for (const denominations of [[], ["Ardin", "ardin"], [""], "Ardin"]) {
+            expect(
+                rules(
+                    checkPolityCurrency(polityNote([{ address: "coin", denominations }]), {
+                        index,
+                    }),
+                ),
+            ).toContain("currency.denominations-shape");
+        }
+        expect(
+            rules(
+                checkPolityCurrency(polityNote([{ none: "barter", denominations: ["Ardin"] }]), {
+                    index,
+                }),
+            ),
+        ).toContain("currency.entry-form");
+        const findings = checkPolityCurrency(
+            polityNote([{ address: "coin", denominations: ["Crown"], par: { Ardin: 2 } }]),
+            { index },
+        );
+        expect(findings.map((finding) => [finding.rule, finding.severity])).toEqual([
+            ["currency.denomination-unknown", "warning"],
+            ["currency.par-unselected", "warning"],
+        ]);
+    });
+
     it("warns about an unknown reference, and a lore note that defines no coins", () => {
         for (const address of ["lore-missing", "plain", "place-coin"]) {
             const findings = checkPolityCurrency(polityNote([{ address }]), { index });
@@ -328,6 +360,23 @@ describe("a currency in the infobox", () => {
             kind: "list",
             value: ["Solden $ 160", "Ardin α 1", "Bit β 0.125"],
         });
+    });
+
+    it("limits infobox pars to selected denominations and fails closed for unknown names", () => {
+        const fm = polityNote([
+            { address: "coin", denominations: ["ardin"], par: { Ardin: 0.9 } },
+        ]).fm;
+        expect(currencyRows(fm, fm.data.currency, resolve)).toContainEqual({
+            label: "Par",
+            kind: "list",
+            value: ["Ardin α 0.9 (own)"],
+        });
+        const unknown = polityNote([{ address: "coin", denominations: ["Crown"] }]).fm;
+        expect(
+            currencyRows(unknown, unknown.data.currency, resolve)?.some(
+                (row) => row.label === "Par",
+            ),
+        ).toBe(false);
     });
 
     it("says what a polity uses in place of coin", () => {
@@ -846,6 +895,37 @@ describe("the table's audiences", () => {
             data,
         },
         body: "A polity.",
+    });
+
+    it("lists only selected denomination pars in the polity row", () => {
+        const f = tree({
+            extra: [
+                polity("selective", {
+                    currency: [{ address: "coin", denominations: ["Ardin"], par: { Ardin: 0.9 } }],
+                }),
+                polity("unknownselection", {
+                    currency: [{ address: "coin", denominations: ["Crown"] }],
+                }),
+            ],
+        });
+        try {
+            const markdown = currencyTableMarkdown(
+                indexRecordsFor({ contentBase: f.root, skipDirectories: [] }),
+                { contentPackage: "sohl" },
+            );
+            const row = markdown.split("\n").find((line) => line.includes("affiliation-selective"));
+            expect(row).toContain("Ardin **0.9**");
+            expect(row).not.toContain("Solden");
+            expect(row).not.toContain("Bit");
+            expect(row).not.toContain("as listed");
+            const unknown = markdown
+                .split("\n")
+                .find((line) => line.includes("affiliation-unknownselection"));
+            expect(unknown).toContain(" | — | — | — |");
+            expect(unknown).not.toContain("as listed");
+        } finally {
+            f.dispose();
+        }
     });
 
     it("sets a comment written over several lines in one cell", () => {

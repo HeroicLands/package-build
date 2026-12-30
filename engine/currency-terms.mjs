@@ -94,6 +94,13 @@ export const POLITY_CURRENCY_FIELDS = Object.freeze([
             "The two capital letters, A to Z, written before the mark when the polity's own coin is named elsewhere: `VL`.",
     }),
     Object.freeze({
+        name: "denominations",
+        kind: "list",
+        shape: "a nonempty list of denomination names",
+        entries: Object.freeze({ kind: "string", shape: "a denomination name" }),
+        describe: "The denominations used from this currency. Omit to use all of them.",
+    }),
+    Object.freeze({
         name: "par",
         kind: "map",
         shape: "a map of coin name to a positive number",

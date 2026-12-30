@@ -46,6 +46,18 @@ export const CURRENCY_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A par for an undefined coin produces a warning.",
     },
     {
+        code: "currency.denominations-shape",
+        description: "A denomination selection is a nonempty list of distinct names.",
+    },
+    {
+        code: "currency.denomination-unknown",
+        description: "An undefined selected denomination produces a warning.",
+    },
+    {
+        code: "currency.par-unselected",
+        description: "A par for an unselected denomination produces a warning.",
+    },
+    {
         code: "currency.polity-missing",
         description: "A polity states its currency where `requirePolityCurrency` requires it.",
     },

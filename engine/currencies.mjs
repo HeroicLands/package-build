@@ -199,11 +199,21 @@ export function resolveCurrencyUse(entry, coins) {
                 .map(([name, value]) => [coinKey(name), parValue(value)])
         :   [],
     );
+    const selected =
+        entry?.denominations === undefined ?
+            null
+        :   new Set(
+                Array.isArray(entry.denominations) ?
+                    entry.denominations.filter((name) => typeof name === "string").map(coinKey)
+                :   [],
+            );
     return {
-        coins: coins.map((coin) => {
-            const own = overrides.get(coinKey(coin.name));
-            return { ...coin, par: own ?? coin.par, own: own !== undefined };
-        }),
+        coins: coins
+            .filter((coin) => selected === null || selected.has(coinKey(coin.name)))
+            .map((coin) => {
+                const own = overrides.get(coinKey(coin.name));
+                return { ...coin, par: own ?? coin.par, own: own !== undefined };
+            }),
         ...(typeof entry?.code === "string" && entry.code.trim() ?
             { code: entry.code.trim() }
         :   {}),
@@ -371,13 +381,16 @@ export function checkPolityCurrency(note, { index } = {}) {
                     `\`${label(at)}\` must state either \`address\`, naming a currency note, or \`none\`, saying what the polity uses in place of coin`,
                 ),
             );
-        else if (none && ["code", "par", "comments"].some((key) => entry[key] !== undefined))
+        else if (
+            none &&
+            ["code", "par", "comments", "denominations"].some((key) => entry[key] !== undefined)
+        )
             findings.push(
                 finding(
                     note,
                     "currency.entry-form",
                     at,
-                    `\`${label(at)}\` states \`none\`, which stands without \`code\`, \`par\` or \`comments\``,
+                    `\`${label(at)}\` states \`none\`, which stands without \`code\`, \`par\`, \`comments\` or \`denominations\``,
                 ),
             );
         else if (none && list.length > 1)
@@ -389,6 +402,27 @@ export function checkPolityCurrency(note, { index } = {}) {
                     `\`${label(at)}\` states \`none\`, which is the polity's only entry when it uses no coin`,
                 ),
             );
+        const selection = entry.denominations;
+        if (selection !== undefined) {
+            const keys =
+                Array.isArray(selection) ?
+                    selection.filter((name) => typeof name === "string" && name.trim()).map(coinKey)
+                :   [];
+            if (
+                !Array.isArray(selection) ||
+                !selection.length ||
+                keys.length !== selection.length ||
+                new Set(keys).size !== keys.length
+            )
+                findings.push(
+                    finding(
+                        note,
+                        "currency.denominations-shape",
+                        [...at, "denominations"],
+                        `\`${label([...at, "denominations"])}\` must be a nonempty list of distinct denomination names`,
+                    ),
+                );
+        }
         const overrides = isPlainMap(entry.par) ? Object.entries(entry.par) : [];
         for (const [coin, par] of overrides)
             if (par === null || badPar(par))
@@ -416,6 +450,35 @@ export function checkPolityCurrency(note, { index } = {}) {
             return;
         }
         const defined = new Set(coins.map((coin) => coinKey(coin.name)));
+        const selected =
+            Array.isArray(selection) ?
+                new Set(selection.filter((name) => typeof name === "string").map(coinKey))
+            :   null;
+        if (Array.isArray(selection))
+            for (const [j, name] of selection.entries())
+                if (typeof name === "string" && name.trim() && !defined.has(coinKey(name)))
+                    findings.push(
+                        finding(
+                            note,
+                            "currency.denomination-unknown",
+                            [...at, "denominations", j],
+                            `Denomination ${JSON.stringify(name)} is not defined by ${written(entry.address)}`,
+                            true,
+                            "warning",
+                        ),
+                    );
+        for (const [coin] of overrides)
+            if (selected && defined.has(coinKey(coin)) && !selected.has(coinKey(coin)))
+                findings.push(
+                    finding(
+                        note,
+                        "currency.par-unselected",
+                        [...at, "par", coin],
+                        `Par for ${JSON.stringify(coin)} names an unselected denomination`,
+                        true,
+                        "warning",
+                    ),
+                );
         for (const [coin] of overrides)
             if (!defined.has(coinKey(coin)))
                 findings.push(
@@ -603,13 +666,13 @@ export function currencyTableMarkdown(
                 ...row,
                 code: use.code ? plain(use.code) : "—",
                 pars:
-                    use.coins.some((coin) => coin.own) ?
+                    entry.denominations !== undefined || use.coins.some((coin) => coin.own) ?
                         use.coins
                             .map((coin) => {
                                 const par = formatPar(coin.par);
                                 return `${plain(coin.name)} ${coin.own ? `**${par}**` : par}`;
                             })
-                            .join(", ")
+                            .join(", ") || "—"
                     :   "as listed",
                 comments: use.comments ? plain(use.comments) : "—",
             });
