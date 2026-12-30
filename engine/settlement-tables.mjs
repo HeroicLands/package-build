@@ -42,6 +42,7 @@ import {
     SETTLEMENT_COLUMNS,
     SETTLEMENT_ROW_FIELDS,
     SETTLEMENT_LOCATION_KEYS,
+    SETTLEMENT_REQUIRED_LOCATION_KEYS,
     SETTLEMENT_LOCATION_KEYS_UNMIGRATED,
     GENERATOR_SOURCE_FIELD,
     SETTLEMENT_MODES,
@@ -884,13 +885,13 @@ export function checkSettlementTables(
             (other) =>
                 map(other) && SETTLEMENT_LOCATION_KEYS.some((key) => Object.hasOwn(other, key)),
         );
-        const missing = SETTLEMENT_LOCATION_KEYS.filter((key) => !Object.hasOwn(row, key));
+        const missing = SETTLEMENT_REQUIRED_LOCATION_KEYS.filter((key) => !Object.hasOwn(row, key));
         if (missing.length && (migrated || SETTLEMENT_LOCATION_KEYS_UNMIGRATED !== "off"))
             report(
                 "settlement.row-location-keys",
                 "settlements shape",
                 at,
-                `a row states ${SETTLEMENT_LOCATION_KEYS.join(", ")}; this row lacks ${missing.join(", ")}`,
+                `a row states ${SETTLEMENT_REQUIRED_LOCATION_KEYS.join(", ")}; this row lacks ${missing.join(", ")}`,
                 migrated ? "error" : SETTLEMENT_LOCATION_KEYS_UNMIGRATED,
             );
         for (const axis of ["lat", "long"]) {
@@ -1011,7 +1012,6 @@ export function checkSettlementTables(
                 checkLocationKeys(row, at, i, declaration);
                 if (
                     seatRowOf(fm, fm.package ?? index.contentPackage) === row &&
-                    row.tributeTo !== undefined &&
                     row.tributeTo !== null
                 )
                     report(

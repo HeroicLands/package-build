@@ -335,12 +335,7 @@ and polity and holder accept an Address or a plain name. Fortification and stron
 may be omitted or null. Rows may also state households, economicFocus and generatorSource;
 settlement notes may state households and economicFocus.
 
-Each row also carries `lat` and `long` (degrees, up to five decimals, or null), a `shortcode`
-and `tributeTo`. Latitude runs from -90 to 90 and longitude from above -180 to 180. A row's
-shortcode is lowercase ASCII and unique across all rows and all note shortcodes. `tributeTo` is
-null, the shortcode of another row in the same list, or the shortcode of a settlement note, and
-the chain never loops. A list that carries any of these four keys must carry all four on every
-row; a list that carries none stays valid until the content migrates.
+A list that carries any of `lat`, `long`, `shortcode` or `tributeTo` states `lat`, `long` and `shortcode` on every row. Latitude and longitude are degrees, up to five decimals, or null; latitude runs from -90 to 90 and longitude from above -180 to 180. A shortcode is lowercase ASCII and unique across rows and note shortcodes. A non-seat row may omit `tributeTo` when its recipient is unrecorded; this does not say that it pays no tribute. Existing non-seat null values remain valid. A known recipient is the shortcode of another row or settlement note, and the chain never loops. A list carrying none of the four keys remains valid.
 
 A row may also state `estates` (a nonnegative whole number: the dependent holdings around
 the settlement, such as manors, farms or villages), `ruralPop` (a nonnegative number: the rural
@@ -507,7 +502,7 @@ and examples.
 A polity's `data.seat` is either a place note or the shortcode of a row in the polity's own
 `data.settlements` list, written bare. The build looks for the row first. Row and note shortcodes
 are unique, so a shortcode names one or the other. A seat that names neither is an error. A seat
-row has `tributeTo` null; any other value is `settlement.seat-tribute`. A seat row counts once in
+row has `tributeTo` null; a different value or omission is `settlement.seat-tribute`. A seat row counts once in
 the polity's accounted total and its population is the row's `population.actual`, so the urban
 share and completeness rules read the row as they read a seat note. A superior polity lists a
 subordinate's seat row as a direct subject. When the row later becomes a settlement note with the

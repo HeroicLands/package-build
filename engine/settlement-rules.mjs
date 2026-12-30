@@ -142,7 +142,7 @@ export const SETTLEMENT_RULES = ownedBy(
         {
             code: "settlement.row-location-keys",
             description:
-                "A settlement row states lat, long, shortcode and tributeTo once its list carries any of them.",
+                "A settlement row states lat, long and shortcode once its list carries any location or tribute field.",
         },
         {
             code: "settlement.row-coordinate",

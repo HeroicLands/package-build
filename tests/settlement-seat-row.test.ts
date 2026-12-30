@@ -187,6 +187,17 @@ describe("a polity seat that is a settlement row", () => {
             ),
         ).toHaveLength(1));
 
+    it("requires explicit null for a migrated seat with no recorded target", () =>
+        checked(
+            (n) => {
+                delete n[1].data.settlements[1].tributeTo;
+            },
+            (f) =>
+                expect(f.findings.filter((x) => x.rule === "settlement.seat-tribute")).toHaveLength(
+                    1,
+                ),
+        ));
+
     it("rejects a row that is a seat and pays tribute", () =>
         checked(
             (n) => {
