@@ -332,6 +332,19 @@ remain enabled. The helper adds no
 public command or configuration setting; its isolated source and fallback tests
 run in the light CI job.
 
+## Pull-request tests
+
+The Build & Test workflow runs the test suite as four Vitest shards in parallel.
+Each shard is its own job, **Tests, shard N of 4**, and sets `TEST_SHARD` to
+`1/4`, `2/4`, `3/4` or `4/4`. Together the shards run every test file, and a
+final job requires all four to pass.
+
+A pull request whose title starts with `WIP:` skips the shards. Remove the
+prefix with `earl pr ready` to run them.
+
+A local replay of the workflow leaves `TEST_SHARD` unset, so the whole suite
+runs in one process.
+
 ## Test shard benchmark
 
 A manually dispatched **Test shard benchmark** workflow measures the full test
@@ -356,7 +369,7 @@ Test installs, then runs `npm test`.
 The workflow has three triggers:
 
 - **Schedule.** The cron `0 8 * * *` starts the run at 08:00 UTC each day, the slot the infrastructure nightly window gives package-build.
-  Cron times are in UTC, so the start is 01:15 Pacific in winter and 02:15 in
+  Cron times are in UTC, so the start is 00:00 Pacific in winter and 01:00 in
   summer.
 - **Manual dispatch.** A dispatch runs the same checks on the chosen branch.
 - **The `ci/slow` label.** A pull request with this label runs the same checks

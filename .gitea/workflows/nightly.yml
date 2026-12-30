@@ -3,8 +3,8 @@ name: Nightly checks
 
 # Runs the whole test suite in one job on the `nightly` runner, through the
 # organization's shared nightly-checks workflow. A failure is retried once, and
-# a check that still fails gets an issue. The cron is in UTC: 09:15 falls inside
-# the midnight to 04:00 Pacific window in winter and in summer. A pull request
+# a check that still fails gets an issue. The cron is in UTC: 08:00 is 00:00 Pacific
+# in winter and 01:00 in summer, inside the midnight to 04:00 window. A pull request
 # carrying the `ci/slow` label runs the same checks on each push and files no
 # issue. A WIP pull request skips them, as Build & Test skips its long checks.
 on:
