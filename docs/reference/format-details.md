@@ -8440,6 +8440,13 @@ Bare `other`, which names no tongue, and every other tag are not checked. A
 language note of another package is not read, since its register does not
 reach the package's index.
 
+**Each encoding of the language checks the spelling of most register names.**
+A name it refuses is an `encoding.roman-spelling-invalid` finding. The check
+skips three tags. A row tagged `translation` is an English rendering. A row
+tagged `other` or `other:<tongue>` is a name in another tongue, and that name
+may use sounds outside the language's `data.sounds.letters`. Every other row
+is checked, `exonym:<tongue>` included.
+
 **`retired` lists the forms the setting does not write**, each with what is
 written in its place, one form or several, and why. A form nothing replaces
 states no `instead`.

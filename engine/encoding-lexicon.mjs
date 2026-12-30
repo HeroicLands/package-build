@@ -656,6 +656,7 @@ export function checkLexiconNatives(note, ctx) {
 }
 
 /** Validate every authored word and name against its language's encoding documents.
+ * Register rows tagged `translation`, `other` or `other:<tongue>` are not checked.
  * @param {{fm:Record<string,any>,file:string,raw?:string}} note - The source language note.
  * @param {import("./content-scripts.mjs").RunContext} ctx - Compiled documents and language identities.
  * @returns {object[]} Positioned orthography findings, independent of lexical native overrides.
@@ -714,8 +715,13 @@ export function checkEncodingLexicon(note, ctx) {
         );
         listOf(element?.examples).forEach((form, j) => add(form, ["elements", i, "examples", j]));
     });
+    // A `translation` row is an English rendering. An `other` or `other:<tongue>`
+    // row is a name in another tongue, spelled with that tongue's sounds.
     listOf(data.register).forEach((name, i) => {
-        if (name?.tongue !== RESERVED_TONGUE) add(name?.name, ["register", i, "name"]);
+        const tongue = name?.tongue;
+        if (tongue === RESERVED_TONGUE || tongue === "other" || tongue?.startsWith?.("other:"))
+            return;
+        add(name?.name, ["register", i, "name"]);
     });
     const findings = [],
         seen = new Set();

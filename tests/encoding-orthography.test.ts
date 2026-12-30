@@ -153,3 +153,33 @@ it("excludes English translation labels from own-language orthography and name r
         fs.rmSync(root, { recursive: true, force: true });
     }
 });
+
+it("skips register names in another tongue and checks the language's own names", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "encoding-other-register-"));
+    try {
+        const { config, records } = installEncodingNote(root);
+        const language = {
+            ...records[0],
+            data: {
+                ...records[0].data,
+                words: [],
+                register: [
+                    { name: "xil", tongue: "other" },
+                    { name: "xan", tongue: "other:varokhi" },
+                    { name: "xor", tongue: "aelw" },
+                    { name: "xem", tongue: "exonym:vylari" },
+                ],
+            },
+        };
+        const context = runContext(config, [language, records[1]]);
+        const note = {
+            file: path.join(root, "assets/content/Aelwythi.md"),
+            fm: language,
+            raw: `---\n${YAML.stringify(language)}---\n`,
+        };
+        const flagged = checkEncodingLexicon(note, context).map((f) => f.message.split("`")[1]);
+        expect(flagged.sort()).toEqual(["xem", "xor"]);
+    } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+    }
+});
