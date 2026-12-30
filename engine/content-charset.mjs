@@ -78,7 +78,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { capturedSources } from "./content-sources.mjs";
+import { capturedSources, isContentSource } from "./content-sources.mjs";
 import YAML, { isScalar, isSeq } from "yaml";
 import { splitFrontmatter } from "./diagnostics.mjs";
 import { scanSpans } from "./content-spans.mjs";
@@ -351,7 +351,8 @@ function lacksPhoneticGlyph(cp) {
 /** The existing span parser and YAML scalar nodes own phonetic source ranges. */
 function phoneticRanges(text) {
     const ranges = [];
-    const frontmatter = splitFrontmatter(text);
+    const prefix = /^\uFEFF?(?:[ \t]*\r?\n)*/u.exec(text)?.[0].length ?? 0;
+    const frontmatter = splitFrontmatter(text.slice(prefix));
     const body = frontmatter?.body ?? text;
     const bodyStart = text.length - body.length;
     if (body.includes(".ipa")) {
@@ -374,7 +375,7 @@ function phoneticRanges(text) {
             const language = type === "skill" && subType === "language";
             // These are the existing sounds declarations: language notes and doc spelling guides.
             if (language || type === "doc") {
-                const yamlStart = text.indexOf(frontmatter.yaml);
+                const yamlStart = text.indexOf(frontmatter.yaml, prefix);
                 for (const key of ["letters"]) {
                     const rows = doc.getIn(["data", "sounds", key], true);
                     if (!isSeq(rows)) continue;
@@ -527,6 +528,7 @@ export function lintContentCharset(
     let files = 0;
     if (sources) {
         for (const [full, text] of capturedSources(contentBase, sources, skipDirectories, exts)) {
+            if (!isContentSource(full, text)) continue;
             files++;
             findings.push(...checkText(text, path.relative(process.cwd(), full)));
         }
@@ -556,6 +558,7 @@ export function lintContentCharset(
             } catch {
                 continue;
             }
+            if (!isContentSource(full, text)) continue;
             files += 1;
             findings.push(...checkText(text, path.relative(process.cwd(), full)));
         }

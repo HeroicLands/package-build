@@ -3123,6 +3123,7 @@ package-build lint [root] [--no-references]
 
 Declared Markdown manuals are checked for valid metadata and reachability.
 This check writes no output and does not require Texinfo tools.
+Markdown files without frontmatter are guides, and content lint skips them.
 
 Checks a content tree's addresses and frontmatter without compiling anything
 — no LevelDB is opened and no Foundry manifest is needed. Beyond address

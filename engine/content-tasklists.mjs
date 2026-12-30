@@ -36,7 +36,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { capturedSources } from "./content-sources.mjs";
+import { capturedSources, isContentSource } from "./content-sources.mjs";
 
 import { matchAllOutsideCode } from "./code-fences.mjs";
 import { positionInBody, splitFrontmatter } from "./diagnostics.mjs";
@@ -97,9 +97,7 @@ export function checkTaskLists(body, file, { bodyLine = 1, bodyColumn = 1 } = {}
  * Walk a content tree and report every list item opened with `[ ]` or `[x]`.
  *
  * The frontmatter fence is taken off first, so what is scanned is the body and
- * the positions are still the file's. A file with no frontmatter is scanned
- * whole: it is not a note, but a stray `.md` in the tree carrying the marker is
- * the same problem for the same reason.
+ * the positions are still the file's. Guides without frontmatter are skipped.
  *
  * A finding names its file **relative to the working directory**, which is
  * where a reader is standing and what `formatDiagnostic` emits. The content
@@ -126,6 +124,7 @@ export function lintContentTaskLists(contentBase, { skipDirectories = [], source
             skipDirectories,
             new Set([".md", ".markdown"]),
         )) {
+            if (!isContentSource(full, content)) continue;
             files++;
             findings.push(
                 ...checkTaskLists(...bodyOf(content, path.relative(process.cwd(), full))),
@@ -157,6 +156,7 @@ export function lintContentTaskLists(contentBase, { skipDirectories = [], source
             } catch {
                 continue;
             }
+            if (!isContentSource(full, content)) continue;
             files += 1;
             findings.push(
                 ...checkTaskLists(...bodyOf(content, path.relative(process.cwd(), full))),
@@ -181,7 +181,7 @@ export function lintContentTaskLists(contentBase, { skipDirectories = [], source
  *   arguments {@link checkTaskLists} takes.
  */
 function bodyOf(content, file) {
-    const match = splitFrontmatter(content);
+    const match = splitFrontmatter(content.replace(/^\uFEFF?(?:[ \t]*\r?\n)*/u, ""));
     if (!match) return [content, file, { bodyLine: 1, bodyColumn: 1 }];
 
     const raw = match.body;

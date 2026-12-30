@@ -10,6 +10,11 @@ import path from "node:path";
 import log from "loglevel";
 import { DEPLOYED_ASSET_TYPES } from "./asset-types.mjs";
 
+/** Whether a content file is a note or a data file. */
+export function isContentSource(file, text) {
+    return !/\.(?:md|markdown)$/i.test(file) || /^\uFEFF?(?:[ \t]*\r?\n)*---\r?\n/u.test(text);
+}
+
 const TEXT_EXTENSIONS = new Set([".md", ".markdown", ".yaml", ".yml", ".json"]);
 
 /**

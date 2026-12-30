@@ -45,7 +45,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { capturedSources } from "./content-sources.mjs";
+import { capturedSources, isContentSource } from "./content-sources.mjs";
 
 import { matchAllOutsideCode } from "./code-fences.mjs";
 import { positionInBody, splitFrontmatter } from "./diagnostics.mjs";
@@ -117,9 +117,7 @@ export function checkHtml(body, file, { bodyLine = 1, bodyColumn = 1 } = {}) {
  * Walk a content tree and report raw HTML in every note's prose.
  *
  * The frontmatter fence is taken off first, so what is scanned is the body and
- * the positions are still the file's. A file with no frontmatter is scanned
- * whole: it is not a note, but a stray `.md` in the tree carrying markup is the
- * same problem for the same reason.
+ * the positions are still the file's. Guides without frontmatter are skipped.
  *
  * A finding names its file **relative to the working directory**, which is
  * where a reader is standing and what `formatDiagnostic` emits. The content
@@ -146,6 +144,7 @@ export function lintContentHtml(contentBase, { skipDirectories = [], sources } =
             skipDirectories,
             new Set([".md", ".markdown"]),
         )) {
+            if (!isContentSource(full, content)) continue;
             files++;
             findings.push(...checkHtml(...bodyOf(content, path.relative(process.cwd(), full))));
         }
@@ -175,6 +174,7 @@ export function lintContentHtml(contentBase, { skipDirectories = [], sources } =
             } catch {
                 continue;
             }
+            if (!isContentSource(full, content)) continue;
             files += 1;
             findings.push(...checkHtml(...bodyOf(content, path.relative(process.cwd(), full))));
         }
@@ -197,7 +197,7 @@ export function lintContentHtml(contentBase, { skipDirectories = [], sources } =
  *   arguments {@link checkHtml} takes.
  */
 function bodyOf(content, file) {
-    const match = splitFrontmatter(content);
+    const match = splitFrontmatter(content.replace(/^\uFEFF?(?:[ \t]*\r?\n)*/u, ""));
     if (!match) return [content, file, { bodyLine: 1, bodyColumn: 1 }];
 
     const raw = match.body;

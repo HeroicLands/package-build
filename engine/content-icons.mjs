@@ -20,7 +20,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { capturedSources } from "./content-sources.mjs";
+import { capturedSources, isContentSource } from "./content-sources.mjs";
 import { parseExtensionAttributes } from "./extension-attributes.mjs";
 
 /**
@@ -545,6 +545,7 @@ export function lintContentIcons(contentBase, { skipDirectories = [], registry, 
             skipDirectories,
             new Set([".md", ".markdown"]),
         )) {
+            if (!isContentSource(full, text)) continue;
             files++;
             findings.push(...lintIcons(text, path.relative(process.cwd(), full), registry));
         }
@@ -574,6 +575,7 @@ export function lintContentIcons(contentBase, { skipDirectories = [], registry, 
             } catch {
                 continue;
             }
+            if (!isContentSource(full, text)) continue;
             files += 1;
             findings.push(...lintIcons(text, path.relative(process.cwd(), full), registry));
         }

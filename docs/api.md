@@ -1069,6 +1069,7 @@ session uses these physical input adapters without adding a namespace export.
 | Export                  | Signature                                                            | Returns                          | Use it when                                                  |
 | ----------------------- | -------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------ |
 | `captureContentSources` | `captureContentSources(contentBase, assetsBase, skipDirectories)`    | `{sources, indexSources, paths}` | Capturing exact text and physical path walks before parsing. |
+| `isContentSource`       | `isContentSource(file, text)`                                        | boolean                          | Selecting notes and data files for content checks.           |
 | `capturedSources`       | `capturedSources(contentBase, sources, skipDirectories, extensions)` | generator of `[file, raw]`       | Selecting a raw checker's physical scope from captured text. |
 
 `sources` maps absolute text-file paths to `{raw}`. `indexSources` retains the

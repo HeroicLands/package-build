@@ -282,7 +282,7 @@ describe("severity", () => {
 
     it("reports warnings from a whole tree walk", () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), "charset-sev-"));
-        fs.writeFileSync(path.join(root, "N.md"), "the vowel /ə/\n");
+        fs.writeFileSync(path.join(root, "N.md"), "---\ntype: lore\n---\nthe vowel /ə/\n");
         const { findings } = lintContentCharset(root);
         expect(findings).toHaveLength(1);
         expect(findings[0].severity).toBe("warning");
@@ -314,7 +314,7 @@ describe("walking a tree", () => {
     const write = (root: string, rel: string, body: string) => {
         const full = path.join(root, rel);
         fs.mkdirSync(path.dirname(full), { recursive: true });
-        fs.writeFileSync(full, body);
+        fs.writeFileSync(full, `---\ntype: lore\n---\n${body}`);
     };
 
     it("reads the tree and skips dot-directories", () => {

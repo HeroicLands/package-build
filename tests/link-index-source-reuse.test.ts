@@ -394,7 +394,7 @@ describe("the audit link index reuses the caller's captured raw sources", () => 
         expect(source.sources.has(crlf)).toBe(true);
         expect(source.parsed.get(crlf).frontmatter?.type).toBe("lore");
         expect(source.parsed.get(crlf).raw).toContain("\r\n");
-        for (const rel of ["Malformed.md", "Untyped.md", "Bad.yaml", "Bad.json"]) {
+        for (const rel of ["Malformed.md", "Bad.yaml", "Bad.json"]) {
             expect(
                 charset.findings.some(
                     (finding) => path.resolve(finding.file) === path.join(source.contentBase, rel),
