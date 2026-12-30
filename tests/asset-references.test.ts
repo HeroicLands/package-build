@@ -109,9 +109,14 @@ describe("path fields state their address in `flags.<system>.assets`", () => {
                 "Actor",
                 "Item",
                 "JournalEntryPage",
+                "Level",
                 "Macro",
+                "Note",
                 "RollTable",
+                "Scene",
                 "TableResult",
+                "Tile",
+                "Token",
             ].sort(),
         );
     });

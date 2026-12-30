@@ -1139,7 +1139,7 @@ describe("CDN destination CLI", () => {
                 },
             );
             expect(prune.status).not.toBe(0);
-            expect(prune.stderr).toContain("internal pruning requires a receiver");
+            expect(prune.stderr).toContain("pruning requires a configured internal CDN receiver");
             expect(fs.existsSync(marker)).toBe(false);
         },
         subprocessTimeout(2),

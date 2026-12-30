@@ -172,6 +172,7 @@ describe("authored native entry validation", () => {
             expect.objectContaining({
                 file: config.configFile,
                 line: 2,
+                severity: "warning",
                 message: expect.stringMatching(/names no language note/),
             }),
         ]);

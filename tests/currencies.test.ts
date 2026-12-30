@@ -1313,6 +1313,10 @@ type: affiliation
 subType: polity
 data:
   id: realmxxxxxxxxxxx
+  governance:
+    ranks:
+      - { level: 0, title: Excluded, description: Excluded }
+      - { level: 1, title: Member, description: Member }
   currency:
     - address: ${address}
       par: { ${coin}: 2 }
@@ -1336,6 +1340,10 @@ data:
 
 The coin is silver.
 `,
+                );
+                fs.writeFileSync(
+                    path.join(content, "Home.md"),
+                    "---\nname: { full: Home }\nshortcode: home\ntype: homepage\n---\n\nWelcome.\n",
                 );
                 const env = { ...process.env, PACKAGE_BUILD_CONFIG: config };
                 const lint = spawnSync(process.execPath, [CLI, "lint"], {

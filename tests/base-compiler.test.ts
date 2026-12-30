@@ -18,8 +18,14 @@ import { BasePackCompiler } from "../engine/base-compiler.mjs";
 import { createContentSession } from "../engine/content-session.mjs";
 import { buildCompileCorpus } from "../engine/compile-corpus.mjs";
 import { prepareContentIndex } from "../engine/content-index.mjs";
+import * as packConfig from "../engine/pack-config.mjs";
 import { loadPackConfig } from "../engine/pack-config.mjs";
 import { resolvePathname } from "../engine/pathnames.mjs";
+
+vi.mock("../engine/pack-config.mjs", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../engine/pack-config.mjs")>();
+    return { ...original, loadPackConfig: vi.fn(original.loadPackConfig) };
+});
 import { documentId } from "../engine/content-address.mjs";
 import { contentPackage } from "../engine/content-package.mjs";
 import { Items } from "../sohl/items.mjs";
@@ -670,18 +676,15 @@ describe("asset replacement findings during compilation", () => {
                 type: "probe",
             }),
         );
-        const config = loadPackConfig();
-        const pkg = config.contentPackage;
-        const saved = {
-            packageKind: config.packageKind,
-            foundryPackage: config.foundryPackage,
-            assetRoot: config.assetRoot,
-        };
-        Object.assign(config, {
+        const original = loadPackConfig();
+        const pkg = original.contentPackage;
+        const config = {
+            ...original,
             packageKind: "modules",
             foundryPackage: pkg,
             assetRoot: `modules/${pkg}/assets`,
-        });
+        };
+        const configSpy = vi.spyOn(packConfig, "loadPackConfig").mockReturnValue(config);
         const address = `${pkg}-none-image-excluded`;
         const url = resolvePathname(`${pkg}/assets/images/excluded.webp`, config)!.foundry;
         const record = {
@@ -718,7 +721,7 @@ describe("asset replacement findings during compilation", () => {
             entries: waived ? [{ rule, address, reason: "Accepted omission" }] : [],
             contentPackage: pkg,
         });
-        const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+        const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
         try {
             const pack = new AssetProbe({
                 skipDirectories: [],
@@ -745,7 +748,7 @@ describe("asset replacement findings during compilation", () => {
             expect(JSON.stringify(doc)).not.toContain(url);
         } finally {
             spy.mockRestore();
-            Object.assign(config, saved);
+            configSpy.mockRestore();
         }
     });
 });

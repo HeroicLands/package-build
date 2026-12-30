@@ -378,7 +378,7 @@ describe("the complete content build", () => {
                         name: { full: "The Folk" },
                         data: { lang: "tongue", glossary: [entry] },
                     },
-                    "The folk keep a record of their language and their customs in this place.",
+                    "The folk record the absent term alongside their language and customs.",
                 ),
             );
             for (const args of [["lint"], ["content", "build", "--calendaria-version", "1.4.2"]]) {
@@ -401,13 +401,15 @@ describe("the complete content build", () => {
                 .map((value) => Buffer.from(value, "base64").toString())
                 .join("\n");
             expect(output).toContain("The Folk");
-            expect(output).toContain("absent");
+            expect(output).toContain(
+                "The folk record the absent term alongside their language and customs.",
+            );
         },
         subprocessTimeout(3),
     );
 
     it(
-        "keeps a glossary entry when its default language note is absent",
+        "keeps the note when its glossary default language note is absent",
         () => {
             const input = buildRepo();
             fs.unlinkSync(path.join(input.config.paths.content, "Note2.md"));
@@ -423,7 +425,7 @@ describe("the complete content build", () => {
                         name: { full: "The Folk" },
                         data: { lang: "tongue", glossary: [{ name: "absent" }] },
                     },
-                    "The folk keep a record of their language and their customs in this place.",
+                    "The folk record the absent term alongside their language and customs.",
                 ),
             );
             for (const args of [["lint"], ["content", "build", "--calendaria-version", "1.4.2"]]) {
@@ -434,6 +436,13 @@ describe("the complete content build", () => {
                 );
                 expect(warnings).toHaveLength(1);
                 expect(warnings[0]).toMatch(/Note3\.md:\d+:\d+: warning:/);
+                const languageWarnings = located(result.output).filter((line) =>
+                    line.includes("[encoding.language-note-unresolved]"),
+                );
+                expect(languageWarnings).toHaveLength(1);
+                expect(languageWarnings[0]).toMatch(
+                    /package-build\.config\.yaml:\d+:\d+: warning:/,
+                );
                 expect(result.output).not.toContain("[glossary.term-missing]");
             }
             expect(fs.existsSync(ready(input))).toBe(true);
@@ -441,7 +450,9 @@ describe("the complete content build", () => {
                 .map((value) => Buffer.from(value, "base64").toString())
                 .join("\n");
             expect(output).toContain("The Folk");
-            expect(output).toContain("absent");
+            expect(output).toContain(
+                "The folk record the absent term alongside their language and customs.",
+            );
         },
         subprocessTimeout(3),
     );

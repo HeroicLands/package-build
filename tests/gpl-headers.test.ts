@@ -11,9 +11,9 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const HEADER_LINES = 12;
+const HEADER_LINES = 5;
 
-/** The first twelve lines, after a leading shebang line when there is one. */
+/** The first five lines, after a leading shebang line when there is one. */
 const headerOf = (text: string): string =>
     text
         .replace(/^#!.*\n/, "")

@@ -12,8 +12,14 @@ import path from "node:path";
 // Build-time pack compiler (plain ESM, no Foundry). Imported by relative path
 // because the pack-build scripts live outside the `@src` alias tree.
 import { Scenes } from "../engine/scenes.mjs";
+import * as packConfig from "../engine/pack-config.mjs";
 import { loadPackConfig } from "../engine/pack-config.mjs";
 import { resolvePathname } from "../engine/pathnames.mjs";
+
+vi.mock("../engine/pack-config.mjs", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../engine/pack-config.mjs")>();
+    return { ...original, loadPackConfig: vi.fn(original.loadPackConfig) };
+});
 
 /** Two exported Scenes of one place, with one pin bound to Markdown. */
 const GROUND = `---
@@ -257,18 +263,15 @@ describe("asset replacement findings in Scene and Adventure output", () => {
         "keeps the documents when the %s is unavailable",
         async (kind) => {
             const dir = fs.mkdtempSync(path.join(os.tmpdir(), "scene-assets-"));
-            const config = loadPackConfig();
-            const pkg = config.contentPackage;
-            const saved = {
-                packageKind: config.packageKind,
-                foundryPackage: config.foundryPackage,
-                assetRoot: config.assetRoot,
-            };
-            Object.assign(config, {
+            const original = loadPackConfig();
+            const pkg = original.contentPackage;
+            const config = {
+                ...original,
                 packageKind: "modules",
                 foundryPackage: pkg,
                 assetRoot: `modules/${pkg}/assets`,
-            });
+            };
+            const configSpy = vi.spyOn(packConfig, "loadPackConfig").mockReturnValue(config);
             const address = `${pkg}-none-image-excluded`;
             const url = resolvePathname(`${pkg}/assets/images/excluded.webp`, config)!.foundry;
             const record = {
@@ -291,7 +294,7 @@ describe("asset replacement findings in Scene and Adventure output", () => {
                     this.linkIndex = { ...this.linkIndex, assets: new Map([[address, record]]) };
                 }
             }
-            const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+            const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
             try {
                 const content = path.join(dir, "content");
                 const scenes = path.join(dir, "scenes");
@@ -354,7 +357,7 @@ describe("asset replacement findings in Scene and Adventure output", () => {
                 expect(findings[0]).toContain(address);
             } finally {
                 spy.mockRestore();
-                Object.assign(config, saved);
+                configSpy.mockRestore();
                 fs.rmSync(dir, { recursive: true, force: true });
             }
         },

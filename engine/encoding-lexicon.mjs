@@ -21,6 +21,7 @@ import { writingsOf } from "./language-writings.mjs";
 import { encodeText, validateSource, EncodingError } from "./encoding.mjs";
 import { lexicalDerivedForms } from "./lexical-selection.mjs";
 import { encodeWithLanguage } from "./encoding-language.mjs";
+import { referenceSeverity } from "./reference-warnings.mjs";
 /** The configuration file a language is declared in. */
 const CONFIG = "package-build.config.yaml";
 
@@ -326,7 +327,7 @@ export function languageNoteFindings(config, records) {
             rule: "encoding.language-note-unresolved",
             file: configFile ?? CONFIG,
             ...(text ? positionOfYamlPath(text, ["languages", name, "note"], { key: true }) : {}),
-            severity: "error",
+            severity: referenceSeverity("encoding.language-note-unresolved"),
             message:
                 `\`languages.${name}.note\` is \`${String(languages[name].note)}\`, which names no ` +
                 `language note in ${contentPackage}; it names a skill note whose subType is language`,
