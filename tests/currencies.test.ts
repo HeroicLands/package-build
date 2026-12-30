@@ -1301,7 +1301,7 @@ ${require ? "requirePolityCurrency: true\n" : ""}`,
                         .readFileSync(config, "utf8")
                         .replace(
                             "{ name: items, label: Items, type: Item, system: sohl, default: true }",
-                            "{ name: items, label: Items, type: Item, system: sohl, default: true }\n    - { name: journals, label: Journals, type: JournalEntry }",
+                            "{ name: items, label: Items, type: Item, system: sohl, default: true, mayBeEmpty: true }\n    - { name: journals, label: Journals, type: JournalEntry }",
                         ),
                 );
                 fs.writeFileSync(
