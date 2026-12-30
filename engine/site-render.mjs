@@ -951,6 +951,7 @@ export async function buildPackageSite({
             config,
             sqlTables,
             records: session?.records,
+            eventWarnings: session?.eventWarnings,
             exceptionTracker,
             progress,
         });

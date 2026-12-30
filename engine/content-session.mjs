@@ -51,6 +51,7 @@ import { encodeAddresses } from "./address-values.mjs";
  * @property {ReturnType<typeof loadForeignIndexes>} foreign
  * @property {ContentSyntax} syntax
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} exceptionStage
+ * @property {Set<string>} eventWarnings - Event references reported during publication or compilation.
  * @property {Set<string>} settlementWarnings - Warnings already emitted in this session.
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} indexExceptionStage
  * @property {import("./exception-run.mjs").ExceptionStage|undefined} sqlExceptionStage
@@ -324,6 +325,7 @@ async function createContentSessionInternal(
     };
     const settlementWarnings = new Set();
     const session = {
+        eventWarnings: new Set(),
         settlementWarnings,
         timings,
         config,
@@ -507,6 +509,7 @@ async function createContentSessionInternal(
                     foreign,
                     parsed,
                     pageSources: bodies.foundryBodies,
+                    eventWarnings: session.eventWarnings,
                     problems,
                     rejectedNotes: rejectedCorpusNotes({ config, parsed, problems }),
                     sqlTables,

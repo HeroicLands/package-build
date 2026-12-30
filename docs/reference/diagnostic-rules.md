@@ -72,6 +72,11 @@ author to review.
 - `culture.parents-unresolved`
 - `encoding.language-note-unresolved`
 - `event.reference-unresolved`
+- `expression.event-absent`
+- `expression.event-ambiguous`
+- `expression.event-anchor-missing`
+- `expression.event-field-missing`
+- `expression.event-target-note`
 - `frontmatter.address-unresolved`
 - `frontmatter.field-shortcode-unresolved`
 - `frontmatter.social-tie-target-unresolved`
@@ -1039,7 +1044,7 @@ author to review.
 | `expression.event-ambiguous`                     | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An event reference selects one event.                                                                                             |
 | `expression.event-anchor-kind`                   | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An event reference names an event anchor.                                                                                         |
 | `expression.event-anchor-missing`                | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An event reference names an existing anchor.                                                                                      |
-| `expression.event-field`                         | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An event reference uses an accepted field.                                                                                        |
+| `expression.event-field`                         | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An event reference uses an accepted field with a printable value when supplied.                                                   |
 | `expression.event-field-missing`                 | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | The referenced event states the requested field.                                                                                  |
 | `expression.event-own-note`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An event reference resolves its own note.                                                                                         |
 | `expression.event-resolution`                    | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An event reference has an event resolver.                                                                                         |

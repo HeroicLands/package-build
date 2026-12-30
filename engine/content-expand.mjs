@@ -309,6 +309,16 @@ export function expandContent(
             :   { get: (id) => figuresById.get(id), link: foundryRefLink },
     });
 
+    // Map warnings back before scalar expansions insert lines into the table map.
+    for (const finding of expressions.findings) {
+        if (finding.severity !== "warning" || !finding.rule?.startsWith("expression.event-"))
+            continue;
+        const marked = finding.line - (bodyLine ?? 1);
+        const line = marked - (generatedFrom !== undefined && marked > generatedFrom ? 1 : 0);
+        const authored = lineMap[line]?.line ?? line;
+        finding.line = (bodyLine ?? 1) + authored;
+        if (authored === 0) finding.column += (bodyColumn ?? 1) - 1;
+    }
     for (const { line, count, location } of expressionAdditions.sort((a, b) => b.line - a.line)) {
         lineMap.splice(
             line + 1,

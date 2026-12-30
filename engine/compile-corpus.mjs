@@ -97,7 +97,7 @@ export function rejectedCorpusNotes({ config, parsed, problems }) {
  *   compile loop reported it when the loop was the first to see it.
  * @param {object[]} [opts.warnings] - Collects index warnings.
  * @param {import("./content-session.mjs").ContentSession} [opts.session] - Captured context shared with other operations.
- * @returns {Promise<{config: object, audiences: Record<"public"|"all", {linkIndex: object, sqlTables: Map<string, object[]>|undefined}>, currentDate: string, runs: import("./content-scripts.mjs").RunContext, records: object[], parsed: Map<string, object>, pageSources: Map<string, object>, rejectedNotes: ReturnType<typeof rejectedCorpusNotes>, linkIndex: object, sqlTables: Map<string, object[]>|undefined, problems: object[], syntax?: import("./content-session.mjs").ContentSyntax}>} The corpus,
+ * @returns {Promise<{config: object, audiences: Record<"public"|"all", {linkIndex: object, sqlTables: Map<string, object[]>|undefined}>, currentDate: string, runs: import("./content-scripts.mjs").RunContext, records: object[], parsed: Map<string, object>, pageSources: Map<string, object>, eventWarnings: Set<string>, rejectedNotes: ReturnType<typeof rejectedCorpusNotes>, linkIndex: object, sqlTables: Map<string, object[]>|undefined, problems: object[], syntax?: import("./content-session.mjs").ContentSyntax}>} The corpus,
  *   its indexes, and the notes it could not record.
  */
 export async function buildCompileCorpus({
@@ -213,6 +213,7 @@ export async function buildCompileCorpus({
         foreign,
         parsed,
         pageSources: bodies.foundryBodies,
+        eventWarnings: new Set(),
         problems: collected,
         rejectedNotes: rejectedCorpusNotes({ config: resolved, parsed, problems: collected }),
         linkIndex,

@@ -57,7 +57,7 @@
 const exceptionOccurrences = new WeakMap();
 const refusalExceptionOccurrences = new WeakMap();
 
-import { isErrorFinding } from "./reference-warnings.mjs";
+import { isErrorFinding, retainEventWarning } from "./reference-warnings.mjs";
 import { resolveReference } from "./wikilinks.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
@@ -987,6 +987,11 @@ export class BasePackCompiler {
             });
         }
         for (const finding of expanded.findings.expressions) {
+            if (
+                this.corpus?.eventWarnings &&
+                !retainEventWarning(finding, this.corpus.eventWarnings)
+            )
+                continue;
             findings.push({ ...finding });
         }
         if (Array.isArray(expanded.linkError?.findings)) {
@@ -1090,7 +1095,7 @@ export class BasePackCompiler {
      * dependency indexes, the same inputs the website and the book build it
      * from, so a reference prints the same text on all three.
      *
-     * @returns {{note: (written: string) => object|undefined}} The lookup.
+     * @returns {{note: (written: string) => object|null|undefined}} The lookup.
      */
     eventNotes() {
         this.eventNoteLookup ??= eventNoteIndex(this.corpus?.records ?? [], {

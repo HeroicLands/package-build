@@ -24,7 +24,7 @@ import {
     parseNoteDate,
 } from "./note-dates.mjs";
 import { displayCalendarPattern } from "./calendar-format.mjs";
-import { NOTE_VOCABULARY } from "./note-vocabulary.mjs";
+import { isGmNote, NOTE_VOCABULARY } from "./note-vocabulary.mjs";
 
 /** The fields of an event an inline reference may print, in the order a message names them. */
 export const EVENT_REFERENCE_FIELDS = Object.freeze(["when", "until", "kind", "summary", "name"]);
@@ -40,6 +40,7 @@ export const EVENT_REFERENCE_FIELDS = Object.freeze(["when", "until", "kind", "s
 /**
  * @typedef {object} EventNote
  * @property {string} target - The note's canonical Address.
+ * @property {boolean} gm - Whether only a GM can read the events.
  * @property {EventView[]} events - Its events, in entry order.
  * @property {Array<{slug: string, kind?: string}>} anchors - Every anchor it declares.
  */
@@ -56,10 +57,11 @@ export const EVENT_REFERENCE_FIELDS = Object.freeze(["when", "until", "kind", "s
  *   indexes, as `loadForeignIndexes` returns them.
  * @param {object} [options.dates] - The reckoning context, for a record that
  *   carries no resolved dates.
- * @returns {{note: (written: string) => EventNote|undefined,
+ * @returns {{note: (written: string) => EventNote|null|undefined,
  *   own: (fm: object) => EventNote|undefined}} The lookup: `note` from a
  *   written Address, anchor already removed, to the note it names, and `own`
- *   from a note of this package's frontmatter to that note.
+ *   from a note of this package's frontmatter to that note. `note` returns
+ *   `null` for malformed input and `undefined` for a valid address with no match.
  */
 export function eventNoteIndex(records, { contentPackage, foreignIndex, dates } = {}) {
     /** @type {Map<string, EventNote>} */
@@ -88,7 +90,7 @@ export function eventNoteIndex(records, { contentPackage, foreignIndex, dates } 
             );
         const events = entries.map((entry, position) => ({
             ...(typeof entry?.id === "string" ? { id: entry.id } : {}),
-            entry: entry ?? {},
+            entry,
             when: resolved[position]?.when ?? parse(entry?.when),
             until: resolved[position]?.until ?? parse(entry?.until),
         }));
@@ -96,7 +98,12 @@ export function eventNoteIndex(records, { contentPackage, foreignIndex, dates } 
             Array.isArray(record.anchors) ?
                 record.anchors
             :   events.filter((one) => one.id).map((one) => ({ slug: one.id, kind: "event" }));
-        const note = { target: renderAddress({ ...tuple, system: "note" }), events, anchors };
+        const note = {
+            target: renderAddress({ ...tuple, system: "note" }),
+            gm: isGmNote(record),
+            events,
+            anchors,
+        };
         for (const key of keysOf(tuple)) byKey.set(key, note);
     }
 
@@ -107,9 +114,10 @@ export function eventNoteIndex(records, { contentPackage, foreignIndex, dates } 
         if (value?.type) types.add(String(value.type));
         const note = {
             target: renderAddress({ ...tuple, system: "note" }),
+            gm: value?.gm === true,
             events: (Array.isArray(value?.events) ? value.events : []).map((event) => ({
                 ...(typeof event?.id === "string" ? { id: event.id } : {}),
-                entry: event?.entry ?? {},
+                entry: event?.entry,
                 when: event?.when ?? null,
                 until: event?.until ?? null,
             })),
@@ -125,7 +133,7 @@ export function eventNoteIndex(records, { contentPackage, foreignIndex, dates } 
                 { package: contentPackage ?? "local", system: "note", types, packages },
                 { declared: true },
             );
-            if (tuple.reason) return undefined;
+            if (tuple.reason) return null;
             return byKey.get(renderAddress({ ...tuple, system: "note" }));
         },
         own(fm) {
@@ -248,25 +256,28 @@ function declaresDisplay(dates, calendar) {
  * @param {object} [dates] - The reckoning context.
  * @param {string} [calendar] - The calendar the page reads its dates in; a date
  *   prints in it when the calendar declares a `display` format.
- * @returns {{text: string}|{missing: true}} The text, or that the event states
- *   no such field.
+ * @returns {{text: string}|{missing: true}|{invalid: true}} The printed value,
+ *   an omitted field or a supplied value of the wrong shape.
  */
 export function eventFieldText(event, field, dates, calendar) {
-    const entry = event.entry ?? {};
+    const entry = event.entry;
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return { invalid: true };
+    const value = entry[field === "name" ? "names" : field];
+    if (value === undefined) return { missing: true };
     if (field === "when" || field === "until") {
-        const written = entry[field];
-        if (written === undefined || written === null || written === "") return { missing: true };
+        if (!Number.isFinite(value) && !(typeof value === "string" && value.trim()))
+            return { invalid: true };
         const printed =
             declaresDisplay(dates, calendar) ?
-                printEventDateIn(written, event[field], dates, calendar)
-            :   printEventDate(written, event[field], dates, { plain: !calendar });
+                printEventDateIn(value, event[field], dates, calendar)
+            :   printEventDate(value, event[field], dates, { plain: !calendar });
         return { text: printed };
     }
     if (field === "name") {
-        const name =
-            Array.isArray(entry.names) ? entry.names.find((one) => one?.name)?.name : undefined;
-        return typeof name === "string" && name ? { text: name } : { missing: true };
+        if (!Array.isArray(value)) return { invalid: true };
+        if (!value.length) return { missing: true };
+        const name = value[0]?.name;
+        return typeof name === "string" && name.trim() ? { text: name } : { invalid: true };
     }
-    const value = entry[field];
-    return typeof value === "string" && value ? { text: value } : { missing: true };
+    return typeof value === "string" && value.trim() ? { text: value } : { invalid: true };
 }

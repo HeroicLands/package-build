@@ -622,6 +622,7 @@ export async function buildPdf({
         contentBase,
         contentPackage: resolved.contentPackage,
         exceptionTracker,
+        eventWarnings: session?.eventWarnings,
     });
 
     const books = [];

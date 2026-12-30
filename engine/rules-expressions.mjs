@@ -56,7 +56,11 @@ export const EXPRESSION_RULES = ownedBy(PIPELINE_STAGES, [
     },
     { code: "expression.ref-unnumbered", description: "An unnumbered figure uses a caption form." },
     { code: "expression.ref-caption", description: "A caption form names a captioned figure." },
-    { code: "expression.event-field", description: "An event reference uses an accepted field." },
+    {
+        code: "expression.event-field",
+        description:
+            "An event reference uses an accepted field with a printable value when supplied.",
+    },
     { code: "expression.event-address", description: "An event reference names an address." },
     {
         code: "expression.event-resolution",

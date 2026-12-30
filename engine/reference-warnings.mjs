@@ -61,6 +61,11 @@ export const REFERENCE_WARNING_RULES = Object.freeze(
         "culture.parents-unresolved",
         "encoding.language-note-unresolved",
         "event.reference-unresolved",
+        "expression.event-absent",
+        "expression.event-ambiguous",
+        "expression.event-anchor-missing",
+        "expression.event-field-missing",
+        "expression.event-target-note",
         "frontmatter.address-unresolved",
         "frontmatter.field-shortcode-unresolved",
         "frontmatter.social-tie-target-unresolved",
@@ -126,4 +131,18 @@ export function referenceSeverity(rule) {
  */
 export function isErrorFinding(finding) {
     return finding?.severity !== "warning" && !REFERENCE_WARNING_RULES.has(finding?.rule);
+}
+
+/**
+ * Index publication and native rendering can visit the same event call.
+ * Count an exception or report the warning once per authored location.
+ */
+export function retainEventWarning(finding, reported, exceptionTracker) {
+    if (!finding.rule?.startsWith("expression.event-") || isErrorFinding(finding)) return true;
+    // A hidden note can look absent in one audience and lack an anchor in another.
+    const { file, line, column, rule, address } = finding;
+    const key = JSON.stringify([file, line, column]);
+    if (reported.has(key)) return false;
+    reported.add(key);
+    return !(address && exceptionTracker?.suppress({ rule, address }));
 }

@@ -8,7 +8,7 @@ import path from "node:path";
 import { authoredFrontmatter, isNoteRecord, noteFile } from "./index-records.mjs";
 import { createPackageDiagnosticRuleRegistry } from "./rule-registry.mjs";
 import { settlementNoteAddress } from "./settlement-tables.mjs";
-import { isErrorFinding } from "./reference-warnings.mjs";
+import { isErrorFinding, retainEventWarning } from "./reference-warnings.mjs";
 
 const DIAGNOSTIC_RULES = createPackageDiagnosticRuleRegistry();
 
@@ -36,7 +36,13 @@ export function pdfTableFindings(page, expanded) {
 }
 
 /** Filter note-local PDF findings by their verified source owner. */
-export function createPdfFindingFilter({ records, contentBase, contentPackage, exceptionTracker }) {
+export function createPdfFindingFilter({
+    records,
+    contentBase,
+    contentPackage,
+    exceptionTracker,
+    eventWarnings = new Set(),
+}) {
     const owners = new Map();
     for (const record of records) {
         if (
@@ -54,6 +60,7 @@ export function createPdfFindingFilter({ records, contentBase, contentPackage, e
     const verdicts = new Map();
     return (findings) => {
         return findings.filter((finding) => {
+            if (!retainEventWarning(finding, eventWarnings)) return false;
             const owner =
                 typeof finding.file === "string" ?
                     owners.get(path.resolve(finding.file))

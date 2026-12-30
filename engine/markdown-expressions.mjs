@@ -7,7 +7,8 @@
 import { projectPopulationFrontmatter } from "./population-values.mjs";
 import Handlebars from "handlebars";
 
-import { isAddressTuple, renderAddress } from "./address.mjs";
+import { hasAnchor, isAddressTuple, renderAddress } from "./address.mjs";
+import { isAddressSegment } from "./address-charset.mjs";
 import { matchAllOutsideCode, replaceOutsideCode } from "./code-fences.mjs";
 import {
     calendarEras,
@@ -20,6 +21,11 @@ import { slugify } from "./content-slug.mjs";
 import { WIKILINK, authoredLabel, isSamePage, parseWikilink } from "./wikilink-syntax.mjs";
 import { EVENT_REFERENCE_FIELDS, eventFieldText, printEventDate } from "./event-fields.mjs";
 import { noteCalendar } from "./note-calendars.mjs";
+import { isGmNote } from "./note-vocabulary.mjs";
+import { referenceSeverity } from "./reference-warnings.mjs";
+
+// Keep an unavailable value distinct from an event whose actual text is "unknown".
+const MISSING_EVENT = new Handlebars.SafeString("unknown");
 
 /** Attach a stable rule to an authored expression error. */
 function expressionError(Type, rule, message) {
@@ -283,7 +289,7 @@ const HELPERS = Object.freeze([
             "prints that event's `when`, `until`, `kind`, `summary` or `name` as plain " +
             "text, never a link; a date prints as the note format prints any date.",
         make:
-            ({ figures, events, fm, dates }) =>
+            ({ figures, eventContext, onMissingEvent }) =>
             (address, options) => {
                 const hash = options?.hash ?? {};
                 if (Object.hasOwn(hash, "field")) {
@@ -293,7 +299,11 @@ const HELPERS = Object.freeze([
                             "expression.ref-form-and-field",
                             REF_BOTH_FAULT,
                         );
-                    const result = eventReference(address, hash.field, { events, fm, dates });
+                    const result = eventReference(address, hash.field, eventContext);
+                    if (result.problem && referenceSeverity(result.rule) === "warning") {
+                        onMissingEvent(result.rule, result.problem, options.loc.start.column);
+                        return MISSING_EVENT;
+                    }
                     if (result.problem)
                         throw expressionError(RangeError, result.rule, result.problem);
                     return result.text;
@@ -336,6 +346,13 @@ const HELPERS = Object.freeze([
 /** What a reference writing both `form` and `field` is told. */
 const REF_BOTH_FAULT = "ref takes form= for a figure or field= for an event, not both";
 
+/** An event field is a literal, even when a helper supplies the address. */
+function eventFieldFault(field) {
+    return EVENT_REFERENCE_FIELDS.includes(field) ? null : (
+            `ref's field must be one of ${EVENT_REFERENCE_FIELDS.join(", ")}`
+        );
+}
+
 /**
  * The text one event reference prints, or why it prints nothing.
  *
@@ -346,19 +363,16 @@ const REF_BOTH_FAULT = "ref takes form= for a figure or field= for an event, not
  *
  * @param {unknown} address - The reference's address.
  * @param {unknown} field - The field to print, one of {@link EVENT_REFERENCE_FIELDS}.
- * @param {{events?: {note: (written: string) => object|undefined,
+ * @param {{events?: {note: (written: string) => object|null|undefined,
  *   own?: (fm: object) => object|undefined}, fm?: object,
- *   dates?: object}} context - Every note's events, this note's frontmatter,
+ *   dates?: object, showGm?: boolean}} context - Every note's events, this note's frontmatter,
  *   and the reckoning context.
  * @returns {{text: string}|{problem: string, rule: string}} The text, with any link reduced to
  *   its label, or the finding's message.
  */
-function eventReference(address, field, { events, fm, dates } = {}) {
-    if (!EVENT_REFERENCE_FIELDS.includes(field))
-        return {
-            rule: "expression.event-field",
-            problem: `ref's field must be one of ${EVENT_REFERENCE_FIELDS.join(", ")}`,
-        };
+function eventReference(address, field, { events, fm, dates, showGm } = {}) {
+    const fieldFault = eventFieldFault(field);
+    if (fieldFault) return { rule: "expression.event-field", problem: fieldFault };
     if (typeof address !== "string" || !address.trim())
         return {
             rule: "expression.event-address",
@@ -372,7 +386,12 @@ function eventReference(address, field, { events, fm, dates } = {}) {
     const parsed = parseWikilink(address);
     const same = isSamePage(parsed);
     const note = same ? events.own?.(fm) : events.note(parsed.target);
-    if (!note)
+    if ((!same && note === null) || (hasAnchor(address) && !isAddressSegment(parsed.anchor)))
+        return {
+            rule: "expression.event-address",
+            problem: `ref "${address}" needs a valid note address or #event id`,
+        };
+    if (!note || (note.gm && !showGm))
         return {
             rule: same ? "expression.event-own-note" : "expression.event-target-note",
             problem:
@@ -412,6 +431,11 @@ function eventReference(address, field, { events, fm, dates } = {}) {
         event = note.events[0];
     }
     const value = eventFieldText(event, field, dates, fm ? noteCalendar(fm, dates) : undefined);
+    if (value.invalid)
+        return {
+            rule: "expression.event-field",
+            problem: `ref "${address}" field="${field}": the event has an invalid value for this field`,
+        };
     if (value.missing)
         return {
             rule: "expression.event-field-missing",
@@ -636,6 +660,8 @@ function refCallFault(node, figures, eventContext) {
                 "ref's field must be a quoted string — one of " + EVENT_REFERENCE_FIELDS.join(", "),
             );
         if (pair) return referenceFault("expression.ref-form-and-field", REF_BOTH_FAULT);
+        const fieldFault = eventFieldFault(fieldPair.value.value);
+        if (fieldFault) return referenceFault("expression.event-field", fieldFault);
         const addressParam = node.params?.[0];
         if (addressParam?.type !== "StringLiteral") return null;
         const result = eventReference(addressParam.value, fieldPair.value.value, eventContext);
@@ -683,7 +709,7 @@ function refCallFault(node, figures, eventContext) {
  *   note's — see {@link refFigure}.
  * @param {object} [eventContext] - What an event reference reads — see
  *   {@link eventReference}.
- * @returns {Array<{offset: number, rule: string, message: string, referenceOnly: boolean}>} One entry per faulty
+ * @returns {Array<{offset: number, column: number, rule: string, message: string, referenceOnly: boolean}>} One entry per faulty
  *   `{{...}}` expression, `offset` into `body`, and whether it contains no SQL call.
  */
 function refFaults(body, figures, eventContext) {
@@ -704,7 +730,13 @@ function refFaults(body, figures, eventContext) {
             if (!node || typeof node !== "object") return;
             if (node.path?.original === "ref") {
                 const fault = refCallFault(node, figures, eventContext);
-                if (fault) faults.push({ offset: match.index, ...fault, referenceOnly });
+                if (fault)
+                    faults.push({
+                        offset: match.index,
+                        column: node.loc.start.column,
+                        ...fault,
+                        referenceOnly,
+                    });
             }
             for (const parameter of node.params ?? []) visit(parameter);
         };
@@ -735,7 +767,7 @@ function positionAt(body, offset, bodyLine) {
  *   figures?: {get: (id: string) => {label: string, caption: string,
  *   hasCaption: boolean}|undefined, note?: (address: string) =>
  *   {url: string|null, figures: Map<string, object>}|undefined,
- *   link?: Function}, events?: {note: (written: string) => object|undefined,
+ *   link?: Function}, events?: {note: (written: string) => object|null|undefined,
  *   own?: (fm: object) => object|undefined},
  *   file?: string, address?: string, bodyLine?: number, audience?: "public"|"all",
  *   onExpansion?: (expansion: {offset: number, source: string, rendered: string}) => void}} [options] -
@@ -777,22 +809,60 @@ export function renderMarkdownExpressions(
             ...(typeof address === "string" ? { address } : {}),
             ...expressionLocation,
         });
-    for (const helper of HELPERS)
-        engine.registerHelper(
-            helper.name,
-            helper.make({ sqlResults, dates, figures, events, fm, onFinding }),
+    const eventContext = { events, fm, dates, showGm: audience === "all" || isGmNote(fm) };
+    // A literal ref is checked before evaluation and also runs as a helper.
+    // Report each call once, even when a different argument fails to evaluate.
+    const missing = new Set();
+    const onMissingEvent = (rule, message, column) => {
+        if (missing.has(column)) return;
+        missing.add(column);
+        const finding = {
+            ...(file ? { file } : {}),
+            ...(typeof address === "string" ? { address } : {}),
+            line: expressionLocation.line,
+            column: expressionLocation.column + column,
+            severity: "warning",
+            rule,
+            message,
+        };
+        Object.defineProperty(finding, "code", { value: "reference" });
+        findings.push(finding);
+    };
+    for (const helper of HELPERS) {
+        const run = helper.make({
+            sqlResults,
+            dates,
+            figures,
+            eventContext,
+            fm,
+            onFinding,
+            onMissingEvent,
+        });
+        // Handlebars evaluates sibling calls before invoking the outer helper.
+        // Only the helper that needs the unavailable value skips its work.
+        engine.registerHelper(helper.name, (...args) =>
+            args.includes(MISSING_EVENT) ? MISSING_EVENT : run(...args),
         );
+    }
     const staticFaults = new Map();
-    for (const fault of refFaults(body, figures, { events, fm, dates })) {
+    for (const fault of refFaults(body, figures, eventContext)) {
         const atOffset = staticFaults.get(fault.offset) ?? [];
         atOffset.push(fault);
         staticFaults.set(fault.offset, atOffset);
     }
     const markdown = replaceOutsideCode(body, EXPRESSION, (source, _inside, offset) => {
+        missing.clear();
+        expressionLocation = positionAt(body, offset, bodyLine);
         const faults = staticFaults.get(offset);
         if (faults?.length) {
-            const { line, column } = positionAt(body, offset, bodyLine);
+            const { line, column } = expressionLocation;
+            let failed = false;
             for (const fault of faults) {
+                if (referenceSeverity(fault.rule) === "warning") {
+                    onMissingEvent(fault.rule, fault.message, fault.column);
+                    continue;
+                }
+                failed = true;
                 const finding = {
                     ...(file ? { file } : {}),
                     line,
@@ -806,7 +876,7 @@ export function renderMarkdownExpressions(
                     Object.defineProperty(finding, "code", { value: "reference" });
                 findings.push(finding);
             }
-            return source;
+            if (failed) return missing.size ? MISSING_EVENT.toString() : source;
         }
         try {
             Handlebars.parse(source);
@@ -824,8 +894,8 @@ export function renderMarkdownExpressions(
             return source;
         }
         try {
-            expressionLocation = positionAt(body, offset, bodyLine);
-            const rendered = engine.compile(source, { strict: true })(fm ?? {});
+            const result = engine.compile(source, { strict: true })(fm ?? {});
+            const rendered = missing.size ? MISSING_EVENT.toString() : result;
             onExpansion?.({ offset, source, rendered });
             return rendered;
         } catch (error) {
@@ -847,7 +917,7 @@ export function renderMarkdownExpressions(
             )
                 Object.defineProperty(finding, "code", { value: "reference" });
             findings.push(finding);
-            return source;
+            return missing.size ? MISSING_EVENT.toString() : source;
         }
     });
     return { markdown, findings };

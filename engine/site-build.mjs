@@ -666,8 +666,9 @@ export function renderPages(pages, options) {
         referenceName: (target) => resolveInfoboxRef(index, target)?.name,
     });
 
-    const renderOne = (page, tracker) =>
+    const renderOne = (page, tracker, eventWarnings) =>
         renderSitePage(page, {
+            eventWarnings,
             index,
             foreign,
             universe,
@@ -688,7 +689,7 @@ export function renderPages(pages, options) {
         });
     const externalRunFindings = new Set();
     for (const page of pages) {
-        const result = renderOne(page, exceptionTracker);
+        const result = renderOne(page, exceptionTracker, options.eventWarnings);
         tableErrors.push(...result.tableErrors);
         expressionErrors.push(...result.expressionErrors);
         secretErrors.push(
@@ -782,6 +783,7 @@ export function renderPages(pages, options) {
  *   {@link module:engine/sql-tables.prepareSqlTables}. A page authoring an
  *   `sql` directive with none prepared is a table error: nothing here runs a
  *   query.
+ * @param {Set<string>} [options.eventWarnings] - Event calls already reported by index publication.
  * @param {{suppress: (finding: {rule: string, address?: string}) => boolean, matches?: (finding: {rule: string, address?: string}) => boolean}} [options.exceptionTracker] - Shared run participant for note findings.
  * @returns {{gates: object, stats: object|null, tableErrors: object[],
  *   wikiErrors: object[], imageErrors: object[], embedErrors: object[],
@@ -799,6 +801,7 @@ export function buildSite({
     sqlTables,
     records,
     exceptionTracker,
+    eventWarnings,
     progress = () => {},
 } = {}) {
     const resolved = config ?? loadPackConfig();
@@ -999,6 +1002,7 @@ export function buildSite({
         homepages: homepageEntries,
         maps: drawn.maps,
         exceptionTracker,
+        eventWarnings,
         pass,
         // What counts as a being is the toolchain's to say, not a consumer's.
         decorate: sitePageDecorator(resolved, gates.index),

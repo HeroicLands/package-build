@@ -15,7 +15,7 @@
  * @module
  */
 
-import { isErrorFinding } from "./reference-warnings.mjs";
+import { isErrorFinding, retainEventWarning } from "./reference-warnings.mjs";
 import { projectPopulationFrontmatter } from "./population-values.mjs";
 import { createRequire } from "node:module";
 
@@ -344,6 +344,7 @@ export function renderSitePage(
         artIndex,
         figuresByAddress = new Map(),
         events,
+        eventWarnings,
         exceptionTracker,
         drawing = () => undefined,
         runs = runContext(config, undefined, {
@@ -447,7 +448,12 @@ export function renderSitePage(
     });
     const { lineMap } = expanded;
     const tableErrors = expanded.findings.tables;
-    const expressionErrors = expanded.findings.expressions;
+    const expressionErrors =
+        eventWarnings ?
+            expanded.findings.expressions.filter((finding) =>
+                retainEventWarning(finding, eventWarnings),
+            )
+        :   expanded.findings.expressions;
     const owner =
         typeof page.ownerAddress === "string" ?
             settlementNoteAddress({ fm: page.fm, address: page.ownerAddress }, page.pkg)

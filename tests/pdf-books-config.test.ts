@@ -18,13 +18,15 @@ import os from "node:os";
 import path from "node:path";
 
 import YAML from "yaml";
-import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 
 import { AUTHOR_ROLES, defineConfig } from "../content-config.mjs";
 import { resolvePackageBuildConfig } from "../config.mjs";
 import { configFromData, locateConfigError } from "../engine/pack-config.mjs";
 import { buildManifest } from "../manifest.mjs";
 import { buildPdf, listBookAssets } from "../engine/pdf-build.mjs";
+import { createContentSession } from "../engine/content-session.mjs";
+import { createExceptionRun, createExceptionRunId } from "../engine/exception-run.mjs";
 
 let root = "";
 
@@ -945,6 +947,48 @@ ${success ? ': > "$last"' : "exit 1"}
         expect(fs.existsSync(path.join(dir, "build", "pdf", "sohl-core_gm.typ"))).toBe(true);
     });
 
+    it("shares event warnings and exception counts between the index and the book", async () => {
+        const { dir, config, configPath } = packageWith(
+            data({ pdf: { out: "build/pdf", books: [CORE] } }),
+        );
+        const rule = "expression.event-target-note";
+        const run = createExceptionRun({
+            runId: createExceptionRunId(),
+            contentPackage: "sohl",
+            stages: ["index", "pdf"],
+            entries: [{ rule, address: "weapongear-sword", reason: "The date is unknown." }],
+        });
+        for (const code of ["dagger", "sword"]) {
+            const file = path.join(dir, "assets", "content", "Gear", `${code}.md`);
+            fs.appendFileSync(file, '\nDate: {{ref "lore-absent#first" field="when"}}.\n');
+        }
+        const index = run.stage("index");
+        const pdf = run.stage("pdf");
+        const session = await createContentSession({ config, indexExceptionStage: index });
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        try {
+            await session.publication();
+            const result = await buildPdf({
+                config,
+                configPath,
+                compile: false,
+                session,
+                exceptionTracker: pdf,
+            });
+            expect(result.built).toBe(true);
+            expect(warn.mock.calls.map(String).filter((line) => line.includes(rule))).toEqual([
+                expect.stringMatching(/dagger\.md:\d+:7: warning: .*lore-absent#first/),
+            ]);
+            expect(result.findings.filter((finding) => finding.rule === rule)).toEqual([]);
+            index.finish();
+            pdf.finish();
+            expect(run.finalize().counts).toEqual([1]);
+        } finally {
+            warn.mockRestore();
+            await session.dispose();
+        }
+    }, 30_000);
+
     it("does not resolve a GM event summary into the player book", async () => {
         const { dir, config, configPath } = packageWith(
             data({ pdf: { out: "build/pdf", books: [{ ...CORE, gmCompanion: true }] } }),
@@ -962,7 +1006,9 @@ ${success ? ': > "$last"' : "exit 1"}
         const main = result.books.find((book: { id: string }) => book.id === "core");
         expect(main?.typ).toBeTruthy();
         expect(fs.existsSync(main.typ)).toBe(true);
-        expect(fs.readFileSync(main.typ, "utf8")).not.toContain("The secret maker is the king");
+        expect(fs.readFileSync(main.typ, "utf8")).not.toMatch(
+            /The secret maker is the king|weapongear-hidden|#origin/,
+        );
         expect(JSON.stringify(result.findings)).not.toContain("The secret maker is the king");
         const gm = result.books.find((book: { id: string }) => book.id === "core_gm");
         expect(gm).toBeDefined();

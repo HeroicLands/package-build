@@ -78,7 +78,7 @@
  * @module
  */
 
-import { isErrorFinding } from "./reference-warnings.mjs";
+import { isErrorFinding, retainEventWarning } from "./reference-warnings.mjs";
 import { hasPrivateMarker, isSecretReference, referenceValue } from "./secret-references.mjs";
 import { sourceReferenceNames, splitPages } from "./journals.mjs";
 import { separateFootnotes } from "./content-footnotes.mjs";
@@ -2384,11 +2384,11 @@ function publicHeadingDeclarations(expanded) {
 function publicationExpressions(
     expanded,
     context,
-    { privateMetadata = false, privateHeadings = false, referenceFindings, validate = true } = {},
+    { privateMetadata = false, privateHeadings = false, retainReference, validate = true } = {},
 ) {
     if (privateHeadings) {
         if (!privateMetadata)
-            publicationExpressions(expanded, context, { referenceFindings, validate });
+            publicationExpressions(expanded, context, { retainReference, validate });
         expanded = publicHeadingDeclarations(expanded);
     }
     const source = expanded.markdown;
@@ -2413,7 +2413,11 @@ function publicationExpressions(
             ...context,
             bodyLine: (context.bodyLine ?? 1) + location.line,
         });
-        const column = offset - source.lastIndexOf("\n", offset - 1) - 1;
+        const column =
+            offset -
+            source.lastIndexOf("\n", offset - 1) -
+            1 +
+            (location.line === 0 ? (context.bodyColumn ?? 1) - 1 : 0);
         findings.push(
             ...result.findings.map((finding) => {
                 const located = { ...finding, column: finding.column + column };
@@ -2427,13 +2431,9 @@ function publicationExpressions(
         return result.markdown;
     });
     publicationProblems(
-        (validate ? findings : []).filter((finding) => {
-            if (referenceFindings && finding.code === "reference") {
-                referenceFindings.push(finding);
-                return false;
-            }
-            return true;
-        }),
+        (validate ? findings : []).filter(
+            (finding) => finding.code !== "reference" || retainReference(finding),
+        ),
     );
     const lineMap = expanded.lineMap.map((location) => ({ ...location }));
     let generatedFrom = expanded.generatedFrom;
@@ -2503,7 +2503,13 @@ export async function prepareContentIndex({ contentBase, config, session } = {})
                 foreign,
                 settlementWarnings,
             });
-    publicationProblems([...bodies.referenceFindings, ...bodies.pageListFindings]);
+    const eventWarnings = session?.eventWarnings ?? new Set();
+    publicationProblems([
+        ...bodies.referenceFindings.filter((finding) =>
+            retainEventWarning(finding, eventWarnings, session?.indexExceptionStage),
+        ),
+        ...bodies.pageListFindings,
+    ]);
     const { expandedBodies, foundryBodies } = bodies;
     const publication = {
         config: resolved,
@@ -2560,6 +2566,7 @@ export async function preparePublicationBodies({
     const referenceFindings = [];
     const pageListFindings = [];
     const tableVerdicts = new Map();
+    const eventWarnings = new Set();
     const expandedBodies = new Map();
     const foundryBodies = new Map();
     const restrictedBodies = new Map();
@@ -2715,7 +2722,7 @@ export async function preparePublicationBodies({
                     ),
                 reportedWarnings,
             );
-            bodies.set(file, expanded);
+            bodies.set(file, { expanded, owner });
             const byId = new Map(
                 scanFigures(expanded.markdown, { resolveRole })
                     .figures.filter((figure) => figure.id)
@@ -2773,7 +2780,7 @@ export async function preparePublicationBodies({
             const file = noteFile(tree, record);
             const authored = parsed.get(file);
             const figures = figuresByFile.get(file);
-            const body = bodies.get(file);
+            const { expanded: body, owner } = bodies.get(file);
             const privateMetadata =
                 audience === "all" && populationAudience === "public" && isGmNote(record);
             const privateHeadings =
@@ -2791,6 +2798,7 @@ export async function preparePublicationBodies({
                     events,
                     file,
                     bodyLine: authored.bodyLine,
+                    bodyColumn: authored.bodyColumn,
                     sqlResults: prepared?.inline?.get(file),
                     figures: {
                         get: (id) => figures?.get(id),
@@ -2810,7 +2818,14 @@ export async function preparePublicationBodies({
                     privateMetadata,
                     privateHeadings,
                     validate: usesProjection(record),
-                    referenceFindings: deferReferences ? referenceFindings : undefined,
+                    retainReference(finding) {
+                        if (finding.severity === "warning" && owner) finding.address = owner;
+                        if (!deferReferences)
+                            return retainEventWarning(finding, eventWarnings, exceptionTracker);
+                        if (retainEventWarning(finding, eventWarnings))
+                            referenceFindings.push(finding);
+                        return false;
+                    },
                 },
             );
             if (
