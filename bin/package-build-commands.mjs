@@ -46,7 +46,6 @@ import { loadAssetTransform, stagePackageBuildAssets } from "../engine/build-ass
 import { createContentSession } from "../engine/content-session.mjs";
 import { privateArtRoots } from "../engine/art-inputs.mjs";
 import { assertPrivateArtRoots, shippingAssetRecords } from "../engine/art-masters.mjs";
-import { artPackageNames } from "../engine/art-packages.mjs";
 import { isErrorFinding } from "../engine/reference-warnings.mjs";
 import { checkRecipeEnvironment } from "../engine/recipe-environment.mjs";
 import { hasImageRecipes, recipesFor, renderRecipeSet } from "../engine/image-recipe-build.mjs";
@@ -1540,7 +1539,6 @@ async function buildWebsiteImageSet({ config, packConfig, outDir, version, repor
             shippingLicenses: config.shippingLicenses,
             records: artRecords,
             preparedMasters,
-            picturePackages: artPackageNames(packConfig),
             recipes,
         });
         if (plan.findings.length) {

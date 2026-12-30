@@ -502,7 +502,6 @@ describe("the credit source of a master whose provenance names none", () => {
                 },
             ],
             stageDir,
-            [],
             credits,
         );
         expect(entry.credit).toEqual({

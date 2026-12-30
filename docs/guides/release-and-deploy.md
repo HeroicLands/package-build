@@ -83,9 +83,7 @@ index, the corresponding metadata JSONL and its filename-bound `.sha256` checksu
 manifest that advertises an index the build has not produced fails the
 release. An opted-in staged `schema.json` is published beside it too. A
 package whose stage holds pictures also gets `icons.zip` and `images.zip`:
-each holds one picture root of the stage, flat apart from the
-`<package>/` directories of picture packages declared under `art.packages`,
-with the package's asset set `asset-sets/default.json`, so a GM can place the
+each holds one picture root of the stage, flat, with the package's asset set `asset-sets/default.json`, so a GM can place the
 files by hand.
 
 When the package publishes content and has a book configuration, the release

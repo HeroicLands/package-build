@@ -127,7 +127,7 @@ import { collectAssetRecords } from "./asset-index.mjs";
 import { privateArtRoots } from "./art-inputs.mjs";
 import { checkArtAlternatives } from "./art-alternatives.mjs";
 import { assertPrivateArtRoots, masterAssetRecords } from "./art-masters.mjs";
-import { checkUnmasteredPictures, collectPackageArtMasters } from "./art-packages.mjs";
+import { collectPackageArtMasters } from "./art-collection.mjs";
 import { recipesFor } from "./image-recipe-build.mjs";
 import { copyArtSource } from "./art-source.mjs";
 import { checkForeignAssetBindings } from "./asset-bindings.mjs";
@@ -2030,10 +2030,8 @@ export function serializeContentIndex(records, foreign) {
 /**
  * The records a package publishes in its own content index.
  *
- * Picture records from packages
- * declared under `art.packages` are excluded: each picture package's index is the publisher
- * of its addresses, so a package downstream resolves them through that index
- * and never through this one.
+ * Picture records of another package are excluded: the package that owns a
+ * picture publishes its address in its own index.
  *
  * @param {readonly Record<string, any>[]} records - The package's index records.
  * @param {string} contentPackage - The package being published.
@@ -2268,22 +2266,11 @@ export function indexRecordsFor({
         assetRecords,
         warnings,
     });
-    const unmastered = checkUnmasteredPictures(records, {
-        parsed: notes,
+    const alternativeFindings = checkArtAlternatives(records, {
         config: resolved,
-        indexed: foreignRecord,
+        foreignIndex: () => (foreign ??= foreignIndex ?? dependencies().index),
+        assetsBase: assetsBase ?? resolved.paths.assets,
     });
-    for (const finding of unmastered) {
-        if (finding.severity === "warning") warnings?.push(finding);
-    }
-    const alternativeFindings = [
-        ...unmastered.filter((finding) => finding.severity === "error"),
-        ...checkArtAlternatives(records, {
-            config: resolved,
-            foreignIndex: () => (foreign ??= foreignIndex ?? dependencies().index),
-            assetsBase: assetsBase ?? resolved.paths.assets,
-        }),
-    ];
     if (problems) {
         const key = ({ file, message }) => JSON.stringify([file, message]);
         const seen = new Set(problems.map(key));

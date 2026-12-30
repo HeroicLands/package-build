@@ -83,7 +83,7 @@ describe("defineConfig", () => {
             defineConfig({ ...minimal(), art: { archives: [archive], masterRoots: ["art"] } }),
         ).toThrow(/art\.archives/);
         expect(() => defineConfig({ ...minimal(), art: { packages: ["art"] } } as any)).toThrow(
-            /art\.packages/,
+            /`art\.packages` is removed; .*`art\.archives`/,
         );
     });
     it("returns a config carrying every field it was given", () => {

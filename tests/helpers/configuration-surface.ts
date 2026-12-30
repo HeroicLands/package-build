@@ -306,13 +306,6 @@ const KEY_PROBES: { path: string; probe: () => string[] }[] = [
             ),
     },
     {
-        path: "art.packages[]",
-        probe: () =>
-            allowedKeys(() =>
-                defineConfig(minimal({ art: { packages: [{ __unrecognised__: true }] } })),
-            ),
-    },
-    {
         path: "fonts",
         probe: () =>
             allowedKeys(() => defineConfig(minimal({ fonts: { __unrecognised__: true } }))),

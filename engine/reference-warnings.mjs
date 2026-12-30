@@ -44,7 +44,6 @@ export const REFERENCE_WARNING_RULES = Object.freeze(
         "affiliation.standing-rank-unconferred",
         "art.composition-component-missing",
         "art.primary-note-missing",
-        "art.referenced-master-missing",
         "asset.binding-unresolved",
         "asset.provenance-uncovered",
         "chargen.unresolved",

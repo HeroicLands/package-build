@@ -189,7 +189,7 @@ function isExtracted(dir, sha256) {
 /**
  * The directory the pinned fonts were extracted to.
  *
- * Reads the cache only, as the picture-package indexes are read.
+ * Reads the cache only, as the dependency content indexes are read.
  *
  * @param {object} config - The resolved build configuration, with a `fonts`
  *   pin.

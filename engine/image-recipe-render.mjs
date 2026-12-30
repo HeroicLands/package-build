@@ -465,7 +465,7 @@ async function renderComposed(recipe, profile, context) {
         );
         return stop();
     }
-    const ai = record.indexed ? record.indexed.ai : provenanceAi(record.record ?? {});
+    const ai = provenanceAi(record.record ?? {});
     if (!profileAdmits(profile, ai)) {
         findings.push(
             finding(

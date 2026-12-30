@@ -369,10 +369,8 @@ function addressIconAlternatives(masters, contentPackage) {
  * stem, or a shipped icon master and an addressed master with one address,
  * are duplicate addresses.
  *
- * A master's address names the consuming package or one of the picture
- * packages it declares under `art.packages`; any other package is a finding at
- * the master naming the address and the declared packages. A master of a
- * declared picture package is marked `dependency`.
+ * A master's address names an image or icon of the consuming package; any
+ * other address is a finding at the master.
  *
  * The vendored Game-Icons directory, `assets/vendor/game-icons/` under a root,
  * holds no masters and is not walked. Under a root that `gameIcons.scratch`
@@ -385,19 +383,17 @@ function addressIconAlternatives(masters, contentPackage) {
  *
  * @param {readonly string[]} roots Private input directories.
  * @param {string} contentPackage The package owning the inputs.
- * @param {{componentRoots?: readonly string[], dependencyPackages?: Iterable<string>, icons?: {referenced: ReadonlySet<string> | "all"}, gameIcons?: {scratch: ReadonlyMap<string, string>, referenced: ReadonlySet<string> | "all"}}} [options]
- *   Unpublished component input roots, the picture packages whose masters
- *   this package accepts, the icon master names the package ships, and the
+ * @param {{componentRoots?: readonly string[], icons?: {referenced: ReadonlySet<string> | "all"}, gameIcons?: {scratch: ReadonlyMap<string, string>, referenced: ReadonlySet<string> | "all"}}} [options]
+ *   Unpublished component input roots, the icon master names the package ships, and the
  *   private directory of each archive root and the vendored icon shortcodes
  *   the package names.
- * @returns {{identified: Map<string, object>, masters: Map<string, {file: string, publication?: "master"|"component", dependency?: boolean, artIcon?: boolean, identity?: {path: string, sha256: string}, indexed?: Record<string, any>, record: import('./art-provenance-core.mjs').ProvenanceRecord, dimensions?: {width: number, height: number}}>, components: Map<string, {file: string, publication?: "master"|"component", dependency?: boolean, indexed?: Record<string, any>, record: import("./art-provenance-core.mjs").ProvenanceRecord, dimensions?: {width: number, height: number}}>, findings: object[], paths: string[]}} Parsed masters, input paths and findings.
+ * @returns {{identified: Map<string, object>, masters: Map<string, {file: string, publication?: "master"|"component", artIcon?: boolean, identity?: {path: string, sha256: string}, record: import('./art-provenance-core.mjs').ProvenanceRecord, dimensions?: {width: number, height: number}}>, components: Map<string, {file: string, publication?: "master"|"component", record: import("./art-provenance-core.mjs").ProvenanceRecord, dimensions?: {width: number, height: number}}>, findings: object[], paths: string[]}} Parsed masters, input paths and findings.
  */
 export function collectArtMasters(
     roots,
     contentPackage,
-    { componentRoots = [], dependencyPackages = [], icons, gameIcons } = {},
+    { componentRoots = [], icons, gameIcons } = {},
 ) {
-    const declared = [...dependencyPackages];
     assertPrivateArtRoots(roots, componentRoots, { inspectChildren: false, role: "input" });
     const masters = new Map();
     const components = new Map();
@@ -519,20 +515,13 @@ export function collectArtMasters(
                 if (
                     !tuple ||
                     !Object.values(tuple).every(isAddressSegment) ||
+                    tuple.package !== contentPackage ||
                     tuple.system !== "none" ||
                     !["image", "icon"].includes(tuple.type)
                 )
                     throw refusal(
                         "art.master-address-invalid",
                         "master address must name an image or icon in this package",
-                    );
-                const dependency = tuple.package !== contentPackage;
-                if (dependency && !declared.includes(tuple.package))
-                    throw refusal(
-                        "art.master-package-undeclared",
-                        `master address ${address} names package \`${tuple.package}\`, which is ` +
-                            `neither this package nor a picture package declared under ` +
-                            `\`art.packages\` (declared: ${declared.join(", ") || "none"})`,
                     );
                 if (publication === "component") {
                     if (
@@ -569,7 +558,6 @@ export function collectArtMasters(
                     file,
                     record,
                     publication,
-                    ...(dependency ? { dependency: true } : {}),
                     dimensions: imageDimensions(file, path.extname(file).toLowerCase(), bytes),
                 });
             } catch (error) {
@@ -640,12 +628,9 @@ export function collectArtMasters(
  * icon, states its repository path and checksum, `<path>#sha256:<hex>`, as
  * its `source`.
  *
- * A master of a declared picture package lies under a directory named for that
- * package — `images/<package>/<shortcode>.<ext>` — so its shortcode never meets
- * one of the consuming package's own. Its creator, license, AI status,
- * alternative and dimensions are the picture package's indexed values, bound by
- * {@link module:engine/art-packages.bindDependencyMasters}; the master supplies
- * only the pixels.
+ * Every master lies flat under its picture root,
+ * `<icons|images>/<shortcode>.<ext>`, and its creator, license, AI status,
+ * alternative and dimensions come from its own embedded metadata.
  *
  * @param {ReturnType<typeof collectArtMasters>["masters"]} masters Parsed masters.
  * @returns {Record<string, any>[]} Asset records.
@@ -656,10 +641,8 @@ export function masterAssetRecords(masters) {
         .map(([address, master]) => {
             const tuple = readCanonicalKey(address);
             const extension = path.extname(master.file).toLowerCase();
-            const indexed = master.indexed;
             const dimensions = master.dimensions;
             const root = tuple.type === "icon" ? "icons" : "images";
-            const directory = master.dependency ? `${root}/${tuple.package}` : root;
             return setArtSource(
                 {
                     package: tuple.package,
@@ -667,7 +650,7 @@ export function masterAssetRecords(masters) {
                     shortcode: tuple.shortcode,
                     address: { canonical: address },
                     asset: {
-                        path: `${directory}/${tuple.shortcode}${
+                        path: `${root}/${tuple.shortcode}${
                             extension === ".svg" ? ".svg"
                             : (
                                 (master.screenFormat ??
@@ -677,23 +660,20 @@ export function masterAssetRecords(masters) {
                                 ".jpg"
                             :   ".webp"
                         }`,
-                        attribution: indexed ? indexed.attribution : (master.record.creator ?? []),
+                        attribution: master.record.creator ?? [],
                         source:
                             master.artIcon || master.gameIcon ?
                                 masterReference(master.identity)
                             :   "",
-                        ai: indexed ? indexed.ai : provenanceAi(master.record),
-                        nonAiAlternative:
-                            indexed ?
-                                indexed.nonAiAlternative
-                            :   (master.record.nonAiAlternative ?? null),
-                        license: indexed ? indexed.license : (master.record.license ?? ""),
+                        ai: provenanceAi(master.record),
+                        nonAiAlternative: master.record.nonAiAlternative ?? null,
+                        license: master.record.license ?? "",
                         notes: "",
                         role: "",
-                        kind: indexed ? indexed.kind : (master.record.kind ?? null),
-                        subject: indexed ? indexed.subject : master.record.subject,
-                        width: indexed ? indexed.width : (dimensions?.width ?? ""),
-                        height: indexed ? indexed.height : (dimensions?.height ?? ""),
+                        kind: master.record.kind ?? null,
+                        subject: master.record.subject,
+                        width: dimensions?.width ?? "",
+                        height: dimensions?.height ?? "",
                     },
                 },
                 master.file,

@@ -726,7 +726,7 @@ export function publishesContentPages(config) {
  * @property {Record<string, any> & {inputs?: string}} [site] Site settings;
  *                                          inputs names the optional local input provider.
  * @property {PathsInput} [paths]           Layout overrides. See {@link DEFAULT_PATHS}.
- * @property {{masterRoots?: string[], componentRoots?: string[], archives?: {url:string, sha256:string}[], packages?: {package:string, url:string, sha256:string}[], icons?: {ship?: "named" | "all", include?: string[]}, gameIcons?: {ship?: "named" | "all", include?: string[]}}} [art] Private roots or pinned original artwork archives, the pinned indexes of picture packages whose masters this package accepts, and which icon masters and vendored Game-Icons icons the package ships.
+ * @property {{masterRoots?: string[], componentRoots?: string[], archives?: {url:string, sha256:string}[], icons?: {ship?: "named" | "all", include?: string[]}, gameIcons?: {ship?: "named" | "all", include?: string[]}}} [art] Private roots or pinned original artwork archives, and which icon masters and vendored Game-Icons icons the package ships.
  * @property {{url: string, sha256: string, mirrors?: string[]}} [fonts] The fonts release zip,
  *                                          pinned by its HTTPS URL and SHA-256, with
  *                                          optional HTTPS mirrors of the same zip.
@@ -804,7 +804,7 @@ export function publishesContentPages(config) {
  * @property {Readonly<Record<string, any> & {inputs: string}>} site Frozen site settings;
  *                                     inputs is the local provider path or an empty string.
  * @property {Readonly<ResolvedPaths>} paths
- * @property {Readonly<{masterRoots: readonly string[], componentRoots: readonly string[], archives: readonly {url:string, sha256:string}[], packages: readonly {package:string, url:string, sha256:string}[], icons: Readonly<{ship: "named" | "all", include?: readonly string[]}>, gameIcons: Readonly<{ship: "named" | "all", include?: readonly string[]}>}>} art Artwork inputs.
+ * @property {Readonly<{masterRoots: readonly string[], componentRoots: readonly string[], archives: readonly {url:string, sha256:string}[], icons: Readonly<{ship: "named" | "all", include?: readonly string[]}>, gameIcons: Readonly<{ship: "named" | "all", include?: readonly string[]}>}>} art Artwork inputs.
  * @property {Readonly<{url: string, sha256: string, mirrors?: readonly string[]}>|null} fonts
  *                                     The pinned fonts release zip, with its mirrors
  *                                     when any are stated, or `null` when none is
@@ -1910,25 +1910,23 @@ function normalizeFonts(value) {
 
 /**
  * Resolve private master roots against the package root, and validate the
- * pinned picture-package indexes.
+ * pinned artwork archives and icon shipping options.
  * @param {unknown} value - The authored `art` block.
  * @param {string} rootDir - The package root.
- * @param {{contentPackage: string, relationships: unknown, systems: unknown,
- *   requiresSystem: unknown, packs: unknown}} context - The package's own name,
- *   its authored relationships and the systems it compiles for, none of which a
- *   picture package may name.
  */
-function normalizeArt(
-    value,
-    rootDir,
-    { contentPackage, relationships, systems, requiresSystem, packs },
-) {
+function normalizeArt(value, rootDir) {
     if (value !== undefined && !isPlainObject(value))
         fail("art", "must be an object", "config.mapping");
     const input = /** @type {Record<string, unknown>} */ (value ?? {});
+    if (input.packages !== undefined)
+        fail(
+            "art.packages",
+            "is removed; pin the artwork release under `art.archives` instead",
+            "config.art-packages-removed",
+        );
     rejectUnknownKeys(
         input,
-        ["masterRoots", "componentRoots", "archives", "packages", "icons", "gameIcons"],
+        ["masterRoots", "componentRoots", "archives", "icons", "gameIcons"],
         "art.",
     );
     const archives = input.archives === undefined ? [] : input.archives;
@@ -1943,69 +1941,6 @@ function normalizeArt(
             fail(label, "duplicates an artwork archive", "config.art-archive-duplicate");
         hashes.add(entry.sha256);
         return Object.freeze({ url: entry.url, sha256: entry.sha256 });
-    });
-    const packages = input.packages === undefined ? [] : input.packages;
-    if (!Array.isArray(packages)) fail("art.packages", "must be an array", "config.list");
-    const related = new Set(
-        isPlainObject(relationships) ?
-            Object.values(relationships)
-                .filter(Array.isArray)
-                .flat()
-                .filter(isPlainObject)
-                .map((rel) => rel.contentPackage ?? rel.id)
-        :   [],
-    );
-    const compiledFor = new Set([
-        ...(isPlainObject(systems) ? Object.keys(systems) : []),
-        ...(typeof requiresSystem === "string" ? [requiresSystem] : []),
-        ...(Array.isArray(packs) ?
-            packs.filter(isPlainObject).flatMap((pack) => pack.system ?? [])
-        :   []),
-    ]);
-    const named = new Set();
-    const normalizedPackages = packages.map((entry, index) => {
-        const label = `art.packages[${index}]`;
-        if (!isPlainObject(entry)) fail(label, "must be an object", "config.mapping");
-        rejectUnknownKeys(entry, ["package", "url", "sha256"], `${label}.`);
-        if (typeof entry.package !== "string" || !isAddressSegment(entry.package))
-            fail(
-                `${label}.package`,
-                "must be a content package name — lowercase letters and digits",
-                "config.picture-package-name",
-            );
-        if (entry.package === contentPackage)
-            fail(
-                `${label}.package`,
-                "names this package, whose own masters need no declaration",
-                "config.picture-package-self",
-            );
-        if (isReservedPackage(entry.package))
-            fail(
-                `${label}.package`,
-                `names \`${entry.package}\`, which is a reserved package name`,
-                "config.picture-package-reserved",
-            );
-        if (compiledFor.has(entry.package))
-            fail(
-                `${label}.package`,
-                `names \`${entry.package}\`, a system this package compiles for; a system's pictures are its own`,
-                "config.picture-package-system",
-            );
-        if (related.has(entry.package))
-            fail(
-                `${label}.package`,
-                `names \`${entry.package}\`, which \`relationships\` already declares; a picture package is declared in one place`,
-                "config.picture-package-relationship",
-            );
-        if (named.has(entry.package))
-            fail(
-                `${label}.package`,
-                "duplicates a picture package",
-                "config.picture-package-duplicate",
-            );
-        named.add(entry.package);
-        requirePinnedDownload(entry, label);
-        return Object.freeze({ package: entry.package, url: entry.url, sha256: entry.sha256 });
     });
     const entries = [];
     const groups = {};
@@ -2137,7 +2072,6 @@ function normalizeArt(
             ship,
             ...(include === undefined ? {} : { include: Object.freeze([...include]) }),
         }),
-        packages: Object.freeze(normalizedPackages),
         masterRoots: Object.freeze(groups.masterRoots),
         componentRoots: Object.freeze(groups.componentRoots),
     });
@@ -4231,13 +4165,7 @@ export function defineConfig(config) {
         // rather than rooting a path against nothing.
         assetRoot: documentation ? null : `${packageKind}/${foundryPackage}/assets`,
         paths: normalizePaths(input.paths, rootDir),
-        art: normalizeArt(input.art, rootDir, {
-            contentPackage: /** @type {string} */ (input.contentPackage),
-            relationships: input.relationships,
-            systems: input.systems,
-            requiresSystem: input.requiresSystem,
-            packs: input.packs,
-        }),
+        art: normalizeArt(input.art, rootDir),
         fonts: normalizeFonts(input.fonts),
         images: normalizeImages(input.images, rootDir),
         // The package-wide system, derived. A **system** package is its

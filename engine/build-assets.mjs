@@ -30,7 +30,6 @@ import {
 } from "./art-masters.mjs";
 import { masterReference } from "./art-master-identity.mjs";
 import { renderArtMasters } from "./art-master-render.mjs";
-import { artPackageNames } from "./art-packages.mjs";
 import { isErrorFinding } from "./reference-warnings.mjs";
 import { hasImageRecipes, recipesFor, renderRecipeSet } from "./image-recipe-build.mjs";
 
@@ -241,7 +240,6 @@ export async function stagePackageBuildAssets({
         let recipeAddresses = new Set();
         const reserved = new Set();
         let destinationKey = (file) => file;
-        const picturePackages = artPackageNames(packConfig);
         if (hasRecipes) {
             const recipeSet = recipesFor(packConfig, {
                 identified: artSession.identified,
@@ -283,7 +281,7 @@ export async function stagePackageBuildAssets({
                     destinationKey = (file) => file.toLowerCase();
                 for (const record of recipeSet.records) {
                     if (!unavailable.has(record.address?.canonical)) continue;
-                    const relative = deployedAssetPath(record, picturePackages);
+                    const relative = deployedAssetPath(record);
                     if (!relative) continue;
                     const target = path.resolve(stageDir, relative);
                     if (!containsPath(images, target) || images === target)
@@ -332,7 +330,7 @@ export async function stagePackageBuildAssets({
             const address = record.address.canonical;
             if (recipeAddresses.has(address) && !preparedMasters.has(address)) return false;
             if (!reserved.size) return true;
-            const relative = deployedAssetPath(record, picturePackages);
+            const relative = deployedAssetPath(record);
             return !relative || !reserved.has(destinationKey(path.resolve(stageDir, relative)));
         };
         const pictures = stagePackageAssets({
@@ -352,7 +350,6 @@ export async function stagePackageBuildAssets({
                 preparedMasters && artSession ?
                     shippingAssetRecords(artSession.records).filter(includePicture)
                 :   undefined,
-            picturePackages,
             credits: artSession && masterCredits(artSession.masters),
         });
         if (pictures.findings.length) {

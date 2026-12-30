@@ -46,18 +46,17 @@ Dispatch `consumer-proof.yml` on the candidate branch with these inputs:
 | `art_release_sha256` | The reviewed complete release digest, computed as described below.      |
 
 The tag must identify a real published release with the complete ZIP/checksum
-set. The picture package's name comes from the release: a single ZIP is named
+set. The package's name comes from the release: a single ZIP is named
 `<package>-originals-<version>.zip`; multipart releases use sequential
 `-part<n>.zip` files, each with its `<name>.zip.sha256` checksum file. The
 `<package>` is lowercase letters and digits (`^[a-z0-9]+$`) and is the same in every
-archive name. The proof uses it as the owner of the released originals' addresses
-and for the derivative checks, and the receipt records it as `release.package`.
-A release of a picture package named differently from the consumer, such as
-`artthalorna` consumed by `thalorna`, is named `artthalorna-originals-1.2.3.zip`
-and must carry its index (below), which the proof pins under `art.packages`.
-Beside the archives, a release may carry one metadata index named
+archive name. It must be the consumer's own package, such as
+`thalorna-originals-1.2.3.zip` for `thalorna`, because the released originals'
+addresses name that package. A release named for another package fails the proof.
+The proof uses the name for the derivative checks, and the receipt records it as
+`release.package`. Beside the archives, a release may carry one metadata index named
 `<package>-metadata.jsonl` for that same package, such as
-`artthalorna-metadata.jsonl`, together with its `<name>.jsonl.sha256` checksum
+`thalorna-metadata.jsonl`, together with its `<name>.jsonl.sha256` checksum
 file. Those are the only accepted attachments. Every attachment requires GitHub's
 native SHA-256 digest and an exact versioned download URL. Each checksum file is at
 most 1024 bytes and contains exactly `<sha256>  <name>` and a newline, naming its
@@ -76,12 +75,12 @@ that differs, a part without the member while another has it, a member with no
 released asset, a second index member in a part, and a member named differently
 from the asset each fail the proof with a diagnostic naming the part. The index
 member is not an original and is not counted among the originals. For example, a
-two-part release with `artthalorna-metadata.jsonl` published as an asset passes
-only when `artthalorna-originals-1.0.0-part1.zip` and
-`artthalorna-originals-1.0.0-part2.zip` each hold that file at their root with the
-asset's bytes; deleting the member from `artthalorna-originals-1.0.0-part2.zip` fails
+two-part release with `thalorna-metadata.jsonl` published as an asset passes
+only when `thalorna-originals-1.0.0-part1.zip` and
+`thalorna-originals-1.0.0-part2.zip` each hold that file at their root with the
+asset's bytes; deleting the member from `thalorna-originals-1.0.0-part2.zip` fails
 with
-`artthalorna-originals-1.0.0-part2.zip: the metadata index is missing from this archive part`.
+`thalorna-originals-1.0.0-part2.zip: the metadata index is missing from this archive part`.
 The helper reads GitHub metadata anonymously; unavailable release metadata
 and exhausted API quotas remain failures. No fixture release or checksum fallback
 is used.
@@ -112,19 +111,16 @@ NODE
 ```
 
 This command hashes reviewed metadata; it neither acquires artwork nor runs a
-build. It prints the picture package the proof will prove, read from the archive
+build. It prints the package the proof will prove, read from the archive
 names. The dispatch records that expected digest separately from the tag.
 
 The job archives the pinned Thalorna tree into disposable session storage,
 installs the exact candidate with the existing dependency lock and installed-byte
-guards, and uses only the complete release's pins: `art.archives` and, when the
-released package is not the consumer's own, `art.packages` with one entry naming
-the package and the release's metadata index URL and SHA-256. A consumer with no
-`art` configuration receives a temporary overlay. An existing declaration must
-contain exactly those archive URLs and SHA-256 hashes, in release order, and that
-one picture package entry when the package differs, with no additional art
-settings; otherwise the proof fails. A release of another package without a
-metadata index fails the proof. The receipt identifies the configuration as
+guards, and uses only the complete release's pins under `art.archives`. A
+consumer with no `art` configuration receives a temporary overlay. An existing
+declaration must contain exactly those archive URLs and SHA-256 hashes, in release
+order, with no additional art settings; otherwise the proof fails. The receipt
+identifies the configuration as
 `declared` or `overlaid`. Notes, artwork identities, licensing
 and alternative selections come from the real source and release. The normal
 `npm run build:db` runs twice. The cold compile requests every archive exactly
@@ -133,10 +129,8 @@ checksum sidecars, the index checksum included, are already verified in that sha
 download cache; they cannot seed the ZIP entries. Before the cold compile, the proof
 downloads a released metadata index into that cache under its 64 MiB bound and
 requires its bytes to match the native size and SHA-256 and the digest its checksum
-file states. For a picture package of another name, the proof then fills the
-consumer's picture-package index cache from that download, as `package-build deps
-fetch` does for `art.packages`, and the build reads the pinned index; for the
-consumer's own package the build does not use the released metadata index. The
+file states. The build does not read the released metadata index: each
+original's credit and AI status come from its own embedded metadata. The
 warm compile keeps verified download and materialized dependency caches but
 clears generated outputs, note caches (`build/cache/note-page`) and image
 renditions (`build/.cache/art`). A CI-only fetch observer delegates real cold
@@ -148,15 +142,9 @@ Normal extraction validates the archive. The cache keeps no ZIP, so the proof
 downloads its own copy of each part, and an independent streaming read of that
 copy compares every extracted original's size and hash with its released member.
 Each part contains root `README.md` and `CHANGELOG.md`, with originals under
-`artwork/`. A part may also contain a root `CATALOG.md`. The proof reads the originals as the consumer's own pictures when the
-package is the consumer's, and as the pictures of a declared picture package
-otherwise. For the consumer's own package it looks for each picture's row in the
-consumer's index and stages it at `images/<shortcode>`. For another picture
-package the row is in the released index, which the consumer's own index never
-lists, and the proof requires that no such address appears in the consumer's
-index; the derivative is staged at `build/stage/images/<package>/<shortcode>` and compiled
-documents refer to it as `modules/<consumer>/images/<package>/<shortcode>`. The
-proof verifies indexed identity, credits, license, AI status and declared
+`artwork/`. A part may also contain a root `CATALOG.md`. The proof reads the
+originals as the consumer's own pictures. It looks for each picture's row in the
+consumer's index and stages it at `images/<shortcode>`. The proof verifies indexed identity, credits, license, AI status and declared
 alternatives; sanitized public derivatives; non-AI Foundry staging;
 compiled document references to released artwork; nonempty packs; matching cold
 and warm outputs; unchanged source bytes; and extraction cleanup. It refuses a

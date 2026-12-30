@@ -167,18 +167,14 @@ import { deliveredRomandonFace, typstScriptFontPath } from "./script-font-delive
  * makes source from `--no-compile` compilable by hand with no flags, and what keeps
  * a build from touching a path outside its own output.
  *
- * A file **this** package ships stages directly. A picture of a picture
- * package it declares under `art.packages` has no file in this tree: it is
- * marked `served`, `from` names where its render is written under
- * `build/art`, and the book draws it from its master only — without one the
- * caller treats it as a picture the book does not carry. A pathname naming
+ * A file **this** package ships stages directly. A pathname naming
  * another package's file, or a URL, names something no build here can open — a
  * build reaches no network — and the caller reports it as a picture the book
  * will not carry.
  *
  * @param {string} src - The pathname, as authored.
  * @param {object} config - The resolved configuration.
- * @returns {{from: string, to: string, served?: true}|null} The file, and where
+ * @returns {{from: string, to: string}|null} The file, and where
  *   under the output directory it is staged.
  */
 export function stagedImagePath(src, config) {
@@ -188,13 +184,6 @@ export function stagedImagePath(src, config) {
         return {
             from: path.resolve(config.rootDir, forms.local),
             to: forms.pdf,
-        };
-    }
-    if (forms.served) {
-        return {
-            from: path.resolve(config.rootDir, "build", "art", forms.pdf.slice("assets/".length)),
-            to: forms.pdf,
-            served: true,
         };
     }
     return null;
@@ -1628,15 +1617,10 @@ async function buildBook(book, shared) {
             :   src;
         const staged = stagedImagePath(pathname, resolved);
         if (!staged) return null;
-        const key =
-            staged.served ?
-                assetPathnameKey(pathname, resolved)
-            :   bookAssetKey(staged.from, resolved);
+        const key = bookAssetKey(staged.from, resolved);
         if (world.unavailableRecipes.has(key)) return { unavailable: true };
         const master = world.masterByPath.get(key);
         const screen = world.recipeByPath.get(key);
-        // A picture package's picture is drawn from its master or not at all.
-        if (staged.served && !master && !screen) return null;
         return {
             ...staged,
             ...(master ? { master } : {}),

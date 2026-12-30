@@ -2545,8 +2545,6 @@ the content index of every module those packages require, followed
 transitively through each package's own published requirements (a game system
 is never followed, and a cycle ends at the first module fetched twice),
 the **item catalogue** of those that additionally declare `itemCatalog: true`,
-the pinned **index of every picture package** declared under
-[`art.packages`](configuration.md#artpackages),
 the pinned **fonts zip** declared under [`fonts`](configuration.md#fonts),
 and the **site navigation** —
 `https://www.heroiclands.org/nav.json`, the header menu every package site
@@ -2556,15 +2554,6 @@ Its own command rather than a step of `package compile` or
 not reproducible and hides a dependency's version change behind a passing
 run. Each cache is stamped complete only once its fetch finishes, so a
 half-finished one reads as cold.
-
-A picture package's index is pinned by its URL and SHA-256 in the
-configuration. It is downloaded through the shared download cache, kept when
-the cached copy still has the pinned digest, and refused when the downloaded
-bytes do not, with the error located at the entry:
-
-```
-package-build.config.yaml:14:7: error: art.packages[0]: download SHA-256 does not match: https://github.com/example/art-sample/releases/download/v1.0.0/artsample-metadata.jsonl
-```
 
 Each artwork archive under [`art.archives`](configuration.md#artarchives) is
 expanded into the shared download cache, as a build expands it, and no ZIP is
@@ -2588,7 +2577,7 @@ For a pinned release, dependency fetch makes no network request for a dependency
 
 The pin guards against later changes, not against altered bytes at the first download. `package-build clean`, removing `build/` and a fresh checkout delete every pin receipt, and the next fetch is then a first use; a CI job that does not restore the metadata cache never has a pin. A dependency id, `compatibility.verified`, the version a manifest reports, each Item pack name, the `_id` of each document in an Item pack and a local index file name each become part of a cache path and must be one plain token (letters, digits, `.`, `+`, `_`, `-`, starting with a letter or digit, no `..`); anything else is refused naming the dependency and the manifest or local artifact it came from, on GitHub as on a Gitea forge. A version written as an unquoted number in the configuration is refused with a note to quote it. A manifest pack path that resolves outside the unpacked archive, symbolic links included, is refused.
 
-**Choosing the forge.** The `PACKAGE_BUILD_FORGE_URL` environment variable names the forge the release lookup and downloads use. Unset or empty, it is GitHub, so a CI line that forwards an organization variable defaults to GitHub where the variable is absent. It is read only from the environment, never from `package-build.config.yaml`, so the committed configuration builds the same way for every contributor: set it in the shell profile, or as a CI organization variable, never in a committed file. The value is one HTTPS origin with no credentials, path, query or fragment; `github.com` and `api.github.com` name GitHub, and any other host must answer Gitea's unauthenticated `GET /api/v1/version` (one request per process, no token, no redirects) or the fetch stops with an error naming the variable; a host whose name contains `github` other than those two is refused without a request. A Gitea forge receives the declared GitHub release URLs as the same `/<owner>/<repo>/releases/download/<tag>/<file>` path on its own origin and is queried at `/api/v1/repos/<owner>/<repo>/releases/tags/<tag>`. A bad value stops the fetch with an error naming the variable. The picture indexes under [`art.packages`](configuration.md#artpackages) and the fonts zip under [`fonts`](configuration.md#fonts) are read from their configured `url` as written, whatever `PACKAGE_BUILD_FORGE_URL` says; they are never moved to the forge.
+**Choosing the forge.** The `PACKAGE_BUILD_FORGE_URL` environment variable names the forge the release lookup and downloads use. Unset or empty, it is GitHub, so a CI line that forwards an organization variable defaults to GitHub where the variable is absent. It is read only from the environment, never from `package-build.config.yaml`, so the committed configuration builds the same way for every contributor: set it in the shell profile, or as a CI organization variable, never in a committed file. The value is one HTTPS origin with no credentials, path, query or fragment; `github.com` and `api.github.com` name GitHub, and any other host must answer Gitea's unauthenticated `GET /api/v1/version` (one request per process, no token, no redirects) or the fetch stops with an error naming the variable; a host whose name contains `github` other than those two is refused without a request. A Gitea forge receives the declared GitHub release URLs as the same `/<owner>/<repo>/releases/download/<tag>/<file>` path on its own origin and is queried at `/api/v1/repos/<owner>/<repo>/releases/tags/<tag>`. A bad value stops the fetch with an error naming the variable. The fonts zip under [`fonts`](configuration.md#fonts) is read from its configured `url` as written, whatever `PACKAGE_BUILD_FORGE_URL` says; it is never moved to the forge.
 
 The token variable depends on the forge: `PACKAGE_BUILD_GITHUB_API_TOKEN` for GitHub (a GitHub-issued read-only token) and `PACKAGE_BUILD_FORGE_TOKEN` for a Gitea forge (sent as `Authorization: token <token>`, and refused when empty). The GitHub token goes only to `https://api.github.com`. The Gitea token goes to the forge's API and to the manifest, archive and index downloads whose URL is on the forge's own origin, with redirects held to that origin; a URL on any other host is read without it. `PACKAGE_BUILD_FORGE_TOKEN_FILE` is a different variable: it supplies the token of a private build mirror, a mirror download uses it instead of `PACKAGE_BUILD_FORGE_TOKEN`, and the forge API never receives it. Neither is logged. A rate-limit error names the forge and the variable to set. See [dependency configuration](configuration.md#relationships).
 
@@ -2632,18 +2621,17 @@ cannot be read stops the run with the navigation already cached.
 the directory it was built from — instead of a release, which is what makes
 testing a dependency change against its consumers possible before any of it
 ships; `--id` names which declared dependency `--from` supplies, needed only
-when the repository declares more than one, and picture packages under
-`art.packages` do not count. `--from` fills that one dependency's caches and
-fetches the pinned picture indexes and the pinned fonts zip, which are
-downloaded from their pinned URLs whatever artifact `--from` names. The navigation is not an artifact of
+when the repository declares more than one. `--from` fills that one
+dependency's caches and fetches the artwork archives and the pinned fonts zip,
+which are downloaded from their pinned URLs whatever artifact `--from` names. The navigation is not an artifact of
 any dependency, and is fetched by a plain `deps fetch`.
 
 **OPTIONS**
 
-| Option   | Type   | Default | Description                                                                                                             |
-| -------- | ------ | ------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `--from` | string | —       | Fill the cache from a locally built artifact instead of a release.                                                      |
-| `--id`   | string | —       | Which declared dependency `--from` supplies. Only needed when more than one is declared; picture packages do not count. |
+| Option   | Type   | Default | Description                                                                              |
+| -------- | ------ | ------- | ---------------------------------------------------------------------------------------- |
+| `--from` | string | —       | Fill the cache from a locally built artifact instead of a release.                       |
+| `--id`   | string | —       | Which declared dependency `--from` supplies. Only needed when more than one is declared. |
 
 **EXIT STATUS**
 

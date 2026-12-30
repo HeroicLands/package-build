@@ -61,43 +61,43 @@ alongside `foundryPackage`, `homepage`, `author` and `itemBuilders`, whose
 data-configuration behaviour is also derivation rather than ordinary
 authoring.
 
-| Key                                               | Type                                                                                         | Required                                                                                           | Default                                                             |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| [`exceptions`](#diagnostic-exceptions)            | array of rule, address and reason mappings                                                   | no                                                                                                 | `[]`                                                                |
-| [`guards`](#guards)                               | mapping of guard names to lists of code and description mappings                             | no                                                                                                 | `{}`                                                                |
-| [`currentDate`](#currentdate)                     | quoted neutral date string                                                                   | no                                                                                                 | `"720.1"`                                                           |
-| [`defaultCalendar`](#defaultcalendar)             | calendar note shortcode                                                                      | no                                                                                                 | —                                                                   |
-| [`contentPackage`](#contentpackage)               | string                                                                                       | yes                                                                                                | —                                                                   |
-| [`foundryPackage`](#foundrypackage)               | string                                                                                       | yes (`.mjs` only — derived in YAML); refused in a `documentation` package                          | —                                                                   |
-| [`homepage`](#homepage)                           | string                                                                                       | no (`.mjs` only — derived in YAML)                                                                 | `null`                                                              |
-| [`authors`](#authors)                             | list of `{name, email?, url?, discord?, role?}`                                              | no                                                                                                 | `[]`                                                                |
-| [`packageKind`](#packagekind)                     | `"systems"` \| `"modules"` \| `"documentation"`                                              | yes                                                                                                | —                                                                   |
-| [`stats`](#stats)                                 | object                                                                                       | yes; refused in a `documentation` package                                                          | —                                                                   |
-| [`itemBuilders`](#itembuilders)                   | object, or list of `{system, builders}` (or a name/list of names, in YAML)                   | no; refused in a `documentation` package                                                           | `{}`                                                                |
-| [`art`](#artmasterroots)                          | object with `masterRoots`, `componentRoots`, `archives`, `packages`, `icons` and `gameIcons` | no                                                                                                 | `{masterRoots: [], componentRoots: [], archives: [], packages: []}` |
-| [`fonts`](#fonts)                                 | object with `url`, `sha256` and optional `mirrors`                                           | no                                                                                                 | `null`                                                              |
-| [`images`](#images)                               | object with `recipes` and `sizes`                                                            | no                                                                                                 | `null`                                                              |
-| [`paths`](#paths)                                 | object                                                                                       | no                                                                                                 | see [`paths`](#paths)                                               |
-| [`skipDirectories`](#skipdirectories)             | string[]                                                                                     | no                                                                                                 | `[]`                                                                |
-| [`forbidGeneratedArt`](#forbidgeneratedart)       | boolean                                                                                      | no                                                                                                 | `false`                                                             |
-| [`requirePolityCurrency`](#requirepolitycurrency) | boolean                                                                                      | no                                                                                                 | `false`                                                             |
-| [`userAgentUrl`](#user-agent-contact)             | string                                                                                       | no                                                                                                 | —                                                                   |
-| [`userAgentEmail`](#user-agent-contact)           | string                                                                                       | no                                                                                                 | —                                                                   |
-| [`userAgentEmailHosts`](#user-agent-contact)      | list of host suffixes                                                                        | no                                                                                                 | `[]`                                                                |
-| [`icons`](#icons)                                 | object, or a path to a file holding one                                                      | no                                                                                                 | empty registry                                                      |
-| [`languages`](#languages)                         | object (name → `{tag, note?}`)                                                               | no                                                                                                 | `{}`                                                                |
-| [`packs`](#packs)                                 | array                                                                                        | yes, at least one entry, in a `systems` or `modules` package; refused in a `documentation` package | —                                                                   |
-| [`docs`](#docs)                                   | object                                                                                       | no; refused in a `documentation` package                                                           | `{}`                                                                |
-| [`site`](#site)                                   | object                                                                                       | no                                                                                                 | see [`site`](#site)                                                 |
-| [`pdf`](#pdf)                                     | object                                                                                       | no                                                                                                 | `null`                                                              |
-| [`compatibility`](#compatibility)                 | object                                                                                       | no; refused in a `documentation` package                                                           | `null`                                                              |
-| [`relationships`](#relationships)                 | object                                                                                       | no; refused in a `documentation` package                                                           | `{}`                                                                |
-| [`systems`](#systems)                             | object                                                                                       | no; refused in a `documentation` package                                                           | `{}`                                                                |
-| [`requiresSystem`](#requiressystem)               | string                                                                                       | no; refused in a `documentation` package                                                           | `null`                                                              |
-| [`packageBuild`](#the-packagebuild-section)       | object                                                                                       | no                                                                                                 | `{}`                                                                |
-| [`publish`](#publish)                             | object                                                                                       | no                                                                                                 | `{address: {prefix: ""}}`                                           |
-| [`sql`](#sql)                                     | object                                                                                       | no                                                                                                 | `{memoryLimit: "2 GB"}`                                             |
-| [`romandon`](#romandon)                           | object                                                                                       | no                                                                                                 | see [`romandon`](#romandon)                                         |
+| Key                                               | Type                                                                             | Required                                                                                           | Default                                               |
+| ------------------------------------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| [`exceptions`](#diagnostic-exceptions)            | array of rule, address and reason mappings                                       | no                                                                                                 | `[]`                                                  |
+| [`guards`](#guards)                               | mapping of guard names to lists of code and description mappings                 | no                                                                                                 | `{}`                                                  |
+| [`currentDate`](#currentdate)                     | quoted neutral date string                                                       | no                                                                                                 | `"720.1"`                                             |
+| [`defaultCalendar`](#defaultcalendar)             | calendar note shortcode                                                          | no                                                                                                 | —                                                     |
+| [`contentPackage`](#contentpackage)               | string                                                                           | yes                                                                                                | —                                                     |
+| [`foundryPackage`](#foundrypackage)               | string                                                                           | yes (`.mjs` only — derived in YAML); refused in a `documentation` package                          | —                                                     |
+| [`homepage`](#homepage)                           | string                                                                           | no (`.mjs` only — derived in YAML)                                                                 | `null`                                                |
+| [`authors`](#authors)                             | list of `{name, email?, url?, discord?, role?}`                                  | no                                                                                                 | `[]`                                                  |
+| [`packageKind`](#packagekind)                     | `"systems"` \| `"modules"` \| `"documentation"`                                  | yes                                                                                                | —                                                     |
+| [`stats`](#stats)                                 | object                                                                           | yes; refused in a `documentation` package                                                          | —                                                     |
+| [`itemBuilders`](#itembuilders)                   | object, or list of `{system, builders}` (or a name/list of names, in YAML)       | no; refused in a `documentation` package                                                           | `{}`                                                  |
+| [`art`](#artmasterroots)                          | object with `masterRoots`, `componentRoots`, `archives`, `icons` and `gameIcons` | no                                                                                                 | `{masterRoots: [], componentRoots: [], archives: []}` |
+| [`fonts`](#fonts)                                 | object with `url`, `sha256` and optional `mirrors`                               | no                                                                                                 | `null`                                                |
+| [`images`](#images)                               | object with `recipes` and `sizes`                                                | no                                                                                                 | `null`                                                |
+| [`paths`](#paths)                                 | object                                                                           | no                                                                                                 | see [`paths`](#paths)                                 |
+| [`skipDirectories`](#skipdirectories)             | string[]                                                                         | no                                                                                                 | `[]`                                                  |
+| [`forbidGeneratedArt`](#forbidgeneratedart)       | boolean                                                                          | no                                                                                                 | `false`                                               |
+| [`requirePolityCurrency`](#requirepolitycurrency) | boolean                                                                          | no                                                                                                 | `false`                                               |
+| [`userAgentUrl`](#user-agent-contact)             | string                                                                           | no                                                                                                 | —                                                     |
+| [`userAgentEmail`](#user-agent-contact)           | string                                                                           | no                                                                                                 | —                                                     |
+| [`userAgentEmailHosts`](#user-agent-contact)      | list of host suffixes                                                            | no                                                                                                 | `[]`                                                  |
+| [`icons`](#icons)                                 | object, or a path to a file holding one                                          | no                                                                                                 | empty registry                                        |
+| [`languages`](#languages)                         | object (name → `{tag, note?}`)                                                   | no                                                                                                 | `{}`                                                  |
+| [`packs`](#packs)                                 | array                                                                            | yes, at least one entry, in a `systems` or `modules` package; refused in a `documentation` package | —                                                     |
+| [`docs`](#docs)                                   | object                                                                           | no; refused in a `documentation` package                                                           | `{}`                                                  |
+| [`site`](#site)                                   | object                                                                           | no                                                                                                 | see [`site`](#site)                                   |
+| [`pdf`](#pdf)                                     | object                                                                           | no                                                                                                 | `null`                                                |
+| [`compatibility`](#compatibility)                 | object                                                                           | no; refused in a `documentation` package                                                           | `null`                                                |
+| [`relationships`](#relationships)                 | object                                                                           | no; refused in a `documentation` package                                                           | `{}`                                                  |
+| [`systems`](#systems)                             | object                                                                           | no; refused in a `documentation` package                                                           | `{}`                                                  |
+| [`requiresSystem`](#requiressystem)               | string                                                                           | no; refused in a `documentation` package                                                           | `null`                                                |
+| [`packageBuild`](#the-packagebuild-section)       | object                                                                           | no                                                                                                 | `{}`                                                  |
+| [`publish`](#publish)                             | object                                                                           | no                                                                                                 | `{address: {prefix: ""}}`                             |
+| [`sql`](#sql)                                     | object                                                                           | no                                                                                                 | `{memoryLimit: "2 GB"}`                               |
+| [`romandon`](#romandon)                           | object                                                                           | no                                                                                                 | see [`romandon`](#romandon)                           |
 
 Any key outside this list is refused:
 
@@ -853,74 +853,7 @@ art:
     - ../private-art
 ```
 
-### `art.packages`
-
-**Type:** array of objects · **Optional** · default `[]`.
-
-The picture packages whose masters this package accepts. A picture package is
-a content package that holds only pictures and publishes their index, such as
-an artwork repository whose originals another package builds from. Each entry
-names the picture package, the HTTPS `url` of its published index and that
-index's lowercase `sha256`:
-
-```yaml
-art:
-  archives:
-    - url: https://github.com/example/art-sample/releases/download/v1.0.0/originals.zip
-      sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-  packages:
-    - package: artsample
-      url: https://github.com/example/art-sample/releases/download/v1.0.0/artsample-metadata.jsonl
-      sha256: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
-```
-
-With this declaration a master addressed `artsample-none-image-<shortcode>` is
-accepted beside the package's own `<contentPackage>-none-…` masters, and a note
-names it by that address. A master addressed in any other package is still an
-error at the master. [`package-build deps fetch`](commands.md#package-build-deps-fetch)
-downloads each pinned index and refuses one whose bytes do not match its
-digest; builds read the cached copy and never reach the network. The pinned
-index is authoritative for each picture's creator, license, AI status,
-alternative and dimensions, and the master supplies only the pixels. Each
-picture ships in this package, under `images/artsample/` or `icons/artsample/`.
-[Pictures from a picture package](authoring/assets.md#pictures-from-a-picture-package)
-describes the whole arrangement.
-
-A picture package is declared here and nowhere else. It is not a Foundry
-package, so it never appears under `relationships`, and the shipped manifest
-names no relationship with it. It is never a system the package compiles for —
-one named under `systems`, `requiresSystem` or a pack's `system` — nor the
-toolchain's own reserved package.
-
-> ``package-build config: `art.packages[<index>].package` must be a content package name — lowercase letters and digits.``
-
-> ``package-build config: `art.packages[<index>].package` names this package, whose own masters need no declaration.``
-
-> ``package-build config: `art.packages[<index>].package` names `<package>`, which is a reserved package name.``
-
-> ``package-build config: `art.packages[<index>].package` names `<package>`, a system this package compiles for; a system's pictures are its own.``
-
-> ``package-build config: `art.packages[<index>].package` names `<package>`, which `relationships` already declares; a picture package is declared in one place.``
-
-> ``package-build config: `art.packages[<index>].package` duplicates a picture package.``
-
-| Key (under `art.packages[]`) | Type                      | Required |
-| ---------------------------- | ------------------------- | -------- |
-| `art.packages[].package`     | string                    | yes      |
-| `art.packages[].url`         | string (an HTTPS URL)     | yes      |
-| `art.packages[].sha256`      | string (64 lowercase hex) | yes      |
-
-> ``package-build config: `art.packages` must be an array.``
-
-> ``package-build config: `art.packages[<index>]` must be an object.``
-
-> ``package-build config: `art.packages[<index>].<key>` is not a recognized option (expected one of: package, url, sha256).``
-
-The `url` and `sha256` are checked as in [`art.archives`](#artarchives), and
-their refusals read the same with `art.packages[<index>]` in place of
-`art.archives[<index>]`.
-
-`art` accepts `masterRoots`, `componentRoots`, `archives`, `packages`, `icons` and `gameIcons`. Invalid shapes and unknown keys are refused:
+`art` accepts `masterRoots`, `componentRoots`, `archives`, `icons` and `gameIcons`. Invalid shapes and unknown keys are refused:
 
 > ``package-build config: `art` must be an object.``
 
@@ -928,7 +861,7 @@ their refusals read the same with `art.packages[<index>]` in place of
 
 > ``package-build config: `art.masterRoots[<index>]` must be a non-empty string.``
 
-> ``package-build config: `art.<key>` is not a recognized option (expected one of: masterRoots, componentRoots, archives, packages, icons, gameIcons).``
+> ``package-build config: `art.<key>` is not a recognized option (expected one of: masterRoots, componentRoots, archives, icons, gameIcons).``
 
 Overlapping configured entries name both indexes and resolved paths:
 

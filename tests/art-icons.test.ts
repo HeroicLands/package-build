@@ -431,7 +431,6 @@ describe("an icon from an artwork archive", () => {
                     file.endsWith(".svg") ? `${fs.readFileSync(file, "utf8")}<!--site-->` : null,
                 records: shippingAssetRecords(session.records),
                 preparedMasters: rendered,
-                picturePackages: [],
             } as any);
             expect(website.findings).toEqual([]);
             const member = website.members.find((entry: any) => entry.target === "icons/anvil.svg");

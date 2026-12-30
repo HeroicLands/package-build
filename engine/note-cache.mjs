@@ -59,7 +59,7 @@ import { isAddressTuple, readCanonicalKey, renderAddress } from "./address.mjs";
 import { collectAssetRecords } from "./asset-index.mjs";
 import { privateArtRoots } from "./art-inputs.mjs";
 import { assertPrivateArtRoots, masterAssetRecords } from "./art-masters.mjs";
-import { collectPackageArtMasters } from "./art-packages.mjs";
+import { collectPackageArtMasters } from "./art-collection.mjs";
 import { emitDiagnostic, formatDiagnostic } from "./diagnostics.mjs";
 import { isErrorFinding } from "./reference-warnings.mjs";
 import { PUBLIC_CULTURE } from "./index-records.mjs";

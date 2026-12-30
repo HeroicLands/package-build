@@ -429,18 +429,6 @@ describe("a composed recipe", () => {
         expect(result.findings).toEqual([]);
     });
 
-    it("reads an AI status the index states over the master's own record", async () => {
-        const { master, reference } = await writeMaster("oak-door", false);
-        const indexed = { ...master, indexed: { ai: true } };
-        const result = await renderImageRecipe(recipeOf(base(reference)), "foundry", {
-            rootDir: root,
-            config: unpinned(),
-            masters: [indexed],
-            outDir: path.join(root, "o"),
-        });
-        expect(result.findings[0]).toMatchObject({ rule: "image-recipe.master-ai-refused" });
-    });
-
     it("skips a profile the recipe leaves out", async () => {
         const { master, reference } = await writeMaster("oak-door", false);
         const result = await renderImageRecipe(

@@ -2398,8 +2398,7 @@ function pageLanguages(records, contentBase) {
 
 /**
  * Each declared dependency's cached index, as {@link openNotesDatabase} attaches
- * them. Empty where none has been fetched. A picture package declared under
- * `art.packages` is not a dependency a query reads, and is not attached.
+ * them. Empty where none has been fetched.
  *
  * @param {object} [config] - Resolved configuration, defaulting to ambient.
  * @returns {Promise<Array<{id: string, file: string}>>} The dependencies.
@@ -2408,7 +2407,7 @@ export async function cachedDependencies(config) {
     try {
         const { cachedMetadataIndexes } = await import("./metadata-index.mjs");
         const { loadPackConfig } = await import("./pack-config.mjs");
-        return cachedMetadataIndexes(config ?? loadPackConfig()).filter((entry) => !entry.picture);
+        return cachedMetadataIndexes(config ?? loadPackConfig());
     } catch {
         return [];
     }

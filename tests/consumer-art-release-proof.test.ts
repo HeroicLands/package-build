@@ -19,7 +19,6 @@ import {
     releaseDigest,
     releaseIndex,
     releaseArt,
-    verifiedIndexFile,
     releasePackage,
 } from "../ci/consumer-art-release-proof.mjs";
 import { archiveFetch } from "../ci/consumer-art-release-network.mjs";
@@ -421,7 +420,7 @@ it("refuses an archive index that differs from, or is absent from, the release",
     ).toThrow(/reader and the member inventory disagree/);
 });
 
-it("takes the picture package from the archive names", () => {
+it("takes the package from the archive names", () => {
     expect(releasePackage(release, assets(), tag)).toBe("thalorna");
     const second = packageAssets("artthalorna");
     expect(releasePackage(release, second, tag)).toBe("artthalorna");
@@ -475,46 +474,10 @@ it("overlays only the archives for the consumer's own package", () => {
     ]);
 });
 
-it("pins the released index under art.packages for another picture package", () => {
-    const list = [...indexAssets("artthalorna-metadata.jsonl"), ...packageAssets("artthalorna")];
-    const art = releaseArt(
-        pins(list),
-        "thalorna",
-        (url: string) => `https://127.0.0.1:1${new URL(url).pathname}`,
-    );
-    expect(art.archives).toHaveLength(1);
-    expect(art.archives[0].url).toMatch(/^https:\/\/127\.0\.0\.1:1\//);
-    expect(art.packages).toEqual([
-        {
-            package: "artthalorna",
-            url: `https://127.0.0.1:1${new URL(root).pathname}/download/${tag}/artthalorna-metadata.jsonl`,
-            sha256: "100".padStart(64, "0"),
-        },
-    ]);
-});
-
-it("refuses a release of another package that has no metadata index", () => {
+it("refuses a release whose archives are named for another package", () => {
     expect(() => releaseArt(pins(packageAssets("artthalorna")), "thalorna")).toThrow(
-        /^artthalorna-originals: .*no `artthalorna-metadata\.jsonl` asset/s,
+        /^artthalorna-originals: the release's archives are named for `artthalorna`, not for the consumer `thalorna`/,
     );
-});
-
-it("re-hashes the cached released index before reading its rows", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "index-"));
-    try {
-        const bytes = Buffer.from('{"row":1}\n');
-        const sha256 = createHash("sha256").update(bytes).digest("hex");
-        const file = path.join(dir, sha256);
-        fs.writeFileSync(file, bytes);
-        const index = { name: "artthalorna-metadata.jsonl", sha256 };
-        await expect(verifiedIndexFile(file, index)).resolves.toBe(file);
-        fs.writeFileSync(file, '{"row":2}\n');
-        await expect(verifiedIndexFile(file, index)).rejects.toThrow(
-            /^artthalorna-metadata\.jsonl: cached released metadata index differs from its native digest/,
-        );
-    } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
-    }
 });
 
 it("keeps the proof cache out of an inherited shared cache directory", () => {

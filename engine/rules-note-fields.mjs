@@ -221,10 +221,6 @@ export const NOTE_FIELD_RULES = ownedBy(PIPELINE_STAGES, [
         description: "A private master's address names an image or icon in the package.",
     },
     {
-        code: "art.master-package-undeclared",
-        description: "A private master's address names this package or a declared picture package.",
-    },
-    {
         code: "art.component-creator-missing",
         description: "A private component names its creators.",
     },

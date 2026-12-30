@@ -202,7 +202,7 @@ async function createContentSessionInternal(
     assertPrivateArtRoots(privateArtRoots(config), [assets], { role: "input" });
     const art =
         artModule ?
-            (await import("./art-packages.mjs")).collectPackageArtMasters(roots, config, {
+            (await import("./art-collection.mjs")).collectPackageArtMasters(roots, config, {
                 componentRoots,
                 sources: inventory.sources,
                 gameIcons: archives && {

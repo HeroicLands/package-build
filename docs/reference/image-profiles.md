@@ -21,7 +21,7 @@ An **image profile** names one set of derivatives. It fixes three things: whethe
 | `website` | allowed    | `screen`   | a ZIP with a `.sha256` file, which `cdn publish` reads |
 | `book`    | allowed    | `book`     | made while the PDF is built, then thrown away          |
 
-The `resolution` is a class name, `screen` or `book`. The profile does not yet state pixel sizes.
+The `resolution` is a class name, `screen` or `book`. [`images.sizes`](../configuration.md#images) sets the pixel size of each class as the length of the longer side, `longEdge`. The defaults are 1152 pixels for `screen` and 2304 pixels for `book`.
 
 ## The website set
 
@@ -46,7 +46,7 @@ Only an explicit `true` is AI. `isAiMaster(ai)` is the one function that decides
 - `imageProfile(name)` returns a profile and refuses any other name.
 - `profileAdmits(profile, ai)` answers whether a profile admits a master of that AI status. `foundry` admits a master unless it is AI. `website` and `book` admit every master.
 - `selectForProfile(entries, profile, aiOf)` keeps the entries a profile admits, in their given order.
-- `selectMastersForProfile(masters, profile)` does the same for the map `collectArtMasters` returns. A master bound to a pinned index takes its status from the index row. Any other master takes it from its own record.
+- `selectMastersForProfile(masters, profile)` does the same for the map `collectArtMasters` returns. Each master takes its status from its own embedded record.
 
 The Foundry package stage uses the `foundry` profile through `exclusionReason`, so the stage and `cdn publish` ship the same pictures.
 

@@ -150,28 +150,8 @@ export const CLI_DIAGNOSTIC_RULES = ownedBy(
             description: "An artwork archive is declared once.",
         },
         {
-            code: "config.picture-package-name",
-            description: "A picture package is named by a content package name.",
-        },
-        {
-            code: "config.picture-package-self",
-            description: "A picture package is not the package itself.",
-        },
-        {
-            code: "config.picture-package-reserved",
-            description: "A picture package is not a reserved package name.",
-        },
-        {
-            code: "config.picture-package-system",
-            description: "A picture package is not a system the package compiles for.",
-        },
-        {
-            code: "config.picture-package-relationship",
-            description: "A picture package is not also declared as a relationship.",
-        },
-        {
-            code: "config.picture-package-duplicate",
-            description: "A picture package is declared once.",
+            code: "config.art-packages-removed",
+            description: "A configuration pins artwork under `art.archives`, not `art.packages`.",
         },
         {
             code: "config.art-directories",

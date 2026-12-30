@@ -24,17 +24,5 @@ export const ART_DIAGNOSTIC_RULES = ownedBy(PIPELINE_STAGES, [
         code: "art.composition-component-nested",
         description: "A composition component is a source without its own recipe.",
     },
-    {
-        code: "art.dependency-master-unindexed",
-        description: "A dependency master appears in its pinned artwork index.",
-    },
-    {
-        code: "art.dependency-master-mismatch",
-        description: "A dependency master's metadata matches its pinned artwork index.",
-    },
-    {
-        code: "art.referenced-master-missing",
-        description: "A referenced indexed picture has its original available.",
-    },
     { code: "art.slot-size", description: "A picture fits the dimensions required by its slot." },
 ]);

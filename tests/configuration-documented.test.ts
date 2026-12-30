@@ -309,10 +309,9 @@ describe("the `packageBuild` section is documented", () => {
         assertDocuments("packageBuild", ["converterData", "shippingLicenses"]);
     });
 
-    it("the `art` keys and the `art.archives[]` and `art.packages[]` entry keys", () => {
+    it("the `art` keys and the `art.archives[]` entry keys", () => {
         assertDocuments("art", configurationKeys("art"));
         assertDocuments("art.archives[]", configurationKeys("art.archives[]"));
-        assertDocuments("art.packages[]", configurationKeys("art.packages[]"));
     });
 
     it("the `fonts` pin keys", () => {
@@ -673,26 +672,6 @@ describe("failure messages a developer can trigger are quoted verbatim", () => {
         assertQuotedWhole(art({ archives: [{ ...archive, sha256: "ABC" }] }));
         assertQuotedWhole(art({ archives: [archive, archive] }));
         assertQuotedWhole(art({ archives: [archive], masterRoots: ["masters"] }));
-    });
-
-    it("`art.packages` entries", () => {
-        const entry = {
-            package: "artsample",
-            url: "https://example.invalid/index.jsonl",
-            sha256: "a".repeat(64),
-        };
-        const art = (value: unknown) => () => defineConfig(minimal({ art: value }));
-        assertQuotedWhole(art({ packages: "x" }));
-        assertQuotedWhole(art({ packages: ["x"] }));
-        // The `url` and `sha256` refusals read as the `art.archives` ones, with
-        // the entry's own path.
-        assertQuotedWhole(
-            art({ packages: [{ ...entry, url: "http://example.invalid/i.jsonl" }] }),
-            [["art.packages[<index>]", "art.archives[<index>]"]],
-        );
-        assertQuotedWhole(art({ packages: [{ ...entry, sha256: "ABC" }] }), [
-            ["art.packages[<index>]", "art.archives[<index>]"],
-        ]);
     });
 
     it("`packageBuild.proseLint`", () => {
