@@ -98,6 +98,7 @@ export const REFERENCE_WARNING_RULES = Object.freeze(
         "portrait.items-unresolved",
         "see-also.address-unresolved",
         "settlement.complete-population",
+        "settlement.designation-unresolved",
         "settlement.duplicate-entry",
         "settlement.reference-government",
         "settlement.reference-holder",

@@ -86,8 +86,12 @@ export const SETTLEMENT_RULES = ownedBy(
         },
         {
             code: "settlement.designation",
+            description: "A polity's designation is nonempty text.",
+        },
+        {
+            code: "settlement.designation-unresolved",
             description:
-                "A polity's designation is a nonempty term that is a headword in its own or its culture's glossary.",
+                "A polity's designation is a headword in its own or its culture's glossary.",
         },
         {
             code: "settlement.accounted-share",

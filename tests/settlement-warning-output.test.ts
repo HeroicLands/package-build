@@ -22,7 +22,7 @@ const row = {
     notes: "A farm.",
 };
 
-async function publish(rule: string, duplicate: boolean) {
+async function publish(rule: string, duplicate: boolean, designation = false) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "settlement-warning-output-"));
     const content = path.join(root, "content");
     fs.mkdirSync(content);
@@ -37,7 +37,8 @@ async function publish(rule: string, duplicate: boolean) {
             name: { full: "The Council" },
             data: {
                 population: { actual: 10 },
-                ...(duplicate ? { territorial_population: { actual: 1000 } } : {}),
+                ...(designation ? { designation: "chai" } : {}),
+                ...(duplicate || designation ? { territorial_population: { actual: 1000 } } : {}),
                 settlements: [row],
             },
         },
@@ -85,6 +86,7 @@ async function publish(rule: string, duplicate: boolean) {
             .map(([message]) => String(message))
             .filter((message) => message.includes(`[${rule}]`));
         expect(warnings).toHaveLength(1);
+        if (designation) expect(warnings[0]).toContain("chai");
         expect(warnings[0]).toMatch(
             new RegExp(
                 `^${path.join(content, "council.md").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:\\d+:\\d+: warning:`,
@@ -109,6 +111,10 @@ async function publish(rule: string, duplicate: boolean) {
         fs.rmSync(root, { recursive: true, force: true });
     }
 }
+
+it("publishes the polity with a missing designation headword warning", async () => {
+    await publish("settlement.designation-unresolved", false, true);
+});
 
 it("publishes the polity with a duplicate settlement warning", async () => {
     await publish("settlement.duplicate-entry", true);

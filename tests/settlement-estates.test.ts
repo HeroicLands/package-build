@@ -196,6 +196,7 @@ describe("polity mode and designation", () => {
             polity({ designation: "chai", glossary: [term("chai")] }),
         );
         expect(rule(findings, "settlement.designation")).toEqual([]);
+        expect(rule(findings, "settlement.designation-unresolved")).toEqual([]);
         expect(lint.filter((f) => f.rule === "data-key.unknown")).toEqual([]);
     });
     it("accepts a designation that is a headword in the culture's glossary", () => {
@@ -203,28 +204,33 @@ describe("polity mode and designation", () => {
             culture([term("chai")]),
         ]);
         expect(rule(findings, "settlement.designation")).toEqual([]);
+        expect(rule(findings, "settlement.designation-unresolved")).toEqual([]);
     });
-    it("refuses a designation that is a headword in neither glossary", () => {
+    it("warns when a designation is a headword in neither glossary", () => {
         const alone = rule(
             fixture(polity({ designation: "chai", glossary: [term("other")] })).findings,
-            "settlement.designation",
+            "settlement.designation-unresolved",
         );
         expect(alone).toHaveLength(1);
-        expect(alone[0].severity).toBe("error");
+        expect(alone[0].severity).toBe("warning");
         expect(alone[0].message).toContain("glossary");
         const withCulture = rule(
             fixture(polity({ designation: "chai", culture: "lore-jenchai" }), [
                 culture([term("other")]),
             ]).findings,
-            "settlement.designation",
+            "settlement.designation-unresolved",
         );
         expect(withCulture).toHaveLength(1);
         expect(withCulture[0].message).toContain("culture's glossary");
     });
+    it("does not repeat an unresolved culture reference", () => {
+        const { findings } = fixture(polity({ designation: "chai", culture: "lore-missing" }));
+        expect(rule(findings, "settlement.designation-unresolved")).toEqual([]);
+    });
     it("refuses an empty or non-text designation", () => {
-        expect(
-            rule(fixture(polity({ designation: "" })).findings, "settlement.designation"),
-        ).toHaveLength(1);
+        const blank = rule(fixture(polity({ designation: "" })).findings, "settlement.designation");
+        expect(blank).toHaveLength(1);
+        expect(blank[0].severity).toBe("error");
         expect(
             rule(fixture(polity({ designation: 3 })).findings, "settlement.designation"),
         ).toHaveLength(1);

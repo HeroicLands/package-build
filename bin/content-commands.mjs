@@ -1736,6 +1736,17 @@ function lintCommand() {
                         stage.suppress({ rule: one.rule, address: one.address })
                     )
                         return false;
+                    if (one.severity === "warning" && one.rule?.startsWith("settlement.")) {
+                        const settlementKey = JSON.stringify([
+                            one.file,
+                            one.line,
+                            one.column,
+                            one.rule,
+                            one.message,
+                        ]);
+                        if (session.settlementWarnings.has(settlementKey)) return false;
+                        session.settlementWarnings.add(settlementKey);
+                    }
                     const key = JSON.stringify([one.file, one.line, one.column, one.message]);
                     if (!loaderLocations.has(key)) return true;
                     if (reportedLoaders.has(key)) return false;

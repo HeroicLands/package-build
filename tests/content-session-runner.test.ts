@@ -604,3 +604,64 @@ describe("the complete content build", () => {
         subprocessTimeout(3),
     );
 });
+
+it(
+    "reports settlement warnings once through lint and compile",
+    () => {
+        const input = repo();
+        const file = path.join(input.config.paths.content, "Note3.md");
+        write(
+            file,
+            note(
+                {
+                    type: "affiliation",
+                    subType: "polity",
+                    shortcode: "council",
+                    name: { full: "The Council" },
+                    data: {
+                        designation: "chai",
+                        governance: {
+                            ranks: [
+                                { level: 0, title: "Excluded", description: "Excluded." },
+                                { level: 1, title: "Member", description: "Member." },
+                            ],
+                        },
+                        settlementMode: "index",
+                        territorial_population: { actual: 1000 },
+                        settlements: [
+                            {
+                                settlement: "Farm",
+                                polity: "The Council",
+                                location: "Vale",
+                                type: "village",
+                                fortification: null,
+                                stronghold: null,
+                                holder: "The Council",
+                                population: { actual: 5 },
+                                market: "local",
+                                notes: "A farm.",
+                            },
+                        ],
+                    },
+                },
+                "The council governs the surrounding settlements.",
+            ),
+        );
+        for (const args of [["lint"], ["content", "run", "lint", "compile"]]) {
+            const result = run(input, ...args);
+            expect(result.status, result.output).toBe(0);
+            for (const rule of [
+                "settlement.designation-unresolved",
+                "settlement.index-row",
+                "settlement.reference-location",
+            ]) {
+                const warnings = located(result.output).filter((line) =>
+                    line.includes(`[${rule}]`),
+                );
+                expect(warnings).toHaveLength(1);
+                expect(warnings[0]).toMatch(/Note3\.md:\d+:\d+: warning:/);
+            }
+        }
+    },
+    subprocessTimeout(3),
+);

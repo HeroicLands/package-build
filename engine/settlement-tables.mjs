@@ -1105,9 +1105,13 @@ export function checkSettlementTables(
                 ["data", "designation"],
                 "designation is nonempty text: the culture's own term for the kind of polity this is",
             );
-        else if (!headwords(fm) && !(culture && headwords(culture.fm)))
+        else if (
+            !headwords(fm) &&
+            (!cultureValue || culture) &&
+            !(culture && headwords(culture.fm))
+        )
             report(
-                "settlement.designation",
+                "settlement.designation-unresolved",
                 "settlement field",
                 ["data", "designation"],
                 `designation \`${text(designation)}\` is a headword in neither this polity's \`data.glossary\` nor its culture's; add an entry for it to ${
@@ -1437,10 +1441,7 @@ export function assertSettlementRecords(
     });
     for (const finding of findings) {
         if (finding.severity !== "warning") continue;
-        if (
-            settlementWarnings &&
-            ["settlement.duplicate-entry", "settlement.territorial-required"].includes(finding.rule)
-        ) {
+        if (settlementWarnings) {
             const key = JSON.stringify([
                 finding.file,
                 finding.line,

@@ -166,7 +166,9 @@ export async function buildCompileCorpus({
         parsed,
     });
     const foreign = loadForeignIndexes(resolved, [resolved.contentPackage]);
+    const settlementWarnings = new Set();
     assertSettlementRecords(records, {
+        settlementWarnings,
         fileOf: (record) => noteFile(contentBase, record),
         rawOf: (file) => parsed.get(file)?.raw,
         foreignIndex: foreign.index,
@@ -176,6 +178,7 @@ export async function buildCompileCorpus({
     const corpusOptions = { config: resolved, records };
     const sqlOptions = {
         ...corpusOptions,
+        settlementWarnings,
         skipDirectories,
         parsed,
         foreignIndex: foreign.index,
@@ -185,6 +188,7 @@ export async function buildCompileCorpus({
     for (const audience of ["public", "all"])
         tables[audience] = await prepareTreeSqlTables(contentBase, { ...sqlOptions, audience });
     const bodies = await preparePublicationBodies({
+        settlementWarnings,
         contentBase,
         config: resolved,
         records,

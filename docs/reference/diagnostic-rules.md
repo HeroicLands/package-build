@@ -109,6 +109,7 @@ author to review.
 - `portrait.items-unresolved`
 - `see-also.address-unresolved`
 - `settlement.complete-population`
+- `settlement.designation-unresolved`
 - `settlement.duplicate-entry`
 - `settlement.reference-government`
 - `settlement.reference-holder`
@@ -1447,7 +1448,8 @@ author to review.
 | `settlement.checks-module-missing`               | `tooling`                                  | no       |                  | A settlement run is given a trusted local setting-check module.                                                                   |
 | `settlement.complete-population`                 | `index`, `sql`, `lint`, `compile`          | yes      | note             | Settlements account for the territorial population in complete mode.                                                              |
 | `settlement.declaration-shape`                   | `index`, `sql`, `lint`, `compile`          | yes      | note             | Only a polity declares a settlement list.                                                                                         |
-| `settlement.designation`                         | `index`, `sql`, `lint`, `compile`          | yes      | note             | A polity's designation is a nonempty term that is a headword in its own or its culture's glossary.                                |
+| `settlement.designation`                         | `index`, `sql`, `lint`, `compile`          | yes      | note             | A polity's designation is nonempty text.                                                                                          |
+| `settlement.designation-unresolved`              | `index`, `sql`, `lint`, `compile`          | yes      | note             | A polity's designation is a headword in its own or its culture's glossary.                                                        |
 | `settlement.district`                            | `index`, `sql`, `lint`, `compile`          | yes      | note             | A settlement row's district is nonempty text.                                                                                     |
 | `settlement.duplicate-entry`                     | `index`, `sql`, `lint`, `compile`          | yes      | note             | A settlement has one source within its territory.                                                                                 |
 | `settlement.economic-focus`                      | `index`, `sql`, `lint`, `compile`          | yes      | note             | Economic focus is nonempty text.                                                                                                  |

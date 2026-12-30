@@ -353,8 +353,9 @@ A polity may state `data.settlementMode`, either `full` or `index`.
 A polity may also state `data.designation`, the culture's own term for the kind of polity it is,
 such as a Jenchai mountain or a duchy. The term is one nonempty text. It is neither the polity's
 name nor an English term. The term must be a headword in the polity's own `data.glossary` or in
-the glossary of the culture named by `data.culture`. Otherwise `settlement.designation` reports an
-error that names the glossaries to add it to. The glossary entry supplies the term's language and
+the glossary of the culture named by `data.culture`. Otherwise `settlement.designation-unresolved`
+reports a warning that names the glossaries to add it to. An empty or non-text designation reports
+a `settlement.designation` error. The glossary entry supplies the term's language and
 definition, so the field carries no language mark. A polity divided into several kinds of
 division lists each division as a polity note with its own `designation` and `data.parents`.
 
