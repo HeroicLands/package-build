@@ -1,5 +1,51 @@
 # @heroiclands/package-build
 
+## 25.13.36
+
+**Languages and scripts**
+
+- A `doc` note can state `data.core: false` beside its `data.concepts`, and the `package-build core` report leaves that list out while words can still name its ids.
+
+**Content and notes**
+
+- A missing composition source produces a warning while the retained picture remains available.
+- Notes compile when an excluded picture has no shipped replacement, with a warning and the unavailable picture omitted.
+- Missing calendar references keep dates readable with a warning; ambiguous references select a matching package default or stable first calendar and name the choice.
+- Available choices remain in the index when a character creation reference is missing.
+- Incompatible culture parents and conflicting inherited appearance fields produce warnings while the content index preserves the note and its other fields.
+- Missing currency and coin references produce warnings while the build continues.
+- An empty page list reports a warning and leaves the surrounding content in the published output.
+- Tables with rows no longer warn about excluded stubs, and builds run fewer comparison queries.
+- Event references print `unknown` and warn once if the event is missing or ambiguous, or if it omits the requested field.
+- A picture under the image or icon roots takes its credit from its embedded metadata when no sidecar or `provenance.yaml` covers it.
+- A `vehicle` note with `hm3.type: container` compiles into an HM3 container Actor with its capacity. A vehicle without an `hm3:` block produces a warning.
+- Glossaries report missing language and term references as warnings while keeping their entries in the build.
+- A picture with a missing or unreadable font face or missing encoding reports a warning while other pictures remain available.
+- Asset staging protects authored image roots and excludes stale recipe pictures when their inputs are unavailable.
+- Local Item addresses resolve when their pack uses the default system.
+- Missing recipe inputs and masters produce warnings while the remaining content builds.
+- Missing settlement references and cross-note inconsistencies produce warnings.
+- A missing polity designation in the glossary reports a warning and leaves the polity in published output.
+- Calendar weekdays can name the gods ascendant and diminished on each day.
+
+**Rendering and sites**
+
+- A Scene compiled from a map note is filed in the folder named by `packFolder`. Without `packFolder`, the Scene stays at the pack root.
+- Missing pages offer a report link derived from package metadata, with an editable draft of the addresses involved. Site configuration controls the message and report link.
+
+**Builds and commands**
+
+- File headers use 2027.
+- The release and deploy guide and command reference describe the shared tag-and-checksum release and CDN publish workflow.
+- `package-build cache discard <zip name>-<sha256>` removes a named expanded artwork archive from the shared download cache. The next build downloads, verifies, and expands the archive again.
+- `package-build website-images --check-environment` checks that `python3`, its `venv` module, and pip work for drawn image recipes. `--check-network` also checks that PyPI is reachable.
+- Publish internal CDN pictures and their set through a configured receiver in one verified transaction, with optional removal of stale package files.
+- Generated item frontmatter guides use plain punctuation for field descriptions and absent defaults.
+- `content check --notes <files...>` answers SQL fences, inline queries and event views for the selected note files.
+- Queries read the complete audience corpus, and every note still runs through the index, consistency checks and compile. Check output remains marked as unsuitable for release or deployment.
+- API callers select files with `sqlNotes` in a `sqlMode: "skip"` content session.
+- Compare internal CDN pictures by content. Use `--prune` with Cloudflare to remove stale objects from the package prefix after verification.
+
 ## 25.13.35
 
 A region note may list its named features in `data.features`, and every problem with that list is a warning.
