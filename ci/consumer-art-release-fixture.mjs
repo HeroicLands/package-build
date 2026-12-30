@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import { zipSync } from "fflate";
 import YAML from "yaml";
 import { writeSvgProvenance } from "../engine/art-provenance.mjs";
-import { releaseArchives, releaseDigest, releaseIndex } from "./consumer-art-release-proof.mjs";
+import { releaseArchives, releaseDigest, releaseParts } from "./consumer-art-release-proof.mjs";
 
 assert.ok(process.env.GITHUB_ACTIONS === "true" || process.env.GITEA_ACTIONS === "true", "CI only");
 assert.ok(path.isAbsolute(process.env.RUNNER_TEMP ?? ""));
@@ -69,19 +69,18 @@ const checked = async (...args) => {
     assert.equal(result.code, 0, result.output);
 };
 const tag = "v1.2.3";
-const base = `https://github.com/HeroicLands/art-thalorna/releases/download/${tag}/`;
+const base = `https://github.com/HeroicLands/art/releases/download/${tag}/`;
 const release = {
     id: 17,
     tag_name: tag,
     draft: false,
     published_at: "2026-01-01T00:00:00Z",
-    html_url: `https://github.com/HeroicLands/art-thalorna/releases/tag/${tag}`,
+    html_url: `https://github.com/HeroicLands/art/releases/tag/${tag}`,
 };
 const svg =
     '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="red"/></svg>';
-const master = (address, extra) =>
+const master = (extra) =>
     writeSvgProvenance(svg, {
-        address,
         subject: "person-figure",
         creator: ["Fixture artist", "Fixture credit"],
         rights: "Fixture terms",
@@ -89,14 +88,13 @@ const master = (address, extra) =>
         prompt: "private fixture sentinel",
         ...extra,
     }).bytes;
-const membersFor = (pkg) => ({
-    "README.md": Buffer.from("Synthetic release fixture.\n"),
-    "CHANGELOG.md": Buffer.from("Synthetic release fixture.\n"),
+const portraitPath = "assets/masters/non-ai/icons/portrait.svg";
+const members = () => ({
     "CATALOG.md": Buffer.from("Synthetic picture catalog.\n"),
-    "artwork/portrait.svg": master(`${pkg}-none-image-portrait`, { ai: false }),
-    "artwork/artificial.svg": master(`${pkg}-none-image-artificial`, {
+    [portraitPath]: master({ ai: false }),
+    "assets/masters/ai/icons/artificial.svg": master({
         ai: true,
-        nonAiAlternative: `${pkg}-none-image-portrait`,
+        nonAiAlternative: portraitPath,
     }),
 });
 let payloads = new Map();
@@ -180,7 +178,18 @@ try {
                 type: "macro",
                 shortcode: "fixture",
                 name: { full: "Fixture" },
-                data: { icon: "image-portrait" },
+                data: { icon: "icon-portrait" },
+            }) +
+            "---\n\nFixture documentation.\n\n# Script {#script}\n\n```js\nreturn;\n```\n",
+    );
+    write(
+        path.join(source, "assets/content/artificial.md"),
+        "---\n" +
+            YAML.stringify({
+                type: "macro",
+                shortcode: "artificial",
+                name: { full: "Artificial" },
+                data: { icon: "icon-artificial" },
             }) +
             "---\n\nFixture documentation.\n\n# Script {#script}\n\n```js\nreturn;\n```\n",
     );
@@ -223,12 +232,14 @@ try {
     const cases = [
         ["overlaid", null],
         ["declared", null],
-        ["metadata-index", null],
-        ["index-sidecar", /does not identify the exact native-digest metadata index/],
-        ["index-sidecar-name", /does not identify the exact native-digest metadata index/],
-        ["index-digest", /download SHA-256 does not match/],
-        ["index-member-differs", /archive metadata index differs from the release asset/],
-        ["unreleased-index-member", /the release has no metadata index asset/],
+        ["split", null],
+        ["artthalorna-prefix", null],
+        ["parts-list", /the parts list states another SHA-256/],
+        [
+            "index-member",
+            /is not CATALOG\.md, a master under assets\/masters\/ or a vendored icon file/,
+        ],
+        ["addressed", /a released master carries an address/],
         ["draft", /draft is not a published/],
         ["fixture-origin", /127\.0\.0\.1/],
         ["tls", /TLS verification is required/],
@@ -238,11 +249,12 @@ try {
         ["declared-mismatch", /declared artwork must exactly match/],
         ["sidecar", /released checksum does not identify/],
         ["zip-digest", /download SHA-256 does not match/],
-        ["layout", /artwork/],
-        ["missing-index", /released artwork is absent/],
+        ["layout", /is not CATALOG\.md, a master under assets\/masters\//],
+        ["unused-release", /no indexed picture draws on a released master/],
+        ["unreleased-source", /names no released master/],
         ["private-index", /private provenance in public index/],
-        ["credits", /indexed attribution differs/],
-        ["license", /indexed license differs/],
+        ["credits", /indexed attribution differs from its master/],
+        ["license", /indexed license differs from its master/],
         ["alternative", /indexed alternative differs/],
         ["rights", /derivative rights differ/],
         ["private-derivative", /publication allowlist/],
@@ -253,45 +265,62 @@ try {
         ["cleanup", /temporary files leak/],
         ["warm-output", /cold and cached release outputs differ/],
         ["warm-fetch", /warm artwork cache attempted/],
-        ["foreign-package", /the release's archives are named for `artthalorna`/],
     ];
     for (const [fault, failure] of cases) {
         fs.rmSync(path.join(proof, "fixture-evidence"), { recursive: true, force: true });
         fs.rmSync(path.join(consumer, "build"), { recursive: true, force: true });
-        const pkg = fault === "foreign-package" ? "artthalorna" : "thalorna";
-        const name = `${pkg}-originals-1.2.3.zip`;
+        const prefix = fault === "artthalorna-prefix" ? "artthalorna" : "art";
+        const releaseBase = `${prefix}-originals-1.2.3`;
         write(
             path.join(consumer, "assets/content/fixture.md"),
             fs.readFileSync(path.join(source, "assets/content/fixture.md"), "utf8"),
         );
-        const entries = membersFor(pkg);
-        if (fault === "layout") {
-            entries["other/portrait.svg"] = entries["artwork/portrait.svg"];
-            delete entries["artwork/portrait.svg"];
-        }
-        const indexName = `${pkg}-metadata.jsonl`;
-        const index = Buffer.from('{"fixture":true}\n');
-        if (["metadata-index", "index-member-differs", "unreleased-index-member"].includes(fault))
-            entries[indexName] =
-                fault === "index-member-differs" ? Buffer.from('{"fixture":nope}\n') : index;
-        const zip = Buffer.from(zipSync(entries, { level: 0 }));
-        const sidecar = Buffer.from(
-            `${fault === "sidecar" ? "0".repeat(64) : hash(zip)}  ${name}\n`,
-        );
-        const files = [
-            [name, zip, fault === "zip-digest" ? Buffer.alloc(zip.length) : zip],
-            [`${name}.sha256`, sidecar, sidecar],
-        ];
-        if (fault.startsWith("index-") || fault === "metadata-index") {
-            const indexSidecar = Buffer.from(
-                `${fault === "index-sidecar" ? "0".repeat(64) : hash(index)}  ${
-                    fault === "index-sidecar-name" ? "other-metadata.jsonl" : indexName
-                }\n`,
+        const entries = members();
+        if (fault === "layout") entries["README.md"] = Buffer.from("Synthetic release fixture.\n");
+        if (fault === "index-member")
+            entries["art-metadata.jsonl"] = Buffer.from('{"fixture":true}\n');
+        if (fault === "addressed")
+            entries["assets/masters/non-ai/paintings/extra.svg"] = master({
+                ai: false,
+                address: "thalorna-none-image-extra",
+            });
+        // A split release holds the masters in one part and the catalog in the other.
+        const split = ["split", "parts-list"].includes(fault);
+        const groups =
+            split ?
+                [
+                    { "CATALOG.md": entries["CATALOG.md"] },
+                    Object.fromEntries(
+                        Object.entries(entries).filter(([name]) => name !== "CATALOG.md"),
+                    ),
+                ]
+            :   [entries];
+        const files = [];
+        const zips = groups.map((group, i) => {
+            const name =
+                split ? `${releaseBase}-part${i + 1}of${groups.length}.zip` : `${releaseBase}.zip`;
+            const zip = Buffer.from(zipSync(group, { level: 0 }));
+            const sidecar = Buffer.from(
+                `${fault === "sidecar" ? "0".repeat(64) : hash(zip)}  ${name}\n`,
             );
             files.push(
-                [indexName, index, fault === "index-digest" ? Buffer.alloc(index.length) : index],
-                [`${indexName}.sha256`, indexSidecar, indexSidecar],
+                [name, zip, fault === "zip-digest" ? Buffer.alloc(zip.length) : zip],
+                [`${name}.sha256`, sidecar, sidecar],
             );
+            return { file: name, sha256: hash(zip) };
+        });
+        if (split) {
+            const list = Buffer.from(
+                JSON.stringify({
+                    version: "1.2.3",
+                    parts: zips.map((zip, i) =>
+                        fault === "parts-list" && i === 1 ?
+                            { ...zip, sha256: "f".repeat(64) }
+                        :   zip,
+                    ),
+                }),
+            );
+            files.push([`${releaseBase}-parts.json`, list, list]);
         }
         metadata = files.map(([file, bytes], i) => ({
             id: i + 1,
@@ -306,7 +335,7 @@ try {
             metadata.map((asset, i) => [new URL(asset.browser_download_url).pathname, files[i][2]]),
         );
         const archives = releaseArchives(release, metadata, tag);
-        const released = releaseIndex(release, metadata, tag);
+        const released = releaseParts(release, metadata, tag);
         const selected = structuredClone(config);
         if (["declared", "declared-mismatch"].includes(fault))
             selected.art = {
@@ -373,18 +402,19 @@ try {
             assert.equal(receipt.fixture, true);
             assert.match(receipt.scope, /Synthetic/);
             assert.equal(receipt.config.mode, fault === "declared" ? "declared" : "overlaid");
-            assert.deepEqual(receipt.index, released ?? undefined);
+            assert.deepEqual(receipt.parts, released ?? undefined);
+            assert.equal(receipt.release.archivePrefix, prefix);
             assert.equal(receipt.originals.length, 2);
             assert.equal(receipt.cold.outputs.length, 1);
             assert.ok(receipt.cold.references.length > 0);
             assert.deepEqual(receipt.cold, receipt.warm);
-            assert.equal(receipt.coldArchiveRequests.length, 1);
+            assert.equal(receipt.coldArchiveRequests.length, archives.length);
             // The proof downloads its own inventory copy outside the cache, and the
-            // cold build downloads the ZIP once more; the warm build downloads none.
+            // cold build downloads each ZIP once more; the warm build downloads none.
             assert.equal(
                 requests.filter((url) => url.endsWith(".zip")).length,
-                2,
-                "one inventory download and one cold-build download of the ZIP",
+                2 * archives.length,
+                "one inventory download and one cold-build download of each ZIP",
             );
             assert.match(receipt.consumerGitTreeSha256, /^[a-f0-9]{64}$/);
             assert.match(receipt.postInstallWorkingSourceSha256, /^[a-f0-9]{64}$/);

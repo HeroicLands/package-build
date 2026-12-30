@@ -37,7 +37,9 @@ const rows = fs.readFileSync(index, "utf8").trim().split("\n").map(JSON.parse);
 const art = rows.find((row) => row.asset?.ai === false);
 const ai = rows.find((row) => row.asset?.ai === true);
 assert.ok(art && ai, "fixture requires both original statuses");
-if (fault === "missing-index") rows.splice(rows.indexOf(ai), 1);
+if (fault === "unused-release") art.asset.source = ai.asset.source = "";
+if (fault === "unreleased-source")
+    art.asset.source = `assets/masters/non-ai/icons/other.svg#sha256:${"0".repeat(64)}`;
 if (fault === "private-index") art.asset.prompt = "private fixture sentinel";
 if (fault === "license") art.asset.license = "CC-BY-SA-4.0";
 if (fault === "credits") art.asset.attribution = ["Wrong credit"];

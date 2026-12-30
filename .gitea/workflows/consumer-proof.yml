@@ -14,7 +14,7 @@ on:
                 type: string
 
             art_release_tag:
-                description: Published HeroicLands/art-thalorna release tag for thalorna-art-release
+                description: Published HeroicLands/art release tag for thalorna-art-release
                 required: false
                 type: string
 

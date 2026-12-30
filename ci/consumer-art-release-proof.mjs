@@ -13,9 +13,9 @@ import { pathToFileURL } from "node:url";
 import { execFileSync, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
-const repository = "HeroicLands/art-thalorna";
+const repository = "HeroicLands/art";
 const maxReleaseBytes = 8 * 1024 ** 3;
-const maxIndexBytes = 64 * 1024 ** 2;
+const maxPartsListBytes = 1024 ** 2;
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /**
@@ -39,92 +39,69 @@ export function assertDerivativeRights(rightsByAddress, address, rights) {
     );
 }
 
-const indexName = /^[a-z0-9]+-metadata\.jsonl$/;
+const prefixPattern = /^[a-z0-9]+$/;
+const masterMember =
+    /^assets\/masters\/(?:ai|non-ai)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:png|svg)$/;
+const vendoredMember =
+    /^assets\/vendor\/game-icons\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
+const masterReferencePattern = /^assets\/masters\/[^#]+#sha256:[0-9a-f]{64}$/;
 
 /**
- * Check the metadata index each archive part carries against the released index.
- * When any part carries a root-level `<package>-metadata.jsonl`, the release has
- * an index asset of that name, every part carries it, and each member's size and
- * SHA-256 (and the bytes the reader returned) equal the asset's.
- * @param {{name: string, inventory: {name: string, bytes: number, sha256: string}[], metadataIndex?: Buffer}[]} parts One entry per archive part.
- * @param {{name: string, bytes: number, sha256: string}|null} index The released index asset, or null.
- */
-export function assertArchiveIndexes(parts, index) {
-    const carried = parts.map((part) => {
-        const members = part.inventory.filter((entry) => indexName.test(entry.name));
-        assert.ok(members.length <= 1, `${part.name}: an archive carries one metadata index`);
-        assert.equal(
-            Boolean(part.metadataIndex),
-            members.length === 1,
-            `${part.name}: the archive reader and the member inventory disagree about the metadata index`,
-        );
-        return members[0];
-    });
-    if (!carried.some(Boolean)) return;
-    assert.ok(
-        index,
-        `${parts[carried.findIndex(Boolean)].name}: the release has no metadata index asset`,
-    );
-    parts.forEach((part, i) => {
-        const member = carried[i];
-        assert.ok(member, `${part.name}: the metadata index is missing from this archive part`);
-        assert.equal(
-            member.name,
-            index.name,
-            `${part.name}: archive metadata index is not named like the release asset`,
-        );
-        assert.equal(
-            member.bytes,
-            index.bytes,
-            `${part.name}: archive metadata index size differs from the release asset`,
-        );
-        assert.equal(
-            member.sha256,
-            index.sha256,
-            `${part.name}: archive metadata index differs from the release asset`,
-        );
-        assert.ok(part.metadataIndex, `${part.name}: the reader returned no metadata index`);
-        assert.equal(
-            hash(part.metadataIndex),
-            index.sha256,
-            `${part.name}: the metadata index the reader returned differs from the release asset`,
-        );
-    });
-}
-
-const packageNamePattern = /^[a-z0-9]+$/;
-
-/**
- * Validate one archive's inventory and return its original artwork members.
+ * Sort one archive part's members. A part holds `CATALOG.md`, masters at their
+ * repository paths under `assets/masters/ai/` or `assets/masters/non-ai/`, and
+ * files of the vendored Game-Icons directory under `assets/vendor/game-icons/`.
+ * Any other member fails the proof.
  * @param {string} name Archive part name.
  * @param {{name: string, bytes: number, sha256: string}[]} inventory Archive entries.
- * @returns {{name: string, bytes: number, sha256: string}[]} Artwork entries.
+ * @returns {{catalogs: number, masters: {name: string, bytes: number, sha256: string}[]}} The part's `CATALOG.md` count and its masters.
  */
 export function artworkMembers(name, inventory) {
     assert.ok(inventory.length <= 10000, `${name}: too many archive members`);
-    assert.equal(inventory.filter((entry) => entry.name === "README.md").length, 1);
-    assert.equal(inventory.filter((entry) => entry.name === "CHANGELOG.md").length, 1);
-    const originals = inventory.filter(
-        (entry) =>
-            !["README.md", "CHANGELOG.md", "CATALOG.md"].includes(entry.name) &&
-            !indexName.test(entry.name),
-    );
-    assert.ok(originals.length > 0, `${name}: archive part has no artwork originals`);
-    return originals;
+    let catalogs = 0;
+    const masters = [];
+    for (const entry of inventory) {
+        if (entry.name === "CATALOG.md") catalogs++;
+        else if (masterMember.test(entry.name)) masters.push(entry);
+        else
+            assert.ok(
+                vendoredMember.test(entry.name),
+                `${name}: ${entry.name} is not CATALOG.md, a master under assets/masters/ or a vendored icon file`,
+            );
+    }
+    return { catalogs, masters };
 }
 
 /**
- * The package a release carries, read from an archive name of the form
- * `<package>-originals-<version>[-part<n>].zip`. The package is lowercase
- * letters and digits.
- * @param {string} archive An archive asset name.
- * @returns {string} The package name.
+ * Check the members of every archive part together: the release holds one
+ * `CATALOG.md` and at least one master.
+ * @param {{name: string, inventory: {name: string, bytes: number, sha256: string}[]}[]} parts One entry per archive part, in release order.
+ * @returns {{name: string, bytes: number, sha256: string, archive: string}[]} Every master, with the part that holds it.
  */
-export function archivePackage(archive) {
+export function releaseMasters(parts) {
+    let catalogs = 0;
+    const masters = [];
+    for (const part of parts) {
+        const sorted = artworkMembers(part.name, part.inventory);
+        catalogs += sorted.catalogs;
+        masters.push(...sorted.masters.map((entry) => ({ archive: part.name, ...entry })));
+    }
+    assert.equal(catalogs, 1, "a release holds one CATALOG.md");
+    assert.ok(masters.length > 0, "the release holds no master under assets/masters/");
+    return masters;
+}
+
+/**
+ * The name every archive of a release starts with, read from an archive name of
+ * the form `<prefix>-originals-<version>[-part<n>of<m>].zip`. The prefix is
+ * lowercase letters and digits, such as `art`.
+ * @param {string} archive An archive asset name.
+ * @returns {string} The prefix.
+ */
+export function archivePrefix(archive) {
     const match = /^([^-]+)-originals-/.exec(archive);
     assert.ok(
-        match && packageNamePattern.test(match[1]),
-        `${archive}: an archive is named <package>-originals-<version>.zip with a package of lowercase letters and digits`,
+        match && prefixPattern.test(match[1]),
+        `${archive}: an archive is named <prefix>-originals-<version>.zip with a prefix of lowercase letters and digits`,
     );
     return match[1];
 }
@@ -140,7 +117,7 @@ const pin = (asset) => ({
 
 /**
  * Validate the complete published asset set without guessing any digest: ZIP/checksum
- * pairs and at most one `<package>-metadata.jsonl` index with its checksum.
+ * pairs, and the `<prefix>-originals-<version>-parts.json` list of a split release.
  */
 function releaseAssets(release, assets, tag) {
     assert.match(tag, /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
@@ -178,57 +155,46 @@ function releaseAssets(release, assets, tag) {
         );
         names.set(asset.name, asset);
     }
-    const indexes = [...names.keys()].filter((name) => name.endsWith(".jsonl"));
-    for (const name of indexes)
-        assert.match(
-            name,
-            indexName,
-            `${name}: a metadata index is named <package>-metadata.jsonl`,
-        );
-    assert.ok(indexes.length <= 1, `${indexes[1]}: a release carries one metadata index`);
-    for (const name of names.keys())
-        if (name.endsWith(".jsonl.sha256"))
-            assert.ok(
-                names.has(name.slice(0, -".sha256".length)),
-                `${name}: checksum has no metadata index`,
-            );
-    for (const name of indexes)
-        assert.ok(names.has(`${name}.sha256`), `${name}: metadata index has no checksum`);
-    const indexPair = indexes.flatMap((name) => [name, `${name}.sha256`]);
-    for (const name of names.keys())
-        assert.ok(
-            name.endsWith(".zip") || name.endsWith(".zip.sha256") || indexPair.includes(name),
-            `${name}: release asset is not a ZIP, a ZIP checksum or the metadata index pair`,
-        );
     const zipNames = [...names.keys()].filter((name) => name.endsWith(".zip"));
     assert.ok(zipNames.length > 0, "release requires exactly ZIP/checksum pairs");
-    const packageName = archivePackage(zipNames[0]);
-    for (const name of indexes)
-        assert.equal(
-            name,
-            `${packageName}-metadata.jsonl`,
-            `${name}: the metadata index is not named for the package of the archives, ${packageName}`,
+    const prefix = archivePrefix(zipNames[0]);
+    const base = `${prefix}-originals-${tag.slice(1)}`;
+    const listName = `${base}-parts.json`;
+    for (const name of names.keys())
+        assert.ok(
+            name.endsWith(".zip") || name.endsWith(".zip.sha256") || name === listName,
+            `${name}: release asset is not a ZIP, a ZIP checksum or the parts list`,
         );
-    const base = `${packageName}-originals-${tag.slice(1)}`;
     for (const name of zipNames)
         assert.ok(names.has(`${name}.sha256`), `${name}: ZIP has no checksum`);
     for (const name of names.keys())
         if (name.endsWith(".zip.sha256"))
             assert.ok(names.has(name.slice(0, -".sha256".length)), `${name}: checksum has no ZIP`);
+    const listed = names.has(listName);
     assert.ok(
-        zipNames.length > 0 && assets.length - indexPair.length === zipNames.length * 2,
+        assets.length - (listed ? 1 : 0) === zipNames.length * 2,
         "release requires exactly ZIP/checksum pairs",
     );
     assert.ok(zipNames.length <= 32, "release exceeds 32 ZIP/checksum pairs");
     const single = zipNames.length === 1 && zipNames[0] === `${base}.zip`;
     const ordered =
         single ? zipNames : (
-            Array.from({ length: zipNames.length }, (_, i) => `${base}-part${i + 1}.zip`)
+            Array.from(
+                { length: zipNames.length },
+                (_, i) => `${base}-part${i + 1}of${zipNames.length}.zip`,
+            )
         );
     if (!single)
         assert.ok(zipNames.length > 1, `${zipNames[0]}: a single ZIP uses the unsuffixed name`);
     for (const name of zipNames)
         assert.ok(ordered.includes(name), `${name}: release part is mixed or nonsequential`);
+    assert.equal(
+        listed,
+        !single,
+        single ?
+            `${listName}: a single-ZIP release has no parts list`
+        :   `${listName}: a split release requires its parts list`,
+    );
     let total = 0;
     const archives = ordered.map((name) => {
         const archive = names.get(name);
@@ -239,55 +205,74 @@ function releaseAssets(release, assets, tag) {
         assert.ok(total <= maxReleaseBytes, "release exceeds the proof byte budget");
         return { ...pin(archive), checksum: pin(checksum) };
     });
-    let index = null;
-    if (indexes.length) {
-        const file = names.get(indexes[0]);
-        assert.ok(file.size <= maxIndexBytes, `${file.name}: metadata index exceeds its limit`);
-        const checksum = names.get(`${indexes[0]}.sha256`);
-        assert.ok(checksum.size <= 1024, `${checksum.name}: checksum sidecar exceeds its limit`);
-        index = { ...pin(file), checksum: pin(checksum) };
+    let parts = null;
+    if (listed) {
+        const list = names.get(listName);
+        assert.ok(list.size <= maxPartsListBytes, `${listName}: parts list exceeds its limit`);
+        parts = pin(list);
     }
-    return { archives, index, packageName };
+    return { archives, parts, prefix };
+}
+
+/**
+ * Check a split release's parts list against its archives: it names the
+ * release's version and lists every part in order with its native SHA-256.
+ * @param {{version?: unknown, parts?: unknown}} list The parsed parts list.
+ * @param {{name: string, sha256: string}[]} archives The ordered archive pins.
+ * @param {string} tag The release tag.
+ */
+export function assertPartsList(list, archives, tag) {
+    assert.equal(list?.version, tag.slice(1), "the parts list names another version");
+    assert.ok(
+        Array.isArray(list.parts) && list.parts.length === archives.length,
+        "the parts list does not list every part",
+    );
+    list.parts.forEach((part, i) => {
+        assert.equal(
+            part?.file,
+            archives[i].name,
+            `the parts list names ${part?.file} where the release has ${archives[i].name}`,
+        );
+        assert.equal(
+            part.sha256,
+            archives[i].sha256,
+            `${archives[i].name}: the parts list states another SHA-256`,
+        );
+    });
 }
 
 /**
  * The `art` configuration the proof gives the consumer: the release's archive
- * pins. The released archives are named for the consumer's own package, whose
- * addresses the masters carry.
- * @param {{archives: {url: string, sha256: string}[], packageName: string}} release The release pins and its package.
- * @param {string} consumerPackage The consuming content package.
+ * pins. The masters carry no address, so any consumer names them by repository
+ * path.
+ * @param {{archives: {url: string, sha256: string}[]}} release The release pins.
  * @param {(url: string) => string} [transport] Maps a release URL to the URL fetched.
  * @returns {{archives: {url: string, sha256: string}[]}} The configuration.
  */
-export function releaseArt({ archives, packageName }, consumerPackage, transport = (url) => url) {
-    assert.equal(
-        packageName,
-        consumerPackage,
-        `${packageName}-originals: the release's archives are named for \`${packageName}\`, not for the consumer \`${consumerPackage}\``,
-    );
+export function releaseArt({ archives }, transport = (url) => url) {
     return { archives: archives.map(({ url, sha256 }) => ({ url: transport(url), sha256 })) };
 }
 
-/** Select the package the release's archives are named for. */
-export function releasePackage(release, assets, tag) {
-    return releaseAssets(release, assets, tag).packageName;
+/** Select the prefix every archive name of the release starts with. */
+export function releasePrefix(release, assets, tag) {
+    return releaseAssets(release, assets, tag).prefix;
 }
 
-/** Select the ordered archive pins; the metadata index pair is not an archive. */
+/** Select the ordered archive pins; the parts list is not an archive. */
 export function releaseArchives(release, assets, tag) {
     return releaseAssets(release, assets, tag).archives;
 }
 
-/** Select the metadata index pin with its checksum, or null when the release has none. */
-export function releaseIndex(release, assets, tag) {
-    return releaseAssets(release, assets, tag).index;
+/** Select the parts list pin, or null when the release is a single ZIP. */
+export function releaseParts(release, assets, tag) {
+    return releaseAssets(release, assets, tag).parts;
 }
 
 /**
- * Pin the release identity, ordered native archive digests and any metadata index
+ * Pin the release identity, ordered native archive digests and any parts list
  * independently of its tag.
  */
-export function releaseDigest(release, archives, index = null) {
+export function releaseDigest(release, archives, parts = null) {
     return hash(
         JSON.stringify({
             repository,
@@ -295,8 +280,45 @@ export function releaseDigest(release, archives, index = null) {
             id: release.id,
             publishedAt: release.published_at,
             archives,
-            ...(index ? { index } : {}),
+            ...(parts ? { parts } : {}),
         }),
+    );
+}
+
+/**
+ * Compare one indexed picture with the released master it draws on. An icon
+ * master's row carries the master's own credit, licence, AI status and
+ * alternative. A composed recipe's row carries the master's AI status and
+ * lists every creator the master names.
+ * @param {string} address The indexed picture's address.
+ * @param {{attribution: string[], ai: boolean, license?: string, nonAiAlternative?: string|null}} indexed The indexed asset, its alternative rendered.
+ * @param {{attribution: string[], ai: boolean, license?: string, nonAiAlternative?: string|null}} expected What the master's embedded metadata gives.
+ * @param {"icon"|"recipe"} kind How the picture draws on the master.
+ */
+export function assertMasterCredit(address, indexed, expected, kind) {
+    assert.equal(indexed.ai, expected.ai, `${address}: indexed ai differs from its master`);
+    if (kind === "recipe") {
+        for (const creator of expected.attribution)
+            assert.ok(
+                indexed.attribution.includes(creator),
+                `${address}: indexed attribution omits the master's creator ${creator}`,
+            );
+        return;
+    }
+    assert.deepEqual(
+        indexed.attribution,
+        expected.attribution,
+        `${address}: indexed attribution differs from its master`,
+    );
+    assert.equal(
+        indexed.license,
+        expected.license,
+        `${address}: indexed license differs from its master`,
+    );
+    assert.equal(
+        indexed.nonAiAlternative,
+        expected.nonAiAlternative,
+        `${address}: indexed alternative differs from its master`,
     );
 }
 
@@ -435,7 +457,10 @@ export async function proveRelease({ fixture } = {}) {
     const { collectArtMasters, masterAssetRecords } = await moduleAt("art-masters.mjs");
     const { inspectPublicDerivative } = await moduleAt("art-public-derivative.mjs");
     const { decodeIndexAddresses } = await moduleAt("note-addresses.mjs");
-    const { renderAddress } = await moduleAt("address.mjs");
+    const { readCanonicalKey, renderAddress } = await moduleAt("address.mjs");
+    const { provenanceAi } = await moduleAt("art-provenance-core.mjs");
+    const { masterReference } = await moduleAt("art-master-identity.mjs");
+    const { loadImageRecipes } = await moduleAt("image-recipes.mjs");
     const release = await upstream.json(
         `https://api.github.com/repos/${repository}/releases/tags/${tag}`,
     );
@@ -450,8 +475,8 @@ export async function proveRelease({ fixture } = {}) {
         assets.push(...batch);
         if (batch.length < 100) break;
     }
-    const { archives, index, packageName } = releaseAssets(release, assets, tag);
-    const releaseSha256 = releaseDigest(release, archives, index);
+    const { archives, parts: partsList, prefix } = releaseAssets(release, assets, tag);
+    const releaseSha256 = releaseDigest(release, archives, partsList);
     assert.equal(
         releaseSha256,
         process.env.ART_RELEASE_SHA256,
@@ -462,7 +487,7 @@ export async function proveRelease({ fixture } = {}) {
     const config = YAML.parse(originalConfig.toString("utf8"));
     assert.equal(config.contentPackage, "thalorna");
     const consumerPackage = config.contentPackage;
-    const art = releaseArt({ archives, packageName }, consumerPackage, upstream.transport);
+    const art = releaseArt({ archives }, upstream.transport);
     const configMode = config.art === undefined ? "overlaid" : "declared";
     if (configMode === "declared")
         assert.deepEqual(
@@ -582,55 +607,93 @@ export async function proveRelease({ fixture } = {}) {
     const inventoryDirectory = path.join(scratch, "inventory");
     fs.mkdirSync(inventoryDirectory);
     let originals;
-    let expected;
+    let identified;
+    let iconExpected;
     let rightsByAddress;
-    const inspectOutputs = async () => {
-        const indexFile = path.join(
-            consumer,
-            `build/content-index/${consumerPackage}-metadata.jsonl`,
-        );
+    let recipeMasters;
+    const indexFile = path.join(consumer, `build/content-index/${consumerPackage}-metadata.jsonl`);
+    const readRows = async () => {
         assert.ok(
             fs.statSync(indexFile).size <= 512 * 1024 * 1024,
             "consumer index exceeds proof limit",
         );
-        const readRows = async (file, context) => {
-            const rows = new Map();
-            const lines = createInterface({
-                input: fs.createReadStream(file),
-                crlfDelay: Infinity,
-            });
-            for await (const line of lines) {
-                if (!line.trim()) continue;
-                const record = decodeIndexAddresses(JSON.parse(line), { package: context });
-                if (record.asset) {
-                    const address = renderAddress(record.address.canonical);
-                    assert.ok(!rows.has(address), "duplicate indexed artwork identity");
-                    rows.set(address, record);
-                }
+        const rows = new Map();
+        const lines = createInterface({
+            input: fs.createReadStream(indexFile),
+            crlfDelay: Infinity,
+        });
+        for await (const line of lines) {
+            if (!line.trim()) continue;
+            const record = decodeIndexAddresses(JSON.parse(line), { package: consumerPackage });
+            if (record.asset) {
+                const address = renderAddress(record.address.canonical);
+                assert.ok(!rows.has(address), "duplicate indexed artwork identity");
+                rows.set(address, record);
             }
-            return rows;
-        };
-        const byAddress = await readRows(indexFile, consumerPackage);
-        const staged = new Map();
-        const outputs = [];
-        for (const original of expected) {
-            const address = original.address.canonical;
+        }
+        return rows;
+    };
+    /** The released master an indexed icon names as its source, by master reference. */
+    const masterSource = (record) =>
+        (
+            typeof record.asset.source === "string" &&
+            masterReferencePattern.test(record.asset.source)
+        ) ?
+            record.asset.source
+        :   null;
+    // Credit and AI status come from each master's embedded metadata: an icon
+    // master's row names the master as its source, and a composed recipe's row
+    // stands for the recipe that names the master.
+    const inspectOutputs = async () => {
+        const byAddress = await readRows();
+        const drawn = [];
+        for (const [address, indexed] of byAddress) {
+            const source = masterSource(indexed);
+            if (!source) continue;
+            assert.ok(
+                identified.has(source),
+                `${address}: indexed source ${source} names no released master`,
+            );
+            const expected = iconExpected.get(address);
+            assert.ok(expected, `${address}: indexed source names a master that is not its icon`);
+            assert.equal(
+                indexed.asset.path,
+                expected.path,
+                `${address}: indexed path differs from its master`,
+            );
+            drawn.push({ address, indexed, expected, kind: "icon" });
+        }
+        for (const [address, master] of recipeMasters) {
             const indexed = byAddress.get(address);
             assert.ok(indexed, `released artwork is absent from the index: ${address}`);
-            for (const key of ["path", "attribution", "ai", "license"])
-                assert.deepEqual(
-                    indexed.asset[key],
-                    original.asset[key],
-                    `${address}: indexed ${key} differs from its original`,
-                );
+            drawn.push({
+                address,
+                indexed,
+                expected: {
+                    attribution: master.record.creator ?? [],
+                    ai: provenanceAi(master.record) === true,
+                },
+                kind: "recipe",
+            });
+        }
+        assert.ok(drawn.length > 0, "no indexed picture draws on a released master");
+        const staged = new Map();
+        const outputs = [];
+        for (const { address, indexed, expected, kind } of drawn) {
             const alternative =
                 indexed.asset.nonAiAlternative ?
                     renderAddress(indexed.asset.nonAiAlternative)
                 :   null;
-            assert.equal(
-                alternative,
-                original.asset.nonAiAlternative,
-                `${address}: indexed alternative differs from its original`,
+            assertMasterCredit(
+                address,
+                {
+                    attribution: indexed.asset.attribution,
+                    ai: indexed.asset.ai,
+                    license: indexed.asset.license,
+                    nonAiAlternative: alternative,
+                },
+                expected,
+                kind,
             );
             for (const key of ["prompt", "generator", "processing", "composition", "formerNames"])
                 assert.equal(
@@ -638,32 +701,37 @@ export async function proveRelease({ fixture } = {}) {
                     undefined,
                     `${address}: private provenance in public index`,
                 );
-            const file = path.join(consumer, "build/stage", original.asset.path);
-            if (original.asset.ai === true) {
+            const file = path.join(consumer, "build/stage", indexed.asset.path);
+            if (indexed.asset.ai === true) {
                 assert.ok(!fs.existsSync(file), "AI original is present in the Foundry stage");
-                assert.ok(
-                    alternative && byAddress.get(alternative)?.asset.ai === false,
-                    "AI artwork requires its declared non-AI alternative",
-                );
+                if (kind === "icon")
+                    assert.ok(
+                        alternative && byAddress.get(alternative)?.asset.ai === false,
+                        "AI artwork requires its declared non-AI alternative",
+                    );
                 continue;
             }
-            assert.equal(original.asset.ai, false, "released artwork requires explicit AI status");
+            assert.equal(indexed.asset.ai, false, "released artwork requires explicit AI status");
+            assert.ok(
+                fs.existsSync(file),
+                `${address}: non-AI artwork is absent from the Foundry stage`,
+            );
             const bytes = fs.readFileSync(file);
-            const output = inspectPublicDerivative(original.asset.path, bytes, packageName);
-            assert.equal(output.metadata.address, address);
-            assert.equal(output.metadata.ai, false);
-            assert.deepEqual(output.metadata.creator, original.asset.attribution);
-            assertDerivativeRights(rightsByAddress, address, output.metadata.rights);
             const format =
-                original.asset.path.endsWith(".jpg") ?
+                indexed.asset.path.endsWith(".jpg") ?
                     "jpeg"
-                :   path.extname(original.asset.path).slice(1);
-            assert.equal(output.format, format);
-            const reference = `modules/${consumerPackage}/${original.asset.path}`;
-            staged.set(reference, address);
-            outputs.push({ address, path: original.asset.path, format, sha256: hash(bytes) });
+                :   path.extname(indexed.asset.path).slice(1);
+            if (kind === "icon") {
+                const output = inspectPublicDerivative(indexed.asset.path, bytes, consumerPackage);
+                assert.equal(output.metadata.address, address);
+                assert.equal(output.metadata.ai, false);
+                assert.deepEqual(output.metadata.creator, indexed.asset.attribution);
+                assertDerivativeRights(rightsByAddress, address, output.metadata.rights);
+                assert.equal(output.format, format);
+            }
+            staged.set(`modules/${consumerPackage}/${indexed.asset.path}`, address);
+            outputs.push({ address, path: indexed.asset.path, format, sha256: hash(bytes) });
         }
-        assert.ok(outputs.length > 0, "no released non-AI artwork reaches the Foundry stage");
         const packs = {};
         const references = [];
         for (const pack of config.packs) {
@@ -736,35 +804,22 @@ export async function proveRelease({ fixture } = {}) {
             });
             inventoryFiles.set(archive.sha256, inventoryFile);
         }
-        if (index) {
-            // The released index bytes are verified before its checksum can vouch for them.
-            const indexFile = await downloadCached(upstream.transport(index.url), index.sha256, {
-                cacheDir: cache,
-                maxBytes: maxIndexBytes,
-                signal: AbortSignal.timeout(Math.min(5 * 60 * 1000, remaining())),
-            });
+        if (partsList) {
+            const listFile = await downloadCached(
+                upstream.transport(partsList.url),
+                partsList.sha256,
+                {
+                    cacheDir: cache,
+                    maxBytes: maxPartsListBytes,
+                    signal: AbortSignal.timeout(30000),
+                },
+            );
             assert.equal(
-                fs.statSync(indexFile).size,
-                index.bytes,
-                `${index.name}: released metadata index differs from its native size`,
+                await fileHash(listFile),
+                partsList.sha256,
+                `${partsList.name}: released parts list differs from its native digest`,
             );
-            const indexSha256 = await fileHash(indexFile);
-            assert.equal(
-                indexSha256,
-                index.sha256,
-                `${index.name}: released metadata index differs from its native digest`,
-            );
-            const sidecar = await downloadCached(
-                upstream.transport(index.checksum.url),
-                index.checksum.sha256,
-                { cacheDir: cache, maxBytes: 1024, signal: AbortSignal.timeout(30000) },
-            );
-            assert.equal(fs.statSync(sidecar).size, index.checksum.bytes);
-            assert.equal(
-                fs.readFileSync(sidecar, "utf8"),
-                `${indexSha256}  ${index.name}\n`,
-                `${index.checksum.name}: released checksum does not identify the exact native-digest metadata index`,
-            );
+            assertPartsList(JSON.parse(fs.readFileSync(listFile, "utf8")), archives, tag);
         }
         fs.writeFileSync(configFile, overlaidConfig);
         clearOutputs(consumer);
@@ -817,8 +872,7 @@ export async function proveRelease({ fixture } = {}) {
                         },
                     ),
                 );
-                for (const entry of artworkMembers(archive.name, inventory)) {
-                    assert.match(entry.name, /^artwork\/[A-Za-z0-9_-]+\.(png|svg)$/);
+                for (const entry of artworkMembers(archive.name, inventory).masters) {
                     const file = path.join(session.root, entry.name);
                     assert.equal(fs.statSync(file).size, entry.bytes);
                     assert.equal(
@@ -826,30 +880,59 @@ export async function proveRelease({ fixture } = {}) {
                         entry.sha256,
                         "extracted original differs from its release member",
                     );
-                    originals.push({ archive: archive.name, ...entry });
                 }
                 archive.layout = inventory;
-                parts.push({
-                    name: archive.name,
-                    inventory,
-                    metadataIndex: await session.readMetadataIndex(),
-                });
+                parts.push({ name: archive.name, inventory });
             }
-            assertArchiveIndexes(parts, index);
+            originals = releaseMasters(parts);
+            // The consumer ships the icon masters its notes name; its index names each one's master.
+            const shippedIcons = new Set();
+            for (const [address, record] of await readRows()) {
+                const tuple = readCanonicalKey(address);
+                if (tuple?.type === "icon" && masterSource(record))
+                    shippedIcons.add(tuple.shortcode);
+            }
             const collected = collectArtMasters(
                 sessions.map((session) => session.root),
-                packageName,
+                consumerPackage,
+                { icons: { referenced: shippedIcons } },
+            );
+            // The vendored Game-Icons directory holds no masters, so it is outside this proof.
+            const failures = collected.findings.filter(
+                (finding) => finding.rule !== "art.game-icons-outside-archive",
             );
             assert.equal(
-                collected.findings.length,
+                failures.length,
                 0,
-                "released originals fail normal master validation",
+                `released originals fail normal master validation: ${failures
+                    .map((finding) => `${finding.file}: ${finding.message}`)
+                    .join("; ")}`,
             );
+            identified = collected.identified;
+            for (const entry of originals)
+                assert.ok(
+                    identified.has(masterReference({ path: entry.name, sha256: entry.sha256 })),
+                    `${entry.name}: a released master carries an address`,
+                );
+            assert.equal(identified.size, originals.length);
+            const icons = new Map([...collected.masters].filter(([, master]) => master.artIcon));
             rightsByAddress = new Map(
-                [...collected.masters].map(([address, master]) => [address, master.record.rights]),
+                [...icons].map(([address, master]) => [address, master.record.rights]),
             );
-            expected = masterAssetRecords(collected.masters);
-            assert.equal(expected.length, originals.length);
+            iconExpected = new Map(
+                masterAssetRecords(icons).map((record) => [record.address.canonical, record.asset]),
+            );
+            recipeMasters = new Map();
+            const recipes = loadImageRecipes(
+                path.resolve(consumer, config.images?.recipes ?? "assets/image-recipes"),
+                { contentPackage: consumerPackage, rootDir: consumer },
+            ).recipes;
+            for (const recipe of recipes) {
+                if (recipe.kind !== "composed") continue;
+                const master = identified.get(masterReference(recipe.master));
+                if (master)
+                    recipeMasters.set(renderAddress(readCanonicalKey(recipe.address)), master);
+            }
         } finally {
             for (const session of sessions) await session.dispose();
         }
@@ -881,14 +964,14 @@ export async function proveRelease({ fixture } = {}) {
             candidateSha256: await fileHash(path.join(proof, "candidate.tgz")),
             release: {
                 repository,
-                package: packageName,
+                archivePrefix: prefix,
                 tag,
                 id: release.id,
                 publishedAt: release.published_at,
                 url: release.html_url,
             },
             archives,
-            ...(index ? { index } : {}),
+            ...(partsList ? { parts: partsList } : {}),
             originals,
             releaseSha256,
             consumerGitTreeSha256: gitTreeSha256,
