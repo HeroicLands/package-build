@@ -258,6 +258,7 @@ prefix.apply(log, {
 });
 
 const CONTENT_SESSION = Symbol("content session");
+const OWNED_CONTENT_SESSION = Symbol("owned content session");
 const EXCEPTION_LINT_STAGE = Symbol("exception lint stage");
 const EXCEPTION_LINK_STAGE = Symbol("exception link stage");
 const EXCEPTION_ABORTS = Symbol("aborted exception stages");
@@ -677,7 +678,12 @@ function withBodyPreflight(
                         process.exitCode = 1;
                         return;
                     }
-                    if (session) next = { ...argv, [CONTENT_SESSION]: session };
+                    if (session)
+                        next = {
+                            ...argv,
+                            [CONTENT_SESSION]: session,
+                            [OWNED_CONTENT_SESSION]: !!owned,
+                        };
                     if (localRun) next = { ...next, [EXCEPTION_ABORTS]: new Set() };
                 }
                 const result = await handler(next);
@@ -2935,6 +2941,8 @@ function contentIndexCommand() {
                     }));
                 session.assertContext({ config, contentBase });
                 const publication = await session.publication();
+                if (!argv[CONTENT_SESSION] || argv[OWNED_CONTENT_SESSION])
+                    for (const warning of session.warnings ?? []) emitDiagnostic(warning);
                 const { file, notes, bytes, full, draft, stub, dictionary, terms } =
                     session.timings.sync("index emission", () =>
                         emitContentIndex({

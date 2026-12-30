@@ -14,6 +14,75 @@ import { SUBPROCESS_TEST_TIMEOUT, subprocessTimeout } from "./subprocess-timeout
 
 const CLI = path.resolve(__dirname, "../bin/package-build.mjs");
 
+describe("standalone culture parent warnings", () => {
+    it(
+        "reports a located warning once and honors a waiver on its note",
+        () => {
+            const input = fixture(8);
+            try {
+                write(
+                    path.join(input.config.paths.content, "child.md"),
+                    note(
+                        {
+                            type: "lore",
+                            subType: "culture",
+                            shortcode: "child",
+                            name: { full: "Child" },
+                            data: { parents: ["law"] },
+                        },
+                        "A culture.",
+                    ),
+                );
+                write(
+                    path.join(input.config.paths.content, "law.md"),
+                    note(
+                        {
+                            type: "lore",
+                            subType: "law",
+                            shortcode: "law",
+                            name: { full: "Law" },
+                        },
+                        "A law.",
+                    ),
+                );
+                const run = () =>
+                    spawnSync(process.execPath, [CLI, "content-index"], {
+                        cwd: input.root,
+                        env: { ...process.env, PACKAGE_BUILD_CONFIG: input.configFile },
+                        encoding: "utf8",
+                    });
+                const first = run();
+                const lines = `${first.stdout ?? ""}${first.stderr ?? ""}`
+                    .split("\n")
+                    .filter((line) => line.includes("[culture.parents-target-subtype]"));
+                expect(first.status).toBe(0);
+                expect(lines).toHaveLength(1);
+                expect(lines[0]).toMatch(/child\.md:\d+:\d+: warning:/);
+                const config = YAML.parse(fs.readFileSync(input.configFile, "utf8"));
+                config.exceptions = [
+                    {
+                        rule: "culture.parents-target-subtype",
+                        address: "lore-child",
+                        reason: "Known.",
+                    },
+                ];
+                write(input.configFile, YAML.stringify(config));
+                const waived = run();
+                expect(waived.status).toBe(0);
+                expect(`${waived.stdout ?? ""}${waived.stderr ?? ""}`).not.toContain(
+                    "[culture.parents-target-subtype]",
+                );
+                expect(`${waived.stdout ?? ""}${waived.stderr ?? ""}`).toContain(
+                    "Exception culture.parents-target-subtype at lore-child suppressed 1 finding(s).",
+                );
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        subprocessTimeout(2),
+    );
+});
+
 describe("exception auditing in a full content run", () => {
     it(
         "completes a full run whose only exception is for a rule outside the settlement family",

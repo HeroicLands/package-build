@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import YAML from "yaml";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { collectContentIndex, emitContentIndex } from "../engine/content-index.mjs";
 import { lintFrontmatter } from "../engine/frontmatter-lint.mjs";
 import { NOTE_VOCABULARY, BEING_LOOK_VOCABULARY, dataFields } from "../engine/note-vocabulary.mjs";
@@ -45,6 +45,7 @@ function records(root: string, problems?: any[]) {
         skipDirectories: [],
         languages: LANGUAGES,
         problems,
+        warnings: problems,
     });
 }
 function recordAt(entries: any[], shortcode: string) {
@@ -113,6 +114,59 @@ describe("culture parents", () => {
         expect(recordAt(output, "child").lang).toBe("en");
         expect(fs.readFileSync(path.join(root, "child.md"), "utf8")).toBe(before);
     });
+    it.each([
+        ["wrong type", "place-other", "culture.parents-target-type"],
+        ["wrong subtype", "law", "culture.parents-target-subtype"],
+    ])("publishes a culture with a %s parent and reports it once", (_label, parent, rule) => {
+        const root = tree({
+            child: { parents: [parent, "valid"] },
+            valid: { appearanceProfile: profile },
+        });
+        fs.writeFileSync(
+            path.join(root, "law.md"),
+            "---\ntype: lore\nsubType: law\nshortcode: law\n---\nA law.\n",
+        );
+        const source = fs.readFileSync(path.join(root, "child.md"), "utf8");
+        const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+        try {
+            const result = emitContentIndex({
+                config: {
+                    ...loadPackConfig(),
+                    paths: { content: root, contentIndex: path.join(root, "out") },
+                    contentPackage: "sohl",
+                    skipDirectories: [],
+                    packs: [],
+                },
+            });
+            const output = fs
+                .readFileSync(result.file, "utf8")
+                .trim()
+                .split("\n")
+                .map((line) => JSON.parse(line));
+            expect(dataAt(output, "child").appearanceProfile).toEqual(profile);
+            expect(fs.readFileSync(path.join(root, "child.md"), "utf8")).toBe(source);
+            expect(
+                warning.mock.calls.flat().filter((line) => String(line).includes(rule)),
+            ).toHaveLength(1);
+        } finally {
+            warning.mockRestore();
+        }
+        const problems: any[] = [];
+        const output = records(root, problems);
+        const index = buildLinkIndex(root, { records: output, skipDirectories: ["out"] });
+        const findings = [
+            ...problems,
+            ...lintFrontmatter(index, { schemas: NOTE_SCHEMAS, vocabulary: NOTE_VOCABULARY })
+                .findings,
+        ];
+        expect(findings.filter((finding) => finding.rule === rule)).toEqual([
+            expect.objectContaining({
+                severity: "warning",
+                file: path.join(root, "child.md"),
+                line: expect.any(Number),
+            }),
+        ]);
+    });
     it("inherits the entire facial hair declaration and never borrows a child list", () => {
         const parent = {
             ...profile,
@@ -162,12 +216,65 @@ describe("culture parents", () => {
         expect(problems).toContainEqual(
             expect.objectContaining({
                 file: path.join(root, "child.md"),
-                severity: "error",
+                severity: "warning",
                 line: expect.any(Number),
                 message: expect.stringContaining("disagree"),
             }),
         );
-        expect(() => records(root)).toThrow(/disagree/);
+        expect(dataAt(records(root), "child").appearanceProfile).toBeUndefined();
+    });
+    it("publishes a conflict once and preserves the culture and unambiguous fields", () => {
+        const root = tree({
+            first: { appearanceProfile: distinct("one") },
+            second: { appearanceProfile: distinct("two") },
+            child: { parents: ["first", "second"], vehicleAppearanceProfile: null },
+        });
+        const source = fs.readFileSync(path.join(root, "child.md"), "utf8");
+        const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+        try {
+            const result = emitContentIndex({
+                config: {
+                    ...loadPackConfig(),
+                    paths: { content: root, contentIndex: path.join(root, "out") },
+                    contentPackage: "sohl",
+                    skipDirectories: [],
+                    packs: [],
+                },
+            });
+            const output = fs
+                .readFileSync(result.file, "utf8")
+                .trim()
+                .split("\n")
+                .map((line) => JSON.parse(line));
+            expect(dataAt(output, "child").appearanceProfile).toBeUndefined();
+            expect(dataAt(output, "child").vehicleAppearanceProfile).toBeNull();
+            expect(dataAt(output, "child").parents).toHaveLength(2);
+            expect(fs.readFileSync(path.join(root, "child.md"), "utf8")).toBe(source);
+            expect(
+                warning.mock.calls
+                    .flat()
+                    .filter((line) => String(line).includes("culture.parents-field-conflict")),
+            ).toHaveLength(1);
+        } finally {
+            warning.mockRestore();
+        }
+        const problems: any[] = [];
+        const output = records(root, problems);
+        const index = buildLinkIndex(root, { records: output, skipDirectories: ["out"] });
+        const findings = [
+            ...problems,
+            ...lintFrontmatter(index, { schemas: NOTE_SCHEMAS, vocabulary: NOTE_VOCABULARY })
+                .findings,
+        ];
+        expect(
+            findings.filter((finding) => finding.rule === "culture.parents-field-conflict"),
+        ).toEqual([
+            expect.objectContaining({
+                severity: "warning",
+                file: path.join(root, "child.md"),
+                line: expect.any(Number),
+            }),
+        ]);
     });
     it("does not treat child-owned fields or agreeing parents as conflicts", () => {
         const root = tree({

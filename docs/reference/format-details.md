@@ -4019,8 +4019,8 @@ refused wherever a query names them.
 
 A `lore` note of `subType: culture` may list the larger cultures it belongs to
 in `data.parents`. Each entry is an Address naming another culture lore note;
-a missing target, a target of another type or subtype, and a parent cycle are
-errors at the offending list entry. No other lore subtype accepts the key.
+a missing target or a target of another type or subtype produces a warning at
+the list entry. A parent cycle is an error. No other lore subtype accepts the key.
 
 A culture inherits `data.appearanceProfile` when it leaves the field out, and a
 stated value wins. Its language comes down the same parents, as
@@ -4028,8 +4028,8 @@ stated value wins. Its language comes down the same parents, as
 profile is inherited as one complete object; its weights and ranges are not
 merged with another profile. Parents are searched in listed order, depth-first:
 the first parent's chain is searched before the next parent's chain. Sources
-at the same depth that disagree on the profile produce a finding. Nothing is
-inherited through a broken parent address.
+at the same depth that disagree on the profile produce a warning and withhold
+the disputed field. Nothing is inherited through a broken parent address.
 
 The emitted content-index JSONL carries the resolved profile in the child's
 `data`, exactly as if the child had stated it, and the derived language as the

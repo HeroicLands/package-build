@@ -4621,9 +4621,8 @@ The content index resolves a culture's language and its
 `data.appearanceProfile` before this command reads them. A child culture
 takes an omitted `data.lang` or profile from its `data.parents`, while a stated
 value keeps precedence. The command consumes the resolved values and keeps the
-selected child culture on the generated note. A parent cycle or conflicting
-inherited profiles are errors; complete fields on the selected culture do not excuse a
-cycle. See [culture parents](reference/format-details.md#culture-parents-and-inherited-fields).
+selected child culture on the generated note. A parent cycle is an error; complete fields on the selected culture do not excuse a
+cycle. Conflicting inherited profiles produce a warning and withhold the profile. See [culture parents](reference/format-details.md#culture-parents-and-inherited-fields).
 
 A profile or name lists with problems are refused with a finding at each.
 

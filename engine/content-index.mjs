@@ -1731,7 +1731,10 @@ export function collectContentIndex(
         notes: cultureNotes,
         addressHit: (key) => cultureByKey.get(key) ?? foreignRecord?.(key),
     });
-    reportCultureParents(inheritance.findings, problems);
+    const cultureWarnings = inheritance.findings.filter((finding) => !isErrorFinding(finding));
+    reportCultureParents(inheritance.findings.filter(isErrorFinding), problems);
+    if (warnings) warnings.push(...cultureWarnings);
+    else reportCultureParents(cultureWarnings);
     for (const [note, inherited] of inheritance.values)
         if (Object.keys(inherited).length) note.fm.data = { ...note.fm.data, ...inherited };
 

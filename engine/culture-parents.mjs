@@ -6,7 +6,8 @@
 
 import { isDeepStrictEqual } from "node:util";
 import { canonicalKey, parseAddress, renderAddress } from "./address.mjs";
-import { positionOfFrontmatterPath, formatDiagnostic } from "./diagnostics.mjs";
+import { positionOfFrontmatterPath, formatDiagnostic, emitDiagnostic } from "./diagnostics.mjs";
+import { isErrorFinding, referenceSeverity } from "./reference-warnings.mjs";
 
 const fields = ["appearanceProfile", "vehicleAppearanceProfile"];
 const payload = (note) => note.fm ?? note;
@@ -73,10 +74,11 @@ function finding(rule, note, index, path, message) {
     return {
         file: note.file,
         ...positionOfFrontmatterPath(note.raw ?? "", ["data", "parents", ...path]),
-        severity: "error",
+        severity: referenceSeverity(rule),
         rule,
         code: "culture-parents",
         cultureAddress: canonicalKey(index.contentPackage, "note", "lore", fm.shortcode),
+        address: canonicalKey(index.contentPackage, "note", "lore", fm.shortcode),
         parentIndex: path[0],
         message,
     };
@@ -301,8 +303,13 @@ export function cultureInheritance(index) {
 /** Emit or collect all findings from culture inheritance. */
 export function reportCultureParents(findings, problems) {
     if (problems) problems.push(...findings);
-    else if (findings.length)
-        throw Object.assign(new Error(findings.map(formatDiagnostic).join("\n")), {
-            located: true,
-        });
+    else {
+        for (const warning of findings.filter((entry) => !isErrorFinding(entry)))
+            emitDiagnostic(warning);
+        const errors = findings.filter(isErrorFinding);
+        if (errors.length)
+            throw Object.assign(new Error(errors.map(formatDiagnostic).join("\n")), {
+                located: true,
+            });
+    }
 }

@@ -289,7 +289,10 @@ export function addressPositions(fm, context = {}) {
                 path: ["data", ...field.name.split(".")],
                 shape,
                 type: field.ref,
-                accepts: field.accepts,
+                accepts:
+                    fm.type === "lore" && fm.subType === "culture" && field.name === "parents" ?
+                        undefined
+                    :   field.accepts,
                 ...(field.noteOnly ?
                     { system: NOTE_SYSTEM, noteOnly: true, noteOnlyLabel: field.ref }
                 :   {}),

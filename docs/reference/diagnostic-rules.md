@@ -69,6 +69,9 @@ author to review.
 - `coverage.affiliation-location-unresolved`
 - `culture.affiliation-reach`
 - `culture.language-unresolved`
+- `culture.parents-field-conflict`
+- `culture.parents-target-subtype`
+- `culture.parents-target-type`
 - `culture.parents-unresolved`
 - `encoding.language-note-unresolved`
 - `event.reference-unresolved`
