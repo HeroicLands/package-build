@@ -5,12 +5,21 @@ name: Build and Test
 on:
     pull_request:
         branches: [main]
+        # `edited` is listed so that removing `WIP:` from the title starts the
+        # test shards without a push. Gitea also starts the workflow when the
+        # body or the base branch is edited. Each run posts its statuses under
+        # the same names as a push run, and a skipped job posts a passing
+        # status. Every edit therefore runs the full gate, so the required
+        # Build & Test status always holds a real result for the head commit.
+        # The default types are listed with it because naming `types` replaces
+        # them.
+        types: [opened, reopened, synchronize, edited]
     workflow_dispatch:
     push:
         branches: [main]
 
 # A second push to the same branch supersedes the first; nothing here needs the
-# older run to finish.
+# older run to finish. An edit supersedes a run in the same way.
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
     cancel-in-progress: true

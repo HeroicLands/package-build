@@ -57,6 +57,7 @@ function condition(
     {
         title,
         labels = [],
+        action,
         event = "pull_request",
         headRef = "",
         ref = "",
@@ -90,6 +91,7 @@ function condition(
             head_ref: headRef,
             ref,
             event: {
+                action,
                 pull_request: { title, labels: labels.map((name) => ({ name })) },
             },
         },
@@ -262,8 +264,7 @@ test("light checks, attribution and changeset review remain independent on WIP",
         );
     assert.equal(enabled(jobs[spec.light], "WIP: work"), true);
     assert.ok(![jobs[spec.light].needs ?? []].flat().some((id) => spec.gated.includes(id)));
-    for (const file of [spec.file, ...(spec.e2e ? ["e2e-full.yml"] : [])])
-        assert.ok(!workflows[file].on.pull_request?.types?.includes("edited"), file);
+    if (spec.e2e) assert.ok(!workflows["e2e-full.yml"].on.pull_request?.types?.includes("edited"));
 });
 
 test("Build & Test passes only when all four test shards and the declaration checks pass", () => {
@@ -291,6 +292,21 @@ test("Build & Test passes only when all four test shards and the declaration che
         assert.equal(enabled(jobs[id], "WIP: work"), false, id);
         assert.equal(enabled(jobs[id], "Ready work"), true, id);
     }
+});
+
+test("every pull request edit runs the full gate, so no edit skips Build & Test", () => {
+    const types = workflow.on.pull_request.types;
+    for (const type of ["opened", "reopened", "synchronize", "edited"])
+        assert.ok(types.includes(type), type);
+    const run = (job, title, action) => enabled(job, title, "pull_request", {}, false, { action });
+    for (const id of ["light", "tests", "declarations", "test-build"])
+        for (const action of ["edited", "synchronize"])
+            assert.equal(run(jobs[id], "Ready work", action), true, `${id}: ${action}`);
+    for (const id of ["tests", "declarations"])
+        assert.equal(run(jobs[id], "WIP: work", "edited"), false, `${id}: still WIP`);
+    assert.equal(run(jobs["test-build"], "WIP: work", "edited"), true);
+    assert.equal(workflow.concurrency.group, "${{ github.workflow }}-${{ github.ref }}");
+    assert.equal(workflow.concurrency["cancel-in-progress"], true);
 });
 
 test("protected status context names retain their exact spelling", () => {

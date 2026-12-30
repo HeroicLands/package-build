@@ -340,7 +340,12 @@ Each shard is its own job, **Tests, shard N of 4**, and sets `TEST_SHARD` to
 final job requires all four to pass.
 
 A pull request whose title starts with `WIP:` skips the shards. Remove the
-prefix with `earl pr ready` to run them.
+prefix with `earl pr ready` to run them. An edit of the pull request starts
+the workflow, so removing the prefix starts the shards without a push. Gitea
+cannot limit the edit trigger to the title. An edit of the description or the
+base branch therefore runs the full gate too. A skipped job would post a
+passing **Build & Test** status over the real result, and a full run keeps
+that status true for the head commit.
 
 A local replay of the workflow leaves `TEST_SHARD` unset, so the whole suite
 runs in one process.
