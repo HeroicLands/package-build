@@ -16,6 +16,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 import YAML from "yaml";
@@ -37,12 +39,14 @@ import { configFromData } from "../engine/pack-config.mjs";
 import { shippingAssetRecords } from "../engine/art-masters.mjs";
 import { planWebsiteImages, readWebsiteZip, writeWebsiteZip } from "../engine/website-images.mjs";
 import { buildPdf } from "../engine/pdf-build.mjs";
+import { pinnedFontsDir } from "../engine/fonts-pin.mjs";
 import { artPathname, assetAddressIndex } from "../engine/art-fields.mjs";
 import { note } from "./content-session-fixture";
 
 const roots: string[] = [];
 afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
@@ -134,7 +138,14 @@ async function makePackage(options: Options = {}) {
         fs.writeFileSync(target, text);
         return target;
     };
-    file("package.json", JSON.stringify({ name: "sample", version: "1.0.0" }));
+    file(
+        "package.json",
+        JSON.stringify({
+            name: "sample",
+            version: "1.0.0",
+            homepage: "https://www.heroiclands.org/sample/",
+        }),
+    );
     const masterBytes = await master(options.ai ?? false);
     file("art/assets/masters/non-ai/oak-door.svg", await master(false));
     if (options.ai) file("art/assets/masters/ai/oak-gate.svg", masterBytes);
@@ -393,7 +404,232 @@ describe("the records that stand for recipes", () => {
     });
 });
 
+async function missingPicture(font: string, encoding: string) {
+    const { root, file } = await makePackage({
+        recipeExtra: {
+            text: [
+                {
+                    font,
+                    encoding,
+                    lines: ["a", "b"],
+                    direction: "vertical",
+                    x: 100,
+                    y: 30,
+                    size: 80,
+                    pitch: 90,
+                    color: "#000000",
+                },
+            ],
+        },
+    });
+    const configFile = path.join(root, "package-build.config.yaml");
+    const data = YAML.parse(fs.readFileSync(configFile, "utf8"));
+    data.fonts = {
+        url: "https://example.test/fonts/releases/download/v2.2.0/fonts-2.2.0.zip",
+        sha256: "b".repeat(64),
+    };
+    file("package-build.config.yaml", YAML.stringify(data));
+    const config = configFromData(data, configFile);
+    const dir = pinnedFontsDir(config);
+    fs.cpSync(
+        path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures/script-fonts/fonts"),
+        dir,
+        { recursive: true },
+    );
+    fs.writeFileSync(path.join(dir, ".complete"), JSON.stringify(config.fonts));
+    file("assets/images/door.webp", "stale original");
+    return { root, file, config, data, configFile };
+}
+
 describe("the Foundry stage", () => {
+    it.each([
+        ["no-such-face", "default", "image-recipe.font-unknown"],
+        ["teng-chou", "sample-note-doc-absent", "image-recipe.encoding-unknown"],
+    ])("retains other art when %s or %s is unresolved", async (font, encoding, rule) => {
+        const { root, file, config: pinned } = await missingPicture(font, encoding);
+        file("static/door.webp", "stale copy");
+        file("static/other.txt", "keep");
+        file("build/stage/images/door.webp", "stale stage");
+        const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        await stagePackageBuildAssets({
+            config: {
+                rootDir: root,
+                assets: [
+                    { from: "static", to: "images/./" },
+                    { from: "static/door.webp", to: "images/sub/../door.webp" },
+                ],
+                stageDir: "build/stage",
+                baseStyles: false,
+            } as any,
+            packConfig: pinned,
+        });
+        expect(fs.existsSync(path.join(root, "build/stage/images/door.webp"))).toBe(false);
+        expect(fs.existsSync(path.join(root, "build/stage/images/mark.png"))).toBe(true);
+        expect(fs.readFileSync(path.join(root, "build/stage/images/other.txt"), "utf8")).toBe(
+            "keep",
+        );
+        expect(fs.readFileSync(path.join(root, "assets/images/door.webp"), "utf8")).toBe(
+            "stale original",
+        );
+        expect(error.mock.calls).toEqual([]);
+        const lines = warning.mock.calls
+            .map((args) => args.join(" "))
+            .filter((line) => line.includes("[image-recipe."));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain(rule);
+        expect(lines[0]).toContain("assets/image-recipes/door.yaml:");
+        expect(lines[0]).toContain("warning:");
+    });
+
+    it.each(["build/stage/images", "build/recipes/foundry"])(
+        "preserves an authored image directory linked into %s",
+        async (relative) => {
+            const { root, config } = await missingPicture("no-such-face", "default");
+            const source = path.join(root, "assets/images");
+            const target = path.join(root, relative);
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.renameSync(source, target);
+            fs.symlinkSync(target, source, "dir");
+            await expect(
+                stagePackageBuildAssets({
+                    config: {
+                        rootDir: root,
+                        assets: [],
+                        stageDir: "build/stage",
+                        baseStyles: false,
+                    } as any,
+                    packConfig: config,
+                }),
+            ).rejects.toThrow(/overlaps/iu);
+            expect(fs.readFileSync(path.join(source, "door.webp"), "utf8")).toBe("stale original");
+            expect(fs.existsSync(path.join(source, "mark.png"))).toBe(false);
+        },
+    );
+
+    it("refuses a staged file that shares the authored picture's identity", async () => {
+        const { root, config } = await missingPicture("no-such-face", "default");
+        const target = path.join(root, "build/stage/images/door.webp");
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.linkSync(path.join(root, "assets/images/door.webp"), target);
+        await expect(
+            stagePackageBuildAssets({
+                config: {
+                    rootDir: root,
+                    assets: [],
+                    stageDir: "build/stage",
+                    baseStyles: false,
+                } as any,
+                packConfig: config,
+            }),
+        ).rejects.toThrow(/overlaps|linked/iu);
+        expect(fs.readFileSync(target, "utf8")).toBe("stale original");
+        expect(fs.statSync(target).nlink).toBe(2);
+    });
+
+    it("reserves only names that refer to the same file on this volume", async () => {
+        const { root, config, file } = await missingPicture("no-such-face", "default");
+        file("static/door.webp", "independent copy");
+        const target = path.join(root, "build/stage/images/door.webp");
+        const upper = path.join(root, "build/stage/images/DOOR.webp");
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        const insensitive = fs.existsSync(path.join(root, "build/stage/IMAGES"));
+        await stagePackageBuildAssets({
+            config: {
+                rootDir: root,
+                assets: [{ from: "static/door.webp", to: "images/DOOR.webp" }],
+                stageDir: "build/stage",
+                baseStyles: false,
+            } as any,
+            packConfig: config,
+        });
+        expect(fs.existsSync(target)).toBe(false);
+        if (insensitive) expect(fs.existsSync(upper)).toBe(false);
+        else expect(fs.readFileSync(upper, "utf8")).toBe("independent copy");
+    });
+
+    it("protects an asset root reached by another spelling of its name", async () => {
+        const { root, config } = await missingPicture("no-such-face", "default");
+        const stage = path.join(root, "Assets");
+        const aliases = fs.existsSync(stage);
+        const staging = stagePackageBuildAssets({
+            config: { rootDir: root, assets: [], stageDir: "Assets", baseStyles: false } as any,
+            packConfig: config,
+        });
+        if (aliases) await expect(staging).rejects.toThrow(/overlaps/iu);
+        else {
+            await staging;
+            expect(fs.existsSync(path.join(stage, "images/door.webp"))).toBe(false);
+            expect(fs.existsSync(path.join(stage, "images/mark.png"))).toBe(true);
+        }
+        expect(fs.readFileSync(path.join(root, "assets/images/door.webp"), "utf8")).toBe(
+            "stale original",
+        );
+    });
+
+    it.each(["build", "build/stage", "build/stage/images"])(
+        "refuses a symlink at %s before changing any output there",
+        async (link) => {
+            const { root, file, config } = await makePackage();
+            const external = path.join(root, "outside");
+            const target = file(
+                path.join("outside", path.relative(link, "build/stage/images/door.webp")),
+                "protected",
+            );
+            fs.mkdirSync(path.dirname(path.join(root, link)), { recursive: true });
+            fs.symlinkSync(external, path.join(root, link), "dir");
+            await expect(
+                stagePackageBuildAssets({
+                    config: {
+                        rootDir: root,
+                        assets: [],
+                        stageDir: "build/stage",
+                        baseStyles: false,
+                    } as any,
+                    packConfig: config,
+                }),
+            ).rejects.toThrow(/symlink/iu);
+            expect(fs.readFileSync(target, "utf8")).toBe("protected");
+        },
+    );
+
+    it("refuses a linked recipe destination and preserves the linked file", async () => {
+        const { root, file, config } = await missingPicture("no-such-face", "default");
+        const target = file("outside/door.webp", "protected");
+        const linked = path.join(root, "build/stage/images/door.webp");
+        fs.mkdirSync(path.dirname(linked), { recursive: true });
+        fs.symlinkSync(target, linked);
+        await expect(
+            stagePackageBuildAssets({
+                config: {
+                    rootDir: root,
+                    assets: [],
+                    stageDir: "build/stage",
+                    baseStyles: false,
+                } as any,
+                packConfig: config,
+            }),
+        ).rejects.toThrow(/symlink/iu);
+        expect(fs.lstatSync(linked).isSymbolicLink()).toBe(true);
+        expect(fs.readFileSync(target, "utf8")).toBe("protected");
+    });
+
+    it.each([".", "assets", "../outside"])(
+        "refuses an unsafe recipe stage at %s",
+        async (stageDir) => {
+            const { root, config } = await missingPicture("no-such-face", "default");
+            await expect(
+                stagePackageBuildAssets({
+                    config: { rootDir: root, assets: [], stageDir, baseStyles: false } as any,
+                    packConfig: config,
+                }),
+            ).rejects.toThrow(/stage/iu);
+            expect(fs.readFileSync(path.join(root, "assets/images/door.webp"), "utf8")).toBe(
+                "stale original",
+            );
+        },
+    );
+
     it("renders every recipe into the system package's images", async () => {
         const { config, root } = await makePackage();
         await stagePackageBuildAssets({
@@ -508,6 +744,76 @@ describe("the Foundry stage", () => {
 });
 
 describe("the website set", () => {
+    it.each([
+        ["no-such-face", "default", "image-recipe.font-unknown"],
+        ["teng-chou", "sample-note-doc-absent", "image-recipe.encoding-unknown"],
+    ])("reports %s or %s once during release", async (font, encoding, rule) => {
+        const { root, file, data, configFile } = await missingPicture(font, encoding);
+        file(
+            "assets/content/homepage.md",
+            note({ type: "homepage", shortcode: "root", name: { full: "Sample" } }, "Front."),
+        );
+        file(
+            "book.yaml",
+            YAML.stringify({
+                contents: [{ sectionName: "People", contents: [{ filter: "type = 'being'" }] }],
+            }),
+        );
+        data.pdf = {
+            unprinted: "type = 'homepage'",
+            books: [{ id: "core", title: "Book", document: "book.yaml" }],
+            fonts: { serif: "Libertinus Serif" },
+        };
+        file("package-build.config.yaml", YAML.stringify(data));
+        file("build/stage/module.json", JSON.stringify({ id: "sample", version: "1.0.0" }));
+        const cli = fileURLToPath(new URL("../bin/package-build.mjs", import.meta.url));
+        const result = spawnSync(process.execPath, [cli, "release"], {
+            cwd: root,
+            encoding: "utf8",
+            env: { ...process.env, PACKAGE_BUILD_CONFIG: configFile },
+        });
+        expect(result.status, result.stderr).toBe(0);
+        const lines = result.stderr.split("\n").filter((line) => line.includes(`[${rule}]`));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain("image-recipes/door.yaml:");
+        expect(lines[0]).toContain("warning:");
+        expect(lines[0]).toContain("(book):");
+        expect(fs.existsSync(path.join(root, "build/dist/module.zip"))).toBe(true);
+        const zip = fs
+            .readdirSync(path.join(root, "build/dist"))
+            .find((name) => name.endsWith(".zip") && name !== "module.zip")!;
+        const read = readWebsiteZip(fs.readFileSync(path.join(root, "build/dist", zip)), "sample");
+        expect(read.members.map((member: any) => member.address)).toEqual([
+            "sample-none-image-mark",
+        ]);
+    });
+
+    it.each([
+        ["no-such-face", "default", "image-recipe.font-unknown"],
+        ["teng-chou", "sample-note-doc-absent", "image-recipe.encoding-unknown"],
+    ])("publishes other pictures when %s or %s is unresolved", async (font, encoding, rule) => {
+        const { root, configFile } = await missingPicture(font, encoding);
+        const cli = fileURLToPath(new URL("../bin/package-build.mjs", import.meta.url));
+        const result = spawnSync(process.execPath, [cli, "website-images", "--out", "build/dist"], {
+            cwd: root,
+            encoding: "utf8",
+            env: { ...process.env, PACKAGE_BUILD_CONFIG: configFile },
+        });
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stderr).not.toContain(": error:");
+        const lines = result.stderr.split("\n").filter((line) => line.includes("[image-recipe."));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain(rule);
+        expect(lines[0]).toContain("image-recipes/door.yaml:");
+        expect(lines[0]).toContain("warning:");
+        const zip = fs
+            .readdirSync(path.join(root, "build/dist"))
+            .find((name) => name.endsWith(".zip"))!;
+        const read = readWebsiteZip(fs.readFileSync(path.join(root, "build/dist", zip)), "sample");
+        expect(read.members.map((member: any) => member.address)).toEqual([
+            "sample-none-image-mark",
+        ]);
+    });
     async function plan(options: Options = {}) {
         const { config, root } = await makePackage(options);
         const session = await createContentSession({ config });
@@ -606,6 +912,121 @@ describe("the book", () => {
     const dirs: string[] = [];
     afterEach(() => {
         for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    it.each([
+        ["no-such-face", "default", "image-recipe.font-unknown"],
+        ["teng-chou", "sample-note-doc-absent", "image-recipe.encoding-unknown"],
+    ])("omits stale recipe art from the book for %s and %s", async (font, encoding, rule) => {
+        const { root, file, data, configFile } = await missingPicture(font, encoding);
+        file(
+            "assets/content/homepage.md",
+            note({ type: "homepage", shortcode: "root", name: { full: "Sample" } }, "Front."),
+        );
+        file(
+            "assets/content/subject.md",
+            note(
+                { type: "being", shortcode: "subject", name: { full: "Subject" } },
+                [
+                    "![Door caption](images/door.webp)",
+                    "![Dot caption](./images/door.webp)",
+                    "![Slash caption](images//./door.webp)",
+                    "![Owned caption](sample/assets/images/./door.webp)",
+                    "![Foreign caption](foreign/assets/images/door.webp)",
+                    "![Mark](images/mark.png)",
+                ].join("\n\n"),
+            ),
+        );
+        file(
+            "assets/content/map.md",
+            note(
+                {
+                    type: "map",
+                    subType: "regionalmap",
+                    shortcode: "realm",
+                    name: { full: "Realm Map" },
+                    data: {
+                        scene: {
+                            name: "Realm",
+                            levels: [
+                                {
+                                    _id: "level00000000001",
+                                    background: { src: "sample-none-image-door" },
+                                },
+                                {
+                                    _id: "level00000000002",
+                                    background: { src: "foreign/assets/images/door.webp" },
+                                },
+                            ],
+                        },
+                    },
+                },
+                "A map.",
+            ),
+        );
+        file(
+            "book.yaml",
+            YAML.stringify({
+                contents: [
+                    {
+                        sectionName: "People",
+                        contents: [{ filter: "type = 'being'" }, { filter: "type = 'map'" }],
+                    },
+                ],
+            }),
+        );
+        data.pdf = {
+            unprinted: "type = 'homepage'",
+            books: [
+                {
+                    id: "core",
+                    title: "Book",
+                    document: "book.yaml",
+                    coverImage: "assets/images/door.webp",
+                },
+            ],
+            fonts: { serif: "Libertinus Serif" },
+        };
+        file("package-build.config.yaml", YAML.stringify(data));
+        vi.stubEnv("PACKAGE_BUILD_CONFIG", configFile);
+        const config = configFromData(data, configFile);
+        const result = await buildPdf({ config, compile: false });
+        expect(result.built, JSON.stringify(result.findings)).toBe(true);
+        expect(result.findings.filter((finding: any) => finding.severity === "error")).toEqual([]);
+        for (const code of ["pdf.image-unshipped", "pdf.map-background-unresolved"]) {
+            expect(result.findings.filter((finding: any) => finding.rule === code)).toEqual([
+                expect.objectContaining({
+                    severity: "warning",
+                    message: expect.stringContaining("foreign/assets/images/door.webp"),
+                }),
+            ]);
+        }
+        expect(
+            result.findings.filter((finding: any) => finding.rule === "pdf.image-unreadable"),
+        ).toEqual([]);
+        expect(
+            result.findings.filter((finding: any) => finding.rule?.startsWith("image-recipe.")),
+        ).toEqual([
+            expect.objectContaining({
+                rule,
+                file: expect.stringContaining("assets/image-recipes/door.yaml"),
+                severity: "warning",
+            }),
+        ]);
+        const contents = (current: string): string[] =>
+            fs.readdirSync(current, { withFileTypes: true }).flatMap((entry) => {
+                const full = path.join(current, entry.name);
+                return entry.isDirectory() ? contents(full) : [full];
+            });
+        const output = contents(path.join(root, "build"));
+        const source = output
+            .filter((name) => name.endsWith(".typ"))
+            .map((name) => fs.readFileSync(name, "utf8"))
+            .join("\n");
+        for (const caption of ["Door caption", "Dot caption", "Slash caption", "Owned caption"])
+            expect(source).toContain(caption);
+        expect(output.some((name) => name.endsWith("door.webp"))).toBe(false);
+        expect(output.some((name) => name.endsWith("mark.png"))).toBe(true);
     });
 
     it("renders recipes at book resolution into a scratch directory it removes", async () => {

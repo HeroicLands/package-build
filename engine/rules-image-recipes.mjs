@@ -111,7 +111,11 @@ export const IMAGE_RECIPE_RULES = ownedBy(
         },
         {
             code: "image-recipe.font-unknown",
-            description: "A recipe names a face the pinned fonts zip lists, with a TrueType file.",
+            description: "A recipe names a face the pinned fonts zip lists.",
+        },
+        {
+            code: "image-recipe.font-unreadable",
+            description: "A listed face has a readable TrueType file.",
         },
         {
             code: "image-recipe.encoding-unknown",

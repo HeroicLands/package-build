@@ -47,7 +47,6 @@ import { renderImageRecipes } from "./image-recipe-render.mjs";
 import { loadConfiguredImageRecipes } from "./image-recipes.mjs";
 import { renderedSize } from "./image-sizes.mjs";
 import { referenceSeverity } from "./reference-warnings.mjs";
-import { resolveScriptFonts } from "./script-fonts.mjs";
 
 /** The subject of a picture a drawn recipe makes. */
 const DRAWN_SUBJECT = "graphic";
@@ -303,24 +302,6 @@ export function recipesFor(config, { identified, assetsBase } = {}) {
 }
 
 /**
- * The compiled encodings a recipe set needs, or none when the fonts are not
- * available. A recipe that needs a face reports the missing fonts itself.
- *
- * @param {readonly Record<string, any>[]} records - The index records.
- * @param {object} config - The resolved configuration.
- * @returns {Map<string, any>} The encodings by address.
- */
-function compiledEncodings(records, config) {
-    try {
-        const fonts = resolveScriptFonts(config.rootDir, config);
-        if (!fonts) return new Map();
-        return encodingsFromRecords(records, config, fonts).encodings;
-    } catch {
-        return new Map();
-    }
-}
-
-/**
  * Render every recipe under one profile into a directory.
  *
  * @param {string} profile - `foundry`, `website` or `book`.
@@ -338,11 +319,13 @@ export async function renderRecipeSet(
     { config, recipes, identified, records = [], outDir },
 ) {
     if (!recipes.length) return { files: new Map(), outputs: [], findings: [] };
+    // Only a recipe with text needs the compiler. The renderer checks the pin first.
+    let compiled;
     const result = await renderImageRecipes(recipes, profile, {
         rootDir: config.rootDir,
         config,
         masters: identified,
-        encodings: compiledEncodings(records, config),
+        compileEncodings: (fonts) => (compiled ??= encodingsFromRecords(records, config, fonts)),
         outDir,
     });
     const files = new Map(result.outputs.map((output) => [output.address, output.file]));

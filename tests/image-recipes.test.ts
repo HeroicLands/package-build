@@ -220,6 +220,28 @@ describe("an ink texture", () => {
 });
 
 describe("a seal", () => {
+    it.each(["bad address", "demo-none-image-door", "demo-note-doc-", 123, null])(
+        "rejects malformed encoding %s on seals and text",
+        (encoding) => {
+            const { recipe, findings } = check(
+                composed({ text: [layer({ encoding })], seals: [seal({ encoding })] }),
+            );
+            expect(recipe).toBeNull();
+            expect(findings).toEqual([
+                expect.objectContaining({
+                    rule: "image-recipe.value-invalid",
+                    severity: "error",
+                    message: expect.stringContaining("text[0].encoding"),
+                }),
+                expect.objectContaining({
+                    rule: "image-recipe.value-invalid",
+                    severity: "error",
+                    message: expect.stringContaining("seals[0].encoding"),
+                }),
+            ]);
+        },
+    );
+
     it("is read with its defaults filled in", () => {
         const { recipe, findings } = check(composed({ seals: [seal()] }));
         expect(findings).toEqual([]);
@@ -479,6 +501,7 @@ describe("the rule codes", () => {
             "image-recipe.fonts-pin-missing",
             "image-recipe.fonts-unfetched",
             "image-recipe.font-unknown",
+            "image-recipe.font-unreadable",
             "image-recipe.encoding-unknown",
             "image-recipe.encoding-failed",
             "image-recipe.glyph-missing",

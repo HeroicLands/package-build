@@ -34,6 +34,7 @@ import YAML from "yaml";
 import { isAddressSegment } from "./address-charset.mjs";
 import { readCanonicalKey } from "./address.mjs";
 import { parseMasterReference } from "./art-master-identity.mjs";
+import { encodingAddress } from "./encoding-notes.mjs";
 import { IMAGE_PROFILE_NAMES } from "./image-profiles.mjs";
 import { MAX_LONG_EDGE, MIN_LONG_EDGE } from "./image-sizes.mjs";
 import { referenceSeverity } from "./reference-warnings.mjs";
@@ -478,6 +479,16 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
             );
     }
 
+    const readEncoding = (input, label) => {
+        const key =
+            input === undefined || typeof input === "string" ?
+                encodingAddress(input, contentPackage ?? readCanonicalKey(address)?.package)
+            :   undefined;
+        if (!key)
+            invalid(`${label}.encoding`, "must be an encoding document's address, or `default`");
+        return key ?? "default";
+    };
+
     const format = value.format ?? "webp";
     if (!RECIPE_FORMATS.includes(format))
         invalid("format", `must be one of: ${RECIPE_FORMATS.join(", ")}`);
@@ -643,10 +654,7 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
             if (typeof layer.font === "string" && NAME.test(layer.font)) text.font = layer.font;
             else invalid(`${label}.font`, "must be a face slug");
         }
-        if (layer.encoding !== undefined && (typeof layer.encoding !== "string" || !layer.encoding))
-            invalid(`${label}.encoding`, "must be an encoding document's address, or `default`");
-        text.encoding =
-            typeof layer.encoding === "string" && layer.encoding ? layer.encoding : "default";
+        text.encoding = readEncoding(layer.encoding, label);
         if (layer.lines !== undefined) {
             const lines = [];
             if (!Array.isArray(layer.lines) || layer.lines.length === 0)
@@ -973,9 +981,7 @@ export function validateImageRecipe(value, { file, contentPackage, rootDir }) {
             if (typeof box.font === "string" && NAME.test(box.font)) seal.font = box.font;
             else invalid(`${label}.font`, "must be a face slug");
         }
-        if (box.encoding !== undefined && (typeof box.encoding !== "string" || !box.encoding))
-            invalid(`${label}.encoding`, "must be an encoding document's address, or `default`");
-        seal.encoding = typeof box.encoding === "string" && box.encoding ? box.encoding : "default";
+        seal.encoding = readEncoding(box.encoding, label);
         if (box.text !== undefined && box.codes !== undefined)
             invalid(label, "takes `text` or `codes`, not both");
         else if (box.text === undefined && box.codes === undefined)

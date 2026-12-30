@@ -86,6 +86,9 @@ author to review.
 - `glossary.language-default-unresolved`
 - `glossary.language-unresolved`
 - `glossary.term-missing`
+- `image-recipe.encoding-unknown`
+- `image-recipe.font-unknown`
+- `image-recipe.font-unreadable`
 - `image-recipe.input-missing`
 - `image-recipe.master-path-unknown`
 - `item.model-not-item-note`
@@ -1186,7 +1189,8 @@ author to review.
 | `image-recipe.environment-failed`                | `tooling`                                  | no       |                  | A drawn recipe's output and scratch directories and its environment are created, and its pinned wheels install from pip's index.  |
 | `image-recipe.environment-mismatch`              | `tooling`                                  | no       |                  | Each package a drawn recipe pins is installed in its environment at exactly the pinned version.                                   |
 | `image-recipe.file-unreadable`                   | `tooling`                                  | no       |                  | An image recipe file is readable YAML or JSON holding one mapping.                                                                |
-| `image-recipe.font-unknown`                      | `tooling`                                  | no       |                  | A recipe names a face the pinned fonts zip lists, with a TrueType file.                                                           |
+| `image-recipe.font-unknown`                      | `tooling`                                  | no       |                  | A recipe names a face the pinned fonts zip lists.                                                                                 |
+| `image-recipe.font-unreadable`                   | `tooling`                                  | no       |                  | A listed face has a readable TrueType file.                                                                                       |
 | `image-recipe.fonts-pin-missing`                 | `tooling`                                  | no       |                  | A recipe that sets text or seals, or runs a script with a font, builds with a pinned fonts zip.                                   |
 | `image-recipe.fonts-unfetched`                   | `tooling`                                  | no       |                  | The pinned fonts zip a recipe needs has been fetched.                                                                             |
 | `image-recipe.glyph-missing`                     | `tooling`                                  | no       |                  | The face draws every character of a text layer or seal.                                                                           |

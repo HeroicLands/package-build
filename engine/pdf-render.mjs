@@ -463,6 +463,7 @@ function reportUnrenderable(source, definitions, opts, original) {
  *   the staged file's path, relative to the `.typ`. An address this does not
  *   carry has no file the compiler can open, so the figure prints its caption
  *   alone — see {@link renderImage}.
+ * @param {Set<string>} [opts.unavailableImages] - Recipe images that use their alt text when they lack a caption.
  * @param {Map<string, {type: string, role?: string, width: number|"", height: number|""}>}
  *   [opts.assets] - An image's address as authored → what
  *   {@link module:engine/art-fields.assetImageInfoByPathname} records for it,
@@ -557,6 +558,7 @@ export function markdownToTypst(markdown, opts = {}) {
         links,
         glyphs,
         images,
+        unavailableImages: opts.unavailableImages,
         assets,
         headingOffset,
         anchorPrefix,
@@ -2042,8 +2044,7 @@ function typstInches(inches) {
  * in a 2,500-entry book is fatal at the very end of a run that otherwise
  * succeeded — over an illustration, which is the least important thing on the
  * page. An address the build could not stage prints its authored caption alone
- * instead, if it has one, and nothing at all if it does not; the build reports
- * the address it could not find either way.
+ * when it has one. A missing recipe image without a caption prints its alt text.
  *
  * ## A grouped figure's one label belongs to the last picture
  *
@@ -2072,6 +2073,8 @@ function renderImage(token, ctx) {
     const anchor = labelled ? typstAnchor(ctx.anchorPrefix, figureCaption) : "";
     const src = token.attrGet?.("src") ?? "";
     const staged = ctx.images.get(src);
+    if (!staged && !figureCaption && ctx.unavailableImages?.has(src))
+        return escapeTypst(token.content ?? "");
     if (!staged)
         return captionText ?
                 `\n#block(below: 0.6em)[#text(size: 7.6pt, style: "italic", fill: luma(45%))${caption}]${anchor}\n\n`

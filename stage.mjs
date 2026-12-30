@@ -70,15 +70,18 @@ export function missingSources(entries, cwd = process.cwd()) {
  * @param {object} [opts]
  * @param {(sourcePath: string) => string|null|undefined} [opts.transform] -
  *   Per-file transform.
+ * @param {(destination: string) => boolean} [opts.includeDestination] - Whether to copy this path and its children.
  * @returns {number} How many files were written.
  */
-export function copyTree(src, dest, { transform } = {}) {
+export function copyTree(src, dest, { transform, includeDestination } = {}) {
+    if (includeDestination && !includeDestination(dest)) return 0;
     if (fs.statSync(src).isDirectory()) {
         fs.mkdirSync(dest, { recursive: true });
         let written = 0;
         for (const entry of fs.readdirSync(src)) {
             written += copyTree(path.join(src, entry), path.join(dest, entry), {
                 transform,
+                includeDestination,
             });
         }
         return written;
@@ -108,10 +111,11 @@ export function copyTree(src, dest, { transform } = {}) {
  * @param {string} [opts.cwd] - Sources and destinations resolve against this.
  * @param {(sourcePath: string) => string|null|undefined} [opts.transform] -
  *   Per-file transform, applied to every entry.
+ * @param {(destination: string) => boolean} [opts.includeDestination] - Whether to copy this path and its children.
  * @returns {{entries: number, files: number}} What was staged.
  * @throws {Error} When any source is missing, naming all of them.
  */
-export function stageAssets(entries, { cwd = process.cwd(), transform } = {}) {
+export function stageAssets(entries, { cwd = process.cwd(), transform, includeDestination } = {}) {
     const missing = missingSources(entries, cwd);
     if (missing.length) {
         throw new Error(
@@ -124,6 +128,7 @@ export function stageAssets(entries, { cwd = process.cwd(), transform } = {}) {
     for (const [src, dest] of entries) {
         files += copyTree(path.resolve(cwd, src), path.resolve(cwd, dest), {
             transform,
+            includeDestination,
         });
     }
     return { entries: entries.length, files };

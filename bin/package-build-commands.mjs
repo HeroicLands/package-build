@@ -47,6 +47,7 @@ import { createContentSession } from "../engine/content-session.mjs";
 import { privateArtRoots } from "../engine/art-inputs.mjs";
 import { assertPrivateArtRoots, shippingAssetRecords } from "../engine/art-masters.mjs";
 import { artPackageNames } from "../engine/art-packages.mjs";
+import { isErrorFinding } from "../engine/reference-warnings.mjs";
 import { checkRecipeEnvironment } from "../engine/recipe-environment.mjs";
 import { hasImageRecipes, recipesFor, renderRecipeSet } from "../engine/image-recipe-build.mjs";
 import { renderArtMasters } from "../engine/art-master-render.mjs";
@@ -1455,7 +1456,7 @@ function bundleCommand() {
  *   count: number}|null>} What was written, or `null` when the package has no
  *   pictures or a finding stopped the build.
  */
-async function buildWebsiteImageSet({ config, packConfig, outDir, version }) {
+async function buildWebsiteImageSet({ config, packConfig, outDir, version, reported = [] }) {
     if (!packConfig.contentPackage) return null;
     const roots = privateArtRoots(packConfig);
     assertPrivateArtRoots(roots, [packConfig.paths.assets], { role: "input" });
@@ -1506,9 +1507,28 @@ async function buildWebsiteImageSet({ config, packConfig, outDir, version }) {
                     outDir,
                 });
                 if (rendered.findings.length) {
-                    reportFindings(rendered.findings, {});
-                    process.exitCode = 1;
-                    return null;
+                    const duplicate = (finding) =>
+                        reported.some(
+                            (other) =>
+                                finding.address &&
+                                finding.address === other.address &&
+                                finding.rule === other.rule &&
+                                [
+                                    "image-recipe.font-unknown",
+                                    "image-recipe.font-unreadable",
+                                    "image-recipe.encoding-unknown",
+                                ].includes(finding.rule) &&
+                                finding.message.replace(" (website):", " (profile):") ===
+                                    other.message.replace(" (book):", " (profile):"),
+                        );
+                    reportFindings(
+                        rendered.findings.filter((finding) => !duplicate(finding)),
+                        {},
+                    );
+                    if (rendered.findings.some(isErrorFinding)) {
+                        process.exitCode = 1;
+                        return null;
+                    }
                 }
                 preparedMasters = new Map([...(preparedMasters ?? []), ...rendered.files]);
             }
@@ -1692,6 +1712,7 @@ function releaseCommand() {
                     packConfig: loadPackConfig(),
                     outDir: path.dirname(zip),
                     version,
+                    reported: result.pdfFindings ?? [],
                 });
                 if (website) reportWebsiteSet(config, website);
             }

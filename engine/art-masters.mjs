@@ -40,9 +40,21 @@ import { collectGameIcons, GAME_ICONS_DIRECTORY } from "./game-icons.mjs";
  * @param {{inspectChildren?: boolean, role?: "input"|"output"}} [options] Path role and whether it follows child links.
  * @returns {void}
  */
-export function assertPrivateArtRoots(
+export function assertPrivateArtRoots(roots, sources, options = {}) {
+    assertSeparateArtRoots(roots, sources, "private master root", options);
+}
+
+/**
+ * Check for overlap through existing ancestors and links inside each source.
+ * @param {readonly string[]} roots Protected trees.
+ * @param {readonly string[]} sources Paths that must stay separate.
+ * @param {string} label Name of the protected tree in the error.
+ * @param {{inspectChildren?: boolean, role?: "input"|"output"}} [options] Source role and whether to inspect children.
+ */
+export function assertSeparateArtRoots(
     roots,
     sources,
+    label,
     { inspectChildren = true, role = "output" } = {},
 ) {
     if (!roots.length) return;
@@ -72,9 +84,7 @@ export function assertPrivateArtRoots(
     const check = (source) => {
         for (const root of roots)
             if (inside(root, source) || inside(source, root))
-                throw new Error(
-                    `private master root ${root} overlaps ${role} ${source}; move one of them`,
-                );
+                throw new Error(`${label} ${root} overlaps ${role} ${source}; move one of them`);
         if (!fs.existsSync(source)) return;
         const real = physical(source);
         if (visited.has(real)) return;
