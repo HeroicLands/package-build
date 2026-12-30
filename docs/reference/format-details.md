@@ -4693,6 +4693,17 @@ The build appends sections to the end of a note's body that list the events conc
 | Dated events  | `datedevents` | a note holding events                                            | the events the note declares in its own `data.events`, by date, with each place of `where.locus`, linked where it has a page                                                               | When, What happened; Where when some event states a place |
 
 - **Every view's first column is When**, every row's date written in [the calendar of the page showing the view](#a-notes-calendar), whichever note owns the event, so one table reads in one count. The fence reads `whenIn['<calendar Address>']` for that calendar; on a page with no calendar it reads `whenText`, each date in its owning note's calendar. An event whose date does not resolve shows the text its note wrote.
+- **Felt here names each affected visible place beside its account.** Each entry reads `Place name: effect`, and entries are joined by a semicolon and a space. Entries stay in the order the event states them. A published place is linked, a stub is named in plain text, and an unavailable place is omitted. Empty accounts are omitted.
+
+  For example, an event affects the region Vale and two places below it: Mill and the GM-only Hollow. Its reach entries, in order, describe a road closing in Vale, a bridge flooding in Mill and a gate opening in Hollow. The chronology on Vale shows:
+
+  | Audience | Felt here                                                              |
+  | -------- | ---------------------------------------------------------------------- |
+  | Public   | Vale: the road closes; Mill: the bridge floods                         |
+  | All      | Vale: the road closes; Mill: the bridge floods; Hollow: the gate opens |
+
+  The names are links when the places have published pages. Hollow and its effect do not appear in the public cell.
+
 - **A chronology's Felt here column appears only where some row is felt in the place.** A place whose rows are all events that happened there has the When and What happened columns alone.
 - **A chronology is always set across the full page width in a PDF book**, whatever its columns.
 - **Dated events lists a note's own events, not the events naming it.** Its rows are the entries of the note's `data.events`, whatever their `depth`, with no link, since each is the note's own. The Where column gives each place of `where.locus`, in the order the event lists them: a place with a page as a link to it, written `[[<address>|<name.full>]]` so each surface resolves it as it resolves any link in a generated section, a stub as its `name.full` in plain text, and a place this package does not hold as its Address; it appears only where some event of the note states `where.locus`. The view sits last among the generated sections, directly above the See also list. It is apart from Events, which selects on `who`, so a being that declares an event it takes part in shows it under both anchors.

@@ -32,6 +32,88 @@ const PACKAGE = "demo";
 
 /** The notes of the fixture, by file. */
 const NOTES: Record<string, { fm: object; body?: string }> = {
+    "ReachRoot.md": { fm: { type: "place", subType: "region", shortcode: "reachroot" } },
+    "ReachOne.md": {
+        fm: {
+            type: "place",
+            subType: "settlement",
+            shortcode: "reachone",
+            data: { parents: ["reachroot"], notes: "A settlement in the reach." },
+        },
+    },
+    "ReachTwo.md": {
+        fm: {
+            type: "place",
+            subType: "settlement",
+            shortcode: "reachtwo",
+            data: { parents: ["reachroot"], notes: "A settlement in the reach." },
+        },
+    },
+    "ReachHidden.md": {
+        fm: {
+            type: "place",
+            subType: "settlement",
+            shortcode: "reachhidden",
+            tags: ["gm"],
+            data: { parents: ["reachroot"], notes: "A settlement in the reach." },
+        },
+    },
+    "ReachEvent.md": {
+        fm: {
+            type: "lore",
+            subType: "history",
+            shortcode: "reachevent",
+            data: {
+                events: [
+                    {
+                        when: 100,
+                        summary: "The river rises.",
+                        where: {
+                            reach: [
+                                { place: "reachtwo", how: "the bridge closes", knowledge: "named" },
+                                {
+                                    place: "reachroot",
+                                    how: "the council meets",
+                                    knowledge: "named",
+                                },
+                                {
+                                    place: "reachhidden",
+                                    how: "private consequence",
+                                    knowledge: "named",
+                                },
+                                { place: "reachone", how: "the road floods", knowledge: "named" },
+                                {
+                                    place: "missingplace",
+                                    how: "unresolved consequence",
+                                    knowledge: "named",
+                                },
+                                { place: "reachone", how: "", knowledge: "named" },
+                            ],
+                        },
+                    },
+                ],
+            },
+        },
+    },
+    "EmptyReach.md": {
+        fm: {
+            type: "place",
+            subType: "region",
+            shortcode: "emptyreach",
+            data: {
+                events: [
+                    {
+                        when: 90,
+                        summary: "An event here.",
+                        where: {
+                            locus: ["emptyreach"],
+                            reach: [{ place: "emptyreach", how: "", knowledge: "named" }],
+                        },
+                    },
+                ],
+            },
+        },
+    },
     "North.md": { fm: { type: "place", subType: "region", shortcode: "north" } },
     "South.md": { fm: { type: "place", subType: "region", shortcode: "south" } },
     "Rha.md": {
@@ -529,6 +611,48 @@ describe("the batched chronologies", () => {
         });
 
     it.each(["public", "all"] as const)(
+        "keeps reach labels paired and in order in both %s audience paths",
+        async (audience) => {
+            const records = recordsOf(true);
+            const db = await openNotesDatabase(records, { audience });
+            try {
+                const answers = new Map<string, any>();
+                const sections = await eventViewSections(
+                    db,
+                    records,
+                    (record: any) => `${record.shortcode}.md`,
+                    undefined,
+                    answers,
+                );
+                const fence = findSqlBlocks(
+                    String(sections.get("reachroot.md")?.get("chronology")),
+                )[0].query;
+                const alone = await db.query(fence);
+                expect(answers.get(fence)).toEqual(alone);
+                const felt = alone.rows.find(
+                    (row: any) => row["What happened"] === "The river rises.",
+                )["Felt here"];
+                expect(felt).toContain("reachtwo|reachtwo]]: the bridge closes");
+                expect(felt).toContain("reachroot|reachroot]]: the council meets");
+                expect(felt).toContain("reachone|reachone]]: the road floods");
+                expect(felt.indexOf("the bridge closes")).toBeLessThan(
+                    felt.indexOf("the council meets"),
+                );
+                expect(felt.indexOf("the council meets")).toBeLessThan(
+                    felt.indexOf("the road floods"),
+                );
+                expect(felt.match(/demo-note-place-reachone/g)).toHaveLength(1);
+                expect(felt).not.toContain("missingplace");
+                expect(felt).not.toContain("unresolved consequence");
+                expect(felt.includes("private consequence")).toBe(audience === "all");
+                if (audience === "public") expect(felt).not.toContain("reachhidden");
+            } finally {
+                await db.close();
+            }
+        },
+    );
+
+    it.each(["public", "all"] as const)(
         "orders only events visible to the %s audience in standalone and batched views",
         async (audience) => {
             const records = recordsOf(true);
@@ -850,11 +974,22 @@ describe("the When column", () => {
 });
 
 describe("the Felt here column", () => {
+    it("names the visible affected descendant beside its own account", () => {
+        const north = expanded("North.md");
+        expect(north).toContain("the wells fail");
+        expect(north).toContain("demo-note-place-ta");
+        expect(north).not.toContain("the grain rots");
+        const town = expanded("Ta.md");
+        expect(town).toContain("the wells fail");
+        expect(town).toContain("demo-note-place-ta");
+    });
+
     it("is kept in a chronology where some row is felt", () => {
         expect(expanded("Rha.md")).toContain("Felt here");
     });
 
     it("is left out of a chronology where no row is felt", () => {
+        expect(expanded("EmptyReach.md")).not.toContain("Felt here");
         const lone = expanded("Lone.md");
         expect(lone).toContain("Lone is founded.");
         expect(lone).not.toContain("Felt here");
@@ -912,6 +1047,7 @@ describe("a note's dated events", () => {
     it("selects only the events the note declares", () => {
         const fence = String(prepared.get(path.join(dir, "Lone.md")).generated);
         expect(fence).toContain("WHERE e.note IN ('demo-note-place-lone'");
+        expect(expanded("EmptyReach.md")).not.toContain("Felt here");
         const lone = expanded("Lone.md");
         expect(lone.match(/Lone is founded\./g)).toHaveLength(2);
         expect(lone).not.toContain("A plague crosses the sea.");
