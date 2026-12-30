@@ -369,13 +369,6 @@ describe("chargen catalogs and tables", () => {
             },
             "chargen.target",
         ],
-        [
-            "missing place",
-            (f: any) => {
-                f.chargen.fm.data.origins[0].place = "missing";
-            },
-            "chargen.unresolved",
-        ],
     ])("reports %s without publishing partial tables", (_label, change, rule) => {
         const f = fixture();
         (change as Function)(f);
@@ -383,6 +376,30 @@ describe("chargen catalogs and tables", () => {
         expect(result.findings.map((finding: any) => finding.rule)).toContain(rule);
         expect(result.rows).toEqual([]);
         expect(result.tables).toEqual([]);
+    });
+
+    it("omits weighted and conditional tables that depend on an unavailable origin", () => {
+        const f = fixture();
+        f.chargen.fm.data.origins[0].place = "missing";
+        f.chargen.fm.data.tables[0].die = 20;
+        f.chargen.fm.data.tables[0].purpose = "population";
+        f.chargen.fm.data.tables[0].rows[0].weight = 20;
+        const result = normalizeChargen(f.chargen, f.options);
+        expect(result.findings.map((finding: any) => finding.rule)).toEqual(["chargen.unresolved"]);
+        expect(result.origins).toEqual([]);
+        expect(result.tables).toEqual([]);
+        expect(result.rows).toEqual([]);
+    });
+
+    it("withholds malformed output even when another reference is unavailable", () => {
+        const f = fixture();
+        f.chargen.fm.data.guide = "missing";
+        f.chargen.fm.data.tables[2].rows[0].weight = -1;
+        const result = normalizeChargen(f.chargen, f.options);
+        expect(result.findings.map((finding: any) => finding.rule)).toContain("chargen.unresolved");
+        expect(result.findings.map((finding: any) => finding.rule)).toContain("chargen.weight");
+        expect(result.tables).toEqual([]);
+        expect(result.rows).toEqual([]);
     });
 
     it("locates bad weights at the authored field", () => {

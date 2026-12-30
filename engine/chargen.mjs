@@ -16,6 +16,7 @@
 import { isAddressTuple, parseAddress, renderAddress } from "./address.mjs";
 import { locatedFinding } from "./diagnostics.mjs";
 import { checkOccupationChoice } from "./occupation-choice.mjs";
+import { isErrorFinding, referenceSeverity } from "./reference-warnings.mjs";
 
 const isMap = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const isText = (value) => typeof value === "string" && value.trim().length > 0;
@@ -97,7 +98,8 @@ function checker(note, options) {
         file: typeof note.file === "string" ? note.file : note.file?.path,
         raw: note.raw,
     };
-    const add = (path, message, rule) => findings.push(locatedFinding(source, path, message, rule));
+    const add = (path, message, rule) =>
+        findings.push(locatedFinding(source, path, message, rule, referenceSeverity(rule)));
     const resolve = (value, type, path, subType, requirePublic = false) => {
         if (!context.package && !context.hit && isText(value))
             return { key: null, tuple: null, note: null };
@@ -281,7 +283,7 @@ export function normalizeOccupations(note, options = {}) {
         cultureAddress,
         findings: result.findings,
         hidden: false,
-        occupations: result.findings.length ? [] : result.occupations,
+        occupations: result.findings.some(isErrorFinding) ? [] : result.occupations,
     };
 }
 
@@ -514,8 +516,9 @@ export function checkChargen(note, options = {}) {
 /**
  * Normalize a companion into catalogs, origins, tables and joined rows.
  *
- * Ordinals start at one. Choice rows have null weight and ranges. Invalid input
- * returns findings and empty arrays. A hidden owner returns empty arrays without findings.
+ * Ordinals start at one. Choice rows have null weight and ranges. Errors return
+ * empty arrays. Unresolved sources omit dependent choices. A hidden owner returns
+ * empty arrays without findings.
  * @param {object} note - Source note or content-index record.
  * @param {ChargenOptions} [options] - Address resolution and publication policy.
  * @returns {{chargenAddress: string|null, cultureAddress: string|null, guideAddress: string|null, findings: object[], hidden: boolean, occupations: object[], origins: object[], tables: object[], rows: object[]}} Normalized result.
@@ -548,13 +551,25 @@ export function normalizeChargen(note, options = {}) {
         );
     const { chargenAddress, cultureAddress, guideAddress, findings } = result;
     const base = { ...empty, chargenAddress, cultureAddress, guideAddress, findings };
-    return findings.length ? base : (
-            {
-                ...base,
-                occupations: result.occupations,
-                origins: result.origins,
-                tables: result.tables,
-                rows: result.rows,
-            }
+    if (findings.some(isErrorFinding)) return base;
+    const origins = result.origins.filter((origin) => origin.placeAddress);
+    const availableOrigins = new Set(origins.map((origin) => origin.key));
+    const tables = result.tables.filter((table) => {
+        if (table.originKey && !availableOrigins.has(table.originKey)) return false;
+        if (table.kind !== "origin" && !cultureAddress) return false;
+        return !result.rows.some(
+            (row) =>
+                table.key === row.tableKey &&
+                table.kind === "origin" &&
+                !availableOrigins.has(row.ref),
         );
+    });
+    const availableTables = new Set(tables.map((table) => table.key));
+    return {
+        ...base,
+        occupations: result.occupations,
+        origins,
+        tables,
+        rows: result.rows.filter((row) => availableTables.has(row.tableKey)),
+    };
 }

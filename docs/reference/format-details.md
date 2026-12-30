@@ -10305,8 +10305,10 @@ reject `data.culture`. See [culture in the index](#culture-in-the-index).
 Use nonempty local keys with no leading or trailing whitespace. Occupation
 keys belong to a culture, while origin and table keys belong to a companion.
 Use note Addresses for the culture, guide, place, occupation template, skills
-and affiliations. The checker rejects a missing target, a target of the wrong
-type and a guide for a different culture. Die sizes and weights must be
+and affiliations. A missing target produces a warning. The index omits an
+unavailable optional link or origin and any table that depends on an unavailable
+origin or culture. A target of the wrong type and a guide for a different
+culture are errors. Die sizes and weights must be
 positive integers no greater than 9,007,199,254,740,991.
 
 The `chargen_occupations` relation lists the trades of each culture.

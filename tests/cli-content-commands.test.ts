@@ -27,6 +27,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { SUBPROCESS_TEST_TIMEOUT, subprocessTimeout } from "./subprocess-timeout.js";
+import { fixture as sessionFixture } from "./content-session-fixture.js";
 const PKG_ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const CLI = path.join(PKG_ROOT, "bin", "package-build.mjs");
 
@@ -81,6 +82,47 @@ function run(...args: string[]): string {
     });
     return `${r.stdout ?? ""}${r.stderr ?? ""}`;
 }
+
+describe("character creation reference warnings", () => {
+    it.each([["lint"], ["content", "build", "--calendaria-version", "1.4.2"]])(
+        "reports one warning for a missing reference through %s",
+        (...args) => {
+            const input = sessionFixture();
+            const file = path.join(input.config.paths.content, "MissingChargen.md");
+            fs.writeFileSync(
+                file,
+                `---\ntype: lore\nsubType: culture\nshortcode: missingfolk\nname: {full: Missing Folk}\ndata:\n  occupations:\n    - {key: porter, name: Porter, description: Carries goods., skills: [missing]}\n---\n\nText.\n`,
+            );
+            try {
+                const result = spawnSync(process.execPath, [CLI, ...args], {
+                    cwd: input.root,
+                    env: {
+                        ...process.env,
+                        PACKAGE_BUILD_CONFIG: input.configFile,
+                    },
+                    encoding: "utf8",
+                });
+                expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
+                const warnings = `${result.stdout ?? ""}\n${result.stderr ?? ""}`
+                    .split("\n")
+                    .filter((line) => line.includes("[chargen.unresolved]"));
+                expect(warnings).toHaveLength(1);
+                if (args[0] === "content")
+                    expect(
+                        fs.existsSync(
+                            path.join(input.config.paths.contentIndex, ".publication-ready"),
+                        ),
+                    ).toBe(true);
+                expect(warnings[0]).toMatch(
+                    /(?:^|[/\\])MissingChargen\.md:8:73: warning: Address sessionproof-note-skill-missing does not resolve to a note \[chargen\.unresolved\]$/,
+                );
+            } finally {
+                fs.rmSync(input.root, { recursive: true, force: true });
+            }
+        },
+        subprocessTimeout(2),
+    );
+});
 
 describe("a content command reaches the content", () => {
     it(

@@ -1872,7 +1872,7 @@ export function collectContentIndex(
         const source = chargenSource(record);
         const result = normalize(source, { index: chargenIndex });
         chargenFindings.push(...result.findings);
-        if (!result.findings.length) {
+        if (!result.findings.some(isErrorFinding)) {
             const { findings, hidden, ...data } = result;
             record.chargen = data;
         }
@@ -1881,18 +1881,25 @@ export function collectContentIndex(
             isPublic: (source) =>
                 !isGmNote(source.fm ?? source) && !isDraftNote(source.fm ?? source),
         });
-        if (!publicResult.hidden && !publicResult.findings.length) {
+        if (!publicResult.hidden && !publicResult.findings.some(isErrorFinding)) {
             const { findings, hidden, ...data } = publicResult;
             record.publicChargen = data;
         }
-        if (!result.findings.length && !publicResult.hidden && publicResult.findings.length)
-            chargenFindings.push(...publicResult.findings);
+        if (!publicResult.hidden) chargenFindings.push(...publicResult.findings);
     }
-    if (problems) problems.push(...chargenFindings);
-    else if (chargenFindings.length)
-        throw Object.assign(new Error(chargenFindings.map(formatDiagnostic).join("\n")), {
-            located: true,
-        });
+    const seenChargenFindings = new Set();
+    const uniqueChargenFindings = chargenFindings.filter((finding) => {
+        const key = JSON.stringify([finding.file, finding.keyPath, finding.rule, finding.message]);
+        if (seenChargenFindings.has(key)) return false;
+        seenChargenFindings.add(key);
+        return true;
+    });
+    const chargenErrors = uniqueChargenFindings.filter(isErrorFinding);
+    const chargenWarnings = uniqueChargenFindings.filter((finding) => !isErrorFinding(finding));
+    if (problems) problems.push(...chargenErrors);
+    else publicationProblems(chargenErrors);
+    if (warnings) warnings.push(...chargenWarnings);
+    else publicationProblems(chargenWarnings);
     phaseEnd?.();
     return decoded;
 }

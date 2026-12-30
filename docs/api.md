@@ -1223,7 +1223,10 @@ For a note whose journal routes to a private pack, public metadata represents a 
 The index derives `record.chargen` for culture and character creation notes.
 A culture supplies `cultureAddress` and `occupations`. A companion also
 supplies `chargenAddress`, an optional `guideAddress`, `origins`, `tables` and
-`rows`. A companion's `occupations` come from the selected culture.
+`rows`. A companion's `occupations` come from the selected culture. An
+unresolved Address produces a warning. Missing optional links and origins are
+omitted, as are tables that depend on an unavailable origin or culture. Other
+choices remain available, with their authored weights and ranges.
 
 For player-facing output, `collectContentIndex` supplies `record.publicChargen`.
 It omits this field on GM-only and draft notes. If a public occupation

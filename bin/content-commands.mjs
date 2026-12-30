@@ -1673,6 +1673,13 @@ function lintCommand() {
                 );
                 const reportedLoaders = new Set();
                 const diagnosticRules = createPackageDiagnosticRuleRegistry();
+                const indexedChargenWarnings = new Set(
+                    (session.warnings ?? [])
+                        .filter((finding) => finding.rule === "chargen.unresolved")
+                        .map((finding) =>
+                            JSON.stringify([finding.file, finding.line, finding.message]),
+                        ),
+                );
                 const frontmatterFindings = new Set(frontmatter.findings);
                 const findings = [
                     ...index.notes.flatMap((note) =>
@@ -1701,7 +1708,13 @@ function lintCommand() {
                             finding.rule !== "content.note-shortcode" ||
                             !reportedShortcodes.has(path.resolve(finding.file)),
                     ),
-                    ...frontmatter.findings,
+                    ...frontmatter.findings.filter(
+                        (finding) =>
+                            finding.rule !== "chargen.unresolved" ||
+                            !indexedChargenWarnings.has(
+                                JSON.stringify([finding.file, finding.line, finding.message]),
+                            ),
+                    ),
                     ...schemaFindings,
                     ...charsetFindings,
                     ...pathCharset.findings,

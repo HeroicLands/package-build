@@ -207,7 +207,9 @@ and skill values on the character.
   `chargen.visibility` error and stops the build. For example, check the
   place named by each origin.
 - Give each origin a unique key and a place Address. Its optional `name`
-  labels the choice. Each table has a unique key and at least one row.
+  labels the choice. Each table has a unique key and at least one row. An
+  unresolved Address produces a warning; unavailable origins and tables that
+  depend on them are omitted from the index.
 - An `origin` row names a local origin in `ref`. A `household` or `occupation`
   row names a key from the selected culture's occupations. A key from
   another culture cannot select its trade here.
