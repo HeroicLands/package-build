@@ -282,9 +282,9 @@ export const SETTLEMENT_ROW_FIELDS = Object.freeze(
             kind: "string",
             nullable: true,
             table: false,
-            shape: "the shortcode of another row in this list or of a settlement note, or null",
+            shape: "the shortcode of another row in this list, a settlement note or a site declared as the row's polity seat, or null",
             describe:
-                "The shortcode of the castle or settlement this row pays tribute to; omit when unrecorded, or use null for the polity's own seat. Omission does not mean no tribute is paid; existing non-seat null values remain valid.",
+                "The shortcode of the castle or settlement this row pays tribute to, including a site declared as the row's polity seat; omit when unrecorded, or use null for a seat row. Omission does not mean no tribute is paid; existing non-seat null values remain valid.",
         },
     ].map(Object.freeze),
 );

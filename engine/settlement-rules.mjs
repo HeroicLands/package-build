@@ -160,7 +160,7 @@ export const SETTLEMENT_RULES = ownedBy(
         {
             code: "settlement.tribute-to",
             description:
-                "A row's tributeTo is null or names another row of its list or a settlement note.",
+                "A row's tributeTo is null or names another row of its list, a settlement note or a site declared as the row's polity seat.",
         },
         {
             code: "settlement.seat-tribute",

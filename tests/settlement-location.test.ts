@@ -43,7 +43,7 @@ const bare = (settlement: string) => {
     return rest;
 };
 
-function fixture(rows: any[], extra: any[] = []) {
+function fixture(rows: any[], extra: any[] = [], polityData: object = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "settlement-location-"));
     const notes: any[] = [
         { type: "place", subType: "region", shortcode: "vale", name: { full: "The Vale" } },
@@ -61,6 +61,7 @@ function fixture(rows: any[], extra: any[] = []) {
                 },
                 population: { actual: 10 },
                 territorial_population: { actual: 1000 },
+                ...polityData,
                 settlements: rows,
             },
         },
@@ -224,6 +225,12 @@ describe("settlement row shortcodes", () => {
             shortcode: "guild",
             name: { full: "The Guild" },
             data: {
+                governance: {
+                    ranks: [
+                        { level: 0, title: "Excluded", description: "Excluded" },
+                        { level: 1, title: "Member", description: "Member" },
+                    ],
+                },
                 population: { actual: 10 },
                 territorial_population: { actual: 100 },
                 settlements: [located("C", "fa", { polity: "The Guild" })],
@@ -239,6 +246,13 @@ describe("settlement row shortcodes", () => {
 });
 
 describe("settlement tribute links", () => {
+    const hold = {
+        type: "place",
+        subType: "site",
+        shortcode: "hold",
+        name: { full: "The Hold" },
+        data: { parents: ["place-vale"] },
+    };
     const castle = {
         type: "place",
         subType: "settlement",
@@ -265,6 +279,104 @@ describe("settlement tribute links", () => {
         expect(rule(findings, "settlement.tribute-to")).toEqual([]);
         expect(rule(findings, "settlement.tribute-cycle")).toEqual([]);
     });
+    it("accepts a site named by the row's polity seat", () => {
+        for (const seat of ["hold", "place-hold", { ref: "place-hold", secret: true }]) {
+            const { findings, published } = fixture(
+                [located("A", "fa", { tributeTo: "hold" })],
+                [hold],
+                { seat },
+            );
+            expect(rule(findings, "settlement.tribute-to")).toEqual([]);
+            expect(published).toBe("");
+        }
+    });
+    it("uses the row's polity rather than the containing list's seat", () => {
+        const other = {
+            type: "affiliation",
+            subType: "polity",
+            shortcode: "guild",
+            name: { full: "The Guild" },
+            data: {
+                governance: {
+                    ranks: [
+                        { level: 0, title: "Excluded", description: "Excluded" },
+                        { level: 1, title: "Member", description: "Member" },
+                    ],
+                },
+                seat: "hold",
+                population: { actual: 10 },
+            },
+        };
+        for (const polity of ["The Guild", "affiliation-guild"]) {
+            const { findings } = fixture(
+                [located("A", "fa", { polity, tributeTo: "hold" })],
+                [hold, other],
+                { seat: "vale" },
+            );
+            expect(rule(findings, "settlement.tribute-to")).toEqual([]);
+        }
+        const { findings } = fixture(
+            [located("A", "fa", { polity: "affiliation-guild", tributeTo: "hold" })],
+            [hold, { ...other, data: { ...other.data, seat: "vale" } }],
+            { seat: "hold" },
+        );
+        expect(rule(findings, "settlement.tribute-to").map((finding) => finding.severity)).toEqual([
+            "warning",
+        ]);
+    });
+    it("warns for an unrelated site or an unresolved polity", () => {
+        for (const [polity, seat] of [
+            ["The Council", "vale"],
+            ["Unknown Council", "hold"],
+        ]) {
+            const { findings } = fixture(
+                [located("A", "fa", { polity, tributeTo: "hold" })],
+                [hold],
+                { seat },
+            );
+            expect(
+                rule(findings, "settlement.tribute-to").map((finding) => finding.severity),
+            ).toEqual(["warning"]);
+        }
+    });
+    it("warns for a non-site or missing destination even when it is the polity seat", () => {
+        for (const target of ["vale", "nowhere"]) {
+            const { findings } = fixture([located("A", "fa", { tributeTo: target })], [], {
+                seat: target,
+            });
+            expect(
+                rule(findings, "settlement.tribute-to").map((finding) => finding.severity),
+            ).toEqual(["warning"]);
+        }
+    });
+    it("warns when the row's polity name is ambiguous", () => {
+        const { findings } = fixture(
+            [located("A", "fa", { tributeTo: "hold" })],
+            [
+                hold,
+                {
+                    type: "affiliation",
+                    subType: "polity",
+                    shortcode: "guild",
+                    name: { full: "The Council" },
+                    data: {
+                        governance: {
+                            ranks: [
+                                { level: 0, title: "Excluded", description: "Excluded" },
+                                { level: 1, title: "Member", description: "Member" },
+                            ],
+                        },
+                        seat: "hold",
+                        population: { actual: 10 },
+                    },
+                },
+            ],
+            { seat: "hold" },
+        );
+        expect(rule(findings, "settlement.tribute-to").map((finding) => finding.severity)).toEqual([
+            "warning",
+        ]);
+    });
     it("refuses a target that is no row of the list and no settlement note", () => {
         const { findings } = fixture([
             located("A", "fa", { tributeTo: "nowhere" }),
@@ -284,6 +396,12 @@ describe("settlement tribute links", () => {
             shortcode: "guild",
             name: { full: "The Guild" },
             data: {
+                governance: {
+                    ranks: [
+                        { level: 0, title: "Excluded", description: "Excluded" },
+                        { level: 1, title: "Member", description: "Member" },
+                    ],
+                },
                 population: { actual: 10 },
                 territorial_population: { actual: 100 },
                 settlements: [located("C", "fc", { polity: "The Guild" })],

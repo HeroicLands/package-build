@@ -952,12 +952,27 @@ export function checkSettlementTables(
             return;
         }
         if (!firstOf.has(target)) {
-            if (!(corpus.noteShortcodes.get(target) ?? []).some((node) => settlement(node.fm)))
+            const sourcePackage = fm.package ?? index.contentPackage;
+            const owner = corpus.nodes.get(corpus.context(row, sourcePackage).polity);
+            const place = corpus.resolve(target, "place", sourcePackage);
+            const ownerPackage = owner?.fm.package ?? sourcePackage;
+            const seat =
+                owner && !seatRowOf(owner.fm, ownerPackage) ?
+                    corpus.resolve(referenceValue(owner.fm.data?.seat), "place", ownerPackage)
+                :   undefined;
+            const siteSeat =
+                place?.fm.type === "place" &&
+                place.fm.subType === "site" &&
+                place.key === seat?.key;
+            if (
+                !siteSeat &&
+                !(corpus.noteShortcodes.get(target) ?? []).some((node) => settlement(node.fm))
+            )
                 report(
                     "settlement.tribute-to",
                     "settlement field",
                     [...at, "tributeTo"],
-                    `tributeTo ${target} names no other row of this list and no settlement note`,
+                    `tributeTo ${target} names no other row of this list, settlement note or site declared as its polity seat`,
                     "warning",
                 );
             return;
