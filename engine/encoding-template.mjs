@@ -95,6 +95,7 @@ export function templateProgram(data, options, fault) {
             "contextual-mappings",
             "y",
             "verse-marks",
+            "numerals",
         ],
         "rules",
     );
@@ -112,6 +113,11 @@ export function templateProgram(data, options, fault) {
         fault(
             "rules.word-separators",
             "An encoding with word-spaces: none writes no word spaces, so it states no word-separators",
+        );
+    if (rules.numerals !== undefined && (none || options.sounds === undefined))
+        fault(
+            "rules.numerals",
+            "Only an exact sound encoding declares rules.numerals; other encodings map any source text",
         );
     if (!none && options.sounds !== undefined) {
         const sound = soundProgram(data, options, fault);

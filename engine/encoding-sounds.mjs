@@ -41,6 +41,42 @@ function letter(text) {
     };
 }
 
+/**
+ * Read `rules.numerals`: the numeral characters beyond 0 to 9 that the encoding
+ * maps, such as `@` for ten in a script that counts in sixteens. Each is one
+ * character that is no letter, mark, digit, whitespace, hyphen, apostrophe or
+ * literal marker, and begins no standard punctuation row. `^` is the one
+ * standard source allowed, since its standard row reads only at line start.
+ * @returns {Set<string>}
+ */
+function numeralList(value, fault) {
+    if (value === undefined) return new Set();
+    if (!Array.isArray(value) || !value.length)
+        fault("rules.numerals", "rules.numerals is a nonempty list of numeral characters");
+    const standard = STANDARD_ROWS.map((row) =>
+        Array.isArray(row) ? row : [row.from, row.to, row.at],
+    );
+    for (const [index, numeral] of value.entries()) {
+        if (!scalar(numeral)) fault(`rules.numerals.${index}`, "A numeral is one character");
+        if (value.indexOf(numeral) !== index)
+            fault(`rules.numerals.${index}`, `List the numeral ${numeral} once each`);
+        if (/[\p{L}\p{M}\p{N}\s'’\-⟦⟧]/u.test(numeral))
+            fault(
+                `rules.numerals.${index}`,
+                `The numeral ${numeral} cannot be a letter, mark, digit, space, hyphen, apostrophe or literal marker`,
+            );
+        const row = standard.find(
+            ([from, , at]) => from.startsWith(numeral) && at !== "line-start",
+        );
+        if (row)
+            fault(
+                `rules.numerals.${index}`,
+                `The numeral ${numeral} would take the place of standard ${row[0]}`,
+            );
+    }
+    return new Set(value);
+}
+
 /** Compile one glyph choice per sound in the language's own declared inventory. */
 export function soundProgram(data, options, fault) {
     for (const key of ["vowels", "accepts"])
@@ -57,11 +93,12 @@ export function soundProgram(data, options, fault) {
             "An exact sound encoding needs its language's data.sounds.letters inventory",
         );
     for (const key of Object.keys(data.rules))
-        if (!["normalization", "matching", "roundTrip"].includes(key))
+        if (!["normalization", "matching", "roundTrip", "numerals"].includes(key))
             fault(
                 `rules.${key}`,
-                "Sound spellings, stress, case and separators follow the shared guide; state only normalization, matching and roundTrip",
+                "Sound spellings, stress, case and separators follow the shared guide; state only normalization, matching, roundTrip and numerals",
             );
+    const numerals = numeralList(data.rules.numerals, fault);
     const inventory = new Map(
         options.sounds.map((row) => {
             const sound = typeof row === "string" ? byRoman.get(row) : SHARED_SOUNDS[row.ipa];
@@ -105,12 +142,15 @@ export function soundProgram(data, options, fault) {
             );
         choices.set(roman, target);
     }
+    for (const numeral of numerals)
+        if (!Object.hasOwn(data.mappings, numeral))
+            fault(`mappings.${numeral}`, `Missing form for the numeral ${numeral}`);
     for (const [from, code] of Object.entries(data.mappings)) {
         const roman = from.toLowerCase();
-        if (!inventory.has(roman) && !/^(?:\d|#\d+)$/u.test(from))
+        if (!inventory.has(roman) && !numerals.has(from) && !/^(?:\d|#\d+)$/u.test(from))
             fault(
                 `mappings.${from}`,
-                "Map only declared guide sounds, their capital forms, digits, and ordinal forms such as #6",
+                "Map only declared guide sounds, their capital forms, digits, numerals declared under rules.numerals, and ordinal forms such as #6",
             );
         const to = resolve(from, code);
         if (/[\u{E0100}-\u{E01EF}]/u.test(to) && !shared.has(to))

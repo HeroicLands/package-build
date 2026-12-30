@@ -73,12 +73,64 @@ Existing capital glyphs remain readable; a supplied capital mapping retains
 its Roman case. Other capital input selects the same sound's ordinary form.
 Mappings for digits may also select font glyphs.
 
+### Extra numerals
+
+A script can count in a base above ten. Its Roman text then needs numerals
+beyond 0 to 9. A sound encoding lists those characters under
+`rules.numerals` and maps each one to one glyph code. The code resolves to one
+Unicode scalar, like a sound's form. A script that counts in sixteens writes
+ten to fifteen as `@`, `#`, `$`, `%`, `^` and `&`:
+
+```yaml
+data:
+  language: example
+  font: example-face
+  mappings:
+    a: LETTER_A
+    i: LETTER_I
+    ai: SOUND_AI
+    "0": DIGIT_0
+    # … the digits 1 to 9 …
+    "@": DIGIT_10
+    "#": DIGIT_11
+    $: DIGIT_12
+    "%": DIGIT_13
+    ^: DIGIT_14
+    "&": DIGIT_15
+  rules:
+    normalization: NFC
+    matching: longest-first
+    roundTrip: exact
+    numerals: ["@", "#", $, "%", ^, "&"]
+```
+
+Each listed numeral needs a mapping, and a mapped character outside the list is
+an error. Numeral rows keep the checks on sound rows. Their outputs are
+distinct from every other row's output. They cannot use a sound's shared
+invisible character, standard punctuation or a structural control. A numeral is
+one character. It is no letter, mark, digit, whitespace, hyphen, apostrophe or
+literal marker. It cannot begin a standard punctuation row such as `.`, `/` or
+`{`.
+
+Two of the characters already have a meaning, and that meaning wins where it
+applies:
+
+- `#` followed by digits in a name span is the ordinal notation, so `#6` is
+  still the ordinal 6. A `#` with no digits after it is the numeral. Outside a
+  name span, `#6` is the numeral `#` followed by the digit 6, unless the
+  encoding maps `#6` itself.
+- `^` at the start of a line, or after another opening `^`, is the standard
+  indentation row U+E0104. A `^` anywhere else is the numeral.
+
+Only an exact sound encoding states `rules.numerals`. A logographic encoding
+maps any source text it needs directly.
+
 ### Executable rules
 
-Sound encodings use only `normalization: NFC`, `matching: longest-first` and
-optional `roundTrip: exact`, which is the default. They omit `accepts`,
-`vowels` and additional rule blocks. Their spellings, groups, marks and
-separators all follow the shared guide.
+Sound encodings use only `normalization: NFC`, `matching: longest-first`,
+optional `roundTrip: exact`, which is the default, and optional
+`rules.numerals`. They omit `accepts`, `vowels` and additional rule blocks.
+Their spellings, groups, marks and separators all follow the shared guide.
 
 The encoder reads the longest **global guide token first**, then checks the
 language's subset. Omitting /aɪ/ refuses `ai`; it does not reinterpret it as
