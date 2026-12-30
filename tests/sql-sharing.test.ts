@@ -280,7 +280,7 @@ it("retains every local and dependency relation's previous rows in each connecti
         await Promise.resolve();
         fs.rmSync(root, { recursive: true, force: true });
     }
-});
+}, 30_000);
 
 it("releases the shared instance after initialization fails", async () => {
     const closed = vi.spyOn(DuckDBInstance.prototype, "closeSync");

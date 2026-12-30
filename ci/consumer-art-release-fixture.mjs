@@ -80,14 +80,21 @@ const release = {
 const svg =
     '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="red"/></svg>';
 const master = (extra) =>
-    writeSvgProvenance(svg, {
-        subject: "person-figure",
-        creator: ["Fixture artist", "Fixture credit"],
-        rights: "Fixture terms",
-        license: "CC0-1.0",
-        prompt: "private fixture sentinel",
-        ...extra,
-    }).bytes;
+    Buffer.from(
+        writeSvgProvenance(svg, {
+            address: "fixture-none-image-master",
+            subject: "person-figure",
+            creator: ["Fixture artist", "Fixture credit"],
+            rights: "Fixture terms",
+            license: "CC0-1.0",
+            prompt: "private fixture sentinel",
+            ...extra,
+        })
+            .bytes.toString("utf8")
+            .replace(/\s*<hl:address>[^<]*<\/hl:address>/u, extra.address ? "$&" : "")
+            .replace(/\s*<dc:identifier>[^<]*<\/dc:identifier>/u, extra.address ? "$&" : ""),
+        "utf8",
+    );
 const portraitPath = "assets/masters/non-ai/icons/portrait.svg";
 const members = () => ({
     "CATALOG.md": Buffer.from("Synthetic picture catalog.\n"),

@@ -9,7 +9,10 @@ import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import { spawnSync } from "node:child_process";
-import { writeSvgProvenance } from "@heroiclands/package-build/engine/art-provenance";
+import {
+    readSvgProvenance,
+    writeSvgProvenance,
+} from "@heroiclands/package-build/engine/art-provenance";
 
 assert.ok(process.env.GITHUB_ACTIONS === "true" || process.env.GITEA_ACTIONS === "true");
 const { phase, urls } = JSON.parse(fs.readFileSync(process.env.ART_RELEASE_PROOF_NETWORK, "utf8"));
@@ -46,16 +49,14 @@ if (fault === "credits") art.asset.attribution = ["Wrong credit"];
 if (fault === "alternative") ai.asset.nonAiAlternative = null;
 fs.writeFileSync(index, rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
 const image = path.join("build/stage", art.asset.path);
-if (fault === "rights")
-    fs.writeFileSync(
-        image,
-        writeSvgProvenance(fs.readFileSync(image), { rights: "Wrong terms" }).bytes,
-    );
+const mutateDerivative = (fields) => {
+    const bytes = fs.readFileSync(image);
+    const address = readSvgProvenance(bytes).record.address;
+    return writeSvgProvenance(bytes, { address, ...fields }).bytes;
+};
+if (fault === "rights") fs.writeFileSync(image, mutateDerivative({ rights: "Wrong terms" }));
 if (fault === "private-derivative")
-    fs.writeFileSync(
-        image,
-        writeSvgProvenance(fs.readFileSync(image), { prompt: "private fixture sentinel" }).bytes,
-    );
+    fs.writeFileSync(image, mutateDerivative({ prompt: "private fixture sentinel" }));
 if (fault === "ai-stage") {
     const target = path.join("build/stage", ai.asset.path);
     fs.mkdirSync(path.dirname(target), { recursive: true });
