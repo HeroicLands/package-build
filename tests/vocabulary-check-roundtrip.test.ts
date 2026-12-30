@@ -419,12 +419,15 @@ const FIXTURES: Record<string, { fm: () => any; covers: string[] }> = {
         }),
     },
     "doc:concepts": {
-        covers: ["concepts"],
+        covers: ["concepts", "core"],
         fm: () => ({
             type: "doc",
             subType: "reference",
             shortcode: "coreconcepts",
-            data: { concepts: [{ id: "see-verb", gloss: "to see", group: "senses" }] },
+            data: {
+                concepts: [{ id: "see-verb", gloss: "to see", group: "senses" }],
+                core: false,
+            },
         }),
     },
     "doc:script": {

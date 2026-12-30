@@ -193,7 +193,7 @@ import {
 } from "./settlement-terms.mjs";
 import { SITES_FIELD, SITE_TYPES, SITE_CONDITIONS } from "./site-terms.mjs";
 import { checkSiteTables } from "./site-tables.mjs";
-import { checkConceptList, checkCoreFlag } from "./core-vocabulary.mjs";
+import { checkConceptList, checkConceptListCore, checkCoreFlag } from "./core-vocabulary.mjs";
 import { METRE_KINDS, checkMetresField } from "./metre-declaration.mjs";
 import { checkLanguageEmphasis, checkScriptField } from "./script-emphasis.mjs";
 import {
@@ -899,6 +899,24 @@ const CONCEPTS_FIELD = Object.freeze({
     }),
     describe:
         "The concepts of a core vocabulary, in the order the report lists them. See " +
+        "[the core vocabulary](format-details.md#the-core-vocabulary).",
+});
+
+/**
+ * A `doc` note's `data.core`: whether its concept list is core vocabulary.
+ * {@link checkConceptListCore} checks where it sits.
+ *
+ * @type {DataFieldSpec}
+ */
+const CONCEPTS_CORE_FIELD = Object.freeze({
+    name: "core",
+    kind: "boolean",
+    shape: "`true` or `false`",
+    check: checkConceptListCore,
+    describe:
+        "Whether the note's `data.concepts` list is core vocabulary: `false` leaves it out of " +
+        "the `package-build core` report, and a word may still name its ids. A list is core " +
+        "where unstated. Only beside `data.concepts`. See " +
         "[the core vocabulary](format-details.md#the-core-vocabulary).",
 });
 
@@ -3020,6 +3038,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                 },
             },
             CONCEPTS_FIELD,
+            CONCEPTS_CORE_FIELD,
             POST_DATE_FIELD,
             POST_AUTHOR_FIELD,
             {

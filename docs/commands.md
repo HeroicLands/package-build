@@ -4474,8 +4474,8 @@ not change the exit status.
 
 **EXIT STATUS**
 
-1 if the content index could not be built for any note, no note states
-`data.concepts`, or `--language` names no language note, each reported as a
+1 if the content index could not be built for any note, no note states core
+concepts in `data.concepts`, or `--language` names no language note, each reported as a
 finding. Otherwise 0.
 
 **EXAMPLES**

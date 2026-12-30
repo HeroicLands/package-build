@@ -59,7 +59,11 @@ export const NOTE_FIELD_RULES = ownedBy(PIPELINE_STAGES, [
     },
     {
         code: "concept.core-flag-subtype",
-        description: "Only a language skill note states `data.core`.",
+        description: "On a skill, only a language note states `data.core`.",
+    },
+    {
+        code: "concept.core-flag-list",
+        description: "A `doc` note states `data.core` only beside `data.concepts`.",
     },
     {
         code: "script.emphasis-subtype",

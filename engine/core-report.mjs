@@ -8,7 +8,8 @@
  * The core report: for each language that must cover the core vocabulary, the
  * concepts of the list it has no word for.
  *
- * The list is the `data.concepts` of the package's `doc` notes. A language
+ * The list is the `data.concepts` of the package's `doc` notes, leaving out
+ * the list of a note that states `data.core: false`. A language
  * must cover it where it states `data.core: true`. A word covers every
  * concept its `concept` names, and a language reads the words of its
  * `data.family` chain as its own, with the nearest definition of each form and class
@@ -34,7 +35,8 @@ const nameOf = (record) =>
 
 /**
  * The concept list the records state, in record then authored order. An id
- * another list repeats keeps its first place.
+ * another list repeats keeps its first place. A record that states
+ * `data.core: false` adds nothing.
  *
  * @param {Iterable<Record<string, any>>} records - Index records.
  * @returns {Array<{id: string, gloss: string, group: string}>} The concepts.
@@ -44,7 +46,7 @@ function conceptsOf(records) {
     const seen = new Set();
     for (const record of records) {
         const list = record?.data?.concepts;
-        if (!Array.isArray(list)) continue;
+        if (!Array.isArray(list) || record.data.core === false) continue;
         for (const entry of list) {
             if (
                 !isMap(entry) ||
@@ -83,7 +85,8 @@ export function coreReport(records, { language } = {}) {
     if (!concepts.length)
         return {
             about: "concepts",
-            problem: "no note states `data.concepts`, so there is no core vocabulary to cover",
+            problem:
+                "no note states core concepts in `data.concepts`, so there is no core vocabulary to cover",
         };
     const languages = all.filter(isLanguageRecord);
     let chosen;

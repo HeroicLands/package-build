@@ -144,6 +144,7 @@ describe("the core vocabulary's keys", () => {
             "concepts",
         );
         expect(dataFields("skill").map((field: { name: string }) => field.name)).toContain("core");
+        expect(dataFields("doc").map((field: { name: string }) => field.name)).toContain("core");
         expect(WORD_KEYS).toContain("concept");
     });
 
@@ -275,6 +276,93 @@ describe("`data.core`", () => {
         const { findings } = tree({ ...FULL, "Skills/Younger.md": text });
         expect(findings).toHaveLength(1);
         expect(at(text, findings[0]).startsWith("yes please")).toBe(true);
+    });
+});
+
+/** A concept list that is not core vocabulary: two place concepts. */
+const PLACES = [
+    "---",
+    "shortcode: placeconcepts",
+    "name: {full: Place concepts}",
+    "type: doc",
+    "subType: reference",
+    "data:",
+    "  core: false",
+    "  concepts:",
+    "    - {id: ford, gloss: a ford, group: places}",
+    "    - {id: hill, gloss: a hill, group: places}",
+    "---",
+    "",
+    "The place words a name draws on.",
+    "",
+].join("\n");
+
+describe("a concept list that is not core", () => {
+    const ford = ELDER.replace(
+        "{form: tul, class: n, field: Life, gloss: a hearth}",
+        "{form: tul, class: n, field: Life, gloss: a ford, concept: ford}",
+    );
+    const notes = { ...FULL, "Docs/Places.md": PLACES, "Skills/Elder.md": ford };
+
+    it("lints clean, and a word may name its ids", () => {
+        expect(tree(notes).findings).toEqual([]);
+    });
+
+    it("still refuses an id a word misspells, offering the list's id", () => {
+        const text = ford.replace("concept: ford", "concept: fordd");
+        const { findings } = tree({ ...notes, "Skills/Elder.md": text });
+        expect(findings).toHaveLength(1);
+        expect(findings[0].message).toBe("`fordd` is not a core concept; did you mean `ford`?");
+    });
+
+    it("still refuses an id the core list also states", () => {
+        const text = PLACES.replace("id: hill,", "id: head,");
+        const { findings } = tree({ ...notes, "Docs/Places.md": text });
+        expect(findings.length).toBeGreaterThan(0);
+        expect(findings[0].message).toMatch(/`head` is also stated by/);
+    });
+
+    it("is left out of the core report", () => {
+        const report: any = coreReport(tree(notes).records);
+        expect(report.concepts).toBe(8);
+        const younger = report.languages.find((one: any) => one.name === "Younger");
+        expect(younger.total).toBe(8);
+        expect(younger.covered).toBe(6);
+        expect(younger.missing.map((group: any) => group.group)).not.toContain("places");
+    });
+
+    it("counts a `core: true` list as core", () => {
+        const text = PLACES.replace("core: false", "core: true");
+        const report: any = coreReport(tree({ ...notes, "Docs/Places.md": text }).records);
+        expect(report.concepts).toBe(10);
+    });
+
+    it("names the problem when every list is not core", () => {
+        const { records } = tree({ "Docs/Places.md": PLACES, "Skills/Lonely.md": LONELY });
+        expect((coreReport(records) as any).problem).toMatch(
+            /no note states core concepts in `data.concepts`/,
+        );
+    });
+
+    it("refuses `data.core` on a doc note that states no concepts, at the key", () => {
+        const text = [
+            "---",
+            "shortcode: placeguide",
+            "name: {full: Place guide}",
+            "type: doc",
+            "subType: reference",
+            "data:",
+            "  core: false",
+            "---",
+            "",
+            "A guide.",
+            "",
+        ].join("\n");
+        const { findings } = tree({ ...FULL, "Docs/Guide.md": text });
+        expect(findings).toHaveLength(1);
+        expect(findings[0].severity).toBe("error");
+        expect(findings[0].rule).toBe("concept.core-flag-list");
+        expect(at(text, findings[0]).startsWith("core")).toBe(true);
     });
 });
 
@@ -466,7 +554,9 @@ describe("the core report", () => {
             /`Nowhere` is no language note/,
         );
         const bare = tree({ "Skills/Lonely.md": LONELY }).records;
-        expect((coreReport(bare) as any).problem).toMatch(/no note states `data.concepts`/);
+        expect((coreReport(bare) as any).problem).toMatch(
+            /no note states core concepts in `data.concepts`/,
+        );
     });
 
     it("prints the missing concepts by group with counts", () => {

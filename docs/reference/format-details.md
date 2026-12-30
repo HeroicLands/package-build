@@ -8184,6 +8184,7 @@ measure each language against them from data. Three keys carry it:
 | ---------------------- | --------------- | -------------------------------------------------------------------------------------- |
 | `data.concepts`        | a `doc` note    | The concept list: `{ id, gloss, group }` entries, in the order the report lists them   |
 | `data.core`            | a language note | `true` where the language must cover the list; the report lists these languages        |
+| `data.core`            | a `doc` note    | `false` where the note's list is not core vocabulary; the report leaves it out         |
 | `data.words[].concept` | a word          | The id of the concept the word serves, or a list of ids for a word that serves several |
 
 ```yaml
@@ -8205,7 +8206,8 @@ The lint holds each to what it means, each finding located at the key at fault:
 - a concept's `id` is lowercase letters, digits and `-`, stated once in its list
   and by one note of the package;
 - a concept's `gloss` and `group` are not blank;
-- `data.core` is stated on a language note only;
+- `data.core` is stated on a language note, or on a `doc` note that states
+  `data.concepts`;
 - a word's `concept` names entries of a concept list, each once. An id no list
   declares is an error at the id, with the nearest declared id offered when one
   is near: `` `smel-noun` is not a core concept; did you mean `smell-noun`? ``.
@@ -8224,6 +8226,11 @@ A `form` may contain several words. Its `gloss` records the expression's
 meaning, `built` may name its existing pieces, and `concept` may name every
 concept those senses support. The report counts declared ids; it does not
 prove an expression's meaning or infer coverage from grammar or untagged prose.
+
+A `doc` note may state concepts that are not core vocabulary, such as a
+setting's place words. It states `data.core: false` beside its `data.concepts`.
+The report leaves that list out. A word may still name its ids, and an id is
+still unique across every list of the package.
 
 `package-build core` measures only language notes that state `data.core: true`.
 It ends with `Not covered (no data.core): …`, naming the other language notes
@@ -10267,6 +10274,7 @@ did not foresee. Holes found in play are fixed in the scenario itself.
 | `tables[].rows[].ref`                             | `string`, required                                                                             | An origin key for `origin`, or an occupation key in the selected culture for `household` and `occupation`.                                                                                                                                                             |
 | `tables[].rows[].weight`                          | positive whole number                                                                          | Required with `die` and forbidden without it. The sum of the weights must equal `die`.                                                                                                                                                                                 |
 | `concepts`                                        | list of `{ id, gloss, group }`                                                                 | A core vocabulary's concept list, any subType. See [the core vocabulary](#the-core-vocabulary)                                                                                                                                                                         |
+| `core`                                            | `boolean`                                                                                      | `false` where the note's `concepts` list is not core vocabulary; only beside `concepts`. See [the core vocabulary](#the-core-vocabulary)                                                                                                                               |
 | `date`                                            | `YYYY-MM-DD`                                                                                   | `post` only, and required there: the day the post was published                                                                                                                                                                                                        |
 | `author`                                          | string                                                                                         | `post` only: who wrote the post; a post naming none carries the site's byline, the first entry of `authors`                                                                                                                                                            |
 | `concepts[].id`                                   | string                                                                                         | Required: lowercase letters, digits and `-`, unique in the package                                                                                                                                                                                                     |
