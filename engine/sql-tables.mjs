@@ -2233,6 +2233,17 @@ export async function generatedSectionsFor(
         const text = joinSections([lists, views.get(file)]);
         if (text) sections.set(file, text);
     }
+    // An adventure's views are placed under its own headings, as the
+    // settlement tables are. Imported here for the cycle reason the derived
+    // sections are: the views read the note vocabulary.
+    const { adventureViewSections } = await import("./adventure-views.mjs");
+    for (const [file, placed] of adventureViewSections(notes, {
+        fileOf,
+        foreignIndex,
+        config,
+        only,
+    }))
+        declared.set(file, [...(declared.get(file) ?? []), ...placed]);
     // Automatic sections follow their source's audience even in a Foundry
     // corpus containing both public and private packs. Explicit SQL keeps
     // the database audience the caller requested.

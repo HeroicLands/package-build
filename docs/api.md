@@ -3734,6 +3734,7 @@ one of them a status:
 | `engine/adventure-lint`                   | internal  |
 | `engine/adventure-report`                 | internal  |
 | `engine/adventure-terms`                  | internal  |
+| `engine/adventure-views`                  | internal  |
 | `engine/anchored-sections`                | internal  |
 | `engine/anchors`                          | internal  |
 | `engine/appearance-features`              | internal  |

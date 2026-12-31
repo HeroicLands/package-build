@@ -31,7 +31,7 @@ name:
 type: scenario
 subType: adventure
 description: One sentence that would sell this adventure to a game master.
-tags: [gm] # marks the note as GM material; add the package's own tags
+tags: [gm] # marks the note as GM material and gives it every generated view; add the package's own tags
 data:
   # No key here has to be written: an outline may hold only the adventure
   # scene's cast. A scene that is written carries an id.
@@ -226,9 +226,9 @@ How to use this template
 
 ## At a glance
 
-**Goal.** The question the adventure scene's first objective names.
+<!-- The build adds Where and when, Objectives and Requires here, from the adventure scene SX. Write Where and when yourself only when SX has no environment and no start location. -->
 
-**Where and when.** Place and season, in a phrase.
+**Goal.** The question the adventure scene's first objective names.
 
 **The truth.** What is really going on. 100 words at most.
 
@@ -263,12 +263,7 @@ How to use this template
 
 **Strong in social.** What to add when the party has two or more above the design: opposition, clock steps, or advantages the climax needs.
 
-<!-- One row for every middle scene, puzzle and the climax. -->
-
-| Obstacle        | Leans on                 | Without it                  |
-| --------------- | ------------------------ | --------------------------- |
-| S1 Scene title  | capability or capability | What happens, and its price |
-| SC Climax title | capability or capability | What happens, and its price |
+<!-- The build adds the obstacle table here, from each scene's obstacles, leans and without. -->
 
 ## Time budget
 
@@ -304,13 +299,7 @@ How to use this template
 
 ### Clock
 
-<!-- The same steps as the SX scene's clock. Three to six. The clock is a plan the GM may speed up, slow down, skip steps of or reorder. Its steps say what happens as pressure rises, not when. Players see a countdown's public deadlines, and the antagonist's steps only through their signs. -->
-
-| Step | What happens | Sign the players see |
-| ---- | ------------ | -------------------- |
-| 1    |              |                      |
-| 2    |              |                      |
-| 3    |              |                      |
+<!-- The build adds the clock table here, from the SX scene's clock. Three to six steps. The clock is a plan the GM may speed up, slow down, skip steps of or reorder. Its steps say what happens as pressure rises, not when. Players see a countdown's public deadlines, and the antagonist's steps only through their signs. -->
 
 **Advances.** What moves the clock: in-world time, a time price, or both.
 
@@ -320,29 +309,23 @@ How to use this template
 
 <!--
 R entries are what the players need to learn. T entries are twists.
-Each clue is an observation, never a conclusion: "- **C1** (S0) What is seen, heard or found."
-Three clues or more for each entry, in three different scenes.
+Each clue is an observation, never a conclusion. Three clues or more for each entry, in three different scenes.
 In the front matter, R1 is an objective, and a prerequisite whose ref is "#R1" marks the scene that needs it.
 T1 is an obstacle of kind twist, and each clue is a reward whose ref names its entry.
+The build adds the revelation map and the clue index here, from those rewards.
 -->
 
 ### R1 · What the players need to learn
 
-- **C1** (S0) Observation.
-- **C2** (S1) Observation.
-- **C3** (S3) Observation.
+What the GM needs to know about it, beyond its clues.
 
 ### T1 · What would change their minds
-
-- **C4** (S0) Observation.
-- **C5** (S1) Observation.
-- **C6** (S2) Observation.
 
 **Changes.** What this changes about the players' choice.
 
 ## Opening
 
-<!-- A scene's objectives come from its front matter and show as an Objectives line on its card. Objectives with visibility player make up the list players see. -->
+<!-- The build adds Objectives, Needs, Obstacles, Gives, Maps, Clock and Random encounters lines under each card heading, from the scene's front matter. Objectives with visibility player make up the Player objectives list. -->
 
 ### S0 · Opening title
 
@@ -476,13 +459,11 @@ Avoid using "Too easy" to cancel a clever plan.
 
 **World changes.** What is different afterwards.
 
-**Rewards.** What the heroes gain.
-
-**Loose threads.** Hooks for later adventures.
+<!-- The build adds Rewards and Loose threads here, from the climax's rewards, and At any point from the SX scene's. -->
 
 ## Cast
 
-<!-- Seven cards at most for each session. Only people who appear. A card may name a role with no being note, as ### N2 · The senior grain factor. -->
+<!-- The build adds the cast roster here. Seven cards at most for each session. Only people who appear. A card may name a role with no being note, as ### N2 · The senior grain factor. -->
 
 ### N1 · [[being-shortcode|Name]], role
 
@@ -500,7 +481,7 @@ Avoid using "Too easy" to cancel a clever plan.
 
 ## Places
 
-<!-- Recommended for the site shape. Otherwise optional. Delete if unused. -->
+<!-- Recommended for the site shape. Otherwise optional. Delete if unused. The build adds the SX scene's maps here, and each keyed area's random encounters under its card. -->
 
 ### P1 · Place title
 

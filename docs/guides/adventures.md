@@ -181,14 +181,14 @@ Work from the conflict outward and write the hook late. Writing in reading order
 
 ## The template, section by section
 
-Every section is optional. A section the adventure has works best in this order, under the heading shown. The report reads these headings, and nothing breaks when one differs. Limits are upper bounds.
+Every section is optional. A section the adventure has works best in this order, under the heading shown. The report reads these headings, and the build places its [generated views](#generated-views) under them. Nothing breaks when one differs. Limits are upper bounds.
 
 ### At a glance
 
 One page that lets a GM start. It must be enough to begin play if nothing else has been read.
 
 - **Goal.** The question named by the adventure scene's first objective, repeated for the reader. It names what is at stake. It does not say how to win.
-- **Where and when.** Place and season, in a phrase.
+- **Where and when.** Place and season, in a phrase. The build writes this line from the adventure scene's `environment` and its `start` location. Write it yourself only when the front matter holds neither.
 - **The truth.** 100 words at most.
 - **Likely course.** Five sentences at most. A forecast, never a script. It must not depend on any one hero choice.
 - **Essentials.** Exactly three things that must stay true for this to remain the same adventure. Everything else may be moved, merged or dropped by the GM.
@@ -206,7 +206,7 @@ The counts themselves are in `data.party.assumes`. The body says what to change 
 - **Short on X.** One line for each capability in `data.party.assumes`. It says what help to supply when the party has fewer proficient characters than the design.
 - **Strong in X.** One line for each capability in `data.party.assumes`. It says what to add when the party has two or more above the design: opposition, clock steps, or advantages the climax needs.
 - **Strong in X.** for a capability the design assumed at 0, only where a strong party would break a scene.
-- An obstacle table with one row per middle scene, puzzle and climax: what the obstacle leans on, and what happens without it. The scene's `leans` and each obstacle's `without` hold the same facts in the front matter.
+- An obstacle table with one row per obstacle: what its scene leans on, and what happens without it. The build writes it from each scene's `leans` and each obstacle's `without`, so the body does not repeat it.
 
 ### Time budget
 
@@ -226,13 +226,13 @@ Three hooks that pull on different motives: duty, gain and something personal. E
 - **Has.** People, places, tools and leverage. Anything the antagonist uses later must be listed here.
 - **Will not.** The line they will not cross, or what makes them stop. This gives players something to exploit and keeps the GM consistent.
 - **When interfered with.** A default reaction.
-- **Clock.** Three to six steps. Each has a sign the players would see. State when the clock advances and what happens if it runs out. The steps are in the adventure scene's `clock`, each with its `event` and `sign`.
+- **Clock.** Three to six steps. Each has a sign the players would see. State when the clock advances and what happens if it runs out. The steps are in the adventure scene's `clock`, each with its `event` and `sign`. The build tables them under the **Clock** heading, so the body writes only **Advances.** and **If it runs out.**
 
 ### Revelations
 
 - `R` entries are what the players need to learn to reach the climax. Keep to two or three for each session of length. In the front matter, each is an objective with its `R` id, and its `name` states it, as "Learn who cut the count". A prerequisite whose `ref` is `"#R1"` marks the scene that needs it.
 - `T` entries are twists. Each has a **Changes.** line saying what it changes about the players' choice. In the front matter, each is an obstacle of kind `twist` with its `T` id, on the scene where it lands. Its `text` states the twist and what it changes.
-- Each entry lists its clues: the ID, the scene that gives it, and the observation. In the front matter, each clue is a reward with its `C` id on that scene, and its `ref` names the revelation, as `ref: "#R1"`.
+- Each entry has its clues. In the front matter, each clue is a reward with its `C` id on the scene that gives it, and its `ref` names the revelation, as `ref: "#R1"`. The build lists every entry's clues by scene under the **Revelations** heading, so the body does not list them again.
 
 ### Opening, Scenes, Climax
 
@@ -335,7 +335,7 @@ A table of three rows: Stalled, Too easy, Too hard. See [Contingencies and the o
 
 ### Outcomes
 
-**Success.**, **Mixed.**, **Failure.**, **Walked away.**, **World changes.**, **Rewards.** and **Loose threads.** Loose threads are hooks for later adventures. In the front matter, both are the climax's `rewards`: a reward for an ending other than success has a `condition`, and a loose thread's `ref` names the next adventure.
+**Success.**, **Mixed.**, **Failure.**, **Walked away.** and **World changes.** The rewards and the loose threads are the climax's `rewards`. Loose threads are hooks for later adventures. A reward for an ending other than success has a `condition`, and a loose thread's `ref` names the next adventure. The build writes the **Rewards.** and **Loose threads.** lines from them.
 
 ### Cast
 
@@ -373,6 +373,40 @@ Absent until the adventure is first run at a table. It records each run: the dat
 The last section. It links the notes the adventure draws on: its places, its people's being notes, its factions and its handouts. A handout the party gains is a reward naming the handout note, on the scene that gives it.
 
 **Handouts.** A handout is a note of its own: a `lore` note with `subType: handout`, tagged `printable`, in the handouts pack folder. Store it beside the adventure. The adventure names it as a reward whose `ref` is the handout note, on the scene or objective that gives it, as `{ref: lore-wardens-letter, text: The letter the warden carries}`. The body may also link the handout with a wikilink where the GM hands it over. The players read the handout note; the reward's `text` stays GM-facing. `data.lore` is deprecated, and a handout is never listed there.
+
+## Generated views
+
+The build writes some parts of an adventure from its front matter, so each fact is written once. A generated view is a short block of lines or a table. The build places it directly under the heading it belongs to, before the prose. The build changes nothing in the note's file, and it leaves each heading as written.
+
+A view appears only when the front matter holds its data. An adventure that is only an idea gets no view. A view gives no advice and makes no check. The `package-build adventures` report does that, on request.
+
+| Heading                     | View                                                                  | Built from                                                                                                                      |
+| --------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| At a glance                 | **Where and when.**                                                   | The adventure scene's `environment`, with its `region` and `when`, and its locations with role `start`                          |
+| At a glance                 | **Objectives.**                                                       | The adventure scene's `objectives`, each with who sees it                                                                       |
+| At a glance                 | **Requires.**                                                         | The adventure scene's `prerequisites`, then the opening's                                                                       |
+| Party fit                   | Obstacle table                                                        | Each planned obstacle, with its scene's `leans` and its own `without`. The adventure scene's obstacles come first, as Any scene |
+| Clock                       | Clock table                                                           | The adventure scene's `clock`, with each step's `day` and `time`                                                                |
+| Revelations                 | **Revelation map.**                                                   | Each entry a reward names as `#id`, the scenes whose prerequisites name it or where a twist lands, and its clues by scene       |
+| Revelations                 | **Clue index.**                                                       | Every reward whose `ref` is `#id`, grouped by the scene that gives it                                                           |
+| A scene's card              | **Objectives.**, **Needs.**, **Obstacles.**, **Gives.** and **Maps.** | The scene's own lists. An obstacle's cast is listed under it, with each entry's name, role and count                            |
+| A scene's card              | **Clock.**                                                            | The scene's own `clock`                                                                                                         |
+| A scene's or an area's card | **Random encounters.**                                                | Each obstacle with `odds` that applies to that scene or keyed area                                                              |
+| Outcomes                    | **Rewards.**, **Loose threads.** and **At any point.**                | The climax's `rewards`, a loose thread being one whose `ref` names a scenario, then the adventure scene's `rewards`             |
+| Handouts                    | Handout list                                                          | Each reward whose `ref` names a handout note, with the scene that gives it                                                      |
+| Cast                        | Cast roster                                                           | Every cast entry of every scene and obstacle, each once, with its role, count and scenes                                        |
+| Places                      | **Maps.**                                                             | The adventure scene's `maps`                                                                                                    |
+| Player objectives           | Objective list                                                        | Each objective whose `visibility` holds `player`                                                                                |
+
+A scene's card is its `### <id> · <title>` heading, and a keyed area's card is its `### P1 · <title>` heading. The build finds every other heading by its words, in any case. It looks only at level two or above, except for **Clock**, which may sit at level three under the antagonist. A deeper heading with the same words, such as a Clock inside a scene card, keeps its own text. When the body lacks a view's heading, the build adds the view at the end of the note, under that heading. An outline that holds only front matter therefore still shows its views.
+
+The **Needs.** line names the scenes that give what a prerequisite names. For a prerequisite whose `ref` is `"#R1"` on S4, it reads "It is rewarded in S1, S2 and S3." The line is a hint, as the prerequisite is.
+
+A `ref` naming a note that the output publishes prints as a link with the note's name. Any other `ref` prints as the entry's words. A `#id` prints as the id and the words of the entry it names.
+
+Every view is for the GM, except **Player objectives**. That list shows each objective whose `visibility` holds `player`, with its `name` and `notes`. An objective without a `name` shows the note its `ref` names. The list never shows `gmnotes`. When the body has no Player objectives heading, the list opens a page of its own in the Foundry journal, which the GM can show to the players. A handout is its own note, which the players read.
+
+An adventure tagged `gm` is published only to the GM's outputs, and it gets every view. An adventure without the tag is published to players: on the website, in the Foundry journal and in the book. Such an adventure gets only the Player objectives list, so no GM view reaches a player. Tag an adventure `gm` to give it the GM views.
 
 ## Techniques and cautions
 

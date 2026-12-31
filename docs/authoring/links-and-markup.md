@@ -1700,6 +1700,15 @@ fields it reads.
 What each realm strikes or accepts, and the par a game master starts from.
 ```
 
+An adventure note is given its views in the same way. The build reads the
+note's `data.scenes` and places each view directly under the heading it
+belongs to, such as **At a glance**, **Party fit** or a scene's
+`### S1 · Title` card. It leaves the heading as you wrote it, and it adds a
+heading of its own only for a view whose heading the note lacks. A note with
+no scenes is given no view. The
+[Adventure Authoring Guide](../guides/adventures.md#generated-views) lists
+every view and what it reads.
+
 ### Sections the build adds about events
 
 A note's events are listed for you on the notes they concern: a place gets a **Chronology** of what happened there or in a place below it, and of what reached those places, a being, affiliation or people the **Events** it took part in, an affiliation, place or people the **Accounts** it gives, and a note holding events **What followed** them and the **Dated events** it declares. Each is a section appended after everything you wrote, with a fixed anchor — `chronology`, `events`, `accounts`, `followed`, `datedevents` — and it appears only where it has something to list. An event described in a generated account appears there with its role instead of repeating in Events. A world page also lists world-depth events as context. Each lists the date first, written in the setting's calendar, followed by what happened; a Chronology adds a **Felt here** column only where some event is felt in the place, and a PDF book prints it across the full page width.

@@ -160,6 +160,7 @@ import { scanFigures } from "./content-figures.mjs";
 import { scanHeadingAttributes } from "./heading-attributes.mjs";
 import { eventNoteIndex } from "./event-fields.mjs";
 import { derivedSections } from "./derived-sections.mjs";
+import { adventureViewSections } from "./adventure-views.mjs";
 import { officeBodyKey, officeHolders } from "./office-holders.mjs";
 import { inheritDistrictGovernments } from "./holdings.mjs";
 import { computeYields, measureLookup } from "./measures.mjs";
@@ -3091,6 +3092,10 @@ export function emitContentIndex({ contentBase, outDir, config, publication, che
                 includeGm: true,
                 foreignIndex: loadForeignIndexes(resolved, [contentPackage]).index,
                 foreignStubs: loadForeignIndexes(resolved, [contentPackage]).stubs,
+            }).size > 0 ||
+            adventureViewSections(notes, {
+                fileOf: (record) => noteFile(tree, record),
+                config: resolved,
             }).size > 0);
     if (needsPreparation)
         throw new Error(
