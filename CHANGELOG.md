@@ -1,5 +1,60 @@
 # @heroiclands/package-build
 
+## 26.0.0
+
+**Languages and scripts**
+
+- An exact sound encoding keeps the case of a capital sound that has no capital glyph, in all text and not only in a name span.
+- It writes the shared capital marker U+E014B before the sound's ordinary form, one marker for each leading capital letter. Decoding restores the capitals.
+- `Aulira`, `Áuldalon` and `Charvana` now round-trip with their capitals.
+- A language's encodings no longer check the spelling of a register row tagged `other` or `other:<tongue>`, so a sound the language lacks in such a name raises no finding.
+- Rows with every other tag, the language's own tongue and `exonym:<tongue>` included, are checked as before.
+- An exact sound encoding can map numerals beyond 0 to 9, listed under `rules.numerals` with one glyph code each.
+- A script that counts in sixteens can list `["@", "#", $, "%", ^, "&"]` for ten to fifteen.
+- A `#` before digits in a name span stays the ordinal notation, and a `^` at the start of a line stays the indentation row.
+- A mapped character outside the list is still refused.
+- An exact sound encoding can map punctuation of its own beyond the shared standard, such as a middle dot that ends a verse unit.
+- List the characters under `rules.punctuation`, for example `[·]`, and map each to one glyph code. The text keeps the mark where it falls and decodes back to it.
+- A character is listed as a numeral or as punctuation, never both.
+- A mapped character outside both lists is still refused.
+
+**Content and notes**
+
+- Polities can select the denominations they use from a shared currency definition.
+- The documentation has an Adventure Authoring Guide, which sets out one way to design and write an adventure as a scenario note.
+- The documentation has an adventure note template, a blank scenario note that follows the guide and that any package can copy.
+- Adventure notes accept optional scenario fields, and an opt-in advisory report checks adventure structure and session budgets.
+- Chronologies name each visible place beside its event effects.
+- Content lint skips Markdown guides without frontmatter.
+- Settlement tables leave unknown places as text so builds can finish.
+- Located non-seat settlement rows may omit an unrecorded tribute recipient.
+- Settlement rows can name their polity's stronghold as a tribute recipient when the seat is a site note.
+
+**Rendering and sites**
+
+- A `.name` span with no `lang`, `font` or `enc` reads the regnal ordinal notation. `[Gar-Au Meqes #6]{.name}` shows as "Gar-Au Meqes VI" on the site, in Foundry and in the book.
+- The `#` must follow a space after the name, with digits directly after it and no leading zero.
+- Any other `#` stays as written, and `\#6` keeps the characters.
+- A name span inside a run that selects a language, face or encoding is left to that run.
+- A run inside an untagged name span keeps its own `#` for its encoder.
+- Exclude secret disclosure headings from public website contents lists.
+
+**Builds and commands**
+
+- The artwork release proof accepts a release of the `art` repository whose masters have no address, and checks that each master's embedded metadata supplies the indexed credit and AI status.
+- A release tag runs the full test suite before it publishes.
+
+**Upgrading**
+
+- The `art.packages` option is removed, and a configuration that still sets it fails to load with an error that names `art.archives`.
+- Pin artwork releases under `art.archives` instead.
+- A master addressed in another package is refused at the master.
+- Every picture ships flat as `icons/<name>` or `images/<name>`, and no picture ships under `images/<package>/`.
+- Each master's embedded metadata sets its creator, license and AI status, and the build reads no artwork metadata index.
+- `package-build deps fetch` downloads no picture index.
+- Encoded output changes wherever authored text capitalizes such a sound: the marker appears before it. The marker draws nothing.
+- A capital that follows a lowercase letter inside one sound, such as `sH` read as /ʃ/, is refused. Respell it with the capital at the start of the sound.
+
 ## 25.13.36
 
 **Languages and scripts**
