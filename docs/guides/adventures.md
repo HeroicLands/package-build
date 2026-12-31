@@ -41,7 +41,7 @@ An adventure is a `scenario` note of subtype `adventure`. The neutral template i
 
 An id is unique among every id the note's front matter and body declare. The report reads the patterns above: an `R`, `T`, `C` or `PZ` id marks what the entry is. Other entry ids are lower-case words, such as `wardens-seal`.
 
-**The adventure scene.** One scene, `SX` by convention, stands for the whole adventure. Its `role` is `adventure`, and it is never played. It holds what applies in every scene: the cast, places and cultures of the whole adventure, the antagonist's clock, and the environment. Its prerequisites are what the whole adventure needs, earlier adventures included. Its rewards and obstacles can come in any scene. Its first objective names the adventure's question. It has no kind, session, minutes, combatants, fought mark, leans or leads. A playable scene's `leans` lists the capabilities the scene leans on: combat, healing, stealth, social, lore or travel. The party-fit lines read them. Every other scene is a playable scene. Beside the scenes, the front matter holds the shape, the planned sessions, the subjects, the party, the parents and the pack folder.
+**The adventure scene.** One scene, `SX` by convention, stands for the whole adventure. Its `role` is `adventure`, and it is never played. It holds what applies in every scene: the cast, places and cultures of the whole adventure, the antagonist's clock, and the environment. Its prerequisites are what the whole adventure needs, earlier adventures included. Its rewards and obstacles can come in any scene. Its first objective names the adventure's question. It has no kind, session, minutes, combatants, fought mark, leans or leads. A playable scene's `leans` lists the capabilities the scene leans on: combat, healing, stealth, social, lore or travel. The party-fit lines read them. Every other scene is a playable scene. The opening `S0` has `role: opening`, and the climax `SC` has `role: climax`. Their `kind` is optional, because the role says what they are. Beside the scenes, the front matter holds the shape, the planned sessions, the subjects, the party, the parents and the pack folder.
 
 **Objectives.** A scene's `objectives` say what the scene is for, as a virtual tabletop's quest log lists them. The adventure scene's objectives are the adventure's own. An objective is `{id, ref, name, notes, gmnotes, visibility, objectives, rewards, prerequisites}`:
 
@@ -62,7 +62,9 @@ An objective needs a `name` or a `ref`. Whether an objective is achieved is the 
 
 **Banner.** Like every note, an adventure may name a banner in `data.banner`: an `image` Address for the page's hero image, cut to 1792 by 768, or `none` for no banner. The banner appears on the adventure's page.
 
-**Unfinished business.** An adventure with holes carries the `draft` tag. A problem with the note goes in the issue tracker. A problem the GM must know about at the table is written in the prose. The note holds no placeholder or `TODO` marker. A setting fact the author does not have stays out of the note.
+**Unfinished business.** An adventure with holes carries the `draft` tag. A problem with the note goes in the issue tracker. A problem the GM must know about at the table is written in the prose. The note holds no placeholder or `TODO` marker.
+
+**Situation and canon.** An adventure may invent its situation: the antagonist's plan, the clues, unnamed people, and counts of people, days and distances. It never changes or adds a fact about an existing named note, such as a person, a place or a culture. A fact the adventure needs about a named note comes from that note.
 
 **Field labels.** Body fields are written as a bold label ending in a full stop, then the text: `**Question.** Who learns what the hut holds?` The labels below are recommended. The report and the GM find a field by its label, so a field that keeps its label is easy to find. Nothing breaks when a label differs.
 
@@ -138,16 +140,16 @@ Fixed means the author settles the part before play. At the table, the GM may st
 
 The middle of an adventure takes one of eight shapes. Name the shape in the front matter, so the GM knows how the middle behaves before reading it.
 
-| Shape     | The middle is                                                         | Suits                                    | Watch for                                         |
-| --------- | --------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------- |
-| hub       | Three or four situations, visited in any order                        | Trouble in a town, light investigation   | Flat tension. The clock supplies the rise         |
-| gauntlet  | Scenes in a suggested order                                           | Chases, escorts, small delves            | Choice lives inside each scene                    |
-| web       | Scenes joined only by clues, three pointing at each                   | Whodunits, conspiracies                  | Clue bookkeeping. Stop at five or six scenes      |
-| site      | A keyed map explored freely, with loops and more than one way in      | Ruins, manors, caves                     | Needs a reason to enter and a reason to stop      |
-| countdown | The antagonist's steps run to a timetable. Players choose where to be | Feasts, rituals, raids, thrillers        | Works best when the players can see the timetable |
-| siege     | The heroes hold a place and events come to them                       | Defences, trials, one night in a bad inn | Passive players. Give them preparations to choose |
-| heist     | Scout, plan, act, get away                                            | Thefts, rescues, infiltration            | Endless planning. Cap the planning scene          |
-| journey   | Stops along a route, each a small situation                           | Voyages, pilgrimages, pursuit            | Unrelated encounters. Tie each stop to the goal   |
+| Shape     | The middle is                                                         | Suits                                    | Watch for                                                                  |
+| --------- | --------------------------------------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------- |
+| hub       | Three or four situations, visited in any order                        | Trouble in a town, light investigation   | Flat tension. The clock supplies the rise                                  |
+| gauntlet  | Scenes in a suggested order                                           | Chases, escorts, small delves            | Choice lives inside each scene                                             |
+| web       | Scenes joined only by clues, three pointing at each                   | Whodunits, conspiracies                  | Clue bookkeeping. Stop at five or six scenes                               |
+| site      | A keyed map explored freely, with loops and more than one way in      | Ruins, manors, caves                     | Needs a reason to enter and a reason to stop                               |
+| countdown | The antagonist's steps run to a timetable. Players choose where to be | Feasts, rituals, raids, thrillers        | Players see the public deadlines, and the antagonist's steps only as signs |
+| siege     | The heroes hold a place and events come to them                       | Defences, trials, one night in a bad inn | Passive players. Give them preparations to choose                          |
+| heist     | Scout, plan, act, get away                                            | Thefts, rescues, infiltration            | Endless planning. Cap the planning scene                                   |
+| journey   | Stops along a route, each a small situation                           | Voyages, pilgrimages, pursuit            | Unrelated encounters. Tie each stop to the goal                            |
 
 Gauntlet, countdown and journey are linear in spirit. Even there, the order is a suggestion. The GM may reorder, skip or merge their scenes.
 
@@ -215,7 +217,7 @@ The minutes themselves are in `data.scenes`. A scene's minutes cover its obstacl
 
 ### Hooks
 
-Three hooks that pull on different motives: duty, gain and something personal. For each, say what it tells the players and what it hides.
+Three hooks that pull on different motives: duty, gain and something personal. Each row of the hook table names its motive. The **Pulls on** column names the person or offer that delivers the hook, such as a reeve's summons or a merchant's purse. For each hook, say what it tells the players and what it hides.
 
 ### Antagonist
 
@@ -337,9 +339,9 @@ A table of three rows: Stalled, Too easy, Too hard. See [Contingencies and the o
 
 ### Cast
 
-One card per named person or group. Seven at most for each session of length. A walk-on with no card gets one clause where they appear.
+One card per person or group in the cast. A card may name a role with no being note, such as the senior grain factor. Seven at most for each session of length. A walk-on with no card gets one clause where they appear.
 
-A scene's `cast` lists the people, groups and forces it uses. The adventure scene's `cast` holds those that matter across the adventure. An entry is a bare Address, or `{ref, name, text, role, count}`, and it states a `ref`, a `name` or a `text`. A bare shortcode names a being, and any other note type carries its type, as `affiliation-vrystwldvlgcncl`. `name` is what the GM calls the individual or group, where it differs from the note's name or no note exists, as `{name: Grukar-Uk raiders, role: antagonist}`. `count` is how many are present: 0, 1, 2 and up. A vague or ranged number goes in `text`. `role` is one of the suggested cast roles, or any other word. Protagonists, patrons, allies, antagonists and factions are all cast entries with that role. An obstacle's `cast` takes the same entries, and its `role` says the part each plays, such as leader, archer or guard. The SQL tables, the infobox and the site search show one cast: every scene's and every obstacle's entries, each note once.
+A scene's `cast` lists the people, groups and forces it uses. The adventure scene's `cast` holds those that matter across the adventure. An entry is a bare Address, or `{ref, name, text, role, count}`, and it states a `ref`, a `name` or a `text`. A bare shortcode names a being, and any other note type carries its type, as `affiliation-vrystwldvlgcncl`. `name` is what the GM calls the individual or group, where it differs from the note's name or no note exists, as `{name: Grukar-Uk raiders, role: antagonist}`. `count` is how many are present: 0, 1, 2 and up. A vague or ranged number goes in `text`. `role` is one of the suggested cast roles, or any other word. An entry with only a `text` and a `role` is a valid person or group with no note of its own, as `{text: The senior grain factor, role: antagonist}`. Protagonists, patrons, allies, antagonists and factions are all cast entries with that role. An obstacle's `cast` takes the same entries, and its `role` says the part each plays, such as leader, archer or guard. The SQL tables, the infobox and the site search show one cast: every scene's and every obstacle's entries, each note once.
 
 - **Looks.** One detail.
 - **Manner.** One habit of speech or movement.
@@ -360,7 +362,7 @@ The adventure scene's `environment` holds where and when the adventure is set: `
 
 ### Rules appendix
 
-Stat blocks, difficulty numbers, treasure values and the numbers of any crowd-fight procedure. Nothing else in the file contains a rules number. A person's or creature's stat block lives on its being note, whose compiled Actor carries the numbers for each game system. The appendix names each opponent and links its being note, and states the difficulty numbers and treasure values itself.
+Stat blocks, difficulty numbers, treasure values and the numbers of any crowd-fight procedure. Nothing else in the file contains a rules number. A rules number is a difficulty level, a modifier or a stat value. Counts of people, days and distances are fiction. They are front-matter facts, and the body may mention them too. A person's or creature's stat block lives on its being note, whose compiled Actor carries the numbers for each game system. The appendix names each opponent and links its being note, and states the difficulty numbers and treasure values itself.
 
 ### Playtest
 
@@ -527,7 +529,7 @@ An author of fiction controls the world, the opposition, the flow of information
 | Start late, cut early    | Open mid-event. End a scene when its question is answered. Skip to the next real choice | A cut skips a decision                      |
 | Plant and payoff         | Plant three. Pay off whichever the players picked up                                    | The ending needs one particular plant       |
 | Reversal and recognition | A twist with three clues                                                                | It must land at a fixed moment              |
-| Suspense over surprise   | Show the clock. Players see each step coming and can act                                | The bomb goes off whatever they do          |
+| Suspense over surprise   | Show each clock step through its sign. Players see the pressure coming and can act      | The bomb goes off whatever they do          |
 | Objective and obstacle   | Every cast card says what the person wants and how far they will go                     | A character exists to deliver a speech      |
 | Yes-but and no-and       | Success with a cost, failure that moves play on                                         | Failure means trying again                  |
 | Theme                    | A question, plus three motifs                                                           | The ending must prove a message             |
@@ -546,7 +548,7 @@ An author of fiction controls the world, the opposition, the flow of information
 - One sensory detail per scene.
 - Give each person what they want before what they look like in your own notes, but put **Looks.** first on the card, because that is what the GM needs first.
 - No backstory that has no clue. If the players cannot learn it, cut it.
-- Budget: about 3,000 words for a one-session adventure, plus 1,500 for each further session, not counting front matter or the rules appendix. That is roughly fifteen minutes of reading.
+- Budget: about 3,000 words for a one-session adventure, plus 1,500 for each further session. That is roughly fifteen minutes of reading. The budget counts body prose only. It leaves out the front matter, the rules appendix, tables, ids and anything generated from the front matter.
 
 ### Length and time budget
 
@@ -578,14 +580,13 @@ Anything longer than four sessions is a campaign, not an adventure. Split it. Sh
 | Chase                                 | 20                      |
 | Respite                               | 10                      |
 | Recap at the start of a later session | 10                      |
-| Outcomes and aftermath                | 15                      |
 
 **Budget rules.**
 
 - Give every scene its likely `minutes` and its `session`. A scene's minutes cover its obstacles, so a scene holding a puzzle adds the puzzle's 15 to 20 minutes.
 - For every scene that could become a fight, give its `combatants`: the number of participants resolved individually. That is the heroes the adventure plans on, plus each opponent resolved individually, with each unit or crowd counted as one to three. If a fight is the likely way it goes, mark it `fought: true`, and aim for `minutes` of at least ten times that number.
 - A session is about 240 minutes, so aim for the likely minutes plus the planning constant to stay within 240. The planning constant is 30 minutes for recap, breaks, table talk and aftermath. It is stated here once, and the report starts every session's budget at it.
-- Work out the worst case too, with every possible fight fought. If that breaks the session, say under **If it runs long.** what gives way.
+- Work out the worst case too, with every possible fight fought. If that breaks the session, say under **If it runs long.** what gives way. The report's V15 warning stays quiet once that field is filled.
 - To shrink a fight, remove opponents or give them a reason to break off early. The antagonist's **Will not.** line is the natural place for that reason.
 - An adventure longer than one session names a break point for each session: a decision, a revelation or a clock step to stop on. Every session should settle something.
 
@@ -605,6 +606,7 @@ Read **At a glance**, the clock and the revelation list. Run the five-minute fit
 - Give a clue as its observation. If the players ask what it means, ask what their characters think.
 - End a scene when its question is answered. Skip travel and waiting unless something happens in it.
 - Advance the clock when its rule suggests, or sooner or later to suit the pace. Describe the sign.
+- Let the players see a countdown's public deadlines, such as the day of a feast. Show the antagonist's own steps only through their signs.
 - Track the ledger: advantages earned, costs carried.
 - Before bringing out a contingency, check that it still passes the outside-rescue test.
 
@@ -613,7 +615,7 @@ Read **At a glance**, the clock and the revelation list. Run the five-minute fit
 1. **Recap.** Restate the goal and the open leads. This fixes most stalls and gives nothing away.
 2. **Move a clue** into the players' path.
 3. **Send a person who wants something** from them.
-4. **Advance the clock** where they can see it.
+4. **Advance the clock,** and show its sign where they can see it.
 5. **Bring the climax to them.** The antagonist arrives, or the deadline does.
 
 The main course is the central question. The route the author imagined is only one way to answer it. Players who answer it another way have not left the adventure. Use **Essentials.** to judge what may change.
@@ -694,7 +696,7 @@ No section, list, scene, clock, revelation or cast has to be written, and no lis
 
 ### Automatic rules
 
-The report's rules are decided from front matter alone, except V17 and V22, which also read the body's IDs, anchors and links. `--check-body` turns on V17. **Every rule is advisory, permanently.** A finding is a warning. It never fails or blocks a lint, build, pull request, release or deploy, and nothing makes it required. The format stays uniform through writing and review, not through enforcement.
+The report's rules are decided from front matter alone, except V15, V17 and V22. V15 also reads whether the body fills **If it runs long.**, and V17 and V22 read the body's IDs, anchors and links. `--check-body` turns on V17. **Every rule is advisory, permanently.** A finding is a warning. It never fails or blocks a lint, build, pull request, release or deploy, and nothing makes it required. The format stays uniform through writing and review, not through enforcement.
 
 **A rule reads only what the note states.** V01 asks for the note's `shortcode`, `name.full` and `description`, which every note carries. Every other key is optional, and a missing `data` key or an empty list is never a finding. The scene rules apply once the note has scenes, the clock rule once it has clock steps, and the party rules once it has `party.assumes`. No rule reads an order of play into scenes, prerequisites or rewards. A rule that counts, orders or times scenes reads only the playable scenes. An entry on the adventure scene counts as one scene's for the clue and "gives it" rules.
 
@@ -712,7 +714,7 @@ The report's rules are decided from front matter alone, except V17 and V22, whic
 | V12  | W   | A stated scene `minutes` is a whole number                                                                                                                                                                      |
 | V13  | W   | For each session, likely minutes plus the planning constant are 240 or less                                                                                                                                     |
 | V14  | W   | A scene marked `fought: true` has `combatants`, the participants resolved individually, and `minutes` of at least ten times that number                                                                         |
-| V15  | W   | With every possible fight fought, a session exceeds 240 minutes                                                                                                                                                 |
+| V15  | W   | With every possible fight fought, a session exceeds 240 minutes, and the body has no filled **If it runs long.** field                                                                                          |
 | V16  | W   | Two middle scenes in one session share a kind, or the scenes' `leans` draw on fewer than four capabilities                                                                                                      |
 | V17  | W   | With `--check-body`: every frontmatter id has its `### <id> · ` card or its `{#id}` anchor in the body, and each clue appears under **Clues.** in the card of its scene                                         |
 | V19  | W   | No entry's `ref` is empty. YAML reads an unquoted `#anchor` as a comment, which leaves the `ref` empty                                                                                                          |
@@ -748,7 +750,7 @@ These need a reader's judgement. A reviewer checks them against the body and rep
 | R16  | Outcomes has Success, Mixed, Failure and Walked away                                                                                              |
 | R17  | Every cast card has Looks, Manner, Wants and Knows, and its subject appears in a scene. There are at most seven for each session                  |
 | R18  | Nothing tells the heroes what to choose, feel or say                                                                                              |
-| R19  | Rules numbers appear only in the rules appendix                                                                                                   |
+| R19  | Rules numbers (difficulty levels, modifiers and stat values) appear only in the rules appendix. Counts of people, days and distances are fiction  |
 | R20  | Only player-facing text is in plain blockquotes, alerts speak only to the GM, and no plain blockquote gives away a secret                         |
 | R21  | An adventure longer than one session names a break point for every session but the last, and every session settles something                      |
 | R22  | The body agrees with the front matter                                                                                                             |

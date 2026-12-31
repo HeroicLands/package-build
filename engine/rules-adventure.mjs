@@ -39,7 +39,11 @@ export const ADVENTURE_RULES = ownedBy(
         { code: "adventure.v12", description: "A stated scene minutes is a whole number." },
         { code: "adventure.v13", description: "Likely play time fits the session." },
         { code: "adventure.v14", description: "Combat scenes budget time for their combatants." },
-        { code: "adventure.v15", description: "Worst-case play time fits the session." },
+        {
+            code: "adventure.v15",
+            description:
+                "Worst-case play time fits the session, or the body says what gives way when it runs long.",
+        },
         { code: "adventure.v16", description: "Middle scenes vary their kinds and capabilities." },
         { code: "adventure.v17", description: "The body agrees with the adventure structure." },
         {

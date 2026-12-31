@@ -140,6 +140,28 @@ describe("adventure lint", () => {
         expect(result.findings.map((f: any) => f.rule)).toContain("adventure.v13");
         expect(result.findings.map((f: any) => f.rule)).not.toContain("adventure.v15");
     });
+    it("keeps V15 quiet when the body's If it runs long field says what gives way", () => {
+        const n = note();
+        Object.assign(sc(n, "S1"), { combatants: 30 });
+        expect(about(n, "15", "If it runs long")).toHaveLength(1);
+        n.body = "## Time budget\n\n**If it runs long.**\n";
+        expect(about(n, "15")).toHaveLength(1);
+        n.body = "## Time budget\n\n**If it runs long.** Cut the camp scene first.\n";
+        expect(about(n, "15")).toEqual([]);
+        expect(lintAdventure(n).budget).toEqual([{ session: 1, likely: 70, worst: 360 }]);
+    });
+    it("matches the If it runs long label in any letter case", () => {
+        const n = note();
+        Object.assign(sc(n, "S1"), { combatants: 30 });
+        n.body = "## Time budget\n\n**if it Runs Long.** Cut the camp scene first.\n";
+        expect(about(n, "15")).toEqual([]);
+    });
+    it("reads no kind on the opening or the climax as a finding", () => {
+        const n = note();
+        delete sc(n, "S1").kind;
+        delete sc(n, "SC").kind;
+        expect(lintAdventure(n).findings).toEqual([]);
+    });
     it("words lead notes as suggestions against dead ends, never as a required path", () => {
         const n = note();
         sc(n, "S2").leads = ["SC"];

@@ -58,6 +58,7 @@ data:
   # A ref is [address][#anchor]; quote a ref that starts with #, as "#R1".
   # A cast entry is {ref, name, text, role, count}: name is what the GM calls them,
   # count how many are present (0, 1, 2 and up); a vague number goes in text.
+  # An entry with only text and role is a person or group with no note.
   scenes:
     # SX stands for the whole adventure. It is never played, so it has no kind,
     # session, minutes, combatants, fought, leans or leads.
@@ -85,6 +86,7 @@ data:
         - { ref: being-shortcode, role: antagonist, text: One line on their part }
         - { ref: affiliation-shortcode, role: split, text: Which part takes which side }
         - { name: A group with no note, role: ally, count: 4 }
+        - { text: A role label with no being note, role: rival }
       # role: start | scene | destination | route | refuge | lair | area | background
       locations:
         - { ref: place-shortcode, role: start }
@@ -119,6 +121,7 @@ data:
           sign: What the players perceive
       # where and when: region, when, travel, layouts, conditions, world, languages, economy
       environment: {}
+    # kind is optional on the opening and the climax: the role says what they are
     - id: S0
       title: Opening title
       role: opening
@@ -217,7 +220,8 @@ How to use this template
 - Follow the package's own rules for names, links and prose.
 - Each scene card has the fields its role suggests, as the guide's Fields by scene role table sets out. Delete a field you do not use.
 - Delete these comments when you are done.
-- Budget: about 3,000 words for one session, plus 1,500 for each further session.
+- Budget: about 3,000 words for one session, plus 1,500 for each further session. The budget counts body prose only: not the front matter, the rules appendix, tables, ids or anything generated from the front matter.
+- An adventure may invent its situation: the plan, the clues, unnamed people and counts. It never changes or adds a fact about an existing named note.
 -->
 
 ## At a glance
@@ -268,7 +272,7 @@ How to use this template
 
 ## Time budget
 
-<!-- The minutes are in the front matter. Say here what numbers cannot. -->
+<!-- The minutes are in the front matter. Say here what numbers cannot. The planning constant covers recap, breaks, table talk and aftermath. A filled If it runs long line quiets the report's worst-case warning. -->
 
 **If it runs long.** What to cut or shorten first.
 
@@ -277,6 +281,8 @@ How to use this template
 -->
 
 ## Hooks
+
+<!-- Pulls on names the person or offer that delivers the hook, such as a reeve's summons or a merchant's purse. -->
 
 | Hook     | Pulls on | Tells them | Hides |
 | -------- | -------- | ---------- | ----- |
@@ -298,7 +304,7 @@ How to use this template
 
 ### Clock
 
-<!-- The same steps as the SX scene's clock. Three to six. The clock is a plan the GM may speed up, slow down, skip steps of or reorder. Its steps say what happens as pressure rises, not when. -->
+<!-- The same steps as the SX scene's clock. Three to six. The clock is a plan the GM may speed up, slow down, skip steps of or reorder. Its steps say what happens as pressure rises, not when. Players see a countdown's public deadlines, and the antagonist's steps only through their signs. -->
 
 | Step | What happens | Sign the players see |
 | ---- | ------------ | -------------------- |
@@ -476,7 +482,7 @@ Avoid using "Too easy" to cancel a clever plan.
 
 ## Cast
 
-<!-- Seven cards at most for each session. Only people who appear. -->
+<!-- Seven cards at most for each session. Only people who appear. A card may name a role with no being note, as ### N2 · The senior grain factor. -->
 
 ### N1 · [[being-shortcode|Name]], role
 
@@ -510,7 +516,7 @@ Avoid using "Too easy" to cancel a clever plan.
 
 ## Rules appendix
 
-Stat blocks, difficulty numbers, treasure values and the numbers of any crowd-fight procedure go here, and nowhere else. Name each opponent and link its being note, whose compiled Actor carries its stat block.
+Stat blocks, difficulty numbers, treasure values and the numbers of any crowd-fight procedure go here, and nowhere else. A rules number is a difficulty level, a modifier or a stat value. Counts of people, days and distances are fiction, and the body may mention them. Name each opponent and link its being note, whose compiled Actor carries its stat block.
 
 <!-- Add Playtest after the adventure is first run at a table.
 ## Playtest

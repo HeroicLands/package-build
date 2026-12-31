@@ -4312,7 +4312,9 @@ export const NOTE_VOCABULARY = Object.freeze({
                             ...TEXT,
                             describe:
                                 "What the scene asks of the players: confrontation, negotiation, " +
-                                "investigation, exploration, puzzle, chase, dilemma or respite.",
+                                "investigation, exploration, puzzle, chase, dilemma or respite. " +
+                                "Optional on the opening and the climax, whose role says what " +
+                                "they are.",
                         },
                         {
                             name: "session",

@@ -57,6 +57,9 @@ const REVELATION_ID = /^R\d+$/;
 const TWIST_ID = /^T\d+$/;
 const PUZZLE_ID = /^PZ\d+$/;
 
+/** A filled **If it runs long.** body field, in any letter case: the label, then text on the same line. */
+const RUNS_LONG_FIELD = /^[ \t]*(?:[-*][ \t]+)?\*\*If it runs long\.\*\*[ \t]*\S/im;
+
 /** The `{ref, text}` lists under a scene's `environment`, by path. */
 const ENVIRONMENT_LISTS = Object.freeze([
     ["layouts"],
@@ -597,7 +600,10 @@ export function lintAdventure(
                 `${display(s.id)}: minutes ${display(s.minutes)} is not a whole number`,
                 at("scenes", indexOf(s), "minutes"),
             );
+    // The body's **If it runs long.** field says what gives way in the worst
+    // case, so a filled field quiets V15.
     const overhead = terms.overheadMinutes,
+        runsLong = RUNS_LONG_FIELD.test(text),
         budget = [];
     for (let n = 1; n <= (scenes.length ? sessions : 0); n++) {
         let likely = overhead,
@@ -616,10 +622,10 @@ export function lintAdventure(
                 `session ${n}: ${likely} likely minutes with the ${overhead}-minute planning constant; the limit is ${terms.sessionMinutes}`,
                 at("plannedSessions"),
             );
-        else if (worst > terms.sessionMinutes)
+        else if (worst > terms.sessionMinutes && !runsLong)
             warn(
                 "15",
-                `session ${n}: ${worst} minutes if every possible fight is fought`,
+                `session ${n}: ${worst} minutes if every possible fight is fought, and the body has no 'If it runs long.' line saying what gives way`,
                 at("plannedSessions"),
             );
     }
