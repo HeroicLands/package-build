@@ -1,5 +1,31 @@
 # @heroiclands/package-build
 
+## 26.0.4
+
+**Content and notes**
+
+- An adventure scene with `role: adventure`, conventionally `SX`, stands for the whole adventure and holds its cast, places, cultures, clock, environment and map, and an adventure may state `subjects` of `{kind, text}`, any word as `kind`, for search and filtering.
+- Each scene may list `cast` as `{ref, name, text, role, count}`, `locations`, `cultures`, `prerequisites`, `rewards`, `obstacles`, where one with `odds` is a random encounter, and `maps` of `{id, ref, name, text}` naming a map note or an `image`.
+- A scene may list `objectives` as a quest log does: `{id, ref, name, notes, gmnotes, visibility, objectives, rewards, prerequisites}`, nested to eight levels, with `visibility` slugs and `player` for any player.
+- The SQL tables, infobox and site search gather one cast, place list and culture list from every scene, and a `#id` in an adventure's views links an anchor the body declares outside a secret section.
+- The adventure guide and template speak to every author and GM alike, make the clock a pacing dial, and let any scene, obstacle, prerequisite or reward be moved, skipped or replaced.
+- An adventure's page shows views built from its scenes: where and when, what it requires, each scene's needs, gives, obstacles and objectives, the clock, and tables of obstacles, revelations and clues, random encounters, rewards, handouts, cast and maps.
+- A view appears only when the front matter holds its data, at the page's end if the body lacks its heading; an adventure without the `gm` tag shows only Player objectives, those visible to `player`, with notes, never GM notes.
+- A gm-tagged adventure whose scenes state `minutes` gets a Time budget of each session's likely and worst-case minutes, encounters included, and Short on and Strong in lines naming each `party.assumes` threshold and its scenes, unless the body writes its own.
+- Without the `gm` tag, the SQL tables and front matter drop `gmnotes`, GM-only objectives, twists, `text`, `condition`, `without`, `odds`, clock `event`, map `text` and rewards or prerequisites naming hidden entries, keeping list entries' `id`, `ref`, `name`, `kind`, `role`, `count`.
+- The guide and template leave the clock, obstacle and clue tables and the Rewards and Loose threads lines to the build, time scenes without aftermath, count body prose only, and make `kind` optional on the opening and climax.
+
+**Builds and commands**
+
+- The `adventures` report skips the adventure scene when counting or timing, puts a sessionless scene of a one-session adventure in session 1, prints "from cast" beside `combatants`, and drops the worst-case warning when the body fills **If it runs long.**
+- Random encounters join each session's budget at one check per scene, costing the named scenario's minutes or `adventures.encounterMinutes`, 15 by default, and `--check-body` wants no **Clues.** line from a gm-tagged adventure, whose card lists each clue.
+
+**Upgrading**
+
+- A present adventure key is checked for its shape at compile: a scene without an `id`, an entry stating none of its required keys, a `ref` outside `[address][#anchor]`, or two ids sharing a slug is an error.
+- `data.plannedSessions` replaces `data.sessions` and the adventure scene's first objective replaces `data.goal`; both old keys, the top-level `cast`, `locations`, `cultures` and `clock`, and fifteen older adventure keys still compile, deprecated.
+- A revelation is an objective that clue rewards point at, and the report's "must revelation" check, `data.gaps` with its report check, and the `adventures.vocabularies` lists `clueKinds` and `revelationKinds` are removed.
+
 ## 26.0.3
 
 **Content and notes**
