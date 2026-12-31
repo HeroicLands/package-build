@@ -104,6 +104,7 @@ function sampleFor(field: {
     ranks?: boolean;
     ref?: string;
     accepts?: readonly string[];
+    values?: { kind?: string };
 }): unknown {
     if (field.fields?.some((inner) => inner.name === "actual")) return { actual: 7 };
     if (field.shape?.startsWith("list of `{ to,"))
@@ -116,6 +117,8 @@ function sampleFor(field: {
     if (field.kind === "address") return addressSample(field);
     if (field.kind === "list" && field.entryKind === "address") return [addressSample(field)];
     if (field.kind === "number") return 7;
+    if (field.kind === "map" && ["integer", "number"].includes(field.values?.kind ?? ""))
+        return { stealth: 2 };
     if (field.kind === "list") return ["one", "two"];
     return "something";
 }
