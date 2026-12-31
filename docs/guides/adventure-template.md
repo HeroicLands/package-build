@@ -257,7 +257,7 @@ How to use this template
 
 **Requires.** Hard conditions that are not capabilities, and what breaks without them. Or "None."
 
-<!-- Repeat the pair for every capability in data.party.assumes. Add a Strong in line for a capability assumed at 0 only where a strong party would break a scene. -->
+<!-- Write the pair for every capability in data.party.assumes. Add a Strong in line for a capability assumed at 0 only where a strong party would break a scene. For a capability whose line is not written here, the build adds a Short on or Strong in line with the thresholds and the scenes that lean on it, and leaves the advice to you. -->
 
 **Short on social.** What help to supply when the party has fewer proficient characters than the design.
 
@@ -267,7 +267,7 @@ How to use this template
 
 ## Time budget
 
-<!-- The minutes are in the front matter. Say here what numbers cannot. The planning constant covers recap, breaks, table talk and aftermath. A filled If it runs long line quiets the report's worst-case warning. -->
+<!-- The minutes are in the front matter. The build adds a table here with each session's likely and worst-case minutes, once a scene states its minutes. Say here what numbers cannot. The planning constant covers recap, breaks, table talk and aftermath. A filled If it runs long line quiets the report's worst-case warning. -->
 
 **If it runs long.** What to cut or shorten first.
 

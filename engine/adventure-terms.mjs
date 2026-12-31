@@ -10,6 +10,7 @@ export const DEFAULT_ADVENTURE_TERMS = Object.freeze({
     overheadMinutes: 30,
     minutesPerCombatant: 10,
     plannedHeroes: 4,
+    encounterMinutes: 15,
     shapes: ["hub", "gauntlet", "web", "site", "countdown", "siege", "heist", "journey"],
     openShapes: ["hub", "web", "site"],
     sceneKinds: [

@@ -329,6 +329,7 @@ adventures:
   overheadMinutes: 30
   minutesPerCombatant: 10
   plannedHeroes: 4
+  encounterMinutes: 15
   vocabularies:
     capabilities: [combat, healing, stealth, social, lore, travel]
 ```
@@ -341,7 +342,10 @@ never counted as a playable scene. Session and combatant minutes are positive
 whole numbers. `overheadMinutes` is the planning constant every session's time
 budget starts at, 30 by default, and may also be zero. `plannedHeroes`, 4 by
 default, is the number of heroes the report adds to an obstacle cast's counts
-for a scene's "from cast" figure.
+for a scene's "from cast" figure and for a random encounter's fight.
+`encounterMinutes`, 15 by default, is what a random encounter costs in the time
+budget when the scenario note its `ref` names states no scene minutes. The
+generated Time budget table of an adventure uses the same terms.
 `subTypes` selects scenario subtypes. Use the existing `exceptions` list to
 waive an `adventure.vNN` finding for an Address.
 

@@ -20,8 +20,9 @@ import { noteAddressOf } from "./word-rows.mjs";
  * @param {boolean} [options.checkBody] - Hold the body to the front matter.
  * @param {boolean} [options.explicit] - Report every note given, whatever its
  *   type and subtype.
- * @param {(address: string) => ({type?: string, subType?: string}|undefined)} [options.noteInfo] -
- *   A note's type and subtype by canonical Address, for the handout check.
+ * @param {(address: string) => ({type?: string, subType?: string, minutes?: number|null}|undefined)} [options.noteInfo] -
+ *   A note's type, subtype and stated scene minutes by canonical Address, for
+ *   the handout check and a random encounter's cost.
  * @returns {{adventures: object[], campaigns: object[], findings: object[]}} The
  *   report of each adventure, each campaign summary and the findings.
  */

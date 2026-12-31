@@ -6,13 +6,14 @@
 
 import { isAddressTuple, parseAddress, readRef, renderAddress, splitAnchor } from "./address.mjs";
 import { positionOfFrontmatterPath, positionOfLiteral } from "./diagnostics.mjs";
-import { NOTE_TOP_LEVEL_KEYS, NOTE_VOCABULARY } from "./note-vocabulary.mjs";
+import { NOTE_TOP_LEVEL_KEYS, NOTE_VOCABULARY, isGmNote } from "./note-vocabulary.mjs";
 import {
     DEFAULT_ADVENTURE_TERMS,
     SUPERSEDED_PARTY_KEYS,
     SUPERSEDED_SCENARIO_KEYS,
 } from "./adventure-terms.mjs";
 import { collectAnchors } from "./anchors.mjs";
+import { sessionBudget } from "./adventure-budget.mjs";
 import {
     ADVENTURE_ROLE,
     PLAYABLE_SCENE_KEYS,
@@ -98,10 +99,11 @@ const sentence = (items) => {
  * @param {object} [options.terms] - The adventure vocabularies and timings.
  * @param {readonly string[]} [options.topLevelKeys] - The note's top-level keys.
  * @param {readonly string[]} [options.subTypes] - The scenario subtypes checked.
- * @param {(address: string) => ({type?: string, subType?: string}|undefined)} [options.noteInfo] -
- *   A note's type and subtype by canonical Address, for the handout check.
+ * @param {(address: string) => ({type?: string, subType?: string, minutes?: number|null}|undefined)} [options.noteInfo] -
+ *   A note's type, subtype and stated scene minutes by canonical Address, for
+ *   the handout check and a random encounter's cost.
  * @param {object} [options.addressContext] - The package and note types an
- *   Address is read against, for the handout check.
+ *   Address is read against, for the handout check and a random encounter's cost.
  * @returns {{findings: object[], budget: object[], entries: object, needs: object[], filled: string[], fromCast: object[], objectives: object[]}}
  *   The findings, each session's budget, the entry counts, each
  *   same-note prerequisite with the scenes that give it, the keys filled,
@@ -602,19 +604,26 @@ export function lintAdventure(
             );
     // The body's **If it runs long.** field says what gives way in the worst
     // case, so a filled field quiets V15.
+    // A random encounter costs the minutes of the scenario note its `ref`
+    // names, where the report knows that note.
+    const canonical = addressReader(addressContext);
     const overhead = terms.overheadMinutes,
         runsLong = RUNS_LONG_FIELD.test(text),
         budget = [];
-    for (let n = 1; n <= (scenes.length ? sessions : 0); n++) {
-        let likely = overhead,
-            worst = overhead;
-        for (const item of scenes)
-            if (item.session === n) {
-                const minutes = number(item.minutes),
-                    fight = terms.minutesPerCombatant * number(item.combatants);
-                likely += minutes;
-                worst += Math.max(minutes, fight);
-            }
+    const rows =
+        scenes.length ?
+            sessionBudget(data, {
+                terms,
+                encounterMinutes: (ref) => {
+                    if (!noteInfo) return null;
+                    const read = isAddressTuple(ref) ? { address: ref } : readRef(ref);
+                    const address = read?.address ? canonical(read.address, "scenario") : null;
+                    const minutes = address ? noteInfo(address)?.minutes : null;
+                    return Number.isFinite(minutes) ? minutes : null;
+                },
+            })
+        :   [];
+    for (const { session: n, likely, worst } of rows) {
         budget.push({ session: n, likely, worst });
         if (likely > terms.sessionMinutes)
             warn(
@@ -690,6 +699,7 @@ export function lintAdventure(
             declared,
             sceneEntries,
             anchorOf,
+            generated: isGmNote(fm),
             warn,
         });
     return {
@@ -841,6 +851,29 @@ function entryCounts(data, sceneEntries) {
 }
 
 /**
+ * A reader of written Addresses as canonical keys, against the package and
+ * note types the report reads.
+ *
+ * @param {object} [addressContext] - The package and note types.
+ * @returns {(written: unknown, type?: string) => string|null} The canonical
+ *   Address of what is written, read with `type` for a bare shortcode, or
+ *   `null`.
+ */
+function addressReader(addressContext = {}) {
+    const context = {
+        ...addressContext,
+        system: "note",
+        types: new Set([...Object.keys(NOTE_VOCABULARY), ...(addressContext.types ?? [])]),
+    };
+    return (written, type) => {
+        if (written == null) return null;
+        if (isAddressTuple(written)) return renderAddress(written);
+        const tuple = parseAddress(splitAnchor(String(written)).address, { ...context, type });
+        return isAddressTuple(tuple) ? renderAddress(tuple) : null;
+    };
+}
+
+/**
  * Warn at each handout the body links that no scene gives as a reward and no
  * cast entry names.
  *
@@ -852,17 +885,7 @@ function entryCounts(data, sceneEntries) {
  * @returns {void}
  */
 function checkHandouts({ text, data, sceneEntries, noteInfo, addressContext = {}, warn }) {
-    const context = {
-        ...addressContext,
-        system: "note",
-        types: new Set([...Object.keys(NOTE_VOCABULARY), ...(addressContext.types ?? [])]),
-    };
-    const canonical = (written, type) => {
-        if (written == null) return null;
-        if (isAddressTuple(written)) return renderAddress(written);
-        const tuple = parseAddress(splitAnchor(String(written)).address, { ...context, type });
-        return isAddressTuple(tuple) ? renderAddress(tuple) : null;
-    };
+    const canonical = addressReader(addressContext);
     const given = new Set([
         ...sceneEntries
             .filter(({ kind }) => kind === "rewards")
@@ -902,13 +925,16 @@ function checkHandouts({ text, data, sceneEntries, noteInfo, addressContext = {}
  * clue it gives needs a card.
  *
  * A card is a `### <id> · <title>` heading. A clue is a reward whose `ref`
- * names an objective, a revelation, a twist or a puzzle of this note; its card is the
- * `**Clues.**` line of its scene's card.
+ * names an objective, a revelation, a twist or a puzzle of this note. A note
+ * tagged `gm` is given its scene cards' generated lines, whose Gives line or
+ * objective line carries each clue, so only an untagged note lists a clue on
+ * the `**Clues.**` line of its scene's card. A clue listed in another scene's
+ * card is reported either way.
  *
  * @param {object} options - What to check.
  * @returns {void}
  */
-function checkAdventureBody({ body, scenes, declared, sceneEntries, anchorOf, warn }) {
+function checkAdventureBody({ body, scenes, declared, sceneEntries, anchorOf, generated, warn }) {
     const clueTargets = new Set(
         sceneEntries
             .filter(
@@ -981,11 +1007,12 @@ function checkAdventureBody({ body, scenes, declared, sceneEntries, anchorOf, wa
         const pattern = new RegExp(`\\b${clue.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`);
         const hasClue = (lines) =>
             lines.some((line) => line.includes("**Clues.**") && pattern.test(line));
-        if (!hasClue(blocks.get(scene) || []))
-            warn("17", `${display(clue)} is not listed under **Clues.** in ${display(scene)}`, [
-                "data",
-                "scenes",
-            ]);
+        if (!generated && !hasClue(blocks.get(scene) || []))
+            warn(
+                "17",
+                `${display(clue)} is not listed under **Clues.** in ${display(scene)}; without the gm tag, the build gives the card no Gives line`,
+                ["data", "scenes"],
+            );
         for (const [other, lines] of blocks)
             if (other !== scene && sceneIds.has(other) && hasClue(lines))
                 warn(

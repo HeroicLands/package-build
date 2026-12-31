@@ -45,7 +45,11 @@ export const ADVENTURE_RULES = ownedBy(
                 "Worst-case play time fits the session, or the body says what gives way when it runs long.",
         },
         { code: "adventure.v16", description: "Middle scenes vary their kinds and capabilities." },
-        { code: "adventure.v17", description: "The body agrees with the adventure structure." },
+        {
+            code: "adventure.v17",
+            description:
+                "The body has a card or anchor for each frontmatter id, and an untagged note lists each clue under its scene's Clues line.",
+        },
         {
             code: "adventure.v19",
             description: "No entry's ref is empty, as an unquoted '#anchor' leaves it.",

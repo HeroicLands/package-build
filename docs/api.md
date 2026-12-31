@@ -3730,6 +3730,7 @@ one of them a status:
 | `engine/address-render`                   | internal  |
 | `engine/address-values`                   | internal  |
 | `engine/address`                          | internal  |
+| `engine/adventure-budget`                 | internal  |
 | `engine/adventure-limits`                 | internal  |
 | `engine/adventure-lint`                   | internal  |
 | `engine/adventure-report`                 | internal  |

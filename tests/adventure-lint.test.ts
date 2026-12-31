@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { lintAdventure } from "../engine/adventure-lint.mjs";
 import { DEFAULT_ADVENTURE_TERMS } from "../engine/adventure-terms.mjs";
+import { adventureReportText } from "../engine/adventure-report.mjs";
 
 function note() {
     return {
@@ -584,6 +585,98 @@ describe("adventure random encounters", () => {
     });
 });
 
+describe("the time budget's random encounters", () => {
+    const options = {
+        noteInfo: (address: string) =>
+            address === "thalorna-note-scenario-bearden" ?
+                { type: "scenario", subType: "encounter", minutes: 40 }
+            :   undefined,
+        addressContext: { package: "thalorna" },
+    };
+    function withEncounters() {
+        const n = note();
+        sc(n, "SX").locations = [{ id: "P1", text: "The gate-chamber", role: "area" }];
+        sc(n, "S3").locations = [{ ref: "#P1" }];
+        sc(n, "SX").obstacles = [
+            {
+                id: "bear",
+                ref: "scenario-bearden",
+                kind: "encounter",
+                cast: [{ ref: "being-bear", count: 2 }],
+                odds: [{ scene: "S2", prob: 50, period: 1, unit: "hour" }],
+            },
+            { id: "rats", text: "Rats", odds: [{ scene: "P1", prob: 10 }] },
+        ];
+        sc(n, "S1").obstacles = [{ text: "Wolves", odds: [{ prob: 20 }] }];
+        sc(n, "S2").obstacles = [{ kind: "encounter", cast: [{ count: 5 }] }];
+        sc(n, "SC").obstacles = [{ text: "Ghosts", odds: [{ prob: 0 }] }];
+        return n;
+    }
+
+    it("adds one check per scene: the chance times the cost likely, the full cost at worst", () => {
+        // Likely: 70 + 15 × 20% + 40 × 50% + 15 × 10%; worst: 70 + 15 + the
+        // bear fight, 10 × (2 + 4), + 15. The planned encounter and the
+        // check at 0% add nothing.
+        expect(lintAdventure(withEncounters(), options).budget).toEqual([
+            { session: 1, likely: 95, worst: 160 },
+        ]);
+    });
+
+    it("costs an encounter 15 minutes when its note states none or is unknown", () => {
+        expect(lintAdventure(withEncounters()).budget).toEqual([
+            { session: 1, likely: 82, worst: 160 },
+        ]);
+    });
+
+    it("applies a row naming no scene to every playable scene", () => {
+        const n = note();
+        sc(n, "SX").obstacles = [{ text: "Fog", odds: [{ prob: 10 }] }];
+        expect(lintAdventure(n).budget).toEqual([{ session: 1, likely: 76, worst: 130 }]);
+    });
+
+    it("counts a scene without a session in a one-session adventure", () => {
+        const n = note();
+        for (const scene of n.frontMatter.data.scenes) delete scene.session;
+        expect(lintAdventure(n).budget).toEqual([{ session: 1, likely: 70, worst: 70 }]);
+    });
+});
+
+describe("V17 and the generated Gives line", () => {
+    const cards = [
+        "### S1 · One",
+        "### S2 · Two",
+        "### S3 · Three",
+        "### SC · End",
+        "### R1 · The count was cut at the upper hall",
+    ];
+
+    it("asks a gm-tagged note for no Clues line, since its cards are given one", () => {
+        const n = note();
+        n.frontMatter.tags = ["gm"];
+        n.body = cards.join("\n");
+        expect(about(n, "17", "", { checkBody: true })).toEqual([]);
+    });
+
+    it("still reports a clue a card lists in the wrong scene", () => {
+        const n = note();
+        n.frontMatter.tags = ["gm"];
+        n.body = [...cards.slice(0, 2), "**Clues.** C1", ...cards.slice(2)].join("\n");
+        expect(about(n, "17", "", { checkBody: true }).map((f: any) => f.message)).toEqual([
+            "C1 is listed under **Clues.** in S2, but front matter gives it in S1",
+        ]);
+    });
+
+    it("asks an untagged note for each clue, saying why", () => {
+        const n = note();
+        n.body = cards.join("\n");
+        expect(about(n, "17", "", { checkBody: true }).map((f: any) => f.message)).toEqual([
+            "C1 is not listed under **Clues.** in S1; without the gm tag, the build gives the card no Gives line",
+            "C2 is not listed under **Clues.** in S2; without the gm tag, the build gives the card no Gives line",
+            "C3 is not listed under **Clues.** in S3; without the gm tag, the build gives the card no Gives line",
+        ]);
+    });
+});
+
 describe("adventure handouts", () => {
     const handouts: Record<string, { type: string; subType: string }> = {
         "thalorna-note-lore-tally": { type: "lore", subType: "handout" },
@@ -860,6 +953,8 @@ describe("the from-cast figure", () => {
             { text: "Wolves", cast: [{ count: 6 }], odds: [{ prob: 10 }] },
         ];
         sc(n, "S2").obstacles = [{ kind: "encounter", cast: ["being-graywolf"] }];
+        // The wolves' worst case breaks the session, which the body answers.
+        n.body = "## Time budget\n\n**If it runs long.** The wolves pass by.\n";
         const result = lintAdventure(n);
         expect(result.fromCast).toEqual([
             { scene: "S2", combatants: null, opponents: 1, heroes: 4, fromCast: 5, estimate: true },
@@ -877,6 +972,18 @@ describe("the from-cast figure", () => {
             lintAdventure(n, { terms: { ...DEFAULT_ADVENTURE_TERMS, plannedHeroes: 5 } })
                 .fromCast[1].fromCast,
         ).toBe(14);
+    });
+    it("prints the figure beside combatants in the report, as information", () => {
+        const n = note();
+        Object.assign(sc(n, "S3"), { combatants: 13 });
+        sc(n, "S3").obstacles = [{ kind: "encounter", cast: [{ count: 9 }] }];
+        const result = lintAdventure(n);
+        const text = adventureReportText({
+            adventures: [{ name: "Example", ...result }],
+            campaigns: [],
+        });
+        expect(text).toContain("Example\tS3\t13\t9 opponents and 4 heroes, 13\n");
+        expect(result.findings).toEqual([]);
     });
 });
 

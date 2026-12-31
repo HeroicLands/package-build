@@ -4965,7 +4965,15 @@ replaces it. The scene with `role: adventure` stands for the whole adventure:
 the report never counts, orders or times it, and warns under `adventure.v25` at
 a playable-scene key on it. For each scene whose planned obstacles have a cast,
 the report prints its `combatants` beside a "from cast" figure: the cast counts
-plus the planned heroes, `adventures.plannedHeroes`. When the report runs on
+plus the planned heroes, `adventures.plannedHeroes`. Each session's budget
+adds the random encounters: each is one check in each scene it applies to,
+costing the minutes of the scenario note its `ref` names, or
+`adventures.encounterMinutes`. The likely figure adds the cost times the chance,
+and the worst figure adds the full cost, or the fight its cast makes when that
+is longer. In a one-session adventure, a scene with no `session` is in
+session 1. With `--check-body`, an adventure tagged `gm` is asked for no
+**Clues.** line, because its generated card lists each clue. When the report
+runs on
 the content index, it also warns at a handout the body links that no scene
 gives and no cast entry names.
 

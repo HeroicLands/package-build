@@ -3810,6 +3810,7 @@ export function normalizeAdventures(value) {
             "overheadMinutes",
             "minutesPerCombatant",
             "plannedHeroes",
+            "encounterMinutes",
             "vocabularies",
         ],
         "adventures.",
@@ -3837,6 +3838,7 @@ export function normalizeAdventures(value) {
         "overheadMinutes",
         "minutesPerCombatant",
         "plannedHeroes",
+        "encounterMinutes",
     ]) {
         const number = value[key] === undefined ? DEFAULT_ADVENTURE_TERMS[key] : value[key];
         if (!Number.isInteger(number) || number < (key === "overheadMinutes" ? 0 : 1))

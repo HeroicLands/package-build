@@ -783,9 +783,12 @@ describe("the views each output publishes", () => {
                                 id: "S1",
                                 title: "The council",
                                 role: "middle",
+                                minutes: 30,
+                                leans: ["social"],
                                 prerequisites: [{ text: "A speaker" }],
                             },
                         ],
+                        party: { assumes: { social: 1 } },
                     },
                 },
                 "## At a glance\n\nProse.\n\n### S1 · The council\n\n**Question.** Who speaks?",
@@ -824,6 +827,8 @@ describe("the views each output publishes", () => {
         }
         expect(site).not.toContain("**Needs.**");
         expect(site).not.toContain("The wardens");
+        for (const view of ["Time budget", "Short on", "Strong in", "Party fit"])
+            expect(site).not.toContain(view);
         expect(journal.pages.map((page: any) => page.name)).toEqual([
             "Introduction",
             "Player objectives",
@@ -835,5 +840,288 @@ describe("the views each output publishes", () => {
         for (const output of [site, foundry, book])
             for (const secret of GM_SECRETS) expect(output).toContain(secret);
         expect(site).toContain("### S1 · The council\n\n**Needs.**\n\n- A speaker.");
+        expect(site).toContain(
+            "# Time budget\n\n| Session | Scenes | Likely minutes | Worst minutes |",
+        );
+        expect(site).toContain("**Short on social.** No proficient character.");
+    });
+});
+
+describe("the time budget table", () => {
+    it("gives each session its scenes, likely and worst minutes, with the random encounters", () => {
+        const table = byHeading(adventureViews(ADVENTURE, { resolve, gm: true }), "Time budget");
+        // 30 + 20 + 45 + 70 + 50, and the bear's 10% check in S1 at 15
+        // minutes; at worst, the bear fight, 10 × (1 + 4).
+        expect(table).toContain(
+            [
+                "| Session | Scenes | Likely minutes | Worst minutes |",
+                "| ------- | ------ | -------------- | ------------- |",
+                "| 1 | S0, S1, S2, SC | 217 | 265 |",
+            ].join("\n"),
+        );
+        expect(table).toContain(
+            "Each session starts at the 30-minute planning constant. The worst case counts each fight at 10 minutes for each combatant. A random encounter adds",
+        );
+    });
+
+    it("costs an encounter at the minutes its scenario note states", () => {
+        const data = {
+            scenes: [
+                {
+                    id: "SX",
+                    role: "adventure",
+                    obstacles: [
+                        {
+                            ref: "scenario-bearden",
+                            kind: "encounter",
+                            odds: [{ scene: "S1", prob: 50 }],
+                        },
+                    ],
+                },
+                { id: "S1", role: "middle", minutes: 60, combatants: 9 },
+            ],
+        };
+        const withMinutes = (ref: any, type?: string) =>
+            String(ref) === "scenario-bearden" ?
+                { link: "[[scenario-bearden|]]", type: "scenario", minutes: 40 }
+            :   resolve(ref, type);
+        expect(
+            byHeading(adventureViews(data, { resolve: withMinutes, gm: true }), "Time budget"),
+        ).toContain("| 1 | S1 | 110 | 160 |");
+        expect(byHeading(adventureViews(data, { gm: true }), "Time budget")).toContain(
+            "| 1 | S1 | 98 | 135 |",
+        );
+    });
+
+    it("follows the package's terms", () => {
+        const table = byHeading(
+            adventureViews(ADVENTURE, {
+                resolve,
+                gm: true,
+                terms: {
+                    overheadMinutes: 0,
+                    minutesPerCombatant: 5,
+                    plannedHeroes: 4,
+                    encounterMinutes: 20,
+                },
+            }),
+            "Time budget",
+        );
+        expect(table).toContain("| 1 | S0, S1, S2, SC | 187 | 210 |");
+        expect(table).toContain("the 0-minute planning constant");
+    });
+
+    it("appears only when a scene states its minutes", () => {
+        const views = adventureViews(
+            {
+                scenes: [
+                    { id: "SX", role: "adventure" },
+                    { id: "S1", role: "middle", combatants: 6 },
+                ],
+            },
+            { gm: true },
+        );
+        expect(byHeading(views, "Time budget")).toBe("");
+    });
+});
+
+describe("the Short on and Strong in lines", () => {
+    const data = {
+        party: { assumes: { social: 2, stealth: 1, lore: 0, combat: "many" } },
+        scenes: [
+            { id: "SX", role: "adventure" },
+            { id: "S1", title: "The council", role: "middle", leans: ["social"] },
+            { id: "SC", title: "The vault", role: "climax", leans: ["social", "stealth"] },
+        ],
+    };
+
+    it("gives each assumed capability its thresholds and the scenes that lean on it", () => {
+        const fit = byHeading(adventureViews(data, { gm: true }), "Party fit");
+        expect(fit).toBe(
+            [
+                "**Short on social.** Fewer than 2 proficient characters. Leaned on in S1 · The council and SC · The vault.",
+                "**Strong in social.** 4 or more proficient characters. Leaned on in S1 · The council and SC · The vault.",
+                "**Short on stealth.** No proficient character. Leaned on in SC · The vault.",
+                "**Strong in stealth.** 3 or more proficient characters. Leaned on in SC · The vault.",
+            ].join("\n\n"),
+        );
+    });
+
+    it("leaves a line the body writes itself to the body", () => {
+        const body = "## Party fit\n\n**Short on Social.** Lend them a herald.\n";
+        const fit = byHeading(adventureViews(data, { gm: true, body }), "Party fit");
+        expect(fit).not.toContain("Short on social");
+        expect(fit).toContain("**Strong in social.**");
+        expect(fit).toContain("**Short on stealth.**");
+    });
+
+    it("prints no scene list for a capability no scene leans on", () => {
+        const fit = byHeading(
+            adventureViews(
+                { party: { assumes: { travel: 1 } }, scenes: [{ id: "S1", role: "middle" }] },
+                { gm: true },
+            ),
+            "Party fit",
+        );
+        expect(fit).toBe(
+            "**Short on travel.** No proficient character.\n\n**Strong in travel.** 3 or more proficient characters.",
+        );
+    });
+
+    it("sits before the obstacle table", () => {
+        const fit = byHeading(
+            adventureViews(
+                { ...ADVENTURE, party: { assumes: { social: 1 } } },
+                { resolve, gm: true },
+            ),
+            "Party fit",
+        );
+        expect(fit.indexOf("**Short on social.**")).toBeLessThan(fit.indexOf("| Scene |"));
+    });
+});
+
+describe("a same-note #id in the views", () => {
+    const body = [
+        "## Revelations",
+        "",
+        "### R1 · The count was cut at the upper hall {#R1}",
+        "",
+        "The seal is lent here. [The seal]{#seal}",
+        "",
+        "# Secrets {.secret}",
+        "",
+        "[Hidden]{#C1}",
+    ].join("\n");
+
+    it("links the id when the body declares its anchor", () => {
+        const views = adventureViews(ADVENTURE, { resolve, gm: true, body });
+        expect(byCard(views, "S1")).toContain(
+            "- **C2** toward [[#R1|R1]] · The count was cut at the upper hall: The tally is a third larger.",
+        );
+        expect(byCard(views, "S2")).toContain("- [[#seal|seal]] · The wardens' seal.");
+        expect(byHeading(views, "Revelations")).toContain(
+            "| [[#R1\\|R1]] · The count was cut at the upper hall | SC |",
+        );
+    });
+
+    it("prints the id as text without a matching anchor, or with one in a secret section", () => {
+        const views = adventureViews(ADVENTURE, { resolve, gm: true });
+        expect(byCard(views, "S1")).toContain("- **C2** toward R1 · The count");
+        const secret = adventureViews(
+            {
+                scenes: [
+                    { id: "S1", role: "middle", rewards: [{ id: "C1", text: "A page" }] },
+                    { id: "S2", role: "middle", prerequisites: [{ ref: "#C1" }] },
+                ],
+            },
+            { gm: true, body },
+        );
+        expect(byCard(secret, "S2")).toContain("- C1 · A page.");
+        expect(byCard(secret, "S2")).not.toContain("[[#C1");
+    });
+});
+
+describe("the new views of an idea or an adventure scene alone", () => {
+    it("generates nothing for an idea that states only its party", () => {
+        expect(adventureViews({ party: { assumes: { social: 2 } } }, { gm: true })).toEqual([]);
+        expect(
+            adventureViews(
+                { party: { assumes: { social: 2 } }, plannedSessions: 2 },
+                {
+                    gm: true,
+                    body: "## Party fit\n\n[x]{#R1}",
+                },
+            ),
+        ).toEqual([]);
+    });
+
+    it("gives an adventure scene alone no time budget and no anchor link", () => {
+        const views = adventureViews(
+            {
+                plannedSessions: 1,
+                scenes: [
+                    {
+                        id: "SX",
+                        role: "adventure",
+                        obstacles: [{ text: "Wolves", odds: [{ prob: 50 }] }],
+                    },
+                ],
+            },
+            { gm: true, body: "[x]{#R1}" },
+        );
+        expect(views).toEqual([]);
+    });
+});
+
+describe("an untagged adventure's new views", () => {
+    it("holds no GM view: no time budget, party-fit line or link", () => {
+        const views = adventureViews(
+            { ...ADVENTURE, party: { assumes: { social: 1 } } },
+            { resolve, body: "### R1 · The count {#R1}" },
+        );
+        expect(views.map((one) => one.heading)).toEqual(["Player objectives"]);
+        const all = views.map((one) => one.markdown).join("\n");
+        for (const gm of ["Short on", "Strong in", "Likely minutes", "[[#R1"])
+            expect(all).not.toContain(gm);
+    });
+});
+
+describe("the views read the note's own body", () => {
+    it("link an anchor the body declares and leave its authored party-fit line alone", async () => {
+        const repo = fixture(0, "advbody");
+        const content = repo.config.paths.content;
+        const body = [
+            "## Party fit",
+            "",
+            "**Strong in social.** Add a rival speaker.",
+            "",
+            "### R1 · The truth {#R1}",
+            "",
+            "### S1 · The council",
+        ].join("\n");
+        write(
+            path.join(content, "gate.md"),
+            note(
+                {
+                    type: "scenario",
+                    subType: "adventure",
+                    shortcode: "gate",
+                    name: { full: "The Gate" },
+                    description: "A gate.",
+                    tags: ["gm"],
+                    data: {
+                        party: { assumes: { social: 1 } },
+                        scenes: [
+                            {
+                                id: "SX",
+                                role: "adventure",
+                                objectives: [{ id: "R1", name: "The truth" }],
+                            },
+                            {
+                                id: "S1",
+                                title: "The council",
+                                role: "middle",
+                                leans: ["social"],
+                                rewards: [{ id: "C1", ref: "#R1", text: "A torn page" }],
+                            },
+                        ],
+                    },
+                },
+                body,
+            ),
+        );
+        const records = indexRecordsFor({ config: repo.config });
+        const file = noteFile(
+            content,
+            records.find((one: any) => one.shortcode === "gate"),
+        );
+        const generated = await generatedSectionsFor(undefined, records, content, {
+            config: repo.config,
+        });
+        const views = generated.declared.get(file) ?? [];
+        const all = views.map((one: any) => one.markdown).join("\n");
+        expect(all).toContain("- **C1** toward [[#R1|R1]] · The truth: A torn page.");
+        expect(all).toContain("**Short on social.** No proficient character.");
+        expect(all).not.toContain("**Strong in social.**");
     });
 });

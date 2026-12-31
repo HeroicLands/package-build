@@ -117,6 +117,7 @@ import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 import { markupFindings } from "../engine/markup-validation.mjs";
 import { runContext } from "../engine/content-scripts.mjs";
 import { adventureReport, adventureReportText } from "../engine/adventure-report.mjs";
+import { scenarioMinutes } from "../engine/adventure-budget.mjs";
 import { readMatter } from "../engine/note-matter.mjs";
 import { splitFrontmatter } from "../engine/diagnostics.mjs";
 import { noteFile } from "../engine/index-records.mjs";
@@ -5074,6 +5075,10 @@ function adventuresCommand() {
                             notesByAddress.set(address, {
                                 type: record.type,
                                 subType: record.subType,
+                                minutes:
+                                    record.type === "scenario" ?
+                                        scenarioMinutes(record.data)
+                                    :   null,
                             });
                         if (record.type !== "scenario") continue;
                         const file = noteFile(config.paths.content, record);

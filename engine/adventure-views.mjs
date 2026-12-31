@@ -20,7 +20,9 @@
  * | Where and when         | At a glance             | the adventure scene's `environment` and its `start` locations       |
  * | Objectives             | At a glance             | the adventure scene's `objectives`                                  |
  * | Requires               | At a glance             | the adventure scene's `prerequisites`, then the opening's           |
+ * | Short on, Strong in    | Party fit               | `data.party.assumes`, with the scenes whose `leans` name each       |
  * | Obstacle table         | Party fit               | every planned obstacle, each scene's `leans`, each `without`        |
+ * | Time budget table      | Time budget             | each session's scenes, their `minutes` and the random encounters    |
  * | Clock table            | Clock                   | the adventure scene's `clock`                                       |
  * | Revelation map         | Revelations             | rewards whose `ref` names an entry of this note as `#id`            |
  * | Clue index             | Revelations             | the same rewards, grouped by the scene that gives each              |
@@ -49,13 +51,21 @@
  * inside a scene card, is left alone.
  *
  * Ids are matched by their slug, as every anchor of a note is, so `#r1` and
- * `#R1` name the same entry.
+ * `#R1` name the same entry. A `#id` is printed as a link only when the body
+ * declares the matching anchor outside any secret section, on a card heading
+ * as `{#R1}` or on a span: an entry's id alone is no anchor in the page.
+ *
+ * The views leave authored prose alone: a Short on or Strong in line the body
+ * already writes for a capability is not generated again.
  *
  * @module
  */
 
 import { isAddressTuple, parseAddress, readRef, renderAddress } from "./address.mjs";
+import { hasSceneMinutes, scenarioMinutes, sessionBudget } from "./adventure-budget.mjs";
 import { MAX_NESTING } from "./adventure-limits.mjs";
+import { DEFAULT_ADVENTURE_TERMS } from "./adventure-terms.mjs";
+import { collectAnchors } from "./anchors.mjs";
 import { slugify } from "./content-slug.mjs";
 import { isNoteRecord } from "./index-records.mjs";
 import { NOTE_VOCABULARY, isGmNote } from "./note-vocabulary.mjs";
@@ -72,6 +82,7 @@ import { adventureScenes, eachObjective, playableScenes } from "./scenario-scene
 export const ADVENTURE_VIEW_HEADINGS = Object.freeze({
     glance: Object.freeze({ slug: "ataglance", heading: "At a glance", maxLevel: 2 }),
     partyFit: Object.freeze({ slug: "partyfit", heading: "Party fit", maxLevel: 2 }),
+    timeBudget: Object.freeze({ slug: "timebudget", heading: "Time budget", maxLevel: 2 }),
     clock: Object.freeze({ slug: "clock", heading: "Clock", maxLevel: 3 }),
     revelations: Object.freeze({ slug: "revelations", heading: "Revelations", maxLevel: 2 }),
     outcomes: Object.freeze({ slug: "outcomes", heading: "Outcomes", maxLevel: 2 }),
@@ -136,7 +147,41 @@ function writtenRef(ref) {
  * @returns {string} The content, safe in a cell.
  */
 function cell(markdown) {
-    return markdown.replace(/\[\[([^\]|]*)\|\]\]/g, "[[$1\\|]]");
+    return markdown.replace(/\[\[([^\]|]*)\|([^\]]*)\]\]/g, "[[$1\\|$2]]");
+}
+
+/** An id a wikilink can carry as its anchor and its label unchanged. */
+const LINKABLE_ID = /^[A-Za-z0-9_.-]+$/;
+
+/**
+ * The anchors the body is sure to carry, by slug: every anchor it declares
+ * outside a secret section or span.
+ *
+ * @param {unknown} body - The note's authored body.
+ * @returns {Map<string, string>} The slug of each anchor to the anchor as
+ *   declared.
+ */
+function bodyAnchors(body) {
+    const anchors = new Map();
+    if (typeof body !== "string" || !body.includes("#")) return anchors;
+    for (const anchor of collectAnchors(body))
+        if (!anchor.secret && LINKABLE_ID.test(anchor.slug))
+            anchors.set(slugify(anchor.slug), anchor.slug);
+    return anchors;
+}
+
+/**
+ * Whether the body writes a labelled line of its own, such as
+ * `**Short on stealth.**`.
+ *
+ * @param {unknown} body - The note's authored body.
+ * @param {string} label - The label's words, without the stop.
+ * @returns {boolean} Whether the label is written in bold with its stop.
+ */
+function authoredLabel(body, label) {
+    if (typeof body !== "string") return false;
+    const words = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+    return new RegExp(`\\*\\*${words}\\.\\*\\*`, "i").test(body);
 }
 
 /**
@@ -166,6 +211,8 @@ function closed(text) {
  * @property {string} link - Markdown that links the note and prints its name.
  * @property {string} [type] - The note's type.
  * @property {boolean} [handout] - Whether the note is a handout.
+ * @property {number|null} [minutes] - The table minutes a scenario note's
+ *   scenes state, or `null` when they state none.
  */
 
 /**
@@ -197,12 +244,18 @@ function refParts(ref) {
  *   page. Without it, every note is printed as its entry's words.
  * @param {boolean} [options.gm=false] - Whether the note is for the GM alone.
  *   Without it, only the Player objectives are given.
+ * @param {string} [options.body] - The note's authored body, for the anchors
+ *   it declares and the party-fit lines it writes itself.
+ * @param {object} [options.terms] - The adventure terms the time budget uses.
  * @returns {Array<{slug: string, heading: string, card?: string, markdown: string,
  *   placement: "start", anchor: false, maxLevel: number}>} The views, as
  *   declared sections, in the order they read; empty when the note states
  *   nothing a view shows.
  */
-export function adventureViews(data, { resolve = () => null, gm = false } = {}) {
+export function adventureViews(
+    data,
+    { resolve = () => null, gm = false, body, terms = DEFAULT_ADVENTURE_TERMS } = {},
+) {
     const scenes = list(isMap(data) ? data.scenes : undefined).filter(isMap);
     if (!scenes.length) return [];
     const adventure = adventureScenes(scenes);
@@ -235,11 +288,20 @@ export function adventureViews(data, { resolve = () => null, gm = false } = {}) 
         const { address } = refParts(ref);
         return address ? resolve(address, type) : null;
     };
-    /** A same-note `#id` as its id and the words of the entry it names. */
+    /**
+     * A same-note `#id` as its id and the words of the entry it names; the id
+     * links its anchor when the body declares one.
+     */
+    const anchors = bodyAnchors(body);
     const anchorText = (anchor) => {
         const target = byId.get(idKey(anchor));
         const words = target ? wordsOf(target) : "";
-        return words ? `${plainText(anchor)} · ${plainText(words)}` : plainText(anchor);
+        const declared = anchors.get(idKey(anchor));
+        const id =
+            declared && LINKABLE_ID.test(String(anchor)) ?
+                `[[#${declared}|${anchor}]]`
+            :   plainText(anchor);
+        return words ? `${id} · ${plainText(words)}` : id;
     };
     /** The scenes giving what a `#id` names: the entry itself, or a clue toward it. */
     const giversOf = (anchor) => {
@@ -547,14 +609,74 @@ export function adventureViews(data, { resolve = () => null, gm = false } = {}) 
                 row: `| ${name} | The scene itself | ${leans} | |`,
             });
     }
-    if (obstacleRows.some((row) => row.obstacle))
-        view(ADVENTURE_VIEW_HEADINGS.partyFit, [
+    // The Short on and Strong in lines: for each capability the design
+    // assumes, how many proficient characters make a party short or strong,
+    // and the scenes that lean on it. A line the body writes itself is left
+    // to the body.
+    const assumes = isMap(data.party) && isMap(data.party.assumes) ? data.party.assumes : {};
+    const fitLines = [];
+    for (const [capability, count] of Object.entries(assumes)) {
+        if (!Number.isInteger(count) || count < 1 || !said(capability)) continue;
+        const name = plainText(capability);
+        const leaning = playable
+            .filter((scene) => list(scene.leans).includes(capability))
+            .map((scene) =>
+                [plainText(scene.id), plainText(scene.title)].filter(Boolean).join(" · "),
+            )
+            .filter(Boolean);
+        const leaned = leaning.length ? ` Leaned on in ${sentence(leaning)}.` : "";
+        if (!authoredLabel(body, `Short on ${capability}`))
+            fitLines.push(
+                `**Short on ${name}.** ${count === 1 ? "No proficient character." : `Fewer than ${count} proficient characters.`}${leaned}`,
+            );
+        if (!authoredLabel(body, `Strong in ${capability}`))
+            fitLines.push(
+                `**Strong in ${name}.** ${count + 2} or more proficient characters.${leaned}`,
+            );
+    }
+    view(ADVENTURE_VIEW_HEADINGS.partyFit, [
+        ...fitLines,
+        obstacleRows.some((row) => row.obstacle) ?
             [
                 "| Scene | Obstacle | Leans on | Without it |",
                 "| ----- | -------- | -------- | ---------- |",
                 ...obstacleRows.map((row) => row.row),
+            ].join("\n")
+        :   "",
+    ]);
+
+    // The time budget: each session's likely and worst-case minutes, once a
+    // scene states its minutes.
+    if (hasSceneMinutes(data)) {
+        const budget = sessionBudget(data, {
+            terms,
+            encounterMinutes: (ref) => noteOf(ref, "scenario")?.minutes ?? null,
+        });
+        const term = (key) =>
+            Number.isFinite(terms?.[key]) ? terms[key] : DEFAULT_ADVENTURE_TERMS[key];
+        const random = scenes.some((scene) =>
+            list(scene.obstacles).some((entry) => isMap(entry) && list(entry.odds).length),
+        );
+        view(ADVENTURE_VIEW_HEADINGS.timeBudget, [
+            [
+                "| Session | Scenes | Likely minutes | Worst minutes |",
+                "| ------- | ------ | -------------- | ------------- |",
+                ...budget.map(
+                    (row) =>
+                        `| ${row.session} | ${row.scenes.filter(said).map(plainText).join(", ")} | ${row.likely} | ${row.worst} |`,
+                ),
             ].join("\n"),
+            [
+                `Each session starts at the ${term("overheadMinutes")}-minute planning constant.`,
+                `The worst case counts each fight at ${term("minutesPerCombatant")} minutes for each combatant.`,
+                random ?
+                    "A random encounter adds its chance times its cost to the likely minutes, and its full cost to the worst."
+                :   "",
+            ]
+                .filter(Boolean)
+                .join(" "),
         ]);
+    }
 
     // The antagonist's clock.
     view(
@@ -603,7 +725,7 @@ export function adventureViews(data, { resolve = () => null, gm = false } = {}) 
                         `${plainText(clue.entry.id)} in ${sceneLabel(clue.scene.id)}`
                     :   `a clue in ${sceneLabel(clue.scene.id)}`,
                 );
-            return `| ${anchorText(anchor)} | ${neededIn(key)} | ${toward.join(", ")} |`;
+            return `| ${cell(anchorText(anchor))} | ${neededIn(key)} | ${toward.join(", ")} |`;
         });
         const index = [];
         for (const scene of [...adventure, ...playable]) {
@@ -902,6 +1024,7 @@ export function adventureNoteResolver(records, { foreignIndex = new Map(), confi
             link: `[[${key}|]]`,
             type: found.type,
             handout: found.type === "lore" && found.subType === "handout",
+            minutes: found.type === "scenario" ? scenarioMinutes(found.data) : null,
         };
     };
 }
@@ -920,10 +1043,15 @@ export function adventureNoteResolver(records, { foreignIndex = new Map(), confi
  * @param {object} [options.config] - The resolved configuration.
  * @param {string|Set<string>} [options.only] - The note file, or files, to
  *   build views for; absent, every note.
+ * @param {(file: string) => string|undefined} [options.bodyOf] - A note file's
+ *   authored body; absent, the views read no body.
  * @returns {Map<string, ReturnType<typeof adventureViews>>} Note file to its
  *   views, for every note given at least one.
  */
-export function adventureViewSections(records, { fileOf, foreignIndex, config, only } = {}) {
+export function adventureViewSections(
+    records,
+    { fileOf, foreignIndex, config, only, bodyOf } = {},
+) {
     const out = new Map();
     const scenarios = records.filter(
         (record) =>
@@ -936,7 +1064,12 @@ export function adventureViewSections(records, { fileOf, foreignIndex, config, o
     for (const record of scenarios) {
         const file = fileOf(record);
         if (outsideOnly(only, file)) continue;
-        const views = adventureViews(record.data, { resolve, gm: isGmNote(record) });
+        const views = adventureViews(record.data, {
+            resolve,
+            gm: isGmNote(record),
+            body: bodyOf?.(file),
+            terms: config?.adventures?.terms,
+        });
         if (views.length) out.set(file, views);
     }
     return out;

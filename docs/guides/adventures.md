@@ -206,11 +206,12 @@ The counts themselves are in `data.party.assumes`. The body says what to change 
 - **Short on X.** One line for each capability in `data.party.assumes`. It says what help to supply when the party has fewer proficient characters than the design.
 - **Strong in X.** One line for each capability in `data.party.assumes`. It says what to add when the party has two or more above the design: opposition, clock steps, or advantages the climax needs.
 - **Strong in X.** for a capability the design assumed at 0, only where a strong party would break a scene.
+- For a capability whose line the body does not write, the build writes one with the thresholds and the scenes that lean on it. The advice is the author's to add.
 - An obstacle table with one row per obstacle: what its scene leans on, and what happens without it. The build writes it from each scene's `leans` and each obstacle's `without`, so the body does not repeat it.
 
 ### Time budget
 
-The minutes themselves are in `data.scenes`. A scene's minutes cover its obstacles, puzzles and planned encounters included. The adventure scene has no minutes. The report prints each scene's `combatants` beside a "from cast" figure: the counts of its planned obstacles' cast, plus four planned heroes. An entry with no `count` is one individual. The figure is information only, and no rule compares it with `combatants`. The body adds what numbers cannot say.
+The minutes themselves are in `data.scenes`. A scene's minutes cover its obstacles, puzzles and planned encounters included. The adventure scene has no minutes. The build tables each session's likely and worst-case minutes under this heading. The report prints each scene's `combatants` beside a "from cast" figure: the counts of its planned obstacles' cast, plus four planned heroes. An entry with no `count` is one individual. The figure is information only, and no rule compares it with `combatants`. The body adds what numbers cannot say.
 
 - **If it runs long.** What to cut or shorten first.
 - **Break after session N.** For adventures longer than one session: a good turn for each session to end on.
@@ -247,7 +248,7 @@ Each scene is a card. Fields are in the order they are needed at the table.
 - **Who is here.** Cast IDs, what each wants, and what each is doing as the heroes arrive.
 - **Opposition.** Climax only. What the opponents want, short of killing, and what makes them break off.
 - **Pressure.** What makes waiting costly.
-- **Clues.** The clue IDs found here.
+- **Clues.** The clue IDs found here. In an adventure tagged `gm`, the build lists each clue on the card's **Gives.** line, so only an untagged adventure needs this field.
 - **Ways through.** At least two, as a numbered list. Each names a capability and a price. They are examples. Any plan that would work, works.
 - **If it goes well.** The advantage carried to the climax.
 - **If it goes badly.** The cost carried to the climax, and how play continues.
@@ -385,7 +386,9 @@ A view appears only when the front matter holds its data. An adventure that is o
 | At a glance                 | **Where and when.**                                                   | The adventure scene's `environment`, with its `region` and `when`, and its locations with role `start`                          |
 | At a glance                 | **Objectives.**                                                       | The adventure scene's `objectives`, each with who sees it                                                                       |
 | At a glance                 | **Requires.**                                                         | The adventure scene's `prerequisites`, then the opening's                                                                       |
+| Party fit                   | **Short on X.** and **Strong in X.**                                  | Each capability in `data.party.assumes`, with the scenes whose `leans` name it                                                  |
 | Party fit                   | Obstacle table                                                        | Each planned obstacle, with its scene's `leans` and its own `without`. The adventure scene's obstacles come first, as Any scene |
+| Time budget                 | Time budget table                                                     | Each session's scenes and their `minutes` and `combatants`, with the random encounters that apply to them                       |
 | Clock                       | Clock table                                                           | The adventure scene's `clock`, with each step's `day` and `time`                                                                |
 | Revelations                 | **Revelation map.**                                                   | Each entry a reward names as `#id`, the scenes whose prerequisites name it or where a twist lands, and its clues by scene       |
 | Revelations                 | **Clue index.**                                                       | Every reward whose `ref` is `#id`, grouped by the scene that gives it                                                           |
@@ -400,11 +403,15 @@ A view appears only when the front matter holds its data. An adventure that is o
 
 A scene's card is its `### <id> · <title>` heading, and a keyed area's card is its `### P1 · <title>` heading. The build finds every other heading by its words, in any case. It looks only at level two or above, except for **Clock**, which may sit at level three under the antagonist. A deeper heading with the same words, such as a Clock inside a scene card, keeps its own text. When the body lacks a view's heading, the build adds the view at the end of the note, under that heading. An outline that holds only front matter therefore still shows its views.
 
+The **Short on X.** line gives the count below which a party is short on a capability, and the **Strong in X.** line the count at which it is strong, two above the design. Each names the scenes that lean on the capability. Neither says what to change, which is the author's to write. A **Short on X.** or **Strong in X.** line the body writes itself appears in place of the generated one.
+
+The time budget table gives one row for each planned session, with its scenes, its likely minutes and its worst-case minutes. It appears once a scene states its `minutes`. The figures are the report's: every session starts at the planning constant, and the worst case counts each fight at ten minutes for each combatant. Each random encounter is one check in each scene it applies to. Its cost is the minutes of the scenario note its `ref` names, or 15 minutes when that note states none. A package may change the 15 minutes with `adventures.encounterMinutes`. The likely figure adds the cost times the chance. The worst figure adds the full cost, or the fight its cast makes when that is longer. In a one-session adventure, a scene with no `session` is in session 1. The table states figures only. The report says when a session runs over.
+
 The **Needs.** line names the scenes that give what a prerequisite names. For a prerequisite whose `ref` is `"#R1"` on S4, it reads "It is rewarded in S1, S2 and S3." The line is a hint, as the prerequisite is.
 
-A `ref` naming a note that the output publishes prints as a link with the note's name. Any other `ref` prints as the entry's words. A `#id` prints as the id and the words of the entry it names.
+A `ref` naming a note that the output publishes prints as a link with the note's name. Any other `ref` prints as the entry's words. A `#id` prints as the id and the words of the entry it names. The id is a link when the body carries the matching anchor outside a secret section: a card heading written as `### R1 · The truth {#R1}`, or a span such as `[the seal]{#seal}`. Otherwise the id prints as text, since an id in the front matter puts no anchor in the page.
 
-Every view is for the GM, except **Player objectives**. That list shows each objective whose `visibility` holds `player`, with its `name` and `notes`. An objective without a `name` shows the note its `ref` names. The list never shows `gmnotes`. When the body has no Player objectives heading, the list opens a page of its own in the Foundry journal, which the GM can show to the players. A handout is its own note, which the players read.
+Every view is for the GM, except **Player objectives**. That list shows each objective whose `visibility` holds `player`, with its `name` and `notes`. An objective without a `name` shows the note its `ref` names. A player objective that names a GM-only objective by `#id` is left out of the list, its `notes` included. The list never shows `gmnotes`. When the body has no Player objectives heading, the list opens a page of its own in the Foundry journal, which the GM can show to the players. A handout is its own note, which the players read.
 
 An adventure tagged `gm` is published only to the GM's outputs, and it gets every view. An adventure without the tag is published to players: on the website, in the Foundry journal and in the book. Such an adventure gets only the Player objectives list, so no GM view reaches a player. Tag an adventure `gm` to give it the GM views.
 
@@ -750,7 +757,7 @@ The report's rules are decided from front matter alone, except V15, V17 and V22.
 | V14  | W   | A scene marked `fought: true` has `combatants`, the participants resolved individually, and `minutes` of at least ten times that number                                                                         |
 | V15  | W   | With every possible fight fought, a session exceeds 240 minutes, and the body has no filled **If it runs long.** field                                                                                          |
 | V16  | W   | Two middle scenes in one session share a kind, or the scenes' `leans` draw on fewer than four capabilities                                                                                                      |
-| V17  | W   | With `--check-body`: every frontmatter id has its `### <id> · ` card or its `{#id}` anchor in the body, and each clue appears under **Clues.** in the card of its scene                                         |
+| V17  | W   | With `--check-body`: every frontmatter id has its `### <id> · ` card or its `{#id}` anchor in the body. In an untagged adventure, each clue appears under **Clues.** in the card of its scene                   |
 | V19  | W   | No entry's `ref` is empty. YAML reads an unquoted `#anchor` as a comment, which leaves the `ref` empty                                                                                                          |
 | V20  | W   | A `#id` ref names an anchor in the note. Something in the adventure gives what a prerequisite's `#id` names. No prerequisite rests on a twist                                                                   |
 | V22  | W   | Every handout the body links is a reward in some scene or a cast entry                                                                                                                                          |

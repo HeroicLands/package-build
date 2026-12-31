@@ -2242,6 +2242,15 @@ export async function generatedSectionsFor(
         foreignIndex,
         config,
         only,
+        bodyOf: (file) => {
+            const captured = parsed?.get(file)?.body;
+            if (typeof captured === "string") return captured;
+            try {
+                return parseMarkdownFile(file, { renderDescription: false }).body;
+            } catch {
+                return undefined;
+            }
+        },
     }))
         declared.set(file, [...(declared.get(file) ?? []), ...placed]);
     // Automatic sections follow their source's audience even in a Foundry
