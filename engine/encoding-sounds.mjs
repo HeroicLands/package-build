@@ -42,36 +42,41 @@ function letter(text) {
 }
 
 /**
- * Read `rules.numerals`: the numeral characters beyond 0 to 9 that the encoding
- * maps, such as `@` for ten in a script that counts in sixteens. Each is one
- * character that is no letter, mark, digit, whitespace, hyphen, apostrophe or
- * literal marker, and begins no standard punctuation row. `^` is the one
- * standard source allowed, since its standard row reads only at line start.
+ * Read a list of extra source characters the encoding maps: `rules.numerals`,
+ * the numerals beyond 0 to 9 such as `@` for ten in a script that counts in
+ * sixteens, or `rules.punctuation`, the marks beyond the shared standard such as
+ * a middle dot that ends a verse unit. Each is one character that is no letter,
+ * mark, digit, whitespace, hyphen, apostrophe or literal marker, and begins no
+ * standard punctuation row. `^` is the one standard source allowed, since its
+ * standard row reads only at line start.
+ * @param {unknown} value
+ * @param {string} key - The rule's name, `numerals` or `punctuation`.
+ * @param {string} noun - What one entry is, for findings.
  * @returns {Set<string>}
  */
-function numeralList(value, fault) {
+function characterList(value, key, noun, fault) {
     if (value === undefined) return new Set();
     if (!Array.isArray(value) || !value.length)
-        fault("rules.numerals", "rules.numerals is a nonempty list of numeral characters");
+        fault(`rules.${key}`, `rules.${key} is a nonempty list of single characters`);
     const standard = STANDARD_ROWS.map((row) =>
         Array.isArray(row) ? row : [row.from, row.to, row.at],
     );
-    for (const [index, numeral] of value.entries()) {
-        if (!scalar(numeral)) fault(`rules.numerals.${index}`, "A numeral is one character");
-        if (value.indexOf(numeral) !== index)
-            fault(`rules.numerals.${index}`, `List the numeral ${numeral} once each`);
-        if (/[\p{L}\p{M}\p{N}\s'’\-⟦⟧]/u.test(numeral))
+    for (const [index, character] of value.entries()) {
+        if (!scalar(character)) fault(`rules.${key}.${index}`, `A ${noun} is one character`);
+        if (value.indexOf(character) !== index)
+            fault(`rules.${key}.${index}`, `List the ${noun} ${character} once each`);
+        if (/[\p{L}\p{M}\p{N}\s'’\-⟦⟧]/u.test(character))
             fault(
-                `rules.numerals.${index}`,
-                `The numeral ${numeral} cannot be a letter, mark, digit, space, hyphen, apostrophe or literal marker`,
+                `rules.${key}.${index}`,
+                `The ${noun} ${character} cannot be a letter, mark, digit, space, hyphen, apostrophe or literal marker`,
             );
         const row = standard.find(
-            ([from, , at]) => from.startsWith(numeral) && at !== "line-start",
+            ([from, , at]) => from.startsWith(character) && at !== "line-start",
         );
         if (row)
             fault(
-                `rules.numerals.${index}`,
-                `The numeral ${numeral} would take the place of standard ${row[0]}`,
+                `rules.${key}.${index}`,
+                `The ${noun} ${character} would take the place of standard ${row[0]}`,
             );
     }
     return new Set(value);
@@ -93,12 +98,24 @@ export function soundProgram(data, options, fault) {
             "An exact sound encoding needs its language's data.sounds.letters inventory",
         );
     for (const key of Object.keys(data.rules))
-        if (!["normalization", "matching", "roundTrip", "numerals"].includes(key))
+        if (!["normalization", "matching", "roundTrip", "numerals", "punctuation"].includes(key))
             fault(
                 `rules.${key}`,
-                "Sound spellings, stress, case and separators follow the shared guide; state only normalization, matching, roundTrip and numerals",
+                "Sound spellings, stress, case and separators follow the shared guide; state only normalization, matching, roundTrip, numerals and punctuation",
             );
-    const numerals = numeralList(data.rules.numerals, fault);
+    const numerals = characterList(data.rules.numerals, "numerals", "numeral", fault);
+    const punctuation = characterList(
+        data.rules.punctuation,
+        "punctuation",
+        "punctuation mark",
+        fault,
+    );
+    for (const [index, mark] of [...punctuation].entries())
+        if (numerals.has(mark))
+            fault(
+                `rules.punctuation.${index}`,
+                `The character ${mark} is listed under rules.numerals; list it once, as a numeral or as punctuation`,
+            );
     const inventory = new Map(
         options.sounds.map((row) => {
             const sound = typeof row === "string" ? byRoman.get(row) : SHARED_SOUNDS[row.ipa];
@@ -145,12 +162,20 @@ export function soundProgram(data, options, fault) {
     for (const numeral of numerals)
         if (!Object.hasOwn(data.mappings, numeral))
             fault(`mappings.${numeral}`, `Missing form for the numeral ${numeral}`);
+    for (const mark of punctuation)
+        if (!Object.hasOwn(data.mappings, mark))
+            fault(`mappings.${mark}`, `Missing form for the punctuation mark ${mark}`);
     for (const [from, code] of Object.entries(data.mappings)) {
         const roman = from.toLowerCase();
-        if (!inventory.has(roman) && !numerals.has(from) && !/^(?:\d|#\d+)$/u.test(from))
+        if (
+            !inventory.has(roman) &&
+            !numerals.has(from) &&
+            !punctuation.has(from) &&
+            !/^(?:\d|#\d+)$/u.test(from)
+        )
             fault(
                 `mappings.${from}`,
-                "Map only declared guide sounds, their capital forms, digits, numerals declared under rules.numerals, and ordinal forms such as #6",
+                "Map only declared guide sounds, their capital forms, digits, numerals declared under rules.numerals, punctuation declared under rules.punctuation, and ordinal forms such as #6",
             );
         const to = resolve(from, code);
         if (/[\u{E0100}-\u{E01EF}]/u.test(to) && !shared.has(to))

@@ -70,6 +70,18 @@ export const ENCODING_RULE_FIELDS = Object.freeze([
         describe:
             "An exact sound encoding's numeral characters beyond 0 to 9, such as @ for ten in a script that counts in sixteens; each is mapped to one glyph. A numeral is no letter, mark, digit, space, hyphen, apostrophe or literal marker, and begins no standard punctuation except ^, which keeps its line-start reading. # before digits in a name span stays ordinal notation.",
     },
+    {
+        name: "punctuation",
+        kind: "list",
+        shape: "a list of single punctuation characters",
+        entries: {
+            kind: "string",
+            shape: "a punctuation character",
+            describe: "One character the encoding maps as punctuation beyond the shared standard.",
+        },
+        describe:
+            "An exact sound encoding's punctuation beyond the shared standard, such as a middle dot that ends a verse unit; each is mapped to one glyph. A punctuation mark is no letter, mark, digit, space, hyphen, apostrophe or literal marker, is not also a numeral, and begins no standard punctuation except ^, which keeps its line-start reading. # before digits in a name span stays ordinal notation.",
+    },
     block("case", "Case handling for letters and consonant groups.", [
         fixed("single-letter", "preserve"),
         fixed("consonant-group", "lowercase-or-initial-uppercase"),
@@ -225,7 +237,7 @@ export const ENCODING_NOTE_FIELDS = Object.freeze([
             describe: "The font code or sequence written for this Roman string.",
         },
         describe:
-            "For a sound encoding, one guide spelling per allowed sound mapped to its chosen visible or shared invisible glyph code; optional capital forms, digits and the numerals listed under rules.numerals are accepted. For logographs and template glyph selection, source words mapped to font codes. An NFC grave vowel (à, ì, ò or ù, including capitals) plus combining acute requires declared stress rules, allowed grave accents, a declared plain vowel and its mapping, and a grave mapping to that plain output plus SHORT (U+E0116). Its output is the grave mapping followed by the stress modifier (U+E0114); accepts includes the grave vowel and combining acute. Other acute-vowel sources are single code points.",
+            "For a sound encoding, one guide spelling per allowed sound mapped to its chosen visible or shared invisible glyph code; optional capital forms, digits, the numerals listed under rules.numerals and the punctuation listed under rules.punctuation are accepted. For logographs and template glyph selection, source words mapped to font codes. An NFC grave vowel (à, ì, ò or ù, including capitals) plus combining acute requires declared stress rules, allowed grave accents, a declared plain vowel and its mapping, and a grave mapping to that plain output plus SHORT (U+E0116). Its output is the grave mapping followed by the stress modifier (U+E0114); accepts includes the grave vowel and combining acute. Other acute-vowel sources are single code points.",
     },
     {
         name: "rules",
@@ -233,6 +245,6 @@ export const ENCODING_NOTE_FIELDS = Object.freeze([
         shape: "the closed encoding rules vocabulary",
         fields: ENCODING_RULE_FIELDS,
         describe:
-            "Sound encodings use normalization, matching, roundTrip and numerals only. Additional glyph-selection rules belong to logographic encodings.",
+            "Sound encodings use normalization, matching, roundTrip, numerals and punctuation only. Additional glyph-selection rules belong to logographic encodings.",
     },
 ]);

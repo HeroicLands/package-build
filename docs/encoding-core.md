@@ -125,11 +125,54 @@ applies:
 Only an exact sound encoding states `rules.numerals`. A logographic encoding
 maps any source text it needs directly.
 
+### Extra punctuation
+
+A script can have punctuation of its own beyond the shared standard. One
+example is a middle dot `·` that ends a verse unit inside a line of verse. The
+poem's Roman text writes the mark where it falls, as in `razel nazu qu·`. A
+sound encoding lists such characters under `rules.punctuation` and maps each
+one to one glyph code. The code resolves to one Unicode scalar, like a sound's
+form:
+
+```yaml
+data:
+  language: example
+  font: example-face
+  mappings:
+    a: LETTER_A
+    # … one form for each sound and digit …
+    ·: VERSE
+  rules:
+    normalization: NFC
+    matching: longest-first
+    roundTrip: exact
+    punctuation: [·]
+```
+
+The encoder writes the glyph wherever the character appears, in prose and in
+verse alike. Decoding reads the glyph back as the character, so the Roman text
+returns unchanged.
+
+Punctuation rows follow the rules for numeral rows. Each listed character needs
+a mapping, and a mapped character outside both lists is an error. A punctuation
+mark is one character. It is no letter, mark, digit, whitespace, hyphen,
+apostrophe or literal marker, and it cannot begin a standard punctuation row
+such as `.` or `/`. Its output is distinct from every other row's output and
+is never a shared invisible character or a structural control. A character is
+listed as a numeral or as punctuation, never both. `#` before digits in a name
+span stays the ordinal notation, and `^` at the start of a line stays the
+indentation row, as for numerals.
+
+A listed mark is part of the text, unlike `rules.verse-marks`. That block
+belongs to logographic and glyph-selection encodings, and it draws a glyph at
+each stanza or canto end that the verse structure produces, with no character
+in the source. Only an exact sound encoding states `rules.punctuation`.
+
 ### Executable rules
 
 Sound encodings use only `normalization: NFC`, `matching: longest-first`,
 optional `roundTrip: exact`, which is the default, and optional
-`rules.numerals`. They omit `accepts`, `vowels` and additional rule blocks.
+`rules.numerals` and `rules.punctuation`. They omit `accepts`, `vowels` and additional rule blocks.
 Their spellings, groups, marks and separators all follow the shared guide.
 
 The encoder reads the longest **global guide token first**, then checks the
@@ -371,7 +414,7 @@ publishes, and that code resolves to a visible character, never whitespace, a
 combining mark, a format or default-ignorable character, or a structural
 control. An unknown code, an empty block or
 any other key is an `encoding.definition-invalid` finding at the offending
-key. Sound encodings follow the shared guide and state only `normalization`,
-`matching` and `roundTrip`, and a `zxx` encoding writes literal codage, so
-neither states `verse-marks`. An encoding without the block writes exactly the
+key. Sound encodings follow the shared guide and state only the
+[executable rules](#executable-rules), and a `zxx` encoding writes literal
+codage, so neither states `verse-marks`. An encoding without the block writes exactly the
 bare controls.
