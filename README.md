@@ -215,6 +215,8 @@ available for `run` and `open`). See [browser selection and cache settings](docs
 
 The package is GPL-3.0-or-later for code and CC-BY-SA-4.0 for the documentation text and the generated manual. See [LICENSE.md](LICENSE.md).
 
+Each shipped `.mjs` module opens with the GPL-3.0 header. Its copyright year is either the single year 2027, or a range whose first year is anything and whose last year is 2027.
+
 ## Pull request checks
 
 A pull request whose title starts with `WIP:` runs the light checks. An existing
