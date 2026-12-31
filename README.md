@@ -163,6 +163,8 @@ The documentation lives in the Markdown files in this repository. Start with [th
 | Addresses, links, anchors, SQL, and secret blocks | [Links and markup](docs/authoring/links-and-markup.md)                    |
 | Images, icons, audio, and provenance              | [Assets](docs/authoring/assets.md)                                        |
 | Dates, calendars, and eras                        | [Dates and calendars](docs/authoring/dates-and-calendars.md)              |
+| Designing and writing adventures                  | [Adventure Authoring Guide](docs/guides/adventures.md)                    |
+| A blank adventure note to copy                    | [Adventure note template](docs/guides/adventure-template.md)              |
 | Complete note fields and mappings                 | [Note types](docs/reference/note-types.md)                                |
 | Detailed format rules and examples                | [Format details](docs/reference/format-details.md)                        |
 | Rule codes and how to waive a finding             | [Diagnostic rules](docs/reference/diagnostic-rules.md)                    |

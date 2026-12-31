@@ -27,6 +27,8 @@ Build a Foundry system or module, author its content once, and publish it to Fou
 - [Addresses, links, and body markup](authoring/links-and-markup.md)
 - [Images, icons, audio, and provenance](authoring/assets.md)
 - [Dates, calendars, and eras](authoring/dates-and-calendars.md)
+- [Adventure Authoring Guide](guides/adventures.md)
+- [Adventure note template](guides/adventure-template.md)
 
 ## Building and publishing
 
