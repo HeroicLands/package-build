@@ -2,6 +2,9 @@
 "@heroiclands/package-build": patch
 ---
 
-**Scripts and encodings**
+**Languages and scripts**
 
-- An exact sound encoding can map numerals beyond 0 to 9. List them under `rules.numerals`, for example `["@", "#", $, "%", ^, "&"]` for ten to fifteen in a script that counts in sixteens, and map each to one glyph code. `#` before digits in a name span stays the ordinal notation, and `^` at the start of a line stays the indentation row. A mapped character outside the list is still refused.
+- An exact sound encoding can map numerals beyond 0 to 9, listed under `rules.numerals` with one glyph code each.
+- A script that counts in sixteens can list `["@", "#", $, "%", ^, "&"]` for ten to fifteen.
+- A `#` before digits in a name span stays the ordinal notation, and a `^` at the start of a line stays the indentation row.
+- A mapped character outside the list is still refused.
