@@ -13,6 +13,7 @@ import {
     SHARED_SOUNDS,
     SHARED_SOUND_CONTROLS,
     SHARED_SOUND_CODES,
+    STANDARD_CONTROLS,
 } from "../engine/encoding-standard.mjs";
 
 const raw = fs.readFileSync(
@@ -147,14 +148,74 @@ it("reads directly typed visible skeletons without consulting a lexicon", () => 
         }),
     ).toEqual({ text: "ks-h", findings: [] });
 });
-it("preserves capital glyphs when supplied and treats other case as the same sound", () => {
+it("preserves capital glyphs when supplied and marks other capitals", () => {
     const f = fixture();
     f.codes.CAPITAL_A = "\u{F0100}";
     f.data.mappings.A = "CAPITAL_A";
     const enc = compile(f);
     expect(decodeText(enc, encodeText(enc, "A"))).toBe("A");
     expect(decodeText(enc, f.codes.CAPITAL_A)).toBe("A");
-    expect(encodeText(enc, "SH")).toBe(encodeText(enc, "sh"));
+    expect(encodeText(enc, "SH")).toBe(STANDARD_CONTROLS.capital.repeat(2) + encodeText(enc, "sh"));
+});
+describe("capital sounds without a capital glyph", () => {
+    const CAPITAL = STANDARD_CONTROLS.capital;
+    for (const invisible of [false, true])
+        it.each([
+            "Áuldalon",
+            "Aulira",
+            "Eichwald",
+            "Charvana",
+            "Ghodia",
+            "Yakodela",
+            "Ghodia Elaiakit",
+            "Kǎalara",
+            "kaÜ",
+            "CHarvana",
+        ])(`round-trips %s through ${invisible ? "invisible" : "visible"} forms`, (roman) => {
+            const enc = compile(fixture(invisible));
+            expect(decodeText(enc, encodeText(enc, roman))).toBe(roman);
+        });
+    it("writes one capital marker before the ordinary form for each leading capital", () => {
+        const enc = compile();
+        expect(encodeText(enc, "Aulira")).toBe(CAPITAL + encodeText(enc, "aulira"));
+        expect(encodeText(enc, "Áuldalon")).toBe(CAPITAL + encodeText(enc, "áuldalon"));
+        expect(encodeText(enc, "CHarvana")).toBe(CAPITAL + CAPITAL + encodeText(enc, "charvana"));
+    });
+    it("marks a capital whose capital mapping repeats the ordinary form", () => {
+        const f = fixture();
+        f.data.mappings.Au = f.data.mappings.au;
+        const enc = compile(f);
+        expect(encodeText(enc, "Aulira")).toBe(CAPITAL + encodeText(enc, "aulira"));
+        expect(decodeText(enc, encodeText(enc, "Aulira"))).toBe("Aulira");
+    });
+    it("writes a distinct capital mapping without a marker", () => {
+        const f = fixture();
+        f.codes.CAPITAL_AU = "\u{F0101}";
+        f.data.mappings.Au = "CAPITAL_AU";
+        const enc = compile(f);
+        expect(encodeText(enc, "Aulira")).toBe(f.codes.CAPITAL_AU + encodeText(enc, "lira"));
+        expect(decodeText(enc, encodeText(enc, "Aulira"))).toBe("Aulira");
+    });
+    it("writes the same markers inside a name span", () => {
+        const enc = compile();
+        expect(encodeText(enc, "Ghodia", { marks: true })).toBe(encodeText(enc, "Ghodia"));
+    });
+    it("refuses a capital that follows a lowercase letter inside one sound", () => {
+        const enc = compile();
+        expect(() => encodeText(enc, "sHa")).toThrow(/must begin the sound/);
+    });
+    it("refuses a capital marker with no letter after it", () => {
+        const enc = compile();
+        expect(() => decodeText(enc, encodeText(enc, "a") + CAPITAL)).toThrow(
+            /capital marker must precede letters/,
+        );
+    });
+    it("refuses a capital when the font publishes the marker as its own code", () => {
+        const f = fixture();
+        f.codes.OWN_MARK = CAPITAL;
+        const enc = compile(f);
+        expect(() => encodeText(enc, "Aulira")).toThrow(/no capital marker/);
+    });
 });
 it("preserves direct sound choices across every pair of guide sounds", () => {
     const f = fixture();

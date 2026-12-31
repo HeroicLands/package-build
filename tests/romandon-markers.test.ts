@@ -97,12 +97,13 @@ describe("the capital marker", () => {
         expect(decoded).toBe("SHau");
         expect(roundTrip(enc, "Shau").decoded).toBe("Shau");
     });
-    it("marks nothing in lowercase text and writes lowercase when no marks are read", () => {
+    it("marks nothing in lowercase text and marks capitals outside a name span", () => {
         const enc = script();
         expect(encode(enc, "gar-au").text).not.toContain(CAPITAL);
         const plain = encode(enc, "Gar-Au", false);
-        expect(plain.text).not.toContain(CAPITAL);
-        expect(plain.text).toBe(encode(enc, "gar-au").text);
+        expect(count(plain.text, CAPITAL)).toBe(2);
+        expect(plain.text).toBe(encode(enc, "Gar-Au").text);
+        expect(decodeWithLanguage(enc, plain.text).text).toBe("Gar-Au");
     });
     it("needs no marker where the script has a capital of its own", () => {
         const enc = script({ capitals: ["G", "Au"] });

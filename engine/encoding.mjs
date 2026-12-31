@@ -1227,14 +1227,22 @@ function decodeRawText(enc, text, { font } = {}) {
 export function decodeText(enc, text, options = {}) {
     if (
         typeof text === "string" &&
-        ((text.includes(STANDARD_CONTROLS.capital) && markerFree(enc, "capital")) ||
+        ((text.includes(STANDARD_CONTROLS.capital) && splitsCapitals(enc)) ||
             (text.includes(STANDARD_CONTROLS.ordinal) && markerFree(enc, "ordinal")))
     )
         return decodeMarked(enc, text, options);
     return decodeBare(enc, text, options);
 }
 
-/** Decode text with no marker outside its literal spans. */
+/**
+ * Whether decoding splits the text at capital markers. A sound encoding reads
+ * its capital markers inside the sound decoder, so they never split its text.
+ */
+function splitsCapitals(enc) {
+    return !enc?.sound && markerFree(enc, "capital");
+}
+
+/** Decode text with no marker outside its literal spans; a sound encoding also reads capital markers. */
 function decodeBare(enc, text, options) {
     if (enc?.sound) return decodeSoundText(enc, text, options);
     if (!enc?.template) return decodeRawText(enc, text, options);
@@ -1278,7 +1286,7 @@ function decodeMarked(enc, text, options) {
             continue;
         }
         const kind =
-            text.startsWith(STANDARD_CONTROLS.capital, at) && markerFree(enc, "capital") ? "capital"
+            text.startsWith(STANDARD_CONTROLS.capital, at) && splitsCapitals(enc) ? "capital"
             : text.startsWith(STANDARD_CONTROLS.ordinal, at) && markerFree(enc, "ordinal") ?
                 "ordinal"
             :   null;
@@ -1494,10 +1502,27 @@ function decodeSoundText(enc, text, options) {
     const readings = tiers(enc, options.font)[0].readings;
     if (typeof text !== "string") throw new EncodingError("Text must be a string");
     const pieces = [];
+    const marker = enc.sound.capital;
+    // Capital markers raise the letters that follow them, one letter each.
+    let capitals = 0;
+    const push = (piece) => {
+        if (capitals)
+            piece.from = [...piece.from]
+                .map((char) =>
+                    capitals > 0 && /\p{L}/u.test(char) ? (capitals--, char.toUpperCase()) : char,
+                )
+                .join("");
+        pieces.push(piece);
+    };
     for (let at = 0; at < text.length;) {
+        if (marker && text.startsWith(marker, at)) {
+            capitals++;
+            at += marker.length;
+            continue;
+        }
         if (text.startsWith(OPEN_MARK, at)) {
             const end = span(text, at, OPEN_MARK, CLOSE_MARK);
-            pieces.push({
+            push({
                 from: OPEN + decodeCodes(enc, text, at + OPEN_MARK.length, end) + CLOSE,
             });
             at = end + CLOSE_MARK.length;
@@ -1507,7 +1532,7 @@ function decodeSoundText(enc, text, options) {
             textError(text, at, "The closing literal mark has no opening mark");
         const first = firstAt(text, at);
         if (first === enc.sound.controls.compoundBoundary) {
-            pieces.push({ from: "-" });
+            push({ from: "-" });
             at += first.length;
             continue;
         }
@@ -1531,7 +1556,7 @@ function decodeSoundText(enc, text, options) {
                 from = (from[0] + "\u0301").normalize("NFC") + from.slice(1);
                 at += enc.sound.controls.stress.length;
             }
-            pieces.push({
+            push({
                 from,
                 sound:
                     enc.sound.inventory.has(roman.toLowerCase()) ? roman.toLowerCase() : undefined,
@@ -1542,9 +1567,10 @@ function decodeSoundText(enc, text, options) {
             (row) => text.startsWith(row.to, at) && reads(enc, row, text, at, at + row.to.length),
         );
         if (!row) refused(enc, text, at, readings.has(first), true);
-        pieces.push({ from: row.from });
+        push({ from: row.from });
         at += row.to.length;
     }
+    if (capitals) textError(text, text.length, "A capital marker must precede letters");
     return spellSounds(pieces)
         .map((piece) => piece.from)
         .join("");

@@ -264,16 +264,48 @@ export function guideSoundAt(
     };
 }
 
-/** Select the encoding's form after reading the global guide token. */
+const upper = (char) => char !== char.toLowerCase();
+
+/**
+ * The capital markers before a capital sound written in its ordinary form: one
+ * marker for each leading capital letter, so `Au` takes one and `CH` two.
+ */
+function capitalMarkers(codec, sound, at, fail) {
+    const letters = [...sound.plain].filter((char) => /\p{L}/u.test(char));
+    const lower = letters.findIndex((char) => !upper(char));
+    const count = lower < 0 ? letters.length : lower;
+    if (letters.slice(count).some(upper))
+        fail(
+            at,
+            `The capital letters of \`${sound.from}\` must begin the sound: a capital marker precedes a sound`,
+        );
+    if (!count) return "";
+    if (!codec.capital)
+        fail(
+            at,
+            `The font publishes U+E014B as a code of its own, so the encoding has no capital marker for \`${sound.from}\``,
+        );
+    return codec.capital.repeat(count);
+}
+
+/**
+ * Select the encoding's form after reading the global guide token. A capital
+ * sound with its own capital mapping writes that glyph; any other capital
+ * sound writes the capital marker U+E014B before the sound's ordinary form.
+ */
 export function soundAt(codec, text, at, bound, fail) {
     const sound = guideSoundAt(text, at, bound, fail);
     if (!sound) return undefined;
     if (!codec.choices.has(sound.roman))
         fail(at, `The language does not declare ${sound.roman} /${sound.ipa}/`);
-    const target = codec.capitals.get(sound.plain) ?? codec.choices.get(sound.roman);
+    const choice = codec.choices.get(sound.roman);
+    const own = codec.capitals.get(sound.plain);
+    const glyph = own !== undefined && own !== choice;
+    const target = glyph ? own : choice;
     return {
         from: sound.from,
         to:
+            (glyph ? "" : capitalMarkers(codec, sound, at, fail)) +
             target +
             (sound.tone ? codec.controls[sound.tone] : "") +
             (sound.stress ? codec.controls.stress : ""),

@@ -69,9 +69,35 @@ data:
 The code names in this example stand for codes in the selected font's
 manifest. `SOUND_AI` can resolve to the shared invisible form for /aɪ/.
 Capital mappings such as `A: CAPITAL_A` are optional: case is not a sound.
-Existing capital glyphs remain readable; a supplied capital mapping retains
-its Roman case. Other capital input selects the same sound's ordinary form.
 Mappings for digits may also select font glyphs.
+
+### Capital sounds
+
+An exact sound encoding keeps the case of every capital sound it encodes. The
+rule applies in all text, not only in a name span.
+
+- A sound with its own capital mapping writes that capital glyph. The
+  mapping `A: CAPITAL_A` writes `A` as `CAPITAL_A`.
+- Any other capital sound writes the capital marker U+E014B before the sound's
+  ordinary form. The marker draws nothing. A capital mapping that resolves to
+  the ordinary form's character counts as no capital mapping.
+- Each leading capital letter of the sound takes one marker. `Au` takes one
+  marker before the /aʊ/ form, and `CH` takes two before the /tʃ/ form.
+- Stress and tone follow the sound's form as usual. `Áuldalon` writes the
+  marker, the /aʊ/ form and the stress character, in that order.
+- A capital that follows a lowercase letter inside one sound, such as `sH`
+  read as /ʃ/, is an error. The marker raises letters from the start of a
+  sound, so it cannot write that spelling.
+
+Decoding reverses the rule. Each marker raises one letter of the decoded text
+that follows it, so `Au` and `Áu` come back with their capitals. A marker with
+no letter after it is an error. The guide's diaeresis and hyphens are restored
+across a marker, so `kaÜ` round-trips as written.
+
+A name span reads the same capitals by the same rule, so a name encodes alike
+inside and outside a span. A font that publishes U+E014B as a code of its own
+keeps that meaning; the encoding then refuses a capital sound that has no
+capital mapping.
 
 ### Extra numerals
 
@@ -195,10 +221,12 @@ leading or trailing joining hyphens. Shared invisible sound characters use
 U+E0118 through U+E0148. The registry exports `SHARED_SOUNDS`, keyed by IPA,
 `SHARED_SOUND_CONTROLS` and `SHARED_SOUND_CODES` from
 `engine/encoding-standard`. Rising and falling tone use U+E0149 and U+E014A.
-The standard controls also hold two markers for the name notation of a span
-with a `lang` tag. The capital marker U+E014B precedes each capital letter in a
-script that has no capitals, and the ordinal marker U+E014C precedes a number
-the script has no distinct ordinal form for. Neither draws anything. A sound
+The standard controls also hold two markers. The capital marker U+E014B
+precedes each capital letter that has no capital glyph. A sound encoding writes
+it in all text, as [Capital sounds](#capital-sounds) describes. Other encodings
+write it in the name notation of a span with a `lang` tag. The ordinal marker
+U+E014C precedes a number the script has no distinct ordinal form for, in that
+name notation. Neither draws anything. A sound
 encoding can declare its own ordinal form as a mapping named `#6`.
 `SHARED_SOUND_CODES` maps all sound aliases and `STRESS`, `SHORT`,
 `COMPOUND_BOUNDARY`, `TONE_RISING` and `TONE_FALLING` to their allocated

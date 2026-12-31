@@ -129,6 +129,11 @@ export function templateProgram(data, options, fault) {
                 options.codes[Array.isArray(value) ? value[0] : value],
             ]),
         );
+        // A font that publishes the capital marker as a code of its own keeps that meaning.
+        sound.capital =
+            Object.values(options.codes).includes(STANDARD_CONTROLS.capital) ?
+                undefined
+            :   STANDARD_CONTROLS.capital;
         const rows = [...STANDARD_ROWS, ...sound.rows];
         return {
             definition: {
