@@ -415,6 +415,17 @@ Every view is for the GM, except **Player objectives**. That list shows each obj
 
 An adventure tagged `gm` is published only to the GM's outputs, and it gets every view. An adventure without the tag is published to players: on the website, in the Foundry journal and in the book. Such an adventure gets only the Player objectives list, so no GM view reaches a player. Tag an adventure `gm` to give it the GM views.
 
+The SQL tables and the page's front matter treat an adventure without the tag the same way. They leave these parts of its scenes out:
+
+- Every `gmnotes`, and every objective whose `visibility` does not hold `player`. A player objective inside a hidden objective takes the hidden objective's place.
+- A player objective with no `name` whose `ref` is a `#id` naming a hidden entry. The Player objectives list leaves it out too.
+- Every obstacle of kind `twist`.
+- The GM-facing keys: the `text` and `condition` of a reward, prerequisite or obstacle, an obstacle's `without` and `odds`, a clock step's `event` and a map's `text`.
+- Every reward or prerequisite whose `ref` is a `#id` naming an entry left out.
+- The anchor of every entry left out. A kept entry's anchor is named by its title or name, or else by its id.
+
+Each entry keeps its `id`, `ref`, `name`, `kind`, `role` and `count`. The cast, places, cultures and maps are still listed, and each clock step keeps its `sign`. The `package-build adventures` report and the checks still read every entry.
+
 ## Techniques and cautions
 
 ### Clues and revelations

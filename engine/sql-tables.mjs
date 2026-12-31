@@ -24,6 +24,7 @@ import { assertPublicOfficePrivacy } from "./office-privacy.mjs";
 import { mergeSitePopulations } from "./site-tables.mjs";
 import { referenceValue } from "./secret-references.mjs";
 import { publicContentRecords } from "./publication-records.mjs";
+import { playerScenarioNote } from "./player-scenario.mjs";
 import { parseAddress, readCanonicalKey, renderAddress, isAddressTuple } from "./address.mjs";
 import { collectAnchors } from "./anchors.mjs";
 import { SCENE_ROLE_LISTS, scenarioRoleUnion } from "./scenario-scenes.mjs";
@@ -331,12 +332,14 @@ function scenarioSqlData(data) {
 }
 
 /** Omit the Foundry export from SQL; the canonical index stays intact.
+ * A scenario without the `gm` tag carries only what players may read, by
+ * {@link playerScenarioNote}.
  * Keep encoding source keys as case-sensitive values in the SQL projection.
  * The canonical index retains its authored mapping object; DuckDB structs
  * cannot distinguish a and A as field names.
  */
 function sqlRecord(record) {
-    const { foundry, ...projected } = record;
+    const { foundry, ...projected } = playerScenarioNote(record);
     if (isNoteRecord(record) && ["place", "affiliation"].includes(record.type)) {
         const key = record.type === "place" ? "government" : "seat";
         projected.data = {

@@ -4006,6 +4006,7 @@ one of them a status:
 | `engine/place-kinds`                      | internal  |
 | `engine/place-relation-terms`             | supported |
 | `engine/place-relations`                  | supported |
+| `engine/player-scenario`                  | internal  |
 | `engine/population-journals`              | internal  |
 | `engine/population-values`                | internal  |
 | `engine/populations`                      | supported |

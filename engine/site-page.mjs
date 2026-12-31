@@ -51,6 +51,7 @@ import { isHomepage } from "./homepage.mjs";
 import { GENERATED_MARK } from "./site-reach.mjs";
 import { generatedDrawing, GENERATED_SECTIONS } from "./generated-sections.mjs";
 import { createRenderer } from "./content-render.mjs";
+import { playerScenarioNote } from "./player-scenario.mjs";
 
 /** Marks a declared section heading inserted among the author's text. */
 const DECLARED_HEADING_MARK = "<!--site-declared-heading-->";
@@ -224,6 +225,9 @@ export function inlineDrawingFigure(svg, alt) {
  * {@link module:engine/related-pages} — so an authored value is dropped, and
  * {@link module:engine/site-build.renderPages} sets the derived block once it holds the graph.
  *
+ * A scenario without the `gm` tag publishes only what players may read of its
+ * scenes, by {@link playerScenarioNote}.
+ *
  * @param {object} page - The page.
  * @param {object} options
  * @param {(data: object, page: object) => void} [options.decorate] - Called
@@ -239,7 +243,9 @@ export function inlineDrawingFigure(svg, alt) {
  */
 export function pageFrontmatter(page, { decorate, webSrc, artSrc }) {
     const { slug } = page;
-    const fm = projectPopulationFrontmatter(page.fm, "public", { contentPackage: page.pkg });
+    const fm = projectPopulationFrontmatter(playerScenarioNote(page.fm), "public", {
+        contentPackage: page.pkg,
+    });
     const data = {
         ...fm,
         ...(isPlainObject(fm.data) ? { data: { ...fm.data } } : {}),
