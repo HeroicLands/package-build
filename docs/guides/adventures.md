@@ -34,7 +34,21 @@ An adventure is a `scenario` note of subtype `adventure`. The neutral template i
 
 **Visibility.** Everything in an adventure file is for the GM only, with one exception. Text in a plain blockquote (a line starting with `>`) is player-facing. The GM may read or paraphrase it when the moment arrives. An alert, a blockquote that opens with a marker such as `> [!TIP]`, is a note to the GM and is not player-facing. The `gm` tag on the note is what marks it as GM material on the site and in the book, so an adventure holds no secret blocks.
 
-**Structure and words.** Front matter holds the structure: IDs, kinds, links, counts and minutes. The body holds the words. Tools read front matter only and never parse the body, so anything that must be searched, checked or turned into structured data has a front-matter field. Where a fact appears in both, front matter is authoritative.
+**Structure and words.** Front matter holds the structure: IDs, kinds, links, counts and minutes. The body holds the words. Tools read the structure from front matter only, so anything that must be searched, checked or turned into structured data has a front-matter field. Where a fact appears in both, front matter is authoritative.
+
+**Gaps.** A gap is a fact the adventure still lacks, or two places in the note that disagree. Each gap is an entry in `data.gaps` with an `id`, a `kind` and a one-line `text`. The `kind` is `missing` or `conflict`. The `id` is a short lower-case slug. No other gap, scene, puzzle, area, revelation, clue or heading in the note uses it. An anchor with that id marks the place in the body where the problem shows. It wraps the words concerned, or stands empty where there are none:
+
+```markdown
+---
+data:
+  gaps:
+    - { id: badgnm, kind: missing, text: The villain has no name }
+---
+
+The evil villain is [the badguy]{#badgnm}. The camp is empty[]{#campct}.
+```
+
+The anchor prints nothing of its own, so a reader sees only the sentence. A conflict has two places, so it is two gaps, one anchored at each place. Each `text` names the other gap's id. To fill a gap, write the fact into the sentence, delete the entry and unwrap the anchor. A filled gap's id is not used again. Gaps found while writing a new adventure, or while moving an older one into this format, are all recorded this way. The `adventures` report counts gaps by kind and by section, and never fails on them.
 
 **Field labels.** Body fields are written as a bold label ending in a full stop, then the text: `**Question.** Who learns what the hut holds?` Labels are fixed. Do not rename the label of any field you keep.
 
@@ -546,7 +560,7 @@ These apply in addition to everything above.
 
 **Inputs you need.** A premise or seed; the setting facts it touches (places, people, customs); the intended shape and length; the party the design assumes, as counts per capability; the rules system, if a rules appendix is wanted.
 
-**Setting facts.** Use only setting facts you were given. If a needed fact is missing, do not invent canon. Leave it out of the note, write no placeholder or `TODO` marker, and list every missing fact at the top of your reply.
+**Setting facts.** Use only setting facts you were given. If a needed fact is missing, do not invent canon. Record it in `data.gaps`, with its anchor where the fact belongs in the prose, as **Gaps.** describes. A conflict between two facts you were given is recorded the same way. Write no placeholder or `TODO` marker in the prose itself. A gap entry is the one way to leave a fact open. List every gap at the top of your reply.
 
 **Front matter.** Write only the keys the template shows and your package's specifics list. Fill in the structure there first, then write the body to match it. Put an Address in a `data` list only for a note you were shown. Choose `tags` only from a vocabulary you were given. Otherwise leave the list empty and say so.
 
@@ -642,7 +656,7 @@ Calendar time is sessions multiplied by two weeks, before cancellations. Cancell
 
 ### Automatic rules
 
-These are decided from front matter alone, except V17, which also reads the body's IDs. package-build's `adventures` command reports them, with `--check-body` for V17. **Every rule is advisory, permanently.** A finding is a warning. It never fails or blocks a lint, build, pull request, release or deploy, and nothing makes it required. The format stays uniform through writing and review, not through enforcement.
+These are decided from front matter alone, except V17 and V18, which also read the body's IDs and anchors. package-build's `adventures` command reports them, with `--check-body` for V17. **Every rule is advisory, permanently.** A finding is a warning. It never fails or blocks a lint, build, pull request, release or deploy, and nothing makes it required. The format stays uniform through writing and review, not through enforcement.
 
 | Rule |     | Requirement                                                                                                                                                      |
 | ---- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -662,6 +676,7 @@ These are decided from front matter alone, except V17, which also reads the body
 | V15  | W   | With every possible fight fought, a session exceeds 240 minutes                                                                                                  |
 | V16  | W   | Two middle scenes in one session share a kind, or the adventure draws on fewer than four capabilities                                                            |
 | V17  | W   | With `--check-body`: scene, puzzle, area, revelation and clue IDs in the body match front matter, and each clue appears in the card of the place it is found     |
+| V18  | W   | Each `data.gaps` entry has a lower-case `id`, a `kind` of `missing` or `conflict` and a `text`. Each id is unique and has an `{#id}` anchor in the body          |
 
 ### Review rules
 

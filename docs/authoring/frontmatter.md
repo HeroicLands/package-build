@@ -144,6 +144,8 @@ data:
       kind: must
       clues:
         - { id: C1, at: S1, kind: witness }
+  gaps:
+    - { id: rivalnm, kind: missing, text: The rival has no name }
 ```
 
 `combatants` counts individually resolved participants, including heroes and
@@ -152,6 +154,20 @@ counts one to three. `antagonists` accepts being and affiliation Addresses;
 `leads` accepts scenario Addresses. Scene and puzzle `minutes` are estimates.
 The structural lists and overhead feed the report and do not appear in the
 infobox. The assumed counts appear in its **Designed for** row.
+
+`gaps` lists the facts the note still lacks and the places where it
+contradicts itself. Each entry has an `id`, a `kind` of `missing` or
+`conflict`, and a one-line `text`. The `id` is a short lower-case slug that no
+scene, puzzle, area, revelation, clue, heading or other anchor in the note
+uses. The body marks where the gap shows with a span of the same id. The span
+wraps the words concerned, as in `[the rival]{#rivalnm}`, or is empty, as in
+`[]{#rivalnm}`, where there are none. An empty span renders an anchor with no
+text, so a reader sees only the sentence. A conflict is two gaps, one at each
+place that disagrees. Filling a gap removes its entry and unwraps its span.
+The report counts gaps by kind and by the scene or section that holds each
+anchor. It warns about an entry with no anchor and about an id that repeats
+another, and never fails on a gap. An anchor that no entry names is an
+ordinary anchor and draws no warning.
 
 ## Scenario pitches and cultures
 

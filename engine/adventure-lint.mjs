@@ -7,6 +7,10 @@
 import { positionOfFrontmatterPath, positionOfLiteral } from "./diagnostics.mjs";
 import { NOTE_TOP_LEVEL_KEYS } from "./note-vocabulary.mjs";
 import { DEFAULT_ADVENTURE_TERMS } from "./adventure-terms.mjs";
+import { collectAnchors } from "./anchors.mjs";
+import { scanSpans } from "./content-spans.mjs";
+import { slugify } from "./content-slug.mjs";
+import { scanHeadingAttributes } from "./heading-attributes.mjs";
 
 const map = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});
 const list = (value) => (Array.isArray(value) ? value : []);
@@ -47,6 +51,7 @@ export function lintAdventure(
                 },
             ],
             budget: [],
+            gaps: { total: 0, kinds: { missing: 0, conflict: 0 }, sections: [], entries: [] },
         };
     const fm = map(note.frontMatter);
     const data = map(fm.data);
@@ -312,7 +317,120 @@ export function lintAdventure(
             clueAt,
             warn,
         });
-    return { findings, budget };
+    const gaps = checkGaps({
+        body: typeof body === "string" ? body : "",
+        gaps: data.gaps,
+        ids: [
+            ...[...scenes, ...puzzles, ...areas, ...revelations].map((item) => item.id),
+            ...clueAt.keys(),
+        ],
+        warn,
+        at,
+    });
+    return { findings, budget, gaps };
+}
+
+/** The kinds a `data.gaps` entry takes. */
+export const GAP_KINDS = Object.freeze(["missing", "conflict"]);
+
+/** A gap id: a short lower-case slug. */
+const GAP_ID = /^[a-z0-9][a-z0-9-]*$/;
+
+/**
+ * Locate each `data.gaps` entry by its `{#id}` anchor in the body and count the
+ * entries by kind and by the section that holds them. A section is the nearest
+ * H2 or H3 above the anchor; a `### <id> · <title>` heading whose id is a scene,
+ * puzzle, area or revelation names that id. An anchor that no entry owns is
+ * not reported.
+ *
+ * @param {object} options - What to check.
+ * @param {string} options.body - The note body.
+ * @param {unknown} options.gaps - `data.gaps` as written.
+ * @param {unknown[]} options.ids - Scene, puzzle, area, revelation and clue ids.
+ * @param {(rule: string, message: string, path?: unknown[]) => void} options.warn - Records a finding.
+ * @param {(...path: unknown[]) => unknown[]} options.at - A path under `data`.
+ * @returns {{total: number, kinds: Record<string, number>, sections: Array<{section: string|null, count: number}>, entries: Array<{id: unknown, kind: unknown, text: unknown, section: string|null, line: number|null}>}}
+ *   The located entries and their counts.
+ */
+function checkGaps({ body, gaps, ids, warn, at }) {
+    const entries = list(gaps);
+    const summary = {
+        total: entries.length,
+        kinds: Object.fromEntries(GAP_KINDS.map((kind) => [kind, 0])),
+        sections: [],
+        entries: [],
+    };
+    if (gaps != null && !Array.isArray(gaps))
+        warn("18", "data.gaps must be a list of {id, kind, text} entries", at("gaps"));
+    if (!entries.length) return summary;
+    const structural = new Set(ids.filter((id) => typeof id === "string"));
+    const structuralSlugs = new Map([...structural].map((id) => [slugify(id), id]));
+    const headings = scanHeadingAttributes(body, 1).headings;
+    const headingSlugs = new Map(
+        headings.map((heading) => [heading.id || slugify(heading.text), heading.text]),
+    );
+    const anchorCounts = new Map();
+    for (const anchor of collectAnchors(body)) {
+        const slug = slugify(anchor.slug);
+        anchorCounts.set(slug, (anchorCounts.get(slug) ?? 0) + 1);
+    }
+    const spanLines = new Map();
+    for (const span of scanSpans(body).spans)
+        if (span.id && !spanLines.has(span.id)) spanLines.set(span.id, span.line);
+    const sectionOf = (line) => {
+        const heading = headings.findLast(
+            (candidate) => candidate.line < line && [2, 3].includes(candidate.level),
+        );
+        if (!heading) return null;
+        const scene = /^(\S+) · /.exec(heading.text);
+        return scene && structural.has(scene[1]) ? scene[1] : heading.text;
+    };
+    const seen = new Set();
+    const sections = new Map();
+    entries.forEach((raw, i) => {
+        const entry = map(raw);
+        const { id, kind, text } = entry;
+        const p = (...keys) => at("gaps", i, ...keys);
+        if (typeof id !== "string" || !GAP_ID.test(id))
+            warn("18", `gap ${i + 1}: id ${display(id)} must be a lower-case slug`, p("id"));
+        if (GAP_KINDS.includes(kind)) summary.kinds[kind]++;
+        else
+            warn(
+                "18",
+                `${display(id)}: kind '${display(kind)}' is not missing or conflict`,
+                p("kind"),
+            );
+        if (typeof text !== "string" || !text.trim())
+            warn("18", `${display(id)}: text must be one line naming the gap`, p("text"));
+        let line = null;
+        if (typeof id === "string" && id) {
+            const slug = slugify(id);
+            if (seen.has(slug)) warn("18", `gap id ${display(id)} is used twice`, p("id"));
+            seen.add(slug);
+            line = spanLines.get(slug) ?? null;
+            if (line === null)
+                warn("18", `${display(id)} has no '{#${display(id)}}' anchor in the body`, p("id"));
+            if (structuralSlugs.has(slug))
+                warn(
+                    "18",
+                    `gap id ${display(id)} is also the id ${display(structuralSlugs.get(slug))} in front matter`,
+                    p("id"),
+                );
+            if (headingSlugs.has(slug))
+                warn(
+                    "18",
+                    `gap id ${display(id)} is also the id of the heading '${headingSlugs.get(slug)}'`,
+                    p("id"),
+                );
+            else if ((anchorCounts.get(slug) ?? 0) > 1)
+                warn("18", `gap id ${display(id)} is also another anchor in the body`, p("id"));
+        }
+        const section = line === null ? null : sectionOf(line);
+        if (line !== null) sections.set(section, (sections.get(section) ?? 0) + 1);
+        summary.entries.push({ id, kind, text, section, line });
+    });
+    summary.sections = [...sections].map(([section, count]) => ({ section, count }));
+    return summary;
 }
 
 function checkAdventureBody({ body, scenes, puzzles, areas, revelations, clueAt, warn }) {

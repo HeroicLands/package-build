@@ -132,6 +132,9 @@ data:
         - { id: C4, at: S0, kind: behavior }
         - { id: C5, at: S1, kind: document }
         - { id: C6, at: S2, kind: witness }
+  # facts still missing and places that disagree; the body marks each with []{#id}
+  # kind: missing | conflict
+  gaps: [] # - {id: rivalnm, kind: missing, text: The rival has no name}
 ---
 
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
@@ -139,6 +142,7 @@ data:
 <!--
 How to use this template
 - Fill in the front matter first. It holds the structure. The body holds the words.
+- Record a missing fact or a conflict as an entry in data.gaps, not as a marker in the prose. Put its anchor, such as []{#rivalnm}, where the problem shows in the body.
 - For each section you use, keep its second-level heading and its ID formats exactly as written. Keep the label of every field you retain. An optional field may be deleted.
 - Everything is for the GM only, except plain blockquotes, which are player-facing. An alert (> [!TIP], > [!WARNING], > [!IMPORTANT], > [!NOTE]) speaks to the GM.
 - The page title comes from name.full, so the body opens at At a glance.

@@ -35,7 +35,11 @@ export function adventureReport(
             explicit || (fm?.type === "scenario" && settings.subTypes.includes(fm.subType)),
     );
     const adventures = selected.map((note) => {
-        const { findings: found, budget } = lintAdventure(note, {
+        const {
+            findings: found,
+            budget,
+            gaps,
+        } = lintAdventure(note, {
             checkBody,
             terms: settings.terms,
             subTypes: settings.subTypes,
@@ -50,6 +54,7 @@ export function adventureReport(
             address,
             sessions: note.frontMatter?.data?.sessions ?? null,
             budget,
+            gaps,
         };
     });
     const campaigns = notes
@@ -122,6 +127,29 @@ export function adventureReportText(report) {
     for (const adventure of report.adventures)
         for (const row of adventure.budget)
             lines.push(`${adventure.name}\t${row.session}\t${row.likely}\t${row.worst}`);
+    lines.push("", "Adventure\tSection\tGaps");
+    for (const adventure of report.adventures) {
+        const { gaps } = adventure;
+        if (!gaps.total) continue;
+        const kinds = Object.entries(gaps.kinds)
+            .map(([kind, count]) => `${kind} ${count}`)
+            .join("; ");
+        lines.push(`${adventure.name}\tAll\t${gaps.total} (${kinds})`);
+        for (const { section, count } of gaps.sections)
+            lines.push(`${adventure.name}\t${section ?? "Before the first heading"}\t${count}`);
+        const unplaced = gaps.entries.filter((entry) => entry.line === null).length;
+        if (unplaced) lines.push(`${adventure.name}\tNo anchor\t${unplaced}`);
+    }
+    lines.push("", "Adventure\tGap\tKind\tSection\tText");
+    for (const adventure of report.adventures)
+        for (const entry of adventure.gaps.entries)
+            lines.push(
+                `${adventure.name}\t${entry.id}\t${entry.kind}\t${
+                    entry.line === null ?
+                        "No anchor"
+                    :   (entry.section ?? "Before the first heading")
+                }\t${entry.text}`,
+            );
     lines.push("", "Campaign\tAdventure\tSessions");
     for (const campaign of report.campaigns) {
         for (const member of campaign.adventures)

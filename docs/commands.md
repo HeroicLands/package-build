@@ -4951,6 +4951,16 @@ With paths, it examines those notes, including notes with invalid frontmatter.
 Without paths, it examines configured subtypes in the content index. Findings are
 warnings. The report is off until `adventures.enabled` is true.
 
+The report also reads each note's `data.gaps`. It finds each gap's `{#id}`
+anchor in the body and names the section that holds it: the nearest H2 or H3
+above the anchor. When that heading is a `### <id> · <title>` card for a
+scene, puzzle, area or revelation, the section is the card's id. It prints the gaps of each adventure counted by kind and by
+section, then lists every gap with its kind, section and text. A gap with no
+anchor in the body, an id used twice, and an id that repeats a scene, puzzle,
+area, revelation, clue or heading id are warnings under `adventure.v18`. An
+anchor that no gap names is not reported. The JSON output carries the same
+counts under each adventure's `gaps`.
+
 **OPTIONS**
 
 - `--check-body` compares headings and clue references with frontmatter.

@@ -10225,6 +10225,10 @@ did not foresee. Holes found in play are fixed in the scenario itself.
 | `revelations[].clues[].id`   | `string`      | Clue id.                                                                       |
 | `revelations[].clues[].at`   | `string`      | Clue at.                                                                       |
 | `revelations[].clues[].kind` | `string`      | Clue kind.                                                                     |
+| `gaps`                       | `map[]`       | Missing facts and conflicts, each anchored in the body by its id.              |
+| `gaps[].id`                  | `string`      | Lower-case slug; a `{#id}` anchor in the body carries it.                      |
+| `gaps[].kind`                | `string`      | `missing` or `conflict`.                                                       |
+| `gaps[].text`                | `string`      | One line naming the gap.                                                       |
 
 ### type: doc
 

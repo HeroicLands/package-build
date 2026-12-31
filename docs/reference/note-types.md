@@ -1433,36 +1433,40 @@ Lore records in-world knowledge. A `culture` describes a people; a `custom` desc
 | `data.areas`            | list of maps                   | Areas for the adventure report.                                                                         |
 | `data.clock`            | list of maps                   | Clock for the adventure report.                                                                         |
 | `data.revelations`      | list of maps                   | Revelations for the adventure report.                                                                   |
+| `data.gaps`             | list of maps                   | Missing facts and conflicts in the note, each anchored in the body by its id.                           |
 
 **Inner keys** — a key a field's value does not declare is an error at its own line and column.
 
-| Key                               | Shape           | Required | Meaning                  |
-| --------------------------------- | --------------- | -------- | ------------------------ |
-| `data.scenes[].id`                | string          | no       | Id of the scene.         |
-| `data.scenes[].title`             | string          | no       | Title of the scene.      |
-| `data.scenes[].role`              | string          | no       | Role of the scene.       |
-| `data.scenes[].kind`              | string          | no       | Kind of the scene.       |
-| `data.scenes[].session`           | integer         | no       | Session of the scene.    |
-| `data.scenes[].minutes`           | integer         | no       | Minutes of the scene.    |
-| `data.scenes[].combatants`        | integer         | no       | Combatants of the scene. |
-| `data.scenes[].fought`            | boolean         | no       | Fought of the scene.     |
-| `data.scenes[].leans`             | list of strings | no       | Leans of the scene.      |
-| `data.scenes[].leads`             | list of strings | no       | Leads of the scene.      |
-| `data.puzzles[].id`               | string          | no       | Id of the puzzle.        |
-| `data.puzzles[].title`            | string          | no       | Title of the puzzle.     |
-| `data.puzzles[].at`               | string          | no       | At of the puzzle.        |
-| `data.puzzles[].session`          | integer         | no       | Session of the puzzle.   |
-| `data.puzzles[].minutes`          | integer         | no       | Minutes of the puzzle.   |
-| `data.areas[].id`                 | string          | no       | Id of the area.          |
-| `data.areas[].title`              | string          | no       | Title of the area.       |
-| `data.clock[].event`              | string          | no       | Event of the clock.      |
-| `data.clock[].sign`               | string          | no       | Sign of the clock.       |
-| `data.revelations[].id`           | string          | no       | Id of the revelation.    |
-| `data.revelations[].kind`         | string          | no       | Kind of the revelation.  |
-| `data.revelations[].clues`        | list of maps    | no       | Clues of the revelation. |
-| `data.revelations[].clues[].id`   | string          | no       | Clue id.                 |
-| `data.revelations[].clues[].at`   | string          | no       | Clue at.                 |
-| `data.revelations[].clues[].kind` | string          | no       | Clue kind.               |
+| Key                               | Shape                   | Required | Meaning                                                    |
+| --------------------------------- | ----------------------- | -------- | ---------------------------------------------------------- |
+| `data.scenes[].id`                | string                  | no       | Id of the scene.                                           |
+| `data.scenes[].title`             | string                  | no       | Title of the scene.                                        |
+| `data.scenes[].role`              | string                  | no       | Role of the scene.                                         |
+| `data.scenes[].kind`              | string                  | no       | Kind of the scene.                                         |
+| `data.scenes[].session`           | integer                 | no       | Session of the scene.                                      |
+| `data.scenes[].minutes`           | integer                 | no       | Minutes of the scene.                                      |
+| `data.scenes[].combatants`        | integer                 | no       | Combatants of the scene.                                   |
+| `data.scenes[].fought`            | boolean                 | no       | Fought of the scene.                                       |
+| `data.scenes[].leans`             | list of strings         | no       | Leans of the scene.                                        |
+| `data.scenes[].leads`             | list of strings         | no       | Leads of the scene.                                        |
+| `data.puzzles[].id`               | string                  | no       | Id of the puzzle.                                          |
+| `data.puzzles[].title`            | string                  | no       | Title of the puzzle.                                       |
+| `data.puzzles[].at`               | string                  | no       | At of the puzzle.                                          |
+| `data.puzzles[].session`          | integer                 | no       | Session of the puzzle.                                     |
+| `data.puzzles[].minutes`          | integer                 | no       | Minutes of the puzzle.                                     |
+| `data.areas[].id`                 | string                  | no       | Id of the area.                                            |
+| `data.areas[].title`              | string                  | no       | Title of the area.                                         |
+| `data.clock[].event`              | string                  | no       | Event of the clock.                                        |
+| `data.clock[].sign`               | string                  | no       | Sign of the clock.                                         |
+| `data.revelations[].id`           | string                  | no       | Id of the revelation.                                      |
+| `data.revelations[].kind`         | string                  | no       | Kind of the revelation.                                    |
+| `data.revelations[].clues`        | list of maps            | no       | Clues of the revelation.                                   |
+| `data.revelations[].clues[].id`   | string                  | no       | Clue id.                                                   |
+| `data.revelations[].clues[].at`   | string                  | no       | Clue at.                                                   |
+| `data.revelations[].clues[].kind` | string                  | no       | Clue kind.                                                 |
+| `data.gaps[].id`                  | string                  | no       | Id of the gap, which a `{#id}` anchor in the body carries. |
+| `data.gaps[].kind`                | `missing` or `conflict` | no       | Whether a fact is missing or two places disagree.          |
+| `data.gaps[].text`                | string                  | no       | One line naming the gap.                                   |
 
 ### doc
 

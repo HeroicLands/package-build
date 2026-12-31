@@ -82,6 +82,7 @@ describe("adventure lint", () => {
         expect(lintAdventure(note())).toEqual({
             findings: [],
             budget: [{ session: 1, likely: 70, worst: 70 }],
+            gaps: { total: 0, kinds: { missing: 0, conflict: 0 }, sections: [], entries: [] },
         });
     });
     it("checks assumed capabilities and positive counts under V05", () => {

@@ -306,6 +306,7 @@ export const NOTE_FIELD_PRESENTATION = Object.freeze({
     "scenario.revelations": Object.freeze({
         withheld: "list machinery the adventures report reads",
     }),
+    "scenario.gaps": Object.freeze({ withheld: "list machinery the adventures report reads" }),
 
     ...Object.fromEntries(
         ITEM_NOTE_TYPES.flatMap((type) =>

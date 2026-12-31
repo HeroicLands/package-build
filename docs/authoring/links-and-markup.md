@@ -339,6 +339,10 @@ The watch wears [a _blue_ sash]{#watch-sash .uniform lang=en}.
 Use `[Ravenmoor]{.name data-type="place/settlement"}` to mark a name with its
 optional declared type; see [marking names](#marking-names-in-prose).
 
+An empty span with an identifier, `[]{#rivalnm}`, marks a point in the
+sentence. It renders an anchor with no text on the website, in the Foundry
+journal and in the book.
+
 Inline Markdown remains active inside the span. Bracket spans have lower priority than URL links, image links, reference links, footnotes and wikilinks. A bracketed form immediately preceded by `!`, followed by `(` or another `[`, or beginning with `[[` is not a span, even when the link is unresolved. Ordinary links retain their existing syntax. Escape a bracket when it should be literal, or put examples inside a code span or fence. A span identifier addresses that point in the note; it does not start a journal page.
 
 ### Inline spoilers

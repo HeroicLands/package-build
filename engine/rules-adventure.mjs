@@ -35,5 +35,9 @@ export const ADVENTURE_RULES = ownedBy(
         { code: "adventure.v15", description: "Worst-case play time fits the session." },
         { code: "adventure.v16", description: "Middle scenes vary their kinds and capabilities." },
         { code: "adventure.v17", description: "The body agrees with the adventure structure." },
+        {
+            code: "adventure.v18",
+            description: "Each gap has a well-formed entry and its own anchor in the body.",
+        },
     ],
 );

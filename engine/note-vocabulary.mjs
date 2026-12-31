@@ -3900,6 +3900,33 @@ export const NOTE_VOCABULARY = Object.freeze({
                     ],
                 },
             },
+            {
+                name: "gaps",
+                ...LIST,
+                shape: "list of maps",
+                advisory: true,
+                describe:
+                    "Missing facts and conflicts in the note, each anchored in the body by its id.",
+                entries: {
+                    kind: "map",
+                    shape: "a map",
+                    fields: [
+                        {
+                            name: "id",
+                            ...TEXT,
+                            describe: "Id of the gap, which a `{#id}` anchor in the body carries.",
+                        },
+                        {
+                            name: "kind",
+                            ...TEXT,
+                            allowed: ["missing", "conflict"],
+                            shape: "`missing` or `conflict`",
+                            describe: "Whether a fact is missing or two places disagree.",
+                        },
+                        { name: "text", ...TEXT, describe: "One line naming the gap." },
+                    ],
+                },
+            },
         ]),
     }),
 
