@@ -139,7 +139,7 @@ data:
 <!--
 How to use this template
 - Fill in the front matter first. It holds the structure. The body holds the words.
-- For each section you use, keep its second-level heading, its field labels and its ID formats exactly as written.
+- For each section you use, keep its second-level heading and its ID formats exactly as written. Keep the label of every field you retain. An optional field may be deleted.
 - Everything is for the GM only, except plain blockquotes, which are player-facing. An alert (> [!TIP], > [!WARNING], > [!IMPORTANT], > [!NOTE]) speaks to the GM.
 - The page title comes from name.full, so the body opens at At a glance.
 - Follow the package's own rules for names, links and prose.

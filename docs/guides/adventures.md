@@ -36,7 +36,7 @@ An adventure is a `scenario` note of subtype `adventure`. The neutral template i
 
 **Structure and words.** Front matter holds the structure: IDs, kinds, links, counts and minutes. The body holds the words. Tools read front matter only and never parse the body, so anything that must be searched, checked or turned into structured data has a front-matter field. Where a fact appears in both, front matter is authoritative.
 
-**Field labels.** Body fields are written as a bold label ending in a full stop, then the text: `**Question.** Who learns what the hut holds?` Labels are fixed. Do not rename them.
+**Field labels.** Body fields are written as a bold label ending in a full stop, then the text: `**Question.** Who learns what the hut holds?` Labels are fixed. Do not rename the label of any field you keep.
 
 **Fixed vocabularies.**
 
@@ -550,7 +550,7 @@ These apply in addition to everything above.
 
 **Front matter.** Write only the keys the template shows and your package's specifics list. Fill in the structure there first, then write the body to match it. Put an Address in a `data` list only for a note you were shown. Choose `tags` only from a vocabulary you were given. Otherwise leave the list empty and say so.
 
-**Procedure.** Follow the [Authoring procedure](#authoring-procedure) in order. Copy the template your package names, or the [Adventure note template](adventure-template.md) where it names none, fill every field the role or section requires, and delete the HTML comments. For each section you use, keep its fixed heading, field labels and ID formats exactly.
+**Procedure.** Follow the [Authoring procedure](#authoring-procedure) in order. Copy the template your package names, or the [Adventure note template](adventure-template.md) where it names none, fill every field the role or section requires, and delete the HTML comments. For each section you use, keep its fixed heading and ID formats exactly. Keep the label of every field you retain. An optional field may be deleted.
 
 **Do not.**
 

@@ -2,4 +2,6 @@
 "@heroiclands/package-build": patch
 ---
 
-**Adventure authoring:** Add optional scenario fields and an opt-in advisory report for adventure structure and session budgets.
+**Content and notes**
+
+- Adventure notes accept optional scenario fields, and an opt-in advisory report checks adventure structure and session budgets.
