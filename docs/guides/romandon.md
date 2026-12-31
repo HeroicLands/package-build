@@ -172,7 +172,9 @@ the run.
 ## Capitals and ordinals in a name span
 
 A span with a `lang` tag holds a name or phrase of that language. Two notations
-apply inside such a span, and nowhere else.
+apply inside such a span. The ordinal notation also applies to a name in English
+prose, as [regnal numbers in English prose](#regnal-numbers-in-english-prose)
+describes.
 
 ### Capitals
 
@@ -193,13 +195,13 @@ never hides a word from the lexicon.
 
 In Rómandon, a number by itself is a cardinal. A number with `#` immediately
 before its digits is an ordinal. `[gar-au meqes #6]{.name lang="khel"}` is "Gar-Au
-Meqes the sixth". Roman numerals are not used for regnal numbers.
+Meqes the sixth". Rómandon text does not use Roman numerals for regnal numbers.
 
 The notation is shown as written, in the Rómandon face. These places keep `#6`
 as plain characters:
 
 - the label of a wikilink, so `[[address|gar-au meqes #6]]` shows `#6`;
-- a span with no `lang` tag;
+- a span with no `lang` tag that is not a `.name` span;
 - code.
 
 The marker is not part of automatic form matching. A declared form still cannot
@@ -229,6 +231,39 @@ and the digit:
 The inventory check on a span's Roman text accepts a capital where the language
 lists the lowercase letter in `data.roman`, and accepts `#` immediately before
 digits.
+
+### Regnal numbers in English prose
+
+A name in English prose keeps its capitals and carries no `lang` tag. Its
+regnal number uses the ordinal notation all the same, as in
+`[Gar-Au Meqes #6]{.name}`. Every target shows the number as an uppercase Roman
+numeral, so the site, Foundry and the book all read "Gar-Au Meqes VI".
+
+The build reads `#` as a regnal number only when all of these hold:
+
+- the span has the `.name` class and states no `lang`, `font` or `enc`;
+- no span, div or verse div around it states one of those keys;
+- a space comes before the `#`, and other text of the span comes before the
+  space;
+- digits follow the `#` directly, and the first digit is not 0;
+- no letter, digit or second `#` follows the digits.
+
+A number from 1 to 3999 becomes a numeral. Every other `#` in the span stays as
+written, and so does a larger number. To show the characters `#6` after a name,
+write `\#6`.
+
+```markdown
+[Gar-Au Meqes #6]{.name data-type="being/npc"} built the wall.
+[Meqes #6 and Meqes #7]{.name} shared the throne for a year.
+```
+
+The first line shows "Gar-Au Meqes VI" and the second "Meqes VI and Meqes VII".
+
+An untagged name span is never encoded. An encoding's own reading of `#`
+therefore never applies to it. A script that counts in sixteens reads a lone
+`#` as thirteen, but only in a run that selects its encoding. A `.name` span
+inside such a run belongs to the run, which reads the notation as the sections
+above describe.
 
 ## What each target writes
 

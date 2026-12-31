@@ -55,6 +55,11 @@ indexed full name. Use `[Name]{.name}` for a name that has no indexed note.
 Keep the note's own subject in plain text. Plain text, including capitalized
 words, is not searched for names.
 
+A regnal number follows the name as `#` and its digits. In English prose,
+`[Gar-Au Meqes #6]{.name}` shows as "Gar-Au Meqes VI" on every target. The
+[Rómandon guide](../guides/romandon.md#regnal-numbers-in-english-prose) gives
+the full rule.
+
 Inside a language run, a `.name` child contributes `{` + its text + `}` to the
 chosen encoding. Write `[Name]{.name}` in Markdown; the build supplies the
 standard name boundaries.

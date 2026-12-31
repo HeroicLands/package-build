@@ -115,8 +115,8 @@ literal marker. It cannot begin a standard punctuation row such as `.`, `/` or
 Two of the characters already have a meaning, and that meaning wins where it
 applies:
 
-- `#` followed by digits in a name span is the ordinal notation, so `#6` is
-  still the ordinal 6. A `#` with no digits after it is the numeral. Outside a
+- `#` followed by digits in a name span with a `lang` tag is the ordinal
+  notation, so `#6` is still the ordinal 6. A `#` with no digits after it is the numeral. Outside a
   name span, `#6` is the numeral `#` followed by the digit 6, unless the
   encoding maps `#6` itself.
 - `^` at the start of a line, or after another opening `^`, is the standard

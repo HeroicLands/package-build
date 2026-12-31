@@ -4021,6 +4021,7 @@ one of them a status:
 | `engine/reference-targets`                | internal  |
 | `engine/reference-warnings`               | internal  |
 | `engine/region-events`                    | supported |
+| `engine/regnal-numbers`                   | internal  |
 | `engine/related-pages`                    | internal  |
 | `engine/roman-characters`                 | supported |
 | `engine/roman-run`                        | internal  |

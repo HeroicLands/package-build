@@ -98,6 +98,7 @@ import { cartouchePathname, glyphPathname, humanizeSlug, typstLength } from "./c
 import { WIKILINK } from "./wikilink-syntax.mjs";
 import { EMBED_PATTERN } from "./content-embeds.mjs";
 import { positionInBody } from "./diagnostics.mjs";
+import { renderRegnalNumbers } from "./regnal-numbers.mjs";
 import { romandonSizeFactor } from "./romandon.mjs";
 import {
     WITHHELD_CLASS,
@@ -534,8 +535,11 @@ export function markdownToTypst(markdown, opts = {}) {
     if (!opts.nested) reportUnrenderable(authored, definitions, opts, given);
     // Text marked with a language, a font or a map is rewritten once, ahead of
     // every other pass, line for line; the nested calls below read the result,
-    // and the scroll fences' layouts the rewrite returns.
-    const markingSource = definitions ? `${authored}\n\n${definitions}` : authored;
+    // and the scroll fences' layouts the rewrite returns. The regnal numbers of
+    // untagged name spans are written as Roman numerals first.
+    const markingSource = renderRegnalNumbers(
+        definitions ? `${authored}\n\n${definitions}` : authored,
+    );
     const marked =
         opts.nested ? undefined : (
             renderRuns(markingSource, opts.runs, undefined, { target: "book" })

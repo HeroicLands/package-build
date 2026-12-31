@@ -40,8 +40,10 @@
  * {@link Renderer#prepare} then writes the constructs markdown-it has no
  * syntax for as HTML between blank lines, in this order:
  *
- * 1. **Marked text** — a run's language, face and mapping, from the
- *    configuration's script notes.
+ * 1. **Regnal numbers and marked text** — the regnal number of each untagged
+ *    name span as a Roman numeral (see {@link module:engine/regnal-numbers}),
+ *    then a run's language, face and mapping, from the configuration's script
+ *    notes.
  * 2. **Captioned items** — each figure's wrapper and label. Its number, kind
  *    and role come from the figure scan expansion made, so a figure is
  *    numbered once; see {@link module:engine/content-figures.renderFigureBlocks}.
@@ -77,6 +79,7 @@ import { iconPlugin } from "./content-icons.mjs";
 import { imagePlugin } from "./content-images.mjs";
 import { renderRuns } from "./content-scripts.mjs";
 import { renderSpans, spanMarkdownPlugin } from "./content-spans.mjs";
+import { renderRegnalNumbers } from "./regnal-numbers.mjs";
 import { cartoucheFigures, renderSymbolSpans } from "./content-symbols.mjs";
 import { inlineVerse, parseVerse, renderVerseQuotes } from "./content-verse.mjs";
 import { verseDivPlugin } from "./verse-regions.mjs";
@@ -453,7 +456,7 @@ export function createRenderer(target, options = {}) {
 
     /** Write the constructs markdown-it has no syntax for as HTML. */
     const prepare = (markdown, env = {}) => {
-        let text = omitPageBreaks(String(markdown ?? ""));
+        let text = renderRegnalNumbers(omitPageBreaks(String(markdown ?? "")));
         if (preview) text = sourceMalformedAlerts(text);
         let verses = env.verses;
         if (env.runs) {
