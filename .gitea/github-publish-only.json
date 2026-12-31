@@ -1,0 +1,25 @@
+{
+    "workflows": {
+        "release.yml": {
+            "jobs": ["publish"],
+            "triggers": { "push": { "tags": ["v*"] } }
+        }
+    },
+    "uses": ["actions/checkout", "actions/setup-node"],
+    "npmRunScripts": [],
+    "commands": [
+        "npm ci",
+        "set -euo pipefail",
+        "if ! command -v makeinfo >/dev/null 2>&1 || ! command -v install-info >/dev/null 2>&1; then",
+        "if command -v sudo >/dev/null 2>&1; then",
+        "sudo apt-get update -q && sudo apt-get install -y -q texinfo install-info",
+        "else",
+        "apt-get update -q && apt-get install -y -q texinfo install-info",
+        "fi",
+        "makeinfo --version | head -n 1",
+        "install-info --version | head -n 1",
+        "npm publish --provenance",
+        "awk '/^## /{c++; if (c>=2) exit; next} c==1{print}' CHANGELOG.md > \"$RUNNER_TEMP/notes.md\"",
+        "gh release create \"$GITHUB_REF_NAME\" build/info/*.info build/info/dir --verify-tag --title \"$GITHUB_REF_NAME\" --notes-file \"$RUNNER_TEMP/notes.md\""
+    ]
+}

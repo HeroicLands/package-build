@@ -312,7 +312,17 @@ workflow `.gitea/workflows/release-milestones.yml` runs that step by hand: a
 dry run by default, or a backfill of every version tag.
 
 Nothing on Gitea publishes to npm, and nothing on GitHub runs for a branch
-push. The
+push.
+
+A test in the suite holds the GitHub workflows to an allowlist,
+`.gitea/github-publish-only.json`. The allowlist names each workflow file, its
+jobs and its triggers. It also names every action a step may use and every
+command line a step may run. A workflow, job, trigger, action or command the
+allowlist does not name fails **Build & Test**. No allowlist entry can admit a
+pull request trigger or a test, lint or check command. The test is
+`tests/github-workflows-publish-only.test.ts`.
+
+The
 [npm package page](https://www.npmjs.com/package/@heroiclands/package-build)
 shows the published version and README.
 
