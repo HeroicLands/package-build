@@ -1,5 +1,9 @@
 # @heroiclands/package-build
 
+## 26.0.5
+
+bump
+
 ## 26.0.4
 
 **Content and notes**
