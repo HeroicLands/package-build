@@ -2498,3 +2498,17 @@ The value is text and never a link, on the website, in the Foundry journal and i
 If the note, event anchor or requested field is missing, the build warns at the reference and prints `unknown`. For example, `field="until"` prints `unknown` when the event has no end date. The same applies when you omit the anchor and the note has no events or several events. Add `#<id>` to select one event. A public page cannot read a GM-only event.
 
 A malformed address, a prose anchor, an unsupported field or a value of the wrong type is an error. Other helpers in the expression still report their own errors.
+
+### Campaign adventure lengths
+
+A campaign can list its adventures with a SQL fence. Replace the Address with
+the campaign's Address.
+
+````markdown
+```sql
+SELECT name.full AS "Adventure", data.sessions AS "Sessions", data.shape AS "Shape"
+FROM notes
+WHERE list_contains(data.parents, 'example-note-scenario-campaign')
+ORDER BY nameSort
+```
+````

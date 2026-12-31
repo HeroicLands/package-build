@@ -19,6 +19,7 @@ const STAGE_NAME = /^[a-z][a-z0-9-]*$/;
  * `lang coverage`, and `lang-hardcoded`, which is `lang hardcoded`.
  */
 export const EXCEPTION_STAGES = Object.freeze([
+    "adventures",
     "index",
     "sql",
     "lint",

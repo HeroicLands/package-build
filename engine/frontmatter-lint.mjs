@@ -812,7 +812,7 @@ function checkDataReferences(note, field, value, segments, context, index) {
             rule,
             ...(ownAddress ? { address: ownAddress } : {}),
             ...positionOfFrontmatterPath(note.raw ?? "", path, { key: check.key || check.atKey }),
-            severity: referenceSeverity(rule),
+            severity: field.advisory ? "warning" : referenceSeverity(rule),
             // The value as the file states it: the note's own Addresses are
             // already canonical, and a key is quoted as the key it is.
             message: `\`${path.join(".")}\` ${reason}, but reads ${JSON.stringify(

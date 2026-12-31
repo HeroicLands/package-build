@@ -3329,6 +3329,7 @@ const config = defineConfig({
 | `publishesContentPages`         | `publishesContentPages(config)`                              | `boolean`                                                  | checking whether the authored content tree contains notes beyond its homepage, shared by site, PDF, index, and Foundry address emission                                                                                                                                                                                                             |
 | `siteBase`                      | `siteBase(config)`                                           | `string`                                                   | reading the path a package's site is served at — `site.base` where the configuration states one, `/<contentPackage>/` otherwise                                                                                                                                                                                                                     |
 | `siteBuildConfig`               | `siteBuildConfig(config, { root, baseUrl, assets } = {})`    | `ContentBuildConfig`                                       | selecting internal www by default, explicit root-derived CDN over configured assets, and low-level baseUrl/assets over derived values; exposes effective homepage/site.base/site.assets without changing authored configuration; the caller first validates the authored homepage with `checkHomepage`; the CLI uses it before index/body preflight |
+| `normalizeAdventures`           | `normalizeAdventures(value)`                                 | normalized adventure configuration                         | validating and defaulting an `adventures` section on its own, as `defineConfig` does                                                                                                                                                                                                                                                                |
 | `normalizeDiagnosticGuards`     | `normalizeDiagnosticGuards(value)`                           | `Readonly<Record<string, {code, description}[]>>`          | validating a `guards` section on its own, as `defineConfig` does                                                                                                                                                                                                                                                                                    |
 | `normalizeDiagnosticExceptions` | `normalizeDiagnosticExceptions(value, guards?, population?)` | `readonly {rule, address, reason}[]`                       | validating an `exceptions` section on its own against package-build's rules and the rules `guards` declares, refusing a `settlement.urban-share` exception when `population.mode` is `complete`                                                                                                                                                     |
 
@@ -3729,6 +3730,9 @@ one of them a status:
 | `engine/address-render`                   | internal  |
 | `engine/address-values`                   | internal  |
 | `engine/address`                          | internal  |
+| `engine/adventure-lint`                   | internal  |
+| `engine/adventure-report`                 | internal  |
+| `engine/adventure-terms`                  | internal  |
 | `engine/anchored-sections`                | internal  |
 | `engine/anchors`                          | internal  |
 | `engine/appearance-features`              | internal  |
@@ -4029,6 +4033,7 @@ one of them a status:
 | `engine/romandon`                         | internal  |
 | `engine/romandon-face`                    | internal  |
 | `engine/rule-registry`                    | internal  |
+| `engine/rules-adventure`                  | internal  |
 | `engine/rules-affiliation-office`         | internal  |
 | `engine/rules-art`                        | internal  |
 | `engine/rules-art-composition-validation` | internal  |

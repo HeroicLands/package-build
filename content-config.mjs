@@ -54,6 +54,8 @@
  * @module
  */
 
+import { DEFAULT_ADVENTURE_TERMS } from "./engine/adventure-terms.mjs";
+
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -928,6 +930,7 @@ const CONFIG_KEYS = [
     "requiresSystem",
     "packageBuild",
     "exceptions",
+    "adventures",
     "guards",
     "publish",
     "sql",
@@ -3793,6 +3796,76 @@ export function normalizeDiagnosticGuards(value) {
     }
 }
 
+/** Validate the optional advisory adventure report configuration. */
+export function normalizeAdventures(value) {
+    if (value === undefined) value = {};
+    if (!isPlainObject(value)) fail("adventures", "must be a mapping", "config.mapping");
+    rejectUnknownKeys(
+        value,
+        [
+            "enabled",
+            "subTypes",
+            "checkBody",
+            "sessionMinutes",
+            "overheadMinutes",
+            "minutesPerCombatant",
+            "vocabularies",
+        ],
+        "adventures.",
+    );
+    const lists = [
+        "shapes",
+        "openShapes",
+        "sceneKinds",
+        "capabilities",
+        "prices",
+        "clueKinds",
+        "revelationKinds",
+        "roles",
+    ];
+    const vocabularies = value.vocabularies === undefined ? {} : value.vocabularies;
+    if (!isPlainObject(vocabularies))
+        fail("adventures.vocabularies", "must be a mapping", "config.mapping");
+    rejectUnknownKeys(vocabularies, lists, "adventures.vocabularies.");
+    const list = (v, field) => {
+        if (!Array.isArray(v) || v.length === 0)
+            fail(field, "must be a non-empty list", "config.list");
+        return Object.freeze(
+            v.map((item, index) => requireNonEmptyString(item, `${field}[${index}]`)),
+        );
+    };
+    const terms = {};
+    for (const key of lists)
+        terms[key] = list(
+            vocabularies[key] === undefined ? DEFAULT_ADVENTURE_TERMS[key] : vocabularies[key],
+            `adventures.vocabularies.${key}`,
+        );
+    for (const key of ["sessionMinutes", "overheadMinutes", "minutesPerCombatant"]) {
+        const number = value[key] === undefined ? DEFAULT_ADVENTURE_TERMS[key] : value[key];
+        if (!Number.isInteger(number) || number < (key === "overheadMinutes" ? 0 : 1))
+            fail(`adventures.${key}`, "must be a whole number in range", "config.number");
+        terms[key] = number;
+    }
+    if (terms.openShapes.some((shape) => !terms.shapes.includes(shape)))
+        fail(
+            "adventures.vocabularies.openShapes",
+            "must contain only configured shapes",
+            "config.list",
+        );
+    const subTypes = list(
+        value.subTypes === undefined ? ["adventure"] : value.subTypes,
+        "adventures.subTypes",
+    );
+    if (subTypes.some((type) => !["campaign", "adventure", "encounter"].includes(type)))
+        fail("adventures.subTypes", "must contain scenario subtypes", "config.list");
+    return Object.freeze({
+        enabled: optionalBoolean(value.enabled, "adventures.enabled", false),
+        checkBody: optionalBoolean(value.checkBody, "adventures.checkBody", false),
+        subTypes,
+        terms: Object.freeze(terms),
+    });
+}
+
 /**
  * Validate the authored exception list. A rule is registered when package-build
  * declares it or a guard in `guards` declares it; a rule the registry marks
@@ -4122,6 +4195,7 @@ export function defineConfig(config) {
 
     return Object.freeze({
         rootDir,
+        adventures: normalizeAdventures(input.adventures),
         ...(() => {
             const guards = normalizeDiagnosticGuards(input.guards);
             const population =

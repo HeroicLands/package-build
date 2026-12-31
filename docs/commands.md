@@ -4931,3 +4931,42 @@ The input file supplies `pin`, `mapping`, `bindings`, `settings`, and
 [Settlement placement](reference/settlement-placement.md),
 [settlement input assembly](reference/settlement-inputs.md), and
 [Azgaar map input](reference/azgaar-map-input.md).
+
+### `package-build adventures [paths..]`
+
+**NAME**
+
+`package-build adventures` — report adventure structure and session budgets.
+
+**SYNOPSIS**
+
+```sh
+package-build adventures [paths..] [--check-body] [--json]
+```
+
+**DESCRIPTION**
+
+The report examines selected scenario notes and prints session and campaign tables.
+With paths, it examines those notes, including notes with invalid frontmatter.
+Without paths, it examines configured subtypes in the content index. Findings are
+warnings. The report is off until `adventures.enabled` is true.
+
+**OPTIONS**
+
+- `--check-body` compares headings and clue references with frontmatter.
+- `--json` prints the tables and findings as JSON.
+
+**EXIT STATUS**
+
+A completed report exits 0, including when it has warnings. Configuration and
+read errors exit 1.
+
+**EXAMPLES**
+
+```sh
+package-build adventures path/to/adventure.md --check-body
+```
+
+**SEE ALSO**
+
+[Configuration](configuration.md#adventures), [Diagnostics](diagnostics.md).

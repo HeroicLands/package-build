@@ -87,6 +87,72 @@ data: { lang: tenl }
 
 `description` is the short page summary. `tags` hold draft state and descriptive labels. The note type's classification belongs in `subType` where it is declared. `data` holds facts about the subject shared by systems. A YAML comment is the place for an author-only note: commented values remain valid YAML but do not enter the content index or generated documents.
 
+## Adventure fields
+
+A scenario may describe an adventure in its `data` block. Each field is optional.
+Adventure checks are advisory. The report checks words against the package's
+configured vocabulary and checks `party.assumes` counts as positive integers.
+The default capabilities are combat, healing, stealth, social, lore and travel.
+`party.size` remains accepted but is deprecated and ignored by the report.
+
+```yaml
+data:
+  goal: "Can the group recover the seal?"
+  shape: hub
+  genres: [mystery]
+  sessions: 2
+  overhead: 30
+  tone: [tense]
+  themes: [trust]
+  content: [violence]
+  antagonists: [being-rival]
+  leads: [scenario-next]
+  party:
+    assumes: { social: 2, lore: 1 }
+    archetypes: [investigator]
+  scenes:
+    - {
+        id: S1,
+        title: Arrival,
+        role: opening,
+        kind: investigation,
+        session: 1,
+        minutes: 30,
+        leans: [social, lore],
+        leads: [S2],
+      }
+    - {
+        id: S2,
+        title: Confrontation,
+        role: climax,
+        kind: confrontation,
+        session: 2,
+        minutes: 40,
+        combatants: 4,
+        fought: true,
+        leans: [combat],
+        leads: [],
+      }
+  puzzles:
+    - { id: P1, title: Seal, at: S1, session: 1, minutes: 10 }
+  areas:
+    - { id: A1, title: Hall }
+  clock:
+    - { event: Rival arrives, sign: Footsteps }
+  revelations:
+    - id: R1
+      kind: must
+      clues:
+        - { id: C1, at: S1, kind: witness }
+```
+
+`combatants` counts individually resolved participants, including heroes and
+individually handled opponents. A crowd run as one unit or an abstract contest
+counts one to three. `antagonists` accepts being and affiliation Addresses;
+`leads` accepts scenario Addresses. Scene and puzzle `minutes` are estimates.
+The structural lists and overhead feed the report and do not appear in the
+infobox. The assumed counts appear in its **Designed for** row.
+
 ## Scenario pitches and cultures
 
 Use a scenario's `description` to pitch it to a GM choosing what to run. Lead

@@ -1405,18 +1405,64 @@ Lore records in-world knowledge. A `culture` describes a people; a `custom` desc
 
 **Subtypes:** `campaign`, `adventure`, `encounter`.
 
-| Field                   | Shape             | Meaning                                                                                                 |
-| ----------------------- | ----------------- | ------------------------------------------------------------------------------------------------------- |
-| `data.parents`          | list of Addresses | Scenarios this one sits within.                                                                         |
-| `data.locations`        | list of Addresses | Places the scenario takes place in.                                                                     |
-| `data.cultures`         | list of Addresses | Cultures meaningfully connected to the scenario.                                                        |
-| `data.cast`             | list of Addresses | Beings who appear in it.                                                                                |
-| `data.factions`         | list of Addresses | Affiliations with a stake in it.                                                                        |
-| `data.lore`             | list of Addresses | Lore notes that belong to or inform it, such as its handouts.                                           |
-| `data.items`            | list of Addresses | Gear notes that belong to it — its weapons, armor, containers, concoctions, projectiles and other gear. |
-| `data.follows`          | list of Addresses | Scenarios that should be played before this one.                                                        |
-| `data.party.size`       | string            | `solo`, `small`, `standard`, `large` or `host`.                                                         |
-| `data.party.archetypes` | list of strings   | Archetypes the scenario is written for.                                                                 |
+| Field                   | Shape                          | Meaning                                                                                                 |
+| ----------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `data.parents`          | list of Addresses              | Scenarios this one sits within.                                                                         |
+| `data.locations`        | list of Addresses              | Places the scenario takes place in.                                                                     |
+| `data.cultures`         | list of Addresses              | Cultures meaningfully connected to the scenario.                                                        |
+| `data.cast`             | list of Addresses              | Beings who appear in it.                                                                                |
+| `data.factions`         | list of Addresses              | Affiliations with a stake in it.                                                                        |
+| `data.lore`             | list of Addresses              | Lore notes that belong to or inform it, such as its handouts.                                           |
+| `data.items`            | list of Addresses              | Gear notes that belong to it — its weapons, armor, containers, concoctions, projectiles and other gear. |
+| `data.follows`          | list of Addresses              | Scenarios that should be played before this one.                                                        |
+| `data.party.size`       | string                         | Deprecated. Ignored by the adventures report.                                                           |
+| `data.party.archetypes` | list of strings                | Archetypes the scenario is written for.                                                                 |
+| `data.goal`             | string                         | The question the adventure asks.                                                                        |
+| `data.shape`            | string                         | How the adventure is organized.                                                                         |
+| `data.genres`           | list of strings                | Genres of the adventure.                                                                                |
+| `data.sessions`         | integer                        | Sessions of play, from 1 to 4.                                                                          |
+| `data.overhead`         | integer                        | Minutes per session for recap, breaks, table talk and aftermath.                                        |
+| `data.tone`             | list of strings                | Tone words.                                                                                             |
+| `data.themes`           | list of strings                | Themes of the adventure.                                                                                |
+| `data.content`          | list of strings                | Content a table may want to know about before play.                                                     |
+| `data.antagonists`      | list of Addresses              | Beings or affiliations opposing the goal.                                                               |
+| `data.leads`            | list of Addresses              | Scenarios its loose threads point to.                                                                   |
+| `data.party.assumes`    | map from capability to integer | Proficient character counts the design assumes for each capability.                                     |
+| `data.scenes`           | list of maps                   | Scenes for the adventure report.                                                                        |
+| `data.puzzles`          | list of maps                   | Puzzles for the adventure report.                                                                       |
+| `data.areas`            | list of maps                   | Areas for the adventure report.                                                                         |
+| `data.clock`            | list of maps                   | Clock for the adventure report.                                                                         |
+| `data.revelations`      | list of maps                   | Revelations for the adventure report.                                                                   |
+
+**Inner keys** — a key a field's value does not declare is an error at its own line and column.
+
+| Key                               | Shape           | Required | Meaning                  |
+| --------------------------------- | --------------- | -------- | ------------------------ |
+| `data.scenes[].id`                | string          | no       | Id of the scene.         |
+| `data.scenes[].title`             | string          | no       | Title of the scene.      |
+| `data.scenes[].role`              | string          | no       | Role of the scene.       |
+| `data.scenes[].kind`              | string          | no       | Kind of the scene.       |
+| `data.scenes[].session`           | integer         | no       | Session of the scene.    |
+| `data.scenes[].minutes`           | integer         | no       | Minutes of the scene.    |
+| `data.scenes[].combatants`        | integer         | no       | Combatants of the scene. |
+| `data.scenes[].fought`            | boolean         | no       | Fought of the scene.     |
+| `data.scenes[].leans`             | list of strings | no       | Leans of the scene.      |
+| `data.scenes[].leads`             | list of strings | no       | Leads of the scene.      |
+| `data.puzzles[].id`               | string          | no       | Id of the puzzle.        |
+| `data.puzzles[].title`            | string          | no       | Title of the puzzle.     |
+| `data.puzzles[].at`               | string          | no       | At of the puzzle.        |
+| `data.puzzles[].session`          | integer         | no       | Session of the puzzle.   |
+| `data.puzzles[].minutes`          | integer         | no       | Minutes of the puzzle.   |
+| `data.areas[].id`                 | string          | no       | Id of the area.          |
+| `data.areas[].title`              | string          | no       | Title of the area.       |
+| `data.clock[].event`              | string          | no       | Event of the clock.      |
+| `data.clock[].sign`               | string          | no       | Sign of the clock.       |
+| `data.revelations[].id`           | string          | no       | Id of the revelation.    |
+| `data.revelations[].kind`         | string          | no       | Kind of the revelation.  |
+| `data.revelations[].clues`        | list of maps    | no       | Clues of the revelation. |
+| `data.revelations[].clues[].id`   | string          | no       | Clue id.                 |
+| `data.revelations[].clues[].at`   | string          | no       | Clue at.                 |
+| `data.revelations[].clues[].kind` | string          | no       | Clue kind.               |
 
 ### doc
 

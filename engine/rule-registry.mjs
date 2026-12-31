@@ -5,6 +5,7 @@
  */
 
 import { createDiagnosticRuleRegistry, ownedBy } from "./diagnostic-rules.mjs";
+import { ADVENTURE_RULES } from "./rules-adventure.mjs";
 import { ART_DIAGNOSTIC_RULES } from "./rules-art.mjs";
 import { ART_PROVENANCE_DIAGNOSTIC_RULES } from "./rules-art-provenance.mjs";
 import { ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES } from "./rules-art-provenance-more.mjs";
@@ -123,6 +124,7 @@ export const EXCEPTION_RULES = ownedBy(
  */
 export function createPackageDiagnosticRuleRegistry(externalRules = []) {
     return createDiagnosticRuleRegistry([
+        ...ADVENTURE_RULES,
         ...ART_DIAGNOSTIC_RULES,
         ...ART_PROVENANCE_DIAGNOSTIC_RULES,
         ...ART_PROVENANCE_EXTRA_DIAGNOSTIC_RULES,

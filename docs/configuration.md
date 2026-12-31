@@ -314,6 +314,30 @@ Unlike the first three, authoring `itemBuilders` is not an error — it is
 
 ## Configuration keys
 
+### `adventures`
+
+The adventure report is opt-in. Its findings and unused adventure exceptions
+are warnings and never fail a completed report.
+
+```yaml
+adventures:
+  enabled: true
+  subTypes: [adventure]
+  checkBody: false
+  sessionMinutes: 240
+  overheadMinutes: 30
+  minutesPerCombatant: 10
+  vocabularies:
+    capabilities: [combat, healing, stealth, social, lore, travel]
+```
+
+The optional `vocabularies` lists are `shapes`, `openShapes`, `sceneKinds`,
+`capabilities`, `prices`, `clueKinds`, `revelationKinds`, and `roles`. Each
+overrides its default list. Open shapes must also appear in `shapes`. Session
+and combatant minutes are positive whole numbers; overhead may also be zero.
+`subTypes` selects scenario subtypes. Use the existing `exceptions` list to
+waive an `adventure.vNN` finding for an Address.
+
 ### `currentDate`
 
 The setting-wide date used for computed ages, age lint, content-index dates,

@@ -28,8 +28,10 @@ repository file, a localization key or template text for the rules of the
 repository checks; see
 [Choose the address](../guides/diagnostic-exceptions.md#choose-the-address).
 
-The rules in the following list report warnings, and every other rule
-reports errors. A warning rule names a reference that is missing,
+Adventure rules and adventure exception audits report warnings in the
+adventures report. The rules in the following list also report warnings;
+other rules report errors unless their command says otherwise. A warning
+rule may name a reference that is missing,
 unlabelled, unused or unresolved, a figure across notes that does not add
 up, or a content table whose query fails. A warning never fails a build,
 and the output leaves out only the part that needs the missing target. A
@@ -150,6 +152,22 @@ author to review.
 | `actor.item-system-type-unsupported`             | `compile`                                  | yes      | note             | An embedded item whose note type the system has no Item type for is reported and left out.                                        |
 | `actor.item-type-invalid`                        | `compile`                                  | yes      | note             | An embedded item's type is one the system declares.                                                                               |
 | `actor.item-type-required`                       | `compile`                                  | yes      | note             | An embedded item states a model or a type.                                                                                        |
+| `adventure.v01`                                  | `adventures`                               | yes      | note             | An adventure has the expected note envelope.                                                                                      |
+| `adventure.v02`                                  | `adventures`                               | yes      | note             | An adventure states a goal, shape and length.                                                                                     |
+| `adventure.v04`                                  | `adventures`                               | yes      | note             | An adventure has a usable scene structure.                                                                                        |
+| `adventure.v05`                                  | `adventures`                               | yes      | note             | Adventure capabilities and scene kinds use the configured vocabulary.                                                             |
+| `adventure.v06`                                  | `adventures`                               | yes      | note             | Middle scenes draw on multiple capabilities.                                                                                      |
+| `adventure.v07`                                  | `adventures`                               | yes      | note             | Scene leads name enough existing scenes.                                                                                          |
+| `adventure.v08`                                  | `adventures`                               | yes      | note             | Scenes are reachable from the opening.                                                                                            |
+| `adventure.v09`                                  | `adventures`                               | yes      | note             | The adventure clock has visible steps.                                                                                            |
+| `adventure.v10`                                  | `adventures`                               | yes      | note             | Revelation clues have distinct locations and valid kinds.                                                                         |
+| `adventure.v11`                                  | `adventures`                               | yes      | note             | Revelations use valid kinds and include a necessary revelation.                                                                   |
+| `adventure.v12`                                  | `adventures`                               | yes      | note             | Scenes and puzzles state their time and location.                                                                                 |
+| `adventure.v13`                                  | `adventures`                               | yes      | note             | Likely play time fits the session.                                                                                                |
+| `adventure.v14`                                  | `adventures`                               | yes      | note             | Combat scenes budget time for their combatants.                                                                                   |
+| `adventure.v15`                                  | `adventures`                               | yes      | note             | Worst-case play time fits the session.                                                                                            |
+| `adventure.v16`                                  | `adventures`                               | yes      | note             | Middle scenes vary their kinds and capabilities.                                                                                  |
+| `adventure.v17`                                  | `adventures`                               | yes      | note             | The body agrees with the adventure structure.                                                                                     |
 | `affiliation.office-holder-address`              | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | An office holder names a being address.                                                                                           |
 | `affiliation.office-holder-date-day`             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A holder date has a day that can be ordered.                                                                                      |
 | `affiliation.office-holder-date-order`           | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A holder's term ends no earlier than it starts.                                                                                   |

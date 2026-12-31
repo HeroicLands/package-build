@@ -386,7 +386,10 @@ export function checkDataKeys(note, fields, { includePath = false } = {}) {
                 );
                 continue;
             }
+            const outerSeverity = severity;
+            if (spec.advisory) severity = "warning";
             visit(spec, item, [...path, spec.name]);
+            severity = outerSeverity;
         }
     };
 

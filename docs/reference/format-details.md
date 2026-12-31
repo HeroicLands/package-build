@@ -10171,18 +10171,60 @@ size, the party's makeup and the scenes covered, the difficulty as played scene
 by scene, adjustments a GM can make, and what the party did that the scenario
 did not foresee. Holes found in play are fixed in the scenario itself.
 
-| `data` property    | Values                                       | Description                                                                    |
-| ------------------ | -------------------------------------------- | ------------------------------------------------------------------------------ |
-| `parents`          | `Address[]`                                  | List of parent scenarios of this scenario (campaigns, etc.)                    |
-| `locations`        | `Address[]`                                  | List of locations associated with this scenario                                |
-| `cultures`         | `Address[]`                                  | Culture lore notes meaningfully connected to the scenario                      |
-| `cast`             | `Address[]`                                  | individuals associated with this scenario                                      |
-| `factions`         | `Address[]`                                  | Affiliations associated with this scenario                                     |
-| `lore`             | `Address[]`                                  | Lore notes that belong to or inform this scenario, such as its handouts        |
-| `items`            | `Address[]`                                  | Gear notes that belong to this scenario                                        |
-| `follows`          | `Address[]`                                  | Prerequisite scenarios that should be completed before beginning this scenario |
-| `party.size`       | `solo \| small \| standard \| large \| host` | Suggested party size (solo=1, small=2-3, standard=4-6, large=6-7, host=7+)     |
-| `party.archetypes` | `Archetype[]`                                | Archetypes of characters suitable for completion                               |
+| `data` property              | Values        | Description                                                                    |
+| ---------------------------- | ------------- | ------------------------------------------------------------------------------ |
+| `parents`                    | `Address[]`   | List of parent scenarios of this scenario (campaigns, etc.)                    |
+| `locations`                  | `Address[]`   | List of locations associated with this scenario                                |
+| `cultures`                   | `Address[]`   | Culture lore notes meaningfully connected to the scenario                      |
+| `cast`                       | `Address[]`   | individuals associated with this scenario                                      |
+| `factions`                   | `Address[]`   | Affiliations associated with this scenario                                     |
+| `lore`                       | `Address[]`   | Lore notes that belong to or inform this scenario, such as its handouts        |
+| `items`                      | `Address[]`   | Gear notes that belong to this scenario                                        |
+| `follows`                    | `Address[]`   | Prerequisite scenarios that should be completed before beginning this scenario |
+| `party.size`                 | `string`      | Deprecated; ignored by the adventures report.                                  |
+| `party.archetypes`           | `Archetype[]` | Archetypes of characters suitable for completion                               |
+| `goal`                       | `string`      | The question the adventure asks.                                               |
+| `shape`                      | `string`      | How the adventure is organized.                                                |
+| `genres`                     | `string[]`    | Genres.                                                                        |
+| `sessions`                   | `integer`     | Sessions of play, from 1 to 4.                                                 |
+| `overhead`                   | `integer`     | Minutes per session outside scenes.                                            |
+| `tone`                       | `string[]`    | Tone words.                                                                    |
+| `themes`                     | `string[]`    | Themes.                                                                        |
+| `content`                    | `string[]`    | Content to disclose before play.                                               |
+| `antagonists`                | `Address[]`   | Being or affiliation Addresses.                                                |
+| `leads`                      | `Address[]`   | Scenario Addresses.                                                            |
+| `party.assumes`              | `map`         | Capability names and assumed counts.                                           |
+| `party.assumes.<name>`       | `integer`     | Proficient character count for the capability.                                 |
+| `scenes`                     | `map[]`       | Scenes.                                                                        |
+| `puzzles`                    | `map[]`       | Puzzles.                                                                       |
+| `areas`                      | `map[]`       | Areas.                                                                         |
+| `clock`                      | `map[]`       | Clock steps.                                                                   |
+| `revelations`                | `map[]`       | Revelations.                                                                   |
+| `scenes[].id`                | `string`      | Id of the entry.                                                               |
+| `scenes[].title`             | `string`      | Title of the entry.                                                            |
+| `scenes[].role`              | `string`      | Role of the entry.                                                             |
+| `scenes[].kind`              | `string`      | Kind of the entry.                                                             |
+| `scenes[].session`           | `integer`     | Session of the entry.                                                          |
+| `scenes[].minutes`           | `integer`     | Minutes of the entry.                                                          |
+| `scenes[].combatants`        | `integer`     | Combatants of the entry.                                                       |
+| `scenes[].fought`            | `boolean`     | Fought of the entry.                                                           |
+| `scenes[].leans`             | `string[]`    | Leans of the entry.                                                            |
+| `scenes[].leads`             | `string[]`    | Leads of the entry.                                                            |
+| `puzzles[].id`               | `string`      | Id of the entry.                                                               |
+| `puzzles[].title`            | `string`      | Title of the entry.                                                            |
+| `puzzles[].at`               | `string`      | At of the entry.                                                               |
+| `puzzles[].session`          | `integer`     | Session of the entry.                                                          |
+| `puzzles[].minutes`          | `integer`     | Minutes of the entry.                                                          |
+| `areas[].id`                 | `string`      | Id of the entry.                                                               |
+| `areas[].title`              | `string`      | Title of the entry.                                                            |
+| `clock[].event`              | `string`      | Event of the entry.                                                            |
+| `clock[].sign`               | `string`      | Sign of the entry.                                                             |
+| `revelations[].id`           | `string`      | Id of the entry.                                                               |
+| `revelations[].kind`         | `string`      | Kind of the entry.                                                             |
+| `revelations[].clues`        | `map[]`       | Clues of the entry.                                                            |
+| `revelations[].clues[].id`   | `string`      | Clue id.                                                                       |
+| `revelations[].clues[].at`   | `string`      | Clue at.                                                                       |
+| `revelations[].clues[].kind` | `string`      | Clue kind.                                                                     |
 
 ### type: doc
 

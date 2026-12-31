@@ -116,6 +116,11 @@ import { schemaSubtypeOf } from "../engine/subtype-registry.mjs";
 import { NOTE_VOCABULARY } from "../engine/note-vocabulary.mjs";
 import { markupFindings } from "../engine/markup-validation.mjs";
 import { runContext } from "../engine/content-scripts.mjs";
+import { adventureReport, adventureReportText } from "../engine/adventure-report.mjs";
+import { readMatter } from "../engine/note-matter.mjs";
+import { splitFrontmatter } from "../engine/diagnostics.mjs";
+import { noteFile } from "../engine/index-records.mjs";
+import { noteAddressOf as noteAddressOfRecord } from "../engine/word-rows.mjs";
 import { coreReport, coreReportText } from "../engine/core-report.mjs";
 import { itemCoverage } from "../engine/items-coverage.mjs";
 import { checkScriptNoteFonts } from "../engine/script-emphasis.mjs";
@@ -453,6 +458,12 @@ export function registerContentCommands(cli) {
         .command(withIndexPreflight(reachabilityCommand()))
         .command(lexiconCommand())
         .command(coreCommand())
+        .command(
+            withIndexPreflight(
+                adventuresCommand(),
+                (config, argv) => config.adventures.enabled && !argv.paths?.length,
+            ),
+        )
         .command(addressesCommand())
         .command(withIndexPreflight(npcCommand()))
         .command(withIndexPreflight(vehicleCommand()));
@@ -4986,6 +4997,112 @@ function itemsCommand() {
                 }
             } catch (err) {
                 reportFailure(err);
+                process.exitCode = 1;
+            }
+        },
+    };
+}
+
+/** Advisory adventure authoring report. */
+function adventuresCommand() {
+    return {
+        command: "adventures [paths..]",
+        describe: "Report adventure structure and session budgets",
+        builder: (yargs) =>
+            yargs
+                .option("check-body", {
+                    type: "boolean",
+                    describe: "Compare the body with the structure",
+                })
+                .option("json", { type: "boolean", default: false, describe: "Print JSON" }),
+        handler: async (argv) => {
+            try {
+                const config = argv[CONTENT_CONFIG] ?? loadPackConfig();
+                if (!config.adventures.enabled) {
+                    if (argv.json)
+                        console.log(
+                            JSON.stringify(
+                                { adventures: [], campaigns: [], findings: [] },
+                                null,
+                                2,
+                            ),
+                        );
+                    else console.log("The adventures report is not enabled.");
+                    return;
+                }
+                const notes = [];
+                const extra = [];
+                if (argv.paths?.length) {
+                    for (const file of argv.paths) {
+                        const raw = fs.readFileSync(file, "utf8");
+                        try {
+                            const matter = readMatter(raw);
+                            notes.push({
+                                file,
+                                raw,
+                                frontMatter: splitFrontmatter(raw) ? matter.data : null,
+                                body: matter.content,
+                            });
+                        } catch (error) {
+                            extra.push({
+                                file,
+                                line: 1,
+                                column: 1,
+                                severity: "warning",
+                                rule: "adventure.v01",
+                                message: `Cannot parse frontmatter: ${error.message}`,
+                            });
+                        }
+                    }
+                } else {
+                    const parsed = new Map();
+                    const problems = [];
+                    const records = indexRecordsFor({
+                        config,
+                        contentBase: config.paths.content,
+                        parsed,
+                        problems,
+                        masterRecords: [],
+                        assetRecords: [],
+                    });
+                    for (const problem of problems) extra.push({ ...problem, severity: "warning" });
+                    for (const record of records) {
+                        if (record.type !== "scenario") continue;
+                        const file = noteFile(config.paths.content, record);
+                        const source = parsed.get(file);
+                        if (source)
+                            notes.push({
+                                file,
+                                raw: source.raw,
+                                frontMatter: source.frontmatter,
+                                body: source.body,
+                                address: noteAddressOfRecord(record),
+                            });
+                    }
+                }
+                const report = adventureReport(notes, config, {
+                    checkBody: argv.checkBody ?? config.adventures.checkBody,
+                    explicit: Boolean(argv.paths?.length),
+                });
+                report.findings.push(...extra);
+                report.findings = report.findings.map((finding) => ({
+                    ...finding,
+                    file: finding.file ?? "package-build.config.yaml",
+                    line: finding.line ?? 1,
+                    column: finding.column ?? 1,
+                }));
+                if (argv.json) console.log(JSON.stringify(report, null, 2));
+                else {
+                    process.stdout.write(adventureReportText(report));
+                    for (const finding of report.findings)
+                        emitDiagnostic({
+                            ...finding,
+                            line: finding.line ?? 1,
+                            column: finding.column ?? 1,
+                        });
+                }
+            } catch (error) {
+                reportFailure(error);
                 process.exitCode = 1;
             }
         },

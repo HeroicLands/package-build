@@ -298,6 +298,15 @@ export const NOTE_FIELD_PRESENTATION = Object.freeze({
     items: Object.freeze({ withheld: "list machinery, which no infobox row draws on" }),
     // A scenario's items are Addresses of gear notes, drawn as links.
     "scenario.items": Object.freeze({ label: "Items" }),
+    "scenario.overhead": Object.freeze({ withheld: "list machinery the adventures report reads" }),
+    "scenario.scenes": Object.freeze({ withheld: "list machinery the adventures report reads" }),
+    "scenario.puzzles": Object.freeze({ withheld: "list machinery the adventures report reads" }),
+    "scenario.areas": Object.freeze({ withheld: "list machinery the adventures report reads" }),
+    "scenario.clock": Object.freeze({ withheld: "list machinery the adventures report reads" }),
+    "scenario.revelations": Object.freeze({
+        withheld: "list machinery the adventures report reads",
+    }),
+
     ...Object.fromEntries(
         ITEM_NOTE_TYPES.flatMap((type) =>
             ["kind", "name", "img"].map((key) => [
@@ -367,6 +376,7 @@ export const NOTE_FIELD_PRESENTATION = Object.freeze({
     "governance.ranks": Object.freeze({ label: "Ranks" }),
     "governance.offices": Object.freeze({ label: "Offices" }),
     "party.size": Object.freeze({ label: "Party size" }),
+    "scenario.party.assumes": Object.freeze({ label: "Designed for" }),
     "party.archetypes": Object.freeze({ label: "Written for" }),
     seat: Object.freeze({ label: "Seat" }),
     "affiliation.range": Object.freeze({ label: "Active in" }),
@@ -1195,6 +1205,20 @@ function noteBox(
         if (currency) {
             rows.push(...currency);
             if (currency.length) shown.add(field.name);
+            continue;
+        }
+        if (fm?.type === "scenario" && field.name === "party.assumes") {
+            if (isMapping(raw) && !isAddressTuple(raw)) {
+                const values = Object.entries(raw).map(([key, value]) => `${key} ${value}`);
+                if (values.length) {
+                    rows.push({
+                        label: NOTE_FIELD_PRESENTATION["scenario.party.assumes"].label,
+                        kind: "list",
+                        value: values,
+                    });
+                    shown.add(field.name);
+                }
+            }
             continue;
         }
         const structured = structuredRows(
