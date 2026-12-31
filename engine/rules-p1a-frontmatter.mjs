@@ -349,6 +349,10 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
         description: "Each scenario culture is a culture lore note.",
     },
     {
+        code: "scenario.entry-id-duplicate",
+        description: "Each scenario frontmatter id names one entry.",
+    },
+    {
         code: "culture.parents-note-type",
         description: "Only a culture lore note states parents.",
     },

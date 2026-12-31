@@ -125,6 +125,8 @@ import { checkNoteEvents } from "./note-events.mjs";
 import { AFFILIATION_STANDINGS } from "../sohl/affiliation-standings.mjs";
 import { EVENT_ENTRY } from "./note-event-terms.mjs";
 import { GEAR_NOTE_TYPES, itemsField, ITEM_NOTE_FIELDS } from "./item-terms.mjs";
+import { checkScenarioIds } from "./scenario-ids.mjs";
+import { MAX_NESTING } from "./adventure-limits.mjs";
 import { checkOccupations, checkChargen } from "./chargen.mjs";
 import { checkItems, checkCultureItems, checkItemNote } from "./item-entries.mjs";
 import { SECRET_REFERENCE_FIELDS } from "./secret-reference-terms.mjs";
@@ -220,6 +222,10 @@ import {
  *   value — which is the honest answer wherever the specification's stated
  *   shape and the shape notes are authored in today disagree.
  * @property {"address"|"shortcode"} [entryKind] - Type of each list or pack-map value.
+ * @property {boolean} [assetSystem] - An Address of an asset type, such as
+ *   `image-sketch`, takes the `none` system assets live in.
+ * @property {boolean} [roleLinks] - Each list entry is a bare Address or a
+ *   `{ref, text, role}` map, whose `ref` is read as the bare entry is.
  * @property {"address"|"shortcode"} [keyKind] - Type of each map key.
  * @property {boolean} [secretReference] - The Address also accepts a closed `{ref, secret: true}` map.
  * @property {boolean} [standings] - The map's entries are standings held in the
@@ -235,7 +241,7 @@ import {
  * @property {string} [declines] - The literal value that declines the art this
  *   Address field names. It is not an Address, is never resolved, and is not
  *   reported as unresolved.
- * @property {readonly ("prose"|"event")[]} [anchors] - The anchor kinds an
+ * @property {readonly ("prose"|"event"|"entry")[]} [anchors] - The anchor kinds an
  *   Address here may name with `#<anchor>`. Absent, an anchor is refused.
  * @property {boolean} [single] - The Address names exactly one event: an
  *   anchor of kind `event`, or a note holding one event and no more.
@@ -1465,6 +1471,516 @@ const EVENT_ADDRESS = Object.freeze({
     single: true,
     shape: "an Address of one event",
 });
+
+/**
+ * A frontmatter reference, `[address][#anchor]`: a typed Address, an anchor in
+ * the note it names, or `#anchor` alone for an anchor in this note.
+ */
+const REF_KEY = Object.freeze({
+    name: "ref",
+    kind: "ref",
+    shape: "`[address][#anchor]`, at least one part; the address carries its type",
+});
+
+/**
+ * A list of role entries: each a bare Address, or a map whose `ref` is the
+ * Address and whose `text` stands in for a note that does not exist. A keyed
+ * list adds `id`, which marks a keyed area. A cast list adds `name`, what the
+ * game master calls the individual or group, and `count`, how many are present.
+ *
+ * @param {object} options - The field.
+ * @param {string} options.name - The key.
+ * @param {string} options.ref - The type a bare shortcode takes.
+ * @param {readonly string[]} [options.accepts] - The types accepted; absent,
+ *   every type, written with its type segment.
+ * @param {boolean} [options.keyed] - Entries may carry an `id`.
+ * @param {boolean} [options.cast] - Entries may carry a `name` and a `count`.
+ * @param {Function} [options.check] - The field's own check.
+ * @param {string} options.refDescribe - What `ref` names.
+ * @param {string} options.roleDescribe - What `role` says.
+ * @param {string} options.describe - What the list holds.
+ * @returns {DataFieldSpec} The declaration.
+ */
+function roleLinks({
+    name,
+    ref,
+    accepts,
+    keyed = false,
+    cast = false,
+    check,
+    refDescribe,
+    roleDescribe,
+    describe,
+}) {
+    const keys = [
+        ...(keyed ? ["id?"] : []),
+        "ref?",
+        ...(cast ? ["name?"] : []),
+        "text?",
+        "role?",
+        ...(cast ? ["count?"] : []),
+    ];
+    const shape = `\`{ ${keys.join(", ")} }\``;
+    const oneOf = cast ? ["ref", "name", "text"] : ["ref", "text"];
+    const stating = cast ? "stating `ref`, `name` or `text`" : "stating `ref`, `text` or both";
+    return {
+        name,
+        kind: "list",
+        entryKind: "address",
+        roleLinks: true,
+        shape: `list of Addresses or ${shape}`,
+        ref,
+        ...(accepts ? { accepts } : {}),
+        ...(check ? { check } : {}),
+        describe,
+        entries: Object.freeze({
+            kind: "address-or-map",
+            requiresOneOf: Object.freeze(oneOf),
+            shape: `an Address, or ${shape} ${stating}`,
+            fields: Object.freeze([
+                ...(keyed ?
+                    [
+                        {
+                            name: "id",
+                            ...TEXT,
+                            describe:
+                                "Marks a keyed area, in the `P` pattern (`P1`), so a scene's " +
+                                "entries, an obstacle's odds and the body can name it as `#P1`.",
+                        },
+                    ]
+                :   []),
+                { name: "ref", kind: "address", shape: "an Address", describe: refDescribe },
+                ...(cast ?
+                    [
+                        {
+                            name: "name",
+                            ...TEXT,
+                            describe:
+                                "What the game master calls the individual or group here, " +
+                                "where it differs from the note's name or no note exists.",
+                        },
+                    ]
+                :   []),
+                {
+                    name: "text",
+                    ...TEXT,
+                    describe:
+                        cast ?
+                            "GM-facing text: a label where no note exists, or a line about the " +
+                            "entry; the game master decides what players learn of it."
+                        :   "A label where no note exists, or a line about the entry.",
+                },
+                { name: "role", ...TEXT, describe: roleDescribe },
+                ...(cast ?
+                    [
+                        {
+                            name: "count",
+                            kind: "nonnegative-integer",
+                            shape: "a non-negative whole number",
+                            describe:
+                                "How many are present; `0` marks a group named but not yet " +
+                                "present, and a vague or ranged number goes in `text`.",
+                        },
+                    ]
+                :   []),
+            ]),
+        }),
+    };
+}
+
+/**
+ * A scene's maps: each a bare Address, or `{ id?, ref?, name?, text? }`. `ref`
+ * names a map note, which carries its Foundry Scene, or an image for a plain
+ * picture; a bare shortcode names a map note.
+ *
+ * @returns {DataFieldSpec} The declaration.
+ */
+function mapLinks() {
+    const shape = "`{ id?, ref?, name?, text? }`";
+    return {
+        name: "maps",
+        kind: "list",
+        entryKind: "address",
+        roleLinks: true,
+        shape: `list of Addresses or ${shape}`,
+        ref: "map",
+        accepts: ["map", "image"],
+        assetSystem: true,
+        describe:
+            "The maps the scene uses; on the adventure scene, the map of the whole adventure.",
+        entries: Object.freeze({
+            kind: "address-or-map",
+            requiresOneOf: Object.freeze(["ref", "name", "text"]),
+            shape: `an Address, or ${shape} stating \`ref\`, \`name\` or \`text\``,
+            fields: Object.freeze([
+                {
+                    name: "id",
+                    ...TEXT,
+                    describe:
+                        "The map's anchor id, unique in the note, so an entry or the body can " +
+                        "name it as `#id`.",
+                },
+                {
+                    name: "ref",
+                    kind: "address",
+                    shape: "an Address",
+                    describe:
+                        "A map note, of any map subtype, or an `image` Address for a plain " +
+                        "picture; a bare shortcode names a map note.",
+                },
+                { name: "name", ...TEXT, describe: "What the game master calls the map here." },
+                {
+                    name: "text",
+                    ...TEXT,
+                    describe: "GM-facing text: what the map shows, or how to use it.",
+                },
+            ]),
+        }),
+    };
+}
+
+/**
+ * A cast list: people, groups and forces, each a bare Address or
+ * `{ ref?, name?, text?, role?, count? }`. A bare shortcode names a being, and
+ * any other type carries its type segment.
+ *
+ * @param {string} name - The key.
+ * @param {string} roleDescribe - What `role` says in this list.
+ * @param {string} describe - What the list holds.
+ * @returns {DataFieldSpec} The declaration.
+ */
+function castLinks(name, roleDescribe, describe) {
+    return roleLinks({
+        name,
+        ref: "being",
+        cast: true,
+        refDescribe:
+            "The note the entry names, of any type; a bare shortcode names a being, " +
+            "and any other type carries its type segment.",
+        roleDescribe,
+        describe,
+    });
+}
+
+/**
+ * One of a scene's lists: entries of `{ id?, ref?, text?, condition? }`, plus
+ * whatever keys the list adds.
+ *
+ * @param {string} name - The key on the scene.
+ * @param {string} describe - What the list holds.
+ * @param {readonly object[]} [extra] - Further keys, after the shared four.
+ * @param {readonly string[]} [oneOf] - The keys of which an entry states at
+ *   least one.
+ * @returns {object} The inner-key declaration.
+ */
+function sceneEntries(name, describe, extra = [], oneOf = ["ref", "text"]) {
+    const keys = ["id?", "ref?", "text?", ...extra.map((key) => `${key.name}?`), "condition?"];
+    const shape = `\`{ ${keys.join(", ")} }\``;
+    const named = oneOf.map((key) => `\`${key}\``);
+    const stating =
+        named.length === 2 ?
+            `${named.join(", ")} or both`
+        :   `${named.slice(0, -1).join(", ")} or ${named.at(-1)}`;
+    return {
+        name,
+        ...LIST,
+        shape: `list of ${shape}`,
+        describe,
+        entries: {
+            kind: "map",
+            shape: `a map — ${shape}, stating ${stating}`,
+            requiresOneOf: oneOf,
+            fields: [
+                {
+                    name: "id",
+                    ...TEXT,
+                    describe:
+                        "The entry's anchor id, unique in the note, so another entry can name " +
+                        "it as `#id`; `R`, `T`, `C` and `PZ` ids mark a revelation, a twist, a " +
+                        "clue and a puzzle.",
+                },
+                {
+                    ...REF_KEY,
+                    describe: "The note, or the anchor in a note, the entry names.",
+                },
+                {
+                    name: "text",
+                    ...TEXT,
+                    describe:
+                        "GM-facing text: the entry in words, an amount included, or a line about " +
+                        "the `ref`; the game master decides what players learn of it.",
+                },
+                ...extra,
+                {
+                    name: "condition",
+                    ...TEXT,
+                    describe:
+                        "When the entry applies; absent means always, or on completing the " +
+                        "scene for a reward.",
+                },
+            ],
+        },
+    };
+}
+
+/**
+ * A scene's objectives: what the scene is for, in the manner of a virtual
+ * tabletop's quest log. An objective's `objectives` hold its sub-objectives in
+ * the same shape, to {@link MAX_NESTING} levels; the shape check reads the
+ * nested list as the objective that holds it.
+ *
+ * @returns {object} The inner-key declaration.
+ */
+function objectivesField() {
+    const shape =
+        "`{ id?, ref?, name?, notes?, gmnotes?, visibility?, objectives?, rewards?, prerequisites? }`";
+    return {
+        name: "objectives",
+        ...LIST,
+        shape: `list of ${shape}`,
+        describe:
+            "What the scene is for, as a quest log lists it; on the adventure scene, the " +
+            "adventure-wide objectives, the first naming the adventure's question. Objectives " +
+            `nest up to ${MAX_NESTING} levels deep. Whether an objective is achieved is the ` +
+            "game master's call, kept in the virtual tabletop.",
+        entries: {
+            kind: "map",
+            shape: `a map — ${shape}, stating \`ref\`, \`name\` or both`,
+            requiresOneOf: ["ref", "name"],
+            fields: [
+                {
+                    name: "id",
+                    ...TEXT,
+                    describe:
+                        "The objective's anchor id, unique in the note, so an entry can name it " +
+                        "as `#id`; an `R` id marks a revelation the players need to reach.",
+                },
+                {
+                    ...REF_KEY,
+                    describe: "The note, or the anchor in a note, the objective is about.",
+                },
+                {
+                    name: "name",
+                    ...TEXT,
+                    describe: "The objective in a few words, such as `Learn who cut the count`.",
+                },
+                {
+                    name: "notes",
+                    ...TEXT,
+                    describe:
+                        "More about the objective, seen by whoever sees the objective under " +
+                        "its `visibility`.",
+                },
+                {
+                    name: "gmnotes",
+                    ...TEXT,
+                    describe: "Notes for the game master alone, whatever the `visibility`.",
+                },
+                {
+                    name: "visibility",
+                    kind: "list",
+                    shape: "list of slugs",
+                    entries: {
+                        kind: "slug",
+                        shape: "a slug: lowercase letters and digits, joined by hyphens",
+                    },
+                    describe:
+                        "Who besides the game master sees the objective: each word a class of " +
+                        "players, such as an archetype, and `player` for any player. Empty or " +
+                        "absent, the objective is the game master's alone.",
+                },
+                {
+                    name: "objectives",
+                    kind: "list",
+                    shape: "list of objectives",
+                    entries: {
+                        kind: "map",
+                        recursive: true,
+                        shape: `an objective, ${shape}`,
+                    },
+                    describe: `Sub-objectives, each in the objective's own shape, to ${MAX_NESTING} levels.`,
+                },
+                sceneEntries(
+                    "rewards",
+                    "What the party gains when the objective is achieved, in the shape of a " +
+                        "scene's rewards.",
+                ),
+                sceneEntries(
+                    "prerequisites",
+                    "What the objective is built on, in the shape of a scene's prerequisites.",
+                ),
+            ],
+        },
+    };
+}
+
+/**
+ * A `{ ref?, text? }` list under a scene's `environment`.
+ *
+ * @param {string} name - The key.
+ * @param {string} describe - What the list holds.
+ * @returns {object} The inner-key declaration.
+ */
+function refTextList(name, describe) {
+    return {
+        name,
+        ...LIST,
+        shape: "list of `{ ref?, text? }`",
+        describe,
+        entries: {
+            kind: "map",
+            shape: "a map — `{ ref?, text? }`, stating `ref`, `text` or both",
+            requiresOneOf: ["ref", "text"],
+            fields: [
+                { ...REF_KEY, describe: "The note, or the anchor in a note, the entry names." },
+                {
+                    name: "text",
+                    ...TEXT,
+                    describe: "The entry in words, or a line about the `ref`.",
+                },
+            ],
+        },
+    };
+}
+
+/** The keys of a scenario scene's `environment`. */
+const ENVIRONMENT_FIELDS = Object.freeze([
+    {
+        name: "region",
+        kind: "address",
+        shape: "a place Address",
+        describe: "The region the adventure sits in; absent, the start place's region.",
+    },
+    {
+        name: "when",
+        kind: "map",
+        shape: "`{ season?, date?, period?, time?, duration? }`",
+        describe: "When the adventure begins, and how long it runs in game time.",
+        fields: [
+            { name: "season", ...TEXT, describe: "The setting's word for the season." },
+            {
+                name: "date",
+                kind: "date",
+                shape: "a date in the format of `data.events[].when`",
+                describe: "The date the adventure begins, where the setting states one.",
+            },
+            {
+                name: "period",
+                ...TEXT,
+                describe: "When the adventure falls, in words, for a setting that states no date.",
+            },
+            { name: "time", ...TEXT, describe: "The time of day the adventure begins." },
+            {
+                name: "duration",
+                kind: "map",
+                shape: "`{ days?, hours?, text? }`",
+                describe: "How long the adventure runs in game time, not table time.",
+                fields: [
+                    { name: "days", ...NUM, describe: "The days it runs." },
+                    { name: "hours", ...NUM, describe: "The hours it runs, for a shorter span." },
+                    { name: "text", ...TEXT, describe: "The span in words." },
+                ],
+            },
+        ],
+    },
+    {
+        name: "travel",
+        ...LIST,
+        shape: "list of `{ from?, to?, mode?, days?, hours?, text? }`",
+        describe: "The journeys the adventure needs that no place note's routes give.",
+        entries: {
+            kind: "map",
+            shape: "a map — `{ from?, to?, mode?, days?, hours?, text? }`",
+            fields: [
+                {
+                    name: "from",
+                    ...TEXT,
+                    describe: "Where the journey starts: a place Address, or a location's text.",
+                },
+                {
+                    name: "to",
+                    ...TEXT,
+                    describe: "Where the journey ends: a place Address, or a location's text.",
+                },
+                {
+                    name: "mode",
+                    ...TEXT,
+                    describe:
+                        "How the party travels: foot, horse, cart, boat, ship, sled, or words.",
+                },
+                { name: "days", ...NUM, describe: "About how many days the journey takes." },
+                { name: "hours", ...NUM, describe: "About how many hours a shorter leg takes." },
+                {
+                    name: "text",
+                    ...TEXT,
+                    describe: "The distance, the terrain, and hazards or choices on the way.",
+                },
+            ],
+        },
+    },
+    refTextList("layouts", "The layout of a place, where no map note shows it."),
+    {
+        name: "conditions",
+        kind: "map",
+        shape: "`{ weather?, light?, hazards?, supply?, law?, customs?, safety? }`",
+        describe: "What the party lives with while the adventure runs.",
+        fields: [
+            { name: "weather", ...TEXT, describe: "The weather." },
+            { name: "light", ...TEXT, describe: "The light, such as a moonless night." },
+            refTextList(
+                "hazards",
+                "Hazards that last across the adventure; a hazard in one scene is an obstacle there.",
+            ),
+            { name: "supply", ...TEXT, describe: "Food, water and shelter, and where they fail." },
+            refTextList("law", "The laws that bear on the adventure."),
+            refTextList("customs", "The customs that bear on the adventure."),
+            {
+                name: "safety",
+                ...TEXT,
+                allowed: ["safe", "risky", "dangerous"],
+                shape: "`safe`, `risky` or `dangerous`",
+                describe: "How dangerous the surroundings are.",
+            },
+        ],
+    },
+    {
+        name: "world",
+        kind: "map",
+        shape: "`{ situation?, recent?, elsewhere? }`",
+        describe: "The state of the world when the adventure begins.",
+        fields: [
+            { name: "situation", ...TEXT, describe: "The situation, in one or two sentences." },
+            refTextList("recent", "Recent events that bear on the adventure."),
+            refTextList("elsewhere", "What is happening elsewhere that bears on it."),
+        ],
+    },
+    {
+        name: "languages",
+        ...LIST,
+        shape: "list of `{ lang?, text? }`",
+        describe: "The languages spoken, and who speaks them.",
+        entries: {
+            kind: "map",
+            shape: "a map — `{ lang?, text? }`, stating `lang`, `text` or both",
+            requiresOneOf: ["lang", "text"],
+            fields: [
+                { name: "lang", ...TEXT, describe: "A language code `languages:` declares." },
+                { name: "text", ...TEXT, describe: "Who speaks it, and what follows from that." },
+            ],
+        },
+    },
+    {
+        name: "economy",
+        kind: "map",
+        shape: "`{ currency?, prices?, text? }`",
+        describe: "The money and prices the party meets.",
+        fields: [
+            { name: "currency", ...TEXT, describe: "The money in use, in words." },
+            refTextList("prices", "Prices the adventure needs, each amount in `text`."),
+            { name: "text", ...TEXT, describe: "Barter, credit and other terms, in words." },
+        ],
+    },
+]);
 
 /**
  * The values every carried thing declares: the four a game reads, the two
@@ -3650,6 +4166,7 @@ export const NOTE_VOCABULARY = Object.freeze({
 
     scenario: Object.freeze({
         stubbable: true,
+        check: checkScenarioIds,
         subTypes: Object.freeze(["campaign", "adventure", "encounter"]),
         data: Object.freeze([
             {
@@ -3657,14 +4174,19 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ...LINKS,
                 ref: "scenario",
                 accepts: ["scenario"],
-                describe: "Scenarios this one sits within.",
+                describe: "The campaign frames whose arcs name this scenario.",
             },
+            // Deprecated lists, declared where the infobox shows the union of
+            // every scene's entries, which includes them.
             {
                 name: "locations",
                 ...LINKS,
                 ref: "place",
                 accepts: ["place"],
-                describe: "Places the scenario takes place in.",
+                describe:
+                    "Deprecated; use `locations` on the adventure scene or on the scene that " +
+                    "uses the place instead. The SQL and infobox union of every scene's places " +
+                    "includes it, and nothing else reads it.",
             },
             {
                 name: "cultures",
@@ -3672,78 +4194,463 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ref: "lore",
                 accepts: ["lore"],
                 check: checkScenarioCultures,
-                describe: "Cultures meaningfully connected to the scenario.",
+                describe:
+                    "Deprecated; use `cultures` on the adventure scene or on the scene the " +
+                    "culture matters to instead. The SQL and infobox union of every scene's " +
+                    "cultures includes it, and nothing else reads it.",
             },
             {
                 name: "cast",
                 ...LINKS,
                 ref: "being",
                 accepts: ["being"],
-                describe: "Beings who appear in it.",
+                describe:
+                    "Deprecated; use `cast` on the adventure scene or on the scene that uses " +
+                    "the being instead. The SQL and infobox union of every scene's cast includes " +
+                    "it, and nothing else reads it.",
+            },
+            {
+                name: "party.archetypes",
+                ...TEXT_LIST,
+                describe: "The archetypes the hooks are written for.",
+            },
+            {
+                name: "shape",
+                ...TEXT,
+                shape: "one of `hub`, `gauntlet`, `web`, `site`, `countdown`, `siege`, `heist` or `journey`",
+                describe:
+                    "How the adventure is organized: hub, gauntlet, web, site, countdown, " +
+                    "siege, heist or journey.",
+            },
+            {
+                name: "plannedSessions",
+                kind: "integer",
+                shape: "integer",
+                describe:
+                    "The four-hour sessions the adventure is planned for, from 1 to 4, for the " +
+                    "time budget and for sizing a campaign; play at the table may differ.",
+            },
+            {
+                name: "subjects",
+                ...LIST,
+                shape: "list of `{ kind?, text? }`",
+                describe:
+                    "What sorts of things the adventure has, for search and filtering; " +
+                    "each entry states `kind`, `text` or both.",
+                entries: {
+                    kind: "map",
+                    shape: "a map — `{ kind?, text? }`, stating `kind`, `text` or both",
+                    requiresOneOf: ["kind", "text"],
+                    fields: [
+                        {
+                            name: "kind",
+                            ...TEXT,
+                            describe:
+                                "One word for a sort of content the adventure offers or a " +
+                                "table may avoid, such as `intrigue`, `combat` or `nsfw`; " +
+                                "any word is accepted.",
+                        },
+                        {
+                            name: "text",
+                            ...TEXT,
+                            describe: "One line of detail, such as `a drowning, off the page`.",
+                        },
+                    ],
+                },
+            },
+            {
+                name: "party.assumes",
+                kind: "map",
+                shape: "map from capability to integer",
+                values: {
+                    kind: "integer",
+                    shape: "an integer",
+                    describe:
+                        "How many proficient characters the design assumes for that " +
+                        "capability; a capability left out assumes none.",
+                },
+                describe:
+                    "Proficient character counts the design assumes, keyed by capability: " +
+                    "combat, healing, stealth, social, lore or travel.",
+            },
+            {
+                name: "scenes",
+                ...LIST,
+                shape: "list of maps",
+                describe:
+                    "The scenes. One scene with `role: adventure`, conventionally `SX`, stands " +
+                    "for the whole adventure; every other scene is played.",
+                entries: {
+                    kind: "map",
+                    shape: "a map",
+                    fields: [
+                        {
+                            name: "id",
+                            ...TEXT,
+                            required: true,
+                            describe:
+                                "The scene's anchor id: `SX` for the adventure scene, `S0` for " +
+                                "the opening, `S1`, `S2` and on for the middle, `SC` for the " +
+                                "climax.",
+                        },
+                        {
+                            name: "title",
+                            ...TEXT,
+                            describe:
+                                "The scene's title, as its card shows it; on the adventure " +
+                                "scene, the adventure's name or a short label.",
+                        },
+                        {
+                            name: "role",
+                            ...TEXT,
+                            describe:
+                                "Where the scene sits: `opening`, `middle` or `climax`, or " +
+                                "`adventure` for the scene that stands for the whole adventure.",
+                        },
+                        {
+                            name: "kind",
+                            ...TEXT,
+                            describe:
+                                "What the scene asks of the players: confrontation, negotiation, " +
+                                "investigation, exploration, puzzle, chase, dilemma or respite.",
+                        },
+                        {
+                            name: "session",
+                            kind: "integer",
+                            shape: "integer",
+                            describe: "The planned session the scene falls in, counted from 1.",
+                        },
+                        {
+                            name: "minutes",
+                            kind: "integer",
+                            shape: "integer",
+                            describe:
+                                "The likely table minutes the scene takes, its obstacles included.",
+                        },
+                        {
+                            name: "combatants",
+                            kind: "integer",
+                            shape: "integer",
+                            describe:
+                                "Participants a fight resolves one by one, on both sides; a unit " +
+                                "or a crowd counts as one to three.",
+                        },
+                        {
+                            name: "fought",
+                            kind: "boolean",
+                            shape: "boolean",
+                            describe: "`true` when a fight is the likely way through the scene.",
+                        },
+                        {
+                            name: "leans",
+                            ...TEXT_LIST,
+                            describe: "The capabilities the scene's obstacle leans on.",
+                        },
+                        {
+                            name: "leads",
+                            ...TEXT_LIST,
+                            describe:
+                                "Suggested next scenes, by id: where play commonly goes from " +
+                                "here, never a required path. They stay inside the adventure.",
+                        },
+                        castLinks(
+                            "cast",
+                            "What the entry is to the adventure's goal: protagonist, patron, " +
+                                "ally, antagonist, rival, neutral, split, victim, witness, " +
+                                "informant or bystander, or any other word.",
+                            "The people, groups and forces of the scene, each with the role it " +
+                                "plays against the goal; on the adventure scene, those that " +
+                                "matter across the adventure.",
+                        ),
+                        roleLinks({
+                            name: "locations",
+                            ref: "place",
+                            accepts: ["place"],
+                            keyed: true,
+                            refDescribe:
+                                "The place the entry names; a bare shortcode names a place.",
+                            roleDescribe:
+                                "What the place is to the adventure: start, scene, destination, " +
+                                "route, refuge, lair, area or background, or any other word.",
+                            describe:
+                                "The places the scene uses; on the adventure scene, the places " +
+                                "of the whole adventure. An entry with an `id` is a keyed area " +
+                                "the scenes, obstacle odds and body can name.",
+                        }),
+                        roleLinks({
+                            name: "cultures",
+                            ref: "lore",
+                            accepts: ["lore"],
+                            refDescribe:
+                                "The culture the entry names: a `lore` note of `subType: " +
+                                "culture`; a bare shortcode names a lore note.",
+                            roleDescribe:
+                                "What the culture is to the adventure: host, visitor or " +
+                                "background, or any other word.",
+                            describe:
+                                "Cultures meaningfully connected to the scene; on the adventure " +
+                                "scene, to the whole adventure.",
+                        }),
+                        mapLinks(),
+                        objectivesField(),
+                        sceneEntries(
+                            "prerequisites",
+                            "What the scene is built on: a fact, an item, an earlier outcome or " +
+                                "an earlier adventure. On the adventure scene, what the whole " +
+                                "adventure needs; on the opening, what its first scene needs. " +
+                                "A prerequisite whose `ref` names an objective, as `#R1`, needs " +
+                                "it. A hint to the game master, not an order of play.",
+                        ),
+                        sceneEntries(
+                            "rewards",
+                            "What the party gains in the scene. On the adventure scene, what " +
+                                "the party can gain in any scene; on the climax, the final " +
+                                "rewards and loose threads. A reward whose `ref` names an " +
+                                "objective, as `#R1`, is a clue to it.",
+                        ),
+                        sceneEntries(
+                            "obstacles",
+                            "What the party must overcome in the scene: an encounter, a puzzle, " +
+                                "a twist, a hazard and the like. On the adventure scene, what " +
+                                "can arise in any scene. An obstacle with `odds` is a random " +
+                                "encounter; one without is planned.",
+                            [
+                                {
+                                    name: "kind",
+                                    ...TEXT,
+                                    describe:
+                                        "What sort of obstacle it is, such as encounter, boss, " +
+                                        "puzzle, riddle, trap, hazard, negotiation or twist; " +
+                                        "any word is accepted.",
+                                },
+                                castLinks(
+                                    "cast",
+                                    "The part the entry plays in the obstacle: leader, " +
+                                        "lieutenant, archer, fighter, guard, beast, minion or " +
+                                        "captive, or any other word.",
+                                    "The beings that make up the obstacle, one entry per part, " +
+                                        "such as a gang's leader, archers and fighters.",
+                                ),
+                                {
+                                    name: "odds",
+                                    ...LIST,
+                                    shape: "list of `{ scene?, prob?, period?, unit?, text? }`",
+                                    describe:
+                                        "The chance of the obstacle in each scene it can reach, " +
+                                        "which makes it a random encounter.",
+                                    entries: {
+                                        kind: "map",
+                                        shape: "a map — `{ scene?, prob?, period?, unit?, text? }`",
+                                        fields: [
+                                            {
+                                                name: "scene",
+                                                ...TEXT,
+                                                describe:
+                                                    "On the adventure scene, the scene, keyed " +
+                                                    "area or puzzle the row applies to; left out, " +
+                                                    "every playable scene. On a playable scene, " +
+                                                    "left out: the row applies to that scene.",
+                                            },
+                                            {
+                                                name: "prob",
+                                                kind: "percent",
+                                                shape: "a number from 0 to 100",
+                                                describe:
+                                                    "The percent chance, from 0 to 100, that the " +
+                                                    "encounter occurs in each period.",
+                                            },
+                                            {
+                                                name: "period",
+                                                ...NUM,
+                                                describe:
+                                                    "How many units make one period; left out " +
+                                                    "for a check made at an occasion.",
+                                            },
+                                            {
+                                                name: "unit",
+                                                ...TEXT,
+                                                allowed: ["round", "minute", "hour", "day"],
+                                                shape: "`round`, `minute`, `hour` or `day`",
+                                                describe:
+                                                    "The unit of game time the period counts: " +
+                                                    "`round`, `minute`, `hour` or `day`.",
+                                            },
+                                            {
+                                                name: "text",
+                                                ...TEXT,
+                                                describe:
+                                                    "A line on these odds, such as `only at " +
+                                                    "night`, or the occasion that calls for a " +
+                                                    "check.",
+                                            },
+                                        ],
+                                    },
+                                },
+                                {
+                                    name: "without",
+                                    ...TEXT,
+                                    describe:
+                                        "What happens, or which way remains, when the party " +
+                                        "cannot overcome the obstacle or it is dropped.",
+                                },
+                            ],
+                            ["ref", "text", "cast"],
+                        ),
+                        {
+                            name: "clock",
+                            ...LIST,
+                            shape: "list of `{ event?, sign?, day?, time? }`",
+                            describe:
+                                "On the adventure scene, the antagonist's plan, step by step, as " +
+                                "pressure rises when the party does nothing; on a playable " +
+                                "scene, a local countdown. The game master may speed a clock " +
+                                "up, slow it down or reorder it.",
+                            entries: {
+                                kind: "map",
+                                shape: "a map — `{ event?, sign?, day?, time? }`",
+                                fields: [
+                                    {
+                                        name: "event",
+                                        ...TEXT,
+                                        describe: "What happens at this step.",
+                                    },
+                                    {
+                                        name: "sign",
+                                        ...TEXT,
+                                        describe: "What the players can see of the step.",
+                                    },
+                                    {
+                                        name: "day",
+                                        kind: "integer",
+                                        shape: "integer",
+                                        describe:
+                                            "The plan's default day for the step, day 1 being " +
+                                            "the start.",
+                                    },
+                                    {
+                                        name: "time",
+                                        ...TEXT,
+                                        describe:
+                                            "The plan's default time of day for the step, such " +
+                                            "as `dusk`.",
+                                    },
+                                ],
+                            },
+                        },
+                        {
+                            name: "environment",
+                            kind: "map",
+                            shape: "`{ region?, when?, travel?, layouts?, conditions?, world?, languages?, economy? }`",
+                            describe:
+                                "On the adventure scene, where and when the adventure is set, " +
+                                "the conditions, the state of the world, the languages and the " +
+                                "economy; on a playable scene, its own `when` and `conditions`. " +
+                                "What a place note states is read from it.",
+                            fields: ENVIRONMENT_FIELDS,
+                        },
+                    ],
+                },
+            },
+            // Deprecated keys: declared so that every note carrying them reads as
+            // before, and read by nothing. The adventures report names what
+            // carries each one's fact.
+            {
+                name: "goal",
+                ...TEXT,
+                advisory: true,
+                describe:
+                    "Deprecated and ignored; use the adventure scene's first objective, whose " +
+                    "`name` is the adventure's question, instead.",
+            },
+            {
+                name: "sessions",
+                kind: "integer",
+                shape: "integer",
+                advisory: true,
+                describe: "Deprecated and ignored; use `data.plannedSessions` instead.",
+            },
+            {
+                name: "clock",
+                ...LIST,
+                shape: "list of maps",
+                advisory: true,
+                describe: "Deprecated and ignored; use the adventure scene's `clock` instead.",
+                entries: {
+                    kind: "map",
+                    shape: "a map",
+                    fields: [
+                        { name: "event", ...TEXT, describe: "Event of the clock." },
+                        { name: "sign", ...TEXT, describe: "Sign of the clock." },
+                    ],
+                },
             },
             {
                 name: "factions",
                 ...LINKS,
                 ref: "affiliation",
                 accepts: ["affiliation"],
-                describe: "Affiliations with a stake in it.",
+                describe:
+                    "Deprecated and ignored; use scene `cast` entries whose `ref` names the affiliation instead.",
             },
             {
                 name: "lore",
                 ...LINKS,
                 ref: "lore",
                 accepts: ["lore"],
-                describe: "Lore notes that belong to or inform it, such as its handouts.",
+                describe:
+                    "Deprecated and ignored; use scene prerequisites and rewards naming the note instead.",
             },
             {
                 name: "items",
                 ...LINKS,
                 accepts: GEAR_NOTE_TYPES,
                 describe:
-                    "Gear notes that belong to it — its weapons, armor, containers, " +
-                    "concoctions, projectiles and other gear.",
+                    "Deprecated and ignored; use scene prerequisites and rewards naming the note instead.",
             },
             {
                 name: "follows",
                 ...LINKS,
                 ref: "scenario",
                 accepts: ["scenario"],
-                describe: "Scenarios that should be played before this one.",
+                describe:
+                    "Deprecated and ignored; use adventure-scene prerequisites whose `ref` names the earlier adventure instead.",
             },
             {
                 name: "party.size",
                 ...TEXT,
-                describe: "Deprecated. Ignored by the adventures report.",
+                describe: "Deprecated and ignored; nothing replaces it.",
             },
             {
-                name: "party.archetypes",
+                name: "genres",
                 ...TEXT_LIST,
-                describe: "Archetypes the scenario is written for.",
-            },
-            { name: "goal", ...TEXT, advisory: true, describe: "The question the adventure asks." },
-            { name: "shape", ...TEXT, advisory: true, describe: "How the adventure is organized." },
-            { name: "genres", ...TEXT_LIST, advisory: true, describe: "Genres of the adventure." },
-            {
-                name: "sessions",
-                kind: "integer",
-                shape: "integer",
                 advisory: true,
-                describe: "Sessions of play, from 1 to 4.",
+                describe: "Deprecated and ignored; use `data.subjects` entries instead.",
             },
             {
                 name: "overhead",
                 kind: "integer",
                 shape: "integer",
                 advisory: true,
-                describe: "Minutes per session for recap, breaks, table talk and aftermath.",
+                describe:
+                    "Deprecated and ignored; use the report's 30-minute planning constant instead.",
             },
-            { name: "tone", ...TEXT_LIST, advisory: true, describe: "Tone words." },
-            { name: "themes", ...TEXT_LIST, advisory: true, describe: "Themes of the adventure." },
+            {
+                name: "tone",
+                ...TEXT_LIST,
+                advisory: true,
+                describe: "Deprecated and ignored; use `data.subjects` entries instead.",
+            },
+            {
+                name: "themes",
+                ...TEXT_LIST,
+                advisory: true,
+                describe: "Deprecated and ignored; use `data.subjects` entries instead.",
+            },
             {
                 name: "content",
                 ...TEXT_LIST,
                 advisory: true,
-                describe: "Content a table may want to know about before play.",
+                describe: "Deprecated and ignored; use `data.subjects` entries instead.",
             },
             {
                 name: "antagonists",
@@ -3751,7 +4658,8 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ref: "being",
                 accepts: ["being", "affiliation"],
                 advisory: true,
-                describe: "Beings or affiliations opposing the goal.",
+                describe:
+                    "Deprecated and ignored; use scene `cast` entries with role `antagonist` instead.",
             },
             {
                 name: "leads",
@@ -3759,65 +4667,15 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ref: "scenario",
                 accepts: ["scenario"],
                 advisory: true,
-                describe: "Scenarios its loose threads point to.",
-            },
-            {
-                name: "party.assumes",
-                kind: "map",
-                shape: "map from capability to integer",
-                values: { kind: "integer", shape: "an integer" },
-                advisory: true,
-                describe: "Proficient character counts the design assumes for each capability.",
-            },
-            {
-                name: "scenes",
-                ...LIST,
-                shape: "list of maps",
-                advisory: true,
-                describe: "Scenes for the adventure report.",
-                entries: {
-                    kind: "map",
-                    shape: "a map",
-                    fields: [
-                        { name: "id", ...TEXT, describe: "Id of the scene." },
-                        { name: "title", ...TEXT, describe: "Title of the scene." },
-                        { name: "role", ...TEXT, describe: "Role of the scene." },
-                        { name: "kind", ...TEXT, describe: "Kind of the scene." },
-                        {
-                            name: "session",
-                            kind: "integer",
-                            shape: "integer",
-                            describe: "Session of the scene.",
-                        },
-                        {
-                            name: "minutes",
-                            kind: "integer",
-                            shape: "integer",
-                            describe: "Minutes of the scene.",
-                        },
-                        {
-                            name: "combatants",
-                            kind: "integer",
-                            shape: "integer",
-                            describe: "Combatants of the scene.",
-                        },
-                        {
-                            name: "fought",
-                            kind: "boolean",
-                            shape: "boolean",
-                            describe: "Fought of the scene.",
-                        },
-                        { name: "leans", ...TEXT_LIST, describe: "Leans of the scene." },
-                        { name: "leads", ...TEXT_LIST, describe: "Leads of the scene." },
-                    ],
-                },
+                describe:
+                    "Deprecated and ignored; use climax rewards whose `ref` names the next adventure instead.",
             },
             {
                 name: "puzzles",
                 ...LIST,
                 shape: "list of maps",
                 advisory: true,
-                describe: "Puzzles for the adventure report.",
+                describe: "Deprecated and ignored; use scene obstacles of kind `puzzle` instead.",
                 entries: {
                     kind: "map",
                     shape: "a map",
@@ -3845,7 +4703,8 @@ export const NOTE_VOCABULARY = Object.freeze({
                 ...LIST,
                 shape: "list of maps",
                 advisory: true,
-                describe: "Areas for the adventure report.",
+                describe:
+                    "Deprecated and ignored; use scene `locations` entries with an `id` instead.",
                 entries: {
                     kind: "map",
                     shape: "a map",
@@ -3856,26 +4715,12 @@ export const NOTE_VOCABULARY = Object.freeze({
                 },
             },
             {
-                name: "clock",
-                ...LIST,
-                shape: "list of maps",
-                advisory: true,
-                describe: "Clock for the adventure report.",
-                entries: {
-                    kind: "map",
-                    shape: "a map",
-                    fields: [
-                        { name: "event", ...TEXT, describe: "Event of the clock." },
-                        { name: "sign", ...TEXT, describe: "Sign of the clock." },
-                    ],
-                },
-            },
-            {
                 name: "revelations",
                 ...LIST,
                 shape: "list of maps",
                 advisory: true,
-                describe: "Revelations for the adventure report.",
+                describe:
+                    "Deprecated and ignored; use scene prerequisites with `R` ids, twist obstacles and clue rewards instead.",
                 entries: {
                     kind: "map",
                     shape: "a map",
@@ -3897,33 +4742,6 @@ export const NOTE_VOCABULARY = Object.freeze({
                             },
                             describe: "Clues of the revelation.",
                         },
-                    ],
-                },
-            },
-            {
-                name: "gaps",
-                ...LIST,
-                shape: "list of maps",
-                advisory: true,
-                describe:
-                    "Missing facts and conflicts in the note, each anchored in the body by its id.",
-                entries: {
-                    kind: "map",
-                    shape: "a map",
-                    fields: [
-                        {
-                            name: "id",
-                            ...TEXT,
-                            describe: "Id of the gap, which a `{#id}` anchor in the body carries.",
-                        },
-                        {
-                            name: "kind",
-                            ...TEXT,
-                            allowed: ["missing", "conflict"],
-                            shape: "`missing` or `conflict`",
-                            describe: "Whether a fact is missing or two places disagree.",
-                        },
-                        { name: "text", ...TEXT, describe: "One line naming the gap." },
                     ],
                 },
             },

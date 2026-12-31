@@ -125,9 +125,9 @@ function cellsOf(line) {
     const trimmed = line.trim();
     if (!trimmed.startsWith("|")) return null;
     // A trailing `|` closes the row; splitting the interior keeps cell indices
-    // aligned with the header's.
-    const interior = trimmed.replace(/^\|/, "").replace(/\|$/, "");
-    return interior.split("|").map((cell) => cell.trim());
+    // aligned with the header's. An escaped `\|` is a pipe inside a cell.
+    const interior = trimmed.replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+    return interior.split(/(?<!\\)\|/).map((cell) => cell.replaceAll("\\|", "|").trim());
 }
 
 /** Whether a row is the `| --- | --- |` rule under a header. */

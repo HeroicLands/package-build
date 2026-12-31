@@ -378,7 +378,8 @@ when the content changes.
 The record's `address.canonical` is the full Address. Its `address.slug` is a
 local web link target. Each entry of `anchors` carries its `slug`, `name`, `line`,
 `link` and `kind` — `prose` for an anchor the body declares, `event` for an
-event's `id` — so a note's events are listed there beside its body anchors. A
+event's `id`, `entry` for the `id` of a scenario's scene or of an entry in its scenes — so a
+note's events and entries are listed there beside its body anchors. A
 dependency's events are resolved through this list and through each event's
 resolved date under `resolvedDates.events`.
 
@@ -391,7 +392,7 @@ resolved date under `resolvedDates.events`.
 ```
 
 `address` is the full canonical Address, `anchor` the anchor's slug or `null`,
-and `anchorKind` its kind, `prose` or `event`, or `null`. A map keyed by
+and `anchorKind` its kind, `prose`, `event` or `entry`, or `null`. A map keyed by
 Address, such as a being's `affiliations`, keeps string keys: JSON keys are
 strings, and no Address-keyed field takes an anchor. A package and every
 package it depends on build with the same index format, since each reads the

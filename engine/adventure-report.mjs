@@ -10,11 +10,25 @@ import { createExceptionTracker } from "./diagnostic-rules.mjs";
 import { createPackageDiagnosticRuleRegistry } from "./rule-registry.mjs";
 import { noteAddressOf } from "./word-rows.mjs";
 
-/** Report selected source notes and summarize campaigns from the same index. */
+/**
+ * Report selected source notes and summarize campaigns from the same index.
+ *
+ * @param {object[]} notes - The indexed notes, each with `file`, `raw`, `body`
+ *   and the parsed `frontMatter`.
+ * @param {object} config - The loaded content configuration.
+ * @param {object} [options] - What to report.
+ * @param {boolean} [options.checkBody] - Hold the body to the front matter.
+ * @param {boolean} [options.explicit] - Report every note given, whatever its
+ *   type and subtype.
+ * @param {(address: string) => ({type?: string, subType?: string}|undefined)} [options.noteInfo] -
+ *   A note's type and subtype by canonical Address, for the handout check.
+ * @returns {{adventures: object[], campaigns: object[], findings: object[]}} The
+ *   report of each adventure, each campaign summary and the findings.
+ */
 export function adventureReport(
     notes,
     config,
-    { checkBody = config.adventures.checkBody, explicit = false } = {},
+    { checkBody = config.adventures.checkBody, explicit = false, noteInfo } = {},
 ) {
     const settings = config.adventures;
     if (!settings.enabled) return { adventures: [], campaigns: [], findings: [] };
@@ -38,11 +52,17 @@ export function adventureReport(
         const {
             findings: found,
             budget,
-            gaps,
+            entries,
+            needs,
+            filled,
+            fromCast,
+            objectives,
         } = lintAdventure(note, {
             checkBody,
             terms: settings.terms,
             subTypes: settings.subTypes,
+            noteInfo,
+            addressContext: { package: config.contentPackage, config },
         });
         const address = addressOf(note);
         findings.push(
@@ -52,9 +72,13 @@ export function adventureReport(
             file: note.file,
             name: note.frontMatter?.name?.full ?? note.frontMatter?.shortcode ?? note.file,
             address,
-            sessions: note.frontMatter?.data?.sessions ?? null,
+            plannedSessions: note.frontMatter?.data?.plannedSessions ?? null,
             budget,
-            gaps,
+            entries,
+            needs,
+            filled,
+            fromCast,
+            objectives,
         };
     });
     const campaigns = notes
@@ -86,17 +110,17 @@ export function adventureReport(
                 )
                 .map(({ frontMatter: fm }) => ({
                     name: fm.name?.full ?? fm.shortcode,
-                    sessions:
+                    plannedSessions:
                         (
-                            Number.isInteger(fm.data?.sessions) &&
-                            fm.data.sessions >= 1 &&
-                            fm.data.sessions <= 4
+                            Number.isInteger(fm.data?.plannedSessions) &&
+                            fm.data.plannedSessions >= 1 &&
+                            fm.data.plannedSessions <= 4
                         ) ?
-                            fm.data.sessions
+                            fm.data.plannedSessions
                         :   null,
                 }));
-            const lengths = members.filter((member) => member.sessions !== null);
-            const total = lengths.reduce((sum, member) => sum + member.sessions, 0);
+            const lengths = members.filter((member) => member.plannedSessions !== null);
+            const total = lengths.reduce((sum, member) => sum + member.plannedSessions, 0);
             return {
                 name: campaign.frontMatter.name?.full ?? shortcode,
                 address,
@@ -105,7 +129,7 @@ export function adventureReport(
                 count: members.length,
                 average: lengths.length ? total / lengths.length : null,
                 withoutLength: members
-                    .filter((member) => member.sessions === null)
+                    .filter((member) => member.plannedSessions === null)
                     .map((member) => member.name),
             };
         });
@@ -127,33 +151,44 @@ export function adventureReportText(report) {
     for (const adventure of report.adventures)
         for (const row of adventure.budget)
             lines.push(`${adventure.name}\t${row.session}\t${row.likely}\t${row.worst}`);
-    lines.push("", "Adventure\tSection\tGaps");
+    lines.push("", "Adventure\tCast\tPrerequisites\tRewards\tObstacles\tRandom encounters");
     for (const adventure of report.adventures) {
-        const { gaps } = adventure;
-        if (!gaps.total) continue;
-        const kinds = Object.entries(gaps.kinds)
-            .map(([kind, count]) => `${kind} ${count}`)
-            .join("; ");
-        lines.push(`${adventure.name}\tAll\t${gaps.total} (${kinds})`);
-        for (const { section, count } of gaps.sections)
-            lines.push(`${adventure.name}\t${section ?? "Before the first heading"}\t${count}`);
-        const unplaced = gaps.entries.filter((entry) => entry.line === null).length;
-        if (unplaced) lines.push(`${adventure.name}\tNo anchor\t${unplaced}`);
+        const { entries } = adventure;
+        lines.push(
+            `${adventure.name}\t${entries.cast}\t${entries.prerequisites}\t${entries.rewards}\t${entries.obstacles}\t${entries.encounters}`,
+        );
     }
-    lines.push("", "Adventure\tGap\tKind\tSection\tText");
+    // What each adventure fills so far: information about an outline in
+    // progress, never a grade.
+    lines.push("", "Adventure\tFilled");
     for (const adventure of report.adventures)
-        for (const entry of adventure.gaps.entries)
+        lines.push(`${adventure.name}\t${adventure.filled.join(", ") || "nothing yet"}`);
+    // Each scene's authored combatants beside the figure its obstacle cast
+    // gives: information, never a finding.
+    lines.push("", "Adventure\tScene\tCombatants\tFrom cast");
+    for (const adventure of report.adventures)
+        for (const row of adventure.fromCast ?? [])
             lines.push(
-                `${adventure.name}\t${entry.id}\t${entry.kind}\t${
-                    entry.line === null ?
-                        "No anchor"
-                    :   (entry.section ?? "Before the first heading")
-                }\t${entry.text}`,
+                `${adventure.name}\t${row.scene}\t${row.combatants ?? "unstated"}\t${row.opponents} opponents and ${row.heroes} heroes, ${row.fromCast}${row.estimate ? " (estimate)" : ""}`,
             );
-    lines.push("", "Campaign\tAdventure\tSessions");
+    // Each scene's objectives: information, never a finding.
+    lines.push("", "Adventure\tScene\tObjectives");
+    for (const adventure of report.adventures)
+        for (const row of adventure.objectives ?? [])
+            lines.push(`${adventure.name}\t${row.scene}\t${row.objectives}`);
+    // Each same-note prerequisite, as a hint of where the adventure gives it.
+    lines.push("", "Adventure\tScene\tNeeds\tGiven in");
+    for (const adventure of report.adventures)
+        for (const need of adventure.needs)
+            lines.push(
+                `${adventure.name}\t${need.scene}\t${need.ref}\t${need.sources.length ? need.sources.join(", ") : "nothing"}`,
+            );
+    lines.push("", "Campaign\tAdventure\tPlanned sessions");
     for (const campaign of report.campaigns) {
         for (const member of campaign.adventures)
-            lines.push(`${campaign.name}\t${member.name}\t${member.sessions ?? "unspecified"}`);
+            lines.push(
+                `${campaign.name}\t${member.name}\t${member.plannedSessions ?? "unspecified"}`,
+            );
         lines.push(
             `${campaign.name}\tTotal: ${campaign.total}; count: ${campaign.count}; average: ${campaign.average ?? "unspecified"}\t`,
         );

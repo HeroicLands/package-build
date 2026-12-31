@@ -42,7 +42,7 @@ describe("campaign membership", () => {
             shortcode: string,
             subType: string,
             parents: string[] = [],
-            sessions = 1,
+            plannedSessions = 1,
         ) => ({
             file: `${shortcode}.md`,
             raw: "",
@@ -52,7 +52,7 @@ describe("campaign membership", () => {
                 subType,
                 shortcode,
                 name: { full: shortcode },
-                data: { parents, sessions },
+                data: { parents, plannedSessions },
             },
         });
         const report = adventureReport(
@@ -66,8 +66,8 @@ describe("campaign membership", () => {
             { contentPackage: "test", adventures: normalizeAdventures({ enabled: true }) },
         );
         expect(report.campaigns[0].adventures).toEqual([
-            { name: "one", sessions: 1 },
-            { name: "two", sessions: null },
+            { name: "one", plannedSessions: 1 },
+            { name: "two", plannedSessions: null },
         ]);
         expect(report.campaigns[0].withoutLength).toEqual(["two"]);
     });

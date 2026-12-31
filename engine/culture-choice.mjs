@@ -130,30 +130,48 @@ export function checkCultureChoice(note, { index } = {}) {
 }
 
 /**
- * Check each scenario culture against its resolved lore subtype.
+ * Check each scenario culture against its resolved lore subtype: the
+ * `data.cultures` list, and each scene's `cultures`.
  *
  * @param {object} note - The scenario note.
  * @param {{index?: object}} [options] - The link index.
  * @returns {object[]} Findings for cultures naming another lore subtype.
  */
 export function checkScenarioCultures(note, { index } = {}) {
-    const values = note.fm?.data?.cultures;
-    if (!Array.isArray(values) || !index?.addressHit) return [];
-    return values.flatMap((value, position) => {
-        const tuple = cultureAddress(value, index);
-        if (tuple.reason || tuple.type !== "lore") return [];
-        const target = index.addressHit(renderAddress(tuple));
-        if (!target || (target.fm ?? target).subType === CULTURE_SUBTYPE) return [];
-        return [
-            {
-                file: note.file,
-                ...positionOfFrontmatterPath(note.raw ?? "", ["data", "cultures", position]),
-                severity: "error",
-                rule: "scenario.culture-not-culture",
-                message: `data.cultures.${position} ${renderAddress(tuple)} names lore whose subType is not culture`,
-            },
-        ];
-    });
+    if (!index?.addressHit) return [];
+    const data = note.fm?.data;
+    const lists = [];
+    if (Array.isArray(data?.cultures)) lists.push([["data", "cultures"], data.cultures]);
+    if (Array.isArray(data?.scenes))
+        data.scenes.forEach((scene, i) => {
+            if (Array.isArray(scene?.cultures))
+                lists.push([["data", "scenes", i, "cultures"], scene.cultures]);
+        });
+    return lists.flatMap(([at, values]) =>
+        values.flatMap((entry, position) => {
+            // A role entry names its culture in `ref`; one with only `text` names none.
+            const mapped = entry && typeof entry === "object" && !isAddressTuple(entry);
+            const value = mapped ? entry.ref : entry;
+            if (value === undefined || value === null) return [];
+            const tuple = cultureAddress(value, index);
+            if (tuple.reason || tuple.type !== "lore") return [];
+            const target = index.addressHit(renderAddress(tuple));
+            if (!target || (target.fm ?? target).subType === CULTURE_SUBTYPE) return [];
+            return [
+                {
+                    file: note.file,
+                    ...positionOfFrontmatterPath(note.raw ?? "", [
+                        ...at,
+                        position,
+                        ...(mapped ? ["ref"] : []),
+                    ]),
+                    severity: "error",
+                    rule: "scenario.culture-not-culture",
+                    message: `${[...at, position].join(".")} ${renderAddress(tuple)} names lore whose subType is not culture`,
+                },
+            ];
+        }),
+    );
 }
 
 /**

@@ -4949,21 +4949,37 @@ package-build adventures [paths..] [--check-body] [--json]
 The report examines selected scenario notes and prints session and campaign tables.
 With paths, it examines those notes, including notes with invalid frontmatter.
 Without paths, it examines configured subtypes in the content index. Findings are
-warnings. The report is off until `adventures.enabled` is true.
+warnings. The report is off until `adventures.enabled` is true, and it runs only
+when this command is asked for: no compile, lint or build runs it.
 
-The report also reads each note's `data.gaps`. It finds each gap's `{#id}`
-anchor in the body and names the section that holds it: the nearest H2 or H3
-above the anchor. When that heading is a `### <id> · <title>` card for a
-scene, puzzle, area or revelation, the section is the card's id. It prints the gaps of each adventure counted by kind and by
-section, then lists every gap with its kind, section and text. A gap with no
-anchor in the body, an id used twice, and an id that repeats a scene, puzzle,
-area, revelation, clue or heading id are warnings under `adventure.v18`. An
-anchor that no gap names is not reported. The JSON output carries the same
-counts under each adventure's `gaps`.
+The report gives advice about what an adventure lacks or should address. It
+reads only what a note states. Rule V01 asks for a note's `shortcode`,
+`name.full` and `description`; any other missing key, or an empty list, is never a
+finding. Besides the session budget, it prints how many entries each list holds and
+which adventure keys each note fills so far. It lists each scene prerequisite
+whose `ref` names an anchor in the note, with the scenes that give it. Scenes may
+be played in any order, so the report reads no order of play into prerequisites
+and rewards. It warns only when nothing in the adventure gives what a
+prerequisite names. A deprecated scenario key is reported under `adventure.v24` with what
+replaces it. The scene with `role: adventure` stands for the whole adventure:
+the report never counts, orders or times it, and warns under `adventure.v25` at
+a playable-scene key on it. For each scene whose planned obstacles have a cast,
+the report prints its `combatants` beside a "from cast" figure: the cast counts
+plus the planned heroes, `adventures.plannedHeroes`. When the report runs on
+the content index, it also warns at a handout the body links that no scene
+gives and no cast entry names.
+
+It lists each scene's objectives as information; no rule asks that an
+objective be achieved.
+
+The JSON output carries the entry counts, the filled keys, the prerequisites,
+the "from cast" figures and the objectives under each adventure's `entries`,
+`filled`, `needs`, `fromCast` and `objectives`, and its planned sessions under
+`plannedSessions`.
 
 **OPTIONS**
 
-- `--check-body` compares headings and clue references with frontmatter.
+- `--check-body` compares the body's cards, anchors and clue lines with frontmatter.
 - `--json` prints the tables and findings as JSON.
 
 **EXIT STATUS**

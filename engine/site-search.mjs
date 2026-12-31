@@ -29,6 +29,8 @@
  * @module
  */
 
+import { isAddressTuple } from "./address.mjs";
+import { scenarioRoleUnion } from "./scenario-scenes.mjs";
 import { placeShortcodes } from "./map-places.mjs";
 import { resolveInfoboxRef } from "./site-index.mjs";
 import { demonymsOf, nameFormsOf } from "./name-forms.mjs";
@@ -103,7 +105,7 @@ export function placeGeography(places) {
 
 /**
  * The places a note lies in: itself for a place, its `homes` and its
- * `locations` otherwise.
+ * `locations` otherwise, a scenario's being the union over its scenes.
  *
  * @param {object} fm - The note's frontmatter.
  * @returns {string[]} Shortcodes, lower case.
@@ -115,7 +117,14 @@ export function notePlaces(fm) {
         Array.isArray(data.homes) ?
             data.homes.filter((home) => !isSecretReference(home))
         :   data.homes;
-    return [...placeShortcodes(homes), ...placeShortcodes(data.locations)];
+    // A scenario's location entry names its place in `ref`; a keyed area with
+    // only `text` names none.
+    const written = fm?.type === "scenario" ? scenarioRoleUnion(data, "locations") : data.locations;
+    const locations =
+        Array.isArray(written) ?
+            written.map((entry) => (isMapping(entry) && !isAddressTuple(entry) ? entry.ref : entry))
+        :   written;
+    return [...placeShortcodes(homes), ...placeShortcodes(locations)];
 }
 
 /**

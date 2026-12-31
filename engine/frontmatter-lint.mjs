@@ -82,7 +82,7 @@ import {
 } from "./note-frontmatter.mjs";
 import { AddressEntries, AddressLink } from "./address-values.mjs";
 import { resolveEventReference } from "./note-events.mjs";
-import { addressPositions } from "./note-addresses.mjs";
+import { addressPositions, parseNoteOrAsset } from "./note-addresses.mjs";
 import { isSecretReference } from "./secret-references.mjs";
 import { authoredFields } from "./field-spec.mjs";
 import {
@@ -578,6 +578,12 @@ function checkDataContainer(
                 );
             });
         }
+        // A scenario scene's role lists, and each obstacle's cast, are checked
+        // as a top-level role list is, at their own paths.
+        if (type === "scenario" && field.name === "scenes" && Array.isArray(value))
+            findings.push(
+                ...sceneRoleReferences(note, field, value, segments, addressContext, index),
+            );
         // A `scalar-or-map` written in its map form is checked entry by entry,
         // because that is the correction an author has to make: one key's
         // value, not the whole map. Quoting the map back would name every
@@ -710,7 +716,7 @@ function checkDataReferences(note, field, value, segments, context, index) {
     if (field.entryKind) {
         if (Array.isArray(value)) {
             value.forEach((entry, i) => {
-                if (field.secretReference && isPlainMap(entry)) {
+                if ((field.secretReference || field.roleLinks) && isPlainMap(entry)) {
                     if (entry.ref != null && entry.ref !== "")
                         checks.push({ value: entry.ref, path: [i, "ref"], kind: field.entryKind });
                 } else checks.push({ value: entry, path: [i], kind: field.entryKind });
@@ -771,7 +777,10 @@ function checkDataReferences(note, field, value, segments, context, index) {
                 : check.kind === "string" ? "frontmatter.entry-string"
                 : "frontmatter.entry-kind";
         } else if (check.kind === "address") {
-            const tuple = parseAddress(check.value, defaults, { declared: true });
+            const tuple =
+                field.assetSystem ?
+                    parseNoteOrAsset(check.value, defaults)
+                :   parseAddress(check.value, defaults, { declared: true });
             if (accepted && !acceptsType(tuple, accepted)) {
                 reason = `accepts ${accepted.join(" or ")}, not ${tuple.type}`;
                 rule = "content.address-type";
@@ -820,6 +829,45 @@ function checkDataReferences(note, field, value, segments, context, index) {
             )}`,
         });
     }
+    return findings;
+}
+
+/**
+ * Check the Addresses in a scenario's scenes: each scene's `cast`, `locations`,
+ * `cultures` and `maps`, and each obstacle's `cast`, against their declarations.
+ *
+ * @param {object} note - The authored note.
+ * @param {object} field - The `scenes` declaration.
+ * @param {unknown[]} scenes - The authored scenes.
+ * @param {Array<string|number>} segments - The field's path under `data`.
+ * @param {object} context - The builder's Address context.
+ * @param {object} [index] - The local and declared dependency Address index.
+ * @returns {object[]} Located findings.
+ */
+function sceneRoleReferences(note, field, scenes, segments, context, index) {
+    const inner = (spec, name) => spec?.entries?.fields?.find((entry) => entry.name === name);
+    const obstacles = inner(field, "obstacles");
+    const findings = [];
+    const check = (spec, value, path) => {
+        if (spec && Array.isArray(value))
+            findings.push(...checkDataReferences(note, spec, value, path, context, index));
+    };
+    scenes.forEach((scene, i) => {
+        if (!isPlainMap(scene)) return;
+        for (const key of ["cast", "locations", "cultures", "maps"])
+            check(inner(field, key), scene[key], [...segments, i, key]);
+        if (!Array.isArray(scene.obstacles)) return;
+        scene.obstacles.forEach((obstacle, j) => {
+            if (isPlainMap(obstacle))
+                check(inner(obstacles, "cast"), obstacle.cast, [
+                    ...segments,
+                    i,
+                    "obstacles",
+                    j,
+                    "cast",
+                ]);
+        });
+    });
     return findings;
 }
 

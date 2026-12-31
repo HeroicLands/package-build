@@ -16,15 +16,15 @@ texinfo:
 
 This page holds a blank adventure note that follows the [Adventure Authoring Guide](adventures.md). The note is system- and package-neutral.
 
-To start an adventure, copy the note below into the package's content directory and save it as a Markdown file. Then follow the guide's [authoring procedure](adventures.md#authoring-procedure). The comments in the front matter and the body explain each part. Delete the comments once every field is filled.
+To start an adventure, copy the note below into the package's content directory and save it as a Markdown file. Then follow the guide's [authoring procedure](adventures.md#authoring-procedure). The comments in the front matter and the body explain each part. No section or key has to be written. Like every other note, the note carries a shortcode, a name and a description, and a scene that is written carries an `id`. Delete the comments when you are done.
 
 A package that adopts the guide can keep its own copy of this note with its own tags, pack folder and prose rules. Its adventures then start from that copy.
 
 ```markdown
 ---
 # Copy into the package's content directory, where its adventure notes live.
-# The empty shortcode keeps an unfilled copy from compiling: write lowercase
-# letters and digits, with no hyphen.
+# Fill in the shortcode before the note can compile: lowercase letters and
+# digits, with no hyphen.
 shortcode: ""
 name:
   full: Adventure Title
@@ -33,128 +33,196 @@ subType: adventure
 description: One sentence that would sell this adventure to a game master.
 tags: [gm] # marks the note as GM material; add the package's own tags
 data:
+  # No key here has to be written: an outline may hold only the adventure
+  # scene's cast. A scene that is written carries an id.
   packFolder: adventures # the pack the package routes adventures to
+  # the page's hero image: an image Address, cut to 1792 x 768, or none
+  banner: image-shortcode
   parents: [] # the campaign this adventure sits within
-  locations: []
-  cultures: []
-  cast: []
-  factions: []
-  lore: [] # handouts and lore notes
-  items: []
-  follows: [] # scenarios that should be played first
+  shape: hub # hub | gauntlet | web | site | countdown | siege | heist | journey
+  plannedSessions: 1 # 1 to 4 sessions of four hours, as planned; play may differ
+  # what sorts of things the adventure has, for search; kind is any word
+  subjects:
+    - { kind: intrigue }
+    - { kind: violence, text: One line of detail }
   party:
     archetypes: [] # the archetypes the hooks are written for
     # proficient characters the design assumed, per capability; a capability left out is 0
     # combat | healing | stealth | social | lore | travel
     assumes: { combat: 2, social: 2, lore: 1 }
-  leads: [] # scenarios this one's loose threads point to
-  antagonists: [] # Addresses of the beings or affiliations opposing the goal
-  goal: Will the heroes ...?
-  shape: hub # hub | gauntlet | web | site | countdown | siege | heist | journey
-  genres: []
-  sessions: 1 # 1 to 4 sessions of four hours
-  overhead: 30 # minutes per session for recap, breaks and aftermath
-  tone: []
-  themes: []
-  content: []
+  # Scenes are hints, not a script: play them in any order, skip or replace them.
+  # leads are suggested next scenes, never a required path.
+  # Each list entry is {id, ref, text, condition}; an obstacle adds kind, cast, odds and without.
+  # Every text is GM-facing: the GM decides what players learn. Players see objectives
+  # by their visibility, and the notes that rewards name in ref, such as a handout.
+  # A ref is [address][#anchor]; quote a ref that starts with #, as "#R1".
+  # A cast entry is {ref, name, text, role, count}: name is what the GM calls them,
+  # count how many are present (0, 1, 2 and up); a vague number goes in text.
   scenes:
-    - {
-        id: S0,
-        title: Opening title,
-        role: opening,
-        kind: investigation,
-        session: 1,
-        minutes: 20,
-        leads: [S1, S2, S3],
-      }
-    - {
-        id: S1,
-        title: Scene title,
-        role: middle,
-        kind: confrontation,
-        session: 1,
-        minutes: 30,
-        combatants: 6, # participants resolved individually; a unit or crowd counts as 1 to 3
-        leans: [combat, social],
-        leads: [S2, S3],
-      }
-    - {
-        id: S2,
-        title: Scene title,
-        role: middle,
-        kind: negotiation,
-        session: 1,
-        minutes: 30,
-        leans: [social, lore],
-        leads: [S3, S1],
-      }
-    - {
-        id: S3,
-        title: Scene title,
-        role: middle,
-        kind: dilemma,
-        session: 1,
-        minutes: 30,
-        leans: [stealth, travel],
-        leads: [SC, S1],
-      }
-    - {
-        id: SC,
-        title: Climax title,
-        role: climax,
-        kind: confrontation,
-        session: 1,
-        minutes: 80,
-        combatants: 8,
-        fought: true,
-        leans: [combat, social],
-      }
-  puzzles: [] # - {id: PZ1, title: Puzzle title, at: S1, session: 1, minutes: 15}
-  areas: [] # - {id: P1, title: Place title}   keyed places with no note of their own
-  clock:
-    - event: What the antagonist does first
-      sign: What the players perceive
-    - event: What the antagonist does second
-      sign: What the players perceive
-    - event: What the antagonist does third
-      sign: What the players perceive
-  # clue kind: object | witness | document | behavior | absence | consequence
-  revelations:
-    - id: R1
-      kind: must
-      clues:
-        - { id: C1, at: S0, kind: object }
-        - { id: C2, at: S1, kind: witness }
-        - { id: C3, at: S3, kind: consequence }
-    - id: T1
-      kind: twist
-      clues:
-        - { id: C4, at: S0, kind: behavior }
-        - { id: C5, at: S1, kind: document }
-        - { id: C6, at: S2, kind: witness }
-  # facts still missing and places that disagree; the body marks each with []{#id}
-  # kind: missing | conflict
-  gaps: [] # - {id: rivalnm, kind: missing, text: The rival has no name}
+    # SX stands for the whole adventure. It is never played, so it has no kind,
+    # session, minutes, combatants, fought, leans or leads.
+    - id: SX
+      title: Adventure Title
+      role: adventure
+      # What the adventure is for, as a quest log lists it. The first objective names the
+      # adventure's question. visibility lists who sees an objective besides the GM:
+      # player is any player, other words are classes of players; empty or absent, GM only.
+      # notes follow the visibility; gmnotes are for the GM alone. Achieving one is the GM's call.
+      objectives:
+        - { name: Will the heroes ...?, visibility: [player] }
+        - id: R1
+          name: What the players need to learn
+          notes: What the players know they are looking for
+          gmnotes: The answer, for the GM
+          visibility: [player]
+          rewards: [{ ref: lore-shortcode, text: The handout the answer gives }]
+          objectives: # sub-objectives, in the same shape
+            - { name: A step toward it, visibility: [player] }
+      # every person, group or force that matters across the adventure;
+      # a bare shortcode names a being, any other type is typed
+      # role: protagonist | patron | ally | antagonist | rival | neutral | split | victim | witness | informant | bystander
+      cast:
+        - { ref: being-shortcode, role: antagonist, text: One line on their part }
+        - { ref: affiliation-shortcode, role: split, text: Which part takes which side }
+        - { name: A group with no note, role: ally, count: 4 }
+      # role: start | scene | destination | route | refuge | lair | area | background
+      locations:
+        - { ref: place-shortcode, role: start }
+        - { id: P1, text: Place title, role: area } # a keyed place with no note of its own
+      cultures: [] # - {ref: lore-shortcode, role: host}
+      prerequisites: [] # what the whole adventure needs, earlier adventures included
+      # what the party can gain in any scene; a handout is its own lore note
+      # (subType handout, tagged printable), named here as a reward
+      rewards:
+        - { ref: lore-handout-shortcode, text: The letter the party may find }
+      # the map of the whole adventure: a map note, or an image for a plain picture
+      maps:
+        - { id: M1, ref: map-shortcode, name: The region, text: What the GM uses it for }
+      # what can arise in any scene; an obstacle with odds is a random encounter:
+      # prob is a percent each period of period units (round | minute | hour | day),
+      # and a row with no scene applies to every playable scene
+      obstacles:
+        - id: wolves
+          kind: encounter
+          text: One line on the encounter
+          cast: [{ ref: being-shortcode, name: What the GM calls them, count: 6 }]
+          odds:
+            - { scene: S2, prob: 10, period: 1, unit: hour, text: Only at night }
+      # The antagonist's clock is a plan the GM may speed up, slow down, skip steps of or reorder.
+      # day and time are the plan's defaults, not promises.
+      clock:
+        - event: What the antagonist does first
+          sign: What the players perceive
+        - event: What the antagonist does second
+          sign: What the players perceive
+        - event: What the antagonist does third
+          sign: What the players perceive
+      # where and when: region, when, travel, layouts, conditions, world, languages, economy
+      environment: {}
+    - id: S0
+      title: Opening title
+      role: opening
+      kind: investigation
+      session: 1
+      minutes: 20
+      leads: [S1, S2, S3]
+      prerequisites: [] # what the first scene needs
+      rewards:
+        - { id: C1, ref: "#R1", text: Observation }
+        - { id: C4, ref: "#T1", text: Observation }
+        - { ref: "#PZ1", text: A clue to the puzzle's solution }
+    - id: S1
+      title: Scene title
+      role: middle
+      kind: confrontation
+      session: 1
+      minutes: 45 # the scene's minutes cover its obstacles
+      combatants: 4 # participants resolved individually; a unit or crowd counts as 1 to 3
+      leans: [combat, social]
+      leads: [S2, S3]
+      obstacles:
+        - {
+            id: PZ1,
+            kind: puzzle,
+            ref: "#P1",
+            text: Puzzle title,
+            without: The bypass and its price,
+          }
+      rewards:
+        - { id: C2, ref: "#R1", text: Observation }
+        - { id: C5, ref: "#T1", text: Observation }
+    - id: S2
+      title: Scene title
+      role: middle
+      kind: negotiation
+      session: 1
+      minutes: 30
+      leans: [social, lore]
+      leads: [S3, S1]
+      rewards:
+        - { id: C6, ref: "#T1", text: Observation }
+        - { ref: "#PZ1", text: A clue to the puzzle's solution }
+    - id: S3
+      title: Scene title
+      role: middle
+      kind: dilemma
+      session: 1
+      minutes: 30
+      leans: [stealth, travel]
+      leads: [SC, S1]
+      obstacles:
+        - { id: T1, kind: twist, text: "What would change their minds, and what it changes" }
+      rewards:
+        - { id: C3, ref: "#R1", text: Observation }
+        - { ref: "#PZ1", text: A clue to the puzzle's solution }
+      # a scene's own countdown, and its own when and conditions
+      clock:
+        - { event: What happens if the party waits, sign: What the players perceive }
+      environment: { conditions: { weather: One line } }
+    - id: SC
+      title: Climax title
+      role: climax
+      kind: confrontation
+      session: 1
+      minutes: 80
+      combatants: 8 # the report's "from cast" figure: the obstacle cast counts plus four heroes
+      fought: true
+      leans: [combat, social]
+      prerequisites:
+        - { ref: "#R1", text: The climax needs the revelation }
+      obstacles:
+        # a planned encounter: its cast, one entry per part of the group
+        - id: raid
+          kind: encounter
+          text: One line on the encounter
+          without: What happens if the party cannot overcome it
+          cast:
+            - { ref: being-shortcode, name: The leader, role: leader, count: 1 }
+            - { ref: being-shortcode, name: The archers, role: archer, count: 1 }
+            - { ref: being-shortcode, name: The fighters, role: fighter, count: 2 }
+      rewards:
+        - { text: What the heroes gain, condition: The heroes succeed }
 ---
 
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 
 <!--
 How to use this template
+- The adventure is a structure to help the GM. Any scene, obstacle, prerequisite or reward may be moved, swapped, skipped or replaced.
 - Fill in the front matter first. It holds the structure. The body holds the words.
-- Record a missing fact or a conflict as an entry in data.gaps, not as a marker in the prose. Put its anchor, such as []{#rivalnm}, where the problem shows in the body.
-- For each section you use, keep its second-level heading and its ID formats exactly as written. Keep the label of every field you retain. An optional field may be deleted.
+- Keep the draft tag while the adventure has holes. Track a problem in the issue tracker, or write it in the prose where the GM must know of it.
+- For each section you use, the second-level heading, the ID formats and the field labels shown here are recommended. The report and the GM find each part by them, and nothing breaks when one differs. Any field may be deleted.
 - Everything is for the GM only, except plain blockquotes, which are player-facing. An alert (> [!TIP], > [!WARNING], > [!IMPORTANT], > [!NOTE]) speaks to the GM.
 - The page title comes from name.full, so the body opens at At a glance.
 - Follow the package's own rules for names, links and prose.
-- Each scene card has the fields its role requires, as the guide's Fields by scene role table sets out. Delete an optional field you do not use.
+- Each scene card has the fields its role suggests, as the guide's Fields by scene role table sets out. Delete a field you do not use.
 - Delete these comments when you are done.
 - Budget: about 3,000 words for one session, plus 1,500 for each further session.
 -->
 
 ## At a glance
 
-**Goal.** The question in `data.goal`.
+**Goal.** The question the adventure scene's first objective names.
 
 **Where and when.** Place and season, in a phrase.
 
@@ -218,7 +286,7 @@ How to use this template
 
 ## Antagonist
 
-**Who.** A person, a group or a force.
+**Who.** A person, a group or a force: each cast entry with role `antagonist`, on the adventure scene SX.
 
 **Wants.** One aim.
 
@@ -230,7 +298,7 @@ How to use this template
 
 ### Clock
 
-<!-- The same steps as data.clock. Three to six. -->
+<!-- The same steps as the SX scene's clock. Three to six. The clock is a plan the GM may speed up, slow down, skip steps of or reorder. Its steps say what happens as pressure rises, not when. -->
 
 | Step | What happens | Sign the players see |
 | ---- | ------------ | -------------------- |
@@ -245,12 +313,14 @@ How to use this template
 ## Revelations
 
 <!--
-R entries are what the players must learn. T entries are twists.
+R entries are what the players need to learn. T entries are twists.
 Each clue is an observation, never a conclusion: "- **C1** (S0) What is seen, heard or found."
-Three clues or more for each entry, in three different places.
+Three clues or more for each entry, in three different scenes.
+In the front matter, R1 is an objective, and a prerequisite whose ref is "#R1" marks the scene that needs it.
+T1 is an obstacle of kind twist, and each clue is a reward whose ref names its entry.
 -->
 
-### R1 · What the players must learn
+### R1 · What the players need to learn
 
 - **C1** (S0) Observation.
 - **C2** (S1) Observation.
@@ -265,6 +335,8 @@ Three clues or more for each entry, in three different places.
 **Changes.** What this changes about the players' choice.
 
 ## Opening
+
+<!-- A scene's objectives come from its front matter and show as an Objectives line on its card. Objectives with visibility player make up the list players see. -->
 
 ### S0 · Opening title
 
@@ -284,7 +356,7 @@ Three clues or more for each entry, in three different places.
 
 **Clues.** C1, C4
 
-**Leads.** S1: why. S2: why. S3: why.
+**Leads.** Suggested next scenes. S1: why. S2: why. S3: why.
 
 ## Scenes
 
@@ -323,7 +395,7 @@ Three clues or more for each entry, in three different places.
 
 ## Puzzles
 
-<!-- Optional. Delete this section if there are none. A puzzle is never the only way on. -->
+<!-- Optional. Delete this section if there are none. Give a puzzle on the main path a bypass. -->
 
 ### PZ1 · Puzzle title
 
@@ -345,13 +417,13 @@ Three clues or more for each entry, in three different places.
 
 **Bypass and price.** The way round, and what it costs.
 
-**A wrong answer.** What it does. Never "nothing".
+**A wrong answer.** What it does: a cost, an alert or a change to the room.
 
 ## Contingencies
 
 <!--
-Each row must pass the outside-rescue test: planted, motivated, partial, priced, and the heroes act last.
-Never use "Too easy" to cancel a clever plan.
+Write each row to pass the outside-rescue test: planted, motivated, partial, priced, and the heroes act last.
+Avoid using "Too easy" to cancel a clever plan.
 -->
 
 | When     | Trigger                             | What comes out                                   | Planted in | Price or limit |
@@ -422,7 +494,7 @@ Never use "Too easy" to cancel a clever plan.
 
 ## Places
 
-<!-- Required for the site shape. Otherwise optional. Delete if unused. -->
+<!-- Recommended for the site shape. Otherwise optional. Delete if unused. -->
 
 ### P1 · Place title
 

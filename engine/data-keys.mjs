@@ -43,10 +43,11 @@
  * @module
  */
 
-import { isAddressTuple } from "./address.mjs";
+import { isAddressTuple, readRef } from "./address.mjs";
 import { AddressEntries, AddressLink } from "./address-values.mjs";
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
 import { nearest } from "./near-miss.mjs";
+import { MAX_NESTING } from "./adventure-limits.mjs";
 
 /**
  * One key inside a field's value.
@@ -54,8 +55,8 @@ import { nearest } from "./near-miss.mjs";
  * @typedef {object} InnerKeySpec
  * @property {string} name - The key as an author writes it.
  * @property {string} [kind] - Its value's shape: `string`, `date`, `number`,
- *   `integer`, `nonnegative-number`, `boolean`, `address`, `address-or-string`,
- *   `list`, `map`, `scalar-or-map`, `string-or-map`, `string-or-list`,
+ *   `integer`, `nonnegative-number`, `nonnegative-integer`, `slug`, `boolean`, `address`, `address-or-string`,
+ *   `address-or-map`, `ref`, `percent`, `list`, `map`, `scalar-or-map`, `string-or-map`, `string-or-list`,
  *   `string-list-or-map` or `list-or-map` — see {@link fitsKind}. Absent, the check
  *   makes no claim about the value.
  * @property {readonly (string|boolean)[]} [allowed] - The closed set a present value is
@@ -64,6 +65,9 @@ import { nearest } from "./near-miss.mjs";
  *   every surface shows it exactly as written, never recased.
  * @property {string} shape - The shape in words, for a finding and the reference.
  * @property {boolean} [required] - The key must be stated, with a value.
+ * @property {readonly string[]} [requiresOneOf] - On a map: of these keys,
+ *   at least one is stated, as an entry that names a note in `ref` or says
+ *   something in `text`.
  * @property {boolean} [allowEmpty] - A required string may be empty where
  *   empty text is a stated value.
  * @property {boolean} [nullable] - An explicit `null` states the key, for a
@@ -76,7 +80,13 @@ import { nearest } from "./near-miss.mjs";
  * @property {readonly InnerKeySpec[]} [fields] - Its own keys, where it is a map.
  * @property {object} [entries] - One entry, where it is a list of maps.
  * @property {object} [values] - One value, where it is a map keyed by data.
+ * @property {boolean} [recursive] - On a list's `entries`: each entry has the
+ *   shape of the map entry whose field holds the list, to {@link MAX_NESTING}
+ *   levels of that map.
  */
+
+/** A slug: lowercase letters and digits, joined by single hyphens. */
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** Whether a value is a plain map rather than a list, an Address or a scalar. */
 export function isPlainMap(value) {
@@ -128,16 +138,30 @@ export function fitsKind(value, kind) {
         case "address":
         case "shortcode":
             return isScalar(value) && typeof value !== "boolean";
+        // A bare Address, or a map whose declared keys say more about it.
+        case "address-or-map":
+            return (isScalar(value) && typeof value !== "boolean") || isPlainMap(value);
+        // `[address][#anchor]`, as {@link readRef} reads it.
+        case "ref":
+            return isAddressTuple(value) || value instanceof AddressLink || Boolean(readRef(value));
         case "number":
             return typeof value === "number" ?
                     Number.isFinite(value)
                 :   typeof value === "string" &&
                         value.trim() !== "" &&
                         Number.isFinite(Number(value));
+        // A percent: a number from 0 to 100.
+        case "percent":
+            return fitsKind(value, "number") && Number(value) >= 0 && Number(value) <= 100;
         case "nonnegative-number":
             return typeof value === "number" && Number.isFinite(value) && value >= 0;
         case "integer":
             return fitsKind(value, "number") && Number.isInteger(Number(value));
+        case "slug":
+            return typeof value === "string" && SLUG.test(value);
+        // A count: 0, 1, 2 and up.
+        case "nonnegative-integer":
+            return fitsKind(value, "integer") && Number(value) >= 0;
         case "boolean":
             return typeof value === "boolean";
         case "list":
@@ -276,6 +300,8 @@ export function checkDataKeys(note, fields, { includePath = false } = {}) {
         message,
     });
 
+    /** The maps being closed, outermost first, for a recursive entry's shape. */
+    const maps = [];
     /**
      * Walk one value against its declaration.
      *
@@ -285,12 +311,33 @@ export function checkDataKeys(note, fields, { includePath = false } = {}) {
      */
     const walk = (spec, value, path) => {
         if (spec.fields && isPlainMap(value)) {
-            closeMap(spec.fields, value, path, spec.values);
+            maps.push(spec);
+            closeMap(spec.fields, value, path, spec.values, spec.requiresOneOf);
+            maps.pop();
             return;
         }
         if (Array.isArray(value)) {
-            const entry = spec.entries;
+            let entry = spec.entries;
             if (!entry) return;
+            // A recursive entry has the shape of the map whose field holds
+            // this list, to a bounded depth.
+            if (entry.recursive) {
+                const owner = maps.findLast((map) =>
+                    map.fields?.some((field) => field.entries === entry),
+                );
+                if (!owner) return;
+                if (value.length && maps.filter((map) => map === owner).length >= MAX_NESTING) {
+                    findings.push(
+                        finding(
+                            "data-key.shape",
+                            path,
+                            `\`${pathLabel(path)}\` nests deeper than ${MAX_NESTING} levels`,
+                        ),
+                    );
+                    return;
+                }
+                entry = owner;
+            }
             value.forEach((item, i) => visit(entry, item, [...path, i]));
             return;
         }
@@ -352,8 +399,17 @@ export function checkDataKeys(note, fields, { includePath = false } = {}) {
      * Close one map to its declared keys, and walk each that is present. With
      * `rest`, a key it does not declare is walked against `rest` instead.
      */
-    const closeMap = (inner, value, path, rest) => {
+    const closeMap = (inner, value, path, rest, oneOf) => {
         const names = inner.map((spec) => spec.name);
+        if (oneOf && !oneOf.some((name) => stated(value[name], {})))
+            findings.push(
+                finding(
+                    "data-key.required",
+                    path,
+                    `\`${pathLabel(path)}\` must state ${oneOf.map((name) => `\`${name}\``).join(" or ")}`,
+                    typeof path.at(-1) !== "number",
+                ),
+            );
         for (const key of Object.keys(value)) {
             if (names.includes(key)) continue;
             if (rest) {

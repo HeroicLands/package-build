@@ -26,6 +26,7 @@ import { referenceValue } from "./secret-references.mjs";
 import { publicContentRecords } from "./publication-records.mjs";
 import { parseAddress, readCanonicalKey, renderAddress, isAddressTuple } from "./address.mjs";
 import { collectAnchors } from "./anchors.mjs";
+import { SCENE_ROLE_LISTS, scenarioRoleUnion } from "./scenario-scenes.mjs";
 import { keyCaseCollisionDiagnostics } from "./key-case-collisions.mjs";
 import { expandContentTables, skippedSqlResult } from "./content-tables.mjs";
 import { NOTE_VOCABULARY, isGmNote, isDraftNote } from "./note-vocabulary.mjs";
@@ -291,6 +292,44 @@ export function findFileReference(sql) {
     return undefined;
 }
 
+/**
+ * A scenario's `data:` as a table reads it, edited in place.
+ *
+ * `cast`, `locations` and `cultures` become the list of Addresses the union of
+ * every scene's entries names, each once, so `unnest(data.locations)` reads one
+ * Address per row whether an entry is bare or a map, and an entry naming no
+ * note is left out. Inside each scene, a role list entry, a map entry and an
+ * obstacle's cast entry are maps, a bare Address read as `{ref}`, so every
+ * scene has one shape.
+ *
+ * @param {Record<string, unknown>} data - A copy of the record's `data`.
+ * @returns {void}
+ */
+function scenarioSqlData(data) {
+    const isEntry = (entry) =>
+        entry && typeof entry === "object" && !Array.isArray(entry) && !isAddressTuple(entry);
+    const asMap = (entry) => (isEntry(entry) ? entry : { ref: entry });
+    const asMaps = (value) => (Array.isArray(value) ? value.map(asMap) : value);
+    for (const key of SCENE_ROLE_LISTS)
+        data[key] = scenarioRoleUnion(data, key)
+            .map((entry) => (isEntry(entry) ? entry.ref : entry))
+            .filter((ref) => ref !== undefined && ref !== null && ref !== "");
+    if (!Array.isArray(data.scenes)) return;
+    data.scenes = data.scenes.map((scene) => {
+        if (!isEntry(scene)) return scene;
+        const copy = { ...scene };
+        for (const key of [...SCENE_ROLE_LISTS, "maps"])
+            if (key in copy) copy[key] = asMaps(copy[key]);
+        if (Array.isArray(copy.obstacles))
+            copy.obstacles = copy.obstacles.map((obstacle) =>
+                isEntry(obstacle) && "cast" in obstacle ?
+                    { ...obstacle, cast: asMaps(obstacle.cast) }
+                :   obstacle,
+            );
+        return copy;
+    });
+}
+
 /** Omit the Foundry export from SQL; the canonical index stays intact.
  * Keep encoding source keys as case-sensitive values in the SQL projection.
  * The canonical index retains its authored mapping object; DuckDB structs
@@ -307,6 +346,7 @@ function sqlRecord(record) {
     }
     if (isNoteRecord(record) && projected.data) {
         const data = { ...projected.data };
+        if (record.type === "scenario") scenarioSqlData(data);
         if (Array.isArray(data.homes)) data.homes = data.homes.map(referenceValue);
         if (Array.isArray(data.settlements))
             data.settlements = data.settlements.map((row) =>

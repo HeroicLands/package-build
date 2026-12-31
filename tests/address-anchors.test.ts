@@ -19,10 +19,11 @@ import path from "node:path";
 import YAML from "yaml";
 import { describe, expect, it } from "vitest";
 
-import { splitAnchor } from "../engine/address.mjs";
+import { readRef, splitAnchor } from "../engine/address.mjs";
 import {
     ANCHOR_KINDS,
     collectAnchors,
+    entryAnchors,
     eventAnchors,
     noteAnchorFindings,
 } from "../engine/anchors.mjs";
@@ -155,8 +156,8 @@ describe("every anchor has a kind, and a note has one namespace", () => {
         ":::",
     ].join("\n");
 
-    it("has exactly two kinds, and every body anchor is prose", () => {
-        expect([...ANCHOR_KINDS]).toEqual(["prose", "event"]);
+    it("has exactly three kinds, and every body anchor is prose", () => {
+        expect([...ANCHOR_KINDS]).toEqual(["prose", "event", "entry"]);
         const kinds = Object.fromEntries(collectAnchors(body).map((a) => [a.slug, a.kind]));
         expect(kinds).toEqual({ overview: "prose", note1: "prose" });
     });
@@ -236,5 +237,58 @@ describe("the published index carries every anchor with its kind", () => {
         } finally {
             fs.rmSync(tmp, { recursive: true, force: true });
         }
+    });
+});
+
+describe("a frontmatter ref names a note, an anchor in a note, or an anchor in this note", () => {
+    it("reads each part, with at least one present", () => {
+        expect(readRef("scenario-hrsfrstrd")).toEqual({
+            address: "scenario-hrsfrstrd",
+            anchor: null,
+        });
+        expect(readRef("place-thornhaven#the-gate")).toEqual({
+            address: "place-thornhaven",
+            anchor: "the-gate",
+        });
+        expect(readRef("#R1")).toEqual({ address: null, anchor: "R1" });
+        for (const bad of ["", "#", "hrsfrstrd", "Place-x", "place-x#a b", null, 5])
+            expect(readRef(bad), String(bad)).toBeNull();
+    });
+
+    it("lists a scenario's entry ids as entry anchors, a scene before its own entries", () => {
+        const fm = {
+            type: "scenario",
+            data: {
+                scenes: [
+                    {
+                        id: "SX",
+                        title: "The adventure",
+                        role: "adventure",
+                        locations: ["place-north", { id: "P1", text: "Hall" }],
+                        obstacles: [{ id: "bear", text: "A bear", odds: [] }],
+                    },
+                    {
+                        id: "S1",
+                        title: "Arrival",
+                        prerequisites: [{ id: "R1", text: "The truth" }],
+                        rewards: [{ id: "C1", ref: "#R1" }, { text: "no id" }],
+                        obstacles: [{ id: "PZ1", text: "Bar" }],
+                    },
+                ],
+            },
+        };
+        const raw = `---\n${YAML.stringify(fm)}---\n`;
+        const anchors = entryAnchors(fm, raw);
+        expect(anchors.map((a: any) => [a.slug, a.name, a.kind])).toEqual([
+            ["SX", "The adventure", "entry"],
+            ["P1", "Hall", "entry"],
+            ["bear", "A bear", "entry"],
+            ["S1", "Arrival", "entry"],
+            ["R1", "The truth", "entry"],
+            ["C1", "C1", "entry"],
+            ["PZ1", "Bar", "entry"],
+        ]);
+        expect(anchors.every((a: any) => typeof a.line === "number")).toBe(true);
+        expect(entryAnchors({ ...fm, type: "place" })).toEqual([]);
     });
 });

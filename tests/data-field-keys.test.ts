@@ -22,11 +22,15 @@ const SCALAR_KINDS = new Set([
     "date",
     "number",
     "nonnegative-number",
+    "nonnegative-integer",
+    "slug",
     "integer",
     "boolean",
     "address",
     "address-or-string",
     "shortcode",
+    "ref",
+    "percent",
 ]);
 
 /**
@@ -44,6 +48,7 @@ const EXEMPT: Record<string, string> = {
 type Spec = {
     name?: string;
     kind?: string;
+    recursive?: boolean;
     keyKind?: string;
     entryKind?: string;
     fields?: readonly Spec[];
@@ -70,6 +75,9 @@ function unstated(spec: Spec, path: string): string | undefined {
         return undefined;
     };
     if (SCALAR_KINDS.has(spec.kind ?? "")) return undefined;
+    // A recursive entry has the shape of the map that holds its list, which is
+    // checked where that map is declared.
+    if (spec.recursive) return undefined;
     switch (spec.kind) {
         // A value declared `any` states that it holds any value: an item
         // entry's system values, which that system's own Item schema reads.
@@ -79,6 +87,7 @@ function unstated(spec: Spec, path: string): string | undefined {
         case "list":
             if (!spec.entryKind && !spec.entries) return `${path}: a list declaring no entries`;
             return children();
+        case "address-or-map":
         case "string-or-map":
         case "map":
             if (!spec.fields && !spec.values) return `${path}: a map declaring no keys or values`;

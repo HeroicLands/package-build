@@ -3730,6 +3730,7 @@ one of them a status:
 | `engine/address-render`                   | internal  |
 | `engine/address-values`                   | internal  |
 | `engine/address`                          | internal  |
+| `engine/adventure-limits`                 | internal  |
 | `engine/adventure-lint`                   | internal  |
 | `engine/adventure-report`                 | internal  |
 | `engine/adventure-terms`                  | internal  |
@@ -4079,6 +4080,8 @@ one of them a status:
 | `engine/run-rows`                         | internal  |
 | `engine/run-words`                        | internal  |
 | `engine/runtime-only-fields`              | supported |
+| `engine/scenario-ids`                     | internal  |
+| `engine/scenario-scenes`                  | internal  |
 | `engine/scene-levels`                     | supported |
 | `engine/scenes`                           | supported |
 | `engine/schema-check`                     | internal  |

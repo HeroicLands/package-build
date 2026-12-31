@@ -167,7 +167,7 @@ import { seatRowOf } from "./settlement-seat.mjs";
 // One reader for a note's anchors, shared with the link checker and with the
 // builds that emit a link. Re-exported because this is where callers
 // have always addressed it.
-import { collectAnchors, eventAnchors } from "./anchors.mjs";
+import { collectAnchors, entryAnchors, eventAnchors } from "./anchors.mjs";
 import { NO_SYSTEM } from "./document-subtypes.mjs";
 
 /**
@@ -641,12 +641,16 @@ export function buildIndexRecord({
                 // anchor is spelled — its file line, so an editor can jump
                 // there rather than search for the heading — and its kind, so
                 // a field accepting only an event can tell one from a heading.
-                // The note's events join the body's anchors: one namespace.
+                // The note's events and a scenario's entry ids join the body's
+                // anchors: one namespace.
                 anchors:
                     stub ? null : (
                         [
                             ...collectAnchors(body, bodyLine, resolveRole, syntax),
                             ...eventAnchors(frontmatter, raw ?? rawNote(absPath)),
+                            ...(frontmatter?.type === "scenario" ?
+                                entryAnchors(frontmatter, raw ?? rawNote(absPath))
+                            :   []),
                         ]
                             .sort((a, b) => (a.line ?? 0) - (b.line ?? 0))
                             .map((a) => ({
@@ -2942,7 +2946,7 @@ function projectPublicationBody(
                         ),
                     };
                 }),
-                ...(record.anchors ?? []).filter((anchor) => anchor.kind === "event"),
+                ...(record.anchors ?? []).filter((anchor) => anchor.kind !== "prose"),
             ]
         );
     const entries = foundryEntries({

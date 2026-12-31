@@ -316,8 +316,9 @@ Unlike the first three, authoring `itemBuilders` is not an error — it is
 
 ### `adventures`
 
-The adventure report is opt-in. Its findings and unused adventure exceptions
-are warnings and never fail a completed report.
+The adventure report is opt-in, and runs only when `package-build adventures`
+is asked for: no compile, lint or build runs it. Its findings and unused
+adventure exceptions are warnings and never fail a completed report.
 
 ```yaml
 adventures:
@@ -327,14 +328,20 @@ adventures:
   sessionMinutes: 240
   overheadMinutes: 30
   minutesPerCombatant: 10
+  plannedHeroes: 4
   vocabularies:
     capabilities: [combat, healing, stealth, social, lore, travel]
 ```
 
 The optional `vocabularies` lists are `shapes`, `openShapes`, `sceneKinds`,
-`capabilities`, `prices`, `clueKinds`, `revelationKinds`, and `roles`. Each
-overrides its default list. Open shapes must also appear in `shapes`. Session
-and combatant minutes are positive whole numbers; overhead may also be zero.
+`capabilities`, `prices`, and `roles`. Each overrides its default list. Open
+shapes must also appear in `shapes`. The `roles` list names the playable scene
+roles; a scene with `role: adventure` stands for the whole adventure and is
+never counted as a playable scene. Session and combatant minutes are positive
+whole numbers. `overheadMinutes` is the planning constant every session's time
+budget starts at, 30 by default, and may also be zero. `plannedHeroes`, 4 by
+default, is the number of heroes the report adds to an obstacle cast's counts
+for a scene's "from cast" figure.
 `subTypes` selects scenario subtypes. Use the existing `exceptions` list to
 waive an `adventure.vNN` finding for an Address.
 

@@ -89,85 +89,146 @@ data: { lang: tenl }
 
 ## Adventure fields
 
-A scenario may describe an adventure in its `data` block. Each field is optional.
-Adventure checks are advisory. The report checks words against the package's
-configured vocabulary and checks `party.assumes` counts as positive integers.
-The default capabilities are combat, healing, stealth, social, lore and travel.
-`party.size` remains accepted but is deprecated and ignored by the report.
+A scenario may describe an adventure in its `data` block. Each field is
+optional, and an adventure that is only an idea compiles. The format is strict
+about the shape of what is written, and never requires that anything be
+written. The structural lint at compile checks only what is present:
+
+- A scene states its `id`.
+- A location, culture, prerequisite, reward or environment entry states a `ref`
+  or a `text`. A cast entry states a `ref`, a `name` or a `text`, and an
+  obstacle a `ref`, a `text` or a `cast`. A subject states a `kind` or a
+  `text`.
+- A cast entry's `count` is a whole number from 0 up. In an obstacle's `odds`,
+  a `prob` is a number from 0 to 100, and a `unit` is `round`, `minute`,
+  `hour` or `day`.
+- No two frontmatter ids share a slug.
+
+One scene stands for the whole adventure. Its `role` is `adventure`, and its
+id is `SX` by convention. Its first objective names the adventure's question. It holds the cast, places and cultures of the whole
+adventure, the antagonist's clock and the environment. Its prerequisites are
+what the whole adventure needs, and its rewards and obstacles can come in any
+scene. Every other scene is a playable scene. Beside `scenes`, a scenario's
+`data` holds `shape`, `plannedSessions`, `subjects`, `party`, `parents` and
+`packFolder`.
+
+A scene's `objectives` say what it is for, as a quest log lists them. An
+objective is `{id, ref, name, notes, gmnotes, visibility, objectives, rewards,
+prerequisites}` and states a `name` or a `ref`. `notes` are seen by whoever
+sees the objective, and `gmnotes` by the GM alone. `visibility` lists slugs
+naming classes of players, with `player` for any player; empty or absent, the
+objective is the GM's alone. Sub-objectives nest to eight levels. Whether an
+objective is achieved is the GM's call, recorded in the virtual tabletop.
+Players see objectives by their visibility, and the notes that rewards name;
+every `text` in the adventure is GM-facing. A scene's `maps` name map notes, or
+`image` Addresses for plain pictures, each as a bare Address or
+`{id, ref, name, text}`; the adventure scene's map covers the whole adventure.
+
+The `adventures` report gives advice, and runs only on request. It checks words
+against the package's configured vocabulary, and checks `party.assumes` counts
+as positive integers. The default capabilities are combat, healing, stealth,
+social, lore and travel. It warns at a playable-scene key on the adventure
+scene, such as `minutes` or `leads`.
 
 ```yaml
 data:
-  goal: "Can the group recover the seal?"
   shape: hub
-  genres: [mystery]
-  sessions: 2
-  overhead: 30
-  tone: [tense]
-  themes: [trust]
-  content: [violence]
-  antagonists: [being-rival]
-  leads: [scenario-next]
+  plannedSessions: 2
+  subjects:
+    - { kind: intrigue }
+    - { kind: violence, text: "One fight, off the page" }
   party:
     assumes: { social: 2, lore: 1 }
     archetypes: [investigator]
   scenes:
-    - {
-        id: S1,
-        title: Arrival,
-        role: opening,
-        kind: investigation,
-        session: 1,
-        minutes: 30,
-        leans: [social, lore],
-        leads: [S2],
-      }
-    - {
-        id: S2,
-        title: Confrontation,
-        role: climax,
-        kind: confrontation,
-        session: 2,
-        minutes: 40,
-        combatants: 4,
-        fought: true,
-        leans: [combat],
-        leads: [],
-      }
-  puzzles:
-    - { id: P1, title: Seal, at: S1, session: 1, minutes: 10 }
-  areas:
-    - { id: A1, title: Hall }
-  clock:
-    - { event: Rival arrives, sign: Footsteps }
-  revelations:
-    - id: R1
-      kind: must
-      clues:
-        - { id: C1, at: S1, kind: witness }
-  gaps:
-    - { id: rivalnm, kind: missing, text: The rival has no name }
+    - id: SX
+      title: The Stolen Seal
+      role: adventure
+      objectives:
+        - { name: Can the group recover the seal?, visibility: [player] }
+        - id: R1
+          name: Learn who holds the seal
+          gmnotes: The rival
+          visibility: [player, investigator]
+          objectives: [{ name: Question the witness, visibility: [player] }]
+      cast:
+        - { ref: being-rival, role: antagonist }
+        - { ref: affiliation-guild, role: split, text: The masters side with the rival }
+        - { name: Hired thugs, role: antagonist, count: 3 }
+      locations:
+        - { ref: place-harbor, role: start }
+        - { id: P1, text: The vault, role: area }
+      prerequisites:
+        - { ref: scenario-first, text: The group has played The First }
+      obstacles:
+        - id: wolves
+          kind: encounter
+          cast: [{ ref: being-wolf, count: 4 }]
+          odds: [{ scene: S1, prob: 10, period: 1, unit: hour }]
+      clock:
+        - { event: Rival arrives, sign: Footsteps, day: 1, time: dusk }
+      environment:
+        when: { season: autumn }
+        conditions: { weather: Cold rain, safety: risky }
+    - id: S1
+      title: Arrival
+      role: opening
+      kind: investigation
+      session: 1
+      minutes: 40
+      leans: [social, lore]
+      leads: [S2]
+      obstacles:
+        - {
+            id: PZ1,
+            kind: puzzle,
+            ref: "#P1",
+            text: The seal's lock,
+            without: Forcing it costs an hour,
+          }
+      rewards:
+        - { id: C1, ref: "#R1", text: A witness saw the rival at dusk }
+    - id: S2
+      title: Confrontation
+      role: climax
+      kind: confrontation
+      session: 2
+      minutes: 40
+      combatants: 7
+      fought: true
+      leans: [combat]
+      prerequisites:
+        - { ref: "#R1", text: The group knows the rival holds the seal }
+      obstacles:
+        - id: thugs
+          kind: encounter
+          cast: [{ name: Hired thugs, role: fighter, count: 3 }]
+      rewards:
+        - { ref: scenario-next, text: The guild's debt, condition: The seal is recovered }
 ```
 
 `combatants` counts individually resolved participants, including heroes and
 individually handled opponents. A crowd run as one unit or an abstract contest
-counts one to three. `antagonists` accepts being and affiliation Addresses;
-`leads` accepts scenario Addresses. Scene and puzzle `minutes` are estimates.
-The structural lists and overhead feed the report and do not appear in the
-infobox. The assumed counts appear in its **Designed for** row.
-
-`gaps` lists the facts the note still lacks and the places where it
-contradicts itself. Each entry has an `id`, a `kind` of `missing` or
-`conflict`, and a one-line `text`. The `id` is a short lower-case slug that no
-scene, puzzle, area, revelation, clue, heading or other anchor in the note
-uses. The body marks where the gap shows with a span of the same id. The span
-wraps the words concerned, as in `[the rival]{#rivalnm}`, or is empty, as in
-`[]{#rivalnm}`, where there are none. An empty span renders an anchor with no
-text, so a reader sees only the sentence. A conflict is two gaps, one at each
-place that disagrees. Filling a gap removes its entry and unwraps its span.
-The report counts gaps by kind and by the scene or section that holds each
-anchor. It warns about an entry with no anchor and about an id that repeats
-another, and never fails on a gap. An anchor that no entry names is an
-ordinary anchor and draws no warning.
+counts one to three. The report prints a "from cast" figure beside it: the
+counts of the scene's planned obstacle cast, plus four planned heroes. A
+scene's `minutes` are an estimate that covers its obstacles. A role entry's
+bare shortcode names a being in `cast`, a place in `locations` and a lore note
+in `cultures`; any other type is written with its type. A cast entry's `name`
+is what the GM calls the individual or group, and its `count` how many are
+present. A scene entry's `ref` is `[address][#anchor]`: the address carries its
+type, and a `ref` naming an anchor in this note is quoted, as `"#R1"`. An
+obstacle with `odds` is a random encounter. On the adventure scene, an odds row
+names the scene it applies to, and a row with no `scene` applies to every
+playable scene. The scenes and the subjects feed the report and do not appear
+in the infobox. The infobox shows one cast, one list of places and one list of
+cultures, each the union over every scene, with each entry's role and count,
+and the assumed counts appear in the **Designed for** row. Twenty-one keys are
+deprecated: `goal`, `sessions`, `cast`, `locations`, `cultures`, `clock`, `factions`,
+`lore`, `items`, `follows`, `party.size`, `genres`, `overhead`, `tone`,
+`themes`, `content`, `antagonists`, `leads`, `puzzles`, `areas` and
+`revelations`. They compile, and the report names what replaces each. Nothing
+reads them, except that a deprecated `cast`, `locations` or `cultures` list
+joins the union the SQL tables, the infobox and the site search show.
 
 ## Scenario pitches and cultures
 
@@ -184,22 +245,28 @@ List each culture that participates or has a meaningful connection to the
 premise, stakes, choices or consequences. An incidental NPC's ancestry alone
 does not establish relevance. Each value names a `lore/culture` note. Omit the
 field or write `[]` when no association is recorded. These associations are
-independent of locations, cast, factions, lore and parent campaigns.
+independent of locations, cast and parent campaigns.
 
 ```yaml
 type: scenario
 subType: adventure
 description: A caravan needs water at a fort whose lord offers the party his cup.
 data:
-  locations: [place-harbor]
-  cultures: [harborfolk, uplandfolk]
+  scenes:
+    - id: SX
+      role: adventure
+      locations: [place-harbor]
+      cultures: [harborfolk, uplandfolk]
 ```
 
 A culture's GM companion can list finished adventures and campaigns with this
 query. In package `demo`, `harborfolk` canonicalizes to `demo-note-lore-harborfolk`.
 Replace the example Address with the culture's canonical Address.
 `_ref` links each title, and `list_contains` returns a scenario once even when
-its culture appears more than once. Tag the directory page `gm` to include GM
+its culture appears more than once. The tables read `data.cultures`,
+`data.locations` and `data.cast` as the Addresses the entries of every scene
+name, each obstacle's cast included. A `{ref, role}` entry is matched by its
+`ref`, and an entry with only `name` or `text` is left out. Tag the directory page `gm` to include GM
 scenarios. SQL on a public page and the main book omit them.
 
 ````markdown

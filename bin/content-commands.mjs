@@ -5032,6 +5032,8 @@ function adventuresCommand() {
                 }
                 const notes = [];
                 const extra = [];
+                /** Each note's type and subtype, by Address, for the handout check. */
+                const notesByAddress = new Map();
                 if (argv.paths?.length) {
                     for (const file of argv.paths) {
                         const raw = fs.readFileSync(file, "utf8");
@@ -5067,6 +5069,12 @@ function adventuresCommand() {
                     });
                     for (const problem of problems) extra.push({ ...problem, severity: "warning" });
                     for (const record of records) {
+                        const address = noteAddressOfRecord(record);
+                        if (address)
+                            notesByAddress.set(address, {
+                                type: record.type,
+                                subType: record.subType,
+                            });
                         if (record.type !== "scenario") continue;
                         const file = noteFile(config.paths.content, record);
                         const source = parsed.get(file);
@@ -5083,6 +5091,9 @@ function adventuresCommand() {
                 const report = adventureReport(notes, config, {
                     checkBody: argv.checkBody ?? config.adventures.checkBody,
                     explicit: Boolean(argv.paths?.length),
+                    ...(notesByAddress.size ?
+                        { noteInfo: (address) => notesByAddress.get(address) }
+                    :   {}),
                 });
                 report.findings.push(...extra);
                 report.findings = report.findings.map((finding) => ({

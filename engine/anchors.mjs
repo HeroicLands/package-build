@@ -36,13 +36,16 @@ import { slugify } from "./content-slug.mjs";
 import { scanFigures } from "./content-figures.mjs";
 import { withheldSections, scanHeadingAttributes } from "./heading-attributes.mjs";
 import { positionOfFrontmatterPath } from "./diagnostics.mjs";
+import { MAX_NESTING } from "./adventure-limits.mjs";
 
 /**
  * What an anchor marks. `prose` is every anchor the body declares — a heading,
- * a caption, a block, an alert, a poem or a span — and `event` is the `id` of
- * an entry in `data.events`.
+ * a caption, a block, an alert, a poem or a span — `event` is the `id` of an
+ * entry in `data.events`, and `entry` is the `id` of an entry in a scenario's
+ * scenes: a scene, and a scene's objective at any depth, keyed area, map,
+ * prerequisite, reward or obstacle.
  */
-export const ANCHOR_KINDS = Object.freeze(["prose", "event"]);
+export const ANCHOR_KINDS = Object.freeze(["prose", "event", "entry"]);
 
 /**
  * The identifiers a note declares on headings, captions, divs, poems and spans.
@@ -287,4 +290,74 @@ export function noteAnchorFindings(note) {
         });
     }
     return findings;
+}
+
+/** The lists inside a scene whose entries carry an `entry` anchor beside the scene's own `id`. */
+const SCENE_ENTRY_LISTS = Object.freeze([
+    "locations",
+    "maps",
+    "prerequisites",
+    "rewards",
+    "obstacles",
+]);
+
+/** The lists inside an objective whose entries carry an `entry` anchor. */
+const OBJECTIVE_ENTRY_LISTS = Object.freeze(["rewards", "prerequisites"]);
+
+/**
+ * The anchors a scenario's scenes declare: one per scene, and one per entry of
+ * a scene's lists that carries an `id`, objectives and their rewards and
+ * prerequisites at any depth included, at the line its `id` is written on.
+ *
+ * The `id` is taken as written. Two ids whose slugs match collide, which the
+ * structural check reports at the later one.
+ *
+ * @param {object} fm - The note's frontmatter.
+ * @param {string} [raw] - The note's full text, for the line; without it the
+ *   line is omitted rather than guessed.
+ * @returns {Array<{slug: string, name: string, level: number, line?: number,
+ *   kind: "entry"}>} In entry order, a scene before its own entries.
+ */
+export function entryAnchors(fm, raw) {
+    if (fm?.type !== "scenario") return [];
+    const data = fm?.data;
+    if (!data || typeof data !== "object" || Array.isArray(data)) return [];
+    const out = [];
+    const add = (entry, path) => {
+        if (!entry || typeof entry !== "object" || typeof entry.id !== "string" || !entry.id)
+            return;
+        const { line } = raw ? positionOfFrontmatterPath(raw, ["data", ...path, "id"]) : {};
+        out.push({
+            slug: entry.id,
+            name: String(entry.title ?? entry.name ?? entry.text ?? entry.id),
+            level: 0,
+            ...(line ? { line } : {}),
+            kind: "entry",
+        });
+    };
+    /** An objective list, each objective before its rewards, prerequisites and sub-objectives. */
+    const objectives = (list, path, level) => {
+        if (!Array.isArray(list) || level > MAX_NESTING) return;
+        list.forEach((objective, index) => {
+            const at = [...path, index];
+            add(objective, at);
+            if (!objective || typeof objective !== "object") return;
+            for (const inner of OBJECTIVE_ENTRY_LISTS)
+                if (Array.isArray(objective[inner]))
+                    objective[inner].forEach((item, i) => add(item, [...at, inner, i]));
+            objectives(objective.objectives, [...at, "objectives"], level + 1);
+        });
+    };
+    if (!Array.isArray(data.scenes)) return out;
+    data.scenes.forEach((scene, position) => {
+        add(scene, ["scenes", position]);
+        if (!scene || typeof scene !== "object") return;
+        objectives(scene.objectives, ["scenes", position, "objectives"], 1);
+        for (const inner of SCENE_ENTRY_LISTS)
+            if (Array.isArray(scene[inner]))
+                scene[inner].forEach((item, index) =>
+                    add(item, ["scenes", position, inner, index]),
+                );
+    });
+    return out;
 }

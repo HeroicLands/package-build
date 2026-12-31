@@ -37,12 +37,13 @@ const index = {
     addressHit: (key: string) => targets.get(key),
 };
 
-function check(lore: unknown, key = "lore") {
+function check(lore: unknown, key = "lore", inScene = false) {
     const fm = {
         type: "scenario",
         subType: "adventure",
         shortcode: "raid",
-        data: { [key]: lore },
+        data:
+            inScene ? { scenes: [{ id: "SX", role: "adventure", [key]: lore }] } : { [key]: lore },
     };
     const raw = `---\n${stringify(fm)}---\n`;
     return {
@@ -82,130 +83,60 @@ function infoboxRow(data: object, label: string) {
         .find((row: any) => row.label === label);
 }
 
-describe("a scenario's lore", () => {
-    it("is declared on scenario notes as a list of lore Addresses, like the cast", () => {
-        const fields = dataFields("scenario");
-        const lore = fields.find((f: any) => f.name === "lore");
-        const cast = fields.find((f: any) => f.name === "cast");
-        expect(lore).toMatchObject({
-            kind: cast.kind,
-            entryKind: cast.entryKind,
-            ref: "lore",
-            accepts: ["lore"],
-        });
-    });
-
-    it("accepts lore notes of this package and a declared dependency", () => {
-        expect(
-            check(["lore-letter", "demo-note-lore-moss", "foreign-note-lore-oath"]).findings,
-        ).toEqual([]);
-    });
-
-    it("accepts a repeated entry", () => {
-        expect(check(["lore-letter", "lore-letter"]).findings).toEqual([]);
-    });
-
-    it("accepts an empty list", () => {
-        expect(check([]).findings).toEqual([]);
-    });
-
-    it("refuses an unresolved Address and a note of another type at the entry", () => {
-        const { raw, findings } = check(["lore-missing", "being-wolf"]);
-        expect(findings).toHaveLength(2);
-        for (const [value, rule] of [
-            ["lore-missing", "frontmatter.address-unresolved"],
-            ["being-wolf", "content.address-type"],
-        ]) {
-            const finding = findings.find((f: any) => f.rule === rule);
-            expect(finding, rule).toBeDefined();
-            expect(finding.message).toContain("data.lore");
-            expect(raw.split("\n")[finding.line - 1].slice(finding.column - 1)).toBe(value);
-        }
-    });
-
-    it("shows the listed lore as linked rows in the scenario's note infobox", () => {
-        expect(
-            infoboxRow({ lore: ["demo-note-lore-letter", "demo-note-lore-moss"] }, "Lore"),
-        ).toEqual({
-            label: "Lore",
-            kind: "links",
-            value: [
-                { text: "The Letter", url: "/letter.md" },
-                { text: "Grey Moss", url: "/moss.md" },
-            ],
-        });
-    });
-});
-
-describe("a scenario's items", () => {
-    it("is declared on scenario notes as a list of gear Addresses, like the cast", () => {
-        const fields = dataFields("scenario");
-        const items = fields.find((f: any) => f.name === "items");
-        const cast = fields.find((f: any) => f.name === "cast");
-        expect(items).toMatchObject({ kind: cast.kind, entryKind: cast.entryKind });
-        expect(items.accepts).toEqual([
-            "weapongear",
-            "armorgear",
-            "containergear",
-            "miscgear",
-            "projectilegear",
-            "concoctiongear",
-        ]);
-    });
-
-    it("accepts gear notes of this package and a declared dependency", () => {
-        expect(
-            check(
-                [
-                    "weapongear-spear",
-                    "demo-note-concoctiongear-salve",
-                    "foreign-note-miscgear-rope",
-                ],
-                "items",
-            ).findings,
-        ).toEqual([]);
-    });
-
-    it("accepts a repeated entry", () => {
-        expect(check(["weapongear-spear", "weapongear-spear"], "items").findings).toEqual([]);
-    });
-
-    it("accepts an empty list", () => {
-        expect(check([], "items").findings).toEqual([]);
-    });
-
-    it("refuses an unresolved Address and a note that is not gear at the entry", () => {
+describe("a scenario's cast", () => {
+    it("takes bare Addresses beside role entries on a scene, and reads each entry's ref", () => {
         const { raw, findings } = check(
-            ["weapongear-missing", "affliction-fever", "lore-letter"],
-            "items",
+            [
+                "wolf",
+                { ref: "affiliation-missing", role: "antagonist" },
+                { text: "Raiders", role: "antagonist" },
+                { name: "The gate guards", count: 4 },
+                { ref: "lore-letter", role: "witness" },
+            ],
+            "cast",
+            true,
         );
-        expect(findings).toHaveLength(3);
-        for (const [value, rule] of [
-            ["weapongear-missing", "frontmatter.address-unresolved"],
-            ["affliction-fever", "content.address-type"],
-            ["lore-letter", "content.address-type"],
-        ]) {
-            const finding = findings.find(
-                (f: any) =>
-                    f.rule === rule && raw.split("\n")[f.line - 1].slice(f.column - 1) === value,
-            );
-            expect(finding, value).toBeDefined();
-            expect(finding.message).toContain("data.items");
-        }
+        expect(findings.map((f: any) => f.rule)).toEqual(["frontmatter.address-unresolved"]);
+        const [finding] = findings;
+        expect(raw.split("\n")[finding.line - 1].slice(finding.column - 1)).toBe(
+            "affiliation-missing",
+        );
     });
 
-    it("shows the listed gear as linked rows in the scenario's note infobox", () => {
+    it("shows the union of every scene's cast, each entry once with its role, in the note infobox", () => {
         expect(
             infoboxRow(
-                { items: ["demo-note-weapongear-spear", "foreign-note-miscgear-rope"] },
-                "Items",
+                {
+                    cast: ["demo-note-being-wolf"],
+                    scenes: [
+                        {
+                            id: "S1",
+                            cast: [{ text: "Raiders", role: "antagonist" }],
+                            obstacles: [
+                                {
+                                    cast: [
+                                        { ref: "demo-note-being-wolf", count: 6 },
+                                        { ref: "demo-note-being-wolf", name: "The pack", count: 3 },
+                                    ],
+                                },
+                            ],
+                        },
+                        {
+                            id: "SX",
+                            role: "adventure",
+                            cast: [{ ref: "demo-note-lore-letter", role: "witness" }],
+                        },
+                    ],
+                },
+                "Cast",
             ),
         ).toEqual({
-            label: "Items",
+            label: "Cast",
             kind: "links",
             value: [
-                { text: "Spear", url: "/spear.md" },
-                { text: "Rope", url: "/rope.md" },
+                { text: "Wolf", url: "/wolf.md" },
+                { text: "The Letter (witness)", url: "/letter.md" },
+                { text: "Raiders (antagonist)" },
             ],
         });
     });
@@ -244,21 +175,33 @@ describe("a scenario's cultures", () => {
                 }),
             ]),
         );
-        const { raw, findings } = check(["missing", "being-wolf", "lore-letter"], "cultures");
-        for (const [value, rule] of [
-            ["missing", "frontmatter.address-unresolved"],
-            ["being-wolf", "content.address-type"],
-            ["lore-letter", "scenario.culture-not-culture"],
-        ]) {
-            const finding = findings.find((f: any) => f.rule === rule);
-            expect(finding?.message).toContain("data.cultures");
-            expect(raw.split("\n")[finding.line - 1].slice(finding.column - 1)).toBe(value);
+        for (const inScene of [false, true]) {
+            const { raw, findings } = check(
+                ["missing", "being-wolf", inScene ? { ref: "lore-letter" } : "lore-letter"],
+                "cultures",
+                inScene,
+            );
+            const at = inScene ? "data.scenes.0.cultures" : "data.cultures";
+            for (const [value, rule] of [
+                ["missing", "frontmatter.address-unresolved"],
+                ["being-wolf", "content.address-type"],
+                ["lore-letter", "scenario.culture-not-culture"],
+            ]) {
+                const finding = findings.find((f: any) => f.rule === rule);
+                expect(finding?.message, `${at} ${rule}`).toContain(at);
+                expect(raw.split("\n")[finding.line - 1].slice(finding.column - 1)).toBe(value);
+            }
         }
     });
 
     it("indexes culture addresses and selects each finished scenario once for either culture", async () => {
         const repo = fixture(0, "scenarioquery");
-        const add = (shortcode: string, subType: string, cultures: string[], tags: string[] = []) =>
+        const add = (
+            shortcode: string,
+            subType: string,
+            data: Record<string, unknown>,
+            tags: string[] = [],
+        ) =>
             write(
                 path.join(repo.config.paths.content, `${shortcode}.md`),
                 note(
@@ -268,16 +211,56 @@ describe("a scenario's cultures", () => {
                         shortcode,
                         name: { full: shortcode },
                         description: `Pitch for ${shortcode}.`,
-                        data: { cultures },
+                        data,
                         tags,
                     },
                     "A complete scenario.",
                 ),
             );
-        add("shared", "adventure", ["folk", "people", "folk"], ["gm"]);
-        add("other", "campaign", ["other"]);
-        add("draft", "adventure", ["folk"], ["draft"]);
-        add("meeting", "encounter", ["folk"]);
+        add(
+            "shared",
+            "adventure",
+            {
+                scenes: [
+                    {
+                        id: "SX",
+                        role: "adventure",
+                        cultures: ["folk", { ref: "people", role: "host" }, { text: "x" }],
+                        cast: ["wolf"],
+                        locations: [{ id: "P1", text: "A hall" }, "harbor"],
+                        maps: ["gatehouse", { id: "M1", ref: "image-sketch", name: "Sketch" }],
+                        objectives: [
+                            { name: "Can the seal be found?", visibility: ["player"] },
+                            {
+                                id: "R1",
+                                name: "Learn who took it",
+                                objectives: [
+                                    {
+                                        name: "Ask the steward",
+                                        objectives: [{ name: "Find him", gmnotes: "Asleep" }],
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                    {
+                        id: "S1",
+                        cultures: ["folk"],
+                        cast: [{ name: "Guards", count: 4 }],
+                        obstacles: [{ cast: [{ ref: "raider", count: 8 }, "wolf"] }],
+                    },
+                ],
+            },
+            ["gm"],
+        );
+        add("other", "campaign", { cultures: ["other"] });
+        add(
+            "draft",
+            "adventure",
+            { scenes: [{ id: "SX", cultures: ["folk"], objectives: [{ name: "Why?" }] }] },
+            ["draft"],
+        );
+        add("meeting", "encounter", { cultures: ["folk"] });
         try {
             const records = indexRecordsFor({ config: repo.config });
             const published = serializeContentIndex(records);
@@ -296,6 +279,34 @@ describe("a scenario's cultures", () => {
                     ]);
                     expect((await publicDb.query(sql)).rows).toEqual([]);
                 }
+                const lists = await db.query(
+                    `SELECT data.cast AS cast, data.locations AS locations FROM notes
+                        WHERE shortcode = 'shared'`,
+                );
+                const objectives = await db.query(
+                    `SELECT o.name AS name, CAST(len(o.objectives) AS INTEGER) AS subs FROM notes,
+                        unnest(data.scenes) AS t(s), unnest(s.objectives) AS u(o)
+                        WHERE shortcode = 'shared' ORDER BY name`,
+                );
+                const maps = await db.query(
+                    `SELECT m.ref AS ref, m.name AS name FROM notes,
+                        unnest(data.scenes) AS t(s), unnest(s.maps) AS u(m)
+                        WHERE shortcode = 'shared' ORDER BY ref`,
+                );
+                expect(maps.rows).toEqual([
+                    { ref: "scenarioquery-none-image-sketch", name: "Sketch" },
+                    { ref: "scenarioquery-note-map-gatehouse", name: null },
+                ]);
+                expect(objectives.rows).toEqual([
+                    { name: "Can the seal be found?", subs: null },
+                    { name: "Learn who took it", subs: 1 },
+                ]);
+                expect(lists.rows).toEqual([
+                    {
+                        cast: ["scenarioquery-note-being-wolf", "scenarioquery-note-being-raider"],
+                        locations: ["scenarioquery-note-place-harbor"],
+                    },
+                ]);
             } finally {
                 await publicDb.close();
                 await db.close();

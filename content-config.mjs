@@ -3809,20 +3809,12 @@ export function normalizeAdventures(value) {
             "sessionMinutes",
             "overheadMinutes",
             "minutesPerCombatant",
+            "plannedHeroes",
             "vocabularies",
         ],
         "adventures.",
     );
-    const lists = [
-        "shapes",
-        "openShapes",
-        "sceneKinds",
-        "capabilities",
-        "prices",
-        "clueKinds",
-        "revelationKinds",
-        "roles",
-    ];
+    const lists = ["shapes", "openShapes", "sceneKinds", "capabilities", "prices", "roles"];
     const vocabularies = value.vocabularies === undefined ? {} : value.vocabularies;
     if (!isPlainObject(vocabularies))
         fail("adventures.vocabularies", "must be a mapping", "config.mapping");
@@ -3840,7 +3832,12 @@ export function normalizeAdventures(value) {
             vocabularies[key] === undefined ? DEFAULT_ADVENTURE_TERMS[key] : vocabularies[key],
             `adventures.vocabularies.${key}`,
         );
-    for (const key of ["sessionMinutes", "overheadMinutes", "minutesPerCombatant"]) {
+    for (const key of [
+        "sessionMinutes",
+        "overheadMinutes",
+        "minutesPerCombatant",
+        "plannedHeroes",
+    ]) {
         const number = value[key] === undefined ? DEFAULT_ADVENTURE_TERMS[key] : value[key];
         if (!Number.isInteger(number) || number < (key === "overheadMinutes" ? 0 : 1))
             fail(`adventures.${key}`, "must be a whole number in range", "config.number");

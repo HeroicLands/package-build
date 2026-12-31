@@ -374,6 +374,35 @@ export function splitAnchor(written) {
     return { address: text.slice(0, hash).trim(), anchor: text.slice(hash + 1).trim() };
 }
 
+/** An anchor a frontmatter `ref` names: letters, digits, `_` and `-`. */
+export const REF_ANCHOR_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
+/** The address part of a frontmatter `ref`: two to four segments, the type included. */
+const REF_ADDRESS_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+){1,3}$/;
+
+/**
+ * Read a frontmatter `ref`: `[address][#anchor]`, with at least one part.
+ *
+ * `scenario-hrsfrstrd` names a note, `place-thornhaven#the-gate` an anchor in
+ * a note, and `#R1` an anchor in the note that holds the `ref`. The address
+ * part carries its type segment, because a `ref` accepts every note type and so
+ * supplies no default. The parts are split by {@link splitAnchor}; what the
+ * address part names is {@link parseAddress}'s question, asked where the
+ * vocabulary is known.
+ *
+ * @param {unknown} written - The value as authored.
+ * @returns {{address: string|null, anchor: string|null}|null} The two parts,
+ *   either one `null` where it is left out, or `null` where the value is no
+ *   `ref`.
+ */
+export function readRef(written) {
+    if (typeof written !== "string") return null;
+    const { address, anchor } = splitAnchor(written);
+    if (anchor === undefined ? !address : !REF_ANCHOR_PATTERN.test(anchor)) return null;
+    if (address && !REF_ADDRESS_PATTERN.test(address)) return null;
+    return { address: address || null, anchor: anchor ?? null };
+}
+
 /**
  * Whether a written value carries an anchor.
  *

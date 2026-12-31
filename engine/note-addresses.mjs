@@ -56,6 +56,33 @@ export const STRUCTURED_ADDRESSES = Object.freeze([
         shape,
         lenient: true,
     })),
+    // A scenario scene's role lists: each entry a bare Address or a map
+    // whose `ref` is read as the bare entry is. The frontmatter lint reports
+    // a value that is no accepted Address at its own position.
+    ...[
+        [["data", "scenes", "*", "cast"], "being", undefined],
+        [["data", "scenes", "*", "obstacles", "*", "cast"], "being", undefined],
+        [["data", "scenes", "*", "locations"], "place", ["place"]],
+        [["data", "scenes", "*", "cultures"], "lore", ["lore"]],
+    ].map(([path, type, accepts]) => ({
+        noteType: "scenario",
+        path,
+        shape: "list",
+        type,
+        ...(accepts ? { accepts } : {}),
+        roleLinks: true,
+        lenient: true,
+    })),
+    {
+        noteType: "scenario",
+        path: ["data", "scenes", "*", "maps"],
+        shape: "list",
+        type: "map",
+        accepts: ["map", "image"],
+        roleLinks: true,
+        assetSystem: true,
+        lenient: true,
+    },
     {
         noteType: "vehicle",
         path: ["data", "occupants", "*", "address"],
@@ -272,6 +299,22 @@ export const STRUCTURED_ADDRESSES = Object.freeze([
 ]);
 
 /**
+ * Read an Address at a position that takes a note or an asset: a value whose
+ * type is an asset type, such as `image-sketch`, takes the `none` system
+ * assets live in, and any other value the position's own defaults.
+ *
+ * @param {unknown} written - The value as authored.
+ * @param {object} defaults - The position's read context.
+ * @returns {ReturnType<typeof parseAddress>} The Address, or the parser's verdict.
+ */
+export function parseNoteOrAsset(written, defaults) {
+    const tuple = parseAddress(written, defaults, { declared: true });
+    if (tuple.reason || !ASSET_TYPE_NAMES.has(tuple.type) || tuple.system === "none") return tuple;
+    const asset = parseAddress(written, { ...defaults, system: "none" }, { declared: true });
+    return asset.reason ? tuple : asset;
+}
+
+/**
  * All declared Address positions of a note, including embedded notes.
  * @param {object} fm - The note.
  * @returns {object[]} Position descriptors with container shape and defaults.
@@ -299,6 +342,7 @@ export function addressPositions(fm, context = {}) {
                 ...(field.declines === undefined ? {} : { declines: field.declines }),
                 ...(field.anchors ? { anchors: field.anchors } : {}),
                 ...(field.secretReference ? { secretReference: true } : {}),
+                ...(field.roleLinks ? { roleLinks: true } : {}),
                 ...(ASSET_TYPE_NAMES.has(field.ref) || field.ref === "folder" ?
                     { system: "none" }
                 :   {}),
@@ -542,7 +586,10 @@ function decodePositions(fm, context, refused) {
                     "content.address-anchor",
                 );
             const { address: written, anchor } = anchored ? splitAnchor(value) : { address: value };
-            const tuple = parseAddress(written, referenceDefaults, { declared: true });
+            const tuple =
+                position.assetSystem ?
+                    parseNoteOrAsset(written, referenceDefaults)
+                :   parseAddress(written, referenceDefaults, { declared: true });
             if (tuple.reason === "shortcode-not-lowercase" && !position.lenient) {
                 refused.push(shortcodeCaseError(tuple, path, position, context));
                 return value;
@@ -583,6 +630,12 @@ function decodePositions(fm, context, refused) {
                 :   tuple;
         };
         const readReference = (value, path) => {
+            // A role entry reads its `ref` as a bare entry is read, and keeps
+            // its other keys as written; one with only `text` names nothing.
+            if (position.roleLinks && isPlainMap(value))
+                return Object.hasOwn(value, "ref") ?
+                        { ...value, ref: read(value.ref, [...path, "ref"]) }
+                    :   value;
             if (!position.secretReference || !isPlainMap(value)) return read(value, path);
             for (const key of Object.keys(value))
                 if (key !== "ref" && key !== "secret")

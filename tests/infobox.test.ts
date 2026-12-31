@@ -542,6 +542,9 @@ describe("the note box's fields are the type's own vocabulary", () => {
         expect(missing).toEqual({});
     });
 
+    /** The rows a scenario draws from the union over its scenes. */
+    const UNION_LABELS = ["Locations", "Cultures", "Cast"];
+
     it("labels a map-valued field's rows from its declared keys, never its values, and draws nothing for an empty one", () => {
         const failures: string[] = [];
         for (const type of Object.keys(NOTE_VOCABULARY)) {
@@ -561,7 +564,11 @@ describe("the note box's fields are the type's own vocabulary", () => {
                 const drawn = drawnLabels(box);
                 const added = drawn.filter((label) => !drawnLabels(baseline).includes(label));
                 if (overlay.withheld) {
-                    if (added.length) failures.push(`${where}: withheld, yet draws ${added}`);
+                    // A scenario's scenes are withheld, and the cast, places and
+                    // cultures they name draw in the scenario's union rows.
+                    const union = where === "scenario.scenes" ? UNION_LABELS : [];
+                    const stray = added.filter((label) => !union.includes(label));
+                    if (stray.length) failures.push(`${where}: withheld, yet draws ${stray}`);
                     continue;
                 }
                 const allowed = new Set([

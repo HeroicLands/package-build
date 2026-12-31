@@ -105,6 +105,8 @@
  * @module
  */
 
+import { SUPERSEDED_SCENARIO_KEYS } from "./adventure-terms.mjs";
+import { SCENE_ROLE_LISTS, scenarioRoleUnion } from "./scenario-scenes.mjs";
 import {
     projectPopulationFrontmatter,
     populationForAudience,
@@ -296,17 +298,20 @@ export const NOTE_FIELD_PRESENTATION = Object.freeze({
     ...DURATION_LABELS,
     ...GEAR_UNITS,
     items: Object.freeze({ withheld: "list machinery, which no infobox row draws on" }),
-    // A scenario's items are Addresses of gear notes, drawn as links.
-    "scenario.items": Object.freeze({ label: "Items" }),
-    "scenario.overhead": Object.freeze({ withheld: "list machinery the adventures report reads" }),
     "scenario.scenes": Object.freeze({ withheld: "list machinery the adventures report reads" }),
-    "scenario.puzzles": Object.freeze({ withheld: "list machinery the adventures report reads" }),
-    "scenario.areas": Object.freeze({ withheld: "list machinery the adventures report reads" }),
-    "scenario.clock": Object.freeze({ withheld: "list machinery the adventures report reads" }),
-    "scenario.revelations": Object.freeze({
-        withheld: "list machinery the adventures report reads",
+    "scenario.subjects": Object.freeze({
+        withheld: "catalogue machinery for search and filtering",
     }),
-    "scenario.gaps": Object.freeze({ withheld: "list machinery the adventures report reads" }),
+    // Deprecated scenario keys: declared, and read by nothing. The cast,
+    // places and cultures rows show the union over every scene instead.
+    ...Object.fromEntries(
+        [...Object.keys(SUPERSEDED_SCENARIO_KEYS), "party.size"]
+            .filter((key) => !SCENE_ROLE_LISTS.includes(key))
+            .map((key) => [
+                `scenario.${key}`,
+                Object.freeze({ withheld: "deprecated machinery nothing reads" }),
+            ]),
+    ),
 
     ...Object.fromEntries(
         ITEM_NOTE_TYPES.flatMap((type) =>
@@ -376,7 +381,6 @@ export const NOTE_FIELD_PRESENTATION = Object.freeze({
     "governance.summary": Object.freeze({ label: "How it governs" }),
     "governance.ranks": Object.freeze({ label: "Ranks" }),
     "governance.offices": Object.freeze({ label: "Offices" }),
-    "party.size": Object.freeze({ label: "Party size" }),
     "scenario.party.assumes": Object.freeze({ label: "Designed for" }),
     "party.archetypes": Object.freeze({ label: "Written for" }),
     seat: Object.freeze({ label: "Seat" }),
@@ -820,6 +824,7 @@ function structuredRows(field, raw, resolve, label, contentPackage, hiddenTarget
         const ranks = rankRows(raw, resolve);
         if (ranks) return ranks;
     }
+    if (field.roleLinks) return roleLinkRows(field, raw, resolve, label);
     // A relationship entry — `{to, ...}` — is a mapping that is not itself an
     // Address: an authored plain list of addresses normalises to a list of
     // Address tuples, which `isMapping` also reports true for, and treating
@@ -856,6 +861,39 @@ function structuredRows(field, raw, resolve, label, contentPackage, hiddenTarget
     if (field.fields) return declaredKeyRows(field.fields, raw);
     // Any other map has no summary shape, and a map is never drawn as text.
     return [];
+}
+
+/**
+ * A list of role entries, one link per entry in authored order. An entry
+ * prints its `name`, else its note's name, else its `text`, linked to its note
+ * where it names one; a `count` above one follows as `×N`, and the entry's
+ * `role` follows in brackets.
+ *
+ * @param {object} field - The declaration.
+ * @param {unknown} raw - The authored list.
+ * @param {(ref: unknown, hint?: object) => object|undefined} resolve - The
+ *   medium's resolver.
+ * @param {string} label - The row's label.
+ * @returns {object[]} Zero or one row.
+ */
+function roleLinkRows(field, raw, resolve, label) {
+    if (!Array.isArray(raw)) return [];
+    const links = raw.flatMap((entry) => {
+        const mapped = isMapping(entry) && !isAddressTuple(entry);
+        if (!mapped && !hasValue(entry)) return [];
+        const ref = mapped ? entry.ref : entry;
+        const count =
+            mapped && Number.isInteger(entry.count) && entry.count > 1 ? ` ×${entry.count}` : "";
+        const role = mapped && hasValue(entry.role) ? ` (${String(entry.role)})` : "";
+        const name = mapped && hasValue(entry.name) ? String(entry.name) : null;
+        if (hasValue(ref)) {
+            const link = linkValue(ref, resolve, { type: field.ref });
+            return [{ ...link, text: `${name ?? link.text}${count}${role}` }];
+        }
+        const text = name ?? (mapped && hasValue(entry.text) ? String(entry.text) : null);
+        return text === null ? [] : [{ text: `${text}${count}${role}` }];
+    });
+    return links.length ? [{ label, kind: "links", value: links }] : [];
 }
 
 /**
@@ -1206,6 +1244,19 @@ function noteBox(
         if (currency) {
             rows.push(...currency);
             if (currency.length) shown.add(field.name);
+            continue;
+        }
+        // A scenario's cast, places and cultures: one row each, the union of
+        // every scene's entries, each with its role.
+        if (fm?.type === "scenario" && SCENE_ROLE_LISTS.includes(field.name)) {
+            const union = roleLinkRows(
+                field,
+                scenarioRoleUnion(data, field.name),
+                resolve,
+                overlay.label ?? humanizeFieldName(field.name),
+            );
+            rows.push(...union);
+            if (union.length) shown.add(field.name);
             continue;
         }
         if (fm?.type === "scenario" && field.name === "party.assumes") {

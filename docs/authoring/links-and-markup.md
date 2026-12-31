@@ -2510,7 +2510,7 @@ the campaign's Address.
 
 ````markdown
 ```sql
-SELECT name.full AS "Adventure", data.sessions AS "Sessions", data.shape AS "Shape"
+SELECT name.full AS "Adventure", data.plannedSessions AS "Planned sessions", data.shape AS "Shape"
 FROM notes
 WHERE list_contains(data.parents, 'example-note-scenario-campaign')
 ORDER BY nameSort

@@ -490,29 +490,30 @@ types:
             - locations
             - cultures
             - cast
+            - party.archetypes
+            - shape
+            - plannedSessions
+            - subjects
+            - party.assumes
+            - scenes
+            - goal
+            - sessions
+            - clock
             - factions
             - lore
             - items
             - follows
             - party.size
-            - party.archetypes
-            - goal
-            - shape
             - genres
-            - sessions
             - overhead
             - tone
             - themes
             - content
             - antagonists
             - leads
-            - party.assumes
-            - scenes
             - puzzles
             - areas
-            - clock
             - revelations
-            - gaps
         subTypes:
             - campaign
             - adventure
