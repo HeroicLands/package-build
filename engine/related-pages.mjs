@@ -56,6 +56,14 @@ import { homepageAddresses } from "./homepage.mjs";
  */
 
 /**
+ * Which lists an edge joins. Both default to true.
+ *
+ * @typedef {object} RelatedSides
+ * @property {boolean} [mention] Whether the source page lists the target.
+ * @property {boolean} [backlink] Whether the target page lists the source.
+ */
+
+/**
  * A stable order for a list: by type, then title.
  *
  * The theme groups a list by type and reads each group in the order it
@@ -86,8 +94,11 @@ function byTypeThenTitle(a, b) {
  * write nothing on a page with none — the theme's silent-disappear convention,
  * kept at the source rather than papered over with an empty block.
  *
- * @param {Iterable<readonly [string, string]>} edges - Every resolved link, as
- *   the source page's URL and the target page's.
+ * @param {Iterable<readonly [string, string, RelatedSides?]>} edges - Every
+ *   resolved link, as the source page's URL and the target page's. A third
+ *   element may turn one side off: a front-matter reference whose destination
+ *   a generated section already lists on one page leaves that page's list and
+ *   stays on the other's.
  * @param {ReadonlyMap<string, RelatedEntry>} entries - Every page of this
  *   site, keyed by URL.
  * @param {ReadonlyMap<string, RelatedEntry[]>} [deliberate] Authored references, including foreign destinations.
@@ -106,11 +117,11 @@ export function relatedPages(edges, entries, deliberate = new Map()) {
         return found;
     };
 
-    for (const [source, target] of edges) {
+    for (const [source, target, sides] of edges) {
         if (source === target) continue;
         if (!entries.has(source) || !entries.has(target)) continue;
-        node(source).mentions.add(target);
-        node(target).backlinks.add(source);
+        if (sides?.mention !== false) node(source).mentions.add(target);
+        if (sides?.backlink !== false) node(target).backlinks.add(source);
     }
 
     const list = (urls) =>

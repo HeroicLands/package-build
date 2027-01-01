@@ -75,6 +75,9 @@ import { embedRole } from "./content-embeds.mjs";
 import { checkHomepageCount, homepageFrontmatter, homepageTitle, isHomepage } from "./homepage.mjs";
 import { publishesContentPages, siteBase } from "../content-config.mjs";
 import { seeAlsoPages } from "./see-also.mjs";
+import { frontMatterAddresses } from "./front-matter-edges.mjs";
+import { noteAddressContext } from "./note-addresses.mjs";
+import { renderAddress } from "./address.mjs";
 import { homepageLinkTargets, relatedPages } from "./related-pages.mjs";
 import { drawSiteMaps } from "./site-maps.mjs";
 // One page's render, shared with the single-note render of `./note-page`.
@@ -660,7 +663,7 @@ export function renderPages(pages, options) {
         }
     }
     // What each page renders as, held until the graph is whole.
-    /** @type {Array<{page: object, markdown: string, figures: object[], data: object}>} */
+    /** @type {Array<{page: object, markdown: string, figures: object[], data: object, publicFrontmatter: object}>} */
     const rendered = [];
     const runs = runContext(config, records, {
         referenceName: (target) => resolveInfoboxRef(index, target)?.name,
@@ -688,6 +691,9 @@ export function renderPages(pages, options) {
             runs,
         });
     const externalRunFindings = new Set();
+    // The pages each page's generated sections list, by URL.
+    /** @type {Map<string, Set<string>>} */
+    const listedBySections = new Map();
     for (const page of pages) {
         const result = renderOne(page, exceptionTracker, options.eventWarnings);
         tableErrors.push(...result.tableErrors);
@@ -712,8 +718,34 @@ export function renderPages(pages, options) {
             markdown: result.markdown,
             figures: result.figures,
             data: result.data,
+            publicFrontmatter: result.publicFrontmatter,
         });
         for (const hit of result.resolved) if (hit.url) edges.push([page.url, hit.url]);
+        listedBySections.set(
+            page.url,
+            new Set(result.generatedResolved.flatMap((hit) => (hit.url ? [hit.url] : []))),
+        );
+    }
+
+    // A note's front matter names notes too. Each Address its published front
+    // matter declares is an edge, so a reference the page withholds adds
+    // none. A generated section that already lists the pair keeps it off that
+    // page's card: a work is listed on its subject's page, so the subject's
+    // backlink is left out and the work's own mention of the subject stays.
+    const addressContext = noteAddressContext(config ?? {});
+    for (const { page, publicFrontmatter } of rendered) {
+        for (const tuple of frontMatterAddresses(publicFrontmatter, addressContext)) {
+            const found = resolveInfoboxRef(index, renderAddress(tuple));
+            if (!found?.url || found.gm) continue;
+            edges.push([
+                page.url,
+                found.url,
+                {
+                    mention: !listedBySections.get(page.url)?.has(found.url),
+                    backlink: !listedBySections.get(found.url)?.has(page.url),
+                },
+            ]);
+        }
     }
 
     const deliberate = seeAlsoPages([...pages, ...homepages], (ref) =>

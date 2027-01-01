@@ -243,9 +243,7 @@ export function inlineDrawingFigure(svg, alt) {
  */
 export function pageFrontmatter(page, { decorate, webSrc, artSrc }) {
     const { slug } = page;
-    const fm = projectPopulationFrontmatter(playerScenarioNote(page.fm), "public", {
-        contentPackage: page.pkg,
-    });
+    const fm = publicPageFrontmatter(page);
     const data = {
         ...fm,
         ...(isPlainObject(fm.data) ? { data: { ...fm.data } } : {}),
@@ -262,6 +260,25 @@ export function pageFrontmatter(page, { decorate, webSrc, artSrc }) {
     delete data.related;
     if (webSrc && artSrc) resolveArtFields(data, webSrc, artSrc);
     return data;
+}
+
+/**
+ * The front matter a page publishes, before the site adds its own keys.
+ *
+ * It holds the population figures the public may read, none of the
+ * memberships, governments, seats, homes or item models marked secret, and,
+ * for a scenario without the `gm` tag, only what players may read of its
+ * scenes. {@link pageFrontmatter} publishes it, and the Related card reads
+ * its front-matter links from it, so a reference the page withholds joins no
+ * card.
+ *
+ * @param {{fm: object, pkg?: string}} page - The page.
+ * @returns {object} The projected front matter.
+ */
+export function publicPageFrontmatter(page) {
+    return projectPopulationFrontmatter(playerScenarioNote(page.fm), "public", {
+        contentPackage: page.pkg,
+    });
 }
 
 /**
@@ -331,8 +348,8 @@ export function isPlainObject(value) {
  * frontmatter `decorate`, the prepared `sqlTables`, the `config`, the asset
  * `artIndex`, other pages' `figuresByAddress`, the `events` index, `drawing`
  * and the marked-text `runs`. The result holds the expanded `markdown`, its
- * `figures`, the page's frontmatter as `data`, the links it `resolved`, and
- * each kind of finding.
+ * `figures`, the page's frontmatter as `data`, its public front matter as
+ * `publicFrontmatter`, the links it `resolved`, and each kind of finding.
  *
  * Reads no file. A drawing a generated **From here** section names is asked
  * of `drawing`, by its file name, for its SVG text, and set inline when it
@@ -560,10 +577,16 @@ export function renderSitePage(
         markdown: resolvedBody,
         figures: expanded.figures.figures,
         data,
+        // The front matter as published, which the Related card reads its
+        // front-matter links from.
+        publicFrontmatter: publicPageFrontmatter(page),
         // The links a generated section makes join no page's Related card:
         // that card is what the authors link, and the sections already list
         // what they derive.
         resolved: expanded.resolved.slice(0, expanded.authoredLinks),
+        // What the generated sections list, kept apart so a front-matter
+        // reference they already show is not listed a second time.
+        generatedResolved: expanded.resolved.slice(expanded.authoredLinks),
         tableErrors: [
             ...retain(tableErrors),
             ...expanded.findings.unsafeTables.map((table) => ({

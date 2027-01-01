@@ -3149,6 +3149,7 @@ note through the same ones. Nothing here reads a file.
 | `contentPage`               | `contentPage(note, ctx)`                                                                                                                                          | `{page?, fmLinks, addressFinding?} \| null`        | deciding whether a note publishes a page, and building it                                    |
 | `inlineDrawingFigure`       | `inlineDrawingFigure(svg, alt)`                                                                                                                                   | `string`                                           | the one HTML block the website sets an inline drawing in, with no blank line to end it early |
 | `pageFrontmatter`           | `pageFrontmatter(page, { decorate, webSrc, artSrc })`                                                                                                             | `object`                                           | the frontmatter a page publishes with                                                        |
+| `publicPageFrontmatter`     | `publicPageFrontmatter(page)`                                                                                                                                     | `object`                                           | reading the public front matter a page publishes, with every secret reference withheld       |
 | `pageTitle`                 | `pageTitle(page)`                                                                                                                                                 | `string`                                           | the title a page publishes under                                                             |
 | `resolveArtFields`          | `resolveArtFields(data, webSrc, artSrc)`                                                                                                                          | `void`                                             | rewriting a page's artwork addresses into the URLs the website serves                        |
 | `isPlainObject`             | `isPlainObject(value)`                                                                                                                                            | `boolean`                                          | asking whether a value is a mapping a field may be read from                                 |
@@ -3890,6 +3891,7 @@ one of them a status:
 | `engine/format-generated`                 | supported |
 | `engine/foundry-entries`                  | supported |
 | `engine/foundry-img`                      | supported |
+| `engine/front-matter-edges`               | internal  |
 | `engine/frontmatter-lint`                 | internal  |
 | `engine/game-icons`                       | internal  |
 | `engine/frontmatter`                      | supported |

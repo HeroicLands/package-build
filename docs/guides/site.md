@@ -170,6 +170,24 @@ Wikilinks resolve through the address index. Each emitted page receives
 derived `related` entries for the links its author wrote and the backlinks
 other authors wrote to it.
 
+An Address a note's front matter names counts as a link too. A work's
+`data.subjects`, a being's `data.species` and `data.culture`, a place's
+`data.parents` and every other field that holds a note Address give the naming
+page a mention and the named page a backlink. Four kinds of reference add
+nothing:
+
+- A destination the body already links is listed once.
+- A pair a generated section already lists stays out of the page that section
+  is on. A subject's page lists the works naming it under **In song and
+  story**, so those works are not repeated as backlinks there, and the work's
+  own page still lists the subject.
+- A reference the page's public front matter withholds adds nothing. A private
+  reference, `{ref: <address>, secret: true}`, is one. So are a secret
+  membership and the social ties to it, and a scenario entry players do not
+  see, such as the cast of a twist.
+- Art, folder and event Addresses, and `data.seeAlso`, which has its own list,
+  add nothing.
+
 A GM-tagged note has a banner identifying it as Game-Master material. Links to the note are ordinary visible links. A wikilink to a secret heading conceals the reference in an inline show/hide spoiler; `.show` reveals that reference without changing page ownership. Spoiler text remains readable in the generated HTML. See [secret references](../authoring/links-and-markup.md#references-to-secret-subjects).
 
 What lies within a place, who governs it, what an affiliation governs, the
