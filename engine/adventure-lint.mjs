@@ -13,7 +13,7 @@ import {
     SUPERSEDED_SCENARIO_KEYS,
 } from "./adventure-terms.mjs";
 import { collectAnchors } from "./anchors.mjs";
-import { sessionBudget } from "./adventure-budget.mjs";
+import { sceneSession, sessionBudget } from "./adventure-budget.mjs";
 import {
     ADVENTURE_ROLE,
     PLAYABLE_SCENE_KEYS,
@@ -649,7 +649,9 @@ export function lintAdventure(
                 );
         }
     for (let n = 1; n <= sessions; n++) {
-        const kinds = byRole.middle.filter((s) => s.session === n).map((s) => s.kind);
+        const kinds = byRole.middle
+            .filter((s) => sceneSession(s, sessions) === n)
+            .map((s) => s.kind);
         if (kinds.length !== new Set(kinds).size)
             warn("16", `session ${n}: two middle scenes share a kind`, at("scenes"));
     }

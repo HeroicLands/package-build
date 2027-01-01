@@ -54,6 +54,19 @@ export function plannedSessionCount(data) {
 }
 
 /**
+ * The session a scene belongs to: its own `session`, or session 1 when it
+ * states none and the adventure plans a single session.
+ *
+ * @param {unknown} scene - One scene.
+ * @param {number} sessions - The planned session count.
+ * @returns {unknown} The session number, or `undefined` when the scene has none.
+ */
+export function sceneSession(scene, sessions) {
+    const session = isMap(scene) ? scene.session : undefined;
+    return session === undefined && sessions === 1 ? 1 : session;
+}
+
+/**
  * The table minutes a scenario note states: the sum of its playable scenes'
  * `minutes`.
  *
@@ -106,8 +119,7 @@ export function sessionBudget(data, { terms = DEFAULT_ADVENTURE_TERMS, encounter
     if (!all.length) return [];
     const sessions = plannedSessionCount(data);
     const playable = playableScenes(all).filter(isMap);
-    const sessionOf = (scene) =>
-        scene.session === undefined && sessions === 1 ? 1 : scene.session;
+    const sessionOf = (scene) => sceneSession(scene, sessions);
     const perCombatant = term("minutesPerCombatant");
 
     // Each random-encounter check, with the playable scene it applies to.

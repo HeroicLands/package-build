@@ -378,6 +378,14 @@ describe("adventure lint", () => {
         Object.assign(n.frontMatter.data.party, { min: 10, ideal: -1, max: 0 });
         expect(lintAdventure(n).findings.map((f: any) => f.rule)).not.toContain("adventure.v03");
     });
+    it("counts middle scenes with no session in session 1 for V16 when one session is planned", () => {
+        const n = note();
+        for (const scene of n.frontMatter.data.scenes) delete scene.session;
+        sc(n, "S3").kind = "negotiation";
+        expect(about(n, "16", "session 1: two middle scenes share a kind").length).toBe(1);
+        n.frontMatter.data.plannedSessions = 2;
+        expect(about(n, "16", "two middle scenes share a kind").length).toBe(0);
+    });
     it("applies the time warnings independently to each session", () => {
         const n = note();
         n.frontMatter.data.plannedSessions = 2;
