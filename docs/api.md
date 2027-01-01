@@ -5031,7 +5031,7 @@ cache locations, disk requirements, multipart pins, reuse and pruning.
 
 ### `engine/secret-references` — private reference identities
 
-Import `isSecretReference` and `referenceValue` from `@heroiclands/package-build/engine/secret-references`. The predicate recognizes the closed `{ref, secret: true}` shape; field validation checks Address syntax, target type and resolution. `referenceValue(value)` reads the actual Address without changing the source and leaves ordinary Address, null and undefined inputs intact.
+Import `isSecretReference` and `referenceValue` from `@heroiclands/package-build/engine/secret-references`. The predicate recognizes the closed `{ref, secret: true}` shape, which is how the engine reads an authored `{ref, spoiler: true}`; field validation checks Address syntax, target type and resolution. `referenceValue(value)` reads the actual Address without changing the source and leaves ordinary Address, null and undefined inputs intact.
 
 Keep wrappers in captured records and all-audience frontmatter. Apply `projectPopulationFrontmatter` for public output; it removes secret government and seat properties. Use `referenceValue` only where an actual identity is required. `publishedIndexRecords` excludes foreign picture rows. `serializeContentIndex` serializes the supplied selection and projects its public fields; callers publishing an index select records with `publishedIndexRecords` first. Private SQL and native seat reduction unwrap at their own output boundaries.
 

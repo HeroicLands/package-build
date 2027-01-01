@@ -38,7 +38,7 @@ export const CONTENT_INDEX_RULES = ownedBy(PIPELINE_STAGES, [
     },
     {
         code: "content.secret-reference-flag",
-        description: "A spoiler reference sets secret to true.",
+        description: "A spoiler reference sets `spoiler` to true.",
     },
     {
         code: "content.secret-reference-target",

@@ -269,7 +269,7 @@ describe("a being's standing names the body that confers it", () => {
             /"grade" is not a key of `data\.affiliations\.vrystwldtrbs`; it takes only `rank`, `office`/,
         );
         expect(standingFindings({ vrystwldtrbs: "Hárár" })[0].message).toMatch(
-            /`data\.affiliations\.vrystwldtrbs` should be a map — `\{ rank\?, office\?, societies\?, secret\? \}`/,
+            /`data\.affiliations\.vrystwldtrbs` should be a map, `\{ rank\?, office\?, societies\?, spoiler\? \}`/,
         );
         expect(
             checkStandings(

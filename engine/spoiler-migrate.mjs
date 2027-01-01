@@ -172,7 +172,7 @@ function classTokens(text) {
  * @param {string[]} site.classes - The classes the engine's reader found,
  *   `spoiler` already read as `secret`.
  * @param {string} site.kind - The edit kind.
- * @returns {{edits: object[], problems: Array<{offset: number, message: string}>}}
+ * @returns {{edits: object[], problems: Array<{offset: number, rule: string, message: string}>}}
  */
 function classEdit({ inner, offset, classes, kind }) {
     if (!classes.includes(SECRET)) return { edits: [], problems: [] };
@@ -184,14 +184,22 @@ function classEdit({ inner, offset, classes, kind }) {
         return {
             edits: [],
             problems: [
-                { offset, message: "an attribute list writes both `.secret` and `.spoiler`" },
+                {
+                    rule: "migrate.spoiler-unplaced",
+                    offset,
+                    message: "an attribute list writes both `.secret` and `.spoiler`",
+                },
             ],
         };
     if (secret.length !== 1)
         return {
             edits: [],
             problems: [
-                { offset, message: "an attribute list's `.secret` class could not be placed" },
+                {
+                    rule: "migrate.spoiler-unplaced",
+                    offset,
+                    message: "an attribute list's `.secret` class could not be placed",
+                },
             ],
         };
     const [token] = secret;
@@ -276,6 +284,7 @@ function headingEdits(body, bodyOffset, lines, starts) {
         const parsed = match && splitHeadingAttributes(match[2]);
         if (!suffix || !parsed?.braces || !isDeepStrictEqual(parsed.classes, heading.classes)) {
             problems.push({
+                rule: "migrate.spoiler-unplaced",
                 offset: bodyOffset + starts[index],
                 message: "a heading's `.secret` class could not be placed",
             });
@@ -311,6 +320,7 @@ function spanEdits(body, bodyOffset) {
         const open = span.contentEnd + 1;
         if (body[span.contentEnd] !== "]" || body[open] !== "{" || body[span.end - 1] !== "}") {
             problems.push({
+                rule: "migrate.spoiler-unplaced",
                 offset: bodyOffset + span.start,
                 message: "a span's `.secret` class could not be placed",
             });
@@ -320,6 +330,7 @@ function spanEdits(body, bodyOffset) {
         const parsed = parseExtensionAttributes(inner);
         if (parsed.problems.length) {
             problems.push({
+                rule: "migrate.spoiler-unplaced",
                 offset: bodyOffset + span.start,
                 message: "a span's attribute list does not parse",
             });
@@ -415,12 +426,14 @@ function frontmatterEdits(yaml, offset) {
             );
             for (const pair of keyed(SECRET).filter((pair) => !secret.includes(pair)))
                 problems.push({
+                    rule: "migrate.spoiler-unplaced",
                     offset: offset + pair.key.range[0],
                     message: "a `secret` key whose value is not a scalar is no flag, so it stays",
                     uncounted: true,
                 });
             if (secret.length && keyed(SPOILER).length)
                 problems.push({
+                    rule: "migrate.spoiler-unplaced",
                     offset: offset + secret[0].key.range[0],
                     message: `\`${at.join(".")}\` states both \`secret\` and \`spoiler\``,
                 });
@@ -430,6 +443,7 @@ function frontmatterEdits(yaml, offset) {
                     if (edit) edits.push(edit);
                     else
                         problems.push({
+                            rule: "migrate.spoiler-unplaced",
                             offset: offset + pair.key.range[0],
                             message: "a `secret` key could not be placed",
                         });
@@ -534,7 +548,7 @@ function applyEdits(text, edits) {
  *
  * @param {string} raw - The note's full source.
  * @returns {{text: string, edits: Array<{kind: string, start: number, end: number, from: string, to: string, line: number, column: number}>,
- *   problems: Array<{line: number, column: number, message: string}>, error?: string}}
+ *   problems: Array<{line: number, column: number, rule: string, message: string}>, error?: string}}
  *   The rewritten source, each edit with its offsets into `raw`, and each
  *   `secret` spelling left in place with why. `error` says why the note was
  *   not read at all; `text` is then `raw`.
@@ -576,7 +590,11 @@ export function migrateSpoilerSource(raw) {
         const last = unique.at(-1);
         if (last && last.start === edit.start && last.end === edit.end) continue;
         if (last && edit.start < last.end) {
-            problems.push({ offset: edit.start, message: "two readers place overlapping edits" });
+            problems.push({
+                rule: "migrate.spoiler-unplaced",
+                offset: edit.start,
+                message: "two readers place overlapping edits",
+            });
             continue;
         }
         unique.push(edit);
@@ -592,6 +610,7 @@ export function migrateSpoilerSource(raw) {
         }
         if (left > frontUnplaced)
             problems.push({
+                rule: "migrate.spoiler-unplaced",
                 offset: yamlOffset,
                 message: `${left - frontUnplaced} \`secret\` spelling(s) remain in the front matter that no reader placed`,
             });
@@ -600,13 +619,17 @@ export function migrateSpoilerSource(raw) {
     for (const offset of secretSpellingOffsets(after.body)) {
         const at = original(after.bodyOffset + offset);
         if (placedLines.has(locate(starts, at).line)) continue;
-        problems.push({ offset: at, message: "a `secret` spelling remains that no reader placed" });
+        problems.push({
+            rule: "migrate.spoiler-unplaced",
+            offset: at,
+            message: "a `secret` spelling remains that no reader placed",
+        });
     }
     return {
         text,
         edits: unique.map((edit) => ({ ...edit, ...locate(starts, edit.start) })),
         problems: problems
-            .map(({ offset, message }) => ({ ...locate(starts, offset), message }))
+            .map(({ offset, rule, message }) => ({ ...locate(starts, offset), rule, message }))
             .sort((a, b) => a.line - b.line || a.column - b.column),
     };
 }
@@ -849,7 +872,7 @@ export function migrateSpoilerFiles(paths, { check = false } = {}) {
                 line: problem.line,
                 column: problem.column,
                 severity: "warning",
-                rule: "migrate.spoiler-unplaced",
+                rule: problem.rule,
                 message: problem.message,
             });
         if (!result.edits.length) continue;

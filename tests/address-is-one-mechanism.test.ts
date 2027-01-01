@@ -229,6 +229,16 @@ const EXEMPT: readonly Exemption[] = [
             "(which always renders all four) describes a two-segment value, " +
             "so this is not the Address this module owns",
     },
+    {
+        file: "engine/adventure-views.mjs",
+        snippet: "`card-${String(card).toLowerCase()}`",
+        count: 1,
+        converts: null,
+        why:
+            "the slug of an adventure view's card: the fixed word `card` and a " +
+            "card name the note writes, which names a generated section on " +
+            "the page and never a note, so no Address grammar applies",
+    },
 ];
 
 describe("an Address is read and written in one place", () => {

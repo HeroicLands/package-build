@@ -7,6 +7,7 @@
 import { expect, it } from "vitest";
 import { decodeNoteAddresses, encodeAddresses } from "../engine/note-addresses.mjs";
 import { projectPopulationFrontmatter } from "../engine/population-values.mjs";
+import { normalizeSpoilerFrontmatter } from "../engine/spoiler-aliases.mjs";
 import { serializeContentIndex, publishedIndexRecords } from "../engine/content-index.mjs";
 import { noteInfobox } from "../engine/infobox.mjs";
 import { infoboxesToHtml } from "../engine/infobox-render.mjs";
@@ -112,8 +113,22 @@ it("refuses malformed and wrong-type spoiler models without narrowing ordinary m
     ).toThrow(/must name a skill Address/);
     expect(() =>
         decodeNoteAddresses(being({ ref: "skill-hidden", secret: true, extra: true }), context),
-    ).toThrow(/secret-reference key/);
+    ).toThrow(/key of a spoiler reference; use ref and spoiler/);
     expect(() => decodeNoteAddresses(being("place-public"), context)).not.toThrow();
+});
+
+it("names the flag key the author wrote when the flag is not true", () => {
+    const being = (model: unknown) =>
+        normalizeSpoilerFrontmatter({ type: "being", sohl: { items: [{ model }] } });
+    expect(() =>
+        decodeNoteAddresses(being({ ref: "skill-hidden", spoiler: false }), context),
+    ).toThrow(/`sohl\.items\.0\.model\.spoiler` must be true/);
+    expect(() =>
+        decodeNoteAddresses(being({ ref: "skill-hidden", secret: false }), context),
+    ).toThrow(/`sohl\.items\.0\.model\.secret` must be true/);
+    expect(() => decodeNoteAddresses(being({ ref: "skill-hidden" }), context)).toThrow(
+        /`sohl\.items\.0\.model\.spoiler` must be true/,
+    );
 });
 
 it("checks spoiler home and settlement wrapper shapes", async () => {
@@ -284,9 +299,11 @@ it("documents all supported spoiler reference forms in the authoring guide", asy
         "utf8",
     );
     for (const text of [
-        "homes: [{ref: place-vale, secret: true}]",
-        "location: {ref: place-vale, secret: true}",
-        "model: {ref: skill-language, secret: true}",
+        "government: {ref: affiliation-council, spoiler: true}",
+        "seat: {ref: place-vale, spoiler: true}",
+        "homes: [{ref: place-vale, spoiler: true}]",
+        "location: {ref: place-vale, spoiler: true}",
+        "model: {ref: skill-language, spoiler: true}",
         "sohl.system.commonSkills",
     ])
         expect(guide).toContain(text);

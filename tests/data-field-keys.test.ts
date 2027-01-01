@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import { parseContentFormat } from "../engine/content-format.mjs";
 import { lintNote } from "../engine/frontmatter-lint.mjs";
 import { checkDataKeys } from "../engine/data-keys.mjs";
+import { SECRET, SPOILER, SPOILER_FLAG_PATHS } from "../engine/spoiler-aliases.mjs";
 import { NOTE_VOCABULARY, SHARED_DATA_FIELDS } from "../engine/note-vocabulary.mjs";
 import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
 import { AFFILIATION_STANDINGS } from "../sohl/affiliation-standings.mjs";
@@ -567,12 +568,42 @@ function documentable(): Map<string, Map<string, Spec>> {
     return tables;
 }
 
+/**
+ * A reference row's path as the vocabulary declares it. The reference teaches
+ * a flag in its `spoiler` spelling, `homes[].spoiler`, and the engine reads
+ * that key as the declared `secret` wherever a flag may stand.
+ */
+function declaredPath(path: string): string {
+    if (!path.endsWith(`.${SPOILER}`)) return path;
+    const parent = path.slice(0, path.lastIndexOf("."));
+    const at = [
+        "data",
+        ...parent
+            .replaceAll("[]", ".*")
+            .split(".")
+            .map((key) => (key.startsWith("<") ? "*" : key)),
+    ];
+    const flag = SPOILER_FLAG_PATHS.some(
+        (flagPath) =>
+            flagPath.length === at.length &&
+            flagPath.every((key, index) => key === "*" || key === at[index]),
+    );
+    return flag ? `${parent}.${SECRET}` : path;
+}
+
+/** A table's rows, each keyed by the path the vocabulary declares. */
+function declaredRows<Row>(rows: Map<string, Row> | undefined): Map<string, Row> | undefined {
+    return rows && new Map([...rows].map(([path, row]) => [declaredPath(path), row]));
+}
+
 describe("the format reference documents every data field", () => {
     const text = fs.readFileSync(REFERENCE, "utf8");
     const reference = parseContentFormat(text, { file: REFERENCE });
     const rowsOf = (key: string) => {
         const [type] = key.split(".");
-        return type === "*" ? reference.sharedDataRows : reference.types.get(type)?.dataRows;
+        return declaredRows(
+            type === "*" ? reference.sharedDataRows : reference.types.get(type)?.dataRows,
+        );
     };
 
     it("tabulates every field and every inner key, each with its shape", () => {
@@ -611,7 +642,13 @@ describe("the format reference documents every data field", () => {
         const declared = documentable();
         const stray: string[] = [];
         const check = (table: string, rows: Map<string, { line: number }> | undefined) => {
+            // A flag documented in both spellings is one declared key with two rows.
             for (const [path, row] of rows ?? [])
+                if (declaredPath(path) !== path && rows?.has(declaredPath(path)))
+                    stray.push(
+                        `${table}: \`${path}\` at line ${row.line} repeats \`${declaredPath(path)}\``,
+                    );
+            for (const [path, row] of declaredRows(rows) ?? [])
                 if (!declared.get(table)?.has(path))
                     stray.push(`${table}: \`${path}\` at line ${row.line} is not declared`);
         };
@@ -640,9 +677,9 @@ describe("the format reference documents every data field", () => {
                     );
             }
         };
-        check("*", reference.sharedDataRows);
-        check("events", reference.eventRows);
-        for (const [type, spec] of reference.types) check(type, spec.dataRows);
+        check("*", declaredRows(reference.sharedDataRows));
+        check("events", declaredRows(reference.eventRows));
+        for (const [type, spec] of reference.types) check(type, declaredRows(spec.dataRows));
         expect(wrong).toEqual([]);
     });
 

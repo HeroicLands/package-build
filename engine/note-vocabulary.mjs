@@ -1088,7 +1088,7 @@ const LINK = Object.freeze({ shape: "an Address", kind: "address" });
 /** A government or seat can mark its reference as a spoiler, omitting it from the spoiler-free view. */
 const SECRET_LINK = Object.freeze({
     ...LINK,
-    shape: "an Address or `{ref: Address, secret: true}`",
+    shape: "an Address or `{ref: Address, spoiler: true}`",
     secretReference: true,
     fields: SECRET_REFERENCE_FIELDS,
 });
@@ -1109,7 +1109,7 @@ const STANDINGS = Object.freeze({
     keyKind: "address",
     values: Object.freeze({
         kind: "map",
-        shape: "a map — `{ rank?, office?, societies?, secret? }`; rank or a declared office is required",
+        shape: "a map, `{ rank?, office?, societies?, spoiler? }`; rank or a declared office is required",
         fields: STANDING_FIELDS,
     }),
     standings: true,
@@ -4067,7 +4067,7 @@ export const NOTE_VOCABULARY = Object.freeze({
             {
                 name: "government",
                 ...SECRET_LINK,
-                shape: "an Address, `{ref: Address, secret: true}`, or null",
+                shape: "an Address, `{ref: Address, spoiler: true}`, or null",
                 ref: "affiliation",
                 accepts: ["affiliation"],
                 nullText: "Complete anarchy",

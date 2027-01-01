@@ -27,6 +27,7 @@ import { AddressEntries, AddressLink, readPublishedAddresses } from "./address-v
 import { formatDiagnostic } from "./diagnostics.mjs";
 import { isPlainMap } from "./data-keys.mjs";
 import { referenceValue } from "./secret-references.mjs";
+import { SECRET, writtenFlagKey } from "./spoiler-aliases.mjs";
 export {
     AddressEntries,
     encodeAddresses,
@@ -638,17 +639,17 @@ function decodePositions(fm, context, refused) {
                     :   value;
             if (!position.secretReference || !isPlainMap(value)) return read(value, path);
             for (const key of Object.keys(value))
-                if (key !== "ref" && key !== "secret")
+                if (key !== "ref" && key !== SECRET)
                     fail(
                         value[key],
                         [...path, key],
-                        "is not a secret-reference key; use ref and secret",
+                        "is not a key of a spoiler reference; use ref and spoiler",
                         "content.secret-reference-key",
                     );
             if (value.secret !== true)
                 fail(
                     value.secret,
-                    [...path, "secret"],
+                    [...path, writtenFlagKey(value)],
                     "must be true",
                     "content.secret-reference-flag",
                 );

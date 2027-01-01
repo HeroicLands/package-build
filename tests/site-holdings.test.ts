@@ -294,7 +294,20 @@ describe("the site build sets Within, Governed by and Governed places in the pag
 
     it("joins none of a generated section's links to the Related card", () => {
         expect(published("kb/place-rgn.md").data).not.toHaveProperty("related");
-        expect(published("kb/affiliation-house.md").data).not.toHaveProperty("related");
+        // The house's `data.parents` names the crown, and no generated section
+        // on the house lists it, so the card mentions it. The places its
+        // Governed places section lists stay off the card.
+        expect(published("kb/affiliation-house.md").data.related).toEqual({
+            backlinks: [],
+            mentions: [
+                {
+                    title: crown.title,
+                    url: crown.url,
+                    type: crown.type,
+                    subType: crown.subType,
+                },
+            ],
+        });
     });
 });
 

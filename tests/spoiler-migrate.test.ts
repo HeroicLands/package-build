@@ -28,6 +28,9 @@ import { SUBPROCESS_TEST_TIMEOUT } from "./subprocess-timeout.js";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
+/** The rule each problem the rewrite cannot place carries. */
+const UNPLACED = "migrate.spoiler-unplaced";
+
 const note = (front: string, body: string) => `---\n${front}\n---\n${body}`;
 
 /** The source after the rewrite, with the edits and problems it reported. */
@@ -145,7 +148,12 @@ describe("the traps", () => {
         // An unclosed block is no block, so the block reader reports no opener.
         const { problems } = migrate("Intro.\n\n:::secret\nNever closed.\n");
         expect(problems).toEqual([
-            { line: 3, column: 1, message: "a `secret` spelling remains that no reader placed" },
+            {
+                line: 3,
+                column: 1,
+                rule: UNPLACED,
+                message: "a `secret` spelling remains that no reader placed",
+            },
         ]);
     });
 
@@ -154,7 +162,12 @@ describe("the traps", () => {
         const result = migrate(source);
         expect(result.text).toBe(source);
         expect(result.problems).toEqual([
-            { line: 1, column: 36, message: "a `secret` spelling remains that no reader placed" },
+            {
+                line: 1,
+                column: 36,
+                rule: UNPLACED,
+                message: "a `secret` spelling remains that no reader placed",
+            },
         ]);
     });
 
@@ -264,8 +277,18 @@ describe("a note that already holds both spellings", () => {
         const result = migrate(source);
         expect(result.text).toBe(source);
         expect(result.problems).toEqual([
-            { line: 1, column: 6, message: "a `secret` spelling remains that no reader placed" },
-            { line: 3, column: 1, message: "a span's attribute list does not parse" },
+            {
+                line: 1,
+                column: 6,
+                rule: UNPLACED,
+                message: "a `secret` spelling remains that no reader placed",
+            },
+            {
+                line: 3,
+                column: 1,
+                rule: UNPLACED,
+                message: "a span's attribute list does not parse",
+            },
         ]);
     });
 });

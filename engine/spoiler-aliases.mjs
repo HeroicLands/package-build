@@ -98,6 +98,21 @@ function leadsToFlag(at) {
     );
 }
 
+/** The flag maps {@link normalizeFlag} built from a `spoiler` key. */
+const SPELLED_SPOILER = new WeakSet();
+
+/**
+ * The key an author wrote for a flag map's flag, for a message that names it.
+ *
+ * @param {object} map - A flag map, after {@link normalizeSpoilerFrontmatter}.
+ * @returns {string} `spoiler` when the author wrote that key or no flag at
+ *   all, and `secret` when the author wrote only `secret`.
+ */
+export function writtenFlagKey(map) {
+    if (SPELLED_SPOILER.has(map)) return SPOILER;
+    return isMap(map) && Object.hasOwn(map, SECRET) ? SECRET : SPOILER;
+}
+
 /**
  * A flag map with its scalar `spoiler` key read as `secret`, in the position
  * the key was written in.
@@ -119,6 +134,7 @@ function normalizeFlag(value) {
             if (!Object.hasOwn(out, SECRET)) out[SECRET] = flag;
         } else out[key] = entry;
     }
+    SPELLED_SPOILER.add(out);
     return out;
 }
 

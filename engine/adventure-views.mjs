@@ -62,6 +62,7 @@
  */
 
 import { isAddressTuple, parseAddress, readRef, renderAddress } from "./address.mjs";
+import { addressSuffixes } from "./address-render.mjs";
 import { hasSceneMinutes, scenarioMinutes, sessionBudget } from "./adventure-budget.mjs";
 import { MAX_NESTING } from "./adventure-limits.mjs";
 import { DEFAULT_ADVENTURE_TERMS } from "./adventure-terms.mjs";
@@ -135,7 +136,8 @@ export function plainText(text) {
  * @returns {string} Plain Markdown text, or `""`.
  */
 function writtenRef(ref) {
-    if (isAddressTuple(ref)) return plainText(`${ref.type}-${ref.shortcode}`);
+    // The second written suffix is the `type-shortcode` form.
+    if (isAddressTuple(ref)) return plainText(addressSuffixes(ref)[1]);
     return typeof ref === "string" ? plainText(ref) : "";
 }
 
