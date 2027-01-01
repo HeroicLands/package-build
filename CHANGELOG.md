@@ -1,5 +1,25 @@
 # @heroiclands/package-build
 
+## 26.0.6
+
+**Content and notes**
+
+- A GM note carries the `gm` tag, and the secret marks have the spoiler spellings `:::spoiler`, `.spoiler` and `spoiler: true`.
+- `package-build content migrate spoiler` rewrites `:::secret`, `.secret` and `secret: true` to the `spoiler` spelling, proves each note before writing it, and counts without writing under `--check`.
+- Every spoiler mark accepts a `spoiler` spelling beside its `secret` one: `:::spoiler`, the class `.spoiler`, and the key `spoiler: true`.
+- A note renders the same Foundry packs, website pages, book source and SQL rows whichever spelling it uses.
+- `content.deprecated-spoiler-spelling` warns once per note with the number of marks written in the `secret` spelling, and never fails a build.
+- `frontmatter.spoiler-key-conflict` is an error for a map that states `secret` and `spoiler` with different values.
+- Diagnostic rule descriptions, engine messages and the GM banner say spoiler, spoiler-free view and full view where they said secret, public output and private output.
+- The documentation explains secret blocks, the `gm` tag, `secret: true` and the audience rule as spoiler marks: a courtesy to readers who want to be surprised, never a restriction on anyone. The syntax is unchanged.
+- The V16 variety rule counts a middle scene with no `session` in session 1 when the adventure plans one session, the same way the time budget does.
+
+**Rendering and sites**
+
+- A page's Related card lists the notes its front matter names, such as `data.subjects`, `data.species`, `data.culture` and `data.parents`, and the named page lists the naming note as a backlink.
+- A reference the body already links, or that a generated section already lists on the same page, is not listed twice.
+- A reference the page's public front matter withholds adds nothing: a private reference, a secret membership and the social ties to it, and a scenario entry players do not see.
+
 ## 26.0.5
 
 bump
