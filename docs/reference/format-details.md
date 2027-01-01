@@ -2034,9 +2034,9 @@ carries its pipe like every other link.
 
 #### References to secret subjects
 
-Use `[[doc-divineactn|The Truth of Divine Action]]` for an indexed subject, including a GM-tagged note. The reference is an ordinary visible link. An anchor inside a secret section or span conceals its reference, including a same-note anchor; linking to the whole note does not inherit a section's secrecy.
+Use `[[doc-divineactn|The Truth of Divine Action]]` for an indexed subject, including a GM-tagged note. The reference is an ordinary visible link. An anchor inside a secret section or span marks its reference as a spoiler, including a same-note anchor; linking to the whole note does not inherit a section's secrecy.
 
-The website renders a show/hide spoiler for a secret anchor. Foundry renders a CSS-redacted inline spoiler revealed on hover or keyboard focus; a withheld page's ownership governs access. The book prints references normally. An immediately following `.show` attribute reveals an automatically concealed reference on the website and in Foundry, without changing the destination's ownership. `[text]{.secret}` marks the text itself independently of any destination. See [inline spans](#inline-spans).
+The website renders a show/hide spoiler for a secret anchor. Foundry renders a CSS-redacted inline spoiler revealed on hover or keyboard focus; a withheld page's ownership governs access. The book prints references normally. An immediately following `.show` attribute opens an automatically marked reference on the website and in Foundry, without changing the destination's ownership. `[text]{.secret}` marks the text itself independently of any destination. See [inline spans](#inline-spans).
 
 #### Marking names in prose
 
@@ -3561,11 +3561,11 @@ after it are visible to the GM alone.
 | Website | The heading and everything under it sit inside the expandable `<details>` a `:::secret` block renders as          |
 | Book    | The heading and everything under it are set in the labelled block a `:::secret` is set in                         |
 
-**On the website this is a spoiler and not access control.** The withheld
+**On the website this is a spoiler and not access control.** The marked
 section is in the published page, so a reader who opens the element or reads the
 source reads it — exactly as a `:::secret` block is. Foundry is the only surface
-that withholds anything from anybody. Write nothing in a `.secret` section that
-would matter if a player read it on the web.
+that sets default page ownership. Anyone may read a `.secret` section; the mark
+only spares a reader who wants to be surprised.
 
 A `:::secret` block inside a withheld section is legal and renders as it does
 anywhere else. `.secret` on a heading that opens **no** page covers no page, so
@@ -4139,7 +4139,7 @@ The culture of a note, in order:
    nothing.
 
 Public output resolves this culture using public relationships: a secret seat or
-government does not contribute, nor does a GM-only note. A private output can
+government does not contribute, nor does a spoiler note. A private output can
 use those relationships. An explicitly stated culture remains public.
 
 A `being`, a `doc/settingguide`, a `doc/racialguide` and a `doc/chargen` use the value they state.
@@ -4510,7 +4510,7 @@ The harbor master is working for the smugglers.
 
 A secret block can contain alerts and general divs. It cannot contain another secret block. A heading that starts its own journal page cannot split a secret block or general div; use a lower heading without an anchor within the section.
 
-Foundry renders a secret section; the website renders an expandable spoiler, and the book renders a labeled box. An untitled secret takes its normal default title, and a Foundry secret without an id receives an id derived from its body. The presentation does not make published HTML private: deliberately inspecting generated source can reveal its content. Use YAML comments for information that must never be published.
+Foundry renders a secret section; the website renders an expandable spoiler, and the book renders a labeled box. An untitled secret takes its normal default title, and a Foundry secret without an id receives an id derived from its body. The presentation does not remove the text from the published HTML: anyone who inspects the generated source reads it. Use YAML comments for information that must never be published.
 
 #### Actors
 
@@ -4718,7 +4718,7 @@ The build appends sections to the end of a note's body that list the events conc
 - **Every view's first column is When**, every row's date written in [the calendar of the page showing the view](#a-notes-calendar), whichever note owns the event, so one table reads in one count. The fence reads `whenIn['<calendar Address>']` for that calendar; on a page with no calendar it reads `whenText`, each date in its owning note's calendar. An event whose date does not resolve shows the text its note wrote.
 - **Felt here names each affected visible place beside its account.** Each entry reads `Place name: effect`, and entries are joined by a semicolon and a space. Entries stay in the order the event states them. A published place is linked, a stub is named in plain text, and an unavailable place is omitted. Empty accounts are omitted.
 
-  For example, an event affects the region Vale and two places below it: Mill and the GM-only Hollow. Its reach entries, in order, describe a road closing in Vale, a bridge flooding in Mill and a gate opening in Hollow. The chronology on Vale shows:
+  For example, an event affects the region Vale and two places below it: Mill and the spoiler-tagged Hollow. Its reach entries, in order, describe a road closing in Vale, a bridge flooding in Mill and a gate opening in Hollow. The chronology on Vale shows:
 
   | Audience | Felt here                                                              |
   | -------- | ---------------------------------------------------------------------- |
@@ -10181,8 +10181,8 @@ the adventure's question.
 notes, gmnotes, visibility, objectives, rewards, prerequisites}` and states a
 `name` or a `ref`. `notes` follow the objective's `visibility`, and `gmnotes`
 are for the GM alone. `visibility` is a list of slugs, each naming a class of
-players, with `player` for any player; empty or absent, only the GM sees the
-objective. `objectives` nests sub-objectives in the same shape to eight levels,
+players, with `player` for any player; empty or absent, the objective is a spoiler and only the GM sees it in the
+default view. `objectives` nests sub-objectives in the same shape to eight levels,
 and a deeper list is an error at that list. An objective's `id`, and the ids
 of its rewards and prerequisites, join the note's one namespace. Whether an
 objective is achieved is kept in the virtual tabletop, not the note. Every

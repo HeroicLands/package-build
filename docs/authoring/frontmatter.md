@@ -280,7 +280,9 @@ ORDER BY nameSort
 ```
 ````
 
-Use `tags: [gm]` for a note intended for the GM. The website publishes the note with an automatic spoiler banner. Foundry puts its documents in their ordinary packs with default ownership set to the GM alone; an explicitly declared private pack remains available. The main book excludes GM notes; an optional [GM companion](../guides/book.md) prints the matching notes. A GM note cannot contain secret blocks, secret sections, or inline `.secret` spans; the whole note is already marked. Frontmatter references marked `secret: true` are separate and remain available. GM identities appear in the published dependency index, and references to them use ordinary links. See [references to secret subjects](links-and-markup.md#references-to-secret-subjects).
+The secret marks are spoiler marks. A secret block, section or span, the `gm` tag, `secret: true` and an audience that is not the public mark content that a reader who wants to be surprised should skip, like the spoiler warning on a review site. They never restrict anyone: the repositories are public, anyone can read any note, and anyone can be a Game Master. The reader chooses. Each surface marks the content in its own way. A secret block is an expandable spoiler on the website, a secret section in Foundry and a labelled box in the book. A `gm`-tagged note is published on the website with a banner saying it holds spoilers, its Foundry documents take default ownership set to the Game Master, and the main book omits it. An untagged adventure shows players only its Player objectives list; its other objectives are spoilers left out of those views. Anyone who opens the element or reads the source reads the marked content.
+
+Use `tags: [gm]` for a spoiler note, one intended for the GM. The website publishes the note with an automatic spoiler banner. Foundry puts its documents in their ordinary packs with default ownership set to the GM alone; an explicitly declared private pack remains available. The main book excludes GM notes; an optional [GM companion](../guides/book.md) prints the matching notes. A GM note cannot contain secret blocks, secret sections, or inline `.secret` spans; the whole note is already marked. Frontmatter references marked `secret: true` are separate and remain available. GM identities appear in the published dependency index, and references to them use ordinary links. See [references to secret subjects](links-and-markup.md#references-to-secret-subjects).
 
 The formatter keeps a collection on one line when the full line is under 100 characters. Longer collections use full YAML block form. Run `package-build format --write` to apply key order and collection formatting.
 
@@ -304,7 +306,7 @@ state a rank from the body's ladder, such as
 ladder standing. Empty memberships and unknown offices are errors. A ranked
 officeholder states both values, such as `{ rank: 1, office: Chancellor }`.
 
-A membership only the GM should see is marked `secret: true`, as in
+A membership that is a spoiler for players is marked `secret: true`, as in
 `affiliation-nightcourt: { rank: 3, secret: true }`. The infobox, the body's
 office-holder list, the public index and the public compendium leave the entry
 out, and the GM's surfaces keep it. Do not name the body elsewhere in the
@@ -515,8 +517,8 @@ figure from that index. Public expressions and SQL use
 `data.population.actual` in a private context. A Foundry compile with differing
 figures provides a small GM population entry in a compiled, system-neutral
 JournalEntry pack. When there is no private pack, the entry uses a secret section
-in an ordinary pack. The section hides the facts in a player's normal view but
-does not restrict access to the raw entry; a private pack restricts access to GMs.
+in an ordinary pack. The section keeps the facts out of a player's default view but
+does not restrict access to the raw entry; a private pack sets its default ownership to GMs.
 An absent or ambiguous destination stops the compile before
 writing. The entry contains the actual and apparent figures; an existing private or GM-tagged entry that
 already provides them needs no duplicate.
@@ -589,7 +591,7 @@ data:
 
 Public typed Address fields may name GM-tagged notes. The secret reference form marks a government, seat, home, settlement location, or skill separately; memberships use their own documented `secret: true` standing. Parent references use ordinary Addresses.
 
-A place can conceal its government with `government: {ref: affiliation-council, secret: true}`. An affiliation can conceal its seat with `seat: {ref: place-vale, secret: true}`. A being can write `homes: [{ref: place-vale, secret: true}]`, and a settlement row can write `location: {ref: place-vale, secret: true}`. A skill model in `sohl.items` or `hm3.items` can use `model: {ref: skill-language, secret: true}`; an affiliation can put the same wrapper in `sohl.system.commonSkills` or `sohl.commonSkills`. Use the ordinary Address form for a public relationship. The map takes exactly `ref` and `secret`: the reference must resolve to the field's accepted note type and the marker must be the boolean `true`.
+A place can mark its government as a spoiler with `government: {ref: affiliation-council, secret: true}`. An affiliation can mark its seat as a spoiler with `seat: {ref: place-vale, secret: true}`. A being can write `homes: [{ref: place-vale, secret: true}]`, and a settlement row can write `location: {ref: place-vale, secret: true}`. A skill model in `sohl.items` or `hm3.items` can use `model: {ref: skill-language, secret: true}`; an affiliation can put the same wrapper in `sohl.system.commonSkills` or `sohl.commonSkills`. Use the ordinary Address form for a public relationship. The map takes exactly `ref` and `secret`: the reference must resolve to the field's accepted note type and the marker must be the boolean `true`.
 
 Public metadata, SQL, infoboxes and generated relationship lists omit the secret field. A district inherits its parent's secrecy marker with its government. This does not mean anarchy, change any population, or remove the actual reference from local validation and calculation. Private infoboxes show actual linked references, and a private SoHL affiliation Item stores the seat's place shortcode.
 

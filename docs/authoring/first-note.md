@@ -48,7 +48,7 @@ Mark another subject's name with a link or a `.name` span; its first use in
 the page is bold when it renders. Keep a note's own
 subject in plain text. Link indexed subjects even when they are private: the destination's
 audience automatically makes the whole reference a spoiler. Add `.show` only
-to intentionally reveal the reference; it grants no access to the destination.
+to open the reference deliberately; the mark restricts no one, and `.show` only changes how the reference is presented.
 For an unwritten subject, use a typed span such as
 `[Aldric Venn]{.name data-type="being/npc"}`. The
 [links and markup guide](links-and-markup.md#marking-names-in-prose) covers

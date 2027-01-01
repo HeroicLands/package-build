@@ -24,11 +24,11 @@ An Address identifies a subject by package, system, type, and shortcode. It is i
 
 The content index uses JSON Lines. A record can retain the note's full frontmatter, anchors, and outgoing links, and streams without loading one giant JSON array. It is derived, disposable, and stable for a fixed source tree and toolchain version. SQL queries and editor navigation read that index rather than guessing from filenames.
 
-## Reference presentation and access
+## Reference presentation and spoilers
 
-An indexed subject has one ordinary wikilink syntax. Links to GM-tagged notes are visible, and the website marks those notes with a GM banner. A link to a secret anchor is concealed; `.show` reveals that reference. An authored `.secret` span marks its text independently.
+An indexed subject has one ordinary wikilink syntax. Links to GM-tagged notes are visible, and the website marks those notes with a GM banner. A link to a secret anchor is marked as a spoiler; `.show` opens that reference. An authored `.secret` span marks its text independently.
 
-Published metadata and website SQL include GM-tagged notes; player Foundry journals and the main book omit their rows. Foundry's document and page ownership govern access. The main book omits GM-tagged notes, and an optional [GM companion](guides/book.md) prints the matching notes. References to notes in the other volume print as text. A reference to a published GM page outside both books links to the website; unavailable references print as text. Website spoiler controls are presentation, and their contents remain readable in HTML source. See the [authoring contract](authoring/links-and-markup.md#references-to-secret-subjects) for syntax and surface presentation.
+Published metadata and website SQL include GM-tagged notes; player Foundry journals and the main book omit their rows. Foundry's document and page ownership set who sees a page by default. The main book omits GM-tagged notes, and an optional [GM companion](guides/book.md) prints the matching notes. References to notes in the other volume print as text. A reference to a published GM page outside both books links to the website; unavailable references print as text. Website spoiler controls are presentation, and their contents remain readable in HTML source. See the [authoring contract](authoring/links-and-markup.md#references-to-secret-subjects) for syntax and surface presentation.
 
 ## Build boundaries
 

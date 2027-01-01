@@ -67,7 +67,7 @@ data:
       role: adventure
       # What the adventure is for, as a quest log lists it. The first objective names the
       # adventure's question. visibility lists who sees an objective besides the GM:
-      # player is any player, other words are classes of players; empty or absent, GM only.
+      # player is any player, other words are classes of players; empty or absent, a spoiler for the GM alone.
       # notes follow the visibility; gmnotes are for the GM alone. Achieving one is the GM's call.
       objectives:
         - { name: Will the heroes ...?, visibility: [player] }
@@ -215,7 +215,7 @@ How to use this template
 - Fill in the front matter first. It holds the structure. The body holds the words.
 - Keep the draft tag while the adventure has holes. Track a problem in the issue tracker, or write it in the prose where the GM must know of it.
 - For each section you use, the second-level heading, the ID formats and the field labels shown here are recommended. The report and the GM find each part by them, and nothing breaks when one differs. Any field may be deleted.
-- Everything is for the GM only, except plain blockquotes, which are player-facing. An alert (> [!TIP], > [!WARNING], > [!IMPORTANT], > [!NOTE]) speaks to the GM.
+- Everything is a spoiler for players, except plain blockquotes, which are player-facing. An alert (> [!TIP], > [!WARNING], > [!IMPORTANT], > [!NOTE]) speaks to the GM.
 - The page title comes from name.full, so the body opens at At a glance.
 - Follow the package's own rules for names, links and prose.
 - Each scene card has the fields its role suggests, as the guide's Fields by scene role table sets out. Delete a field you do not use.

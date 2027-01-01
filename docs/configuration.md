@@ -1462,8 +1462,8 @@ when settlement rows differ.
 Notes that get the entry share one compiled, system-neutral JournalEntry
 destination. A private pack is preferred. When no private pack exists, an
 ordinary pack holds the facts inside a Foundry secret section. The secret
-section hides the facts in a player's normal view but does not restrict access
-to the raw entry; a private pack restricts access to GMs. The destination
+section keeps the facts out of a player's default view but does not restrict access
+to the raw entry; a private pack sets its default ownership to GMs. The destination
 is the JournalEntry default when eligible, or the sole eligible pack. An absent
 or ambiguous destination stops the compile before writing:
 

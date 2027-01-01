@@ -34,13 +34,13 @@ Use an ordinary wikilink for an indexed subject, including a GM-tagged note. The
 [[doc-divineactn|The Truth of Divine Action]]
 ```
 
-A reference to a GM note is an ordinary visible link. A reference to an anchor inside a secret section or span is concealed as a spoiler, including a same-note `[[#anchor|label]]`. Linking to the whole note does not inherit a section's secrecy.
+A reference to a GM note is an ordinary visible link. A reference to an anchor inside a secret section or span is marked as a spoiler, including a same-note `[[#anchor|label]]`. Linking to the whole note does not inherit a section's secrecy.
 
 In a book and its GM companion, a reference to a note printed in the other volume prints as text.
 
 | Surface | Reference to a secret anchor                                                                                                      |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Website | An inline show/hide control conceals its label.                                                                                   |
+| Website | An inline show/hide control covers its label.                                                                                     |
 | Foundry | A CSS-redacted inline spoiler reveals the reference on hover or keyboard focus. Page ownership governs access to a withheld page. |
 | Book    | The reference prints normally.                                                                                                    |
 
@@ -241,7 +241,7 @@ The contraband is behind the false wall.
 
 The section runs from that heading to the next heading that opens a page. In Foundry the page is the GM's alone. On the website and in the book the section sits inside the same expandable spoiler and the same labelled block a `:::secret` block gets. The heading keeps its id, so `[[lore-inn#cellar|the cellar]]` still resolves to it.
 
-**On the website this is a spoiler, not access control.** The withheld section is in the published page, so anyone who opens the element or reads the page source reads it. Foundry is the only surface that withholds anything. Write nothing in a `.secret` section that would matter if a player read it on the web.
+**On the website this is a spoiler, not access control.** The marked section is in the published page, so anyone who opens the element or reads the page source reads it. Foundry is the only surface that sets default page ownership. Anyone may read a `.secret` section; the mark only spares a reader who wants to be surprised.
 
 A captioned item inside the section is withheld with it: in Foundry the item's own page, and the page that resumes the section after it, are the GM's alone. A `:::secret` block inside the section is legal and renders as it does anywhere else. `.secret` on a heading that opens no page — a lower-level heading with no anchor — covers no page, and is reported at its own line: give that heading an anchor, or raise it to the top level.
 
@@ -441,7 +441,7 @@ Hidden information.
 
 A secret block can contain alerts and general divs. It cannot contain another secret block. A heading that starts its own journal page cannot split a secret block or general div; use a lower heading without an anchor within the section.
 
-Foundry renders a secret section; the website renders an expandable spoiler, and the book renders a labeled box. An untitled secret takes its normal default title, and a Foundry secret without an id receives an id derived from its body. The presentation does not make published HTML private: deliberately inspecting generated source can reveal its content. Use YAML comments for information that must never be published.
+Foundry renders a secret section; the website renders an expandable spoiler, and the book renders a labeled box. An untitled secret takes its normal default title, and a Foundry secret without an id receives an id derived from its body. The presentation does not remove the text from the published HTML: anyone who inspects the generated source reads it. Use YAML comments for information that must never be published.
 
 ### Verse
 

@@ -48,7 +48,7 @@ An id is unique among every id the note's front matter and body declare. The rep
 - `name` is the objective in a few words, such as "Learn who cut the count".
 - `notes` say more, and whoever sees the objective sees them.
 - `gmnotes` are for the GM alone.
-- `visibility` lists who sees the objective besides the GM. Each word is a slug naming a class of players, such as an archetype, and `player` means any player. An empty or missing `visibility` keeps the objective for the GM alone.
+- `visibility` lists who sees the objective besides the GM; the players' default view omits every other objective as a spoiler. Each word is a slug naming a class of players, such as an archetype, and `player` means any player. An empty or missing `visibility` makes the objective a spoiler objective, for the GM alone in the default view.
 - `objectives` holds sub-objectives in the same shape, up to eight levels deep.
 - `rewards` are given when the objective is achieved, and `prerequisites` say what it is built on, both in the shape of a scene's.
 
@@ -56,7 +56,7 @@ An objective needs a `name` or a `ref`. Whether an objective is achieved is the 
 
 **What players see.** Players see objectives according to their visibility, and the notes that rewards point at. Everything else in the adventure is GM-facing, and the GM decides what to reveal. A reward that players should read names a handout or item note in its `ref`, or the GM tells them.
 
-**Visibility.** Everything in an adventure file is for the GM only, with one exception. Text in a plain blockquote (a line starting with `>`) is player-facing. The GM may read or paraphrase it when the moment arrives. An alert, a blockquote that opens with a marker such as `> [!TIP]`, is a note to the GM and is not player-facing. The `gm` tag on the note is what marks it as GM material on the site and in the book, so the note needs no hidden sections.
+**Visibility.** The visibility tiers are spoiler tiers: they mark what a reader who wants to be surprised should skip, and restrict no one, since anyone may read an adventure file and anyone may be the GM. Everything in an adventure file is a spoiler for players, with one exception. Text in a plain blockquote (a line starting with `>`) is player-facing. The GM may read or paraphrase it when the moment arrives. An alert, a blockquote that opens with a marker such as `> [!TIP]`, is a note to the GM and is not player-facing. The `gm` tag on the note is what marks it as a spoiler note on the site and in the book, so the note needs no secret sections.
 
 **Structure and words.** Front matter holds the structure: IDs, kinds, links, counts and minutes. The body holds the words. Tools read the structure from front matter only, so anything that must be searched, checked or turned into structured data has a front-matter field. Where a fact appears in both, front matter is authoritative.
 
@@ -411,14 +411,14 @@ The **Needs.** line names the scenes that give what a prerequisite names. For a 
 
 A `ref` naming a note that the output publishes prints as a link with the note's name. Any other `ref` prints as the entry's words. A `#id` prints as the id and the words of the entry it names. The id is a link when the body carries the matching anchor outside a secret section: a card heading written as `### R1 · The truth {#R1}`, or a span such as `[the seal]{#seal}`. Otherwise the id prints as text, since an id in the front matter puts no anchor in the page.
 
-Every view is for the GM, except **Player objectives**. That list shows each objective whose `visibility` holds `player`, with its `name` and `notes`. An objective without a `name` shows the note its `ref` names. A player objective that names a GM-only objective by `#id` is left out of the list, its `notes` included. The list never shows `gmnotes`. When the body has no Player objectives heading, the list opens a page of its own in the Foundry journal, which the GM can show to the players. A handout is its own note, which the players read.
+Every view is for the GM, except **Player objectives**. That list shows each objective whose `visibility` holds `player`, with its `name` and `notes`. An objective without a `name` shows the note its `ref` names. A player objective that names a spoiler objective by `#id` is left out of the list, its `notes` included. The list never shows `gmnotes`. When the body has no Player objectives heading, the list opens a page of its own in the Foundry journal, which the GM can show to the players. A handout is its own note, which the players read.
 
-An adventure tagged `gm` is published only to the GM's outputs, and it gets every view. An adventure without the tag is published to players: on the website, in the Foundry journal and in the book. Such an adventure gets only the Player objectives list, so no GM view reaches a player. Tag an adventure `gm` to give it the GM views.
+An adventure tagged `gm` is a spoiler note: the website publishes it behind a spoiler banner, its Foundry documents default to GM-only ownership, the main book omits it and the GM companion prints it. It gets every view. An adventure without the tag is published to players: on the website, in the Foundry journal and in the book. Such an adventure gets only the Player objectives list, so no GM view reaches a player by default. Tag an adventure `gm` to give it the GM views.
 
 The SQL tables and the page's front matter treat an adventure without the tag the same way. They leave these parts of its scenes out:
 
-- Every `gmnotes`, and every objective whose `visibility` does not hold `player`. A player objective inside a hidden objective takes the hidden objective's place.
-- A player objective with no `name` whose `ref` is a `#id` naming a hidden entry. The Player objectives list leaves it out too.
+- Every `gmnotes`, and every objective whose `visibility` does not hold `player`. A player objective inside a spoiler objective takes the spoiler objective's place.
+- A player objective with no `name` whose `ref` is a `#id` naming a spoiler entry. The Player objectives list leaves it out too.
 - Every obstacle of kind `twist`.
 - The GM-facing keys: the `text` and `condition` of a reward, prerequisite or obstacle, an obstacle's `without` and `odds`, a clock step's `event` and a map's `text`.
 - Every reward or prerequisite whose `ref` is a `#id` naming an entry left out.

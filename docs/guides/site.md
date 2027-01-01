@@ -188,7 +188,7 @@ nothing:
 - Art, folder and event Addresses, and `data.seeAlso`, which has its own list,
   add nothing.
 
-A GM-tagged note has a banner identifying it as Game-Master material. Links to the note are ordinary visible links. A wikilink to a secret heading conceals the reference in an inline show/hide spoiler; `.show` reveals that reference without changing page ownership. Spoiler text remains readable in the generated HTML. See [secret references](../authoring/links-and-markup.md#references-to-secret-subjects).
+A GM-tagged note (a spoiler note) has a banner marking it as Game-Master material that may spoil the game. Links to the note are ordinary visible links. A wikilink to a secret heading (a spoiler heading) marks the reference as a spoiler in an inline show/hide control; `.show` opens that reference without changing page ownership. Spoiler text remains readable in the generated HTML. See [secret references](../authoring/links-and-markup.md#references-to-secret-subjects).
 
 What lies within a place, who governs it, what an affiliation governs, the
 works naming a note and the map from a place reach the page as
