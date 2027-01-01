@@ -14,7 +14,7 @@ import {
     mapping,
 } from "../ci/real-map-adapter-probe.mjs";
 
-const url = "https://git.pupluppy.org/attachments/12345678-1234-1234-1234-123456789abc";
+const url = "https://git.pupluppy.internal/attachments/12345678-1234-1234-1234-123456789abc";
 const response = (body: string, options: any = {}) => new Response(body, options);
 
 it("accepts only bounded same-forge attachments with their pinned bytes", async () => {
@@ -34,10 +34,10 @@ it("accepts only bounded same-forge attachments with their pinned bytes", async 
     expect(options.redirect).toBe("error");
     expect(options.credentials).toBe("omit");
     for (const bad of [
-        "http://git.pupluppy.org/attachments/12345678-1234-1234-1234-123456789abc",
+        "http://git.pupluppy.internal/attachments/12345678-1234-1234-1234-123456789abc",
         "https://evil.test/attachments/12345678-1234-1234-1234-123456789abc",
         url + "?redirect=x",
-        "https://git.pupluppy.org/other/12345678-1234-1234-1234-123456789abc",
+        "https://git.pupluppy.internal/other/12345678-1234-1234-1234-123456789abc",
     ])
         await expect(fetchPinnedAttachment(bad, spec, "test-token", fetcher)).rejects.toThrow(
             /URL/,

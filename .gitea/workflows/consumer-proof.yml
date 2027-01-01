@@ -60,7 +60,7 @@ jobs:
         runs-on: ubuntu-vm
         timeout-minutes: 60
         container:
-            image: git.pupluppy.org/heroiclands/ci-job@sha256:e07e93044b9bd0c49ff8dc51fc9f21772bf1d42e889b211663f3a51514ab85e5
+            image: git.pupluppy.internal/heroiclands/ci-job@sha256:e07e93044b9bd0c49ff8dc51fc9f21772bf1d42e889b211663f3a51514ab85e5
             options: --memory=2g --memory-swap=2g
         env:
             CONSUMER_PROOF: kethira
@@ -68,7 +68,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   persist-credentials: false
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
@@ -98,7 +98,7 @@ jobs:
             - name: Check out the consumer
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   persist-credentials: false
                   repository: HeroicLands/sohl-kethira-basic
                   ref: ${{ env.CONSUMER_SHA }}
@@ -123,7 +123,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   persist-credentials: false
             - name: Verify the full compile memory profile
               run: bash ci/consumer-proof-memory.sh before
@@ -153,7 +153,7 @@ jobs:
             - name: Check out the consumer
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   persist-credentials: false
                   repository: HeroicLands/thalorna
                   ref: ${{ env.CONSUMER_SHA }}
@@ -188,7 +188,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   persist-credentials: false
             - name: Verify the full compile memory profile
               run: bash ci/consumer-proof-memory.sh before
@@ -221,7 +221,7 @@ jobs:
             - name: Check out the exact Thalorna source
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   persist-credentials: false
                   repository: HeroicLands/thalorna
                   ref: ${{ env.CONSUMER_SHA }}
@@ -262,7 +262,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   persist-credentials: false
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
@@ -316,7 +316,7 @@ jobs:
             - name: Check out the exact Thalorna source
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   persist-credentials: false
                   repository: HeroicLands/thalorna
                   ref: ${{ env.CONSUMER_SHA }}
@@ -339,7 +339,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   persist-credentials: false
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
@@ -387,7 +387,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   persist-credentials: false
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
@@ -423,7 +423,7 @@ jobs:
             - name: Check out the exact Thalorna source
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   persist-credentials: false
                   repository: HeroicLands/thalorna
                   ref: ${{ env.CONSUMER_SHA }}
@@ -453,7 +453,7 @@ jobs:
         runs-on: ubuntu-vm
         timeout-minutes: 60
         container:
-            image: git.pupluppy.org/heroiclands/ci-job@sha256:e07e93044b9bd0c49ff8dc51fc9f21772bf1d42e889b211663f3a51514ab85e5
+            image: git.pupluppy.internal/heroiclands/ci-job@sha256:e07e93044b9bd0c49ff8dc51fc9f21772bf1d42e889b211663f3a51514ab85e5
             options: --memory=2g --memory-swap=2g
         env:
             CANDIDATE_SHA: ${{ github.event.inputs.candidate_sha }}
@@ -468,7 +468,7 @@ jobs:
                   printf '%s\n' 'Checkout and Node setup' > "$SOHL_INFO_RECEIPT/setup.log"
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   persist-credentials: false
                   ref: ${{ github.event.inputs.candidate_sha }}
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -507,7 +507,7 @@ jobs:
                   (
                   git init -q "$SOHL_INFO_SOURCE"
                   auth=$(printf 'x-access-token:%s' "$FORGE_TOKEN" | base64 -w0)
-                  git -C "$SOHL_INFO_SOURCE" -c http.extraHeader="Authorization: basic $auth" fetch -q --depth=1 https://git.pupluppy.org/HeroicLands/Song-of-Heroic-Lands-FoundryVTT.git a6e2bb46bf24a8a7089ff4f4cf295e4d3f4817ba
+                  git -C "$SOHL_INFO_SOURCE" -c http.extraHeader="Authorization: basic $auth" fetch -q --depth=1 https://git.pupluppy.internal/HeroicLands/Song-of-Heroic-Lands-FoundryVTT.git a6e2bb46bf24a8a7089ff4f4cf295e4d3f4817ba
                   git -C "$SOHL_INFO_SOURCE" checkout -q --detach FETCH_HEAD
                   test "$(git -C "$SOHL_INFO_SOURCE" rev-parse HEAD)" = a6e2bb46bf24a8a7089ff4f4cf295e4d3f4817ba
                   git -C "$SOHL_INFO_SOURCE" diff --quiet HEAD --

@@ -34,7 +34,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
             - name: Canonical git hooks
               uses: HeroicLands/.github/actions/githooks@028cfaa520b588cae334f046d3530947a499fae3
             # Wants a checkout and nothing else, so it runs before the install
@@ -159,7 +159,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version: ${{ vars.CI_NODE_VERSION || '24' }}
@@ -253,7 +253,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
             - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version: ${{ vars.CI_NODE_VERSION || '24' }}

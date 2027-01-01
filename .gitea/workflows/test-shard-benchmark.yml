@@ -39,14 +39,14 @@ jobs:
             - name: Check out the benchmark harness
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   ref: ${{ github.sha }}
                   path: harness
                   persist-credentials: false
             - name: Check out the candidate
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   ref: ${{ github.event.inputs.candidate_sha }}
                   path: candidate
                   persist-credentials: false
@@ -81,14 +81,14 @@ jobs:
             - name: Check out the benchmark harness
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   ref: ${{ github.sha }}
                   path: harness
                   persist-credentials: false
             - name: Check out the candidate
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
               with:
-                  github-server-url: https://git.pupluppy.org
+                  github-server-url: https://git.pupluppy.internal
                   ref: ${{ github.event.inputs.candidate_sha }}
                   path: candidate
                   persist-credentials: false

@@ -91,7 +91,7 @@ export async function fetchPinnedAttachment(input, spec, token, fetchImpl = fetc
     }
     if (
         url.protocol !== "https:" ||
-        url.hostname !== "git.pupluppy.org" ||
+        url.hostname !== "git.pupluppy.internal" ||
         url.port ||
         url.username ||
         url.password ||

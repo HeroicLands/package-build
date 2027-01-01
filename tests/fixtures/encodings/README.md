@@ -1,7 +1,7 @@
 # Published encoding fixtures
 
 The JSON definitions and conformance vectors are published encoding files from
-[HeroicLands/fonts](https://git.pupluppy.org/HeroicLands/fonts), commit
+[HeroicLands/fonts](https://git.pupluppy.internal/HeroicLands/fonts), commit
 `90398d78194dd500140a54826c29ae1e440c513a`. Their source-byte hashes are in
 `SOURCE-SHA256SUMS`; fixture layout follows the package formatter. The files
 carry the accompanying SIL Open Font License in [LICENSE](LICENSE).
