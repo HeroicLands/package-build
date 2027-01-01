@@ -49,6 +49,8 @@ The warning `content.deprecated-spoiler-spelling` counts the marks a note
 writes in the `secret` spelling, once per note. The error
 `frontmatter.spoiler-key-conflict` reports a map that states `secret` and
 `spoiler` with different values.
+`package-build content migrate spoiler` rewrites the blocks, classes and flags
+to the `spoiler` spelling.
 
 - `actor.item-model-documentation-unpublished`
 - `actor.item-model-unresolved`
@@ -1329,6 +1331,9 @@ writes in the `secret` spelling, once per note. The error
 | `metre.beats-invalid`                            | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A declared metre has one or more beats.                                                                                           |
 | `metre.name-charset`                             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A declared metre's name is lowercase letters, digits and hyphens.                                                                 |
 | `metre.name-duplicate`                           | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A declared metre's name is unique across the package.                                                                             |
+| `migrate.spoiler-proof`                          | `tooling`                                  | no       |                  | A note the spoiler migration rewrites differs only at the reported tokens and parses to the same marks.                           |
+| `migrate.spoiler-unplaced`                       | `tooling`                                  | no       |                  | Every `secret` spelling in a note sits where the spoiler migration can rewrite it.                                                |
+| `migrate.spoiler-unreadable`                     | `tooling`                                  | no       |                  | A note the spoiler migration reads has front matter that parses.                                                                  |
 | `movement.profiles-invalid`                      | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A note's `data.movementProfiles` lists movement records in the declared shape.                                                    |
 | `name.ref-data-type`                             | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A `.name` span with a `ref=` states no `data-type`.                                                                               |
 | `name.ref-invalid`                               | `index`, `sql`, `lint`, `links`, `compile` | yes      | note             | A `ref=` value is a note address or a page-local key.                                                                             |

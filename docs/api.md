@@ -4141,6 +4141,7 @@ one of them a status:
 | `engine/social-tie-terms`                 | internal  |
 | `engine/social-ties`                      | internal  |
 | `engine/spoiler-aliases`                  | internal  |
+| `engine/spoiler-migrate`                  | internal  |
 | `engine/spoiler-spellings`                | internal  |
 | `engine/sql-memory-limit`                 | internal  |
 | `engine/sql-tables`                       | internal  |

@@ -74,6 +74,8 @@ export function renderDiagnosticRules(registry) {
         "writes in the `secret` spelling, once per note. The error",
         "`frontmatter.spoiler-key-conflict` reports a map that states `secret` and",
         "`spoiler` with different values.",
+        "`package-build content migrate spoiler` rewrites the blocks, classes and flags",
+        "to the `spoiler` spelling.",
         "",
         ...[...REFERENCE_WARNING_RULES].sort().map((code) => `- \`${code}\``),
         "",

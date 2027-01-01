@@ -2368,6 +2368,56 @@ package-build content check --calendaria-version 1.4.2 --notes "assets/content/O
 
 `package-build content build`, `package-build release`.
 
+### `package-build content migrate spoiler [paths..]`
+
+**NAME**
+
+Rewrite spoiler marks from the `secret` spelling to the `spoiler` spelling.
+
+**SYNOPSIS**
+
+```text
+package-build content migrate spoiler [paths..] [--check]
+```
+
+**DESCRIPTION**
+
+The command rewrites each `:::secret` opener to `:::spoiler`, each `.secret`
+class on a div, a heading, a span or a wikilink to `.spoiler`, and each
+`secret` flag key in a reference, standing or item entry to `spoiler`. It
+changes one token at a time, and only where the engine's own readers find a
+mark, so prose, titles, quoted values, ids, shortcodes, paths and code
+examples stay as written. The `gm` tag and SQL stay as written too. Before a
+note is written, the command proves that its text differs only at the reported
+tokens and that its front matter, blocks, headings, spans, wikilinks and SQL
+read the same. A note whose proof fails stays as it was. A second run finds
+nothing to change. Each `secret` spelling the command cannot place is a
+`migrate.spoiler-unplaced` warning. Without paths, the command reads the
+content tree.
+
+**OPTIONS**
+
+| Option    | Type    | Default | Description                                           |
+| --------- | ------- | ------- | ----------------------------------------------------- |
+| `--check` | boolean | false   | Prove and count the rewrite without writing any file. |
+
+**EXIT STATUS**
+
+0 when every note is read and every rewrite is proved, including notes with
+unplaced spellings. 1 when a path does not exist, a note's front matter does
+not parse, or a proof fails.
+
+**EXAMPLES**
+
+```bash
+package-build content migrate spoiler --check
+package-build content migrate spoiler assets/content docs
+```
+
+**SEE ALSO**
+
+`package-build lint`, `package-build content check`.
+
 ### `package-build content run <targets..>`
 
 **NAME**

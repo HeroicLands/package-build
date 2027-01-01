@@ -21,6 +21,20 @@ export const TOOLING_CHECK_RULES = ownedBy(
                 "The format specification and the field declarations map a shared source to the same target.",
         },
         {
+            code: "migrate.spoiler-unreadable",
+            description: "A note the spoiler migration reads has front matter that parses.",
+        },
+        {
+            code: "migrate.spoiler-unplaced",
+            description:
+                "Every `secret` spelling in a note sits where the spoiler migration can rewrite it.",
+        },
+        {
+            code: "migrate.spoiler-proof",
+            description:
+                "A note the spoiler migration rewrites differs only at the reported tokens and parses to the same marks.",
+        },
+        {
             code: "config.asset-row-picture-root",
             stages: ["configuration"],
             description:

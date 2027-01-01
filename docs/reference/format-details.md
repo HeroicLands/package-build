@@ -4513,7 +4513,7 @@ A secret block can contain alerts and general divs. It cannot contain another se
 
 Foundry renders a secret section; the website renders an expandable spoiler, and the book renders a labeled box. An untitled secret takes its normal default title, and a Foundry secret without an id receives an id derived from its body. The presentation does not remove the text from the published HTML: anyone who inspects the generated source reads it. Use YAML comments for information that must never be published.
 
-**Older spellings.** `:::secret`, the class `.secret`, `secret: true` and the tag `gm` still work as deprecated aliases for the spoiler spellings. Each warns with `content.deprecated-spoiler-spelling`.
+**Older spellings.** `:::secret`, the class `.secret`, `secret: true` and the tag `gm` still work as deprecated aliases for the spoiler spellings. Each warns with `content.deprecated-spoiler-spelling`. `package-build content migrate spoiler` rewrites the blocks, classes and flags to the spoiler spellings.
 
 #### Actors
 

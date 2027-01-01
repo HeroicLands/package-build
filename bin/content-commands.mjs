@@ -38,6 +38,7 @@ import { isErrorFinding, referenceSeverity } from "../engine/reference-warnings.
 import { buildInfo, listInfoAssets } from "../engine/info-build.mjs";
 import { checkCommandDocumentation } from "../engine/command-documentation-check.mjs";
 import { settlementCommand } from "./settlement-command.mjs";
+import { migrateSpoilerFiles } from "../engine/spoiler-migrate.mjs";
 import crypto from "node:crypto";
 import fs from "fs";
 import path from "node:path";
@@ -1968,8 +1969,72 @@ function contentCommand() {
                 .command(withIndexPreflight(contentRunCommand()))
                 .command(contentBuildCommand())
                 .command(contentCheckCommand())
-                .demandCommand(1, "Choose content run, content build or content check."),
+                .command(contentMigrateCommand())
+                .demandCommand(
+                    1,
+                    "Choose content run, content build, content check or content migrate.",
+                ),
         handler: () => {},
+    };
+}
+
+/** `content migrate`: rewrites of authored source from one spelling to another. */
+function contentMigrateCommand() {
+    return {
+        command: "migrate",
+        describe: "Rewrite authored source from one spelling to another",
+        builder: (yargs) =>
+            yargs
+                .command(contentMigrateSpoilerCommand())
+                .demandCommand(1, "Choose content migrate spoiler."),
+        handler: () => {},
+    };
+}
+
+/**
+ * `content migrate spoiler`: the spoiler marks from the `secret` spelling to
+ * the `spoiler` spelling.
+ *
+ * @returns {object} The yargs command module.
+ */
+function contentMigrateSpoilerCommand() {
+    return {
+        command: "spoiler [paths..]",
+        describe: "Rewrite spoiler marks from the secret spelling to the spoiler spelling",
+        builder: (yargs) =>
+            yargs
+                .positional("paths", {
+                    describe: "Files or directories to rewrite. Defaults to the content tree.",
+                    type: "string",
+                })
+                .option("check", {
+                    type: "boolean",
+                    default: false,
+                    describe: "Prove and count the rewrite without writing any file",
+                }),
+        handler: (argv) => {
+            try {
+                const paths =
+                    argv.paths?.length ?
+                        argv.paths.map((entry) => path.resolve(entry))
+                    :   [loadPackConfig().paths.content];
+                const { files, changed, counts, findings } = migrateSpoilerFiles(paths, {
+                    check: argv.check,
+                });
+                for (const finding of findings) emitDiagnostic(finding);
+                const marks = Object.entries(counts)
+                    .map(([kind, count]) => `${kind} ${count}`)
+                    .join(", ");
+                log.info(
+                    `${argv.check ? "Would rewrite" : "Rewrote"} ${changed.length} of ${files} file(s).`,
+                );
+                log.info(`Marks: ${marks}.`);
+                if (findings.some((finding) => finding.severity === "error")) process.exitCode = 1;
+            } catch (err) {
+                reportFailure(err);
+                process.exitCode = 1;
+            }
+        },
     };
 }
 
