@@ -41,7 +41,7 @@ it("distinguishes missing and duplicate ladder levels", () => {
     );
 });
 
-it("keeps an office roster from revealing secret membership even under an exception", () => {
+it("keeps an office roster from showing spoiler membership even under an exception", () => {
     const address = "sample-sohl-affiliation-guild";
     const note = {
         file: "guild.md",
@@ -115,7 +115,7 @@ it("keeps an office roster from revealing secret membership even under an except
     );
 });
 
-it("refuses a public index and SQL database that expose a secret holder even with an exception", async () => {
+it("refuses a spoiler-free index and SQL database that list a spoiler holder even with an exception", async () => {
     const { serializeContentIndex } = await import("../engine/content-index.mjs");
     const { openNotesDatabase } = await import("../engine/sql-tables.mjs");
     const records = [
@@ -173,7 +173,7 @@ it("refuses a public index and SQL database that expose a secret holder even wit
     }
 });
 
-it("keeps a same-named holder from another package distinct from a secret member", async () => {
+it("keeps a same-named holder from another package distinct from a spoiler member", async () => {
     const { serializeContentIndex } = await import("../engine/content-index.mjs");
     const records = [
         {
@@ -202,7 +202,7 @@ it("keeps a same-named holder from another package distinct from a secret member
     expect(serializeContentIndex(records)).toContain("other-note-being-hero");
 });
 
-it("checks dependency rosters against local secret members before public SQL creation", async () => {
+it("checks dependency rosters against local spoiler members before spoiler-free SQL creation", async () => {
     const fs = await import("node:fs");
     const os = await import("node:os");
     const path = await import("node:path");
@@ -262,7 +262,7 @@ it("checks dependency rosters against local secret members before public SQL cre
     }
 });
 
-it("reports the actual path of a collected note when a roster exposes a secret member", async () => {
+it("reports the actual path of a collected note when a roster lists a spoiler member", async () => {
     const fs = await import("node:fs");
     const os = await import("node:os");
     const path = await import("node:path");

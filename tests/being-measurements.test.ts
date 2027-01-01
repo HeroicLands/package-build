@@ -156,7 +156,7 @@ it("suppresses only the selected measurement on the verified note", () => {
     );
 });
 
-it("does not waive a tie that reveals a secret membership", () => {
+it("does not waive a tie that shows a spoiler membership", () => {
     const address = "sample-sohl-being-hero";
     const note = {
         file: "Being.md",

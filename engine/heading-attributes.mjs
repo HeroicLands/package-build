@@ -121,10 +121,10 @@ export function splitHeadingAttributes(heading) {
 }
 
 /**
- * The class that withholds a section from players.
+ * The class that marks a section as a spoiler.
  *
  * Written on the heading that opens the section, so the section stays linkable:
- * secrecy is a property of the section, not of the name a link resolves to.
+ * the spoiler mark is a property of the section, not of the name a link resolves to.
  */
 export const WITHHELD_CLASS = "secret";
 
@@ -412,8 +412,8 @@ export function withheldSections(source, bodyLine = 1) {
             column: (lines[heading.line - bodyLine]?.indexOf("{") ?? 0) + 1,
             rule: "content.secret-heading-no-page",
             message:
-                `.${WITHHELD_CLASS} withholds the page a heading opens, and this heading ` +
-                "opens none — give it an anchor, or raise it to the top level",
+                `.${WITHHELD_CLASS} marks as a spoiler the page a heading opens, and this heading ` +
+                "opens none; give it an anchor, or raise it to the top level",
         });
     }
     return { sections, errors };

@@ -214,7 +214,8 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
     },
     {
         code: "chargen.visibility",
-        description: "Public character creation data uses only public, completed source notes.",
+        description:
+            "Spoiler-free character creation data uses only completed source notes not marked as spoilers.",
     },
     {
         code: "chargen.rows",
@@ -533,12 +534,13 @@ export const P1A_FRONTMATTER_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "population.secret-relation-unresolved",
         waivable: false,
-        description: "A secret relationship names a target that resolves.",
+        description: "A relationship marked as a spoiler names a target that resolves.",
     },
     {
         code: "population.secret-journal-destination",
         waivable: false,
-        description: "Secret relationships and population facts have one journal destination.",
+        description:
+            "Relationships and population facts marked as spoilers have one journal destination.",
     },
 
     // Standings.

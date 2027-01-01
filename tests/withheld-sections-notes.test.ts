@@ -278,7 +278,7 @@ describe("a .secret heading that opens no page, in a real note", () => {
         try {
             const result = compilePacks(root);
             expect(result.output).toMatch(
-                /Places\/Room\.md:10:13: error: \.secret withholds the page a heading opens, and this heading opens none/,
+                /Places\/Room\.md:10:13: error: \.secret marks as a spoiler the page a heading opens, and this heading opens none/,
             );
         } finally {
             fs.rmSync(root, { recursive: true, force: true });

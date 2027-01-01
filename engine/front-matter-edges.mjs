@@ -16,8 +16,8 @@
  *
  * **The caller passes the front matter a page publishes**, from
  * {@link module:engine/site-page.publicPageFrontmatter}. Whatever that
- * projection withholds adds nothing: a secret membership and the social ties
- * to it, a private home or location, a secret item model and the system entry
+ * projection withholds adds nothing: a membership marked as a spoiler and the social ties
+ * to it, a home or location marked as a spoiler, an item model marked as a spoiler and the system entry
  * that shares its key, and a scenario entry players do not see.
  *
  * **Which fields count** is not decided here. {@link addressPositions} answers

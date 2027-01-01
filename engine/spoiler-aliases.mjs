@@ -87,7 +87,7 @@ function normalizeTags(tags) {
  * The maps a `secret` flag may be written in, as key paths from the top of the
  * frontmatter. `*` stands for any one key or list index.
  *
- * These are the maps the engine reads the flag from: a private reference
+ * These are the maps the engine reads the flag from: a spoiler reference
  * (`government`, `seat`, a home, a settlement row's `location`), a standing in
  * `data.affiliations`, and an item entry, its `model` and a common skill in a
  * system block, including a common skill of an item entry's own system data. A `spoiler` key anywhere else is data of its own.

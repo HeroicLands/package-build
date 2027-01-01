@@ -55,7 +55,7 @@ describe("indexed craft expenses", () => {
         ]);
         for (const code of ["local", "remote"]) {
             expect(() => craftSkillExpense(records, index, code)).toThrow(
-                /not available to public output/,
+                /not available to the spoiler-free view/,
             );
         }
         expect(craftSkillExpense(records, index, "local", { audience: "all" })).toEqual(ceramic);

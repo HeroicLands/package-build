@@ -215,8 +215,9 @@ export const SETTLEMENT_ROW_FIELDS = Object.freeze(
             fields: SECRET_REFERENCE_FIELDS,
             ref: "place",
             accepts: ["place"],
-            shape: "a place Address or private reference",
-            describe: "The enclosing place; a private reference is omitted from public output.",
+            shape: "a place Address or spoiler reference",
+            describe:
+                "The enclosing place; a spoiler reference is omitted from the spoiler-free view.",
         },
         { ...enumeration("type", SETTLEMENT_TYPES), required: true },
         enumeration("fortification", FORTIFICATIONS, true),

@@ -12,7 +12,7 @@ texinfo: { parent: homepage-root, after: [referencenotetypes] }
 
 The published metadata index includes GM-tagged source notes and their companion records. Public SQL infers fields from public records and exposes ordinary scalar government and seat references and null for withheld values; private SQL exposes the actual scalar reference. Private journals deliver actual relationships, including relationship-only supplements for public notes. See [authoring private references](../authoring/frontmatter.md#private-references).
 
-SQL also follows the audience of the page that contains it. A public page sees only public notes; a page tagged `spoiler` sees public and GM notes. An index that should list GM notes must itself be tagged `spoiler`, which gives it the "This note contains spoilers and is for GMs only" banner. SQL on a public page silently omits GM notes. If the query returns no rows, the build fails with `table.sql-empty` unless the fence specifies `{allow-empty=true}`.
+SQL also follows the audience of the page that contains it. A public page sees only public notes; a page tagged `gm` sees public and GM notes. An index that should list GM notes must itself be tagged `gm`, which gives it the "This note contains spoilers. Players who want to be surprised may skip it." banner. SQL on a public page silently omits GM notes. If the query returns no rows, the build fails with `table.sql-empty` unless the fence specifies `{allow-empty=true}`.
 
 Published metadata and website SQL carry GM-note citations. Player Foundry journals and the main book omit GM-owned targets; complete local citation and language lineage records remain available for private output and resolution.
 

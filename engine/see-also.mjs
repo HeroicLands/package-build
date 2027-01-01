@@ -75,7 +75,7 @@ export function checkSeeAlso(note, { index, addressContext } = {}) {
             : seen.has(destination) ? ["is a duplicate destination", "see-also.address-duplicate"]
             : key && secret.has(key) ?
                 [
-                    "names a body this note's `data.affiliations` marks `secret: true`",
+                    "names a body this note's `data.affiliations` marks as a spoiler with `secret: true`",
                     "see-also.address-secret",
                 ]
             :   [];

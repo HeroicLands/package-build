@@ -80,7 +80,7 @@ describe("a .secret heading withholds the section it opens", () => {
                 line: 3,
                 column: 13,
                 message:
-                    ".secret withholds the page a heading opens, and this heading opens none — " +
+                    ".secret marks as a spoiler the page a heading opens, and this heading opens none; " +
                     "give it an anchor, or raise it to the top level",
                 rule: "content.secret-heading-no-page",
             },

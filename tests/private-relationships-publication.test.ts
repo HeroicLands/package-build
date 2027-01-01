@@ -76,7 +76,7 @@ it("keeps relationship slots off documentation records in the SQL input", async 
     }
 });
 
-it("reads actual seat links in a standalone private system section", () => {
+it("reads actual seat links in a standalone full-view system section", () => {
     const field = ITEM_FIELDS.affiliation.find((entry) => entry.name === "data.seat");
     const section = systemRowsSection(council, [field], {
         block: "sohl",
@@ -117,7 +117,7 @@ it.each([true, false])(
     },
 );
 
-it("shows private references as one linked field and omits both public directions", () => {
+it("shows spoiler references as one linked field and omits both spoiler-free directions", () => {
     for (const [record, label, target] of [
         [place, "Government", "council"],
         [council, "Seat", "vale"],
@@ -223,7 +223,7 @@ it.each([true, false])(
     },
 );
 
-it("delivers relationship-only facts with stable private IDs and no population table", () => {
+it("delivers relationship-only facts with stable full-view IDs and no population table", () => {
     const packs = [
         { name: "journals", type: "JournalEntry", default: true },
         { name: "private", type: "JournalEntry", private: true },
@@ -244,7 +244,7 @@ it("delivers relationship-only facts with stable private IDs and no population t
     expect(text).not.toContain("| Population | Actual | Apparent |");
 });
 
-it("uses actual relationships for private settlement and holdings lists while public lists omit them", () => {
+it("uses actual relationships for spoiler settlement and holdings lists while spoiler-free lists omit them", () => {
     const realm = {
         ...council,
         tags: [],
@@ -274,7 +274,7 @@ it("uses actual relationships for private settlement and holdings lists while pu
     expect(complete.get("affiliation-council.md")?.get("governedplaces")).toContain("vale");
 });
 
-it("withholds secret home and settlement locations from public projection and index", async () => {
+it("omits spoiler home and settlement locations from spoiler-free projection and index", async () => {
     const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
     const { infoboxesToHtml } = await import("../engine/infobox-render.mjs");
     const person = {
@@ -320,7 +320,7 @@ it("withholds secret home and settlement locations from public projection and in
     expect([person, polity]).toEqual(before);
 });
 
-it("withholds decoded secret location references without changing full data", async () => {
+it("omits decoded spoiler location references without changing full data", async () => {
     const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
     const secret = { ref: readCanonicalKey("demo-note-place-hidden"), secret: true };
     const fm = {
@@ -334,7 +334,7 @@ it("withholds decoded secret location references without changing full data", as
     expect(projectPopulationFrontmatter(fm, "all").data.homes[0]).toEqual(secret);
 });
 
-it("includes GM children on the website while withholding secret relationships", () => {
+it("includes GM children on the website while omitting spoiler relationships", () => {
     const child = {
         ...place,
         shortcode: "hiddenchild",
@@ -353,7 +353,7 @@ it("includes GM children on the website while withholding secret relationships",
     expect(sections.get("vale.md")?.has("governedby")).not.toBe(true);
 });
 
-it("withholds secret skill references in public index and preserves private and ordinary skills", async () => {
+it("omits spoiler skill references in spoiler-free index and preserves spoiler and ordinary skills", async () => {
     const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
     const secret = { ref: "demo-sohl-skill-hidden", secret: true };
     const publicItem = { model: "demo-sohl-skill-public", key: "public" };
@@ -377,7 +377,7 @@ it("withholds secret skill references in public index and preserves private and 
     expect(record).toEqual(before);
 });
 
-it("renders private homes as links to the full audience", async () => {
+it("renders spoiler homes as links to the full audience", async () => {
     const { infoboxesToHtml } = await import("../engine/infobox-render.mjs");
     const fm = {
         type: "being",
@@ -396,7 +396,7 @@ it("renders private homes as links to the full audience", async () => {
     expect(privateHtml).not.toContain("[object Object]");
 });
 
-it("does not expose a private home through site frontmatter or geographic search", async () => {
+it("does not list a spoiler home through site frontmatter or geographic search", async () => {
     const { pageFrontmatter } = await import("../engine/site-page.mjs");
     const { searchMetadata } = await import("../engine/site-search.mjs");
     const page = {
@@ -420,7 +420,7 @@ it("does not expose a private home through site frontmatter or geographic search
     expect(places).toEqual(["public"]);
 });
 
-it("keeps private homes out of direct geographic metadata reads", async () => {
+it("keeps spoiler homes out of direct geographic metadata reads", async () => {
     const { notePlaces } = await import("../engine/site-search.mjs");
     expect(
         notePlaces({
@@ -430,7 +430,7 @@ it("keeps private homes out of direct geographic metadata reads", async () => {
     ).toEqual(["public"]);
 });
 
-it("removes decoded secret skill models before publishing the index", () => {
+it("removes decoded spoiler skill models before publishing the index", () => {
     const secret = { ref: readCanonicalKey("demo-sohl-skill-hidden"), secret: true };
     const record = {
         package: "demo",
@@ -449,7 +449,7 @@ it("removes decoded secret skill models before publishing the index", () => {
     expect(text).toContain("demo-sohl-skill-public");
 });
 
-it("does not report a private home as a resolved site link or backlink", async () => {
+it("does not report a spoiler home as a resolved site link or backlink", async () => {
     const { renderSitePage } = await import("../engine/site-page.mjs");
     const { relatedPages } = await import("../engine/related-pages.mjs");
     const page = {
@@ -531,7 +531,7 @@ it.each(["public", "all"])(
     },
 );
 
-it("withholds keyed system overrides of private neutral items", async () => {
+it("omits keyed system overrides of spoiler neutral items", async () => {
     const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
     const fm = {
         type: "being",
@@ -568,7 +568,7 @@ it("withholds keyed system overrides of private neutral items", async () => {
     expect(inversePublic.sohl.items).toEqual([]);
 });
 
-it("keeps an independent public system item in the serialized index without the private override", () => {
+it("keeps an independent spoiler-free system item in the serialized index without the spoiler override", () => {
     const neutralModel = readCanonicalKey("demo-note-weapongear-blade");
     const secretModel = readCanonicalKey("demo-sohl-skill-hidden");
     const fm = {
@@ -595,7 +595,7 @@ it("keeps an independent public system item in the serialized index without the 
     expect(text).not.toContain("62");
 });
 
-it("withholds a public neutral spelling of the same private skill when its package is unknown", async () => {
+it("omits a spoiler-free neutral spelling of the same spoiler skill when its package is unknown", async () => {
     const { projectPopulationFrontmatter } = await import("../engine/population-values.mjs");
     const fm = {
         type: "being",
@@ -684,7 +684,7 @@ it.each([
     },
 );
 
-it("withholds a same-key system override that names the private skill", () => {
+it("omits a same-key system override that names the spoiler skill", () => {
     const fm = {
         package: "demo",
         type: "being",

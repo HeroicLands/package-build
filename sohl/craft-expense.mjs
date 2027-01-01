@@ -66,12 +66,12 @@ export function calculateCraftExpenses(
  * shortcode names. A shortcode that names no skill note, or several, is taken
  * as written: the lookup returns `undefined` and reports nothing, so the
  * article compiles without derived expenses. A shortcode outside the address
- * segment charset fails, and so does a GM-only skill named in public output.
+ * segment charset fails, and so does a spoiler skill named in the spoiler-free view.
  *
  * @param {object[]} [records] - The local content index records.
  * @param {Map<string, object>} [foreign] - The dependency records by canonical address.
  * @param {object} [options]
- * @param {string} [options.audience] - The output audience; `public` hides GM-only skills.
+ * @param {string} [options.audience] - The output audience; `public` leaves out spoiler skills.
  * @param {string} [options.package] - The content package whose notes are local.
  * @param {(record: object, keyPath: string[]) => unknown} [options.positionOf] -
  *   Locates a key of a record in its source, for diagnostics.
@@ -113,7 +113,7 @@ export function createCraftSkillLookup(
         const found = matches[0];
         if ((found.gm === true || isGmNote(found)) && audience !== "all")
             throw new Error(
-                `Crafting skill ${JSON.stringify(code)} is not available to public output`,
+                `Crafting skill ${JSON.stringify(code)} is not available to the spoiler-free view`,
             );
         const skill = found.itemRecord ?? found;
         try {

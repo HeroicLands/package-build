@@ -21,10 +21,10 @@
  * - **Query fences as source**, since a buffer runs no query.
  * - **No generated sections**: a `See also` or `Related pages` heading and
  *   what it holds are absent, since a buffer has no related pages.
- * - **Secret headings as disclosures**: a `.secret` heading opens a closed
+ * - **Spoiler headings as disclosures**: a `.secret` heading opens a closed
  *   disclosure that runs to the next heading at its level or above, wherever
- *   the heading sits. An editor shows the passage a reader will not see, and
- *   the build refuses a withheld heading that opens no page.
+ *   the heading sits. An editor shows the passage the spoiler-free view omits,
+ *   and the build refuses a spoiler heading that opens no page.
  *
  * @module
  */

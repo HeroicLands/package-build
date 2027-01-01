@@ -12,7 +12,7 @@ export const FRONTMATTER_RULES = ownedBy(
     [
         {
             code: "frontmatter.gm-secret-markup",
-            description: "A GM note does not contain secret markup.",
+            description: "A GM note does not contain spoiler markup.",
         },
         {
             code: "content.deprecated-spoiler-spelling",

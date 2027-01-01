@@ -52,7 +52,7 @@ export function assertPublicOfficePrivacy(records) {
                         :   (record.file?.path ?? record.path ?? "content"),
                     severity: "error",
                     rule: "affiliation.office-holder-secret",
-                    message: `office ${office} names a holder whose membership in this body is secret`,
+                    message: `office ${office} names a holder whose membership in this body is marked as a spoiler`,
                 };
                 throw new Error(formatDiagnostic(finding));
             }

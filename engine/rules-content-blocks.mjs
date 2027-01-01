@@ -38,7 +38,7 @@ export const CONTENT_BLOCK_RULES = ownedBy(PIPELINE_STAGES, [
         code: "content.foundry-incomplete",
         stages: ["compile"],
         waivable: false,
-        description: "A secret block can be safely rendered in Foundry.",
+        description: "A block marked as a spoiler can be safely rendered in Foundry.",
     },
     { code: "content.block-empty", description: "A block has content." },
     { code: "content.block-unknown", description: "A named block is recognized." },
@@ -46,7 +46,7 @@ export const CONTENT_BLOCK_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "content.block-nested-secret",
         waivable: false,
-        description: "A secret does not contain another secret.",
+        description: "A spoiler block does not contain another spoiler block.",
     },
     { code: "content.block-attributes-braces", description: "Block attributes use braces." },
     { code: "content.block-unclosed", description: "A block has a closing fence." },

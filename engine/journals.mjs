@@ -97,9 +97,9 @@ import { IMAGE_EXTENSIONS } from "./asset-types.mjs";
 import { pathnameRoles } from "./art-fields.mjs";
 
 /**
- * `CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE` — the default ownership a withheld
- * page states. A GM reads every document whatever it says; everyone else reads
- * this one not at all.
+ * `CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE`, the default ownership a page marked
+ * as a spoiler states. Foundry then keeps players from seeing the page unless
+ * a GM changes its ownership. A GM can read every document whatever it says.
  */
 const WITHHELD_OWNERSHIP = 0;
 
@@ -842,8 +842,8 @@ function buildFigurePageFields(figure, page, pageId, footnoteNumbers, resolveRol
  * @param {Array<object>} rawPages - From {@link splitPages}.
  * @param {string} entryId - The owning JournalEntry's `_id`.
  * @param {string} noteName - The note, for error messages.
- * A page whose opening heading carries `.secret` is given to the GM alone, by
- * the one ownership value Foundry reads as "nobody but a GM"; so is a captioned
+ * A page whose opening heading carries `.secret` is marked as a spoiler by the
+ * one ownership value Foundry reads as "nobody but a GM"; so is a captioned
  * item's page and a continuation page inside such a section. Every other page
  * states no ownership and inherits the journal's. A caption's own classes carry
  * no `.secret`, because {@link scanFigures} validates them against a closed

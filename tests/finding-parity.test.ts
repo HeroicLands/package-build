@@ -382,7 +382,7 @@ describe("the pack compiler, the site build and the book agree on one note's fin
             const asSet = (list: { message: string }[]) => new Set(list.map((f) => f.message));
             const headings = new Set([
                 "{a, b} is not an attribute block",
-                ".secret withholds the page a heading opens, and this heading opens none — " +
+                ".secret marks as a spoiler the page a heading opens, and this heading opens none; " +
                     "give it an anchor, or raise it to the top level",
             ]);
             expect(site.headingErrors).toHaveLength(2);

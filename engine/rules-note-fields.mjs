@@ -121,7 +121,8 @@ export const NOTE_FIELD_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "see-also.address-secret",
         waivable: false,
-        description: "A `data.seeAlso` address names no body the note's affiliations mark secret.",
+        description:
+            "A `data.seeAlso` address names no body the note's affiliations mark as a spoiler.",
     },
     {
         code: "cohort.roster-invalid",

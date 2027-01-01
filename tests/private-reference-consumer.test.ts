@@ -24,7 +24,7 @@ const context = {
     systemBlocks: { sohl: { fields: { affiliation: ITEM_FIELDS.affiliation } } },
 };
 
-it("carries private homes, settlement locations and skills through a consumer", () => {
+it("carries spoiler homes, settlement locations and skills through a consumer", () => {
     const hero = decodeNoteAddresses(
         {
             package: "demo",
@@ -102,7 +102,7 @@ it("carries private homes, settlement locations and skills through a consumer", 
         expect(privateText).toContain(expected);
 });
 
-it("refuses malformed and wrong-type private models without narrowing ordinary models", () => {
+it("refuses malformed and wrong-type spoiler models without narrowing ordinary models", () => {
     const being = (model: unknown) => ({ type: "being", sohl: { items: [{ model }] } });
     expect(() =>
         decodeNoteAddresses(being({ ref: "skill-hidden", secret: false }), context),
@@ -116,7 +116,7 @@ it("refuses malformed and wrong-type private models without narrowing ordinary m
     expect(() => decodeNoteAddresses(being("place-public"), context)).not.toThrow();
 });
 
-it("checks private home and settlement wrapper shapes", async () => {
+it("checks spoiler home and settlement wrapper shapes", async () => {
     const { lintNote } = await import("../engine/frontmatter-lint.mjs");
     const { NOTE_VOCABULARY } = await import("../engine/note-vocabulary.mjs");
     const { NOTE_SCHEMAS } = await import("../sohl/note-schemas.mjs");
@@ -146,7 +146,7 @@ it("checks private home and settlement wrapper shapes", async () => {
     );
 });
 
-it("emits a private common skill's native UUID for the full audience", async () => {
+it("emits a spoiler common skill's native UUID for the full audience", async () => {
     const { reduceAddressFields } = await import("../engine/address-fields.mjs");
     const field = ITEM_FIELDS.affiliation.find((entry) => entry.name === "commonSkills");
     const source = decodeNoteAddresses(
@@ -170,7 +170,7 @@ it("emits a private common skill's native UUID for the full audience", async () 
     expect(projectPopulationFrontmatter(source).sohl.system.commonSkills).toEqual([]);
 });
 
-it("reads private references from a consumer content tree before publication", async () => {
+it("reads spoiler references from a consumer content tree before publication", async () => {
     const fs = await import("node:fs");
     const os = await import("node:os");
     const path = await import("node:path");
@@ -202,7 +202,7 @@ it("reads private references from a consumer content tree before publication", a
     }
 });
 
-it("decodes nested system references on a private skill model", () => {
+it("decodes nested system references on a spoiler skill model", () => {
     const skillField = {
         name: "specialty",
         to: "specialty",
@@ -224,7 +224,7 @@ it("decodes nested system references on a private skill model", () => {
     expect(encodeAddresses(decoded).sohl.items[0].system.specialty).toBe("demo-sohl-skill-detail");
 });
 
-it("rejects singular private values at list positions and accepts skill shortcodes", () => {
+it("rejects singular spoiler values at list positions and accepts skill shortcodes", () => {
     const hero = { type: "being", data: { homes: { ref: "place-hidden", secret: true } } };
     expect(() => decodeNoteAddresses(hero, context)).toThrow(/must be a list/);
     const crown = {
@@ -243,7 +243,7 @@ it("rejects singular private values at list positions and accepts skill shortcod
     }
 });
 
-it("fails closed on malformed private fields in public projection", () => {
+it("fails closed on malformed spoiler fields in spoiler-free projection", () => {
     const fm = {
         type: "being",
         data: {
@@ -277,7 +277,7 @@ it("fails closed on malformed private fields in public projection", () => {
     expect(JSON.stringify(projectPopulationFrontmatter(missingFlag))).not.toContain("hidden");
 });
 
-it("documents all supported private reference forms in the authoring guide", async () => {
+it("documents all supported spoiler reference forms in the authoring guide", async () => {
     const fs = await import("node:fs");
     const guide = fs.readFileSync(
         new URL("../docs/authoring/frontmatter.md", import.meta.url),

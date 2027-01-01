@@ -685,7 +685,9 @@ describe("buildPdf over several books", () => {
         expect(gm).toContain("Hidden Blade");
         expect(gm).toContain("A private blade.");
         expect(gm).not.toContain("Dagger");
-        expect(gm).not.toContain("This note contains spoilers and is for GMs only");
+        expect(gm).not.toContain(
+            "This note contains spoilers. Players who want to be surprised may skip it.",
+        );
     });
 
     it("renders links across a companion as text in both directions", async () => {

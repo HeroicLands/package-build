@@ -35,7 +35,8 @@ export const AFFILIATION_OFFICE_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "affiliation.office-holder-secret",
         waivable: false,
-        description: "An office roster does not expose a secret member.",
+        description:
+            "An office roster in the spoiler-free view does not list a member marked as a spoiler.",
     },
     {
         code: "affiliation.office-holder-deceased",

@@ -27,9 +27,13 @@ const sourceHtml = (source: string) => renderPreview(source, { infobox: false })
 
 it("shows the GM banner only for a GM-tagged note", () => {
     const gm = sourceHtml("---\ntype: doc\ntags: [gm]\n---\nText.");
-    expect(gm).toContain("This note contains spoilers and is for GMs only");
+    expect(gm).toContain(
+        "This note contains spoilers. Players who want to be surprised may skip it.",
+    );
     expect(gm).not.toContain('<svg class="alert-icon"');
-    expect(sourceHtml("---\ntype: doc\ntags: [draft]\n---\nText.")).not.toContain("for GMs only");
+    expect(sourceHtml("---\ntype: doc\ntags: [draft]\n---\nText.")).not.toContain(
+        "Players who want to be surprised may skip it",
+    );
 });
 
 describe("indexed preview run findings", () => {

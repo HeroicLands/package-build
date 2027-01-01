@@ -113,7 +113,10 @@ export function verifyPrivateIndex(source, published) {
         }
         for (const key of ["government", "seat"]) {
             if (flaggedSpoiler(record.data?.[key]))
-                assert.ok(!Object.hasOwn(own[0].data ?? {}, key), `public ${key} field`);
+                assert.ok(
+                    !Object.hasOwn(own[0].data ?? {}, key),
+                    `${key} field in the spoiler-free view`,
+                );
         }
     }
 }
@@ -134,10 +137,13 @@ export function verifyPublicRelationshipHtml(html, hidden) {
                 !Array.from(node.getElementsByTagName("dt")).some((entry) =>
                     /^(?:Government|Seat)$/.test(entry.textContent.trim()),
                 ),
-                "private relationship field in public infobox",
+                "spoiler relationship field in spoiler-free infobox",
             );
             for (const value of hidden)
-                assert.ok(!node.toString().includes(value), "private identity in public infobox");
+                assert.ok(
+                    !node.toString().includes(value),
+                    "spoiler identity in spoiler-free infobox",
+                );
         }
         if (
             ["governedby", "governedplaces", "settlements", "settlementindex"].includes(
@@ -149,7 +155,7 @@ export function verifyPublicRelationshipHtml(html, hidden) {
                 for (const value of hidden)
                     assert.ok(
                         !current.toString().includes(value),
-                        "private identity in generated public section",
+                        "spoiler identity in generated spoiler-free section",
                     );
                 current = current.nextSibling;
             }
@@ -174,16 +180,16 @@ export function unwrapGmProofFences(raw) {
                 ([key, value]) => key === "class" && value.split(/\s+/).includes("secret"),
             ),
         ),
-        "no GM secret spans in pinned source",
+        "no spoiler spans in pinned source",
     );
     assert.ok(
         !scanHeadingAttributes(body, 1).headings.some((heading) =>
             heading.classes.includes("secret"),
         ),
-        "no GM secret headings in pinned source",
+        "no spoiler headings in pinned source",
     );
     for (const block of secret) {
-        assert.equal(block.name, "secret", "expected named secret block");
+        assert.equal(block.name, "secret", "expected named spoiler block");
         assert.ok(block.title && block.title !== "Secret", "expected authored block title");
         assert.ok(
             !block.id && !block.classes.length && !Object.keys(block.attributes).length,
@@ -193,7 +199,7 @@ export function unwrapGmProofFences(raw) {
             !scanBlocks(block.body).blocks.some(
                 (inner) => inner.name === "secret" || inner.classes.includes("secret"),
             ),
-            "no nested secret blocks",
+            "no nested spoiler blocks",
         );
         lines[block.start] = `**${block.title}**`;
         lines[block.end] = "";
@@ -334,7 +340,7 @@ async function verify(proof) {
                         .map((file) => ({ pack, file, document: readJson(file) }))
                 :   [];
         });
-    // A fixed in-memory rank exercises secret membership and a public control.
+    // A fixed in-memory rank exercises a membership marked as a spoiler and an unmarked control.
     const { dictionaryAndTermRows } = await installed("engine/dictionary-rows.mjs");
     const owner = canonicalKey("thalorna", "note", "affiliation", "proofcouncil");
     const secretBeing = canonicalKey("thalorna", "note", "being", "proofsecret");
@@ -375,15 +381,15 @@ async function verify(proof) {
     );
     assert.ok(
         publicTerms.some((row) => row.usage.includes(openBeing)),
-        "public standing appears in public terms",
+        "unmarked standing appears in spoiler-free terms",
     );
     assert.ok(
         publicTerms.every((row) => !row.usage.includes(secretBeing)),
-        "secret standing absent from public terms",
+        "standing marked as a spoiler absent from spoiler-free terms",
     );
     assert.ok(
         allTerms.some((row) => row.usage.includes(secretBeing)),
-        "secret standing appears in GM terms",
+        "standing marked as a spoiler appears in full terms",
     );
     const { configFromData } = await installed("engine/pack-config.mjs");
     const { prepareContentIndex, emitContentIndex } = await installed("engine/content-index.mjs");
@@ -430,11 +436,11 @@ async function verify(proof) {
     assert.ok(emittedTerms.length > 0, "emitted lexical fixture contains matching terms");
     assert.ok(
         emittedTerms.some((row) => row.usage.includes(openBeing)),
-        "emitted public standing",
+        "emitted spoiler-free standing",
     );
     assert.ok(
         emittedTerms.every((row) => !row.usage.includes(secretBeing)),
-        "emitted terms omit secret standing",
+        "emitted terms omit standing marked as a spoiler",
     );
     const session = await createContentSession({ config });
     const outputs = [];
@@ -455,7 +461,7 @@ async function verify(proof) {
                 for (const row of rows.filter((entry) => entry.owner === owner))
                     assert.ok(
                         !(row.usage ?? []).includes(subject),
-                        "secret membership absent from lexical usage",
+                        "membership marked as a spoiler absent from lexical usage",
                     );
             }
         }
@@ -556,11 +562,11 @@ async function verify(proof) {
                                 (entry) => entry.type === "place" && entry.shortcode === pair.place,
                             ).name.full,
                         ),
-                        "actual seat in private journal",
+                        "actual seat in full-view journal",
                     );
                     assert.ok(
                         html.includes(String(pair.actual)),
-                        "actual membership in private journal",
+                        "actual membership in full-view journal",
                     );
                 }
                 continue;
@@ -589,7 +595,7 @@ async function verify(proof) {
             assert.equal(
                 privateMatches.length,
                 1,
-                "one private population/relationship supplement",
+                "one full-view population/relationship supplement",
             );
             const supplement = privateMatches[0];
             assert.equal(supplement.document.ownership.default, 0);
@@ -598,12 +604,12 @@ async function verify(proof) {
                 assert.match(
                     html,
                     /^\s*<section class="secret"[^>]*>[\s\S]*<\/section>\s*$/,
-                    "ordinary supplement holds its facts in a secret section",
+                    "ordinary supplement holds its facts in a spoiler section",
                 );
                 assert.doesNotMatch(
                     html,
                     /<section class="[^"]*\brevealed\b/,
-                    "secret is not revealed",
+                    "spoiler is not shown in the spoiler-free view",
                 );
             }
             assert.ok(
@@ -611,9 +617,9 @@ async function verify(proof) {
                     html.includes(
                         source.find((entry) => entry.shortcode === pair.polity).name.full,
                     ),
-                "actual private government",
+                "actual full-view government",
             );
-            assert.ok(html.includes(String(pair.actual)), "actual private population");
+            assert.ok(html.includes(String(pair.actual)), "actual full-view population");
             outputs.push({ file: supplement.file, sha256: hash(supplement.file) });
         }
         const [{ createNotesDatabaseScope }] = await Promise.all([
@@ -628,7 +634,7 @@ async function verify(proof) {
             assert.equal(queried.rows.length, 2);
             assert.ok(
                 queried.rows.every((row) => row.government === null),
-                "withheld public SQL references",
+                "spoiler-marked references absent from the spoiler-free SQL",
             );
             const gm = await db.query(
                 "SELECT shortcode FROM entries WHERE list_contains(tags, 'gm')",

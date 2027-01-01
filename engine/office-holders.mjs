@@ -223,8 +223,8 @@ export function checkDatedOffices(note, { index } = {}) {
                             at(
                                 [...rowPath, "being"],
                                 `office ${office} names holder ${row.being}, whose membership in ` +
-                                    "this body is marked `secret: true`; a public roster would " +
-                                    "reveal it",
+                                    "this body is marked `secret: true`; a roster in the spoiler-free view " +
+                                    "would list it",
                                 "affiliation.office-holder-secret",
                             ),
                         );

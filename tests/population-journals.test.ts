@@ -43,7 +43,7 @@ function plan(records = [record], packList = packs, extra = {}) {
     });
 }
 
-it("gives a public subject one stable private entry with membership, territory and inline truth", () => {
+it("gives a spoiler-free subject one stable full-view entry with membership, territory and inline truth", () => {
     const before = structuredClone(record);
     const output = plan();
     expect(output.pack).toBe("private");
@@ -73,7 +73,7 @@ it("gives a public subject one stable private entry with membership, territory a
     expect(record).toEqual(before);
 });
 
-it("does not make a broken subject link for a stub, and writes its supplement through the private pass", async () => {
+it("does not make a broken subject link for a stub, and writes its supplement through the full-view pass", async () => {
     const output = plan();
     expect(populationJournalMarkdown(output.subjects[0])).not.toContain("@UUID");
     const written: any[] = [];
@@ -136,7 +136,7 @@ it("requires an unambiguous system-neutral destination only for differing facts"
     ).toEqual([]);
 });
 
-it("uses an existing private page's population panel but retains empty-body delivery", () => {
+it("uses an existing full-view page's population panel but retains empty-body delivery", () => {
     const privateRecord = {
         ...record,
         type: "place",
@@ -163,7 +163,7 @@ it("normalizes accepted numeric representations before deciding whether a supple
     ).toEqual([{ label: "Population", actual: 1200, apparent: 0 }]);
 });
 
-it("uses a full private polity's generated inline section without a duplicate supplement", () => {
+it("uses a full polity's generated inline section without a duplicate supplement", () => {
     const privateRecord = { ...record, tags: ["gm"], data: { ...record.data, pack: "private" } };
     const contentBase = path.resolve("population-fixture");
     const file = path.join(contentBase, "hidden.md");
@@ -187,7 +187,7 @@ it("uses a full private polity's generated inline section without a duplicate su
     ).toHaveLength(1);
 });
 
-it("delivers secret homes and settlement locations as private relationship facts", async () => {
+it("delivers spoiler homes and settlement locations as spoiler relationship facts", async () => {
     const { privateRelationshipFacts } = await import("../engine/population-journals.mjs");
     const relationships = privateRelationshipFacts({
         data: {
@@ -249,7 +249,7 @@ it("delivers differing listed site populations privately", () => {
     );
 });
 
-it("requires each private inline population section to be emitted", () => {
+it("requires each full-view inline population section to be emitted", () => {
     const place = {
         ...record,
         type: "place",
@@ -275,7 +275,7 @@ it("requires each private inline population section to be emitted", () => {
     );
 });
 
-it("keeps site actual population out of a public journal and in its private supplement", () => {
+it("keeps site actual population out of a spoiler-free journal and in its full-view supplement", () => {
     const place = {
         ...record,
         type: "place",
@@ -310,7 +310,7 @@ it("keeps site actual population out of a public journal and in its private supp
     );
 });
 
-it("renders secret location references inside the ordinary journal's secret section", async () => {
+it("renders spoiler location references inside the ordinary journal's spoiler section", async () => {
     const subject = {
         ...record,
         data: {
@@ -343,7 +343,7 @@ it("renders secret location references inside the ordinary journal's secret sect
     expect(html).toContain("demo-note-place-hiddenhold");
 });
 
-it("delivers secret skill and item references as private relationships", async () => {
+it("delivers spoiler skill and item references as spoiler relationships", async () => {
     const { privateRelationshipFacts } = await import("../engine/population-journals.mjs");
     const ref = { ref: "demo-sohl-skill-hidden", secret: true };
     const facts = privateRelationshipFacts({
@@ -420,7 +420,7 @@ it.each([true, false])(
     },
 );
 
-it("delivers a private settlement location even when its private journal has ordinary prose", async () => {
+it("delivers a spoiler settlement location even when its full-view journal has ordinary prose", async () => {
     const privateRecord = {
         ...record,
         tags: ["gm"],

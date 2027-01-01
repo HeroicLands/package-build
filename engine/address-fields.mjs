@@ -103,7 +103,7 @@ export const ADDRESS_FIELD_SHAPES = Object.freeze(["value", "items", "keys"]);
  *   Defaults to `value`.
  * @property {"uuid"} [emit] - Resolve each exact target to its published Item UUID.
  * @property {boolean} [noteOnly] - Require an address in the note system.
- * @property {boolean} [secretReference] - The position accepts private reference wrappers.
+ * @property {boolean} [secretReference] - The position accepts spoiler reference wrappers.
  */
 
 /**

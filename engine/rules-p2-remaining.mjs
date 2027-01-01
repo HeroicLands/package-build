@@ -96,12 +96,14 @@ export const REMAINING_DIAGNOSTIC_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "content.secret-membership-mention",
         waivable: false,
-        description: "A secret membership is stated only inside a secret block or section.",
+        description:
+            "A membership marked as a spoiler is stated only inside a spoiler block or section.",
     },
     {
         code: "content.secret-heading-no-page",
         waivable: false,
-        description: "A heading marked `.secret` opens a page for the class to withhold.",
+        description:
+            "A heading marked `.secret` opens a page the class leaves out of the spoiler-free view.",
     },
 
     // SQL.

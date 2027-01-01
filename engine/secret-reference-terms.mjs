@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-/** The closed fields of a private reference. */
+/** The closed fields of a spoiler reference. */
 export const SECRET_REFERENCE_FIELDS = Object.freeze([
     Object.freeze({
         name: "ref",
@@ -19,6 +19,6 @@ export const SECRET_REFERENCE_FIELDS = Object.freeze([
         required: true,
         allowed: Object.freeze([true]),
         shape: "true",
-        describe: "The reference is left out of every public surface.",
+        describe: "The reference is marked as a spoiler and left out of the spoiler-free view.",
     }),
 ]);

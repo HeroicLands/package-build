@@ -960,7 +960,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
             `,
             );
             expect(result.results[0].errors).toBeGreaterThan(0);
-            expect(result.diagnostics.join("\n")).toMatch(/not available to public output/);
+            expect(result.diagnostics.join("\n")).toMatch(/not available to the spoiler-free view/);
             expect(result.results[0].output).toHaveLength(0);
             expect(result.results[1].errors).toBe(0);
             expect(result.results[1].output).toHaveLength(1);
@@ -1086,7 +1086,7 @@ describe("a setting consumer using the stock SoHL gear builders", () => {
             `,
             );
             expect(result.privateOutput).toMatchObject({ craftCost: null, craftTime: 0 });
-            expect(result.publicError).toMatch(/not available to public output/);
+            expect(result.publicError).toMatch(/not available to the spoiler-free view/);
         },
         SUBPROCESS_TEST_TIMEOUT,
     );

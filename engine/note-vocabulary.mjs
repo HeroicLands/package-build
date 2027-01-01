@@ -1085,7 +1085,7 @@ const COMPLEXION_LIST = Object.freeze({
 /** A single Address. */
 const LINK = Object.freeze({ shape: "an Address", kind: "address" });
 
-/** A government or seat can conceal its reference from public output. */
+/** A government or seat can mark its reference as a spoiler, omitting it from the spoiler-free view. */
 const SECRET_LINK = Object.freeze({
     ...LINK,
     shape: "an Address or `{ref: Address, secret: true}`",
@@ -2582,13 +2582,13 @@ export const NOTE_VOCABULARY = Object.freeze({
             {
                 name: "homes",
                 ...LINKS,
-                shape: "a list of place Addresses or private references",
+                shape: "a list of place Addresses or spoiler references",
                 secretReference: true,
                 entries: SECRET_LINK,
                 ref: "place",
                 accepts: ["place"],
                 describe:
-                    "Places the being calls home; a private reference is omitted from public output.",
+                    "Places the being calls home; a spoiler reference is omitted from the spoiler-free view.",
             },
             {
                 name: "affiliations",
@@ -2598,7 +2598,7 @@ export const NOTE_VOCABULARY = Object.freeze({
                     "standing it holds there — `rank`, a level on that body's own ladder, " +
                     "and `office`, a post that body names. Ordinary members require a rank; " +
                     "a declared officeholder may omit it and holds the post by appointment. " +
-                    "A `secret: true` entry is left out of every public surface.",
+                    "A `secret: true` entry is marked as a spoiler and left out of the spoiler-free view.",
             },
             {
                 name: "socialTies",

@@ -348,8 +348,12 @@ describe("buildSite end to end", () => {
                 params: entry.data,
                 content,
             });
-            expect(html).toContain("This note contains spoilers and is for GMs only");
-            expect(html.indexOf("for GMs only")).toBeLessThan(html.indexOf("GM material."));
+            expect(html).toContain(
+                "This note contains spoilers. Players who want to be surprised may skip it.",
+            );
+            expect(html.indexOf("Players who want to be surprised may skip it")).toBeLessThan(
+                html.indexOf("GM material."),
+            );
         } finally {
             fs.rmSync(file);
         }

@@ -158,7 +158,7 @@ export function renderPreview(
     const profile = infobox ? localInfobox(frontmatter, renderer.md) : "";
     return {
         ok: !findings.some((finding) => finding.severity === "error"),
-        html: `<div class="hl-preview hl-preview-${dark ? "dark" : "light"}">${profile}<main class="hl-preview-main">${isGmNote(frontmatter) ? '<aside class="alert alert-gm"><header class="alert-title">GM</header><p>This note contains spoilers and is for GMs only</p></aside>' : ""}${content}</main></div>`,
+        html: `<div class="hl-preview hl-preview-${dark ? "dark" : "light"}">${profile}<main class="hl-preview-main">${isGmNote(frontmatter) ? '<aside class="alert alert-gm"><header class="alert-title">GM</header><p>This note contains spoilers. Players who want to be surprised may skip it.</p></aside>' : ""}${content}</main></div>`,
         frontmatter,
         findings,
     };

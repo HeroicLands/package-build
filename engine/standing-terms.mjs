@@ -70,8 +70,8 @@ export const STANDING_FIELDS = Object.freeze([
         kind: "boolean",
         shape: "`true` or `false`",
         describe:
-            "`true` for a membership only the GM sees: every public surface leaves it out, " +
-            "and the GM's surfaces keep it.",
+            "`true` for a membership marked as a spoiler: the spoiler-free view leaves it out, " +
+            "and the full view keeps it.",
     }),
 ]);
 

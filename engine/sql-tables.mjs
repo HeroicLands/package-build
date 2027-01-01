@@ -1215,7 +1215,7 @@ async function createRelations(connection, file, records, prefix = "", audience 
  *
  * Its rows are derived from the same records `entries` reads, stubs included —
  * an event a stub states is still an event — and a GM note's events are left
- * out on a public surface exactly as the note is. A corpus with no event at all
+ * out of the spoiler-free view exactly as the note is. A corpus with no event at all
  * still has the relation, empty, so a fence over it reports no rows rather than
  * a missing table.
  *
@@ -1387,7 +1387,7 @@ async function createTableFromFile(connection, name, select) {
  * {@link module:engine/language-rows} derives them.
  *
  * Derived from the same records `entries` reads, stubs included, and a GM
- * note's rows are left out on a public surface exactly as the note is, while a
+ * note's rows are left out of the spoiler-free view exactly as the note is, while a
  * glossary entry's language still resolves through it. A corpus with no word
  * or no glossary entry still has the relation, empty.
  *

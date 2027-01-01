@@ -5,12 +5,12 @@
  */
 
 /**
- * **Public mentions of a secret membership.**
+ * **Mentions of a membership marked as a spoiler.**
  *
- * A being's `data.affiliations` entry marked `secret: true` is a fact only the
- * GM sees, so the note's public prose must not name the body either. A wikilink
- * to the body outside a `:::secret` block and a `.secret` section is a finding;
- * inside either it is legitimate GM text.
+ * A being's `data.affiliations` entry marked `secret: true` is a spoiler, so
+ * the note's spoiler-free prose does not name the body either. A wikilink to
+ * the body outside a `:::secret` block and a `.secret` section is a finding;
+ * inside either it is spoiler text.
  *
  * @module
  */

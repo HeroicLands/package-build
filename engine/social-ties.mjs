@@ -112,7 +112,7 @@ export function checkSocialTies(note, { index } = {}) {
                 findings.push({
                     ...at(sourceKey),
                     rule: "frontmatter.social-tie-secret-membership",
-                    message: `data.socialTies names ${target}, a body this being's \`data.affiliations\` marks \`secret: true\`; a public tie would reveal the membership`,
+                    message: `data.socialTies names ${target}, a body this being's \`data.affiliations\` marks \`secret: true\`; a tie in the spoiler-free view would list the membership`,
                 });
             }
             if (seen.has(target)) {

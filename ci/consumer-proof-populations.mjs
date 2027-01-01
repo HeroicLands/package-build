@@ -54,7 +54,7 @@ export function resolvePopulationSubject(records, address) {
     assert.match(
         uuid ?? "",
         /^Compendium\.[^.]+\.[^.]+\.JournalEntry\.[^.]+$/,
-        `${address}: public journal UUID`,
+        `${address}: spoiler-free journal UUID`,
     );
     assert.equal(journal.id, uuid.split(".").at(-1), `${address}: journal ID and UUID`);
     return { subject, subjectAddress, journal, uuid };
@@ -157,7 +157,7 @@ export function verifyPopulationIndex(source, published, addresses) {
         });
     }
     assert.ok(figures > 0, "The selected subjects have no population figures");
-    assert.ok(differing > 0, "The selected subjects have no private population figures");
+    assert.ok(differing > 0, "The selected subjects have no population figures marked as spoilers");
     return { subjects: addresses.length, figures, differing };
 }
 
@@ -277,15 +277,15 @@ export function verifyPopulationSurfaces(source, addresses, surfaces) {
         const record = source.find((item) => addressOf(item.address?.canonical) === address);
         assert.ok(record, `${address}: missing source record`);
         const data = record.data ?? {};
-        const site = one(surfaces.sites, address, "public site page");
-        const publicDoc = one(surfaces.publicDocuments, address, "public Foundry document");
-        const privateDoc = one(surfaces.privateDocuments, address, "private Foundry entry");
+        const site = one(surfaces.sites, address, "spoiler-free site page");
+        const publicDoc = one(surfaces.publicDocuments, address, "spoiler-free Foundry document");
+        const privateDoc = one(surfaces.privateDocuments, address, "full-view Foundry entry");
         for (const surface of [site, publicDoc])
             assert.ok(
                 !surface.fields.some(([label]) =>
                     /^(?:actual|apparent) (?:territorial )?population$/i.test(label),
                 ),
-                `${address}: private population field appears in public output`,
+                `${address}: spoiler population field appears in the spoiler-free view`,
             );
         const hidden = [];
         const effective = (value) =>
@@ -295,7 +295,7 @@ export function verifyPopulationSurfaces(source, addresses, surfaces) {
                 apparent = normalized(effective(value));
             if (actual === apparent) return;
             const rows = tableRow(privateDoc, ["population", "actual", "apparent"], label, address);
-            assert.equal(rows.length, 1, `${address}: duplicate private ${label} row`);
+            assert.equal(rows.length, 1, `${address}: duplicate full-view ${label} row`);
             const { row, columns } = rows[0];
             assert.equal(
                 readNumber(row[columns.indexOf("actual")]),
@@ -323,7 +323,7 @@ export function verifyPopulationSurfaces(source, addresses, surfaces) {
             const display =
                 effective(value) === null ? "unknown" : formatQuantity(Number(effective(value)));
             field(site, publicLabel, display, `${address}: site`);
-            field(publicDoc, publicLabel, display, `${address}: public journal`);
+            field(publicDoc, publicLabel, display, `${address}: spoiler-free journal`);
             checkPrivate(value, privateLabel);
         }
         for (const row of data.settlements ?? []) {
@@ -331,7 +331,7 @@ export function verifyPopulationSurfaces(source, addresses, surfaces) {
             const expected = normalized(effective(row.population));
             for (const [surface, label] of [
                 [site, "site"],
-                [publicDoc, "public journal"],
+                [publicDoc, "spoiler-free journal"],
             ]) {
                 const matches = tableRow(
                     surface,
@@ -360,13 +360,16 @@ export function verifyPopulationSurfaces(source, addresses, surfaces) {
                     const escaped = form.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
                     assert.ok(
                         !new RegExp(`(?<![0-9])${escaped}(?![0-9])`).test(text),
-                        `${address}: actual figure appears in public population prose`,
+                        `${address}: actual figure appears in spoiler-free population prose`,
                     );
                 }
             }
         }
     }
-    assert.ok(hiddenFigures > 0, "The selected subjects have no private population figures");
+    assert.ok(
+        hiddenFigures > 0,
+        "The selected subjects have no population figures marked as spoilers",
+    );
     return { subjects: addresses.length, hiddenFigures };
 }
 
@@ -495,14 +498,18 @@ function main(mode, proof) {
         const parts = uuid.split(".");
         assert.equal(parts[1], "thalorna", `${requested}: journal package`);
         const publicPack = packs.find((pack) => pack.name === parts[2] && pack.private !== true);
-        assert.ok(publicPack, `${requested}: journal must be in a public JournalEntry pack`);
+        assert.ok(publicPack, `${requested}: journal must be in a spoiler-free JournalEntry pack`);
         const publicDoc = readDocument(publicPack, parts[4], requested);
         const privateDoc = readDocument(
             destination,
             makeId("population-supplement", subjectAddress),
             requested,
         );
-        assert.equal(privateDoc.document.ownership?.default, 0, `${requested}: private ownership`);
+        assert.equal(
+            privateDoc.document.ownership?.default,
+            0,
+            `${requested}: full-view ownership`,
+        );
         if (!destination.private) {
             const html = documentText(privateDoc.document);
             assert.match(

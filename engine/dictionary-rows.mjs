@@ -227,7 +227,7 @@ function refKey(value, pkg, type, types) {
  *   see.
  * @param {{audience?: "public"|"all", privacyRecords?: Iterable<Record<string, any>>}} [options] - Whose rows these are. A
  *   `public` audience (the default) never cites a being through a membership
- *   marked `secret: true`; `all` does. When `all` omits secret memberships,
+ *   marked `secret: true`; `all` does. When `all` omits memberships marked as spoilers,
  *   `privacyRecords` supplies the original records for the membership check.
  * @returns {{dictionary: object[], terms: object[]}} The rows: `dictionary`
  *   sorted by language, `name_sort`, name and normalized class, `terms` by owner,

@@ -106,9 +106,9 @@ note out of Foundry compendiums while leaving its web page and content-index
 record available. A SQL fence queries the content index; the
 [content format](../content-format.md) defines its result columns and fence
 options. SQL sees only the notes its page's audience can see: a public page
-queries public notes, while a page tagged `spoiler` can query public and GM notes.
-Tag an index `spoiler` if it should list GM notes; the page then carries the
-"This note contains spoilers and is for GMs only" banner. SQL on a public page silently omits GM notes.
+queries public notes, while a page tagged `gm` can query public and GM notes.
+Tag an index `gm` if it should list GM notes; the page then carries the
+"This note contains spoilers. Players who want to be surprised may skip it." banner. SQL on a public page silently omits GM notes.
 If the query returns no rows, the build fails with `table.sql-empty` unless
 the fence specifies `{allow-empty=true}`. If the database refuses the query,
 for example because it names a column that does not exist, the build leaves

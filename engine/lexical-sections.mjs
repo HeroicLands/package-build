@@ -106,7 +106,7 @@ const keyOf = (record) =>
  * @param {object[]} records - The audience's visible index records.
  * @param {object[]} [all=records] - Complete records for lineage traversal.
  * @param {{audience?: "public"|"all"}} [options] - Whose sections these are; a
- *   `public` audience (the default) never cites a secret membership.
+ *   `public` audience (the default) never cites a membership marked as a spoiler.
  * @returns {Map<string, LexicalSection[]>} Sections by owning Address.
  */
 export function lexicalSectionsFor(records, all = records, { audience = "public" } = {}) {

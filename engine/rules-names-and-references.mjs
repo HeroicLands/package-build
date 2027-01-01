@@ -6,7 +6,7 @@
 
 import { ownedBy, PIPELINE_STAGES } from "./diagnostic-rules.mjs";
 
-/** Rules for English names, private reference targets and office rungs. */
+/** Rules for English names, spoiler reference targets and office rungs. */
 export const NAME_AND_REFERENCE_RULES = ownedBy(PIPELINE_STAGES, [
     {
         code: "english.retired-key",
@@ -31,7 +31,7 @@ export const NAME_AND_REFERENCE_RULES = ownedBy(PIPELINE_STAGES, [
     },
     {
         code: "content.secret-reference-type",
-        description: "A private reference names a note of a type its field accepts.",
+        description: "A spoiler reference names a note of a type its field accepts.",
     },
     {
         code: "affiliation.office-rung-missing",

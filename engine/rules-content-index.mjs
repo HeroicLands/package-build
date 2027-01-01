@@ -34,15 +34,15 @@ export const CONTENT_INDEX_RULES = ownedBy(PIPELINE_STAGES, [
     },
     {
         code: "content.secret-reference-key",
-        description: "A secret reference contains only declared keys.",
+        description: "A spoiler reference contains only declared keys.",
     },
     {
         code: "content.secret-reference-flag",
-        description: "A secret reference sets secret to true.",
+        description: "A spoiler reference sets secret to true.",
     },
     {
         code: "content.secret-reference-target",
-        description: "A secret reference names an address.",
+        description: "A spoiler reference names an address.",
     },
     { code: "content.address-map", description: "An address-keyed field is a map." },
     { code: "content.address-list", description: "A list field contains addresses." },

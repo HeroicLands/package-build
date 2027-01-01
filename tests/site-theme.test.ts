@@ -94,9 +94,13 @@ it("renders a GM banner before a GM note's body", () => {
         params: { tags: ["gm"] },
         content: "<p>Body.</p>",
     });
-    expect(html).toContain("This note contains spoilers and is for GMs only");
+    expect(html).toContain(
+        "This note contains spoilers. Players who want to be surprised may skip it.",
+    );
     expect(html).toContain("fa-hat-wizard");
-    expect(html.indexOf("for GMs only")).toBeLessThan(html.indexOf("Body."));
+    expect(html.indexOf("Players who want to be surprised may skip it")).toBeLessThan(
+        html.indexOf("Body."),
+    );
     expect(
         theme.render({
             kind: "page",
@@ -105,7 +109,7 @@ it("renders a GM banner before a GM note's body", () => {
             params: {},
             content: "<p>Body.</p>",
         }),
-    ).not.toContain("for GMs only");
+    ).not.toContain("Players who want to be surprised may skip it");
 });
 
 it("shows GM banners on feed and empty section pages", () => {
@@ -119,7 +123,9 @@ it("shows GM banners on feed and empty section pages", () => {
             params: { tags: ["gm"] },
             content: "",
         });
-        expect(html).toContain("This note contains spoilers and is for GMs only");
+        expect(html).toContain(
+            "This note contains spoilers. Players who want to be surprised may skip it.",
+        );
     }
 });
 

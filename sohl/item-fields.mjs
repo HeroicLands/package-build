@@ -568,7 +568,7 @@ export const ITEM_FIELDS = Object.freeze({
             default: [],
             topLevelMeans: "Common skills belong to the SoHL affiliation item.",
             describe:
-                "Native SoHL skill Items common among members, by address; private references are omitted from public output.",
+                "Native SoHL skill Items common among members, by address; spoiler references are omitted from the spoiler-free view.",
         },
         {
             // Plural because the field holds a map of many standings, one per
