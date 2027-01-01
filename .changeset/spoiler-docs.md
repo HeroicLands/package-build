@@ -4,4 +4,4 @@
 
 **Content and notes**
 
-- The documentation teaches the `spoiler` spellings (`:::spoiler`, `.spoiler`, `spoiler: true`, the `spoiler` tag) and lists the older `secret` and `gm` spellings as deprecated aliases.
+- A GM note carries the `gm` tag, and the secret marks have the spoiler spellings `:::spoiler`, `.spoiler` and `spoiler: true`.

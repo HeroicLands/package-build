@@ -2163,34 +2163,4 @@ export const SPOILER_SPELLINGS: Record<string, SpoilerSpelling> = {
             ),
         },
     },
-    tag: {
-        summary: "A note tagged for the GM.",
-        file: "Lore/lore-spoilertag.md",
-        secret: fixtureNote(
-            "type: lore\nsubType: concept\nshortcode: spoilertag\ntags: [gm, harbor]\nname:\n    full: The Spoiler Tag",
-            "The harbormaster takes bribes.",
-        ),
-        spoiler: fixtureNote(
-            "type: lore\nsubType: concept\nshortcode: spoilertag\ntags: [spoiler, harbor]\nname:\n    full: The Spoiler Tag",
-            "The harbormaster takes bribes.",
-        ),
-        rendered: "The harbormaster takes bribes.",
-    },
-    sql: {
-        summary: "A GM note's query filtering on the GM tag, and the tags it reads.",
-        file: "Lore/lore-spoilersql.md",
-        secret: fixtureNote(
-            "type: lore\nsubType: concept\nshortcode: spoilersql\ntags: [gm, harbor]\nname:\n    full: The Spoiler Query",
-            "The GM notes are listed below.\n\n" +
-                "```sql {allow-empty=true}\nSELECT shortcode FROM notes WHERE list_contains(tags, 'gm') ORDER BY shortcode\n```\n\n" +
-                "```sql {allow-empty=true}\nSELECT shortcode, tags FROM notes WHERE shortcode = 'spoilertag'\n```",
-        ),
-        spoiler: fixtureNote(
-            "type: lore\nsubType: concept\nshortcode: spoilersql\ntags: [spoiler, harbor]\nname:\n    full: The Spoiler Query",
-            "The GM notes are listed below.\n\n" +
-                "```sql {allow-empty=true}\nSELECT shortcode FROM notes WHERE list_contains(tags, 'spoiler') ORDER BY shortcode\n```\n\n" +
-                "```sql {allow-empty=true}\nSELECT shortcode, tags FROM notes WHERE shortcode = 'spoilertag'\n```",
-        ),
-        rendered: "spoilertag",
-    },
 };

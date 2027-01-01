@@ -68,7 +68,7 @@ export function renderDiagnosticRules(registry) {
         "`:::spoiler` and `:::secret` open the same block.",
         "`.spoiler` and `.secret` are the same class on a heading, a span, a div or a link.",
         "`spoiler: true` and `secret: true` are the same flag.",
-        "The tags `spoiler` and `gm` mark the same GM note.",
+        "The tag `gm` marks a GM note; `spoiler` is a spelling of the marks on blocks, classes and flags only.",
         "A note renders the same output on every surface whichever spelling it uses.",
         "The warning `content.deprecated-spoiler-spelling` counts the marks a note",
         "writes in the `secret` spelling, once per note. The error",

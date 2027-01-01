@@ -22,7 +22,7 @@ import { positionOfFrontmatterPath, splitFrontmatter } from "./diagnostics.mjs";
 import { SPOILER, secretSpellingsInFrontmatter, spoilerKeyConflicts } from "./spoiler-aliases.mjs";
 
 /** A word any spoiler spelling in frontmatter contains. */
-const MARK_WORDS = /\b(?:secret|spoiler|gm)\b/i;
+const MARK_WORDS = /\b(?:secret|spoiler)\b/i;
 
 /** A `:::secret` block opener. */
 const SECRET_BLOCK = /^ *:::secret(?=[ \t{]|$)/gm;
@@ -95,9 +95,8 @@ export function spoilerSpellingFindings(note, ruleFields) {
             ...ruleFields("content.deprecated-spoiler-spelling"),
             message:
                 `${count} spoiler ${count === 1 ? "mark is" : "marks are"} written in the ` +
-                "`secret` spelling; write `:::spoiler`, the class `.spoiler`, the key " +
-                "`spoiler` and the tag `spoiler` in place of `:::secret`, `.secret`, the key " +
-                "`secret` and the tag `gm`",
+                "`secret` spelling; write `:::spoiler`, the class `.spoiler` and the key " +
+                "`spoiler` in place of `:::secret`, `.secret` and the key `secret`",
         });
     return findings;
 }

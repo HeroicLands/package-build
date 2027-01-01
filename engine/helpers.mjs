@@ -233,7 +233,7 @@ export function renderFoundryMarkdown(
  * {@link positionInBody}. If the file has no frontmatter block, returns
  * `{ frontmatter: null, body: "", description: "", raw }` and no
  * position: there is no body to have one. The frontmatter reads each
- * `spoiler` spelling as its `secret` or `gm` name; see
+ * `spoiler` spelling as its `secret` name; see
  * {@link module:engine/spoiler-aliases.normalizeSpoilerFrontmatter}.
  * @param {string} filePath - Markdown file to read.
  * @param {object} [opts]

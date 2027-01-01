@@ -3737,8 +3737,8 @@ note each journal documents. Dependencies expose the same relation, for example
 every nested object is inferred as a struct. A field a note type does not carry
 reads `NULL` rather than failing. `data.culture` is the one field that reads as
 a derived value: the note's own culture, or the one it inherits. See
-[Culture in the index](#culture-in-the-index). A GM note's `tags` holds both `gm`
-and `spoiler`, so a filter on either tag selects the same rows.
+[Culture in the index](#culture-in-the-index).
+A GM note's `tags` holds `gm`, so a filter on `gm` selects it.
 
 **`notes` leaves out stubs; `entries` does not.** Both carry a derived `nameSort`
 column — the note's `name.sort` when it declares one, otherwise its `name.full`,
@@ -3820,7 +3820,7 @@ a date with no position on the axis — `unknown`, or a year-`0` day that recurs
 every year. Every Address is a string, as in every other relation, and a list
 stays a list: `list_contains("where".locus, 'thalorna-note-place-ironfells')`.
 `when` and `where` are SQL keywords, so a query names those columns in double
-quotes, `"when"` and `"where"`. The website includes rows from notes tagged `spoiler`; the main book omits them.
+quotes, `"when"` and `"where"`. The website includes rows from notes tagged `gm`; the main book omits them.
 
 **`words`** is one row per word — per entry of `data.words` on every
 [language note](#a-languages-words), stubs included — in the order the note
@@ -3836,7 +3836,7 @@ states them:
 | `senses`                    | The word's senses as a list, one per entry of a `gloss` list, or the one `gloss` states; `gloss` itself reads as the senses joined by `; `. |
 | `attested`                  | The Addresses of the notes whose prose cites the word, derived as [a language's words](#a-languages-words) says; `NULL` where none does.    |
 
-A key no word writes is still a column, `NULL` in every row, and the website includes words and attestations from notes tagged `spoiler`.
+A key no word writes is still a column, `NULL` in every row, and the website includes words and attestations from notes tagged `gm`.
 The main book omits them. A row holds
 the words its own note states, and nothing more: a daughter language's
 inherited words are read through `language_lineage`.
@@ -3847,7 +3847,7 @@ them. Each has `language` and `position` as `words` does, then every key of the
 entry as its own column: `form`, `zero`, `kind`, `given`, `where`, `gloss`, `attaches`, `replaces`, `attachesTo`, `lengthens`, `front`, `examples`, `barredAfter`
 and `tones` for an affix, then `written`, its form as a table prints it (`∅` for a zero affix), `name` and `holds` for a field. A key an entry does not state is
 `NULL`, and `examples` is a list. The website includes rows from language notes
-tagged `spoiler`; the main book omits them. An affix's `tones` is the tone pattern it carries,
+tagged `gm`; the main book omits them. An affix's `tones` is the tone pattern it carries,
 written as a word's `tones` is; it is a key of its own and is never read out of
 `attaches`.
 
@@ -3855,7 +3855,7 @@ written as a word's `tones` is; it is a key of its own and is never read out of
 row per entry of the key it is read from, in the order the note states them,
 each with `language` (the language note's Address) and, for a list, `position`,
 then every key of the entry as its own column. A key an entry does not state is
-`NULL`. The website includes rows from language notes tagged `spoiler`; the main
+`NULL`. The website includes rows from language notes tagged `gm`; the main
 book omits them.
 See [a language's register, sounds and history](#a-languages-register-sounds-and-history)
 for the keys.
@@ -4337,7 +4337,7 @@ the tag itself is exact. Nothing guesses at a near miss.
 **What a list holds.** Every note of this package that carries the tag and
 publishes a page. A **stub** publishes no page, so it holds no address and joins
 no list. A documentation journal is not listed beside the note it documents,
-because they are one page. The website lists notes tagged `spoiler`; Foundry lists
+because they are one page. The website lists notes tagged `gm`; Foundry lists
 them in GM-note page lists, and the main book omits them.
 
 **Each entry is a link, resolved by the surface that is building.** The
@@ -4513,7 +4513,7 @@ A secret block can contain alerts and general divs. It cannot contain another se
 
 Foundry renders a secret section; the website renders an expandable spoiler, and the book renders a labeled box. An untitled secret takes its normal default title, and a Foundry secret without an id receives an id derived from its body. The presentation does not remove the text from the published HTML: anyone who inspects the generated source reads it. Use YAML comments for information that must never be published.
 
-**Older spellings.** `:::secret`, the class `.secret`, `secret: true` and the tag `gm` still work as deprecated aliases for the spoiler spellings. Each warns with `content.deprecated-spoiler-spelling`. `package-build content migrate spoiler` rewrites the blocks, classes and flags to the spoiler spellings.
+**Older spellings.** `:::secret`, the class `.secret` and `secret: true` still work as deprecated aliases for the spoiler spellings, and each warns with `content.deprecated-spoiler-spelling`. The tag for a GM note is `gm`, and it does not warn. `package-build content migrate spoiler` rewrites the blocks, classes and flags to the spoiler spellings.
 
 #### Actors
 
@@ -4696,8 +4696,8 @@ that states [`data.currency`](#currencies), on every surface alike:
   dependency's published index, so a polity naming one is listed under it.
 
 A public note receives the table built from public notes alone: no polity,
-place or currency note tagged `spoiler`, in this package or a dependency, is listed
-or linked in it. A note tagged `spoiler`, or any note of a Game Master's output,
+place or currency note tagged `gm`, in this package or a dependency, is listed
+or linked in it. A note tagged `gm`, or any note of a Game Master's output,
 receives the full table.
 
 ```markdown
@@ -4721,7 +4721,7 @@ The build appends sections to the end of a note's body that list the events conc
 - **Every view's first column is When**, every row's date written in [the calendar of the page showing the view](#a-notes-calendar), whichever note owns the event, so one table reads in one count. The fence reads `whenIn['<calendar Address>']` for that calendar; on a page with no calendar it reads `whenText`, each date in its owning note's calendar. An event whose date does not resolve shows the text its note wrote.
 - **Felt here names each affected visible place beside its account.** Each entry reads `Place name: effect`, and entries are joined by a semicolon and a space. Entries stay in the order the event states them. A published place is linked, a stub is named in plain text, and an unavailable place is omitted. Empty accounts are omitted.
 
-  For example, an event affects the region Vale and two places below it: Mill and the spoiler-tagged Hollow. Its reach entries, in order, describe a road closing in Vale, a bridge flooding in Mill and a gate opening in Hollow. The chronology on Vale shows:
+  For example, an event affects the region Vale and two places below it: Mill and the gm-tagged Hollow. Its reach entries, in order, describe a road closing in Vale, a bridge flooding in Mill and a gate opening in Hollow. The chronology on Vale shows:
 
   | Audience | Felt here                                                              |
   | -------- | ---------------------------------------------------------------------- |
@@ -6029,7 +6029,7 @@ as for any membership — and each audience reads it as follows.
 | The SQL database a private build queries                                       | Kept              |
 
 No published file keeps the membership, the content index included: the index
-is published whatever its notes' audience, so a body tagged `spoiler` lists no
+is published whatever its notes' audience, so a body tagged `gm` lists no
 secret holder either. Only the authored note and the private outputs carry it.
 
 A `:::spoiler` block or `.spoiler` section in the being's prose may state the
@@ -7106,7 +7106,7 @@ its resolved par — the polity's own, marked `(own)`, where it states one, and
 the currency note's otherwise — and a **Code** row where the entry states a
 code. A coinless polity shows one **Currency** row reading `None — ` and what it
 uses. A currency note's infobox shows one **Currency** row listing each coin
-with its marks and par. A currency note tagged `spoiler` appears in the infobox only
+with its marks and par. A currency note tagged `gm` appears in the infobox only
 of a GM-tagged polity or in a Game Master's output; a public polity's infobox
 leaves that entry out, rows and all.
 

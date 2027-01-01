@@ -148,7 +148,7 @@ Several books draw on one content package, so the question "is every note in
 some book?" belongs to the set of books, not to any one of them. After every
 book's filters have run against the one corpus, the build reports each
 printable note that no book selects. A **printable** note is a note that is
-neither a stub nor tagged `spoiler`, and that `pdf.unprinted` does not name.
+neither a stub nor tagged `gm`, and that `pdf.unprinted` does not name.
 
 Two shared keys under `pdf` control the report:
 

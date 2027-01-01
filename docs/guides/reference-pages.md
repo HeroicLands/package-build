@@ -238,7 +238,7 @@ SELECT address.slug AS _ref, name.full AS "Character creation"
 FROM notes
 WHERE type = 'doc' AND subType = 'chargen'
   AND data.culture = 'thalorna-note-lore-khelathiclt'
-  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'spoiler')
+  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'gm')
 ORDER BY nameSort
 ```
 ````
@@ -263,7 +263,7 @@ its own. The following fence lists the racial guides.
 SELECT address.slug AS _ref, name.full AS "Racial Guide"
 FROM notes
 WHERE type = 'doc' AND subType = 'racialguide'
-  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'spoiler')
+  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'gm')
 ORDER BY nameSort
 ```
 ````
@@ -292,7 +292,7 @@ SELECT address.slug AS _ref, name.full AS "Guide", data.theme AS "Theme",
 FROM notes
 WHERE type = 'doc' AND subType = 'settingguide'
   AND data.prologue IS NOT NULL
-  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'spoiler')
+  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'gm')
 ORDER BY nameSort
 ```
 ````

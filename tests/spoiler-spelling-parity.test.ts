@@ -88,13 +88,4 @@ describe("the two spellings of every spoiler mark", () => {
                 true,
             );
     });
-
-    it("selects the GM note by either spelling of the tag in a query", () => {
-        const journal = (outputs: Outputs) =>
-            [...outputs.foundry.entries()].find(([file]) =>
-                file.includes("The_Spoiler_Query"),
-            )?.[1] ?? "";
-        expect(journal(secret)).toContain("spoilertag");
-        expect(journal(spoiler)).toContain("spoilertag");
-    });
 });

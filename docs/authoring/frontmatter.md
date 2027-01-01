@@ -266,7 +266,7 @@ Replace the example Address with the culture's canonical Address.
 its culture appears more than once. The tables read `data.cultures`,
 `data.locations` and `data.cast` as the Addresses the entries of every scene
 name, each obstacle's cast included. A `{ref, role}` entry is matched by its
-`ref`, and an entry with only `name` or `text` is left out. Tag the directory page `spoiler` to include GM
+`ref`, and an entry with only `name` or `text` is left out. Tag the directory page `gm` to include GM
 scenarios. SQL on a public page and the main book omit them.
 
 ````markdown
@@ -280,9 +280,9 @@ ORDER BY nameSort
 ```
 ````
 
-The secret marks are spoiler marks. A secret block, section or span, the `spoiler` tag, `spoiler: true` and an audience that is not the public mark content that a reader who wants to be surprised should skip, like the spoiler warning on a review site. They never restrict anyone: the repositories are public, anyone can read any note, and anyone can be a Game Master. The reader chooses. Each surface marks the content in its own way. A secret block is an expandable spoiler on the website, a secret section in Foundry and a labelled box in the book. A `spoiler`-tagged note is published on the website with a banner saying it holds spoilers, its Foundry documents take default ownership set to the Game Master, and the main book omits it. An untagged adventure shows players only its Player objectives list; its other objectives are spoilers left out of those views. Anyone who opens the element or reads the source reads the marked content.
+The secret marks are spoiler marks. A secret block, section or span, the `gm` tag, `spoiler: true` and an audience that is not the public mark content that a reader who wants to be surprised should skip, like the spoiler warning on a review site. They never restrict anyone: the repositories are public, anyone can read any note, and anyone can be a Game Master. The reader chooses. Each surface marks the content in its own way. A secret block is an expandable spoiler on the website, a secret section in Foundry and a labelled box in the book. A `gm`-tagged note is published on the website with a banner saying it holds spoilers, its Foundry documents take default ownership set to the Game Master, and the main book omits it. An untagged adventure shows players only its Player objectives list; its other objectives are spoilers left out of those views. Anyone who opens the element or reads the source reads the marked content.
 
-Use `tags: [spoiler]` for a spoiler note, one intended for the GM. The website publishes the note with an automatic spoiler banner. Foundry puts its documents in their ordinary packs with default ownership set to the GM alone; an explicitly declared private pack remains available. The main book excludes GM notes; an optional [GM companion](../guides/book.md) prints the matching notes. A GM note cannot contain secret blocks, secret sections, or inline `.spoiler` spans; the whole note is already marked. Frontmatter references marked `spoiler: true` are separate and remain available. GM identities appear in the published dependency index, and references to them use ordinary links. See [references to secret subjects](links-and-markup.md#references-to-secret-subjects).
+Use `tags: [gm]` for a spoiler note, one intended for the GM. A `gm` note is of specific interest to Game Masters, such as how to run a game, an adventure or a race, and is wholly a spoiler, so spoiler blocks are not allowed inside it; a spoiler in general is any note or section that might give away too much. The website publishes the note with an automatic spoiler banner. Foundry puts its documents in their ordinary packs with default ownership set to the GM alone; an explicitly declared private pack remains available. The main book excludes GM notes; an optional [GM companion](../guides/book.md) prints the matching notes. A GM note cannot contain secret blocks, secret sections, or inline `.spoiler` spans; the whole note is already marked. Frontmatter references marked `spoiler: true` are separate and remain available. GM identities appear in the published dependency index, and references to them use ordinary links. See [references to secret subjects](links-and-markup.md#references-to-secret-subjects).
 
 The formatter keeps a collection on one line when the full line is under 100 characters. Longer collections use full YAML block form. Run `package-build format --write` to apply key order and collection formatting.
 
@@ -597,7 +597,7 @@ Public metadata, SQL, infoboxes and generated relationship lists omit the secret
 
 A public note's journal supplement includes its hidden relationships even when its populations are equal and its body contains no secret prose. A private destination is preferred; an ordinary destination holds the facts in a secret section. An existing private journal containing the actual fields supplies those facts directly. Population supplement identities stay stable.
 
-Notes tagged `spoiler`, including their companion documentation identities, appear in the published metadata index. Dependencies can resolve their addresses. Secret relationships remain omitted from public fields.
+Notes tagged `gm`, including their companion documentation identities, appear in the published metadata index. Dependencies can resolve their addresses. Secret relationships remain omitted from public fields.
 
 ## Publication and summaries
 

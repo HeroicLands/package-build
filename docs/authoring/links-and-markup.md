@@ -443,7 +443,7 @@ A secret block can contain alerts and general divs. It cannot contain another se
 
 Foundry renders a secret section; the website renders an expandable spoiler, and the book renders a labeled box. An untitled secret takes its normal default title, and a Foundry secret without an id receives an id derived from its body. The presentation does not remove the text from the published HTML: anyone who inspects the generated source reads it. Use YAML comments for information that must never be published.
 
-The older spellings `:::secret`, `.secret`, `secret: true` and the `gm` tag still work as deprecated aliases; see [Older spellings](../reference/format-details.md#secret-blocks).
+The older spellings `:::secret`, `.secret` and `secret: true` still work as deprecated aliases; see [Older spellings](../reference/format-details.md#secret-blocks).
 
 ### Verse
 
@@ -1658,7 +1658,7 @@ The `natives.enc` SQL column preserves the authored reference. Conversion
 inputs resolve native encoding references to canonical Addresses in each
 source note's own package.
 
-Nested frontmatter is addressed exactly as a note writes it: `name.full`, `sohl.weight`, `data.born`. Every Address is a string — the full canonical Address, as in `list_contains(data.parents, 'thalorna-note-place-xerathia')` — whichever package published it. Every note carries a computed `state` column of `full`, `draft` or `stub`, and a `nameSort` column holding its `name.sort` or, without one, its `name.full`, to `ORDER BY`. The website relations include notes tagged `spoiler`; the main book relations omit them. A public relation's `data.affiliations` omits every membership marked `spoiler: true`.
+Nested frontmatter is addressed exactly as a note writes it: `name.full`, `sohl.weight`, `data.born`. Every Address is a string: the full canonical Address, as in `list_contains(data.parents, 'thalorna-note-place-xerathia')`, whichever package published it. Every note carries a computed `state` column of `full`, `draft` or `stub`, and a `nameSort` column holding its `name.sort` or, without one, its `name.full`, to `ORDER BY`. The website relations include notes tagged `gm`; the main book relations omit them. A public relation's `data.affiliations` omits every membership marked `spoiler: true`.
 
 ### Sections the build adds
 
@@ -1692,7 +1692,7 @@ table of every polity's currencies: one group to each currency note, with its
 coins and their pars, and the polities using it by region, with each one's
 code, its own pars and comments; then the polities that use no coin. A Game
 Master's reference note is the usual place for it. A public note's table leaves
-out every polity, place and currency note tagged `spoiler`. The
+out every polity, place and currency note tagged `gm`. The
 [format reference](../reference/format-details.md#currencies) describes the
 fields it reads.
 
@@ -2388,7 +2388,7 @@ That list names the `lore` notes tagged `key-concept`, grouped by type and alpha
 
 **A tag no page carries is a finding** at the fence's own line, naming the tag it looked for. A misspelled tag is the whole of what goes wrong here, and a heading with an empty list under it is how one goes unnoticed. Write `{allow-empty=true}` where a group that is genuinely empty is intended; the directive then leaves nothing behind rather than an empty list.
 
-A page list names this package's own pages. A **stub** — a note with neither an authored body nor automatic lexical content — publishes no page, so it joins no list. The website lists notes tagged `spoiler`; Foundry lists them in GM-note page lists, and the main book omits them.
+A page list names this package's own pages. A **stub**, a note with neither an authored body nor automatic lexical content, publishes no page, so it joins no list. The website lists notes tagged `gm`; Foundry lists them in GM-note page lists, and the main book omits them.
 
 See [page-list details](../reference/format-details.md#page-lists) for the directive's full behaviour.
 

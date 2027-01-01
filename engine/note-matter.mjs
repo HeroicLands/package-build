@@ -35,8 +35,8 @@ import { normalizeSpoilerFrontmatter } from "./spoiler-aliases.mjs";
 /**
  * Split a page's frontmatter from its body and parse it.
  *
- * Each `spoiler` spelling in the frontmatter reads as its `secret` or `gm`
- * name, as the content index reads it.
+ * Each `spoiler` spelling in the frontmatter reads as its `secret` name, as
+ * the content index reads it.
  *
  * @param {string} source - The complete Markdown source.
  * @returns {NoteMatter} The parsed frontmatter, the body and the YAML source.

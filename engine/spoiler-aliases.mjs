@@ -14,9 +14,8 @@
  * | a block | `:::spoiler` | `:::secret` |
  * | a class on a heading, a span, a div or a link | `.spoiler` | `.secret` |
  * | a reference, standing or item flag | `spoiler: true` | `secret: true` |
- * | a note's audience tag | `tags: [spoiler]` | `tags: [gm]` |
  *
- * Each parser maps the `spoiler` spelling to the `secret` or `gm` name at the
+ * Each parser maps the `spoiler` spelling to the `secret` name at the
  * point it reads the text. Every check and every surface downstream sees one
  * name, so a note renders the same bytes whichever spelling it uses.
  *
@@ -29,7 +28,7 @@
 /** The tag that marks a whole note as a spoiler for the GM. */
 export const GM_TAG = "gm";
 
-/** The word every `spoiler` spelling uses: the block, the class, the key and the tag. */
+/** The word every `spoiler` spelling uses: the block, the class and the key. */
 export const SPOILER = "spoiler";
 
 /** The name a block, a class and a flag key carry once read. */
@@ -53,34 +52,6 @@ function isMap(value) {
 /** Whether a value is a YAML scalar rather than a map or a list. */
 function isScalar(value) {
     return value === null || typeof value !== "object" || value instanceof Date;
-}
-
-/** A tag as {@link module:engine/note-vocabulary.hasTag} compares it. */
-function tagWord(entry) {
-    return typeof entry === "string" ? entry.trim().replace(/^#/, "").toLowerCase() : undefined;
-}
-
-/**
- * The `tags` value with each `spoiler` entry read as `gm`.
- *
- * A list that carries both keeps one `gm`, where the first of the two stood.
- *
- * @param {unknown} tags - The authored `tags` value.
- * @returns {unknown} The value, with a `spoiler` entry replaced.
- */
-function normalizeTags(tags) {
-    if (tagWord(tags) === SPOILER) return GM_TAG;
-    if (!Array.isArray(tags) || !tags.some((entry) => tagWord(entry) === SPOILER)) return tags;
-    const out = [];
-    let audience = false;
-    for (const entry of tags) {
-        const word = tagWord(entry);
-        if (word === SPOILER || word === GM_TAG) {
-            if (!audience) out.push(GM_TAG);
-            audience = true;
-        } else out.push(entry);
-    }
-    return out;
 }
 
 /**
@@ -190,13 +161,11 @@ function flagMaps(data) {
 }
 
 /**
- * Parsed frontmatter with every `spoiler` spelling read as its `secret` or
- * `gm` name.
+ * Parsed frontmatter with every `spoiler` spelling read as its `secret` name.
  *
  * A scalar `spoiler` key in a map of {@link SPOILER_FLAG_PATHS} is read as
- * `secret`, so `{ref: …, spoiler: true}` is `{ref: …, secret: true}`. A
- * `spoiler` entry in `tags` is read as `gm`. Every other map keeps its keys
- * as written.
+ * `secret`, so `{ref: …, spoiler: true}` is `{ref: …, secret: true}`. Every
+ * other map keeps its keys as written.
  *
  * @param {unknown} data - Frontmatter as YAML parses it.
  * @returns {unknown} The same value when it has no `spoiler` spelling;
@@ -207,7 +176,7 @@ export function normalizeSpoilerFrontmatter(data) {
     let changed = false;
     const out = {};
     for (const [key, entry] of Object.entries(data)) {
-        const next = key === "tags" ? normalizeTags(entry) : normalizeAt(entry, [key]);
+        const next = normalizeAt(entry, [key]);
         if (next !== entry) changed = true;
         out[key] = next;
     }
@@ -234,8 +203,7 @@ export function spoilerKeyConflicts(data) {
 }
 
 /**
- * The `secret` spellings frontmatter states: each `secret` key in a flag map
- * and each `gm` tag.
+ * The `secret` spellings frontmatter states: each `secret` key in a flag map.
  *
  * @param {unknown} data - Frontmatter as YAML parses it.
  * @returns {number} How many there are.
@@ -243,8 +211,6 @@ export function spoilerKeyConflicts(data) {
 export function secretSpellingsInFrontmatter(data) {
     if (!isMap(data)) return 0;
     let count = 0;
-    const tags = data.tags;
-    for (const entry of Array.isArray(tags) ? tags : [tags]) if (tagWord(entry) === GM_TAG) count++;
     for (const [map] of flagMaps(data))
         if (Object.hasOwn(map, SECRET) && isScalar(map[SECRET])) count++;
     return count;

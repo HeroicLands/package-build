@@ -30,12 +30,7 @@ import { parseMarkdownFile } from "../engine/helpers.mjs";
 import { buildPages, splitPages } from "../engine/journals.mjs";
 import { readMatter } from "../engine/note-matter.mjs";
 import { NOTE_SCHEMAS } from "../sohl/note-schemas.mjs";
-import {
-    NOTE_VOCABULARY,
-    SPOILER_TAG,
-    declaredTags,
-    isGmNote,
-} from "../engine/note-vocabulary.mjs";
+import { NOTE_VOCABULARY, declaredTags, isGmNote } from "../engine/note-vocabulary.mjs";
 import { configFromData } from "../engine/pack-config.mjs";
 import { markdownToTypst } from "../engine/pdf-render.mjs";
 import { isErrorFinding } from "../engine/reference-warnings.mjs";
@@ -281,33 +276,26 @@ describe("the spoiler key", () => {
     });
 });
 
-describe("the spoiler tag", () => {
-    it("marks a GM note", () => {
-        expect(SPOILER_TAG).toBe("spoiler");
-        expect(isGmNote({ tags: ["spoiler"] })).toBe(true);
-        expect(isGmNote({ tags: "#Spoiler" })).toBe(true);
+describe("the gm tag", () => {
+    it("marks a GM note, and the spoiler word is not a GM tag", () => {
         expect(isGmNote({ tags: ["gm"] })).toBe(true);
+        expect(isGmNote({ tags: "#GM" })).toBe(true);
+        expect(isGmNote({ tags: ["spoiler"] })).toBe(false);
         expect(isGmNote({ tags: ["harbor"] })).toBe(false);
-        expect(declaredTags("lore")).toContain("spoiler");
+        expect(declaredTags("lore")).toContain("gm");
+        expect(declaredTags("lore")).not.toContain("spoiler");
     });
 
-    it("reads as gm in the frontmatter, once where both are written", () => {
-        expect(normalizeSpoilerFrontmatter({ tags: ["harbor", "spoiler"] })).toEqual({
-            tags: ["harbor", "gm"],
-        });
-        expect(normalizeSpoilerFrontmatter({ tags: ["spoiler", "x", "gm"] })).toEqual({
-            tags: ["gm", "x"],
-        });
-        expect(normalizeSpoilerFrontmatter({ tags: "spoiler" })).toEqual({ tags: "gm" });
+    it("is left as written in the frontmatter", () => {
+        const fm = { tags: ["harbor", "spoiler", "gm"] };
+        expect(normalizeSpoilerFrontmatter(fm)).toBe(fm);
     });
 });
 
 describe("the frontmatter readers", () => {
     const secretNote =
         "---\ntype: place\nshortcode: town\ntags: [gm]\ndata:\n    government: { ref: affiliation-x, secret: true }\n---\n\nA town.\n";
-    const spoilerNote = secretNote
-        .replace("[gm]", "[spoiler]")
-        .replace("secret: true", "spoiler: true");
+    const spoilerNote = secretNote.replace("secret: true", "spoiler: true");
 
     it("read the spoiler spellings as the content index reads the secret ones", () => {
         const file = path.join(os.tmpdir(), "spoiler-reader.md");
@@ -361,7 +349,15 @@ describe("the lint of the secret spelling", () => {
                 tags: ["gm", "harbor"],
                 data: { seat: { ref: "p", secret: true }, homes: [{ ref: "q", secret: true }] },
             }),
-        ).toBe(3);
+        ).toBe(2);
+    });
+
+    it("does not count a tag", () => {
+        expect(secretSpellingsInFrontmatter({ tags: ["gm"] })).toBe(0);
+        expect(secretSpellingsInFrontmatter({ tags: ["spoiler"] })).toBe(0);
+        expect(
+            lint("---\ntype: lore\nshortcode: n\ntags: [gm]\nname: { full: N }\n---\n\nText.\n"),
+        ).toEqual([]);
     });
 
     it("warns once per note with the count, and never as an error", () => {
@@ -372,7 +368,7 @@ describe("the lint of the secret spelling", () => {
         expect(findings[0]).toMatchObject({
             rule: "content.deprecated-spoiler-spelling",
             severity: "warning",
-            message: expect.stringMatching(/^3 spoiler marks are written in the `secret` spelling/),
+            message: expect.stringMatching(/^2 spoiler marks are written in the `secret` spelling/),
         });
         expect(isErrorFinding(findings[0])).toBe(false);
     });
@@ -380,7 +376,7 @@ describe("the lint of the secret spelling", () => {
     it("says nothing of a note written in the spoiler spelling", () => {
         expect(
             lint(
-                "---\ntype: lore\nshortcode: n\ntags: [spoiler]\nname: { full: N }\n---\n\n:::spoiler\nA [b]{.spoiler}.\n:::\n",
+                "---\ntype: lore\nshortcode: n\nname: { full: N }\n---\n\n:::spoiler\nA [b]{.spoiler}.\n:::\n",
             ),
         ).toEqual([]);
     });
@@ -437,9 +433,19 @@ describe("the SQL tags column", () => {
                     subType: "history",
                     shortcode: "new",
                     name: { full: "New" },
-                    tags: ["spoiler", "harbor"],
+                    tags: ["gm", "harbor"],
                 },
                 "New prose.",
+            ],
+            Loose: [
+                {
+                    type: "lore",
+                    subType: "history",
+                    shortcode: "loose",
+                    name: { full: "Loose" },
+                    tags: ["spoiler"],
+                },
+                "Loose prose.",
             ],
             Open: [
                 {
@@ -459,8 +465,7 @@ describe("the SQL tags column", () => {
                     name: { full: "Report" },
                     tags: ["gm"],
                 },
-                "```sql\nSELECT shortcode, tags FROM notes WHERE list_contains(tags, 'gm') ORDER BY shortcode\n```\n\n" +
-                    "```sql\nSELECT shortcode, tags FROM notes WHERE list_contains(tags, 'spoiler') ORDER BY shortcode\n```",
+                "```sql\nSELECT shortcode, tags FROM notes WHERE list_contains(tags, 'gm') ORDER BY shortcode\n```",
             ],
         };
         for (const [name, [fm, body]] of Object.entries(notes))
@@ -482,16 +487,12 @@ describe("the SQL tags column", () => {
 
     afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
-    it("selects the same rows for 'gm' and 'spoiler', with both tags in each", () => {
+    it("selects the notes tagged gm and not a note tagged spoiler", () => {
         const markdown = expandContentTables(corpus.parsed.get(file("Report")).body, {
             sqlTables: tables.get(file("Report")),
         }).markdown;
-        const [byGm, bySpoiler] = markdown
-            .split(/\n\s*\n/)
-            .filter((part: string) => part.includes("|"));
-        expect(bySpoiler).toBe(byGm);
-        for (const shortcode of ["old", "new", "report"]) expect(byGm).toContain(shortcode);
-        expect(byGm).not.toContain("open");
-        expect(byGm).toMatch(/gm, spoiler/);
+        for (const shortcode of ["old", "new", "report"]) expect(markdown).toContain(shortcode);
+        expect(markdown).not.toContain("open");
+        expect(markdown).not.toContain("loose");
     });
 });
