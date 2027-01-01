@@ -3565,7 +3565,7 @@ content tree named by `root`, defaulting to `paths.content`; writes
 `<contentPackage>-terms.jsonl` into `--out`, defaulting to the configured
 `paths.contentIndex`.
 
-The metadata, dictionary and terms files include GM-tagged notes and their documentation companions, marked by the `gm` tag. Dependencies resolve their identities. Secret government, seat and membership fields are excluded; complete local source records remain available for GM compilation and reference resolution.
+The metadata, dictionary and terms files include GM-tagged notes and their documentation companions, marked by the `spoiler` tag. Dependencies resolve their identities. Secret government, seat and membership fields are excluded; complete local source records remain available for GM compilation and reference resolution.
 
 Metadata includes each own note's authored `.name` occurrences under `names`,
 with visible text, nullable type/subtype and original source line/column.
@@ -4971,7 +4971,7 @@ costing the minutes of the scenario note its `ref` names, or
 `adventures.encounterMinutes`. The likely figure adds the cost times the chance,
 and the worst figure adds the full cost, or the fight its cast makes when that
 is longer. In a one-session adventure, a scene with no `session` is in
-session 1. With `--check-body`, an adventure tagged `gm` is asked for no
+session 1. With `--check-body`, an adventure tagged `spoiler` is asked for no
 **Clues.** line, because its generated card lists each clue. When the report
 runs on
 the content index, it also warns at a handout the body links that no scene

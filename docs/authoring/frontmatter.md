@@ -266,7 +266,7 @@ Replace the example Address with the culture's canonical Address.
 its culture appears more than once. The tables read `data.cultures`,
 `data.locations` and `data.cast` as the Addresses the entries of every scene
 name, each obstacle's cast included. A `{ref, role}` entry is matched by its
-`ref`, and an entry with only `name` or `text` is left out. Tag the directory page `gm` to include GM
+`ref`, and an entry with only `name` or `text` is left out. Tag the directory page `spoiler` to include GM
 scenarios. SQL on a public page and the main book omit them.
 
 ````markdown
@@ -280,9 +280,9 @@ ORDER BY nameSort
 ```
 ````
 
-The secret marks are spoiler marks. A secret block, section or span, the `gm` tag, `secret: true` and an audience that is not the public mark content that a reader who wants to be surprised should skip, like the spoiler warning on a review site. They never restrict anyone: the repositories are public, anyone can read any note, and anyone can be a Game Master. The reader chooses. Each surface marks the content in its own way. A secret block is an expandable spoiler on the website, a secret section in Foundry and a labelled box in the book. A `gm`-tagged note is published on the website with a banner saying it holds spoilers, its Foundry documents take default ownership set to the Game Master, and the main book omits it. An untagged adventure shows players only its Player objectives list; its other objectives are spoilers left out of those views. Anyone who opens the element or reads the source reads the marked content.
+The secret marks are spoiler marks. A secret block, section or span, the `spoiler` tag, `spoiler: true` and an audience that is not the public mark content that a reader who wants to be surprised should skip, like the spoiler warning on a review site. They never restrict anyone: the repositories are public, anyone can read any note, and anyone can be a Game Master. The reader chooses. Each surface marks the content in its own way. A secret block is an expandable spoiler on the website, a secret section in Foundry and a labelled box in the book. A `spoiler`-tagged note is published on the website with a banner saying it holds spoilers, its Foundry documents take default ownership set to the Game Master, and the main book omits it. An untagged adventure shows players only its Player objectives list; its other objectives are spoilers left out of those views. Anyone who opens the element or reads the source reads the marked content.
 
-Use `tags: [gm]` for a spoiler note, one intended for the GM. The website publishes the note with an automatic spoiler banner. Foundry puts its documents in their ordinary packs with default ownership set to the GM alone; an explicitly declared private pack remains available. The main book excludes GM notes; an optional [GM companion](../guides/book.md) prints the matching notes. A GM note cannot contain secret blocks, secret sections, or inline `.secret` spans; the whole note is already marked. Frontmatter references marked `secret: true` are separate and remain available. GM identities appear in the published dependency index, and references to them use ordinary links. See [references to secret subjects](links-and-markup.md#references-to-secret-subjects).
+Use `tags: [spoiler]` for a spoiler note, one intended for the GM. The website publishes the note with an automatic spoiler banner. Foundry puts its documents in their ordinary packs with default ownership set to the GM alone; an explicitly declared private pack remains available. The main book excludes GM notes; an optional [GM companion](../guides/book.md) prints the matching notes. A GM note cannot contain secret blocks, secret sections, or inline `.spoiler` spans; the whole note is already marked. Frontmatter references marked `spoiler: true` are separate and remain available. GM identities appear in the published dependency index, and references to them use ordinary links. See [references to secret subjects](links-and-markup.md#references-to-secret-subjects).
 
 The formatter keeps a collection on one line when the full line is under 100 characters. Longer collections use full YAML block form. Run `package-build format --write` to apply key order and collection formatting.
 
@@ -306,16 +306,16 @@ state a rank from the body's ladder, such as
 ladder standing. Empty memberships and unknown offices are errors. A ranked
 officeholder states both values, such as `{ rank: 1, office: Chancellor }`.
 
-A membership that is a spoiler for players is marked `secret: true`, as in
-`affiliation-nightcourt: { rank: 3, secret: true }`. The infobox, the body's
+A membership that is a spoiler for players is marked `spoiler: true`, as in
+`affiliation-nightcourt: { rank: 3, spoiler: true }`. The infobox, the body's
 office-holder list, the public index and the public compendium leave the entry
 out, and the GM's surfaces keep it. Do not name the body elsewhere in the
 being's public text. Four mentions are errors: a `data.socialTies` entry for
 the body, a `data.seeAlso` entry for it, a wikilink to it in the being's prose,
 and an entry of the body's own `holders` list naming the being. A wikilink is
-exempt inside a `:::secret` block or a `.secret` section; an inline
-`[text]{.secret}` span is not an exemption. The body's name in plain text is
-not checked. Prose about the membership belongs in a `:::secret` block.
+exempt inside a `:::spoiler` block or a `.spoiler` section; an inline
+`[text]{.spoiler}` span is not an exemption. The body's name in plain text is
+not checked. Prose about the membership belongs in a `:::spoiler` block.
 
 A being's `data.archetypes` names the roles it can fill in an adventure. Choose every specific role that fits, such as `entertainer` for a performer or `guildsperson` for someone whose professional training or connections matter. Use `[commoner]` when no specific archetype fits. `commoner` cannot share the list with another value. The [archetype reference](../reference/format-details.md#actors) defines the available roles.
 
@@ -589,15 +589,15 @@ data:
 
 ### Private references
 
-Public typed Address fields may name GM-tagged notes. The secret reference form marks a government, seat, home, settlement location, or skill separately; memberships use their own documented `secret: true` standing. Parent references use ordinary Addresses.
+Public typed Address fields may name GM-tagged notes. The secret reference form marks a government, seat, home, settlement location, or skill separately; memberships use their own documented `spoiler: true` standing. Parent references use ordinary Addresses.
 
-A place can mark its government as a spoiler with `government: {ref: affiliation-council, secret: true}`. An affiliation can mark its seat as a spoiler with `seat: {ref: place-vale, secret: true}`. A being can write `homes: [{ref: place-vale, secret: true}]`, and a settlement row can write `location: {ref: place-vale, secret: true}`. A skill model in `sohl.items` or `hm3.items` can use `model: {ref: skill-language, secret: true}`; an affiliation can put the same wrapper in `sohl.system.commonSkills` or `sohl.commonSkills`. Use the ordinary Address form for a public relationship. The map takes exactly `ref` and `secret`: the reference must resolve to the field's accepted note type and the marker must be the boolean `true`.
+A place can mark its government as a spoiler with `government: {ref: affiliation-council, spoiler: true}`. An affiliation can mark its seat as a spoiler with `seat: {ref: place-vale, spoiler: true}`. A being can write `homes: [{ref: place-vale, spoiler: true}]`, and a settlement row can write `location: {ref: place-vale, spoiler: true}`. A skill model in `sohl.items` or `hm3.items` can use `model: {ref: skill-language, spoiler: true}`; an affiliation can put the same wrapper in `sohl.system.commonSkills` or `sohl.commonSkills`. Use the ordinary Address form for a public relationship. The map takes exactly `ref` and `secret`: the reference must resolve to the field's accepted note type and the marker must be the boolean `true`.
 
 Public metadata, SQL, infoboxes and generated relationship lists omit the secret field. A district inherits its parent's secrecy marker with its government. This does not mean anarchy, change any population, or remove the actual reference from local validation and calculation. Private infoboxes show actual linked references, and a private SoHL affiliation Item stores the seat's place shortcode.
 
 A public note's journal supplement includes its hidden relationships even when its populations are equal and its body contains no secret prose. A private destination is preferred; an ordinary destination holds the facts in a secret section. An existing private journal containing the actual fields supplies those facts directly. Population supplement identities stay stable.
 
-Notes tagged `gm`, including their companion documentation identities, appear in the published metadata index. Dependencies can resolve their addresses. Secret relationships remain omitted from public fields.
+Notes tagged `spoiler`, including their companion documentation identities, appear in the published metadata index. Dependencies can resolve their addresses. Secret relationships remain omitted from public fields.
 
 ## Publication and summaries
 

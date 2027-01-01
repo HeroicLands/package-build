@@ -148,7 +148,7 @@ Several books draw on one content package, so the question "is every note in
 some book?" belongs to the set of books, not to any one of them. After every
 book's filters have run against the one corpus, the build reports each
 printable note that no book selects. A **printable** note is a note that is
-neither a stub nor tagged `gm`, and that `pdf.unprinted` does not name.
+neither a stub nor tagged `spoiler`, and that `pdf.unprinted` does not name.
 
 Two shared keys under `pdf` control the report:
 
@@ -570,11 +570,11 @@ keeping the source available for inspection.
 
 A reference to a GM-only note or secret heading prints normally. GM-only notes
 remain omitted, and references to them print as text without a link. `.show`
-does not add an omitted destination to the book. Inline `[text]{.secret}` spans
+does not add an omitted destination to the book. Inline `[text]{.spoiler}` spans
 print as ordinary text, preserving emphasis, links, anchors and a name's
-first-use bold; the book ignores their `.secret` class.
+first-use bold; the book ignores their `.spoiler` class.
 
-Secret sections and `:::secret` fences keep their visible contents in pale
+Secret sections and `:::spoiler` fences keep their visible contents in pale
 lavender boxes (`#f2eefb`) with a purple left border and title (`#5c4b8a`). The
 default title is **! Secret**; a fence can supply its own title. See
 [secret references](../authoring/links-and-markup.md#references-to-secret-subjects).

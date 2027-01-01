@@ -4221,13 +4221,13 @@ The engine wildcard subpath also exposes the body parsers below. Their figure ex
 | `engine/verse-regions.mjs`   | `verseRegions`, `verseDivPlugin`                                                                                            | Locate opaque raw verse div regions and install their block token rule before ordinary Markdown interpretation.                                                                                                                        |
 | `engine/content-spans.mjs`   | `spanMarkdownPlugin`, `scanSpans`, `renderSpans`                                                                            | Parse bracket spans after recognized links. The scanner returns spans, the exact `.name` inventory and located errors, retaining visible text and attribute positions; rendering preserves inline Markdown and permitted attributes.   |
 
-Inline `.secret` spans preserve their inline content, name classes and
+Inline `.spoiler` spans preserve their inline content, name classes and
 attributes. Site rendering uses a separate show/hide button and content span,
 so a link inside the content does not become a nested control. Foundry emits a
 focusable inline spoiler: scoped content CSS redacts its text and descendants
 until pointer hover or keyboard focus reveals them. Its focus outline and
 accessible cue identify the reveal interaction. Native Foundry secret sections
-keep their separate controls. Book rendering discards inline `.secret` classes
+keep their separate controls. Book rendering discards inline `.spoiler` classes
 and prints their content normally, retaining emphasis, links, anchors and a
 name's first-use bold. Book secret sections and fences retain their visible labelled
 boxes. The span parser's opaque source tokens retain a `secret` boolean from

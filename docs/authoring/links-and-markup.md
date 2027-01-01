@@ -44,7 +44,7 @@ In a book and its GM companion, a reference to a note printed in the other volum
 | Foundry | A CSS-redacted inline spoiler reveals the reference on hover or keyboard focus. Page ownership governs access to a withheld page. |
 | Book    | The reference prints normally.                                                                                                    |
 
-An immediately following `.show` attribute reveals the reference on the website and in Foundry. It changes only the reference's presentation, not the destination's ownership or content. `[text]{.secret}` separately marks text as a spoiler; see [inline spoilers](#inline-spoilers).
+An immediately following `.show` attribute reveals the reference on the website and in Foundry. It changes only the reference's presentation, not the destination's ownership or content. `[text]{.spoiler}` separately marks text as a spoiler; see [inline spoilers](#inline-spoilers).
 
 ## Marking names in prose
 
@@ -231,19 +231,19 @@ Another note can link to `[[lore-harbor#customs-house|Customs House]]`. For Item
 
 ### A section players must not read
 
-Write `.secret` on the heading that opens the section:
+Write `.spoiler` on the heading that opens the section:
 
 ```markdown
-# The Cellar {#cellar .secret}
+# The Cellar {#cellar .spoiler}
 
 The contraband is behind the false wall.
 ```
 
-The section runs from that heading to the next heading that opens a page. In Foundry the page is the GM's alone. On the website and in the book the section sits inside the same expandable spoiler and the same labelled block a `:::secret` block gets. The heading keeps its id, so `[[lore-inn#cellar|the cellar]]` still resolves to it.
+The section runs from that heading to the next heading that opens a page. In Foundry the page is the GM's alone. On the website and in the book the section sits inside the same expandable spoiler and the same labelled block a `:::spoiler` block gets. The heading keeps its id, so `[[lore-inn#cellar|the cellar]]` still resolves to it.
 
-**On the website this is a spoiler, not access control.** The marked section is in the published page, so anyone who opens the element or reads the page source reads it. Foundry is the only surface that sets default page ownership. Anyone may read a `.secret` section; the mark only spares a reader who wants to be surprised.
+**On the website this is a spoiler, not access control.** The marked section is in the published page, so anyone who opens the element or reads the page source reads it. Foundry is the only surface that sets default page ownership. Anyone may read a `.spoiler` section; the mark only spares a reader who wants to be surprised.
 
-A captioned item inside the section is withheld with it: in Foundry the item's own page, and the page that resumes the section after it, are the GM's alone. A `:::secret` block inside the section is legal and renders as it does anywhere else. `.secret` on a heading that opens no page — a lower-level heading with no anchor — covers no page, and is reported at its own line: give that heading an anchor, or raise it to the top level.
+A captioned item inside the section is withheld with it: in Foundry the item's own page, and the page that resumes the section after it, are the GM's alone. A `:::spoiler` block inside the section is legal and renders as it does anywhere else. `.spoiler` on a heading that opens no page — a lower-level heading with no anchor — covers no page, and is reported at its own line: give that heading an anchor, or raise it to the top level.
 
 The special Actor anchors `{#appearance}` and `{#dossier}` feed the same authored sections to each system's Actor fields, and take an H1 only — not the lower-level heading a journal page may otherwise start from. The section runs to the next H1, nested headings included. An anchor declared on a lower heading is still found, and is a build error rather than a quietly empty field: move the heading to the top level, or drop the anchor if the section is meant to stay unaddressed prose.
 
@@ -347,18 +347,18 @@ Inline Markdown remains active inside the span. Bracket spans have lower priorit
 
 ### Inline spoilers
 
-Mark text itself as a spoiler with `.secret`. It can contain inline Markdown or
+Mark text itself as a spoiler with `.spoiler`. It can contain inline Markdown or
 combine with a typed name for an unwritten subject:
 
 ```markdown
-The key is [under the **third** stair]{.secret}.
-The informant is [Aldric Venn]{.name .secret data-type="being/npc"}.
+The key is [under the **third** stair]{.spoiler}.
+The informant is [Aldric Venn]{.name .spoiler data-type="being/npc"}.
 ```
 
 This marks only the enclosed text; it does not declare a target's audience.
 For indexed subjects, use the ordinary wikilink and let the destination decide
 whether the reference needs a spoiler. `.show` on a wikilink bypasses automatic
-reference concealment; an enclosing authored `.secret` still marks its text.
+reference concealment; an enclosing authored `.spoiler` still marks its text.
 
 On the website an inline spoiler has a button to show or hide its content.
 It stays within the surrounding sentence, and links inside it can be followed
@@ -366,13 +366,13 @@ after revealing it. Foundry redacts inline `secret` spans with a solid cover;
 hover the span or focus it with the keyboard to reveal its text, links and
 images. A visible focus outline and a spoiler cue identify the interaction.
 This does not change native Foundry secret-section controls. The book ignores
-`.secret` on inline spans and prints their text normally, preserving emphasis,
-links, anchors and a name's first-use bold. Secret sections and `:::secret` fences
+`.spoiler` on inline spans and prints their text normally, preserving emphasis,
+links, anchors and a name's first-use bold. Secret sections and `:::spoiler` fences
 retain their visible labelled boxes.
 
 Published web HTML contains the spoiler's text. Revealing the spoiler or reading the page source exposes it; this is presentation, not access control. GM-tagged destination notes are published on the website with a banner and omitted from the book.
 
-A `.secret` span does not start a journal page or change surrounding text.
+A `.spoiler` span does not start a journal page or change surrounding text.
 Use a [secret heading](#a-section-players-must-not-read) to withhold a whole
 Foundry page or a [secret block](#secret-blocks) for a passage in a labelled
 section; those retain their own scope and presentation.
@@ -417,10 +417,10 @@ Use `#id`, `.class` and named attributes in the shared braced grammar. The marke
 
 ### Secret blocks
 
-`:::secret` sets GM material apart. Its optional attributes accept an identifier, classes and named attributes. `title` supplies its heading; without a title the heading is **Secret**:
+`:::spoiler` sets GM material apart. Its optional attributes accept an identifier, classes and named attributes. `title` supplies its heading; without a title the heading is **Secret**:
 
 ```markdown
-:::secret {#harbor-secret title="For the GM"}
+:::spoiler {#harbor-secret title="For the GM"}
 The harbor master is working for the smugglers.
 :::
 ```
@@ -428,7 +428,7 @@ The harbor master is working for the smugglers.
 Leave a blank line between a blockquote or alert and the closing `:::`. Without it, Markdown treats the fence as part of the quote and leaves the enclosing block unclosed:
 
 ```markdown
-:::secret {title="For the GM"}
+:::spoiler {title="For the GM"}
 Hidden information.
 
 > [!TIP]
@@ -442,6 +442,8 @@ Hidden information.
 A secret block can contain alerts and general divs. It cannot contain another secret block. A heading that starts its own journal page cannot split a secret block or general div; use a lower heading without an anchor within the section.
 
 Foundry renders a secret section; the website renders an expandable spoiler, and the book renders a labeled box. An untitled secret takes its normal default title, and a Foundry secret without an id receives an id derived from its body. The presentation does not remove the text from the published HTML: anyone who inspects the generated source reads it. Use YAML comments for information that must never be published.
+
+The older spellings `:::secret`, `.secret`, `secret: true` and the `gm` tag still work as deprecated aliases; see [Older spellings](../reference/format-details.md#secret-blocks).
 
 ### Verse
 
@@ -1656,7 +1658,7 @@ The `natives.enc` SQL column preserves the authored reference. Conversion
 inputs resolve native encoding references to canonical Addresses in each
 source note's own package.
 
-Nested frontmatter is addressed exactly as a note writes it: `name.full`, `sohl.weight`, `data.born`. Every Address is a string — the full canonical Address, as in `list_contains(data.parents, 'thalorna-note-place-xerathia')` — whichever package published it. Every note carries a computed `state` column of `full`, `draft` or `stub`, and a `nameSort` column holding its `name.sort` or, without one, its `name.full`, to `ORDER BY`. The website relations include notes tagged `gm`; the main book relations omit them. A public relation's `data.affiliations` omits every membership marked `secret: true`.
+Nested frontmatter is addressed exactly as a note writes it: `name.full`, `sohl.weight`, `data.born`. Every Address is a string — the full canonical Address, as in `list_contains(data.parents, 'thalorna-note-place-xerathia')` — whichever package published it. Every note carries a computed `state` column of `full`, `draft` or `stub`, and a `nameSort` column holding its `name.sort` or, without one, its `name.full`, to `ORDER BY`. The website relations include notes tagged `spoiler`; the main book relations omit them. A public relation's `data.affiliations` omits every membership marked `spoiler: true`.
 
 ### Sections the build adds
 
@@ -1690,7 +1692,7 @@ table of every polity's currencies: one group to each currency note, with its
 coins and their pars, and the polities using it by region, with each one's
 code, its own pars and comments; then the polities that use no coin. A Game
 Master's reference note is the usual place for it. A public note's table leaves
-out every polity, place and currency note tagged `gm`. The
+out every polity, place and currency note tagged `spoiler`. The
 [format reference](../reference/format-details.md#currencies) describes the
 fields it reads.
 
@@ -2238,7 +2240,7 @@ affiliation using the same language choose independently, and a word may be
 common in one glossary and absent from another. Dictionaries mark nothing
 common.
 
-The website and the published dictionary cite GM-tagged notes. Player Foundry journals and the book omit those citations. A rank or office term never cites a being through a membership marked `secret: true`. `links` checks generated tables in the source note's audience. An authored wikilink to a GM-tagged note is an ordinary link.
+The website and the published dictionary cite GM-tagged notes. Player Foundry journals and the book omit those citations. A rank or office term never cites a being through a membership marked `spoiler: true`. `links` checks generated tables in the source note's audience. An authored wikilink to a GM-tagged note is an ordinary link.
 
 #### Custom views
 
@@ -2386,7 +2388,7 @@ That list names the `lore` notes tagged `key-concept`, grouped by type and alpha
 
 **A tag no page carries is a finding** at the fence's own line, naming the tag it looked for. A misspelled tag is the whole of what goes wrong here, and a heading with an empty list under it is how one goes unnoticed. Write `{allow-empty=true}` where a group that is genuinely empty is intended; the directive then leaves nothing behind rather than an empty list.
 
-A page list names this package's own pages. A **stub** — a note with neither an authored body nor automatic lexical content — publishes no page, so it joins no list. The website lists notes tagged `gm`; Foundry lists them in GM-note page lists, and the main book omits them.
+A page list names this package's own pages. A **stub** — a note with neither an authored body nor automatic lexical content — publishes no page, so it joins no list. The website lists notes tagged `spoiler`; Foundry lists them in GM-note page lists, and the main book omits them.
 
 See [page-list details](../reference/format-details.md#page-lists) for the directive's full behaviour.
 

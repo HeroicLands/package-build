@@ -453,7 +453,7 @@ A post carries `author` and `tags` filters and sorts by its `date`. A note's
 name and its aliases count ten times a word of its body, so a search for a name
 opens that note first and a search for an alias finds it. A result shows the
 note's `data.icon`, or its hero banner where it has none. A note's tags and its
-draft state are not filters. Secret blocks, inline secrets and `.secret`
+draft state are not filters. Secret blocks, inline secrets and `.spoiler`
 sections are kept out of the index. [The site guide](../guides/site.md#search)
 says where a note lies and how a merged search reads other sites' indexes.
 

@@ -8,11 +8,11 @@ texinfo: { parent: homepage-root, after: [referencenotetypes] }
 
 ## Private governments and seats
 
-`data.government` and `data.seat` accept an ordinary Address or the closed map `{ref: Address, secret: true}`. A being's `data.homes` entries, a settlement row's `location`, a skill `model` in `sohl.items` or `hm3.items`, and entries in `sohl.system.commonSkills` or `sohl.commonSkills` accept the same private form. Public output omits a secret field; private output resolves its actual Address. Explicit government null means complete anarchy, and omission means unspecified government. A district's inherited government retains its secrecy marker.
+`data.government` and `data.seat` accept an ordinary Address or the closed map `{ref: Address, spoiler: true}`. A being's `data.homes` entries, a settlement row's `location`, a skill `model` in `sohl.items` or `hm3.items`, and entries in `sohl.system.commonSkills` or `sohl.commonSkills` accept the same private form. Public output omits a secret field; private output resolves its actual Address. Explicit government null means complete anarchy, and omission means unspecified government. A district's inherited government retains its secrecy marker.
 
 The published metadata index includes GM-tagged source notes and their companion records. Public SQL infers fields from public records and exposes ordinary scalar government and seat references and null for withheld values; private SQL exposes the actual scalar reference. Private journals deliver actual relationships, including relationship-only supplements for public notes. See [authoring private references](../authoring/frontmatter.md#private-references).
 
-SQL also follows the audience of the page that contains it. A public page sees only public notes; a page tagged `gm` sees public and GM notes. An index that should list GM notes must itself be tagged `gm`, which gives it the "This note contains spoilers and is for GMs only" banner. SQL on a public page silently omits GM notes. If the query returns no rows, the build fails with `table.sql-empty` unless the fence specifies `{allow-empty=true}`.
+SQL also follows the audience of the page that contains it. A public page sees only public notes; a page tagged `spoiler` sees public and GM notes. An index that should list GM notes must itself be tagged `spoiler`, which gives it the "This note contains spoilers and is for GMs only" banner. SQL on a public page silently omits GM notes. If the query returns no rows, the build fails with `table.sql-empty` unless the fence specifies `{allow-empty=true}`.
 
 Published metadata and website SQL carry GM-note citations. Player Foundry journals and the main book omit GM-owned targets; complete local citation and language lineage records remain available for private output and resolution.
 
@@ -771,9 +771,9 @@ is declared, so a near miss is a finding that names what you probably meant.
 | **place scale**     | `place` / `region`     | `continent`                                                                                                                                                                                                                                                                                                                                             |
 | **being station**   | `being`                | `tradesfolk`, `common-folk`, `soldiery`, `administration`, `clergy`, `mages`, `underworld`, `dependents`, `guilded`, `unguilded`                                                                                                                                                                                                                        |
 | **state**           | any                    | `draft`                                                                                                                                                                                                                                                                                                                                                 |
-| **audience**        | any                    | `gm`                                                                                                                                                                                                                                                                                                                                                    |
+| **audience**        | any                    | `spoiler`                                                                                                                                                                                                                                                                                                                                               |
 
-`gm` marks a note for GMs. Its website page carries a spoiler banner, and
+`spoiler` marks a note for GMs. Its website page carries a spoiler banner, and
 Foundry gives its documents GM-only default ownership. GM notes use ordinary
 packs unless they name an explicit destination. Their links work normally;
 the main book omits GM notes.
@@ -1035,7 +1035,7 @@ data:
 The vocabulary declares the closed entry shape. The note boundary decodes each
 nested Address, and the frontmatter check locates unresolved, duplicate and
 self references at `data.seeAlso.<index>.address`, and refuses an entry naming a
-body the same note marks `secret: true` in `data.affiliations`. Duplicate detection compares
+body the same note marks `spoiler: true` in `data.affiliations`. Duplicate detection compares
 resolved destinations, so alternative spellings of one target do not make two
 entries. Anchors are not accepted.
 
@@ -2036,7 +2036,7 @@ carries its pipe like every other link.
 
 Use `[[doc-divineactn|The Truth of Divine Action]]` for an indexed subject, including a GM-tagged note. The reference is an ordinary visible link. An anchor inside a secret section or span marks its reference as a spoiler, including a same-note anchor; linking to the whole note does not inherit a section's secrecy.
 
-The website renders a show/hide spoiler for a secret anchor. Foundry renders a CSS-redacted inline spoiler revealed on hover or keyboard focus; a withheld page's ownership governs access. The book prints references normally. An immediately following `.show` attribute opens an automatically marked reference on the website and in Foundry, without changing the destination's ownership. `[text]{.secret}` marks the text itself independently of any destination. See [inline spans](#inline-spans).
+The website renders a show/hide spoiler for a secret anchor. Foundry renders a CSS-redacted inline spoiler revealed on hover or keyboard focus; a withheld page's ownership governs access. The book prints references normally. An immediately following `.show` attribute opens an automatically marked reference on the website and in Foundry, without changing the destination's ownership. `[text]{.spoiler}` marks the text itself independently of any destination. See [inline spans](#inline-spans).
 
 #### Marking names in prose
 
@@ -3545,7 +3545,7 @@ The heading keeps its id, so the section stays linkable: secrecy is a property
 of the section, not of the name a link resolves to.
 
 ```markdown
-# The Cellar {#cellar .secret}
+# The Cellar {#cellar .spoiler}
 
 The contraband is behind the false wall.
 ```
@@ -3558,17 +3558,17 @@ after it are visible to the GM alone.
 | Surface | What a reader meets                                                                                               |
 | ------- | ----------------------------------------------------------------------------------------------------------------- |
 | Foundry | The journal page is visible to the GM alone — `ownership: { default: 0 }`, `CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE` |
-| Website | The heading and everything under it sit inside the expandable `<details>` a `:::secret` block renders as          |
-| Book    | The heading and everything under it are set in the labelled block a `:::secret` is set in                         |
+| Website | The heading and everything under it sit inside the expandable `<details>` a `:::spoiler` block renders as         |
+| Book    | The heading and everything under it are set in the labelled block a `:::spoiler` is set in                        |
 
 **On the website this is a spoiler and not access control.** The marked
 section is in the published page, so a reader who opens the element or reads the
-source reads it — exactly as a `:::secret` block is. Foundry is the only surface
-that sets default page ownership. Anyone may read a `.secret` section; the mark
+source reads it — exactly as a `:::spoiler` block is. Foundry is the only surface
+that sets default page ownership. Anyone may read a `.spoiler` section; the mark
 only spares a reader who wants to be surprised.
 
-A `:::secret` block inside a withheld section is legal and renders as it does
-anywhere else. `.secret` on a heading that opens **no** page covers no page, so
+A `:::spoiler` block inside a withheld section is legal and renders as it does
+anywhere else. `.spoiler` on a heading that opens **no** page covers no page, so
 no surface can honour it: that is a finding at the heading's own line, answered
 by giving the heading an anchor or raising it to the top level.
 
@@ -3820,7 +3820,7 @@ a date with no position on the axis — `unknown`, or a year-`0` day that recurs
 every year. Every Address is a string, as in every other relation, and a list
 stays a list: `list_contains("where".locus, 'thalorna-note-place-ironfells')`.
 `when` and `where` are SQL keywords, so a query names those columns in double
-quotes, `"when"` and `"where"`. The website includes rows from notes tagged `gm`; the main book omits them.
+quotes, `"when"` and `"where"`. The website includes rows from notes tagged `spoiler`; the main book omits them.
 
 **`words`** is one row per word — per entry of `data.words` on every
 [language note](#a-languages-words), stubs included — in the order the note
@@ -3836,7 +3836,7 @@ states them:
 | `senses`                    | The word's senses as a list, one per entry of a `gloss` list, or the one `gloss` states; `gloss` itself reads as the senses joined by `; `. |
 | `attested`                  | The Addresses of the notes whose prose cites the word, derived as [a language's words](#a-languages-words) says; `NULL` where none does.    |
 
-A key no word writes is still a column, `NULL` in every row, and the website includes words and attestations from notes tagged `gm`.
+A key no word writes is still a column, `NULL` in every row, and the website includes words and attestations from notes tagged `spoiler`.
 The main book omits them. A row holds
 the words its own note states, and nothing more: a daughter language's
 inherited words are read through `language_lineage`.
@@ -3847,7 +3847,7 @@ them. Each has `language` and `position` as `words` does, then every key of the
 entry as its own column: `form`, `zero`, `kind`, `given`, `where`, `gloss`, `attaches`, `replaces`, `attachesTo`, `lengthens`, `front`, `examples`, `barredAfter`
 and `tones` for an affix, then `written`, its form as a table prints it (`∅` for a zero affix), `name` and `holds` for a field. A key an entry does not state is
 `NULL`, and `examples` is a list. The website includes rows from language notes
-tagged `gm`; the main book omits them. An affix's `tones` is the tone pattern it carries,
+tagged `spoiler`; the main book omits them. An affix's `tones` is the tone pattern it carries,
 written as a word's `tones` is; it is a key of its own and is never read out of
 `attaches`.
 
@@ -3855,7 +3855,7 @@ written as a word's `tones` is; it is a key of its own and is never read out of
 row per entry of the key it is read from, in the order the note states them,
 each with `language` (the language note's Address) and, for a list, `position`,
 then every key of the entry as its own column. A key an entry does not state is
-`NULL`. The website includes rows from language notes tagged `gm`; the main
+`NULL`. The website includes rows from language notes tagged `spoiler`; the main
 book omits them.
 See [a language's register, sounds and history](#a-languages-register-sounds-and-history)
 for the keys.
@@ -4337,7 +4337,7 @@ the tag itself is exact. Nothing guesses at a near miss.
 **What a list holds.** Every note of this package that carries the tag and
 publishes a page. A **stub** publishes no page, so it holds no address and joins
 no list. A documentation journal is not listed beside the note it documents,
-because they are one page. The website lists notes tagged `gm`; Foundry lists
+because they are one page. The website lists notes tagged `spoiler`; Foundry lists
 them in GM-note page lists, and the main book omits them.
 
 **Each entry is a link, resolved by the surface that is building.** The
@@ -4437,26 +4437,26 @@ The watch wears [a _blue_ sash]{#watch-sash .uniform lang=en}.
 
 The exact `.name` class marks a name, with optional `data-type="type/subType"`;
 see [marking names in prose](#marking-names-in-prose) for the vocabulary, `ref=` and index.
-The exact `.secret` class marks the enclosed text as an inline spoiler:
+The exact `.spoiler` class marks the enclosed text as an inline spoiler:
 
 ```markdown
-[The hidden **passage**]{.secret}
-[Aldric Venn]{.name .secret data-type="being/npc"}
+[The hidden **passage**]{.spoiler}
+[Aldric Venn]{.name .spoiler data-type="being/npc"}
 ```
 
 The website provides an inline show/hide button and preserves interactive links
 inside the revealed content. Foundry renders a focusable, CSS-redacted inline
 span that reveals its text and nested content on hover or keyboard focus.
-Native Foundry secret sections retain their own controls. Books ignore `.secret`
+Native Foundry secret sections retain their own controls. Books ignore `.spoiler`
 on inline spans, preserving their text, emphasis, links, anchors and a name's
-first-use bold. Secret sections and `:::secret` fences keep their visible labelled
+first-use bold. Secret sections and `:::spoiler` fences keep their visible labelled
 boxes. Published HTML retains the text, so opening the spoiler or inspecting the
 source reveals it.
 
 This span has no effect on a destination's audience. Ordinary wikilinks derive
 spoilers from their resolved destinations; `.show` bypasses that automatic
-concealment without cancelling an enclosing authored `.secret`. An inline span
-does not change the scope of `.secret` headings or `:::secret` blocks, and it
+concealment without cancelling an enclosing authored `.spoiler`. An inline span
+does not change the scope of `.spoiler` headings or `:::spoiler` blocks, and it
 does not start or withhold a JournalEntryPage.
 
 Inline Markdown remains active inside the span. Bracket spans have lower priority than URL links, image links, reference links, footnotes and wikilinks. A bracketed form immediately preceded by `!`, followed by `(` or another `[`, or beginning with `[[` is not a span, even when the link is unresolved. Ordinary links retain their existing syntax. Escape a bracket when it should be literal, or put examples inside a code span or fence. A span identifier addresses that point in the note; it does not start a journal page.
@@ -4501,10 +4501,10 @@ Use `#id`, `.class` and named attributes in the shared braced grammar. The marke
 
 ##### Secret blocks
 
-`:::secret` sets GM material apart. Its optional attributes accept an identifier, classes and named attributes. `title` supplies its heading; without a title the heading is **Secret**:
+`:::spoiler` sets GM material apart. Its optional attributes accept an identifier, classes and named attributes. `title` supplies its heading; without a title the heading is **Secret**:
 
 ```markdown
-:::secret {#harbor-secret title="For the GM"}
+:::spoiler {#harbor-secret title="For the GM"}
 The harbor master is working for the smugglers.
 :::
 ```
@@ -4512,6 +4512,8 @@ The harbor master is working for the smugglers.
 A secret block can contain alerts and general divs. It cannot contain another secret block. A heading that starts its own journal page cannot split a secret block or general div; use a lower heading without an anchor within the section.
 
 Foundry renders a secret section; the website renders an expandable spoiler, and the book renders a labeled box. An untitled secret takes its normal default title, and a Foundry secret without an id receives an id derived from its body. The presentation does not remove the text from the published HTML: anyone who inspects the generated source reads it. Use YAML comments for information that must never be published.
+
+**Older spellings.** `:::secret`, the class `.secret`, `secret: true` and the tag `gm` still work as deprecated aliases for the spoiler spellings. Each warns with `content.deprecated-spoiler-spelling`.
 
 #### Actors
 
@@ -4694,8 +4696,8 @@ that states [`data.currency`](#currencies), on every surface alike:
   dependency's published index, so a polity naming one is listed under it.
 
 A public note receives the table built from public notes alone: no polity,
-place or currency note tagged `gm`, in this package or a dependency, is listed
-or linked in it. A note tagged `gm`, or any note of a Game Master's output,
+place or currency note tagged `spoiler`, in this package or a dependency, is listed
+or linked in it. A note tagged `spoiler`, or any note of a Game Master's output,
 receives the full table.
 
 ```markdown
@@ -5091,12 +5093,12 @@ Being and vehicle notes may declare `data.movementProfiles` as a list of closed 
 | `culture`                            | `Address`                                      | Primary culture, naming a lore note with `subType: culture`                                                                                           |
 | `homes`                              | `Address[]`                                    | Place the being calls home                                                                                                                            |
 | `homes[].ref`                        | place Address, required                        | The home place.                                                                                                                                       |
-| `homes[].secret`                     | `true`, required                               | Keeps the reference in private output.                                                                                                                |
+| `homes[].spoiler`                    | `true`, required                               | Keeps the reference in private output.                                                                                                                |
 | `affiliations`                       | `Map<Address, Membership>`                     | Bodies the being belongs to, keyed by Address, each entry the standing it holds there                                                                 |
 | `affiliations.<Address>.rank`        | `integer`, required unless appointed           | The level on that body's own `governance.ranks` ladder; `1` is an ordinary member, `0` someone cast out                                               |
 | `affiliations.<Address>.office`      | `string` or `string[]`                         | A post that body names in its `governance.offices`, where the being holds one                                                                         |
 | `affiliations.<Address>.societies`   | `string[]`                                     | The societies the membership is held in, by name; SoHL carries the first as `system.society`                                                          |
-| `affiliations.<Address>.secret`      | `boolean`                                      | `true` for a membership only the GM sees; every public surface leaves it out                                                                          |
+| `affiliations.<Address>.spoiler`     | `boolean`                                      | `true` for a membership only the GM sees; every public surface leaves it out                                                                          |
 | `socialTies`                         | `Map<Address, Tie>`                            | Defining support and opposition, directed from this being to others                                                                                   |
 | `gender`                             | `male \| female \| nonbinary \| none \| other` | Gender of the being — see [a being's look](#a-beings-look)                                                                                            |
 | `species`                            | `Address`                                      | Being's species (lore)                                                                                                                                |
@@ -5949,7 +5951,7 @@ An entry carries four keys and nothing else:
 - **`societies`** — optional, a **list of names**, the societies the membership
   is held in. It is always a list, even with one name; a bare string is an
   error at the key.
-- **`secret`** — optional, `true` or `false`. A membership marked `secret: true`
+- **`spoiler`** — optional, `true` or `false`. A membership marked `spoiler: true`
   is a fact only the GM sees; see [a secret membership](#a-secret-membership).
 
 **An ordinary member states a `rank`.** Level `1` is the ordinary member;
@@ -6003,14 +6005,14 @@ none of it.
 
 ##### A secret membership
 
-An entry stating `secret: true` records a membership that only the GM knows,
+An entry stating `spoiler: true` records a membership that only the GM knows,
 such as a being who fronts for a hidden society:
 
 ```yaml
 data:
   affiliations:
     affiliation-greenwardens: { rank: 1 }
-    affiliation-nightcourt: { rank: 3, office: Whisperer, secret: true }
+    affiliation-nightcourt: { rank: 3, office: Whisperer, spoiler: true }
 ```
 
 The entry is complete data — the rank and office are checked against the body
@@ -6027,25 +6029,25 @@ as for any membership — and each audience reads it as follows.
 | The SQL database a private build queries                                       | Kept              |
 
 No published file keeps the membership, the content index included: the index
-is published whatever its notes' audience, so a body tagged `gm` lists no
+is published whatever its notes' audience, so a body tagged `spoiler` lists no
 secret holder either. Only the authored note and the private outputs carry it.
 
-A `:::secret` block or `.secret` section in the being's prose may state the
+A `:::spoiler` block or `.spoiler` section in the being's prose may state the
 membership in words. The lint checks four mentions, each an error at the
 mention:
 
 - a `data.socialTies` key in the being naming the body;
 - a `data.seeAlso` entry in the being naming the body;
-- a wikilink in the being's prose naming the body, outside every `:::secret`
-  block and `.secret` section;
+- a wikilink in the being's prose naming the body, outside every `:::spoiler`
+  block and `.spoiler` section;
 - an entry of the body's own `governance.offices.<office>.holders` naming the
   being.
 
 The lint checks nothing else. The body's name written as plain text in the
 being's prose is not checked, and a mention in another note is that note's own
-text. An inline `[text]{.secret}` span still counts as public prose, so a
-wikilink inside one is refused; move the link into a `:::secret` block or
-`.secret` section.
+text. An inline `[text]{.spoiler}` span still counts as public prose, so a
+wikilink inside one is refused; move the link into a `:::spoiler` block or
+`.spoiler` section.
 
 #### The people who matter to a being
 
@@ -6777,9 +6779,9 @@ rank names the standing, and the standing says.
 | `governance.offices.<name>.holders[].start`     | `date`                                                                    | When the term began; omitted, it began before anything recorded                                                                                                                                                                                                     |
 | `governance.offices.<name>.holders[].end`       | `date`                                                                    | When the term ended; omitted, the being holds the office now                                                                                                                                                                                                        |
 | `governance.offices.<name>.holders[].contested` | `boolean`                                                                 | `true` where the term may overlap another holder's                                                                                                                                                                                                                  |
-| `seat`                                          | `Address` or `{ref: Address, secret: true}`                               | Where the affiliation's authority sits; the secret form is excluded from public fields                                                                                                                                                                              |
+| `seat`                                          | `Address` or `{ref: Address, spoiler: true}`                              | Where the affiliation's authority sits; the secret form is excluded from public fields                                                                                                                                                                              |
 | `seat.ref`                                      | `Address`, required in the secret form                                    | Actual seat, with default target type `place`                                                                                                                                                                                                                       |
-| `seat.secret`                                   | literal `true`, required in the secret form                               | Keeps the relationship private                                                                                                                                                                                                                                      |
+| `seat.spoiler`                                  | literal `true`, required in the secret form                               | Keeps the relationship private                                                                                                                                                                                                                                      |
 | `range`                                         | `Address[]`, optional                                                     | Places the affiliation is active in; permitted only with an empty `seat`                                                                                                                                                                                            |
 | `population`                                    | `{actual, apparent?}`                                                     | Number of members, with actual and optional apparent figures.                                                                                                                                                                                                       |
 | `population.actual`                             | `number` or null, required                                                | The actual figure; null means unknown.                                                                                                                                                                                                                              |
@@ -6792,7 +6794,7 @@ rank names the standing, and the standing says.
 | `settlements[].polity`                          | polity Address or name                                                    | The governing polity.                                                                                                                                                                                                                                               |
 | `settlements[].location`                        | place Address                                                             | The enclosing place.                                                                                                                                                                                                                                                |
 | `settlements[].location.ref`                    | place Address, required                                                   | The enclosing place.                                                                                                                                                                                                                                                |
-| `settlements[].location.secret`                 | `true`, required                                                          | Keeps the reference in private output.                                                                                                                                                                                                                              |
+| `settlements[].location.spoiler`                | `true`, required                                                          | Keeps the reference in private output.                                                                                                                                                                                                                              |
 | `settlements[].type`                            | settlement type                                                           | The kind of settlement.                                                                                                                                                                                                                                             |
 | `settlements[].fortification`                   | fortification or null                                                     | The settlement's defenses.                                                                                                                                                                                                                                          |
 | `settlements[].stronghold`                      | stronghold or null                                                        | The settlement's stronghold.                                                                                                                                                                                                                                        |
@@ -6922,7 +6924,7 @@ An office may remain a string description or declare a `description` and a
 use the date forms above. Omit `end` for a current holder. Set `contested: true`
 when a holder's term may overlap another's. The build checks addresses, term
 order, and unmarked overlaps, and refuses a holder whose membership in that
-society is marked `secret: true`. A being with any `died` value, including
+society is marked `spoiler: true`. A being with any `died` value, including
 `unknown`, cannot be named as a current holder. Office entries accept only
 `description` and `holders`; holder rows accept only `being`, `start`, `end`,
 and `contested`.
@@ -6949,7 +6951,7 @@ held jointly, a vacant post that lists no one and a holder who has died
 all need no further key. Offices follow the body's order, and holders are
 ordered by name; an office nobody living holds has no line, and a body with no
 held office has no section. A public body lists only public beings, and no body lists a being whose
-membership in it is marked `secret: true`. The
+membership in it is marked `spoiler: true`. The
 content index carries the same list on the body's record as `officeHolders`, one
 `{ office, holders }` entry per held office, each holder a being Address:
 
@@ -7104,7 +7106,7 @@ its resolved par — the polity's own, marked `(own)`, where it states one, and
 the currency note's otherwise — and a **Code** row where the entry states a
 code. A coinless polity shows one **Currency** row reading `None — ` and what it
 uses. A currency note's infobox shows one **Currency** row listing each coin
-with its marks and par. A currency note tagged `gm` appears in the infobox only
+with its marks and par. A currency note tagged `spoiler` appears in the infobox only
 of a GM-tagged polity or in a Game Master's output; a public polity's infobox
 leaves that entry out, rows and all.
 
@@ -9594,81 +9596,81 @@ its `subType`; rivers stay features. Both compile as every place does, to a
 journal entry filed by `data.pack` and `data.packFolder`, and both are listed
 in their parent's **Within** section under **Districts** and **Routes**.
 
-| `data` property                   | Values                                                                             | Description                                                                                                                                                                                                                                        |
-| --------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `events`                          | event entries — see [Events](#events)                                              | What happened to or at this subject: dated, attributed events                                                                                                                                                                                      |
-| `english`                         | `{ reading? }`                                                                     | English pronunciation reading — see [English names of peoples](#english-names-of-peoples)                                                                                                                                                          |
-| `english.reading`                 | `string`                                                                           | English pronunciation reading.                                                                                                                                                                                                                     |
-| `purpose`                         | `placeCharacter` tag                                                               | The reason a settlement, site, or structure exists                                                                                                                                                                                                 |
-| `lore`                            | `Address[]`                                                                        | Lore concerning this place — its peoples, its law, its calendar, its history                                                                                                                                                                       |
-| `parents`                         | `Address[]`                                                                        | Enclosing places within which this place is located                                                                                                                                                                                                |
-| `culture`                         | `Address`                                                                          | The people this place belongs to, naming a lore note with `subType: culture`                                                                                                                                                                       |
-| `sites`                           | list of site rows                                                                  | Sites in this place, including sites without notes.                                                                                                                                                                                                |
-| `sites[].site`                    | site name                                                                          | The site's name.                                                                                                                                                                                                                                   |
-| `sites[].location`                | place Address                                                                      | The enclosing place.                                                                                                                                                                                                                               |
-| `sites[].type`                    | site type                                                                          | The kind of site.                                                                                                                                                                                                                                  |
-| `sites[].condition`               | site condition                                                                     | The site's condition.                                                                                                                                                                                                                              |
-| `sites[].occupants`               | species or affiliation Address                                                     | The occupants.                                                                                                                                                                                                                                     |
-| `sites[].population`              | `{actual, apparent?}`                                                              | The actual and apparent populations.                                                                                                                                                                                                               |
-| `sites[].population.actual`       | number or null, required                                                           | The actual figure; null means unknown.                                                                                                                                                                                                             |
-| `sites[].population.apparent`     | number or null, optional                                                           | The public figure; omitted uses actual.                                                                                                                                                                                                            |
-| `sites[].notes`                   | short text                                                                         | A short note about the site.                                                                                                                                                                                                                       |
-| `condition`                       | site condition                                                                     | The site's condition.                                                                                                                                                                                                                              |
-| `occupants`                       | species or affiliation Address                                                     | The site's occupants.                                                                                                                                                                                                                              |
-| `population`                      | `{actual, apparent?}`                                                              | Approximate population (precision 2 significant digits)                                                                                                                                                                                            |
-| `population.actual`               | `number` or null, required                                                         | The actual figure; null means unknown.                                                                                                                                                                                                             |
-| `population.apparent`             | `number` or null, optional                                                         | The public figure; omitted uses actual, and null means unknown.                                                                                                                                                                                    |
-| `households`                      | nonnegative whole number or null                                                   | Exact household count; null means unknown.                                                                                                                                                                                                         |
-| `economicFocus`                   | text                                                                               | The settlement's primary livelihood.                                                                                                                                                                                                               |
-| `estates`                         | nonnegative whole number                                                           | Dependent holdings around the settlement: manors, farms, villages or whatever the culture calls them.                                                                                                                                              |
-| `ruralPop`                        | nonnegative `number`                                                               | Rural population living in the settlement's lands and on its estates.                                                                                                                                                                              |
-| `government`                      | `Address`, `{ref: Address, secret: true}`, or `null` (default type: `affiliation`) | Governing affiliation; explicit null means complete anarchy. Omission warns only for positive population.                                                                                                                                          |
-| `government.ref`                  | `Address`, required in the secret form                                             | Actual government, with default target type `affiliation`                                                                                                                                                                                          |
-| `government.secret`               | literal `true`, required in the secret form                                        | Keeps the relationship private                                                                                                                                                                                                                     |
-| `type`                            | settlement kind                                                                    | Encampment, homestead, hamlet, village, town, city or metropolis                                                                                                                                                                                   |
-| `fortification`                   | string or null                                                                     | None, minimal, palisade, walled or fortress                                                                                                                                                                                                        |
-| `stronghold`                      | string or null                                                                     | Fort, castle, keep, fortified manor or tower                                                                                                                                                                                                       |
-| `holder`                          | Address or name                                                                    | An affiliation or being, or a plain name                                                                                                                                                                                                           |
-| `notes`                           | string                                                                             | Short settlement description                                                                                                                                                                                                                       |
-| `market`                          | string                                                                             | International, regional, local or subsistence                                                                                                                                                                                                      |
-| `borders`                         | `{ to, bearing }[]`                                                                | Places sharing a frontier with this one, and where each lies from here                                                                                                                                                                             |
-| `borders[].to`                    | `Address`, required                                                                | The other place; the type defaults to `place`                                                                                                                                                                                                      |
-| `borders[].bearing`               | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W` or `NW`, required                             | Where the other place lies from here                                                                                                                                                                                                               |
-| `routes`                          | `{ to, bearing, mode, days, terrain?, leagues? }[]`                                | Journeys from this place's centre to another place                                                                                                                                                                                                 |
-| `routes[].to`                     | `Address`, required                                                                | The other place; the type defaults to `place`                                                                                                                                                                                                      |
-| `routes[].bearing`                | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W` or `NW`, required                             | Where the destination lies from here                                                                                                                                                                                                               |
-| `routes[].mode`                   | `land`, `boat` or `ship`, required                                                 | How the journey is travelled                                                                                                                                                                                                                       |
-| `routes[].days`                   | `1`, `2`, `3`, `5`, `10`, `20`, `30`, `45`, `60`, `90`, `180` or `360`, required   | About how many days the journey takes, under normal conditions                                                                                                                                                                                     |
-| `routes[].terrain`                | terrain names, in travel order                                                     | The terrains crossed, each crossable by the mode                                                                                                                                                                                                   |
-| `routes[].leagues`                | `number`                                                                           | The distance, in leagues                                                                                                                                                                                                                           |
-| `location.lat`                    | `number` or null                                                                   | Latitude in degrees, -90 to 90, at most five decimals; optional.                                                                                                                                                                                   |
-| `location.long`                   | `number` or null                                                                   | Longitude in degrees above -180 and up to 180, at most five decimals; optional.                                                                                                                                                                    |
-| `yield`                           | list of `{ crop, value, unit, per, units? }`                                       | Region only: what its crops yield per unit of land. Terms are read from the culture note `units` names, else the region's governing culture, else the common measures note. The index computes `yields` in kilograms per hectare for weight units. |
-| `yield[].crop`                    | `string`, required                                                                 | The crop.                                                                                                                                                                                                                                          |
-| `yield[].value`                   | positive `number`, required                                                        | How many crop units one land unit yields.                                                                                                                                                                                                          |
-| `yield[].unit`                    | `string`, required                                                                 | The term of the weight or volume unit the crop is counted in.                                                                                                                                                                                      |
-| `yield[].per`                     | `string`, required                                                                 | The term of the area unit the yield is counted over.                                                                                                                                                                                               |
-| `yield[].units`                   | `Address`                                                                          | The culture note whose `data.units` supplies the terms.                                                                                                                                                                                            |
-| `features`                        | list of `{ kind, name, description?, shortcode? }`                                 | Region only: the named natural and built features inside the region, most without a note. Every shape problem in the list is a warning.                                                                                                            |
-| `features[].kind`                 | slug, required                                                                     | What the feature is, in the singular: one lowercase word, or two joined by a hyphen. Any slug is accepted.                                                                                                                                         |
-| `features[].name`                 | map of language code to a name, required                                           | The feature's name in each language that names it, under the codes a note's `name` uses.                                                                                                                                                           |
-| `features[].name.<name>`          | `string` or `string[]`                                                             | The feature's name in that language.                                                                                                                                                                                                               |
-| `features[].description`          | `string`                                                                           | A one-line description of the feature.                                                                                                                                                                                                             |
-| `features[].shortcode`            | `Address`                                                                          | The place note that describes the feature, where one exists; the type defaults to `place`.                                                                                                                                                         |
-| `world.equatorialCircumferenceKm` | `number`                                                                           | The distance round the body at its equator, in kilometres                                                                                                                                                                                          |
-| `world.surfaceGravityG`           | `number`                                                                           | Surface gravity, as a multiple of Earth's                                                                                                                                                                                                          |
-| `world.axialTiltDegrees`          | `number`                                                                           | The tilt of the axis, in degrees                                                                                                                                                                                                                   |
-| `year.days`                       | `number`                                                                           | How many days the body's year holds                                                                                                                                                                                                                |
-| `year.hoursPerDay`                | `number`                                                                           | How many hours the day divides into                                                                                                                                                                                                                |
-| `year.minutesPerHour`             | `number`                                                                           | How many minutes the hour divides into                                                                                                                                                                                                             |
-| `year.secondsPerMinute`           | `number`                                                                           | How many seconds the minute divides into                                                                                                                                                                                                           |
-| `body.diameterKm`                 | `number`                                                                           | The body's diameter, in kilometres                                                                                                                                                                                                                 |
-| `body.orbitalRadiusKm`            | `number`                                                                           | How far it orbits from the body it circles, in kilometres                                                                                                                                                                                          |
-| `body.orbit`                      | `string`                                                                           | The orbit's shape — `circular` means the cycle never varies                                                                                                                                                                                        |
-| `body.inclined`                   | `boolean`                                                                          | Whether the orbit is inclined to the plane the world orbits in                                                                                                                                                                                     |
-| `moon.cycle`                      | `number`                                                                           | How many days it takes to return to the same phase                                                                                                                                                                                                 |
-| `moon.newOn`                      | day-precision `date`                                                               | A day it was new, written in the reference calendar                                                                                                                                                                                                |
-| `moon.eclipses`                   | `string`                                                                           | `never`, `rare`, `occasional` or `frequent`                                                                                                                                                                                                        |
+| `data` property                   | Values                                                                              | Description                                                                                                                                                                                                                                        |
+| --------------------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `events`                          | event entries — see [Events](#events)                                               | What happened to or at this subject: dated, attributed events                                                                                                                                                                                      |
+| `english`                         | `{ reading? }`                                                                      | English pronunciation reading — see [English names of peoples](#english-names-of-peoples)                                                                                                                                                          |
+| `english.reading`                 | `string`                                                                            | English pronunciation reading.                                                                                                                                                                                                                     |
+| `purpose`                         | `placeCharacter` tag                                                                | The reason a settlement, site, or structure exists                                                                                                                                                                                                 |
+| `lore`                            | `Address[]`                                                                         | Lore concerning this place — its peoples, its law, its calendar, its history                                                                                                                                                                       |
+| `parents`                         | `Address[]`                                                                         | Enclosing places within which this place is located                                                                                                                                                                                                |
+| `culture`                         | `Address`                                                                           | The people this place belongs to, naming a lore note with `subType: culture`                                                                                                                                                                       |
+| `sites`                           | list of site rows                                                                   | Sites in this place, including sites without notes.                                                                                                                                                                                                |
+| `sites[].site`                    | site name                                                                           | The site's name.                                                                                                                                                                                                                                   |
+| `sites[].location`                | place Address                                                                       | The enclosing place.                                                                                                                                                                                                                               |
+| `sites[].type`                    | site type                                                                           | The kind of site.                                                                                                                                                                                                                                  |
+| `sites[].condition`               | site condition                                                                      | The site's condition.                                                                                                                                                                                                                              |
+| `sites[].occupants`               | species or affiliation Address                                                      | The occupants.                                                                                                                                                                                                                                     |
+| `sites[].population`              | `{actual, apparent?}`                                                               | The actual and apparent populations.                                                                                                                                                                                                               |
+| `sites[].population.actual`       | number or null, required                                                            | The actual figure; null means unknown.                                                                                                                                                                                                             |
+| `sites[].population.apparent`     | number or null, optional                                                            | The public figure; omitted uses actual.                                                                                                                                                                                                            |
+| `sites[].notes`                   | short text                                                                          | A short note about the site.                                                                                                                                                                                                                       |
+| `condition`                       | site condition                                                                      | The site's condition.                                                                                                                                                                                                                              |
+| `occupants`                       | species or affiliation Address                                                      | The site's occupants.                                                                                                                                                                                                                              |
+| `population`                      | `{actual, apparent?}`                                                               | Approximate population (precision 2 significant digits)                                                                                                                                                                                            |
+| `population.actual`               | `number` or null, required                                                          | The actual figure; null means unknown.                                                                                                                                                                                                             |
+| `population.apparent`             | `number` or null, optional                                                          | The public figure; omitted uses actual, and null means unknown.                                                                                                                                                                                    |
+| `households`                      | nonnegative whole number or null                                                    | Exact household count; null means unknown.                                                                                                                                                                                                         |
+| `economicFocus`                   | text                                                                                | The settlement's primary livelihood.                                                                                                                                                                                                               |
+| `estates`                         | nonnegative whole number                                                            | Dependent holdings around the settlement: manors, farms, villages or whatever the culture calls them.                                                                                                                                              |
+| `ruralPop`                        | nonnegative `number`                                                                | Rural population living in the settlement's lands and on its estates.                                                                                                                                                                              |
+| `government`                      | `Address`, `{ref: Address, spoiler: true}`, or `null` (default type: `affiliation`) | Governing affiliation; explicit null means complete anarchy. Omission warns only for positive population.                                                                                                                                          |
+| `government.ref`                  | `Address`, required in the secret form                                              | Actual government, with default target type `affiliation`                                                                                                                                                                                          |
+| `government.spoiler`              | literal `true`, required in the secret form                                         | Keeps the relationship private                                                                                                                                                                                                                     |
+| `type`                            | settlement kind                                                                     | Encampment, homestead, hamlet, village, town, city or metropolis                                                                                                                                                                                   |
+| `fortification`                   | string or null                                                                      | None, minimal, palisade, walled or fortress                                                                                                                                                                                                        |
+| `stronghold`                      | string or null                                                                      | Fort, castle, keep, fortified manor or tower                                                                                                                                                                                                       |
+| `holder`                          | Address or name                                                                     | An affiliation or being, or a plain name                                                                                                                                                                                                           |
+| `notes`                           | string                                                                              | Short settlement description                                                                                                                                                                                                                       |
+| `market`                          | string                                                                              | International, regional, local or subsistence                                                                                                                                                                                                      |
+| `borders`                         | `{ to, bearing }[]`                                                                 | Places sharing a frontier with this one, and where each lies from here                                                                                                                                                                             |
+| `borders[].to`                    | `Address`, required                                                                 | The other place; the type defaults to `place`                                                                                                                                                                                                      |
+| `borders[].bearing`               | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W` or `NW`, required                              | Where the other place lies from here                                                                                                                                                                                                               |
+| `routes`                          | `{ to, bearing, mode, days, terrain?, leagues? }[]`                                 | Journeys from this place's centre to another place                                                                                                                                                                                                 |
+| `routes[].to`                     | `Address`, required                                                                 | The other place; the type defaults to `place`                                                                                                                                                                                                      |
+| `routes[].bearing`                | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W` or `NW`, required                              | Where the destination lies from here                                                                                                                                                                                                               |
+| `routes[].mode`                   | `land`, `boat` or `ship`, required                                                  | How the journey is travelled                                                                                                                                                                                                                       |
+| `routes[].days`                   | `1`, `2`, `3`, `5`, `10`, `20`, `30`, `45`, `60`, `90`, `180` or `360`, required    | About how many days the journey takes, under normal conditions                                                                                                                                                                                     |
+| `routes[].terrain`                | terrain names, in travel order                                                      | The terrains crossed, each crossable by the mode                                                                                                                                                                                                   |
+| `routes[].leagues`                | `number`                                                                            | The distance, in leagues                                                                                                                                                                                                                           |
+| `location.lat`                    | `number` or null                                                                    | Latitude in degrees, -90 to 90, at most five decimals; optional.                                                                                                                                                                                   |
+| `location.long`                   | `number` or null                                                                    | Longitude in degrees above -180 and up to 180, at most five decimals; optional.                                                                                                                                                                    |
+| `yield`                           | list of `{ crop, value, unit, per, units? }`                                        | Region only: what its crops yield per unit of land. Terms are read from the culture note `units` names, else the region's governing culture, else the common measures note. The index computes `yields` in kilograms per hectare for weight units. |
+| `yield[].crop`                    | `string`, required                                                                  | The crop.                                                                                                                                                                                                                                          |
+| `yield[].value`                   | positive `number`, required                                                         | How many crop units one land unit yields.                                                                                                                                                                                                          |
+| `yield[].unit`                    | `string`, required                                                                  | The term of the weight or volume unit the crop is counted in.                                                                                                                                                                                      |
+| `yield[].per`                     | `string`, required                                                                  | The term of the area unit the yield is counted over.                                                                                                                                                                                               |
+| `yield[].units`                   | `Address`                                                                           | The culture note whose `data.units` supplies the terms.                                                                                                                                                                                            |
+| `features`                        | list of `{ kind, name, description?, shortcode? }`                                  | Region only: the named natural and built features inside the region, most without a note. Every shape problem in the list is a warning.                                                                                                            |
+| `features[].kind`                 | slug, required                                                                      | What the feature is, in the singular: one lowercase word, or two joined by a hyphen. Any slug is accepted.                                                                                                                                         |
+| `features[].name`                 | map of language code to a name, required                                            | The feature's name in each language that names it, under the codes a note's `name` uses.                                                                                                                                                           |
+| `features[].name.<name>`          | `string` or `string[]`                                                              | The feature's name in that language.                                                                                                                                                                                                               |
+| `features[].description`          | `string`                                                                            | A one-line description of the feature.                                                                                                                                                                                                             |
+| `features[].shortcode`            | `Address`                                                                           | The place note that describes the feature, where one exists; the type defaults to `place`.                                                                                                                                                         |
+| `world.equatorialCircumferenceKm` | `number`                                                                            | The distance round the body at its equator, in kilometres                                                                                                                                                                                          |
+| `world.surfaceGravityG`           | `number`                                                                            | Surface gravity, as a multiple of Earth's                                                                                                                                                                                                          |
+| `world.axialTiltDegrees`          | `number`                                                                            | The tilt of the axis, in degrees                                                                                                                                                                                                                   |
+| `year.days`                       | `number`                                                                            | How many days the body's year holds                                                                                                                                                                                                                |
+| `year.hoursPerDay`                | `number`                                                                            | How many hours the day divides into                                                                                                                                                                                                                |
+| `year.minutesPerHour`             | `number`                                                                            | How many minutes the hour divides into                                                                                                                                                                                                             |
+| `year.secondsPerMinute`           | `number`                                                                            | How many seconds the minute divides into                                                                                                                                                                                                           |
+| `body.diameterKm`                 | `number`                                                                            | The body's diameter, in kilometres                                                                                                                                                                                                                 |
+| `body.orbitalRadiusKm`            | `number`                                                                            | How far it orbits from the body it circles, in kilometres                                                                                                                                                                                          |
+| `body.orbit`                      | `string`                                                                            | The orbit's shape — `circular` means the cycle never varies                                                                                                                                                                                        |
+| `body.inclined`                   | `boolean`                                                                           | Whether the orbit is inclined to the plane the world orbits in                                                                                                                                                                                     |
+| `moon.cycle`                      | `number`                                                                            | How many days it takes to return to the same phase                                                                                                                                                                                                 |
+| `moon.newOn`                      | day-precision `date`                                                                | A day it was new, written in the reference calendar                                                                                                                                                                                                |
+| `moon.eclipses`                   | `string`                                                                            | `never`, `rare`, `occasional` or `frequent`                                                                                                                                                                                                        |
 
 #### Why a place exists
 
@@ -10564,7 +10566,7 @@ Choose `settingguide` for an entry point that stands on its own while guiding
 players and GMs into a setting. A `concept` explains one subject, a `reference`
 supports lookup, and a `userguide` explains how to operate the Foundry
 implementation. The setting guide can use ordinary SQL content tables and
-`:::secret` passages; its genre does not change its Address, journal, or page
+`:::spoiler` passages; its genre does not change its Address, journal, or page
 rendering.
 
 ```markdown
@@ -10581,7 +10583,7 @@ data:
 The Reed Flats are a network of marsh settlements linked by river trade.
 Their routes, customs, and rival groups shape everyday journeys.
 
-:::secret
+:::spoiler
 The old ferry route is known to the local guides.
 :::
 ```

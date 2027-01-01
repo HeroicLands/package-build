@@ -106,8 +106,8 @@ note out of Foundry compendiums while leaving its web page and content-index
 record available. A SQL fence queries the content index; the
 [content format](../content-format.md) defines its result columns and fence
 options. SQL sees only the notes its page's audience can see: a public page
-queries public notes, while a page tagged `gm` can query public and GM notes.
-Tag an index `gm` if it should list GM notes; the page then carries the
+queries public notes, while a page tagged `spoiler` can query public and GM notes.
+Tag an index `spoiler` if it should list GM notes; the page then carries the
 "This note contains spoilers and is for GMs only" banner. SQL on a public page silently omits GM notes.
 If the query returns no rows, the build fails with `table.sql-empty` unless
 the fence specifies `{allow-empty=true}`. If the database refuses the query,
@@ -182,7 +182,7 @@ nothing:
   story**, so those works are not repeated as backlinks there, and the work's
   own page still lists the subject.
 - A reference the page's public front matter withholds adds nothing. A private
-  reference, `{ref: <address>, secret: true}`, is one. So are a secret
+  reference, `{ref: <address>, spoiler: true}`, is one. So are a secret
   membership and the social ties to it, and a scenario entry players do not
   see, such as the cast of a twist.
 - Art, folder and event Addresses, and `data.seeAlso`, which has its own list,
@@ -523,7 +523,7 @@ A note's name and its aliases count ten times a word of its body, so a search
 for a name opens that note first and a search for an alias finds it. A result
 shows the note's `data.icon`, or its hero banner where it has none. A note's
 tags and its draft state are not filters. Secret blocks, inline secrets and
-`.secret` sections are kept out of the index.
+`.spoiler` sections are kept out of the index.
 
 A post carries `author` and `tags` filters and sorts by its `date`. A site's
 search can read other sites' indexes beside its own: given each package site in

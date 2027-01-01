@@ -51,7 +51,7 @@ line prints it. A code that is not in the reference is refused with
 A rule marked `no` under Waivable cannot be waived. These are the rules that
 keep a secret out of published output, such as a secret member on an office
 roster, a public social tie or a See also entry that reveals secret membership,
-or a `.secret` heading that opens no page Foundry can withhold; the rules that
+or a `.spoiler` heading that opens no page Foundry can withhold; the rules that
 keep incomplete output from publishing, such as a content table with no safe
 prepared output; the rules that check the exceptions themselves; and the rules
 raised only while loading the configuration or by commands outside the content

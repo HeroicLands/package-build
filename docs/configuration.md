@@ -1452,12 +1452,12 @@ packs:
 | `packs[].prebuilt`    | string (directory)                                                    | no       | `null`                                                                                                 |
 | `packs[].system`      | string                                                                | no       | `null` — an ActiveEffect, Actor or Item pack falls back to `stats.systemId`; any other pack names none |
 
-`private: true` restricts a Foundry compendium to GMs. A note tagged `gm` compiles into its ordinary pack with default ownership set to the GM alone. A note can explicitly name a private pack; a derived JournalEntry uses its document type’s default pack.
+`private: true` restricts a Foundry compendium to GMs. A note tagged `spoiler` compiles into its ordinary pack with default ownership set to the GM alone. A note can explicitly name a private pack; a derived JournalEntry uses its document type’s default pack.
 
 A note whose `data.population` states differing `actual` and `apparent`
 figures gets a small GM entry holding both figures, unless its own JournalEntry
 pack is compiled (not `prebuilt`), the pack is private or the note is tagged
-`gm`, and the page already has content, with its generated Settlements section
+`spoiler`, and the page already has content, with its generated Settlements section
 when settlement rows differ.
 Notes that get the entry share one compiled, system-neutral JournalEntry
 destination. A private pack is preferred. When no private pack exists, an
@@ -2120,7 +2120,7 @@ The keys of `pdf` itself are shared by every book:
   not reported for that run.
 - `pdf.coverage` says how a printable note that no book selects is reported:
   `warning` (the default), `error`, or `off` to say nothing. A printable note
-  is a note that is neither a stub nor tagged `gm`, and that `pdf.unprinted`
+  is a note that is neither a stub nor tagged `spoiler`, and that `pdf.unprinted`
   does not name. Each finding sits at the note's `type:` line:
 
   > ``assets/content/Guides/Fieldcraft.md:2:1: warning: no book selects this note; add it to a book's query or to `pdf.unprinted```

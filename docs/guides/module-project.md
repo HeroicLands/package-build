@@ -403,7 +403,7 @@ for the people who guide those journeys.
 ```
 
 The guide can include SQL tables for lists drawn from indexed notes and
-`:::secret` blocks for GM passages. Its address is
+`:::spoiler` blocks for GM passages. Its address is
 `doc-reedflatsguide`, following the same rule as every `doc` note.
 
 **A racial guide is a `doc` that introduces one people.** Use

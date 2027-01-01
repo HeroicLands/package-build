@@ -52,7 +52,7 @@ to open the reference deliberately; the mark restricts no one, and `.show` only 
 For an unwritten subject, use a typed span such as
 `[Aldric Venn]{.name data-type="being/npc"}`. The
 [links and markup guide](links-and-markup.md#marking-names-in-prose) covers
-these rules and separate `[text]{.secret}` spoilers.
+these rules and separate `[text]{.spoiler}` spoilers.
 
 ## Grow the note only when needed
 

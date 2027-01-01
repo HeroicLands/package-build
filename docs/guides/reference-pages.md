@@ -238,7 +238,7 @@ SELECT address.slug AS _ref, name.full AS "Character creation"
 FROM notes
 WHERE type = 'doc' AND subType = 'chargen'
   AND data.culture = 'thalorna-note-lore-khelathiclt'
-  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'gm')
+  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'spoiler')
 ORDER BY nameSort
 ```
 ````
@@ -263,7 +263,7 @@ its own. The following fence lists the racial guides.
 SELECT address.slug AS _ref, name.full AS "Racial Guide"
 FROM notes
 WHERE type = 'doc' AND subType = 'racialguide'
-  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'gm')
+  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'spoiler')
 ORDER BY nameSort
 ```
 ````
@@ -292,7 +292,7 @@ SELECT address.slug AS _ref, name.full AS "Guide", data.theme AS "Theme",
 FROM notes
 WHERE type = 'doc' AND subType = 'settingguide'
   AND data.prologue IS NOT NULL
-  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'gm')
+  AND state = 'full' AND NOT list_contains(coalesce(tags, []), 'spoiler')
 ORDER BY nameSort
 ```
 ````
@@ -369,7 +369,7 @@ listed forms by language, for searching names typed without diacritics, and
 A language note that `languages:` names carries its code as `languageCode`.
 An affiliation carries `officeHolders`, each of its offices that a living
 being holds with those beings' Addresses, leaving out any membership marked
-`secret: true`, derived as
+`spoiler: true`, derived as
 [office holders](../reference/format-details.md#type-affiliation) describes. Asset files under `assets/icons`, `assets/images`, and
 `assets/audio` have records in the same index, identified by an `asset` block.
 The index is disposable build output; regenerate it from the authored tree

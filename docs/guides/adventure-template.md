@@ -31,7 +31,7 @@ name:
 type: scenario
 subType: adventure
 description: One sentence that would sell this adventure to a game master.
-tags: [gm] # marks the note as GM material and gives it every generated view; add the package's own tags
+tags: [spoiler] # marks the note as GM material and gives it every generated view; add the package's own tags
 data:
   # No key here has to be written: an outline may hold only the adventure
   # scene's cast. A scene that is written carries an id.

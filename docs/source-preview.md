@@ -63,9 +63,9 @@ birth dates omit the age row; `{{data.age}}` is empty when unavailable. Generate
 related pages and See also are absent. Preview performs no publication or link
 checks. Alerts render with their icons, titles, Markdown bodies and tinted
 backgrounds, including nested alerts. Secret blocks are closed disclosure
-spoilers. An authored `.secret` heading hides its section through the next
+spoilers. An authored `.spoiler` heading hides its section through the next
 heading at the same or a higher level, while retaining its anchor. Secret spans
-redact their label until hover or keyboard focus; explicit `.secret` wikilink
+redact their label until hover or keyboard focus; explicit `.spoiler` wikilink
 and image attributes similarly redact their inner source. The authored outer
 brackets and attributes remain visible. This uses scoped CSS and a focusable
 wrapper, with no preview JavaScript required.

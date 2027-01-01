@@ -56,7 +56,7 @@ An objective needs a `name` or a `ref`. Whether an objective is achieved is the 
 
 **What players see.** Players see objectives according to their visibility, and the notes that rewards point at. Everything else in the adventure is GM-facing, and the GM decides what to reveal. A reward that players should read names a handout or item note in its `ref`, or the GM tells them.
 
-**Visibility.** The visibility tiers are spoiler tiers: they mark what a reader who wants to be surprised should skip, and restrict no one, since anyone may read an adventure file and anyone may be the GM. Everything in an adventure file is a spoiler for players, with one exception. Text in a plain blockquote (a line starting with `>`) is player-facing. The GM may read or paraphrase it when the moment arrives. An alert, a blockquote that opens with a marker such as `> [!TIP]`, is a note to the GM and is not player-facing. The `gm` tag on the note is what marks it as a spoiler note on the site and in the book, so the note needs no secret sections.
+**Visibility.** The visibility tiers are spoiler tiers: they mark what a reader who wants to be surprised should skip, and restrict no one, since anyone may read an adventure file and anyone may be the GM. Everything in an adventure file is a spoiler for players, with one exception. Text in a plain blockquote (a line starting with `>`) is player-facing. The GM may read or paraphrase it when the moment arrives. An alert, a blockquote that opens with a marker such as `> [!TIP]`, is a note to the GM and is not player-facing. The `spoiler` tag on the note is what marks it as a spoiler note on the site and in the book, so the note needs no secret sections.
 
 **Structure and words.** Front matter holds the structure: IDs, kinds, links, counts and minutes. The body holds the words. Tools read the structure from front matter only, so anything that must be searched, checked or turned into structured data has a front-matter field. Where a fact appears in both, front matter is authoritative.
 
@@ -248,7 +248,7 @@ Each scene is a card. Fields are in the order they are needed at the table.
 - **Who is here.** Cast IDs, what each wants, and what each is doing as the heroes arrive.
 - **Opposition.** Climax only. What the opponents want, short of killing, and what makes them break off.
 - **Pressure.** What makes waiting costly.
-- **Clues.** The clue IDs found here. In an adventure tagged `gm`, the build lists each clue on the card's **Gives.** line, so only an untagged adventure needs this field.
+- **Clues.** The clue IDs found here. In an adventure tagged `spoiler`, the build lists each clue on the card's **Gives.** line, so only an untagged adventure needs this field.
 - **Ways through.** At least two, as a numbered list. Each names a capability and a price. They are examples. Any plan that would work, works.
 - **If it goes well.** The advantage carried to the climax.
 - **If it goes badly.** The cost carried to the climax, and how play continues.
@@ -413,7 +413,7 @@ A `ref` naming a note that the output publishes prints as a link with the note's
 
 Every view is for the GM, except **Player objectives**. That list shows each objective whose `visibility` holds `player`, with its `name` and `notes`. An objective without a `name` shows the note its `ref` names. A player objective that names a spoiler objective by `#id` is left out of the list, its `notes` included. The list never shows `gmnotes`. When the body has no Player objectives heading, the list opens a page of its own in the Foundry journal, which the GM can show to the players. A handout is its own note, which the players read.
 
-An adventure tagged `gm` is a spoiler note: the website publishes it behind a spoiler banner, its Foundry documents default to GM-only ownership, the main book omits it and the GM companion prints it. It gets every view. An adventure without the tag is published to players: on the website, in the Foundry journal and in the book. Such an adventure gets only the Player objectives list, so no GM view reaches a player by default. Tag an adventure `gm` to give it the GM views.
+An adventure tagged `spoiler` is a spoiler note: the website publishes it behind a spoiler banner, its Foundry documents default to GM-only ownership, the main book omits it and the GM companion prints it. It gets every view. An adventure without the tag is published to players: on the website, in the Foundry journal and in the book. Such an adventure gets only the Player objectives list, so no GM view reaches a player by default. Tag an adventure `spoiler` to give it the GM views.
 
 The SQL tables and the page's front matter treat an adventure without the tag the same way. They leave these parts of its scenes out:
 
